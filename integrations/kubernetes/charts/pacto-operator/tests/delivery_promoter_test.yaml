@@ -677,3 +677,51 @@ tests:
       - contains:
           path: spec.template.spec.containers[0].args
           content: --adapter-silence=90m
+
+  - it: reads another cluster's Evidence Servers, verified under the mounted evidence trust
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.evidenceURLs: [https://evidence.hub.example.io, https://evidence.hub2.example.io]
+      delivery.evidenceTrust.existingSecret: hub-evidence-trust
+      delivery.evidenceTrust.configKey: trust.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --remote-evidence-url=https://evidence.hub.example.io
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --remote-evidence-url=https://evidence.hub2.example.io
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-trust=/etc/pacto/evidence-trust/trust.yaml
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: evidence-trust, mountPath: /etc/pacto/evidence-trust, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: evidence-trust, secret: {secretName: hub-evidence-trust}}
+
+  - it: a bare-key evidence trust is mounted as a directory
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.evidenceURLs: [https://evidence.hub.example.io]
+      delivery.evidenceTrust.existingSecret: hub-evidence-trust
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --evidence-trust=/etc/pacto/evidence-trust
+
+  - it: refuses another cluster's Evidence Server with no evidence trust to verify it under
+    template: templates/delivery/deployment.yaml
+    set:
+      delivery.evidenceURLs: [https://evidence.hub.example.io]
+    asserts:
+      - failedTemplate:
+          errorPattern: delivery.evidenceURLs needs delivery.evidenceTrust.existingSecret
+
+  - it: reads no other cluster's Evidence Server by default
+    template: templates/delivery/deployment.yaml
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: evidence-trust, mountPath: /etc/pacto/evidence-trust, readOnly: true}

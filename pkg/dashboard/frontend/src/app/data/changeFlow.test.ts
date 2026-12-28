@@ -10,7 +10,7 @@ it('builds every publish label with one rule: the version it makes, else what it
   expect(publishLabel('Publish', { n: 5, name: 'payments' })).toBe('Publish 5 changes');
   expect(publishLabel('Publish', { n: 1 })).toBe('Publish 1 change');
   expect(publishLabel('Publish', { n: 2 })).toBe('Publish 2 changes');
-  expect(publishLabel('Publish', { n: 1, name: 'x' }), 'no version planned yet: the count').toBe('Publish 1 change');
+  expect(publishLabel('Publish', { n: 1, name: 'x' }), 'R11-26: one change names its object').toBe('Publish x');
 });
 
 it('says a route belongs to the service the gateway sends traffic to, and what the gateway team keeps', () => {

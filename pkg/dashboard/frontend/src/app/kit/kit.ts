@@ -2,7 +2,7 @@ import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
 import { teamHref } from '../data/shell/identity.ts';
-import { teamKey, uniqueTeams } from '../../lib/team.ts';
+import { teamKey, teamSaid, uniqueTeams } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
@@ -23,7 +23,8 @@ export const fmt = (x: number) => x.toLocaleString('en-US');
 export const addDataHref = (svc: string) => builderHref({ svc, find: 'database' });
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
 // a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
-export const domainName = (d?: string | null) => d || 'no domain group';
+// R17-18 (RC42): what belongs to no domain reads No domain, the map's word, never 'no domain group'
+export const domainName = (d?: string | null) => d || 'No domain';
 import { plural } from '../../lib/format.ts';
 export { plural };
 // a list in words, without a serial comma: 'a, b and c'
@@ -42,11 +43,11 @@ export const claimHead = (claims: string[], what = 'it') => `${NUM_WORDS[claims.
 // the team that decides its changes until the claimants agree (cold test 12 C19: one ownership story, the one every
 // control and the propose rule read), with why it is that team (cold test 13 C28); said after 'Ask them to agree.'
 // why: the reason that team decides (unified audit round 1, U43: one resolved owner; a fallback never claims a contract names it)
-export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, team ${teamKey(decider)} decides its changes: ${why}.` : '');
+export const deciderSaid = (decider = '', why = 'its published contract names that team as owner') => (decider ? ` Until they do, ${teamSaid(decider)} decides its changes: ${why}.` : '');
 // the owner line of a person who may not change it: what they change goes to the owner (kit/propose.ts), never 'view only'
 // V03 RC02: drafts are promised only where a draft control is on the page (drafts: an Ask that sends one); with none, the
 // line says who changes it and nothing it cannot keep
-export const ownerOnlySaid = (team: string, drafts = true) => { const t = teamKey(team); return drafts ? `Owned by team ${t}. Your changes go to them as drafts they review.` : `Owned by team ${t}. Only they change it.`; };
+export const ownerOnlySaid = (team: string, drafts = true) => { const t = teamSaid(team); return drafts ? `Owned by ${t}. Your changes go to them as drafts they review.` : `Owned by ${t}. Only they change it.`; };
 // the verdict sentence of a page over services (a team, a domain, a cluster): the worst state first; no error and no
 // warning is said as that, never as healthy, since an unknown service is neither
 export const problemsSaid = (e: number, w: number) => (e ? `${plural(e, 'service')} ${e === 1 ? 'has' : 'have'} an error.` : w ? `${plural(w, 'service')} ${w === 1 ? 'has' : 'have'} a warning.` : 'No service reports an error or a warning.');

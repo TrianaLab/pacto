@@ -209,11 +209,14 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// log records the publish and the promoter carries it up the service's Stages as each Stage's policy says (the demo
 	// story, chapters 2 and 3; cold test 3 B2).
 	tab := newTab(folder, world, d, func(err error) { in.Report("the tab did not record the publish: " + err.Error()) })
+	tab.onFound = declarer.acceptFound // an offering offered from what Pacto found is declared, as the declarer accepts one
 	folder.replaying = d.isReplaying
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
-	opts.Drafts = newDemoDrafts(writer)
+	drafts := newDemoDrafts(writer)
+	drafts.seedAccess(writer, byRef) // refunds asks obs-platform for access (source_obs_stacks.go)
+	opts.Drafts = drafts
 	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
 	opts.BlockRegistry = demoDeclareRegistry
 	opts.AcceptPlan = demoAcceptPlan // plans only: nothing is proposed to accept in the demo
@@ -254,7 +257,7 @@ func seedAudit(q *fleet.Query, opts *dashboard.Options) (*demoAuditStore, error)
 		for _, e := range set.Entries {
 			recs = append(recs, e.Record)
 		}
-		if err := audit.promotions(recs, []string{story.Alice.User, story.Carol.User}); err != nil {
+		if err := audit.promotions(recs, []string{story.Alice.User, story.Carol.User}, auditDigestVersions(q)); err != nil {
 			return nil, err
 		}
 	}

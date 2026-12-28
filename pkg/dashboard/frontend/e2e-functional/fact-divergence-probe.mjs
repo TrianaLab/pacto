@@ -16,8 +16,8 @@ const CASES = [
   [1, 'one fact reads one number everywhere and its served one', [{ route: '#/', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }, { route: '#/x', html: `<p>${fig('services.error', 9)}</p>`, served: { 'services.error|{}': known(9) } }], {}, false],
   [1, 'two pages each draw the answer they read at two moments', [{ route: '#/', html: `<p>${fig('delivery.moving', 3)}</p>`, served: { 'delivery.moving|{}': known(3) } }, { route: '#/delivery', html: `<p>${fig('delivery.moving', 4)}</p>`, served: { 'delivery.moving|{}': known(4) } }], {}, false],
   [1, 'two surfaces of one page draw one fact two ways', [{ route: '#/', html: `<p>${fig('services.error', 8)}</p><ul><li>${fig('services.error', 9)}</li></ul>`, served: { 'services.error|{}': known(9) } }], {}, true],
-  [7, 'a sum the registry declares differs from its parts on one page', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 14)} ${fig('todo.review', 0)}</p>` }], {}, true],
-  [7, 'a sum the registry declares equals its parts', [{ route: '#/', html: `<p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 15)} ${fig('todo.review', 0)}</p>` }], {}, false],
+  [7, 'a sum the registry declares differs from its parts on one page', [{ route: '#/', html: `<section><h2>To do</h2><p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 14)} ${fig('todo.review', 0)}</p></section>` }], {}, true],
+  [7, 'a sum the registry declares equals its parts', [{ route: '#/', html: `<section><h2>To do</h2><p>${fig('todo.view', 18)} ${fig('todo.decide', 3)} ${fig('todo.fix', 15)} ${fig('todo.review', 0)}</p></section>` }], {}, false],
   [7, 'a legend draws a headline and two of its parts, leaving one out', [{ route: '#/vulnerabilities/CVE-1', html: `<p>${fig('cve.affected', 3, '{"object":"CVE-1"}')}</p><p>${fig('cve.production', 1, '{"object":"CVE-1"}')} ${fig('cve.idle', 0, '{"object":"CVE-1"}')}</p>` }], {}, true],
   [7, 'a legend draws a headline and every part, adding up', [{ route: '#/vulnerabilities/CVE-1', html: `<p>${fig('cve.affected', 3, '{"object":"CVE-1"}')}</p><p>${fig('cve.production', 1, '{"object":"CVE-1"}')} ${fig('cve.runningElsewhere', 2, '{"object":"CVE-1"}')} ${fig('cve.idle', 0, '{"object":"CVE-1"}')}</p>` }], {}, false],
   [7, 'a subset draws more than its whole', [{ route: '#/', html: `<p>${fig('todo.fix', 16)}</p><p>${fig('problems.open', 15)}</p>` }], {}, true],
@@ -71,6 +71,23 @@ const CASES = [
   [6, 'a team address under a team lens draws a fleet figure', [{ route: '#/?show=payments&lens=security', html: `<p>${fig('security.advisories', 9)}</p>`, served: { 'security.advisories|{}': known(9), 'security.advisories|{"team":"team:payments"}': known(2) } }], {}, true],
   [6, 'a page showing one team draws a figure the server takes no team for', [{ route: '#/audit?show=payments', html: `<p>${fig('audit.registries', 4)}</p>`, served: { 'audit.registries|{}': known(4), 'audit.registries|{"team":"team:payments"}': { known: false, failed: true, noTeam: true } } }], {}, false],
   [6, 'a page showing one team draws that team\'s figure', [{ route: '#/delivery?show=media-team', html: `<p>${fig('delivery.passed', 0, '{"team":"team:media"}')}</p>`, served: { 'delivery.passed|{"team":"team:media"}': known(0) } }], {}, false],
+  [7, 'a page nobody typed in shows a field error', [{ route: '#/sources/connect?kind=cloud&step=2', html: '<div class="form"><label>Account<input aria-invalid="true" aria-label="Cloud account"></label></div><a class="btn" aria-disabled="true">Review</a><span class="more" data-act-why>Fix this before you continue: Cloud account is required: give aws:, gcp: or azure:</span>' }], {}, true],
+  [7, 'a page nobody typed in says a check could not run', [{ route: '#/vulnerabilities/x?do=exception', html: '<span class="more" data-act-why>Pacto could not check these values (Pacto refused the request at accept vulnerability.reason: cannot be empty), so they cannot be used yet.</span>' }], {}, true],
+  [7, 'a page nobody typed in says the next step to take', [{ route: '#/sources/connect?kind=cloud&step=2', html: '<div class="form"><label>Account<input aria-label="Cloud account"></label><p class="ferr" hidden></p></div><span class="more" data-act-why>Fill in the cloud account to continue.</span>' }], {}, false],
+  [7, 'a background refresh unmounts an open drawer', [{ route: '#/sources/connect?kind=argocd&step=3', html: '<p>x</p>', refreshLost: ['drawer "Review and publish"'] }], {}, true],
+  [7, 'a next step lands on a page that focuses nothing of what it names', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: false, acts: [], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, true],
+  [7, 'a next step to do something lands where every control is refused', [{ route: '#/build/path', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Add an environment', enabled: false, ask: true }], text: 'Next: Choose where new-svc runs', from: '#/services/new-svc', focus: '' } }], {}, true],
+  [7, 'a next step lands focused where the reader can act', [{ route: '#/services/orders-service?edit=1&focus=http', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Review and publish', enabled: true, ask: true }], text: 'Serve the protocol the http interface declares', from: '#/ drill', focus: 'http' } }], {}, false],
+  [7, 'a page says one restriction twice', [{ route: '#/stages/orders-service/prod', html: '<p>Only team commerce can operate orders-service. Ask Carol or open the team.</p><section><p>Only team commerce can operate orders-service. Ask Carol or open the team.</p></section>' }], {}, true],
+  [7, 'a page offers one action twice to one place', [{ route: '#/vulnerabilities/x', html: '<a class="btn" href="#/x?do=plan">Plan the upgrade</a><div><a class="btn" href="#/x?do=plan">Plan the upgrade</a></div>' }], {}, true],
+  [7, 'a list repeats a sentence on its rows', [{ route: '#/delivery/published', html: '<ul><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li></ul>' }], {}, false],
+  // rule 5, one identity (R17-20): one team drawn in two spellings on one page, and in its one name everywhere
+  [5, 'one team drawn as commerce-team and commerce', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce-team">commerce-team</a></li><li><a href="#/teams/commerce">commerce</a></li><li><a href="#/teams/commerce?tab=all">All</a></li></ul>' }], {}, true],
+  [5, 'one team drawn in its one name', [{ route: '#/teams/payments', html: '<ul><li><a href="#/teams/commerce" data-ent="team:commerce">commerce</a></li><li><a href="#/teams/commerce">team commerce</a></li></ul>' }], {}, false],
+  // rule 7, person lane (R17-04): a person-scoped figure on a fleet card, and the same figure addressed to its reader
+  [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
+  [7, 'a person-scoped figure addressed to its reader', [{ route: '#/', html: `<article class="card"><h3>Delivery</h3><p>${fig('todo.own.decide', 3)} for you</p></article>` }], {}, false],
+  [7, 'a fleet figure on a fleet card', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('decisions.waiting', 3)} wait at a gate.</p></article>` }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
@@ -79,7 +96,7 @@ for (const [rule, name, pages, ctx, fires] of CASES) {
   for (const x of pages) {
     await pg.setContent(`<div id="app">${x.html}</div>`);
     await pg.evaluate((said) => { window.__pactoFactsSaid = () => said; }, x.said || []);
-    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || [];
+    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.refreshLost = x.refreshLost || []; if (x.landing) obs.landing = x.landing;
     // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)
     const served = x.served || {}; for (const [k, at] of queries(obs, x.route)) if (!(k + '|' + at in served)) served[k + '|' + at] = { known: true, total: obs.figs.find((f) => f.key === k)?.n ?? 0, rows: [] };
     read.push({ route: x.route, obs, served });

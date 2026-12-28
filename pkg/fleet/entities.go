@@ -1088,12 +1088,12 @@ func (q *Query) serviceListRef(s *ServiceRecord, created OriginCount) EntityRef 
 // it exposes tools (an mcp interface), an http service when it serves an
 // openapi or grpc interface, and a worker otherwise.
 func skeletonOf(ifaces []contract.Interface) string {
+	if (&contract.Contract{Interfaces: ifaces}).IsAgent() { // the one agent rule (contract.IsAgent)
+		return "agent"
+	}
 	shape := "worker"
 	for _, i := range ifaces {
-		switch i.Type {
-		case contract.InterfaceTypeMCP:
-			return "agent"
-		case contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC:
+		if i.Type == contract.InterfaceTypeOpenAPI || i.Type == contract.InterfaceTypeGRPC {
 			shape = "http"
 		}
 	}
@@ -1309,14 +1309,39 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 // reports for it, else unknown (nothing reported). The service page's claim,
 // its words and its tone read it (facts service.claims).
 func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
-	have := map[string]bool{}
+	var all []ProvisioningStatus
 	for _, u := range q.usesOfOffering(offering) {
-		if ServiceKey(u.Consumer.Key) != svc {
-			continue
+		if ServiceKey(u.Consumer.Key) == svc {
+			all = append(all, u.Provisioning...)
 		}
-		for _, st := range u.Provisioning {
-			have[phaseBucket(st.Phase)] = true
-		}
+	}
+	return claimPhaseOf(all)
+}
+
+// claimWords is a phase bucket's tone and word.
+var claimWords = map[string][2]string{
+	PhaseBucketReady:        {"ok", "OK"},
+	PhaseBucketFailed:       {"err", "Problem"},
+	PhaseBucketProvisioning: {"warn", "Creating"},
+	PhaseBucketRequested:    {"warn", "Claimed, not created"},
+	PhaseBucketDeleting:     {"warn", "Deleting"},
+	PhaseBucketUnknown:      {"unknown", "Can't tell"},
+}
+
+// ClaimWords is the one tone and word every surface says phase bucket
+// phase in (R11-04): a claim its provider has only requested reads
+// "Claimed, not created", never "Creating".
+func ClaimWords(phase string) (tone, word string) {
+	w := claimWords[phase]
+	return w[0], w[1]
+}
+
+// claimPhaseOf is the one phase bucket of statuses, the provisioning one
+// claim (or one configuration of it) reports across environments.
+func claimPhaseOf(statuses []ProvisioningStatus) string {
+	have := map[string]bool{}
+	for _, st := range statuses {
+		have[phaseBucket(st.Phase)] = true
 	}
 	for _, p := range []string{PhaseBucketReady, PhaseBucketProvisioning, PhaseBucketRequested, PhaseBucketFailed, PhaseBucketDeleting} {
 		if have[p] {
@@ -1640,6 +1665,10 @@ func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
 		return x.audience[ServiceKey(r.ParentService)]
 	case r.Kind == KindOwner:
 		return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, r.Key) })
+	case r.Kind == KindRepository:
+		// a repository belongs to the scope that owns one of its services, so a
+		// team's "repositories with no CI" never counts the whole fleet's (R11-01)
+		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return s != nil && x.audience[s.Key] })
 	}
 	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }

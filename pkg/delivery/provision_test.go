@@ -10,6 +10,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
+	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -507,5 +508,89 @@ func TestInterfacePortsFillTheRoutePort(t *testing.T) {
 		if tc.values["port"] != tc.port {
 			t.Errorf("%s: port %v, want %v", name, tc.values["port"], tc.port)
 		}
+	}
+}
+
+// servingStack is lgtmStack with lgtm implementing an interface that
+// serves otlp over grpc on 4317 through the route ingest.route names.
+func servingStack() Revision {
+	rev := composed(c2, lgtmStack)
+	r := rev.ConfigRefs["lgtm"]
+	r.Interface = &adapterkit.Bundle{Contract: &contract.Contract{Interface: &contract.CanonicalInterface{
+		Serves: []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "ingest.route"}, {Name: "spare", Port: 80}}}}}
+	rev.ConfigRefs["lgtm"] = r
+	return rev
+}
+
+// TestPartRouteRendersBackendFromServes: the route lgtm's serves[otlp]
+// names sends to lgtm's claim on the served port.
+func TestPartRouteRendersBackendFromServes(t *testing.T) {
+	reqs, unknown := provisionRequests(servingStack(), "staging")
+	want := map[string]any{"claim": ResourceName("", "invoices", "lgtm", "staging"), "serves": "otlp", "port": 4317}
+	if got := reqs["ingest-route"].values; !reflect.DeepEqual(got["backend"], want) || got["port"] != 4317 || unknown != nil {
+		t.Fatalf("got %+v %v", got, unknown)
+	}
+	if _, set := reqs["ui-route"].values["backend"]; set {
+		t.Fatalf("a route no serves entry names: %+v", reqs["ui-route"].values)
+	}
+}
+
+// TestPartRouteBackendNamesTheHeadAsPlanned: the claim a part route sends
+// to is the name the plan gives the head, from the Stage's service
+// identity, even when the contract names another domain.
+func TestPartRouteBackendNamesTheHeadAsPlanned(t *testing.T) {
+	to := servingStack()
+	to.Bundle.Contract.Service.Domain = "platform"
+	var head string
+	for _, c := range planProvision(Revision{}, to, nil).Changes {
+		if c.Configuration == "lgtm" {
+			head = c.Name
+		}
+	}
+	reqs, _ := stageRequests(to, ServiceRef{Name: "invoices"}, "staging")
+	if got := reqs["ingest-route"].values["backend"].(map[string]any)["claim"]; head == "" || got != head {
+		t.Fatalf("backend claim %v, planned head %q", got, head)
+	}
+	if reqs, _ := stageRequests(Revision{Digest: c2}, ServiceRef{Name: "invoices"}, "staging"); reqs != nil {
+		t.Fatalf("an unreadable revision: %+v", reqs)
+	}
+}
+
+// TestHeadRouteKeepsInterfacePorts: a route that is no part takes its port
+// from the interface it names, with no backend, even one it wrote itself.
+func TestHeadRouteKeepsInterfacePorts(t *testing.T) {
+	rev := composed(c2, map[string]map[string]any{"route": {"interface": "api", "backend": map[string]any{"claim": "other", "serves": "x", "port": 1}}})
+	rev.Bundle.Contract.Interfaces = []contract.Interface{{Name: "api", Port: 8080}}
+	reqs, _ := provisionRequests(rev, "staging")
+	if got := reqs["route"].values; got["port"] != 8080 || got["backend"] != nil {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+// TestUseNamedBackendStays: a use called backend (a string) is no route
+// backend and renders as written.
+func TestUseNamedBackendStays(t *testing.T) {
+	reqs, _ := provisionRequests(composed(c2, map[string]map[string]any{"telemetry": {"backend": "obs-platform"}}), "staging")
+	if got := reqs["telemetry"].values["backend"]; got != "obs-platform" {
+		t.Fatalf("got %v", got)
+	}
+}
+
+// TestProvisionTooLargeNamesTheOriginGoldenPath: a service created from a
+// golden path that outgrows a plan is told to create another service from
+// that golden path; one with no origin is not.
+func TestProvisionTooLargeNamesTheOriginGoldenPath(t *testing.T) {
+	var refs []validation.ResolvedConfigRef
+	for i := range MaxProvisionChanges + 2 {
+		r := offeringRef(c3, pgSchema, false)
+		r.Name = "db" + string(rune('a'+i))
+		refs = append(refs, r)
+	}
+	to := consumer(c2, "", refs...)
+	to.Bundle.Contract.Service.Origin = &contract.Origin{Ref: "oci://ghcr.io/acme/templates/observability-stack:1.0.0", Digest: "sha256:x"}
+	p := planProvision(Revision{}, to, nil)
+	if len(p.Unknown) != 1 || !strings.Contains(p.Unknown[0], "22 changes") ||
+		!strings.HasSuffix(p.Unknown[0], "; create another service from the observability-stack golden path") {
+		t.Fatalf("%v", p.Unknown)
 	}
 }

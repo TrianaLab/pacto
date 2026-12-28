@@ -5,7 +5,8 @@ export { ApiError };
 // cli: the next command a refusal names, when it names one; path: the input it is about (the refusal catalog's path),
 // which the screen that raised it maps to its own field (round 9, B4 and B6), never to words of its own
 // configuration and field: the contract configuration the refusal is about and the key inside its values (R15-fields)
-export type Refusal = { code: string; message: string; cli?: string; path?: string; configuration?: string; field?: string };
+// next: the exact call that clears it, when it names one (a UseNotAllowed's draft on the used service: AskAccess)
+export type Refusal = { code: string; message: string; cli?: string; path?: string; configuration?: string; field?: string; next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string } };
 export const NO_ANSWER = 'Pacto did not answer';
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : e == null ? '' : String(e)) || NO_ANSWER;
 
@@ -39,7 +40,7 @@ export const whyText = (e: unknown) => {
 // dashboard does not serve answers its refusal too (NoRegistry without a registry to write to, R15-fields): the server
 // words it, so a 404 is read as any other refusal
 export const refusalOf = (e: unknown): Refusal => browserFault(e) ? { code: PAGE_CODE, message: PAGE_TEXT } : e instanceof ApiError
-  ? { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}), ...(e.configuration ? { configuration: e.configuration } : {}), ...(e.field ? { field: e.field } : {}) }
+  ? { code: e.code || String(e.status), message: messageOf(e), ...(e.cli ? { cli: e.cli } : {}), ...(e.path ? { path: e.path } : {}), ...(e.configuration ? { configuration: e.configuration } : {}), ...(e.field ? { field: e.field } : {}), ...(e.next ? { next: e.next } : {}) }
   // anything else never reached the server (a dropped call, a thrown value): it carries no code, since none was served (R15-fields)
   : e && typeof e === 'object' && 'code' in e && 'message' in e ? { code: String(e.code), message: String(e.message) } : { code: '', message: messageOf(e) };
 

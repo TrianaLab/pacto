@@ -16,7 +16,7 @@ import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
 import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
-import { foundHome, foundSaid } from '../flows/found.ts';
+import { foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
 import { resolve, detail, audAbout, sourceAvailable } from './entity.ts';
@@ -32,6 +32,7 @@ import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type:
 import { send } from '../write.ts';
 import * as drafts from '../draftStore.ts';
 import { patchDoc } from '../flows/mapPatch.ts';
+import { same } from '../plain.ts';
 
 // The Argo CD Applications and Flux objects that declare a step (the impact gate or delivery from the signed OCI bundle).
 export type Adopt = components['schemas']['AdoptionPage'] | null;
@@ -41,6 +42,7 @@ export type Adopt = components['schemas']['AdoptionPage'] | null;
 export const CF_GOALS: [goal: string, label: string, what: string, kind: string][] = [
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
+  ['combine', 'Combine blocks into one offering', 'a monitoring stack: database, bucket, routes and login in one', 'offering'],
   ['environment', W.newEnvironment, 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
   ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
@@ -75,10 +77,11 @@ export function cfDraftFor<T extends { edit?: string; name?: string }>(stored: T
   if ((stored.edit ?? '') === edit) return stored;
   return (edit ? { name: edit, edit } : {}) as Partial<T>;
 }
-// Accept what Pacto found (#600 M15l D1): one accept path per kind. A found offering (a Crossplane XRD the cluster runs) is
-// offered on its Build page, behind The catalog door, in the Declare drawer ?accept=1 opens (unified audit round 1, U42);
-// a found template is the create flow's Found pick with the item picked, then its review
-export const offerAcceptHref = (name: string) => `#/build/offer/${encodeURIComponent(name)}?accept=1`;
+// Accept what Pacto found (#600 M15l D1): one accept path per kind. A found offering (a Crossplane XRD the cluster runs) and
+// a found template are each the create flow's Found pick with the item picked, then its steps and its review
+// R17-12 (RC101): accepting a found offering is the offer wizard itself, the found offering picked and every step (its
+// environments too) the same as building one, the way a found golden path is accepted
+export const offerAcceptHref = (name: string) => cfHref('offer', 1) + '&use=' + encodeURIComponent('found:' + name);
 export const cfAcceptHref = (goal: 'offer' | 'golden-path', name: string) => (goal === 'offer' ? offerAcceptHref(name) : cfHref(goal, 1) + '&use=' + encodeURIComponent(name));
 export const goalOf = (q: URLSearchParams) => CF_GOALS.find((g) => g[0] === q.get('goal') && CF_FLOWS.includes(g[0]));
 export { NEW_LADDER };
@@ -97,7 +100,7 @@ export const OCIOPS: [what: string, git: string, oci: string][] = [
 // release wrapped as it runs, or a reference you point to. Nothing here invents a choice the API did not list. What Pacto
 // inferred (src 'found', key: its fleet key) is declared through the one Declare dialog, never the four steps.
 // href (R13-32): a found item whose one flow is a page of its own (an XRD's accept), which its card opens instead of a pick
-export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string; href?: string };
+export type CfPick = { src: 'found' | 'run' | 'own' | 'starter' | 'iface'; id: string; title: string; says: string; tag: string; start: Record<string, unknown>; params: string[]; key?: string };
 // From an interface (#600 M16 phase 13b-2): ifaceRef is the interface the offering implements, pinned by digest, and
 // adapters the adapter each environment binds ('' every environment, then one per environment that overrides it)
 // avail: the environments step 3 made it available in, by name, for the review; availEdits: those edits by environment id,
@@ -152,10 +155,10 @@ function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]):
   // an offering Pacto found (an XRD) is brought in from The catalog alone (U42: one place, one accept path); the create
   // flow's Found lists the releases that run, which it wraps
   // R13-32 (RC37): the Found tab lists every found kind an offering comes from: the releases that run (wrapped here) and the
-  // kinds a producer defines (XRDs), each opening its one accept flow (foundHome), the same rows The catalog lists
+  // kinds a producer defines (XRDs), each picked here and planned from its inferred record (R17-12: one flow), the same rows The catalog lists
   if (goal === 'offer') return uniquePicks([
     ...running.filter((r) => r.found).map((r) => ({ ...cfRunPick(r), says: `${r.kind === 'helm' ? 'Helm release' : 'Kubernetes objects'} ${r.name} in ${r.ns}`, tag: 'running' })), // R8-36: the tag says running, once
-    ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: {}, params: [], href: foundHome('offering', o.n) })),
+    ...cat.offerings.filter((o) => o.prov === 'inferred' && o.xrd).map((o): CfPick => ({ src: 'found', key: o.key, id: o.n, title: o.n, says: foundSaid(o), tag: 'XRD', start: o.ref ? { inferred: o.ref } : {}, params: [] })),
   ]);
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
@@ -180,7 +183,7 @@ export const STARTER_SRC: Record<string, string> = {
   postgresql: 'CloudNativePG or AWS RDS through Crossplane, per environment', vcluster: 'vcluster chart', 'secrets-store': 'External Secrets Operator',
   cache: 'Valkey operator', 'agent-sandbox': 'kubernetes-sigs/agent-sandbox', observability: 'OpenTelemetry Operator',
   backup: 'Velero with CSI snapshots, or the database\'s own backup', model: 'KServe + vLLM, or an AI gateway to Anthropic, OpenAI or Bedrock',
-  pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream',
+  pacto: 'Pacto Helm chart, by digest', bucket: 'SeaweedFS', queue: 'NATS JetStream', lgtm: 'Grafana LGTM Helm charts',
 };
 // From an interface: each interface the catalog holds with an adapter, as a card; an offering built on it is the same
 // thing on every platform, with the adapter each environment binds picked in Where can teams use it.
@@ -295,7 +298,7 @@ export const REFERRER_KINDS = new Set(['signature', 'decision', 'evidence', 'att
 export type Repo = { k: string; t: string; kinds: string[]; count: number; q: string; obj?: string };
 // what a repository holds, in its words (regRepos' q)
 const REPO_Q: Record<string, string> = { contract: 'one repository per service', offering: 'closed parameters, fixed or tunable', 'golden-path': 'the template teams start from',
-  ladder: 'the ladder and temporary environments', records: 'referrers attached to the artifacts above' };
+  ladder: 'the ladder and temporary environments', records: 'signatures, decisions and evidence about the artifacts above' };
 // The kind an artifact type names, in its words: a Pacto bundle is a contract, a sigstore bundle a signature,
 // conformance results evidence; any other type keeps its own name.
 // (the repository it belongs in: data/api/audit.ts kindWord is what an event is, in words)
@@ -391,7 +394,9 @@ export function followsWords(m: PlatformMap): string | null {
   if (!def) return 'No order of environments is set for every new service: it follows the one its team, domain or label has, and none otherwise.';
   const l = m.ladders.find((x) => x.id === def || x.name === def);
   const envs = (l?.path ?? []).map((id) => m.rungs.find((r) => r.id === id)?.name ?? id);
-  return `After you publish, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
+  // R17-08 (RC64): the same delivery the Review says (attention.svelte.ts deliverWords): publishing a new service delivers
+  // nothing; once its owner chooses where it runs, its versions follow this order
+  return `Publishing delivers nothing: once you choose where it runs, its versions move through ${envs.length ? envs.join(', then ') : `the environments in the order named ${def}`}.${other ? ' A team, domain or label can have an order of its own.' : ''}`;
 }
 // The published gate blocks a ladder step names, by block name, as the gate type the Stages draw them as (a progressive
 // block is drawn as waves, a vulnerability block as vuln, an approval as person): a step that names a block opens its gate
@@ -460,9 +465,12 @@ export function docEnv(m: Pick<NonNullable<PlatformMap>, 'doc'>, name: string): 
 }
 // R8-07 (RC73): what is written is the published document with only the draft's difference on it (data/flows/mapPatch.ts),
 // never the normalized model whole; m.was is the published map an edGraph drew the draft over
-export function mapDoc(m: NonNullable<PlatformMap>, d?: EdDraft): Record<string, unknown> {
+export function mapDoc(m: NonNullable<PlatformMap>, d: EdDraft = edFrom(m)): Record<string, unknown> {
   const next = modelDoc(m, d);
-  return m.doc ? patchDoc(m.doc, modelDoc(m.was ?? m), next) : next;
+  // R11-06 (RC64): the base is the published map as the editor loads it (edFrom, its rules included), so only the person's
+  // edits differ: a base without the rules read every ladder's rules as changed and dropped a ladder's extra ones
+  const was = m.was ?? m;
+  return m.doc ? patchDoc(m.doc, modelDoc(was, edFrom(was)), next) : next;
 }
 // A ladder's path is the draft's as the person left it: a step into an environment the draft deleted stays, named as
 // published, so the plan refuses the ladder that still passes through it (LadderNotLinear) instead of the step vanishing.
@@ -553,7 +561,6 @@ const edRead = (): EdRec | null => { const r = drafts.read<EdDraft>(...ED); retu
 // edKey (RC46): the platform map draft's stored record (object, source map, base): the one Discard removes
 export const edKey = (): string => { const r = drafts.read<EdDraft>(...ED, 'map'); return r ? drafts.recId(r) : ''; };
 const edWrite = (r: EdRec | null) => drafts.replace<EdDraft>(...ED, r ? { rev: r.from ? drafts.revOf(r.from) : '', value: r.draft, base: r.from ?? null, asked: r.asked ?? null, source: 'map' } : null);
-const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 // Every edit draft d made on base from, carried onto base to: an environment or ladder it added, changed or deleted keeps
 // that edit, the rest follow to, and the overlays only an edit sets (availability, the lifetime cap, gate blocks) stay.
 export function edRebase(from: EdDraft, d: EdDraft, to: EdDraft): EdDraft {
@@ -961,7 +968,7 @@ export async function readRepository(path: string): Promise<RepositoryEntityDeta
 // Each page's read (the area's pages in views/arrives/index.ts): Build and its pages, Create, the registry,
 // Welcome, Settings, an advisory and a repository.
 export async function readBuildPage() {
-  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(Promise.resolve().then(() => api.fleetProviders())), soft(Promise.resolve().then(() => api.capabilities()))]);
+  const [map, cat, prov, caps] = await Promise.all([readMap(), soft(catalogWithFacts()), soft(cached('providers', () => Promise.resolve().then(() => api.fleetProviders()))), soft(Promise.resolve().then(() => api.capabilities()))]);
   // nothing read at all (the engine or the server did not answer): the page says why with its Try again, never a blank map
   if (!map && !cat) await readEnv();
   // the integrations the list names: the products Pacto builds on that it detected answering (Flux applies, Crossplane

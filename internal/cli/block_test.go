@@ -317,13 +317,15 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
 		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"},
 			{Code: refusal.CertificateNeverServed, Path: "web", Message: "never served", Next: "drop it", Command: "pacto block plan x"}},
-		Impact: []block.Affected{{Service: "shop", Why: "moves to postgresql"}}}
+		Impact:      []block.Affected{{Service: "shop", Why: "moves to postgresql"}},
+		RemoveParts: &block.PartRemoval{Heading: "Remove the LGTM stack and the parts only it uses", Configurations: []string{"backups", "grafana-db"}}}
 	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil); err != nil ||
 		!strings.Contains(buf.String(), "needs a person: DestructiveNeedsPerson\nwarning CERTIFICATE_NEVER_SERVED at web: never served\n  next: drop it\n  run: pacto block plan x\n"+
-			"note ALLOWED_LIST_UNCHECKED at host: allowed list not read\nreaches: shop: moves to postgresql\n") {
+			"note ALLOWED_LIST_UNCHECKED at host: allowed list not read\nreaches: shop: moves to postgresql\n"+
+			"proposes: Remove the LGTM stack and the parts only it uses: backups, grafana-db (plan again without them to remove them)\n") {
 		t.Fatal(err, buf.String())
 	}
-	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 2 || len(v.Impact) != 1 {
+	if v := app.BlockPlanView(p, &app.BlockSeen{}); v.Files["a.json"] != "{}" || len(v.Notes) != 2 || len(v.Impact) != 1 || v.RemoveParts != p.RemoveParts {
 		t.Fatal(v)
 	}
 	// A wrap's running secret never reaches the printed change; its source is left as given.
@@ -1195,5 +1197,20 @@ func TestBareDocumentKindReadsItsSchema(t *testing.T) {
 		if k == block.KindPolicy && (strings.Contains(out, "were not read") || !strings.Contains(out, "minScore  integer  required  when type: readiness")) {
 			t.Errorf("a gate's branches are not explained:\n%s", out)
 		}
+	}
+}
+
+// R17-30 (RC80): a text get of a whole-document kind prints its document, so a ladder edit sees the environments,
+// offerings and gates it must restate, as -o json does.
+func TestPrintBlockPrintsItsDocument(t *testing.T) {
+	var b strings.Builder
+	printBlock(&b, blockView{Kind: block.KindLadder, Name: "default", Ref: "r/ladders/default:1.0.0", Values: map[string]any{"environments": []any{map[string]any{"name": "test", "gates": []any{"check"}}}}})
+	if want := "ladder default\n  ref: r/ladders/default:1.0.0\n  values:\n    environments:\n        - gates:\n            - check\n          name: test\n"; b.String() != want {
+		t.Fatalf("%q", b.String())
+	}
+	b.Reset()
+	printDoc(&b, "values", nil)
+	if b.Len() != 0 {
+		t.Fatal(b.String())
 	}
 }

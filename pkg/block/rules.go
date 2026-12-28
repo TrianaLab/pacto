@@ -60,7 +60,7 @@ const (
 
 	// StarterOfferings are the offerings Pacto's starter catalog
 	// publishes, the names to look for in an installation that imported it.
-	StarterOfferings = "agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, model, observability, " +
+	StarterOfferings = "agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm, model, observability, " +
 		"oidc-auth, pacto, postgresql, queue, secrets-store and vcluster"
 
 	// GatewayGoldenPath is the starter catalog's golden path that makes a
@@ -111,8 +111,8 @@ const (
 	// RuleAttach is what each attachment target means, with one example
 	// each.
 	RuleAttach = "Each attachable goes on the block it protects, named by target: a certificate on a route, edit.attach [{attachable: tls, target: web}], " +
-		"serves the route's host over TLS (it sets web's tls.certificate), unless a shared gateway serves the route, with its own certificate " +
-		"(the plan warns CERTIFICATE_NEVER_SERVED); a certificate on the service itself, edit.attach [{attachable: tls, target: \"\"}], " +
+		"serves the route's host over TLS (it sets web's tls.certificate), also through a shared gateway, which gives the host a listener " +
+		"of its own; a certificate on the service itself, edit.attach [{attachable: tls, target: \"\"}], " +
 		"hands the app the certificate's Secret to serve TLS on its own; a backup on a database, edit.attach [{attachable: nightly, target: db}]. " +
 		"A target that does not take the attachable is refused AttachmentNotAccepted, naming the targets that do."
 

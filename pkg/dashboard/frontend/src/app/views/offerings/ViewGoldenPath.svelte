@@ -56,6 +56,8 @@
   // Accept opens the one accept flow, the create flow with the template picked (#600 M15l D1)
   const acceptHref = $derived(inf?.acceptable && frame.caps?.declareTemplate ? cfAcceptHref('golden-path', inf.n) : '');
   const t = $derived(gp?.d.service.template);
+  // what it needs and the stacks created from it, the rows its card reads
+  const rows = $derived(t?.rows ?? []);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)
@@ -98,10 +100,11 @@
 {:else}
   <Crumb parts={crumb} level="golden-path" />
   <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="Created from it: {factSaid(GS)}." {code} dels={edit?.dels(kids.map((v) => v.label), GS, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>
-  <BuiltBy />
+  <BuiltBy owner={owner || PLATFORM} />
   {@render edit?.drafts?.()}
   <!-- audit r3 W18: one definition of a golden path, the one the builder's start list reads (GP_IS) -->
   <p class="purpose" data-gp-is>{GP_IS}{edit ? '' : ` Start from it to get a service with what it brings; the platform team keeps it up to date.`}</p>
+  {#each rows as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: <FactFig f={GS} /> created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   {#snippet drawn(right: FocusNode[])}<Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: toneOf('signature.verdict', sigStatus) === 'ok' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />{/snippet}
   <Fig question="What does {name} start from, and what did it create?" {answer}>

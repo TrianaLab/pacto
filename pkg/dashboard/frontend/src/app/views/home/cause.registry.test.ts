@@ -75,8 +75,11 @@ describe('every conformance check names its own fix (R5-15)', () => {
     const n = checkStepOf({ code, env: 'test', subject: { kind: 'interface', name: 'http' } }, 'orders');
     expect(route(n.href).kind).toBe('area');
     expect(n.label).toMatch(/orders/);
-    if (n.flow === 'editor') expect(new URLSearchParams(n.href.split('?')[1]).get('focus'), `${code}: ${n.href}`).toBe('http');
-    else expect(n.href).toMatch(/^#\/(stages\/orders\/test|sources)$/);
+    // R17-09 (RC21): the editor lands on the object in the check's environment (an undeclared call searched in the Add list,
+    // since it is no block yet); a collector is the platform's: anyone off team platform is sent to that team's page
+    const q = new URLSearchParams(n.href.split('?')[1]);
+    if (n.flow === 'editor') { expect(q.get(code === 'DEPENDENCY_UNDECLARED' ? 'find' : 'focus'), `${code}: ${n.href}`).toBe('http'); expect(q.get('env')).toBe('test'); }
+    else expect(n.href).toMatch(/^#\/(stages\/orders\/test|teams\/platform)$/);
   });
   it('names the object in the fix: declare fraud-service, serve the http interface', () => {
     expect(checkStepOf({ code: 'DEPENDENCY_UNDECLARED', env: 'prod', subject: { kind: 'dependency', name: 'fraud-service' } }, 'orders').label).toBe('Declare the call to fraud-service in the contract of orders, or stop the call');

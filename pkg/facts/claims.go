@@ -18,16 +18,6 @@ func init() {
 	defs["service.claims"] = Def{Unit: "claim", Scopes: []string{sObject}, rows: count(serviceClaims)}
 }
 
-// claimWords is a phase bucket's tone and word.
-var claimWords = map[string][2]string{
-	fleet.PhaseBucketReady:        {"ok", "OK"},
-	fleet.PhaseBucketFailed:       {"err", "Problem"},
-	fleet.PhaseBucketProvisioning: {"warn", "Creating"},
-	fleet.PhaseBucketRequested:    {"warn", "Claimed, not created"},
-	fleet.PhaseBucketDeleting:     {"warn", "Deleting"},
-	fleet.PhaseBucketUnknown:      {"unknown", "Can't tell"},
-}
-
 // serviceClaims is one row per offering a resolved dependency of the service
 // is a provider of, each once: "<offering>\t<phase>\t<tone>\t<word>".
 func serviceClaims(q *fleet.Query, s Scope) ([]string, error) {
@@ -45,8 +35,8 @@ func serviceClaims(q *fleet.Query, s Scope) ([]string, error) {
 		}
 		seen[p.Offering] = true
 		ph := q.ClaimPhase(v.Service.Key, p.Offering)
-		w := claimWords[ph]
-		rows = append(rows, p.Offering+"\t"+ph+"\t"+w[0]+"\t"+w[1])
+		tone, word := fleet.ClaimWords(ph)
+		rows = append(rows, p.Offering+"\t"+ph+"\t"+tone+"\t"+word)
 	}
 	return rows, nil
 }

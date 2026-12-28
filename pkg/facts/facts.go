@@ -127,7 +127,15 @@ type Def struct {
 	// none for a caller nobody identified, whose answer is unknown. A key has rows or asks, never both.
 	asks func(in Input, s Scope) (rows []Asked, known bool, err error)
 	rows func(in Input, s Scope) (rows []string, value *float64, known bool, err error)
+	// person registers a fact whose rows are the reader's own without asking an act (what they may add, their own
+	// previews): its answer depends on who reads it. Every other fact that asks no act is the fleet's, the same for every
+	// reader (R17-04, RC02: examples/demo TestFleetFactsIgnoreTheViewer holds it over every persona).
+	person bool
 }
+
+// PersonScoped reports whether d's answer depends on who reads it: its rows ask an act of their reader (asks), or it is
+// registered as the reader's own (person). Any other fact is the fleet's: the same rows for every reader.
+func (d Def) PersonScoped() bool { return d.asks != nil || d.person }
 
 const (
 	sTeam    = "team"
@@ -171,8 +179,8 @@ var defs = map[string]Def{
 	"services.unowned": {Unit: "service", Scopes: nil, rows: count(func(q *fleet.Query, _ Scope) ([]string, error) {
 		return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Ownership: fleet.OwnershipUnowned})
 	})},
-	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
-	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
+	"services.error":   {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
+	"services.warning": {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)
 	"services.problem": {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesProblem))},
 	"findings.open":    {Unit: "finding", Scopes: todoScopes, rows: count(findingsOpen)},
@@ -548,10 +556,16 @@ func worstIs(sev string) func(*fleet.Query, Scope) ([]string, error) {
 }
 
 // servicesProblem is the services in scope whose worst open finding is an
-// error or a warning: services.error plus services.warning, each once.
+// error or a warning: services.error plus services.warning, each once, worst
+// first (the services in error, then those at a warning, each by key), so the
+// first page of a list paged from it (Home's Problems fold) leads with the
+// errors, as the list drawn whole did.
 func servicesProblem(q *fleet.Query, s Scope) ([]string, error) {
 	marks, err := marksOf(q, s)
-	return slices.Sorted(maps.Keys(marks)), err
+	notErr := func(k string) bool { return marks[k] != "error" }
+	return slices.SortedFunc(maps.Keys(marks), func(a, b string) int {
+		return cmp.Or(cmp.Compare(b2i(notErr(a)), b2i(notErr(b))), cmp.Compare(a, b))
+	}), err
 }
 
 // marksOf is each service in scope marked by its worst open finding

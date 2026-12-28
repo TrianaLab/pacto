@@ -335,7 +335,7 @@ describe('the neighbourhood scales', () => {
       expect(agg).toHaveLength(2);
       // the problems are drawn first, and an aggregate is as bad as the worst it holds
       expect(sc.nodes.filter((x) => /^c-/.test(x.name) && x.state === 'breaking')).toHaveLength(Math.min(15, consumers.filter((c) => c.state === 'err').length));
-      expect(agg[0]).toMatchObject({ name: `+${(n - 15).toLocaleString('en-US')} more`, href: null });
+      expect(agg[0]).toMatchObject({ name: `+${(n - 15).toLocaleString('en-US')} more callers`, href: null });
       expect(agg[1]).toMatchObject({ name: 'More dependencies', href: null });
     } else expect(agg).toHaveLength(0);
   });
@@ -363,6 +363,78 @@ describe('the neighbourhood scales', () => {
     const big = neighbourhood({ ...m, far: { ...r.far, callers: Array.from({ length: 20 }, (_, i) => ({ name: `f-${i}`, domain: 'edge', state: 'ok' })), callersTotal: 30 } }, { far: true });
     expect(holds(big)).toEqual([]);
     expect(Object.values(big.more!).find((x) => /callers of callers/.test(x.title))!.note).toMatch(/^10 more Pacto does not list here/);
+  });
+  // #452 composable blocks: a head and its parts are one box until one more hop unfolds them, every word and tone the
+  // server's (fleet ServiceParts)
+  type Tone = 'ok' | 'warn' | 'err' | 'unknown';
+  const cfg = (configuration: string, title = configuration, tone: Tone = 'ok', offering = 'o-' + configuration) => ({ configuration, title, offering, tone, word: tone === 'ok' ? 'OK' : "Can't tell" });
+  const hd = (c: ReturnType<typeof cfg>, parts: ReturnType<typeof cfg>[], worst: Tone = 'ok', said = '') => ({ ...c, parts, worst, said });
+  const stack = (o: Partial<NonNullable<ServiceModel['stack']>> = {}): NonNullable<ServiceModel['stack']> => ({ heads: [hd(cfg('obs', 'Telemetry store'), ['db', 'store', 'route', 'cert', 'dns', 'login', 'route2', 'cert2', 'dns2', 'store2'].map((n) => cfg(n)), 'ok', '10 parts, all Ready')], shared: [], empty: [], ...o });
+  it('scene folds parts under their head', () => {
+    const m = svc({ name: 'obs-platform', stack: stack() });
+    const sc = neighbourhood(m);
+    const head = sc.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(head).toMatchObject({ state: 'ok', kl: '▸ 10 parts, all Ready', href: '#/offerings/o-obs' });
+    expect(sc.nodes.some((n) => n.name === 'db')).toBe(false);
+    expect(sc.far).toBe(true);
+    expect(sc.note).toMatch(/Show one more hop to unfold the parts/);
+    expect(holds(sc)).toEqual([]);
+    const notReady = neighbourhood(svc({ stack: stack({ heads: [hd(cfg('obs', 'Telemetry store'), [cfg('db', 'db', 'err'), cfg('store', 'store', 'unknown'), cfg('route')], 'err', '3 parts, 2 not Ready')] }) }));
+    expect(notReady.nodes.find((n) => n.name === 'Telemetry store')).toMatchObject({ state: 'breaking', kl: '▸ 3 parts, 2 not Ready' });
+    const wide = neighbourhood(m, { far: true });
+    expect(holds(wide)).toEqual([]);
+    const h = wide.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(h.kl).toBe('▾ 10 parts, all Ready');
+    const db = wide.nodes.find((n) => n.name === 'db')!;
+    expect(wide.edges.find((e) => e.ids === `${h.id} ${db.id}`)).toMatchObject({ label: 'needs' });
+    expect(wide.plats.map((p) => p.label)).toContain('Parts of Telemetry store');
+    // no name is hard-coded: the words are the configuration names and titles the data gives
+    expect(readFileSync('src/app/iso/scenes.ts', 'utf8')).not.toMatch(/lgtm|'gateway'|observability-stack/);
+  });
+  it('empty slot draws a dashed socket', () => {
+    // the server says a head with an empty need needs attention (its Worst)
+    const sc = neighbourhood(svc({ stack: stack({ heads: [hd(cfg('obs', 'Telemetry store'), [cfg('db')], 'warn', '1 part, all Ready')], empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });
+    const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
+    // drawn as unknown (dashed, faded), in the page's own words: nothing fills it yet
+    expect(sock).toMatchObject({ state: 'unknown', stw: 'Empty: nothing fills it yet', glyph: '○', href: null });
+    const h = sc.nodes.find((n) => n.name === 'Telemetry store')!;
+    expect(sc.edges.find((e) => e.ids === `${h.id} ${sock.id}`)).toBeTruthy();
+    expect(h.state).toBe('attention');
+    expect(holds(sc)).toEqual([]);
+    // folded, no socket is drawn and the head says it needs attention
+    expect(neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) })).nodes.some((n) => n.name === 'needs a bucket')).toBe(false);
+  });
+  it('sheet lists only providers of the slot offering', () => {
+    const sc = neighbourhood(svc({ name: 'obs-platform', stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: ['telemetry', 'archive'] }] }) }), { far: true });
+    const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
+    expect(sock.act).toBe('Select to fill it');
+    const sheet = sc.more![sock.more!];
+    expect(sheet.title).toBe("Fill obs' storage: it needs a bucket");
+    // Create new first, then exactly the bucket configurations the data names: no part of another offering is offered
+    expect(sheet.items.map((x) => x.name)).toEqual(['Create new', 'Use telemetry', 'Use archive']);
+    expect(sheet.items[0].href).toBe('#/services/obs-platform?edit=1&add=bucket');
+    expect(sheet.items[1].href).toBe('#/services/obs-platform?edit=1&focus=obs&field=storage&set=telemetry');
+    expect(sheet.items.some((x) => /db|store|route/.test(x.name))).toBe(false);
+    // nothing else of that offering: Create new alone
+    const none = neighbourhood(svc({ stack: stack({ empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });
+    expect(none.more![none.nodes.find((n) => n.name === 'needs a bucket')!.more!].items.map((x) => x.name)).toEqual(['Create new']);
+  });
+  it('shared part draws edges to both heads', () => {
+    const st = stack({ heads: [hd(cfg('obs', 'Telemetry store'), [cfg('db')], 'ok', '1 part, all Ready'), hd(cfg('search', 'Search index'), [])], shared: [{ ...cfg('backups'), heads: ['obs', 'search'] }] });
+    const sc = neighbourhood(svc({ stack: st }));
+    const id = (n: string) => sc.nodes.find((x) => x.name === n)!.id;
+    const a = sc.edges.find((e) => e.ids === `${id('Telemetry store')} ${id('backups')}`)!, b = sc.edges.find((e) => e.ids === `${id('Search index')} ${id('backups')}`)!;
+    expect(a.label).toBe('shared by obs and search');
+    expect(b.label).toBe('shared by obs and search');
+    expect([a.hover, b.hover].filter(Boolean)).toHaveLength(1); // said once, the second on hover
+    expect(holds(sc)).toEqual([]);
+  });
+  it('holds a stack of many parts and long names, the rest one More parts away', () => {
+    const long = 'a-very-long-configuration-name-that-a-person-typed';
+    const st = stack({ heads: [hd(cfg('obs', 'A telemetry store with a very long title from its schema'), Array.from({ length: 40 }, (_, i) => cfg(`${long}-${i}`)), 'ok', '40 parts, all Ready')] });
+    const sc = neighbourhood(svc({ stack: st }), { far: true });
+    expect(holds(sc)).toEqual([]);
+    expect(Object.values(sc.more!).find((x) => x.title === 'More parts')!.items).toHaveLength(29);
   });
 });
 
@@ -901,6 +973,9 @@ describe('marks explain themselves (W32)', () => {
   it('a requester plate says its state beside its mark, never only its accepted range', () => {
     expect(klOf('accepts ^16.0.0 · not compliant')).toBe('not compliant');
     expect(klOf('offering')).toBe('offering');
+    // R11-36: a line cut to fit says so with an ellipsis, at most 30 characters
+    expect(klOf('exception · never safe to deploy before the vendor patch lands')).toMatch(/…$/);
+    expect(klOf('exception · never safe to deploy before the vendor patch lands').length).toBeLessThanOrEqual(30);
     const css = Object.values(import.meta.glob('../styles/views.css', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>)[0];
     // the connect ring is no unexplained mark on every block: it shows only where it is pointed at or selected
     expect(css).not.toMatch(/\.iso-port \{[^}]*opacity: \.9/);

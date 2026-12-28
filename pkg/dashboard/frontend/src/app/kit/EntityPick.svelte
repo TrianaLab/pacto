@@ -18,7 +18,7 @@
   // entity rule, its refusals at field) and hands it here, so one check drives both
   type Props = { kind: EntityKind; value?: string; label: string; blank?: boolean; disabled?: boolean; placeholder?: string; hint?: string; attrs?: Record<string, string>; oninput?: () => void; check?: FieldCheck; field?: string };
   let { kind, value = $bindable(''), label, blank = false, disabled = false, placeholder = '', hint = '', attrs = {}, oninput, check, field = 'v' }: Props = $props();
-  let read = $state<string[] | null>(null);
+  let read = $state<string[] | null>();
   $effect(() => { const k = kind; void entityValues(k).then((v) => (read = v), () => (read = null)); });
   // a person's own teams exist whether or not they own a service yet
   const vals = $derived(kind === 'team' && read ? uniqueTeams([...read, ...scope.teams]).sort() : read);

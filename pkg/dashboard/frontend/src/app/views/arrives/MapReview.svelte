@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { W } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts } from '../../data/draftStore.ts';
@@ -21,7 +22,8 @@
   import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
-  import { mapPlan, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
+  import { homeScope } from '../../data/shell/home.ts';
+  import { mapPlan, mapReach, goneEnvs as goneOfMap, setMapPlans } from '../../data/builder/mapReview.ts';
   import { figAttrs } from '../../data/figures.ts';
 
   // code: the platform map as typed in Advanced > Code, which replaces the form's document until the next form edit
@@ -33,17 +35,17 @@
   const G = $derived(map && d ? edGraph(map, d) : null);
 
   let clusters = $state<string[]>([]);
-  let labels = $state<ClusterLabels>(null);
+  let labels = $state<ClusterLabels>();
   void readClusterNames().then((c) => (clusters = c ?? []));
   void readClusterLabels().then((l) => (labels = l));
   // the environment offering each environment runs on, from its published placement: a deleted one releases it
-  let offs = $state<Record<string, string> | null>(null);
+  let offs = $state<Record<string, string> | null>();
   void readEnvOfferings().then((o) => (offs = o));
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
   const gone = $derived(map && d ? goneOfMap(map, d).flatMap((x) => x.places) : []);
   const change = () => {
     if (!map || !G || !d) return []; // R15-fields: drawn only once the map is read; an unread map plans nothing
-    return mapChanges(G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
+    return mapChanges(G, d, (s) => selMatch(s, clusters, labels ?? null), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });
   let unErr = $state<Refusal | null>(null);
@@ -81,15 +83,17 @@
   // the plan Review made of the typed Code is the page's one plan (data/builder/mapReview.ts setMapPlans), so every surface
   // that counts the map's change counts what this drawer lists
   $effect(() => setMapPlans(flow.plans));
-  // R6-12 (RC50): the ladders the draft changes (a step, a gate, a gate's policy) and the services they hold, so the review
-  // says who the change reaches, never 'No other service is affected' for a gate every Stage on its ladder checks
-  // a policy the draft edits, by the gate type its block draws (the platform map's blocks)
-  const polTypes = $derived(new Set(Object.keys(d?.pol ?? {}).map((b) => (map?.blocks as Record<string, string> | undefined)?.[b] ?? b)));
-  const touched = $derived(map && G && d ? G.ladders.filter((l) => { const o = map.ladders.find((x) => x.id === l.id); return !o || JSON.stringify(o.path) !== JSON.stringify(l.path) || JSON.stringify(o.gates) !== JSON.stringify(l.gates) || Object.values(l.gates).flat().some((g) => !!d.pol?.[g.block ?? ''] || polTypes.has(g.type)); }) : []);
-  // whom it reaches: the served services with a Stage on those ladders (pkg/facts ladders.services), each once, never a sum
-  // of each ladder's own count (a service on two ladders counted twice)
-  const held = $derived(touched.length ? fact('ladders.services', { object: touched.map((l) => l.name).join(',') }) : null);
-  const holds = $derived(touched.length && held ? `It applies to ${factSaid(held)} on the ${touched.map((l) => l.name).join(', ')} ${touched.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.` : '');
+  // R6-12 (RC50), R11-07: whom the change reaches (data/builder/mapReview.ts mapReach), each figure a served fact: a ladder
+  // whose path changed reaches the services with a Stage on it (pkg/facts ladders.services, each once); a gate on a step
+  // reaches the services with a Stage in the environment the step moves into (services.staged, the gate panel's own
+  // figure), one line per environment, never the whole ladder's nor a sum drawn here
+  const reach = $derived(map && G && d ? mapReach(map, G, d) : { paths: [], steps: [] });
+  const held = $derived(reach.paths.length ? fact('ladders.services', { object: reach.paths.join(',') }) : null);
+  const stepHeld = $derived(reach.steps.map((id) => ({ name: G?.rungs.find((r) => r.id === id)?.name ?? id, f: fact('services.staged', { ...homeScope(), object: id }) })));
+  const holds = $derived([
+    ...(held ? [`It applies to ${factSaid(held)} on the ${reach.paths.join(', ')} ${reach.paths.length === 1 ? 'ladder' : 'ladders'}: each of their Stages checks it.`] : []),
+    ...stepHeld.map((x) => `It holds every promotion into ${x.name} of ${factSaid(x.f)}: each of their Stages there checks it.`),
+  ].join(' '));
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
@@ -105,7 +109,7 @@
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
 {#if map && d && (pending || flow.published.length || flow.plans.length)}
   <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={new Set(sentences.map((x) => x.of ?? x)).size}>
-    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>{W.discardDraft}</button></p>{/snippet}
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: 'Publish the changes', change }]} primary onasked={asked} /></p>

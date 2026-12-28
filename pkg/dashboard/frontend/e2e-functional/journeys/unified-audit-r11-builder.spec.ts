@@ -27,6 +27,15 @@ test.describe('unified audit round 10: builder drafts, doors and the planned cha
     await expect(rows).toHaveCount(0);
   });
 
+  test('[UC-SERVICE-BUILD] edge: R11-07 a golden path\'s card pressed again moves focus to its draft\'s Continue', async ({ page }) => {
+    await open(page, '#/build');
+    await seedGpDraft(page);
+    await open(page, '#/build/service?gp=http-service&from=build');
+    await expect(view(page).locator('[data-cb-offerback="http-service"]')).toContainText('payments-http-service', { timeout: 30_000 });
+    await view(page).locator('[data-cb-gp="http-service"]').click();
+    await expect(view(page).locator('[data-cb-resume="payments-http-service"]')).toBeFocused();
+  });
+
   test('[UC-DECLARE] edge: R10-08 a declare draft survives a reload under its own title, with its changes', async ({ page }) => {
     await open(page, '#/services/legacy-billing');
     await view(page).locator('[data-declare-door]').first().click({ timeout: 30_000 });

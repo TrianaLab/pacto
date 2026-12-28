@@ -466,3 +466,19 @@ func TestRepositoryMixedKindsAndOrphans(t *testing.T) {
 		t.Fatalf("index = %+v", idx)
 	}
 }
+
+// TestRepositoryAudience (R11-01): a team scope keeps only the repositories of
+// its own services, so a team's "repositories with no CI" never counts the
+// fleet's.
+func TestRepositoryAudience(t *testing.T) {
+	q := ciRepoFleet(t,
+		ciRepoSvc{name: "invoices", team: "billing", ns: "shop", prov: ciRepoSigned(acmeX, v2Signer)},
+		ciRepoSvc{name: "orders", team: "shop", ns: "shop", prov: ciRepoSigned("https://github.com/Acme/orders", v2Signer)})
+	if n := len(repoList(t, q, EntityFilter{}).Entities); n != 2 {
+		t.Fatalf("fleet repositories = %d, want 2", n)
+	}
+	l := repoList(t, q, EntityFilter{Audience: &Audience{OwnerKeys: []string{"team:billing"}}})
+	if len(l.Entities) != 1 || l.Entities[0].Key != acmeXKey {
+		t.Fatalf("billing repositories = %+v", l.Entities)
+	}
+}

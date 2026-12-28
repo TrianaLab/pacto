@@ -141,7 +141,7 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
 
 <svelte:window onresize={zoomUnder} onkeydown={(e) => zoomOutKey(e, !!ev)} />
 <!-- R6-16 (RC33): a group's log (a domain's 33 services) is one chip naming the group, never one per member -->
-{#snippet mid()}{#if p.get('scope')}<span class="fchip" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
+{#snippet mid()}{#if p.get('scope')}<span class="tag" data-aud-scope>{p.get('scope')}</span>{:else if scopeLifted(p)}<span class="more" data-aud-scope-lifted>Every team's events about {(p.get('obj') ?? '').split(',').join(', ')}</span>{:else}<ShowChip {teams} row={false} />{/if}{/snippet}
 <PageHeader title="Audit log" n="Who changed what, where and when." asOf={page.asOf} {code} {actions} {mid} ask={spec} />
 {#if page.buckets?.length}<AudStrip {page} {lo} {hi} {rangeTxt} filters={filtersQ} />{/if}
 <TimelineFilters {page} q={p} events={page.events ?? []}>{#snippet extra()}<p class="more aud-chainl"><a href={wq('#/audit', { view: chainV ? '' : 'chain', focus: '', ap: '', cp: '' })} data-aud-chain="1">{chainV ? 'Back to the list' : 'Chain view'}</a> {chainV ? '' : 'the signature chain of every object, for auditors'}</p>{/snippet}</TimelineFilters>

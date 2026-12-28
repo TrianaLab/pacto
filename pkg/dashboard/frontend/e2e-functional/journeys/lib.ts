@@ -221,3 +221,14 @@ export async function acceptGates(dlg: Locator) {
   await dlg.locator('[data-confirm], .btn.primary').first().waitFor();
   for (const b of await dlg.locator('[data-accept-gate]').all()) await b.check();
 }
+
+// offerFound (R17-12, RC101): offers a found offering the one way, the offer wizard with it picked (its old ?accept=1 address
+// lands there): Choices and Where and who walked, the owner set when one is given, and the Review and publish's publish button
+export async function offerFound(page: Page, name: string, { as = '', owner = '' }: { as?: string; owner?: string } = {}): Promise<Locator> {
+  await open(page, `#/build/offer/${encodeURIComponent(name)}?accept=1`, { as });
+  await expect(page).toHaveURL(new RegExp(`#/build/new\\?goal=offer&step=1&use=found%3A${name}`), { timeout: 15_000 });
+  for (const step of [1, 2]) { await view(page).locator(`[data-cfnext="${step}"]`).click(); await settled(page); }
+  if (owner) { const o = view(page).locator('[data-cff="owner"]'); await o.fill(owner); await o.blur(); }
+  await view(page).locator('[data-cfnext="3"]').click(); await settled(page);
+  return view(page).locator('[data-cf-publish]');
+}

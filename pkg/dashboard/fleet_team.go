@@ -233,11 +233,12 @@ func (m memberSet) add(identity, source string, asOf time.Time) *TeamMember {
 	return t
 }
 
-// contract adds the DRI and the email contacts o declares.
+// contract adds the DRI and the email contacts o declares. An email contact named after the team itself (payments@acme.com
+// for team payments) is the team's mailbox, a contact point listed under Contacts, never a person on the team (R17-20, RC38).
 func (m memberSet) contract(o contract.Owner, asOf time.Time) {
 	m.add(o.DRI, memberContractDRI, asOf)
 	for _, c := range o.Contacts {
-		if c.Type == "email" {
+		if local, _, _ := strings.Cut(c.Value, "@"); c.Type == "email" && !contract.SameTeam(local, o.Team) {
 			m.add(c.Value, memberContractContact, asOf)
 		}
 	}

@@ -248,6 +248,15 @@ describe('the request steps', () => {
   });
 });
 
+describe('a use field in a form', () => {
+  it('carries the name the service it names must serve, so the form offers those services', async () => {
+    const { inputSchemaOf } = await import('./offerings.ts');
+    const s = inputSchemaOf([{ k: 'backend', kind: 'any', p: { configuration: 'provisioning', path: 'backend', tier: 'contract', service: 'otlp' } as never }, { k: 'plain', kind: 'any' }]);
+    expect(s.properties!.backend['x-pacto-service']).toBe('otlp');
+    expect(s.properties!.plain['x-pacto-service']).toBeUndefined();
+  });
+});
+
 // unified audit round 1, U06 (RC06): a request reads Ready only for a delivered version, for every provisioning shape
 import { requestAt as ra } from './offerings.ts';
 import { describe as d6, it as i6, expect as e6 } from 'vitest';
@@ -293,5 +302,17 @@ describe('a request status read', () => {
     resetCore();
     entities.mockResolvedValue(list([]));
     expect(await requestStatus('cache', 'orders')).toBeNull();
+  });
+});
+
+// R11-04 (RC06): Works in names each environment once, in the platform map's name
+import { knowPlatform } from '../envName.svelte.ts';
+describe('Works in (R11-04)', () => {
+  it('never repeats an environment, and names it as the platform map does', () => {
+    knowPlatform(['test', 'staging', 'production']);
+    try {
+      expect(worksIn({ envs: ['prod', 'production', 'stage'], envsPartial: false })).toBe('production · staging');
+      expect(worksIn({ envs: [], bound: { every: false, envs: ['production', 'prod'], failing: [], unknown: [] }, envsPartial: false })).toBe('production');
+    } finally { knowPlatform([]); }
   });
 });

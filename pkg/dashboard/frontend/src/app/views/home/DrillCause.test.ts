@@ -34,14 +34,15 @@ describe('conformance checks open their own fix', () => {
   afterEach(() => { document.body.innerHTML = ''; location.hash = ''; });
   const drift = { fixKey: 'checks:orders:runtime', category: 'non-compliant', code: 'NON_COMPLIANT', severity: 'error', service: 'orders', label: 'orders', summary: 'Operational target has confirmed drift', reason: 'the target has confirmed compliance drift', nextStep: 'Open the findings for this operational target', entity: { kind: 'target', key: 't1', label: 'orders', environment: 'prod' } } as never;
   const chk = (code: string, name: string, target = 't1') => ({ code, env: 'prod', path: '', message: `${code} message`, severity: 'error', by: '', at: '', subject: { name }, target });
-  it('a selected check names its object and opens the editor on it', () => {
+  it('a selected check names its object and opens the editor on it: an undeclared call searched in the Add list (R17-09)', () => {
     location.hash = '#/?drill=checks%3Aorders%3Aruntime';
     const t = document.body.appendChild(document.createElement('div'));
     const c = mount(DrillCause, { target: t, props: { it: drift, find: chk('DEPENDENCY_UNDECLARED', 'fraud-service'), impactHref: '#/' } });
     flushSync();
     const a = t.querySelector<HTMLAnchorElement>('[data-dc-next]')!;
     expect(a.textContent).toBe('Declare the call to fraud-service in the contract of orders, or stop the call');
-    expect(a.getAttribute('href')).toBe('#/services/orders?edit=1&focus=fraud-service');
+    // R17-09 (RC21): in the environment the check failed in
+    expect(a.getAttribute('href')).toBe('#/services/orders?edit=1&find=fraud-service&env=prod');
     expect(t.textContent).not.toMatch(/operational target|NON_COMPLIANT/);
     unmount(c);
   });

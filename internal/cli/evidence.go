@@ -65,6 +65,7 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 			opts.UsageNotReported, _ = cmd.Flags().GetBool("usage-not-reported")
 			opts.Mismatches, _ = cmd.Flags().GetStringArray("mismatch-path")
 			opts.Reason, _ = cmd.Flags().GetString("reason")
+			opts.Status, _ = cmd.Flags().GetStringToString("status")
 			opts.Cluster = producedClusterFlags(cmd)
 			var err error
 			if opts.ObservedAt, err = observedAtFlag(cmd); err != nil {
@@ -100,6 +101,7 @@ func newEvidenceProvisionedCommand(svc *app.Service, _ *viper.Viper) *cobra.Comm
 	cmd.Flags().String("expires-at", "", "when the resource stops being usable unless renewed, such as a certificate's end of validity (RFC3339); within 14 days it raises PROVISIONING_EXPIRING")
 	cmd.Flags().String("reason", "", "why the resource is not Ready, in the provider's words (at most 256 printable bytes, never a URL with credentials)")
 	cmd.Flags().StringArray("mismatch-path", nil, "dot path where the resource observed after apply differs from the request (repeatable, at most 20; paths only, a value with a colon, an equals sign or a space is refused)")
+	cmd.Flags().StringToString("status", nil, "status value at a path the offering's interface declares in outputs.status, as path=value (at most 16 values of 512 bytes, never a URL with credentials); a use's x-pacto-fills reads it")
 	cmd.Flags().String("cluster-uid", "", "for an environment whose offering produces a cluster: the produced cluster's uid")
 	cmd.Flags().String("cluster-oidc-issuer", "", "the OIDC issuer of the produced cluster's service account tokens")
 	cmd.Flags().String("cluster-member-key", "", "the id of the key the produced cluster's member Pacto signs with")

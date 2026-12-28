@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "observability-stack variables",
+  "description": "The values a stack service created from the observability-stack golden path chooses.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "size": {
+      "type": "string",
+      "description": "How much the stack holds in production.",
+      "enum": ["small", "medium", "large"],
+      "default": "medium",
+      "x-pacto-tier": "tunable",
+      "x-pacto-renders": ["environments/production.yaml#/lgtm/size"]
+    }
+  }
+}

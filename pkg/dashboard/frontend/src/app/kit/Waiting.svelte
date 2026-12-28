@@ -10,7 +10,7 @@
   export function loadSaid(l: W['__pactoLoad'] = (window as W).__pactoLoad): string {
     if (!l || !booting()) return '';
     // R5-39: never a parenthesis inside the sentence a caller wraps in one
-    if (l.done) return 'Pacto is downloaded, starting it';
+    if (l.done) return 'starting Pacto';
     return l.total ? `${Math.min(99, Math.floor((l.got / l.total) * 100))}% downloaded` : 'downloading Pacto';
   }
   // said: the line a progress follows, without its trailing ellipsis (R16-12): "Loading this page (40% downloaded)", never

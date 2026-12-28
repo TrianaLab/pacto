@@ -6,13 +6,14 @@
 import { ApiError, refusalOf, whyText } from '../data/errors.ts';
 import type { FieldCheckBody } from '../../lib/api.ts';
 import { checkField } from '../data/flows/reads.ts';
-import { validation, type Rule, type Validation } from './validation.ts';
+import { validation, CHECKING, type Rule, type Validation } from './validation.ts';
 
 export type FieldRefusal = { code: string; path?: string; message: string };
 // the plan check of the values held now: the refusals it answers ([] when the values hold)
 export type PlanCheck = () => Promise<FieldRefusal[]>;
 export const CHECK_MS = 250;
-export const CHECKING = 'Pacto is checking these values.';
+// CHECKING lives in validation.ts, which says a form busy while its check runs
+export { CHECKING } from './validation.ts';
 export const unchecked = (why: string) => `Pacto could not check these values (${why}), so they cannot be used yet.`;
 
 // A refusal the plan answered as an error (a 4xx carrying its code) is that refusal; anything else is a check that failed.
@@ -58,6 +59,10 @@ export class FieldCheck {
     });
   }
   get pending() { return this.#pending; }
+  // answered: the check has answered once. A re-check (new values, or new data a background refresh brought) keeps the last
+  // answer drawn until the next lands (R17-11, RC106): a form, drawer or sign-in waits on the first answer only, never
+  // leaves the page while a re-check runs
+  get answered() { return this.refusals !== null; }
   // the refusals at one field
   at(f: string): FieldRefusal[] { return refusalsAt(this.refusals ?? [], this.field, f); }
   of(f: string): string { return this.at(f)[0]?.message ?? ''; }

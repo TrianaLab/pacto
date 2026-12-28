@@ -27,7 +27,7 @@ export { svcOf, itemPk } from '../api/findings.ts';
 export { problemsOf } from '../api/home.ts';
 export { type ProductAttentionList, type BlockDetail, type BlockChangeBody, type BlockPlan, type DeliveryInbox, type RepositoryEntityDetail, type ProductAffected } from '../../../lib/api.ts';
 export { edLoad, edSave, edGraph, edNewLadder, availIn, edAvail, type EdDraft, type PlatformMap, CF_STEPS, cfHref, cfDraftFor, slugName, CF_KINDS, cfKind, cfLoad, cfSave, cfKept, cfNew, cfFound, cfPickKey, cfStarters, cfTabs, cfStepOf, cfIfaces, cfOwnPick, cfChartPick, offerAcceptHref, cfRunPick, cfChange, cfYaml, type CfPick, type Release, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs, callerWord, planWord, repoRows, badgeLine, CALLER_NEXT, readSettingsDecl, installSettingsActs, goalOf, readMap, readBuildPage, readCreatePage, readRegistryPage, readSettingsPage, readVulnPage, readRepoPage, fromStarter, STARTER_LABEL, cfAcceptHref, followsWords, starterNote } from '../api/arrives.ts';
-export { type Catalog, isDeclared, type FoundCatalog, catalogWithFacts, offeringPage, goldenPathPage, myServices, type Off, sigWord, type GoldenPathPage, type InferredGoldenPath, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, offeringFacts, factsOf, teamOf, LIMIT, type Facts, REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus, requestablePage, requestStatus, myRequests } from '../api/offerings.ts';
+export { type Catalog, isDeclared, type FoundCatalog, catalogWithFacts, offeringPage, goldenPathPage, myServices, type Off, sigWord, type GoldenPathPage, type InferredGoldenPath, offeringCode, offeringOwner, offeringDecides, requestHref, requestResultHref, usedByText, withFacts, worksIn, worksInText, type OfferingPage, offeringFacts, factsOf, teamOf, LIMIT, type Facts, REQUEST_STATES, requestAt, producesSecret, familyOf, type RequestStatus, requestablePage, requestStatus, myRequests, offeringRowsOf, goldenRowsOf, rowsRead } from '../api/offerings.ts';
 export { ladderHrefOf, type Ladder, type MapLadder, type Rung, toYaml } from '../api/delivery.ts';
 export { readInterfaces, interfaceStart, type Iface, type AdapterChoice, confOf, confWords, providedBy, kindLabel, type Implementation, type Provided, settingsWords, facetsOf, groupsOf, famLabel, readCanonical } from '../api/canonical.ts';
 export { revOf, perService, type AffectedItem, ageWords, type VGate, vFacts, vLine, nOf, type VFacts, found, pkgOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords } from '../api/vulns.ts';
@@ -37,5 +37,8 @@ export { type Aud, loadIso, platformOrder } from '../api/entity.ts';
 export { knownAccounts, accountWords, type KnownAccount } from '../api/identity.ts';
 export { boxesOf, routesOf } from '../api/databox.ts';
 export { foundClusters, clusterMembers, clusterName, type readSources } from '../api/ops.ts';
-export { draftHref } from '../api/drafts.ts';
+export { draftHref, readDrafts } from '../api/drafts.ts';
+// #452 composable blocks: who may send to a service, the asks for access, a provision grouped under its heads
+export { servingServices, askForAccess, accessAsks, keyLabel, domainLabels, type AccessNext, type Ask } from '../api/access.ts';
+export { provisionGroups, configTitles } from '../api/composed.ts';
 export { platformFields } from '../api/canonical.ts';

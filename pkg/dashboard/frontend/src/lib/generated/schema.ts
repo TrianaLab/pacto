@@ -2374,13 +2374,14 @@ export interface components {
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description Kept for compatibility; read cli */
             command: string;
             configuration?: string;
             field?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -2497,7 +2498,7 @@ export interface components {
             count: number;
             /** Format: date-time */
             day: string;
-            /** @description Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count */
+            /** @description Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), op (restarted, scaled, frozen, backed up or restored), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count */
             groups: components["schemas"]["Auditlog.Count"][] | null;
         };
         "Auditlog.Count": {
@@ -2774,6 +2775,16 @@ export interface components {
             /** @description What was not read, when completeness is partial */
             partial?: string;
         };
+        "Block.Destroyed": {
+            configuration: string;
+            offering: string;
+        };
+        "Block.EmptySlot": {
+            configuration: string;
+            needs: string;
+            next?: components["schemas"]["Refusal.Call"];
+            path: string;
+        };
         "Block.EnvLimits": {
             defaultDeny?: boolean;
             ingressClassName?: string;
@@ -2803,6 +2814,9 @@ export interface components {
         };
         "Block.FieldDetail": {
             binding?: string;
+            constraints?: {
+                [key: string]: unknown;
+            };
             default?: unknown;
             deprecated?: boolean;
             description?: string;
@@ -2895,6 +2909,14 @@ export interface components {
             };
             name: string;
             path: string[] | null;
+        };
+        "Block.Need": {
+            /** @description The offering a sibling configuration there provides */
+            offering: string;
+            /** @description The configuration field the need is set at */
+            path: string;
+            /** @description The schema requires it */
+            required?: boolean;
         };
         "Block.Note": {
             agent?: string;
@@ -3132,6 +3154,8 @@ export interface components {
             kind: string;
             /** @description The name consumers know the block by */
             name: string;
+            /** @description In the summary: each sibling configuration the block's schema needs, by path and offering */
+            needs?: components["schemas"]["Block.Need"][] | null;
             /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
             origin?: string;
             /** @description What the block produces */
@@ -3153,12 +3177,16 @@ export interface components {
             rendersOn?: "workload" | "control-plane";
             /** @description What the block needs from elsewhere */
             requires?: components["schemas"]["BlockNeed"][] | null;
+            /** @description In the summary: what it needs and serves, in the words its card and page say (block.SummaryRows) */
+            rows?: string[] | null;
             /** @description With detail schema: the block's closed parameters, tiers included */
             schema?: {
                 [key: string]: unknown;
             };
             /** @description With detail schema: one page of field details from the kind's schema at the block's version */
             schemaFields?: components["schemas"]["Block.SchemaDetail"];
+            /** @description In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list */
+            serves?: components["schemas"]["Contract.InterfaceServe"][] | null;
             /** @description The providers the block has setup steps for */
             setup?: string[] | null;
             /** @description Who signed the block, set only when its signature verified */
@@ -3315,6 +3343,8 @@ export interface components {
             covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
+            /** @description For a removal of a service: each data store it deletes, the configuration of its published head that claims a stateful offering, with the offering */
+            destroys?: components["schemas"]["Block.Destroyed"][] | null;
             /** @description The draft's other files, by path */
             files?: {
                 [key: string]: string;
@@ -3346,6 +3376,10 @@ export interface components {
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
+            /** @description For a service: each head configuration with the parts its needs name, sorted */
+            parts?: {
+                [key: string]: string[] | null;
+            };
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
             /** @description For a service: what its blocks need that Pacto does not make, by the one rule GET /api/fleet/prerequisites answers for a published revision, each with its words, owning team, request and stable id; each is a note too */
@@ -3355,10 +3389,14 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
+            resolves?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
+            /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
+            slots?: components["schemas"]["Block.EmptySlot"][] | null;
         };
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
@@ -3742,6 +3780,7 @@ export interface components {
             kind: string;
             network?: components["schemas"]["Contract.InterfaceNetwork"];
             outputs: components["schemas"]["Contract.InterfaceOutputs"];
+            serves?: components["schemas"]["Contract.InterfaceServe"][] | null;
             xrd: string;
         };
         "Contract.Capability": {
@@ -3950,6 +3989,21 @@ export interface components {
         "Contract.InterfaceResource": {
             group: string;
             kind?: string;
+        };
+        "Contract.InterfaceServe": {
+            /** @description Who may reach it, when narrowed */
+            allow?: string;
+            /** @description The name a consumer reaches */
+            name: string;
+            /**
+             * Format: int64
+             * @description Its port
+             */
+            port: number;
+            /** @description Its protocol */
+            protocol: string;
+            /** @description The route it serves under, when one */
+            route?: string;
         };
         "Contract.InterfaceStatus": {
             echoes?: string;
@@ -4311,12 +4365,13 @@ export interface components {
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             configuration?: string;
             /** @description Kept for compatibility; read path */
             field?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -4549,13 +4604,14 @@ export interface components {
              * @description A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
+            code: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description Kept for compatibility; read cli */
             command?: string;
             configuration?: string;
             field?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };
@@ -5050,6 +5106,14 @@ export interface components {
         "Delivery.ImpactGate": {
             declaredConsumersOnly?: boolean;
         };
+        "Delivery.IngestTrust": {
+            /** @description The uid of the cluster whose ServiceAccount tokens the pair trusts */
+            cluster: string;
+            /** @description The token subject, system:serviceaccount:<namespace>:<name> */
+            subject: string;
+            /** @description The tenant the ingest maps the pair to */
+            tenant: string;
+        };
         "Delivery.InventoryEnvironment": {
             candidate: string;
             name: string;
@@ -5486,6 +5550,10 @@ export interface components {
             expires?: string;
             /** @description The changed value paths of an update or replace, sorted; offering when the offering digest changed */
             fields?: string[] | null;
+            /** @description The values a use filled from the signed report of the service it names, by value path */
+            filled?: {
+                [key: string]: string;
+            };
             /** @description On a delete with deletionPolicy Orphan, the objects the resource composed that the delete keeps on purpose; on a delete-data, the objects the retire kept that it deletes. Each is Kind[.group]/name in the namespace */
             kept?: string[] | null;
             /** @description The resource kind the provider's adapter last reported for this offering; empty before its first report, when the adapter sets it */
@@ -5500,6 +5568,8 @@ export interface components {
             offeringDigest?: string;
             /** @description The repository of the offering contract */
             offeringRepository?: string;
+            /** @description The head configuration this change is a part of; empty for a head */
+            partOf?: string;
             /**
              * @description cluster on the change of an environment, whose offering produces a cluster; empty for every other change
              * @enum {string}
@@ -5516,8 +5586,12 @@ export interface components {
             replaces?: string[] | null;
             /** @description What a restore change brings back and where; absent on every other change */
             restore?: components["schemas"]["Delivery.RestoreParams"];
+            /** @description The heads, sorted, of a part two or more heads need; it folds under none of them */
+            sharedBy?: string[] | null;
             /** @description True when the offering declares stateful state */
             stateful?: boolean;
+            /** @description The cluster and subject pairs, and their tenants, an ingest trusts from the placement of each admitted service */
+            trust?: components["schemas"]["Delivery.IngestTrust"][] | null;
             /**
              * @description manage on the update that moves a wrapped workload from observe-only to managed, once the provider's newest signed report says its render matches what runs
              * @enum {string}
@@ -6045,6 +6119,8 @@ export interface components {
             covers?: string[] | null;
             /** @description The exact declarations the change would publish */
             declarations?: string;
+            /** @description For a removal of a service: each data store it deletes, the configuration of its published head that claims a stateful offering, with the offering */
+            destroys?: components["schemas"]["Block.Destroyed"][] | null;
             /** @description Kept for compatibility; read message */
             detail: string;
             /** @description On PlanStale: the field that alone explains the difference (reason, on-behalf-of person, both or cause); empty when something else moved */
@@ -6077,12 +6153,17 @@ export interface components {
             needsPerson?: string[] | null;
             /** @description The refusal catalog's plain words for each code in needsPerson, joined with '; ': what a page shows instead of the codes */
             needsPersonWhy?: string;
+            next?: components["schemas"]["Refusal.Call"];
             /** @description Why the caller may not publish this change, in words, from the one permission check POST /api/block/publish runs; absent when they may. A page disables its publish with it */
             notPublishable?: string;
             /** @description What the plan found that does not stop it, each with its code and next step, such as RouteServesNoEnvironment for a route whose gateway runs in no environment the service runs in */
             notes?: components["schemas"]["Block.Note"][] | null;
             /** @description For settings: the GitOps tool that applies Pacto's release; the settings are still published to OCI and the operator applies them */
             ownedBy?: string;
+            /** @description For a service: each head configuration with the parts its needs name, sorted */
+            parts?: {
+                [key: string]: string[] | null;
+            };
             path: string;
             /** @description For a document kind: the changed keys only a person changes (x-pacto-tier sensitive-person) */
             personKeys?: string[] | null;
@@ -6095,10 +6176,14 @@ export interface components {
             render?: {
                 [key: string]: unknown;
             }[] | null;
+            /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
+            resolves?: components["schemas"]["Prereq.Finding"][] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
+            /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
+            slots?: components["schemas"]["Block.EmptySlot"][] | null;
             /** Format: int64 */
             status: number;
             subject?: string;
@@ -6434,6 +6519,7 @@ export interface components {
             required: number;
         };
         "Evidence.ProducedCluster": {
+            issuerCA?: string;
             kubeconfigSecret: string;
             memberKeyID: string;
             oidcIssuer: string;
@@ -9950,6 +10036,8 @@ export interface components {
             required?: boolean;
             /** @description The field is writeOnly, holds a writeOnly field or sits under a writeOnly object */
             sensitive?: boolean;
+            /** @description The name another service must serve: the field's value names that service, such as a collector's backend naming a stack that serves otlp */
+            service?: string;
             /**
              * @description contract: set once, the same in every environment; tunable: may change per environment within the bounds
              * @enum {string}
@@ -10636,6 +10724,9 @@ export interface components {
             serviceKey: string;
             source: string;
             sourceKind?: string;
+            status?: {
+                [key: string]: string;
+            };
             usageNotReported?: boolean;
             verified: boolean;
             wrap?: string;
@@ -10800,6 +10891,8 @@ export interface components {
             version?: string;
         };
         "Fleet.Relationship": {
+            /** @description On a service_reference: the kube-system UID of the cluster a target of the consumer running the revision reports; empty when none reports one */
+            cluster?: string;
             compatibility?: string;
             /**
              * @description The strongest confidence of the inferred sources: likely when a host or system value matched, possible when only a key name did
@@ -10853,6 +10946,8 @@ export interface components {
             type: string;
             unmet?: components["schemas"]["Contract.Mismatch"][] | null;
             version?: string;
+            /** @description On a service_reference: where the consumer sets the use, <configuration>.<path> */
+            via?: string;
         };
         "Fleet.Replacement": {
             /**
@@ -11202,6 +11297,14 @@ export interface components {
             ref: string;
             revision?: string;
         };
+        "Fleet.ServiceParts": {
+            /** @description Each required need a configuration leaves unset */
+            empty?: components["schemas"]["Fleet.StackEmpty"][] | null;
+            /** @description Each head configuration, with the parts that fold under it, in name order */
+            heads?: components["schemas"]["Fleet.StackHead"][] | null;
+            /** @description Each part two or more heads reach, folding under none of them, in name order */
+            shared?: components["schemas"]["Fleet.StackShared"][] | null;
+        };
         "Fleet.ServiceRecord": {
             businessDomain?: string;
             businessDomainUnknown?: boolean;
@@ -11437,6 +11540,41 @@ export interface components {
             serviceKey?: string;
             source: string;
             window: string;
+        };
+        "Fleet.StackEmpty": {
+            configuration: string;
+            existing?: string[] | null;
+            offering: string;
+            path: string;
+        };
+        "Fleet.StackHead": {
+            configuration: string;
+            offering?: string;
+            parts?: components["schemas"]["Fleet.StackPart"][] | null;
+            said?: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
+            /** @enum {string} */
+            worst: "ok" | "warn" | "err" | "unknown";
+        };
+        "Fleet.StackPart": {
+            configuration: string;
+            offering?: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
+        };
+        "Fleet.StackShared": {
+            configuration: string;
+            heads: string[] | null;
+            offering?: string;
+            title: string;
+            /** @enum {string} */
+            tone: "ok" | "warn" | "err" | "unknown";
+            word: string;
         };
         "Fleet.StageErrorBudget": {
             /** @description When it was read (RFC 3339) */
@@ -11754,6 +11892,15 @@ export interface components {
             stale: boolean;
             verified: boolean;
         };
+        "Fleet.UseConsumer": {
+            admitted?: boolean;
+            cluster?: string;
+            environment?: string;
+            serves?: string;
+            service: string;
+            tenant?: string;
+            via: string;
+        };
         "Fleet.ValidationStage": {
             name: string;
             reason?: string;
@@ -12002,7 +12149,7 @@ export interface components {
             targets?: string[] | null;
             uncontracted?: boolean;
             unmet?: components["schemas"]["Contract.Mismatch"][] | null;
-            /** @description The edge types that make this service a consumer: dependency, configuration_reference, policy_reference, observed or inferred (named by the consumer's inferred record, never with a known verdict) */
+            /** @description The edge types that make this service a consumer: dependency, configuration_reference, service_reference (a use naming the service by what it serves), policy_reference, observed or inferred (named by the consumer's inferred record, never with a known verdict) */
             via?: string[] | null;
         };
         "Impact.BreakRef": {
@@ -14625,6 +14772,8 @@ export interface components {
             origin?: components["schemas"]["ProductOriginDetail"];
             ownerRevision?: components["schemas"]["ProductRef"];
             ownership?: components["schemas"]["ProductOwnership"];
+            /** @description How the configurations of the newest revision fold, as every drawing says it: each head with its parts, each part two heads share and each required need left empty */
+            parts?: components["schemas"]["Fleet.ServiceParts"];
             placement: components["schemas"]["ProductPlacementPreview"];
             policies: components["schemas"]["ProductPoliciesPreview"];
             publishedRevision?: components["schemas"]["Fleet.EntityRef"];
@@ -14643,10 +14792,12 @@ export interface components {
              */
             replacesTotal?: number;
             revisions: components["schemas"]["ProductRefPreview"];
-            /** @description On a gateway service: each route configuration of a service's newest contract that names it as its gateway */
+            /** @description Each configuration of a service's newest contract that sends to this service through a use: on a gateway service, the routes that name it as their gateway */
             routesBehind?: components["schemas"]["Fleet.RouteBehind"][] | null;
             /** @description Each running revision's vulnerability state, the worst first, and the newest revision's. Absent when no source read vulnerability evidence for the service */
             security?: components["schemas"]["Fleet.ServiceSecurity"];
+            /** @description Each service whose newest revision uses this one through a use, with the environment and cluster it runs in, the tenant its allow entry maps it to and whether it is admitted (absent when unknown) */
+            sendsHere?: components["schemas"]["Fleet.UseConsumer"][] | null;
             signatures: components["schemas"]["ProductRevisionSignaturesPreview"];
             sources: components["schemas"]["ProductRefPreview"];
             summary: components["schemas"]["Fleet.ServiceSummary"];
@@ -14720,6 +14871,10 @@ export interface components {
         ProductTemplateDetail: {
             /** @description The created services this view shows per golden path revision they came from, oldest version first */
             byRevision?: components["schemas"]["Fleet.RevisionUsage"][] | null;
+            /** @description Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command */
+            createdBehind?: {
+                [key: string]: components["schemas"]["Fleet.OriginBehind"];
+            };
             createdServices: components["schemas"]["ProductRefPreview"];
             /** Format: int64 */
             hiddenCreatedServices: number;
@@ -14735,6 +14890,8 @@ export interface components {
             /** @enum {string} */
             provenance: "declared";
             requirements: components["schemas"]["ProductOfferingUsesPreview"];
+            /** @description What it needs and the services created from it, in the words its card and page say */
+            rows?: string[] | null;
             signature?: components["schemas"]["Fleet.BundleSignature"];
             signatureNote: string;
             /** @description The languages a service created from the golden path may start from: pacto init --from --language picks one */
@@ -14875,7 +15032,7 @@ export interface components {
              * @description The refusal's code: VersionBumpRequired for the version rule, the record's code for a refused promote (RawInfraInArtifact, ManifestRefused); a code a newer Pacto recorded is kept as written A code from refusal-catalog/v1, described in docs/refusal-reference.md.
              * @enum {string}
              */
-            code?: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
+            code?: "PlanStale" | "IntentRequired" | "WorkloadNotFound" | "WorkloadAmbiguous" | "AlreadyDeclared" | "RangeNotProposed" | "NoRegistry" | "RegistryUnreadable" | "IndexMissing" | "VersionConflict" | "SignerNotAllowed" | "SignerUnverified" | "DraftNotFound" | "ExceptionNotFound" | "ExecuteNeedsStdio" | "BaselineNeedsMigration" | "BundleRepoMismatch" | "RepositoryUnknown" | "RepositoryUnconfirmed" | "GitHostUnknown" | "GitTokenMissing" | "PullRequestFailed" | "PullRequestNeedsLocalToken" | "NotAllowed" | "ReviewFailed" | "AcceptNothingProposed" | "NothingToChange" | "FieldNotAcceptable" | "BreakNotAnnounced" | "NotPublished" | "PersonSigningUnavailable" | "OwnerRequired" | "ExternalMismatch" | "ExternalUnknown" | "ClaimRepositoryInferred" | "OfferingInvalid" | "OfferingSchemaOpen" | "OfferingSourceInvalid" | "OfferingSourceUnverified" | "OfferingMismatch" | "VersionRequired" | "TemplateNotFound" | "TemplateCatalogUnset" | "TemplateCatalogUnavailable" | "TemplateSourceUnverified" | "ServiceExists" | "GoldenPathNotDeclared" | "GoldenPathRefNotPinned" | "GoldenPathUnknown" | "RepositoryOutsideRegistry" | "DraftNotOffered" | "OWNER_SIGNER_NOT_PERSON" | "OWNER_SIGNER_NOT_ALLOWED" | "OWNER_POLICY_UNVERIFIED" | "OWNER_SIGNER_UNVERIFIED" | "BlockRefNotPinned" | "BlockCycle" | "VersionInUse" | "OfferingInUse" | "GoldenPathInUse" | "LadderInUse" | "EnvironmentInUse" | "CatalogInUse" | "BlockInUse" | "NameInvalid" | "NameTaken" | "OriginUpgradeConflict" | "TemplateFileSensitive" | "ClusterInterfaceMissing" | "ExportNeedsPerson" | "ExportClusterUnreachable" | "SettingNeedsPerson" | "LadderCycle" | "LadderNotLinear" | "EnvironmentSelfUpstream" | "GateAlreadyOnStep" | "InterfaceInvalid" | "ExtensionRequired" | "ExtensionShadowsCore" | "AdapterInterfaceMismatch" | "ExtensionOwnerMismatch" | "AdapterCoreUnmapped" | "AdapterFieldTargetInvalid" | "AdapterOutputMissing" | "AdapterOutputUndeclared" | "AdapterKeyConflict" | "InterfaceNotServed" | "InterfaceTaxonomyUnknown" | "OfferingClaimsDirectly" | "VersionBumpRequired" | "PublishSectionMissing" | "SigningNeedsTransparencyLog" | "ArtifactRepositoryShared" | "SBOMNotProduced" | "RevisionMissing" | "ContractInvalid" | "NEEDS_PACTO_2_6" | "LocalReference" | "LockMismatch" | "BuildOutputNotIgnored" | "SignerUnavailable" | "FluxSignatureUnsupported" | "BuilderMissing" | "CheckoutNotClean" | "DependencyRangeBroken" | "GuaranteeUnmet" | "ConsumerPolicyFailed" | "RangePolicyFailed" | "SecretInBlock" | "ManifestRefused" | "RawInfraInArtifact" | "OtherEnvironmentValues" | "ObjectNotLabeled" | "WrittenOutsideBlock" | "RenderDiffers" | "ConnectionContainerAmbiguous" | "ConnectionContainersUnread" | "NoPortForPolicy" | "NoEgressTarget" | "EgressUnenforceable" | "WouldDenyObservedFlow" | "OfferingNotAccepted" | "DestructiveNeedsPerson" | "ProviderCannotSatisfy" | "ProvisionTooLarge" | "ProvisionNotRunning" | "EnvironmentNotDeclared" | "WrapWouldChangeWorkload" | "NamespaceNotOwned" | "ProducerResourceNotAllowed" | "ProducerNeedsPerson" | "BindingNeedsPerson" | "ProducerNotInstalled" | "SandboxInProduction" | "RestoreNotAllowed" | "BackupNotAllowed" | "ProviderConfigMissing" | "StaticCredentialsRefused" | "EnvironmentDeleteNeedsPerson" | "EnvironmentNeedsPlatform" | "WrapValuesUnobservable" | "AdapterNotConformant" | "LiveTestNeedsLocalCredentials" | "ParameterNotDeclared" | "ParameterOutOfRange" | "ParameterSensitive" | "ClassNotOffered" | "TierNotTunable" | "OfferingAcceptanceUnknown" | "ParameterRequired" | "BlockSignatureUnverified" | "BlockPublisherNotTrusted" | "OfferingWithoutProducer" | "ProducerNotFound" | "ProducerVersionMissing" | "SchemaFileMissing" | "SlotRequired" | "SlotTypeMismatch" | "DefaultOutOfRange" | "ParameterPrivileged" | "HostNotAllowed" | "HostHeld" | "IssuerNotAllowed" | "IdentityProviderNotAllowed" | "StorageLocationNotAllowed" | "PublicRouteWithoutTLS" | "SchemaTooLarge" | "OfferingRefNotPinned" | "UIExposedWithoutLogin" | "ParameterNotBelow" | "ConnectionEnvInvalid" | "ENVIRONMENT_OFFERING_NOT_CLUSTER" | "TargetNotAllowed" | "OverlayWidens" | "ApplierOverlap" | "ReplicasNeedPersistence" | "PublicGatewayWithoutTLS" | "RoutePortNotAnInterface" | "UseNotAllowed" | "HostsDisagree" | "AttachmentNotAccepted" | "GatewayUnknown" | "NoPrincipal" | "SelfPrincipal" | "NotAPerson" | "AgentsMayNotApprove" | "ApproveFromCLI" | "OverrideFromCLI" | "FreshLoginRequired" | "AuthTimeUnavailable" | "NotYourTeam" | "NoOwnerTeam" | "OwnChange" | "CannotUpdateWorkload" | "ApproverUnverified" | "ApproverMismatch" | "NoApprovalRights" | "PolicyUnknown" | "DecisionsNotServed" | "NotHeld" | "OtherIntent" | "NotADecision" | "AlreadyShipped" | "NeedsApproval" | "AskedAgain" | "TooLate" | "UnknownType" | "UnknownVersion" | "WrongFacet" | "NotPermitted" | "NoStage" | "PointerMoved" | "PointerBusy" | "LevelMoved" | "ProvisionFromMoved" | "StageFrozen" | "StagePaused" | "InvalidDigest" | "FailedDigest" | "UnboundRollback" | "NoObservedDigest" | "NoPublisher" | "NoUpstreamRecords" | "InvalidRecord" | "ReasonRequired" | "CauseUnconfirmed" | "ApplierConflict" | "ApplierUnknown" | "GateFailed" | "Unplannable" | "Refused" | "ClusterRefused" | "LifecycleInvalid" | "LifecycleNotFound" | "LifecycleUnresolved" | "DeliveryNotInstalled" | "ClusterUnreachable" | "ClusterUnknown" | "ClusterNeedsStage" | "ClusterNotReviewable" | "ClusterReviewFailed" | "ClusterKeyMismatch" | "RemoteClusterReadOnly" | "RecordsUnreadable" | "PermissionCheckFailed" | "NotFound" | "OutOfScope" | "ActorMismatch" | "OperationInvalid" | "WrittenByPacto" | "PointerGuarded" | "ControllerOutOfBounds" | "PostQuantumSignatureRequired" | "DeclarationReplayed" | "BreakGlassCredentialRefused" | "InstallerAccountRefused" | "HandoffOutOfScope" | "HandoffRepositoryNotAllowed" | "AdoptionDeclarationInvalid" | "GateNotReachable" | "SourceOwnedByParent" | "ApplierOutsideStageNamespace" | "SourceNotMediated" | "NoSignedBundle" | "DeliveryNotEnabled" | "ReadOnlyProfile" | "SourceURLHasCredentials" | "SourceNotAllowedByProject" | "PromotionOwned" | "AdoptionSourceMismatch" | "AdoptionTargetAmbiguous" | "VulnerabilityBlocksPromotion" | "VulnerabilityUnknown" | "ScanTooOld" | "EvidenceUnsigned" | "WavePending" | "WaveFailed" | "WavesUnknown" | "ErrorBudgetLow" | "ErrorBudgetUnknown" | "ForeignWriter" | "GateRemoved" | "NotForThisCluster" | "RequestExpired" | "AmbiguousStage" | "OutsideAllowlist" | "NotAllowedHere" | "MemberRequestNeedsPerson" | "NotAMember" | "StageOrMembers" | "MemberRecorderUnknown" | "DigestRequired" | "MemberTakesNoRequests" | "IssuerNotAccepted" | "PlacementUnknown" | "MemberNotPlaced" | "NoMembers" | "LoginRequired" | "LoginNotConfigured" | "BearerRefused" | "TokenAudienceRequired" | "SignInLinkNeedsDashboardToken" | "SignInLinkReadsFleet" | "IdentityRequired" | "ArgumentInvalid" | "InterfaceUnavailable" | "CallFailed" | "CursorExpired" | "CursorInvalid" | "FeedbackRateLimited" | "ToolNotGranted" | "FederationCycle" | "FederationDepthExceeded" | "BlockUndecodable";
             /** @description The deploy artifact digest a refused promote asked for */
             digest?: string;
             /** @description The MCP tool an agent calls about it */
@@ -15129,6 +15286,14 @@ export interface components {
              */
             status: string;
         };
+        "Refusal.Call": {
+            add_configuration_refs?: string;
+            draft?: string;
+            edit?: string;
+            entry?: string;
+            service?: string;
+            set?: string;
+        };
         "Refusal.Person": {
             cause: string;
             code: string;
@@ -15147,6 +15312,7 @@ export interface components {
             field?: string;
             mcp?: string;
             message: string;
+            next?: components["schemas"]["Refusal.Call"];
             path: string;
             subject?: string;
         };

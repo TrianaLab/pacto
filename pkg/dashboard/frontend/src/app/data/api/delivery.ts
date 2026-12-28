@@ -5,7 +5,7 @@
 import { drillKey } from './findings.ts';
 import { humanText } from '../../kit/human.ts';
 import { gateGroup } from '../../kit/vocab.ts';
-import { teamKey } from './identity.ts';
+import { teamKey, teamsSaid } from './identity.ts';
 import { fails } from '../status.ts';
 import { opConcluded, opHeld } from '../write.ts';
 import { is, toneOf, wordOf } from '../states.ts';
@@ -34,7 +34,7 @@ import { localStamp, localTime, plural, decisionHref, short, complianceWord } fr
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
-import { WHO_APPROVES } from '../../kit/vocab.ts';
+import { WHO_APPROVES, LEXICON } from '../../kit/vocab.ts';
 import { readDrafts, draftNeeds, draftAsked } from './drafts.ts';
 import { approvalLine } from '../approvalRule.ts';
 
@@ -107,7 +107,8 @@ export type Tok = {
 // members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
 export type Temp = { name: string; service: string; expires: string; expired: boolean; owner: string; team: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
-export type NeedsYou = { key: string; acts: [string, string][]; held: boolean; owner?: string };
+// href (R17-12, RC101): the decision page, the one home of Approve and Reject; every other place links there
+export type NeedsYou = { key: string; acts: [string, string][]; held: boolean; owner?: string; href?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
@@ -359,13 +360,14 @@ export function askedOf(asked: Held[]): AskedRow[] {
     const env = envOfHeld(h), op = h.type.split('/').pop() ?? '', teams = (h.owners ?? []).map(teamKey);
     return { key: decisionKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name),
       title: isPromote(h.type) ? needTitle(h, env) : `${op.charAt(0).toUpperCase()}${op.slice(1)} of ${h.service || h.stage} in ${env}`,
-      why: `Waits for someone else${teams.length ? ` in team ${teams.join(' or ')}` : ''} to approve it` };
+      why: `Waits for someone else${teams.length ? ` in ${teamsSaid(teams, ' or ')}` : ''} to approve it` };
   });
 }
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
-    key: decisionKey(h.namespace, h.name), held: false,
-    acts: [[`approve:${decisionKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${decisionKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
+    key: decisionKey(h.namespace, h.name), held: false, href: decisionHref(h.namespace, h.name),
+    // R17-12 (RC101): a decision is approved or rejected on its own page only, so the Delivery chip links there
+    acts: [],
     owner: teamKey(h.owners?.[0] ?? ''),
   }));
 }
@@ -538,6 +540,7 @@ export const DLV_PART = { inbox: 'the decisions waiting for a person', inflight:
 export const readModel = async (scoped = false) => {
   const { env, inbox, inflight, autonomy, clusters, decl, blocked, held: heldSteps, all, drafts, missing } = await readRaw(scoped ? scopeQuery() : {});
   setHeld(inbox?.held ?? []);
+  lastRows = env?.environments ?? [];
   // the pending agent drafts follow the decisions: each waits for a person to review and sign it
   const m = modelOf(env, inbox, { inflight, autonomy, clusters, decl, blocked, held: heldSteps, all });
   last = needsYou({ ...m, needs: [...m.needs, ...draftNeeds(drafts)], asked: [...m.asked, ...draftAsked(drafts, session.data?.user ?? '')] });
@@ -600,13 +603,15 @@ export function needsYou(M: DlvModel): DlvModel {
 }
 // the model the map last drew, for the suite's orgLadder and lmModel hooks (hooks.ts); null before Delivery first reads
 let last: DlvModel | null = null;
+// the Stage rows Delivery read last, so an autonomy request names its step in the Stage page's words (R11-27)
+let lastRows: Row[] = [];
 export const lastModel = () => last;
 // who the apiserver says is signed in: the signer every decision names; null when it cannot be read
 let caller: DeliveryCaller | null = null;
 // the caller readCaller read last, for decision.ts
 export const callerNow = () => caller;
 export const readCaller = () => cached('dlv:caller', () => api.deliveryCaller()).then((c) => (session.caller = caller = c), () => (caller = null));
-export const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${c.user}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
+export const signerOf = (c: DeliveryCaller | null): [string, string] => ['Signer', c?.user ? `${actorWord(c.user)}${c.class ? ` (${c.class})` : ''}` : 'unknown: Pacto could not read who is signed in'];
 export type { AuditPage };
 // Published pages on the server, by service. A page number past the end reads the last page (the server's pageOf).
 export const PUB_PER = 15;
@@ -739,7 +744,12 @@ export async function raisePlan(id: string, plan = api.deliveryPlan): Promise<Ac
   const p = parseP(id); if (!p) return null;
   const pl = await plan(reqOf(p));
   const refusedTo = pl.predicted === 'Rejected' ? `Pacto predicts a refusal${pl.question ? `: ${pl.question}` : pl.conflicts?.length ? `: ${pl.conflicts.join('; ')}` : ''}. Nothing is asked.` : '';
-  return { refused: refusedTo || undefined, title: `Ask that ${p.stage} ${doesWords(p.level)}`, owner: ownersSaid(pl.floor?.owners), plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${p.stage} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [`${cap(gateWords(v.gate))} gate`, `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
+  // R11-27 (RC58): the autonomy change names its step (the service into its environment, the Stage page's own words),
+  // and its own check reads as Who approves (WHO_APPROVES' home), never a new "Autonomy gate"
+  const row = lastRows.find((r) => r.namespace === p.ns && r.stage === p.stage);
+  const step = row?.service && row.environment ? `${row.service} into ${row.environment}` : p.stage;
+  const gateSaid = (g: string) => (/autonomy/i.test(g) ? LEXICON.whoApproves[0] : `${cap(gateWords(g))} gate`);
+  return { refused: refusedTo || undefined, title: `Ask that ${step} ${doesWords(p.level)}`, owner: ownersSaid(pl.floor?.owners), plan: pl.next?.length ? pl.next : [`Predicted: ${pl.predicted}`], impact: pl.floor?.consumers?.length ? `How far it may go on its own is limited by ${pl.floor.consumers.join(', ')}.` : 'No consumer limits how far it may go on its own.', why: pl.question || 'Anyone who may create an operation in this namespace can request it; the cluster API decides.', signed: true, done: `Asked that ${step} ${doesWords(p.level)}`, facts: [...(pl.verdicts ?? []).map((v) => [gateSaid(v.gate), `${wordOf('verdict.result', v.result, v.result)}${v.message ? ': ' + humanText(v.message) : ''}`] as [string, string]), ...waveFacts(pl)] };
 }
 // Undo inside the window writes nothing; once proposed, the request is withdrawn (delivery-cancel)
 export const raiseConfirm = (id: string, propose: typeof api.deliveryPropose = (b) => send('deliveryPropose', b)): Done => {

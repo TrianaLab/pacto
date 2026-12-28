@@ -33,10 +33,10 @@ it('names plus more always equal the count said', () => {
   const pool = ['edge-cluster', 'otel-prod-us', 'labs', 'eu-west', 'ci'];
   for (let total = 0; total < 9; total++) for (let k = 0; k <= pool.length; k++) {
     const s = namedOf(pool.slice(0, k), total), shown = pool.slice(0, Math.min(k, total)).filter((n) => s.includes(n)).length;
-    const more = Number(s.match(/(\d+) (?:more|unnamed)$/)?.[1] ?? 0);
+    const more = Number(s.match(/(\d+) (?:more \w+|unnamed)$/)?.[1] ?? 0);
     expect(shown + more, `${total} with ${k} names: ${s}`).toBe(total);
   }
-  expect(namedOf(['edge-cluster', 'otel-prod-us', 'labs'], 4)).toBe('edge-cluster, otel-prod-us, labs and 1 more');
+  expect(namedOf(['edge-cluster', 'otel-prod-us', 'labs'], 4, 'data source')).toBe('edge-cluster, otel-prod-us, labs and 1 more data source');
 });
 it('writes no "N of M … (names.join)" by hand', () => {
   const SRC = join(__dirname, '..');

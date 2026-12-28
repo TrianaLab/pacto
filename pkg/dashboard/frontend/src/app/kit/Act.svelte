@@ -15,6 +15,7 @@
   import { may, actMay, canAct, when, mayAsk, type Want, type ObjRef, type May } from './acting.ts';
   // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
   import Chunk from './Chunk.svelte';
+  import { CHECKING } from './fieldCheck.svelte.ts';
   const whoCan = () => import('./WhoCan.svelte');
   // ref (R11-16, R13-01): the object the action is on (kit/acting.ts ObjRef), required: the server reads its owner, so the
   // page passes none; null says the page names no object, which a shared dashboard offers nobody
@@ -24,7 +25,13 @@
   // turns it off; loading until the one permission answer first lands, never refused meanwhile)
   type OpWant = { op: string; ref: ObjRef | null | undefined; what?: string; off?: string; refused?: string; phase?: string; by?: string };
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
-  let { action, why: own0 = '', whyId = '', whyShared = false, busy = false, href = '', onclick, children, ...rest }: Props = $props();
+  let { action, why: given = '', whyId = '', whyShared = false, busy: busyGiven = false, href = '', onclick, children, ...rest }: Props = $props();
+  // a field check still running (kit/fieldCheck CHECKING, alone or as the end of a page's own words) is no refusal: the
+  // control is busy for a moment (aria-busy), keeps the click and runs it once the check answers, never disabled with
+  // "Pacto is checking these values." as the reason a person reads or a wait that reads as refused
+  const checking = $derived(given.endsWith(CHECKING));
+  const own0 = $derived(checking ? '' : given);
+  const busy = $derived(busyGiven || checking);
   const confirm = $derived(typeof action === 'object' && 'act' in action ? action : null);
   const opw = $derived(typeof action === 'object' && 'op' in action ? action : null);
   const m0 = $derived(confirm ? actMay(confirm.act, confirm.ref, { phase: confirm.phase, by: confirm.by }) : opw ? canAct(opw.ref, opw.op, opw.what, { off: opw.off, refused: opw.refused, state: { phase: opw.phase, by: opw.by } }) : may(action as Want));
@@ -50,8 +57,17 @@
   // it itself, so aria-describedby never names an element that is not there (a dangling reference reads nothing)
   let there = $state(true);
   $effect(() => { void why; if (!whyShared || !whyId) return; let on = true; queueMicrotask(() => { if (on) there = !!document.getElementById(whyId); }); return () => { on = false; }; });
-  const shared = $derived(whyShared && there);
-  const id = $derived(whyShared && !there ? own : whyId || own);
+  // R17-26 (RC63): a reason the page already says (another control's, or the section's own notice of the same restriction)
+  // is said once: this control points at that sentence instead of repeating it beside itself
+  let said = $state('');
+  $effect(() => { const w = why; said = ''; if (!w || (whyShared && there)) return; let on = true; const look = () => { if (!on || said) return; const first = (t: string) => t.replace(/\s+/g, ' ').trim().split(/(?<=[.:;])\s/)[0].toLowerCase(); const mine = first(w);
+    // only a sentence said before this control's own: of two controls with one reason, the first says it, the second points
+    const mySpan = document.getElementById(whyId || own); if (mine.length < 30 || !mySpan) return; const el = [...document.querySelectorAll<HTMLElement>('main p, main [data-act-why], aside p, aside [data-act-why]')].find((x) => x !== mySpan && !!(x.compareDocumentPosition(mySpan) & Node.DOCUMENT_POSITION_FOLLOWING) && x.checkVisibility?.() !== false && first(x.textContent ?? '') === mine);
+    if (el) { if (!el.id) el.id = `${own}-said`; said = el.id; } };
+    // the sentence it repeats may draw after this control (a section whose read lands later): looked for again a moment on
+    queueMicrotask(look); const ts = [400, 1500].map((ms) => setTimeout(look, ms)); return () => { on = false; ts.forEach(clearTimeout); }; });
+  const shared = $derived((whyShared && there) || !!said);
+  const id = $derived(said || (whyShared && !there ? own : whyId || own));
   const by = $derived(why ? id : undefined);
   // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
@@ -61,5 +77,5 @@
   const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 
-{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
+{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
 {:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

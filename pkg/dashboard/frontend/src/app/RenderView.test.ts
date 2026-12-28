@@ -180,3 +180,26 @@ describe('RenderView', () => {
     expect(document.querySelector('h1.probe')?.textContent).toBe('2');
   });
 });
+
+// R17-11 (RC106): a background refresh never unmounts an open drawer or form, never resets what is typed in it and never
+// re-runs a check derived from data that did not change: the page is patched in place (data/keepSame.ts)
+describe('RenderView: a background refresh while a drawer is open', () => {
+  afterEach(() => { for (const k of Object.keys(AREAS)) delete AREAS[k]; resetLive(); document.body.innerHTML = ''; delete (globalThis as { __drawerProbe?: unknown }).__drawerProbe; });
+  it('refreshes 20 times: the drawer, its form and the typed sign-in stay; the check runs once; a real change still lands', async () => {
+    const Drawer = (await import('./testdata/DrawerProbe.svelte')).default;
+    let n = 0;
+    AREAS.sources = async () => ({ pages: [{ match: () => true, load: async () => ({ n: ++n > 15 ? 2 : 1, src: { fields: ['name', 'ep'] } }), view: Drawer }] });
+    const app = mount(RenderView, { target: document.body, props: { res: route('#/sources/connect') } });
+    await settle();
+    const dlg = document.querySelector('[role=dialog]')!, input = dlg.querySelector('input')!;
+    input.value = 'typed';
+    for (let i = 0; i < 20; i++) { live.tick++; await settle(); }
+    const c = (globalThis as { __drawerProbe?: { mounts: number; checks: number } }).__drawerProbe!;
+    expect(document.querySelector('[role=dialog]')).toBe(dlg);
+    expect(document.querySelector('input')!.value).toBe('typed');
+    expect(c.mounts).toBe(1);
+    expect(c.checks).toBe(1);
+    expect(document.querySelector('h1.probe')!.textContent).toBe('2');
+    unmount(app);
+  });
+});

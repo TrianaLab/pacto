@@ -1139,8 +1139,10 @@ export function groundRoute(a: Pt, b: Pt, others: readonly Pt[], o: { plates?: r
 
 // Extend: the minutes from now a preview's new end lies at, add minutes past its current end (never earlier than now
 // plus add, for one already past its end): an end moved earlier would need a person to retire it
+// R17-31 (RC102): now is the server's clock (the one as-of, asOfClock), never the browser's, and the minutes left round to
+// the nearest one, so Extend 2 h moves the end by 2 h, never 2 h and a minute
 export function extendMinutes(expires: string | undefined, now: number, add: number): number {
-  const left = expires ? Math.max(0, Math.ceil((+new Date(expires) - now) / 60000)) : 0;
+  const left = expires ? Math.max(0, Math.round((+new Date(expires) - now) / 60000)) : 0;
   return left + add;
 }
 
@@ -1342,6 +1344,40 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
   return null;
 }
 
+// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the draft of one new block
+// teams can request. A new workload-less service named name claims a copy of each selected offering with the values set
+// on it (its defaults); attachments between two selected blocks come along, and a value that names another selected
+// block (a need, such as a database's backup bucket) still names it. Anything selected that is no offering is left out.
+export const COMBINE_KEY = 'pacto-combine';
+export function combinedCanvas(c: Canvas, ids: readonly string[], name: string, owner: string, domain = ''): Canvas {
+  const pick = new Set(ids.filter((i) => node(c, i)?.kind === 'offering'));
+  const svc: CNode = { id: 'cmb', kind: 'service', name, owner, ...(domain ? { domain } : {}), start: { k: 'scratch' } };
+  const copies = c.nodes.filter((n) => pick.has(n.id)).map((n): CNode => ({ id: `cmb-${n.id}`, kind: 'offering', name: n.name, offering: n.offering, values: { ...n.values } }));
+  const edges: CEdge[] = [...pick].map((i): CEdge => { const cl = c.edges.find((e) => e.kind === 'claim' && e.to === i); return { id: `cmb-claim-${i}`, kind: 'claim', from: 'cmb', to: `cmb-${i}`, ...(cl?.env ? { env: { ...cl.env } } : {}) }; });
+  for (const e of c.edges) if (e.kind === 'attach' && pick.has(e.from) && pick.has(e.to)) edges.push({ id: `cmb-${e.id}`, kind: 'attach', from: `cmb-${e.from}`, to: `cmb-${e.to}` });
+  return { env: c.env, scope: name, nodes: [svc, ...copies], edges };
+}
+// the same draft under another name: the new service and the scope rename, the blocks keep theirs
+export const renamedCanvas = (cc: Canvas, name: string): Canvas => ({ ...cc, scope: name, nodes: cc.nodes.map((n) => (n.id === 'cmb' ? { ...n, name } : n)) });
+// What a combined block is made of, in words a person reads before publishing: each block with its offering and what one
+// block uses of another (a value naming it, or an attachment). What its values set and leave open is the plan's to say.
+export function combinedWords(cc: Canvas): { blocks: string[]; uses: string[] } {
+  const blocks = cc.nodes.filter((n) => n.kind === 'offering');
+  const names = new Set(blocks.map((n) => n.name));
+  const uses = [
+    ...blocks.flatMap((n) => Object.values(n.values ?? {}).filter((v) => typeof v === 'string' && names.has(v) && v !== n.name).map((v) => `${n.name} uses ${v}`)),
+    ...cc.edges.filter((e) => e.kind === 'attach').map((e) => `${node(cc, e.from)?.name} attaches to ${node(cc, e.to)?.name}`),
+  ];
+  return { blocks: blocks.map((n) => titled(n.name, n.offering)), uses: [...new Set(uses)] };
+}
+// the selection kept for the combine flow in this tab (null when none, or one that does not read)
+export function readCombined(): { from: string; canvas: Canvas } | null {
+  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.canvas?.nodes ? x : null; } catch { return null; }
+}
+export function keepCombined(from: string, canvas: Canvas) {
+  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify({ from, canvas })); } catch { /* storage off: the flow says how to select again */ }
+}
+
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
 export const upgradeSaid = (svc: string, pkg: string, ver?: string, cve?: string | null) =>
   `Plan the upgrade of ${pkg}: bump ${pkg}${ver ? ` to ${ver}` : ''} in ${svc} and rebuild${cve ? `, which fixes ${cve}` : ''}; the next version you publish here carries it through the same gates.`;
@@ -1388,6 +1424,13 @@ export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCove
   if (!gw) return null;
   return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
     why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
+}
+// R11-06 (RC64): noBackupField: a database's form without the field naming its backup (x-pacto-dependency: backup) when
+// Back up this database sets it, so one setting has one form, never a second Backup select and Add one beside the action
+export function noBackupField<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S): S {
+  const drop = new Set(Object.entries(sc.properties ?? {}).filter(([, f]) => (f as Record<string, unknown> | null)?.['x-pacto-dependency'] === 'backup').map(([k]) => k));
+  if (!drop.size) return sc;
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
 }
 // coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
 export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {

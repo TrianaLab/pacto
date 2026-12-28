@@ -38,7 +38,12 @@ var States = map[string]map[string]Meaning{
 	},
 	"backupRun.status": {"succeeded": m("ok", "", "succeeded")},
 	// a delivery operation: its phase while it runs and its outcome once it concludes
-	"operation.phase": {"Held": m("", "", "held"), "Concluded": m("", "", "concluded")},
+	// R11-26 (RC50): each phase's word is how an operation's toast says it (a concluded one says its outcome's word)
+	"operation.phase": {
+		"Pending": m("", "is requested"), "Held": m("", "waits for an approval", "held"),
+		"Running": m("", "is running", "running"), "Verifying": m("", "is running", "running"),
+		"Concluded": m("", "is done", "concluded"),
+	},
 	"operation.outcome": {
 		"": m("", "moving"), "Succeeded": m("ok", "done", "done"), "Cancelled": m("", "failed", "withdrawn"), "*": m("err", "failed"),
 	},
@@ -256,6 +261,8 @@ var States = map[string]map[string]Meaning{
 	// a contract section's completeness (declared, missing) and a capability's check by its producer
 	"completeness.section": {"missing": m("warn", "", "gap"), "declared": m("ok", "")},
 	"capability.check":     {"covered": m("ok", "covered"), "failing": m("err", "reported absent"), "*": m("unknown", "unknown"), "": m("unknown", "unknown")},
+	// a readiness claim's status as the contract declares it (R17-09: the contract page lists each claim a next step lands on)
+	"readiness.claim": {"done": m("ok", "evidence given"), "partial": m("warn", "partial evidence"), "deferred": m("unknown", "deferred"), "*": m("err", "no evidence yet"), "": m("err", "no evidence yet")},
 	// a gate row of a checklist that is neither passed nor failed: accepted past (unknown) and not run on this Stage (pending)
 	"checkRow.state": {"accepted": m("unknown", "?"), "none": m("unknown", "○")},
 	// RC06: every state word the dashboard words, tones or draws a glyph for is here, so no page keeps its own table.

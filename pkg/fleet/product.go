@@ -1933,7 +1933,7 @@ func (q *Query) targetAttention(t *TargetRecord) []AttentionItem {
 		out = append(out, AttentionItem{
 			Entity: ref, Service: string(t.ServiceKey), Label: t.DisplayName(),
 			Severity: severityWarning, Code: code, Category: categoryUnknown,
-			Summary: "Compliance of this operational target is unknown", Reason: reason,
+			Summary: "Compliance of this operational target is not confirmed", Reason: reason,
 			Source: t.Source, NextStep: "Check the evidence source for this operational target",
 		})
 	}

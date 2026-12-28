@@ -162,7 +162,7 @@ func TestByOwner_RankingIsBoundedAndAccountsForWhatItOmits(t *testing.T) {
 		t.Errorf("rankedOwners = %d / distinctOwners = %d, want 12 — the ranking must say how many owners it did not show",
 			agg.RankedOwners, agg.DistinctOwners)
 	}
-	if agg.ByOwner[0].Key != "team:team-12" || agg.ByOwner[0].Label != "team-12" || agg.ByOwner[0].Services != 12 {
+	if agg.ByOwner[0].Key != "team:team-12" || agg.ByOwner[0].Label != "12" /* contract.TeamName: team-12 is team 12 (R17-20) */ || agg.ByOwner[0].Services != 12 {
 		t.Errorf("ranking is not largest-first: %+v", agg.ByOwner[0])
 	}
 	ranked := 0
@@ -407,6 +407,33 @@ func TestOwnershipAndReadinessFilters_RejectNonsense(t *testing.T) {
 		var iqe *InvalidQueryError
 		if !errors.As(err, &iqe) || iqe.Field != tc.field {
 			t.Errorf("%s: err = %v, want an InvalidQueryError on %q", name, err, tc.field)
+		}
+	}
+}
+
+// TestTeamLabelIsTeamName (R17-20, RC38): every owner label a team key reads is the team's one name (contract.TeamName), so
+// a team drawing reads commerce where the To do and the team page read team commerce, never commerce-team.
+func TestTeamLabelIsTeamName(t *testing.T) {
+	for key, want := range map[string]string{"team:commerce-team": "commerce", "team:team-payments": "payments", "team:orders": "orders", "dri:ops.lead_01/zed@x.io": "ops.lead_01/zed@x.io"} {
+		if got := ownerLabelOf(key); got != want {
+			t.Errorf("ownerLabelOf(%q) = %q, want %q", key, got, want)
+		}
+	}
+}
+
+// TestSkeletonAgentIsTheContractRule (R17-12): a golden path starts an agent exactly when the contract's one rule says the
+// interfaces describe an agent (contract.IsAgent), the rule agents.autonomy lists agents by, so the two never disagree.
+func TestSkeletonAgentIsTheContractRule(t *testing.T) {
+	types := []string{contract.InterfaceTypeMCP, contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC, "event"}
+	for mask := range 1 << len(types) {
+		var ifs []contract.Interface
+		for i, ty := range types {
+			if mask&(1<<i) != 0 {
+				ifs = append(ifs, contract.Interface{Type: ty})
+			}
+		}
+		if (skeletonOf(ifs) == "agent") != (&contract.Contract{Interfaces: ifs}).IsAgent() {
+			t.Errorf("%v: skeleton %q, contract.IsAgent %t", ifs, skeletonOf(ifs), (&contract.Contract{Interfaces: ifs}).IsAgent())
 		}
 	}
 }

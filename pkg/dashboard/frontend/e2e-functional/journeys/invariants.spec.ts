@@ -2,7 +2,7 @@
 // the same fact read in two places, counts that must add up, orders that must hold and flows walked to their end. Each
 // check names the DEFECTS.md row of the audit finding it catches; titled per use case so gate.mjs counts them.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, known, act, signInAgain } from './lib';
+import { test, expect, open, view, api, known, act, signInAgain, offerFound } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const text = (page: Page) => view(page).innerText();
@@ -68,7 +68,7 @@ test.describe('UC-FEED', () => {
     for (const tab of ['History', 'Now', 'Published']) {
       await view(page).getByRole('link', { name: tab, exact: true }).or(view(page).getByRole('tab', { name: tab, exact: true })).first().click();
       await expect(page).toHaveURL(new RegExp(tab === 'Now' ? '/delivery(\\?|$)' : `/delivery/${tab.toLowerCase()}`));
-      if (tab === 'History') await expect(view(page).getByText('of the teams Showing names', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
+      if (tab === 'History') await expect(view(page).getByText('of the teams shown above', { exact: false }).first(), 'History says whose decisions it reads').toBeVisible();
       await keeps(tab);
     }
   });
@@ -275,14 +275,12 @@ test.describe('UC-BUILD-WRITE', () => {
     await expect(refused.getByRole('link', { name: 'Go to step 3' }), 'one click back to the Owner field').toBeVisible();
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
-    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform declares an offering (R6-12)
-    const d = page.getByRole('dialog');
-    await d.locator('[data-declf="owner"]').fill('payments');
-    await d.locator('[data-cf-review]').click();
-    await d.locator('[data-cf-publish]').click({ timeout: 8000 });
+    // R17-12 (RC101): offered through the offer wizard with it picked, the one flow
+    const pub = await offerFound(page, 's3-bucket', { as: 'pat', owner: 'payments' }); // team platform declares an offering (R6-12)
+    await pub.click({ timeout: 15_000 });
     await signInAgain(page);
     // written by digest: the result reads in words and its Audit log link carries the digest (U31: never a raw sha256 in copy)
-    await expect(page.getByRole('dialog').locator('[data-cf-result="Published"]')).toContainText(/\S+ is published/, { timeout: 10_000 });
-    await expect(page.getByRole('dialog').locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
+    await expect(view(page).locator('[data-cf-result="Published"]')).toContainText(/\S+ is published/, { timeout: 10_000 });
+    await expect(view(page).locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
   });
 });

@@ -45,7 +45,7 @@ export { kindWord, audKind, actionWords, audVer, audWhen, actorShort, onBehalf, 
 
 // The volume strip's kinds of action, in stacking order: the keys the server groups each event by (pkg/auditlog Group,
 // Bucket.groups and the facts audit.events.<group>), each with its words.
-export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
+export const AUD_GROUPS: [string, string][] = [['pub', 'published, signed, imported or evidence'], ['ok', 'approved, promoted or provisioned'], ['op', 'restarted, scaled, frozen, backed up or restored'], ['warn', 'waiting, emergency access or changed without a plan'], ['err', 'refused'], ['neutral', 'retired or deleted']];
 export { AUD_SIGS } from '../../data/ax/reads.ts';
 // a time as a datetime-local field and the address hold it, on the reader's clock (U39)
 export const audIso = (d: Date) => localStamp(d.toISOString()).replace(' ', 'T');

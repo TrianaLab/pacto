@@ -685,3 +685,35 @@ func TestSchemaOf(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalInterfaceParsesServes(t *testing.T) {
+	c, err := Parse(strings.NewReader(`pactoVersion: "2.6"
+service: {name: lgtm, version: 1.0.0}
+interface:
+  apiVersion: catalog.pacto.trianalab.io/v1
+  kind: LGTM
+  xrd: crossplane/xrd.yaml
+  category: observability
+  family: stack
+  outputs: {}
+  conditions: [Ready]
+  creates: [{group: helm.crossplane.io}]
+  serves: [{name: otlp, protocol: grpc, port: 4317, route: ingest.route, allow: ingest.allow}]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "ingest.route", Allow: "ingest.allow"}}
+	if !reflect.DeepEqual(c.Interface.Serves, want) {
+		t.Fatalf("got %+v", c.Interface.Serves)
+	}
+}
+
+// TestIsAgent (R17-12): a contract is an AI agent exactly when it exposes tools (an interface of type mcp), the definition
+// pacto_schema documents; no contract is no agent.
+func TestIsAgent(t *testing.T) {
+	var none *Contract
+	if none.IsAgent() || (&Contract{Interfaces: []Interface{{Type: InterfaceTypeOpenAPI}}}).IsAgent() || !(&Contract{Interfaces: []Interface{{Type: InterfaceTypeOpenAPI}, {Type: InterfaceTypeMCP}}}).IsAgent() {
+		t.Fatal("IsAgent: nil and an openapi-only contract are no agent, one exposing mcp tools is")
+	}
+}

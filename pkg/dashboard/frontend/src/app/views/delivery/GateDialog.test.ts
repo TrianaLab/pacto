@@ -42,9 +42,9 @@ const open = async (type: string, env: typeof ENV = ENV, pol: unknown[] = []) =>
   return g.querySelector<HTMLElement>('.mt-card')!;
 };
 const draft = () => (drafts.read('platform-map', 'platform')?.value ?? null) as ReturnType<typeof JSON.parse>;
-// R15-09: Add to draft waits on the rule's field validator, the plan check of its gate block, which answers no refusal here
+// R15-09: Add to draft waits on the rule's field validator (busy while it runs, kit/Act), the plan check of its gate block, which answers no refusal here
 const fine = () => vi.spyOn(api, 'blockPlan').mockResolvedValue({ refusals: [] } as never);
-const saveWhenChecked = async (card: HTMLElement) => { const b = () => card.querySelector<HTMLButtonElement>('[data-gr-save]')!; await vi.waitFor(() => expect(b().disabled || b().getAttribute('aria-disabled') === 'true').toBe(false), { timeout: 3000 }); b().click(); await settle(); };
+const saveWhenChecked = async (card: HTMLElement) => { const b = () => card.querySelector<HTMLButtonElement>('[data-gr-save]')!; await vi.waitFor(() => expect(b().disabled || b().getAttribute('aria-disabled') === 'true' || b().getAttribute('aria-busy') === 'true').toBe(false), { timeout: 3000 }); b().click(); await settle(); };
 
 describe('a gate on a step', () => {
   it('opens Edit gate prefilled with its rule and puts the edit in the draft', async () => {

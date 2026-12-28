@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // fleetInstructions describe the read-only fleet query tools and how they differ
@@ -497,6 +498,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"'replaces' lists the inferred services this service replaced when a Pacto target took over their workload or a " +
 			"person's accepted declaration named them ('link'); " +
 			"asked for by such an old key, the answer is the declared service with 'replacedFrom'. " +
+			"'consumers': its first " + words.Count(maxConsumers, "user", "users") + ". " +
 			"A contributed service is inferred: a producer's record, never a contract; its 'contribution' names the producer, " +
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",
@@ -538,6 +540,27 @@ func fleetGetHandler(q *fleet.Query, budgets ErrorBudgetReader, backups fleet.Ba
 	}
 }
 
+// serviceAnswer is a service as pacto_fleet_get answers it: its view and
+// the first maxConsumers services that send to it through a use, with
+// their total when it lists fewer.
+type serviceAnswer struct {
+	*fleet.ServiceView
+	Consumers      []fleet.UseConsumer `json:"consumers,omitempty"`
+	ConsumersTotal int                 `json:"consumersTotal,omitempty"`
+}
+
+// maxConsumers is how many consumers pacto_fleet_get lists within its
+// budget; pacto_block_get detail consumers pages every use.
+const maxConsumers = 2
+
+// withConsumers is v with the first maxConsumers of cs.
+func withConsumers(v *fleet.ServiceView, cs []fleet.UseConsumer) serviceAnswer {
+	if len(cs) > maxConsumers {
+		return serviceAnswer{ServiceView: v, Consumers: cs[:maxConsumers], ConsumersTotal: len(cs)}
+	}
+	return serviceAnswer{ServiceView: v, Consumers: cs}
+}
+
 // fleetGetAnswer is what pacto_fleet_get answers for a: the one entity its
 // first set argument names, or the refusal of arguments that name none.
 func fleetGetAnswer(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader, backups fleet.BackupReader) (any, error) {
@@ -563,21 +586,21 @@ func fleetGetAnswer(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets
 	case strings.HasPrefix(a.Service, fleet.ExternalSubjectPrefix):
 		return q.GetExternal(a.Service)
 	case a.Service != "":
-		return serviceAnswer(ctx, q, a, budgets)
+		return serviceOf(ctx, q, a, budgets)
 	}
 	// Exactly one of the two is required, which no schema keyword the
 	// declared map can carry expresses, so the handler still checks it.
 	return nil, refusal.New(refusal.ArgumentInvalid, "service", "provide 'service', 'target' or 'offering'")
 }
 
-// serviceAnswer is the service a names, with its error budgets when asked,
-// marked local when read from a checkout.
-func serviceAnswer(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader) (any, error) {
+// serviceOf is the service a names, with its error budgets when asked and
+// the services that send to it, marked local when read from a checkout.
+func serviceOf(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets ErrorBudgetReader) (any, error) {
 	v, err := serviceWithBudgets(ctx, q, a, budgets)
 	if err != nil {
 		return nil, err
 	}
-	return withCheckout(v), nil
+	return withCheckout(withConsumers(v, q.UseConsumers(a.Service))), nil
 }
 
 // folderNotFound names the restart a server that reads only folders needs
@@ -599,7 +622,7 @@ var noRegistryNext = "this server reads only local folders, so a service publish
 // pacto_block_plan names it, since no registry holds it by name (cold test
 // r13 M19).
 type localService struct {
-	*fleet.ServiceView
+	serviceAnswer
 	Checkout string `json:"checkout"`
 	PlanAs   string `json:"planAs"`
 	Local    string `json:"local"`
@@ -607,7 +630,7 @@ type localService struct {
 
 // withCheckout is v marked local when a revision of it was read from a
 // folder (a file:// ref), else v.
-func withCheckout(v *fleet.ServiceView) any {
+func withCheckout(v serviceAnswer) any {
 	dir, ok := "", false
 	for _, r := range v.Revisions {
 		if d, local := strings.CutPrefix(r.RequestedRef, "file://"); local && !ok {
@@ -620,7 +643,7 @@ func withCheckout(v *fleet.ServiceView) any {
 	if !block.NamesCheckout(dir) {
 		dir = "./" + dir
 	}
-	return localService{ServiceView: v, Checkout: dir, PlanAs: "service/" + dir,
+	return localService{serviceAnswer: v, Checkout: dir, PlanAs: "service/" + dir,
 		Local: "read from the checkout " + dir + ", not a registry: pacto_block_plan names it by its folder, " + dir + ", until it is published"}
 }
 

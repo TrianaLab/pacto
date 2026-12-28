@@ -111,3 +111,12 @@ export const builderNavPath = (hash: string): string => {
 // revision diff and on a compare address written by hand.
 export const COMPARE_VIEW = 'Compare two revisions';
 export const compareHref = (svc: string, a = '', b = '') => `#/services/${encodeURIComponent(svc)}/changes${a && b ? `?compare=${encodeURIComponent(a)}..${encodeURIComponent(b)}` : ''}`;
+// The one declare door (unified audit round 2, V15, RC09): the builder opened on the declare intent with the workload it
+// adopts and its name; the builder reads the full proposed contract once (data/api/build.ts declareSeed: the owner a source
+// proposes, every dependency Pacto saw, the environments it runs in), never a copy of it carried in the address. Every
+// page that knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
+export function declareHref(m: { name: string; key: string }): string {
+  const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
+  const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
+  return declareDoor(workload || m.name, workload ? { name: m.name } : {});
+}

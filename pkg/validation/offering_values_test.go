@@ -313,8 +313,8 @@ func TestKeyBound(t *testing.T) {
 	if got := keyBound(doc, nil); got != "the schema allows" {
 		t.Fatalf("got %q", got)
 	}
-	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
-	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"m", "abcd"}, "", &kind.PropertyNames{Property: "abcd"}); got != "rename it to a key at most 3 characters long; pacto fleet get pg lists the parameters" {
+	r := ResolvedConfigRef{Ref: "oci://r/pg:1.0.0", Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
+	if got := nextStep(string(finding.CodeParameterOutOfRange), r, 0, doc, []string{"m", "abcd"}, "", &kind.PropertyNames{Property: "abcd"}); got != "rename it to a key at most 3 characters long; pacto block get oci://r/pg:1.0.0 --detail input_schema lists the parameters" {
 		t.Fatalf("got %q", got)
 	}
 }

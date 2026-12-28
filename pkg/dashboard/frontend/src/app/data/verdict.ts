@@ -185,6 +185,7 @@ export function gatesWords(f: StepFacts, short = false): string {
     ...(here ? [`${here === 1 ? 'one is' : `${here} are`} not run here`] : []),
     ...(acc ? [`${acc} accepted${names(accepted)}`] : []),
   ];
-  if (!parts.length) return `${all} ${all === 1 ? 'check passes' : 'checks pass'}`;
-  return `${all} ${all === 1 ? 'check' : 'checks'}: ${[...parts, ...(pass ? [pass === 1 ? 'one passes' : `${pass} pass`] : [])].join(', ')}`;
+  // R17-18 (RC42): what a step counts are its gates; checks are only what a gate or a validation runs
+  if (!parts.length) return `${all} ${all === 1 ? 'gate passes' : 'gates pass'}`;
+  return `${all} ${all === 1 ? 'gate' : 'gates'}: ${[...parts, ...(pass ? [pass === 1 ? 'one passes' : `${pass} pass`] : [])].join(', ')}`;
 }

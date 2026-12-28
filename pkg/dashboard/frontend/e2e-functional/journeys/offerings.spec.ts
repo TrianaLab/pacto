@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, offerFound } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -115,14 +115,10 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: review an inferred offering and see the plan before signing', async ({ page }) => {
-    await open(page, `#/build/offer/${INFERRED}?accept=1`, { as: 'pat' }); // team platform offers it (flow audit C1)
-    await expect(title(page)).toContainText(INFERRED);
-    // the one Declare dialog opens with the proposed fields; Plan it shows the server's plan before anything signs
-    const d = page.getByRole('dialog');
-    await expect(d).toContainText(`Offer ${INFERRED}`);
-    await d.locator('[data-cf-review]').click();
-    await expect(d.locator('[data-cf-publish]').or(d.locator('[role=alert]')).first()).toBeVisible({ timeout: 8000 });
-    await expect(d, 'the plan says what publishing writes').toContainText(/What will happen|[A-Z][a-z]+[A-Z]/);
+    // R17-12 (RC101): the offer wizard with it picked, its four steps; the Review and publish shows the plan before signing
+    const pub = await offerFound(page, INFERRED, { as: 'pat' }); // team platform offers it (flow audit C1)
+    await expect(pub.or(view(page).locator('[role=alert]')).first()).toBeVisible({ timeout: 15_000 });
+    await expect(view(page), 'the plan says what publishing writes').toContainText(/What changes|Before you publish/);
   });
   test('[UC-OFFER-ACCEPT] edge: accepting an unknown service or executing without the planned intent is refused with a code', async ({ page }) => {
     await open(page, '#/offerings');
@@ -138,6 +134,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
     await open(page, '#/build/new?goal=offer&step=1');
     await expect(view(page).locator('.crumb')).toContainText('The catalog');
     await view(page).locator('[data-cftab="own"]').click();
+    // R11-06: the card says where it leads (what the clusters can create, offered from The catalog), never a picker it lacks
+    await expect(view(page).locator('[data-cfownmode="build"]')).toContainText('The catalog offers each on its own page');
     await view(page).locator('[data-cfownmode="build"]').click();
     // what the demo clusters can create is brought in from The catalog, on its one accept path (U42)
     await expect(view(page).locator('[data-cfbuild] [data-cfbuildgo="bring-in"]'), 'what the demo clusters can create, pointed to The catalog').toHaveAttribute('href', '#/build/catalog?open=bring-in', { timeout: 10_000 });
@@ -295,5 +293,39 @@ test.describe('UC-OFFER-AUTHOR: Build builds, Offerings consumes', () => {
     await view(page).locator(`[data-edit-build="${GP}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/build/golden-paths/${GP}$`));
     await expect(view(page).locator('h2', { hasText: 'Bundled offerings' })).toBeVisible();
+  });
+});
+
+// Combining blocks into one offering is found without help (composable blocks Phase 11, cold test B3): Build's home and the
+// palette land on one flow, Offer to teams at From blocks you combined.
+test.describe('UC-OFFER-AUTHOR: combine blocks', () => {
+  const COMBINED = '#/build/new?goal=offer&step=1&tab=combined';
+  const at = (page: import('@playwright/test').Page) => expect(page).toHaveURL(new RegExp(COMBINED.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$'));
+  test('[UC-OFFER-AUTHOR] happy: Build home shows Combine blocks into one offering and it opens the combined flow', async ({ page }) => {
+    await open(page, '#/build', { as: 'pat' });
+    const q = view(page).locator('[data-bk-qs="catalog"] li').filter({ hasText: 'Combine blocks into one offering' });
+    await expect(q.locator('[data-bk-qs-ex]')).toHaveText('a monitoring stack: database, bucket, routes and login in one');
+    await q.getByRole('link', { name: 'Combine blocks into one offering' }).click();
+    await at(page);
+  });
+  test('[UC-OFFER-AUTHOR] edge: the palette search bundle lands on the combined flow', async ({ page }) => {
+    await open(page, '#/', { as: 'pat' });
+    await page.keyboard.press('Control+k');
+    const box = page.locator('[role=dialog] input, .pal input, #pal input').first();
+    await box.pressSequentially('bundle', { delay: 30 });
+    await expect(page.locator('#sres [role=option]').first()).toHaveAttribute('data-h', COMBINED);
+    await page.keyboard.press('Enter');
+    await at(page);
+  });
+});
+
+// What a block needs and serves reads from block get on its page (composable blocks Phase 11, spec 7.1)
+test.describe('UC-OFFER-REQUEST: needs and serves', () => {
+  test('[UC-OFFER-REQUEST] edge: an offering page shows the Needs and Serves rows its block declares', async ({ page }) => {
+    const name = 'lgtm'; // the starter offering made of other offerings (examples/demo/starter/offerings)
+    await open(page, `#/offerings/${name}`);
+    const rows = view(page).locator('[data-block-row]');
+    await expect(rows.filter({ hasText: /^Needs: / })).toHaveCount(1);
+    await expect(rows.filter({ hasText: /^Serves: / })).toHaveCount(1);
   });
 });

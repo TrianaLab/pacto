@@ -104,4 +104,5 @@ spec:
     backupOwnerReference: self
     cluster:
         name: fixture
+    immediate: true
     schedule: 0 0 3 * * *

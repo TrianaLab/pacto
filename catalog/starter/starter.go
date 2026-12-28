@@ -37,5 +37,5 @@ var Groups = []Group{
 	{"data", "Data", []string{"postgresql", "cache", "bucket", "queue"}},
 	{"security", "Security", []string{"oidc-auth", "secrets-store"}},
 	{"runtime", "Runtime", []string{"vcluster", "agent-sandbox", "model"}},
-	{"operations", "Operations", []string{"observability", "backup", "pacto"}},
+	{"operations", "Operations", []string{"observability", "lgtm", "backup", "pacto"}},
 }

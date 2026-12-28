@@ -275,7 +275,7 @@ describe('the entity pages', () => {
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
     expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
-    expect(text('.lad-gate')).toBe('✓ 7 checks pass');
+    expect(text('.lad-gate')).toBe('✓ 7 gates pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
@@ -403,7 +403,7 @@ describe('the entity pages', () => {
     for (const b of ['‹ keys', 'keys ›', '‹ environments', 'environments ›']) expect([...document.querySelectorAll('#c-envs a.btn')].map((a) => a.textContent)).toContain(b);
     expect([...document.querySelectorAll('#c-src .srcv .ln')].map((l) => l.textContent)).toEqual(['1', '2']);
     // a revision read without its bundle: the signature and the referrers are unknown, never fine
-    expect(text('#c-prov summary .more')).toBe('unknown · referrers unavailable · no SBOM');
+    expect(text('#c-prov summary .more')).toBe('unknown · attached records unavailable · no SBOM');
     // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
     await settle();
     expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
@@ -598,12 +598,13 @@ describe('the entity pages', () => {
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
 
-  it("person: a team's tone is its one worst problem, read as a fact and never as a page of problems", async () => {
+  // R17-20 (RC38): a person page draws its teams with no team's problem mark, so loading it reads no problems
+  it('person: loading a person reads no team problems', async () => {
     vi.spyOn(api, 'fleetPerson').mockResolvedValue({ meta, identity: 'ana', teams: [{ label: 'payments', ownerKey: 'team:payments', role: 'dri', provenance: 'declared', sources: [] }], decisions: [], total: 0 } as never);
-    const att = vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [{ fixKey: 'checks:fraud-service:drift', severity: 'error', category: 'drift', service: 'fraud-service', reason: 'drifted' }], total: 53, truncated: true } as never);
-    const r = (await loadPerson('ana-tone')) as { model: { probs: Record<string, { sev: string }> } };
-    expect(att).toHaveBeenCalledWith({ ownerKey: 'team:payments', limit: 1 });
-    expect(r.model.probs['team:payments'].sev).toBe('err');
+    const att = vi.spyOn(api, 'fleetAttention');
+    const r = (await loadPerson('ana-tone')) as { model: Record<string, unknown> };
+    expect(att).not.toHaveBeenCalled();
+    expect('probs' in r.model).toBe(false);
     vi.restoreAllMocks();
   });
 

@@ -32,3 +32,21 @@ metadata:
   namespace: fixture
   labels: {pacto.trianalab.io/service: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, pacto.trianalab.io/environment: ""}
 spec: {}
+---
+# The Service a part route sends to (spec.backend): the head's, labelled
+# with its claim and the name it serves, in the route's namespace.
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-a
+  namespace: fixture
+  labels: {pacto.trianalab.io/claim: a, pacto.trianalab.io/serves: a}
+spec: {ports: [{port: 1}]}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-max
+  namespace: fixture
+  labels: {pacto.trianalab.io/claim: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa, pacto.trianalab.io/serves: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa}
+spec: {ports: [{port: 65535}]}

@@ -434,6 +434,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(extendMinutes('2026-12-14T15:30:00Z', now, 120)).toBe(330);
     expect(extendMinutes('2026-12-14T11:00:00Z', now, 120), 'already past its end: from now').toBe(120);
     expect(extendMinutes(undefined, now, 120)).toBe(120);
+    // R17-31 (RC102): Extend 2 h from 17:31 ends at 19:31, never 19:32: the minutes left round, never round up
+    expect(extendMinutes('2026-12-14T17:31:00Z', Date.parse('2026-12-14T15:31:40Z'), 120)).toBe(239);
   });
 
   // cold test 1 (2026-12-14)
@@ -1409,4 +1411,13 @@ describe('callRange: a service the builder adds to call declares the versions it
     expect(callRange('oci://localhost:5000/acme/ledger@sha256:abc', accepts)).toEqual({});
     expect(callRange('oci://localhost:5000/acme/ledger:edge', accepts), 'no range of its own').toEqual({});
   });
+});
+
+import { noBackupField } from './canvas.ts';
+// R11-06 (RC64): Back up this database is a database's one backup form: its x-pacto-dependency: backup field leaves the form
+it('a database\'s form drops the field naming its backup, and from required (R11-06)', () => {
+  const sc = { properties: { size: { type: 'string' }, backup: { type: 'string', 'x-pacto-dependency': 'backup' } }, required: ['size', 'backup'] };
+  expect(noBackupField(sc)).toEqual({ properties: { size: { type: 'string' } }, required: ['size'] });
+  const none = { properties: { size: { type: 'string' } } };
+  expect(noBackupField(none)).toBe(none);
 });

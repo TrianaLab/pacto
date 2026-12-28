@@ -24,8 +24,8 @@ describe('envOrder', () => {
 
 describe('domainName', () => {
   it('names a missing domain in one wording', () => {
-    expect(domainName('')).toBe('no domain group');
-    expect(domainName(undefined)).toBe('no domain group');
+    expect(domainName('')).toBe('No domain');
+    expect(domainName(undefined)).toBe('No domain');
     expect(domainName('payments')).toBe('payments');
   });
 });

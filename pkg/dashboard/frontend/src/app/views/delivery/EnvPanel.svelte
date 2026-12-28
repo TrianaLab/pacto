@@ -61,7 +61,7 @@
   let { id, X = null, map, draft = null, temp = [], first = 'live', card = false, ongate, ontok, onedit, more, ro = false }: Props = $props();
 
   // the platform map: the host's, else read here (a service page or Delivery has none of its own)
-  let read = $state<PlatformMap>(null);
+  let read = $state<PlatformMap>();
   $effect(() => { if (map === undefined && !read) void readMap().then((m) => (read = m)); });
   const M = $derived(map ?? read);
   // the draft: the host's when it owns one (Build), else the tab's shared draft
@@ -92,8 +92,8 @@
   }
 
   // Runs on: the joined clusters and their labels, and the environment offering a published placement pins
-  let clusters = $state<string[] | null>(null);
-  let labels = $state<ClusterLabels>(null);
+  let clusters = $state<string[] | null>();
+  let labels = $state<ClusterLabels>();
   let offs = $state<Record<string, string> | null>({});
   // the panel says it is busy until these reads answer, so nothing it draws is replaced while a reader waits on it
   let reading = $state(3);
@@ -103,7 +103,7 @@
   void readEnvOfferings().then((o) => (offs = o)).finally(done);
   const offOf = (rid: string) => offs?.[M?.rungs.find((x) => x.id === rid)?.name ?? rid];
   const off = $derived(r && e && !e.sel ? e.off ?? offOf(r.id) : undefined);
-  const on = $derived(e?.sel ? selMatch(e.sel, clusters ?? [], labels) : []);
+  const on = $derived(e?.sel ? selMatch(e.sel, clusters ?? [], labels ?? null) : []);
 
   // Placements: one added on a joined cluster or one removed goes into the draft, planned with the ladders by the one
   // Review and publish (edPlace, edUnplace); a published one the draft removes stays listed, marked, until then

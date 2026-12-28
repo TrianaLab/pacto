@@ -2,7 +2,7 @@
   import { sameTeam } from '../../../lib/team.ts';
   import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
-  import { possessive, withArticle } from '../../kit/words.ts';
+  import { possessive, withArticle, W } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -36,13 +36,13 @@
   import Act from '../../kit/Act.svelte';
   import Empty from '../../kit/Empty.svelte';
   import Waiting from '../../kit/Waiting.svelte';
-  import OwnerEdit from '../entity/OwnerEdit.svelte';
   import BlockName from './BlockName.svelte';
   import SchemaForm, { cronWords, labelOf, inSentence, type JsonSchema, plainRefusal } from '../../kit/SchemaForm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { TRY_WORD, NO_PIT, ADD_SEARCH } from '../../kit/vocab.ts';
+  import { COMBINE, TRY_WORD, NO_PIT, ADD_SEARCH } from '../../kit/vocab.ts';
   import ConnectionEnv from './ConnectionEnv.svelte';
+  import AskAccess from '../../kit/AskAccess.svelte';
   import Prereqs from '../../kit/Prereqs.svelte';
   import IsoStage from '../../iso/IsoStage.svelte';
   import { tokensOf, markOf } from '../../iso/geo.ts';
@@ -51,6 +51,7 @@
   import CodeBtn from '../../kit/CodeBtn.svelte';
   import { createBlockFlow, type Hold } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
+  import { asOfClock } from '../../../lib/live.svelte.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
@@ -59,8 +60,6 @@
   import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
   import { readTeams } from '../../data/builder/reads.ts';
   import StepDown from '../../kit/StepDown.svelte';
-  import DelMenu from '../../kit/DelMenu.svelte';
-  import { svcDelItems } from '../../kit/del.ts';
   import { inputSchemaOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/builder/reads.ts';
   import { soft, cached, ask, forget } from '../../data/core.ts';
   import { keepPreview, keptPreview, dropPreview, discardPreview, discardHeld, previewStatus, previewPublished, previewPhase, resourceWord } from '../../data/previews.ts';
@@ -71,7 +70,7 @@
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { nextSteps, deliverOf } from './review.ts';
-  import { prereqOf, resolvedBy, askTeam, type Prereq } from '../../data/prereq.ts';
+  import { prereqOf, askTeam, type Prereq } from '../../data/prereq.ts';
   import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
   import { newestFirst, acceptsOf } from '../../data/versions.ts';
@@ -88,7 +87,7 @@
   import { toastAct, mayNow, may, writeDoor, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag } from './canvas.ts';
+  import { gwCovered, coveredSchema, noBackupField, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combinedCanvas, keepCombined } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -506,7 +505,9 @@
   $effect(() => { const s = scope; let on = true; void live.tick; untrack(() => { pubPre = []; if (s) void prereqsFor(s, { envs: [], delivered: true }).then((x) => { if (on) pubPre = x; }, () => {}); }); return () => { on = false; }; });
   // the service's own plan answers its prerequisites; until it does (no plan yet, or a refusal), nothing is resolved
   const svcPlanned = $derived(planned.some((p) => p.kind === 'service'));
-  const resolved = $derived(svcPlanned ? resolvedBy(pubPre, prereqs) : []);
+  // R17-08 (RC64): what this change resolves is the plan's own answer (plan.resolves: the published head's findings, by the
+  // same rule over the environments the plan judged, that the planned revision no longer has), never a diff of two reads
+  const resolved = $derived(planned.flatMap((p) => p.resolves ?? []).map((f) => ({ ...prereqOf(f), state: 'resolved' as const })));
   // what a selected block needs: the plan's answer once the change is planned, else the published version's
   const blockPre = $derived(svcPlanned ? prereqs : pubPre);
   // another team's shared gateways the change routes through: Who publishes says why that team does not sign (r5 C4)
@@ -655,10 +656,13 @@
   $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; say(`${s} was deleted. Pick a service, or start a new one.`); if (!embedded && svc === s) location.hash = builderHref({ env }); scope = ''; }); });
   // ?focus=<name> (a data box's Add a backup) opens with that block selected
   // (once the block is drawn: a published block arrives with the service's revision, after the address is read)
-  $effect(() => { const f = qp.get('focus'); const n = f ? c.nodes.find((x) => x.name === f) : undefined; if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; }); });
+  // R17-09 (RC21): an interface the service declares is a field of its own block, not a block: ?focus=<interface> opens
+  // the service with that interface's protocol (its type) focused, the field the finding is about
+  $effect(() => { const f = qp.get('focus'); const node0 = f ? c.nodes.find((x) => x.name === f) : undefined; const ifi = !node0 && f && me ? (me.ports ?? []).findIndex((x) => x.name === f) : -1; const n = node0 ?? (ifi >= 0 ? me : undefined); if (!n || focused.has(f!)) return; untrack(() => { focused.add(f!); sel = n.id; if (ifi >= 0) void focusField(() => document.querySelector<HTMLElement>(`.cb-ports li:nth-child(${ifi + 2}) select[aria-label="Protocol"]`), 100); }); });
   // Fix on an invalid contract opens the block its first error is about with that field selected (cold test 11 B2): the
-  // field's input in the block's form, or its public address
-  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */
+  // field's input in the block's form, or its public address; with ?set=<value> (a service page's empty need, Use
+  // <existing>) the field takes that value, as if typed
+  $effect(() => { const k = qp.get('field'), f = qp.get('focus'); if (!k || !f || !sel || once.has(`field:${f}.${k}`)) return; untrack(() => { once.add(`field:${f}.${k}`); void focusField(() => { const side = document.querySelector('.cb-side'); return side?.querySelector<HTMLElement>(`[name="p.${CSS.escape(k)}"]`) ?? (k === 'host' ? side?.querySelector<HTMLElement>('[data-cb-addr] input') : null); }, 100).then((el) => { const v = qp.get('set'); if (v != null && (el instanceof HTMLInputElement || el instanceof HTMLSelectElement)) { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } }); }); }); /* a deep link waits up to 10 s for the field: a block's form draws once its offering's entries are read, later on a busy host */
   // The doors that open the builder with something to do (one flow for every way to add to a service):
   //   ?add=<offering>   Offerings > Request, and a service page's Add: that offering added to the service, once
   //   ?find=<words>     Add a database: the Add list searched for it
@@ -721,6 +725,8 @@
     const n0 = node(c, sid); if (!n0 || n0.ports !== undefined || isNewN(n0)) { go(); return; }
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });
   }
+  // ?combine=1 (the combine flow's Open the service builder): once a service is drawn, say how to select what to combine
+  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one offering in the Add list.'); }); });
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
@@ -838,7 +844,7 @@
       const rp = refusedOf(n).length ? undefined : runOf(n), pl = rp && runPlate(rp);
       return { key: id, kind: modelOf(n, offs), name: typed(n), x: p.x, y: p.y, state: pvSt(n) ?? (marks[n.id] && !marks[n.id].ok ? 'attention' : pl ? pl.state : ST(stOf(n))), glyph: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.glyph : GLYPH(stOf(n)), stw: pvSt(n) || (marks[n.id] && !marks[n.id].ok) ? undefined : pl ? pl.stw : STW(stOf(n)), kl: klOf(n), sub: teamOf(n) || undefined,
         act: url ? `Open app: ${url}` : from && from !== id ? (lit?.has(id) ? 'Select to connect it here' : 'This does not take that connection') : n.kind === 'service' && n.id !== me?.id ? `Select it to see how it connects to ${scope}` : `Select to change it. Drag its ring onto another block to connect them${madeHref(n) ? '. Press H for how it is made' : ''}`,
-        sel: sel === id || from === id, halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
+        sel: sel === id || from === id || multi.includes(id), halo: !!lit?.has(id), dim: !!lit && !lit.has(id) && from !== id };
     });
     const pts = ids.map((id) => laid.get(id)!);
     const envAt = { x: Math.min(0, ...pts.map((p) => p.x)) - CELL, y: Math.min(0, ...pts.map((p) => p.y)) - CELL };
@@ -863,6 +869,21 @@
 
   // ── selection, connecting and dragging ──
   let sel = $state('');
+  // Combine (maintainer, 2026-12-17): the blocks Shift-click (or Shift+Enter) picks, which Combine into one building
+  // block hands to the Offer something to teams flow as one block; shift: whether the press that started a click held Shift
+  let multi = $state<string[]>([]);
+  let shift = false;
+  function toggleMulti(id: string) {
+    const n = node(c, id);
+    if (n?.kind !== 'offering') { say('Combine takes the blocks a service uses: Shift-click two or more of them.'); return; }
+    multi = multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id];
+    say(multi.length >= 2 ? `${n.name} selected too: Combine into one offering makes the selected blocks one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'The selection to combine is cleared.');
+  }
+  function combine() {
+    const team = me?.owner || actor().teams[0] || '';
+    keepCombined(scope, combinedCanvas(c, multi, uniqName(c, `${scope}-blocks`), team, me?.domain || teamDomain(team) || ''));
+    location.hash = COMBINE.h;
+  }
   let tab = $state<'settings' | 'produces' | 'live'>('settings');
   let from = $state(''); // the node a connection starts at (pointer or keyboard)
   let dragOff = $state(''); // the offering of a palette item being dragged
@@ -1039,7 +1060,7 @@
     sel = ''; from = ''; choices = null;
   }
   // a click on a model: joins the connection being made, else selects it
-  const pick = (n: INode) => { const id = n.key ?? ''; if (from && from !== id) join(id); else if (id !== 'env') sel = id; return true; };
+  const pick = (n: INode) => { const id = n.key ?? ''; if (shift && !from && id && id !== 'env') { toggleMulti(id); return true; } if (from && from !== id) join(id); else if (id !== 'env') sel = id; return true; };
 
   // ── placing from the palette (drag onto the room or onto a block, or Enter on the item) ──
   let startMenu = $state(false);
@@ -1115,9 +1136,11 @@
   // the golden path a door asked to start while an unfinished new service waits (R8-06): offered back first
   let gpOffer = $state('');
   // force: the person discarded the draft this golden path started and starts again; otherwise that draft is offered back
+  // R11-07 (RC46): a golden path that already started a draft offers it back, and a press on its card again moves focus to
+  // that offer's Continue, so the card never does nothing
   async function startFrom(g: { n: string; key: string }, force = false) {
     const me0 = session.data?.user ?? '';
-    if (!force && draftFrom(`gp:${g.n}`, me0, names)) { gpOffer = g.n; say(`Your new service ${draftFrom(`gp:${g.n}`, me0, names)} from the golden path ${g.n} is still a draft: continue it, or discard it and start again.`); return; }
+    if (!force && draftFrom(`gp:${g.n}`, me0, names)) { gpOffer = g.n; say(`Your new service ${draftFrom(`gp:${g.n}`, me0, names)} from the golden path ${g.n} is still a draft: continue it, or discard it and start again.`); void tick().then(() => document.querySelector<HTMLElement>(`[data-cb-offerback="${CSS.escape(g.n)}"] + p [data-cb-resume]`)?.focus()); return; }
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
     if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
@@ -1143,7 +1166,7 @@
   let foundP: Promise<string[]> | null = null;
   // the running workloads Pacto found without a contract, read once the person starts from a running workload (no raw
   // {#await} in markup: the list shows once its read answered)
-  let foundWs = $state<string[] | null>(null);
+  let foundWs = $state<string[] | null>();
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
   const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
   // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
@@ -1196,10 +1219,10 @@
   }
   // what a service can use: every offering (a golden path starts a service, at Build a service, never one added here)
   // R7-08 (RC03): an offering a proposal still waits to publish is on the list, muted with why (the one drafts read)
-  let pendList = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  let pendList = $state<Awaited<ReturnType<typeof readPending>>>();
   $effect(() => { void live.tick; void readPending().then((l) => (pendList = l)); });
   // the catalog's one waiting list (server drafts and this tab's proposals), the rows Offerings and Build list
-  const palette = $derived(paletteOf(offs, [], waitingOfferings(pendList)));
+  const palette = $derived(paletteOf(offs, [], waitingOfferings(pendList ?? null)));
   // the other services it may call or route through, placed as neighbours
   const otherSvcs = $derived(otherServicesOf(names, offs, gws, scope, c.nodes.filter((x) => x.kind === 'service').map((x) => x.name)));
   const svcs = $derived(otherSvcs.filter((x) => !pq.trim() || x.n.includes(pq.trim().toLowerCase())));
@@ -1242,6 +1265,7 @@
   function key(e: KeyboardEvent, nid: string): boolean {
     const step = e.shiftKey ? 3 : 1, arrows: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
     if (arrows[e.key]) { nudge(nid, ...arrows[e.key]); return true; }
+    if (e.key === 'Enter' && e.shiftKey && !from) { toggleMulti(nid); return true; }
     if (e.key === 'Enter' || e.key === ' ') { if (from && from !== nid) join(nid); else if (!from) { from = nid; sel = nid; say(`Connecting from ${node(c, nid)?.name}: Tab to a lit block and press Enter, Esc cancels.`); } return true; }
     if (e.key === 'Escape' && from) { from = ''; say('Cancelled.'); return true; }
     // U28: H on a block steps down to how it is made, the keyboard path of its panel's How is it made?
@@ -1262,7 +1286,7 @@
   function selKey(e: KeyboardEvent) {
     const t = e.target as Element | null;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="combobox"], [role="listbox"]') || document.querySelector('[aria-modal="true"], dialog[open]')) return;
-    if (e.key === 'Escape' && (from || sel || choices)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else sel = ''; return; }
+    if (e.key === 'Escape' && (from || sel || choices || multi.length)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else if (multi.length) { multi = []; say('The selection to combine is cleared.'); } else sel = ''; return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && can) { e.preventDefault(); const n = node(c, sel); if (n) removeBlock(n); else dropEdge(sel); }
   }
   // the one way a block is removed (Remove, Delete): with its connections, all brought back by one Undo, and it says so
@@ -1393,8 +1417,8 @@
   function discard() {
     if (!pv || dsBusy) return;
     const p = pv, gone = p.environment;
-    dsBusy = true;
     discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
+      confirmed: () => { dsBusy = true; },
       done: () => { dsBusy = false; if (pv?.environment === gone) { pv = null; pst = null; pvState = ''; mode = 'draft'; drop('preview'); } say(`Temporary environment ${gone} discarded: nothing runs there now.`); },
       fail: (e) => { dsBusy = false; pvErr = refusalOf(e); },
       undone: () => { dsBusy = false; },
@@ -1409,7 +1433,7 @@
     if (!pv || extBusy) return;
     extBusy = true; pvSaid = '';
     try {
-      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.now(), EXTEND_MIN), pv.changeSet);
+      const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.parse(asOfClock()) || Date.now(), EXTEND_MIN), pv.changeSet);
       pv = { ...pv, expires: r.expires ?? pv.expires, steps: (r.steps ?? pv.steps) as BlockPreview['steps'] };
       keepPv();
       now = Date.now(); pvErr = null; void readPreview();
@@ -1566,7 +1590,7 @@
   // a service's own fields in the shared SchemaForm (cold test 5 C12): what the form shows, set again when another block is
   // selected or Undo replaces the drawing
   // U04: the owner is picked from the teams Pacto knows, and a pick that takes away the person's own right says so
-  let teams = $state<string[] | null>(null);
+  let teams = $state<string[] | null>();
   $effect(() => void readTeams().then((x) => (teams = x), () => {}));
   $effect.pre(() => { const n = selN, b = n?.base; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: n.name } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
   function setOwn(n: CNode, k: string, raw: string) {
@@ -1639,7 +1663,7 @@
     const d = c.nodes[at];
     if (d) { edit(() => { n.values = { ...(n.values ?? {}), [k]: d.name }; }); say(`Placed ${d.name}, attached to ${n.name} as its ${labelOf(k).toLowerCase()}. Its settings are open in its panel.`); }
   }
-  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; sc = coveredSchema(sc, gwCovered(n)); sc = withDependencies(sc, o.tune, depNames) as JsonSchema; if (n) sc = withAttached(sc, o.tune, (dep) => node(c, c.edges.find((x) => x.kind === 'attach' && x.to === n.id && node(c, x.from)?.offering === dep)?.from ?? '')?.name ?? '') as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
+  const formOf = (o: Off, n?: CNode) => { let sc = inputSchemaOf(o.tune); for (const [k, v] of Object.entries(n ? recOf(n) : {})) { const ks = k.split('.'); let m: JsonSchema | undefined = sc; for (const x of ks.slice(0, -1)) m = m?.properties?.[x]; const f = m?.properties?.[ks.at(-1)!]; if (f) m!.properties![ks.at(-1)!] = { ...f, 'x-pacto-recommended': v }; } const hs = n ? hostOf(n) : ''; if (hs && sc.properties?.host) sc.properties.host = { ...sc.properties.host, examples: [hs] }; if (o.fam === 'route') sc = withGateways(sc, gws) as JsonSchema; sc = coveredSchema(sc, gwCovered(n)); sc = withDependencies(sc, o.tune, depNames) as JsonSchema; if (n && backupKind(n)) sc = noBackupField(sc); if (n) sc = withAttached(sc, o.tune, (dep) => node(c, c.edges.find((x) => x.kind === 'attach' && x.to === n.id && node(c, x.from)?.offering === dep)?.from ?? '')?.name ?? '') as JsonSchema; const loc = o.tune.find((t) => /storageLocation$/i.test(t.k)); if (loc) { const ks = loc.k.split('.'); let m = sc; for (const k of ks.slice(0, -1)) m = m.properties![k]; m.properties![ks.at(-1)!] = { ...m.properties![ks.at(-1)!], enum: storageLocations(o), default: storageLocations(o)[0] }; } return sc; };
   // the form checks its values as they are typed (POST /api/block/check), so the review never says OK over an error
   // M17 (cold test 3): an offering whose catalog entry has no parameters says so instead of an empty Values box
   const NO_SETTINGS = 'This block has no settings: the platform creates it as its catalog entry describes.';
@@ -1684,6 +1708,9 @@
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
     <!-- W04: the reason the palette takes no click stands beside it, never in a hover title -->
     {#if !can}<p class="more" id="cb-cant" data-cb-cant>{drawMay.why}</p>{/if}
+    {#if multi.length >= 2}<div class="cb-combine" role="group" aria-label="Combine" data-cb-combine-box><p class="more">Combine makes the blocks you selected one block teams can request: what you set stays as its defaults, what you left open is what they fill.</p>
+      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('The selection to combine is cleared.'); }}>Clear</button></div>
+    {:else if me}<p class="more" data-cb-combine-hint>Shift-click two or more blocks to combine them into one offering teams can request.</p>{/if}
     <input type="search" class="cb-pq" placeholder={ADD_SEARCH.hint} aria-label={ADD_SEARCH.name} value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => { pq = e.currentTarget.value; requestAnimationFrame(() => { if (plEl) plEl.scrollTop = 0; }); }} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
     {#if me}    <div class="cb-plist" bind:this={plEl}>{#each palGroups as pg (pg.scope)}{@const g = pg.scope}{@const items = pg.rows}{#if pg.rows.length}<details class="cb-grp" style:order={pq.trim() ? Math.min(...items.map((x) => nameRank(x.label, pq))) : null} open={!!pq || openGs.includes(g)} ontoggle={(e) => { if (pq) return; const o = e.currentTarget.open, k = g; if (o !== openGs.includes(k)) openGs = o ? [...openGs, k] : openGs.filter((x) => x !== k); if (o) shown(e.currentTarget); }}><summary class="h4">{g}</summary><ul class="cb-items">{#if g === gwGroup}{#each gwSvcs as x (x.n)}{@render sharedGw(x)}{/each}{/if}{#each items as it (it.key)}{@const o = offs.find((x) => x.n === it.offering)}<li class="cb-pc"><button type="button" class="cb-pi" draggable={can && !it.muted} data-cb-pal={it.key} aria-disabled={it.muted || !can ? 'true' : undefined} data-cb-adds={addKindOf(it, (x) => attachable(x, P))} title={it.muted ? `${it.label} is ${it.muted}` : `${attachTip(it.offering, P) || addSays(addKindOf(it, (x) => attachable(x, P)), scope, it.label)}${dupOf(it) ? ' ' + dupOf(it) : ''}`}
@@ -1696,18 +1723,19 @@
     {#snippet roomTools()}<span class="cb-tools">
       {#if me}<button type="button" class="btn sm cb-tg" aria-pressed={palOpen} data-cb-paltoggle="1" title="Show or hide the list of what you can add" onclick={togglePal}>{#if palOpen}<span aria-hidden="true">✓ </span>{/if}Add list</button>{/if}
       {#if from && node(c, from)?.kind === 'offering' && lit?.has('env')}<button type="button" class="btn sm" data-cb-envdrop="1" onclick={() => join('env')}>Attach to {env}</button>{/if}
+      {#if multi.length >= 2 && !palOpen}<button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button>{/if}
       <span class="cb-hsp"></span>
       <button type="button" class="btn sm" data-cb-tidy="1" disabled={!untidy} title="Put every block back in its place" onclick={tidy}>Tidy up</button>
       <button type="button" class="btn sm cb-tg" aria-pressed={sideOpen} data-cb-sidetoggle="1" title="Show or hide the details of what you select" onclick={() => (sideOpen = !sideOpen)}>{#if sideOpen}<span aria-hidden="true">✓ </span>{/if}Details panel</button>
 </span>{/snippet}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
+    <div class="cb-stage" bind:clientWidth={roomW} bind:clientHeight={roomH} data-cb-stage onkeydown={roomKey} onpointerdowncapture={(e) => (shift = e.shiftKey)} onpointerdown={(e) => (press = [e.clientX, e.clientY])} onclick={ground}>
       <IsoStage {build} label={scope ? `${scope} in ${env}` : `Build a service in ${env}`} cls="cb-iso" onPick={pick} edit={isoEdit} tools={roomTools} />
     </div>
     <!-- the status line under the bar says the change is being checked; the bar itself never moves while it plans (r5 C18) -->
     <div class="bk-bar cb-bar" role="region" aria-label="Canvas changes" data-cb-bar={nChanges ? 1 : 0}>
       {#snippet bar()}{#if upTarget && !nChanges}<p class="callout info" role="note" data-cb-upgrade>{upTarget}</p>{/if}<p class="bk-n"><b class="visually-hidden">{nChanges ? 'Unsaved changes' : 'Unchanged'}</b>{#if probe.busy}<span class="visually-hidden" data-cb-planning> planning…</span>{/if}
-        <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} onclick={undoNow}>{connUndo ? 'Undo connect' : 'Undo'}</Act>
+        <Act action="local" class="btn sm" data-cb-undo="1" why={undoable ? '' : nChanges ? 'There is nothing to undo yet.' : 'Add or change something first.'} whyId={!nChanges && !actor().agent ? 'cf-why' : ''} whyShared={!nChanges && !actor().agent} title={connUndo ? 'Undo the connection you just made' : undefined} onclick={undoNow}>Undo</Act>
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={svcTeam ? { owner: svcTeam, verb: 'create', what: 'a temporary environment' } : ownWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
@@ -1803,12 +1831,12 @@
           <!-- a service's own fields: the same details panel and the same shared form as every other block (cold test 5 C12) -->
           {#if gpOf && selN.id === me?.id}{@const brings = c.nodes.filter((x) => x.tmpl && ownerOf(c, x.id) === selN?.id).map((x) => (x.policy ? `the policy ${x.name}` : x.name))}<!-- V14: the golden path is named where the service is set up, with what it brings --><p class="more" data-cb-gp-of>Started from the golden path {gpOf}{brings.length ? `: it brings ${andList(brings)}` : ''}. Code lists the contract it generates.</p>{/if}
           {#if selN.pub}<p class="more" data-cb-runs>{runWords({ pub: true, running: !!liveOf(selN) })}. Change its fields below, add what it needs from the list on the left, connect it by dragging, and select a connection or a block to change it.</p>{/if}
-          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, fresh && selN.start?.k === 'scratch', ownerChoices(teams, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
+          {#key selN.id + (fresh ? ':new' : '')}<SchemaForm schema={serviceSchema(fresh, fresh && selN.start?.k === 'scratch', ownerChoices(teams ?? null, svcV.owner))} vals={svcV} check={null} unchecked="Review and publish checks these with the rest of the change." name={(k) => 'svc.' + k} onset={(k, v) => setOwn(selN, k, v)} />{/key}
           <!-- R7-15: a published service's owner has one editor, Change owner (OwnerEdit), beside its owner line -->
           <!-- R13-14 (RC64): its domain and summary too: the published service's panel draws no domain field of its own, so owner,
                domain, summary and contacts are one form opened from here and from More > Change owner -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
-          {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: claim it for your team with`} <OwnerEdit kind="service" name={selN.name} team={pubOwner} domain={selN.base?.domain ?? model?.domain ?? ''} summary={model?.name === selN.name ? model.summary : undefined} sm /></p>{/if}
+          {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: take ownership of it for your team with`} <!-- R17-12 (RC101): the owner editor has one home, the service page's More > Change owner; the builder links there --><a href={svcHref(selN.name)} data-cb-owner-home>{W.changeOwner} on its page</a></p>{/if}
           {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => canAct(teamRef(o), 'blockPublish'))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr}</p><p class="more" data-cb-name-keeps>{selN.name} keeps its name until then.</p>{/if}
           <div class="cb-startf" use:form={sbv}>
@@ -1844,7 +1872,7 @@
             {@const iss = certAns[hostAsk(selN)?.key ?? '']?.issuers ?? []}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i.name)}<li><span class="mono">{i.name}</span>: {i.hint}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{/each}
+        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}
@@ -1854,7 +1882,7 @@
       <!-- the block's own code in the shared Code view (C12), then Remove, last in the tab order (M18) -->
       <!-- audit r3 W32 (RC40): the ring on the selected block says what it is where it shows, from the one mark list -->
       {#if can && !actor().agent}<p class="more" data-cb-ringhint>{markOf('◯')?.text}.</p>{/if}
-      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{:else if can && selN.pub && selN.id === me?.id && model?.version}<!-- cold test 17 C14: a published service keeps its Remove here, the service's own lifecycle action (the one list its page's More reads), asked of the team that owns the service as its page's More asks it --><DelMenu owner={pubOwnerOf(selN) || undefined} items={svcDelItems(scope, model.version, 0, [], undefined, model.revisions ?? 0).slice(0, 1).map((x) => ({ ...x, away: origin[1] }))} sm />{/if}</p>
+      <p class="cb-blkacts"><CodeBtn code={blockCodeOf(c, selN, changeOf(selN), teamOf(selN))} />{#if can && me && selN.id !== me.id}<button type="button" class="btn sm" data-cb-moveto onclick={() => movePick(selN!.id)}>Move to…</button>{/if}{#if can && !selN.pub && !selN.tmpl}<button type="button" class="btn danger sm" data-cb-remove="1" onclick={() => removeBlock(selN)}>Remove</button>{:else if can && selN.pub && selN.id === me?.id && model?.version}<!-- R17-12 (RC101): a published service's removal has one home, its page's More; the builder links there --><a class="btn sm" href={svcHref(scope)} data-cb-remove-home>Remove it on its page</a>{/if}</p>
     {:else}
       <!-- R18-50 (RC46): the pending next step of the published service, read from the attention store on every load (never
            a one-time banner), so it stays until the approval is made -->
@@ -1863,7 +1891,7 @@
       {#if waits && !flow.published.length && !nChanges}<p class="more" data-cb-nextstep>{waits.text} <a class="btn sm" href={waits.href} data-cb-nextact>{waits.act}</a></p>{/if}
       <h2 class="h4">Your changes</h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
-      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if items.length}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>Discard draft</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
+      {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if items.length}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>{W.discardDraft}</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const conns = connectionsOf(c, me.id)}{#if conns.length}<h3 class="h4">Connections</h3>
         <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if items.length && runsIn.length && map && !runsIn.some((e) => prodEnv(e, map?.tiers)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}

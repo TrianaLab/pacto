@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/gitexport"
+	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -44,6 +45,19 @@ func signerFlags(f *pflag.FlagSet, req *app.DeclareRequest) {
 // ClusterContextNext is the next step of a plan that reads a cluster no
 // kubeconfig context reaches.
 const ClusterContextNext = "point the current kubeconfig context at the hub (kubectl config use-context <hub>, or KUBECONFIG=<file>), then run the same command"
+
+// kubeconfigDynamic is the cluster client every command reads the cluster
+// with: a kubeconfig that names no cluster is ClusterUnreachable with the
+// step that fixes it, never client-go's bare "try setting
+// KUBERNETES_MASTER" (unified audit R11-32, RC18).
+func kubeconfigDynamic() (dynamic.Interface, error) {
+	dyn, err := k8sclient.NewDynamic()
+	if err != nil {
+		return nil, refusal.New(refusal.ClusterUnreachable, "kubeconfig", "this command reads the cluster, and no kubeconfig context reaches one").
+			WithCause(err).WithCLI(ClusterContextNext)
+	}
+	return dyn, nil
+}
 
 // clusterDynamic is the kubeconfig client a plan reads the cluster with:
 // none without a registry (the plan is refused before any read), and none

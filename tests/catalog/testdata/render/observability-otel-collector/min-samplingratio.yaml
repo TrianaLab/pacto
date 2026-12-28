@@ -1,0 +1,125 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Observability
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: opentelemetry.io/v1alpha1
+              kind: Instrumentation
+              name: fixture
+            - apiVersion: opentelemetry.io/v1beta1
+              kind: OpenTelemetryCollector
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: collector'
+          reason: Creating
+          status: "False"
+          type: Ready
+    instrumentation: fixture/fixture
+    otlpEndpoint: http://fixture-collector.fixture.svc:4318
+---
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: collector
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Observability
+          name: fixture
+          uid: 798cf210-c250-5ea9-9814-a3d2e39e5721
+spec:
+    config:
+        exporters:
+            otlphttp:
+                endpoint: https://otlp.conformance.test
+        processors:
+            attributes/redact:
+                actions:
+                    - action: delete
+                      key: http.request.body
+                    - action: delete
+                      key: gen_ai.prompt
+                    - action: delete
+                      key: gen_ai.completion
+            batch: {}
+        receivers:
+            otlp:
+                protocols:
+                    grpc:
+                        endpoint: 0.0.0.0:4317
+                    http:
+                        endpoint: 0.0.0.0:4318
+        service:
+            pipelines:
+                logs:
+                    exporters:
+                        - otlphttp
+                    processors:
+                        - attributes/redact
+                        - batch
+                    receivers:
+                        - otlp
+                metrics:
+                    exporters:
+                        - otlphttp
+                    processors:
+                        - batch
+                    receivers:
+                        - otlp
+                traces:
+                    exporters:
+                        - otlphttp
+                    processors:
+                        - attributes/redact
+                        - batch
+                    receivers:
+                        - otlp
+    mode: deployment
+---
+apiVersion: opentelemetry.io/v1alpha1
+kind: Instrumentation
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: instrumentation
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Observability
+          name: fixture
+          uid: 798cf210-c250-5ea9-9814-a3d2e39e5721
+spec:
+    exporter:
+        endpoint: http://fixture-collector.fixture.svc:4318
+    propagators:
+        - tracecontext
+        - baggage
+    sampler:
+        argument: "0"
+        type: parentbased_traceidratio

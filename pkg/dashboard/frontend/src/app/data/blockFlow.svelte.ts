@@ -26,6 +26,9 @@ const bare = (r: string) => r.replace(/^oci:\/\//, '');
 // list, else (a kind the index holds nothing of) its pinned revision. A store that cannot be read has not shown it
 // (R5-01). false: the store did not show the change in time, and the result says so (unconfirmed) instead of Published.
 // ponytail: polls 8 times 250 ms apart (2 s); a store slower than that reads as not confirmed yet
+// one artifact named two ways (repository:tag@digest and repository@digest) is the same reference: the digest decides
+const digestOf = (ref: string) => ref.match(/sha256:[0-9a-f]+$/)?.[0] ?? '';
+const sameRef = (a: string, b: string) => bare(a) === bare(b) || (!!digestOf(a) && digestOf(a) === digestOf(b));
 const verOf = (ref: string) => bare(ref).match(/:([^:@/]+)(?:@|$)/)?.[1] ?? '';
 const svcServed = async (name: string, ref: string) => {
   const d = await Promise.resolve().then(() => api.fleetEntityDetail('service', name)).catch(() => null);
@@ -50,7 +53,7 @@ export async function untilServed(kind: string, name: string, ref: string, read 
         // R5-01 (RC03): served only once the list every view reads shows it; an unreadable list, or one that indexes nothing of
         // the kind, has not shown it (it said Published while no list showed pg-small). An offering is listed by the catalog
         // from the fleet, so it reads back once the fleet answers its page too.
-        if (l && mine.some((b) => bare(b.ref) === bare(ref)) && (kind !== 'offering' || read !== api.blockList || (await fleetHas('offering', name)))) return true;
+        if (l && mine.some((b) => sameRef(b.ref, ref)) && (kind !== 'offering' || read !== api.blockList || (await fleetHas('offering', name)))) return true;
         // a kind the list indexes nothing of is read back by its pinned revision instead, never assumed served
         if (l && !mine.length && read === api.blockList && !l.blocks?.length && (await Promise.resolve().then(() => api.blockGet({ ref } as never)).then(() => true, () => false))) return true;
       }

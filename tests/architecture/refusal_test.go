@@ -286,7 +286,10 @@ func TestEveryCatalogCodeHasAnEmitter(t *testing.T) {
 	// starts with ("PointerBusy: ...") or returns as is: the operator and
 	// the chart's admission write the code at the start of their messages.
 	_, files := refusalFiles(t)
-	used := map[string]bool{"ClusterRefused": true} // refusal.FromAPIStatus answers it
+	// refusal.FromAPIStatus answers ClusterRefused; CERTIFICATE_NEVER_SERVED
+	// is retired (the codes stay append only): per-host listeners on the
+	// shared gateway serve a route's own certificate
+	used := map[string]bool{"ClusterRefused": true, "CertificateNeverServed": true}
 	var strs strings.Builder
 	strs.WriteString(readRepoFile(t, "integrations", "kubernetes", "charts", "pacto-operator", "templates", "delivery", "_refusal-messages.tpl"))
 	for _, rf := range files {

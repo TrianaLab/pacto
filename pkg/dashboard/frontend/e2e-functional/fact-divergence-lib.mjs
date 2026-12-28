@@ -25,9 +25,17 @@
 //                                fixes (reason); a figure that opens its rows is drawn as a link to them (opens); and
 //                                one object reads one state word on every page (oneword); and no page says "a version Pacto cannot name" for a service and
 //                                environment whose served versions name what runs there (names)
+//                                The relations about a person's own flow (lane flow, kinds pristine, refresh and landing)
+//                                hold here too: pristine (a page nobody typed in shows no field error, no refusal of its
+//                                values and no failed check), refresh (N background refreshes leave every open form and
+//                                drawer mounted) and landing (every next step lands on a page that draws, uses every
+//                                setting its address carries, focuses what it names and lets the reader act, at their level)
+//                                and a figure of a key registered person-scoped (addressed: pkg/facts Def.PersonScoped,
+//                                a fleet fact never reads its viewer) stands in words addressed to its reader (you, your,
+//                                To do), never as the fleet's ("3 decisions wait at a gate" from todo.decide)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
-import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
+import { sameOwner, sameTeam, teamOwnerKey } from '../src/lib/team.ts';
 // the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
 export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
 
@@ -42,6 +50,10 @@ export const COLLECT = () => {
   // the component a figure is drawn in: the place the audit names it by
   const comp = (x) => x.closest('#side, nav[aria-label], .badge, .nb') ? 'badge' : x.closest('svg, canvas, .disc, .bub, .bubs') ? 'circle' : x.closest('h1, h2, h3, h4, summary, .h4, legend') ? 'heading' : x.closest('aside, .rail, [class*=rail]') ? 'rail' : x.closest('.tabs') ? 'tab' : x.closest('li, tr, [role=row]') ? 'list' : x.closest('.plate, .card, .tile, .ph') ? 'plate' : x.closest('.lens, .modebar, [role=status]') ? 'banner' : 'text';
   const root = document.querySelector('main') || document.querySelector('#app') || document.body;
+  // said (rule 7): the sentence a figure stands in and the visible heading of every section around it, read whole (a
+  // visually hidden landmark heading, "What the contracts give you", addresses nobody on the screen)
+  const said = (x) => { const hs = []; for (let s = x.parentElement?.closest('section, article, aside, .card, details, [role=region]'); s; s = s.parentElement?.closest('section, article, aside, .card, details, [role=region]')) { const h = [...s.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > summary, :scope > .h4, :scope > header h1, :scope > header h2, :scope > header h3, :scope > div > h2, :scope > div > h3')].find(vis); if (h) hs.push(T(h).slice(0, 60)); }
+    return { sent: T(x.closest('p, li, h1, h2, h3, h4, summary, td, dd, label, [role=status]') || x).slice(0, 160), sec: hs.join(' / ') }; };
   const figs = [];
   for (const e of document.querySelectorAll('[data-fact]')) {
     if (!vis(e) || e.querySelector('[data-fact]')) continue; // a wrapper names the figure inside it
@@ -49,7 +61,7 @@ export const COLLECT = () => {
     if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
     const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
     const blk = T(e.closest('p, li, h1, h2, h3, h4, summary, td, .tile, .card, .lg, [role=status], div') || e.parentElement).slice(0, 200);
-    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]') });
+    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]'), ...said(e) });
   }
   // a fact said in words (data/fact.svelte.ts factSaid notes each one, __pactoFactsSaid): every visible text outside a figure
   // that holds those words is that fact over its scope, held like any figure
@@ -60,7 +72,7 @@ export const COLLECT = () => {
     const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); const got = new Set();
     for (const sd of saidAll) { const re = new RegExp('(^|[^\\d.,])' + esc(sd.text) + '(?!\\w)');
       for (const [t, el] of texts) { if (!re.test(t)) continue; const k = sd.key + '|' + JSON.stringify(sd.scope) + '|' + comp(el) + '|' + head(el); if (got.has(k)) continue; got.add(k);
-        figs.push({ key: sd.key, at: JSON.stringify(sd.scope || {}), of: '', val: String(sd.total), text: t.slice(0, 50), n: sd.total, unknown: false, loading: false, comp: comp(el), where: head(el), said: true }); } }
+        figs.push({ key: sd.key, at: JSON.stringify(sd.scope || {}), of: '', val: String(sd.total), text: t.slice(0, 50), n: sd.total, unknown: false, loading: false, comp: comp(el), where: head(el), said: true, ...said(el) }); } }
   }
   // lists a figure heads: a heading holding one figure, then the rows up to the next heading
   const lists = [];
@@ -112,6 +124,30 @@ export const COLLECT = () => {
   const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
   // rule 7 (R17-21): a lens banner states its count (a figure of a served fact) in every mode
   const lenses = [...document.querySelectorAll('[data-lens]')].filter(vis).map((x) => ({ lens: x.dataset.lens, fig: [...x.querySelectorAll('[data-fact]')].some(vis), text: T(x).slice(0, 100) }));
+  // rule 7 pristine: what a page nobody typed in says about its fields: a field error shown, a field marked invalid, a
+  // refusal of the values or a check that could not run (the walk never types, so each is said before input)
+  const PRISTINE = /Fix this before you continue|could not check these values|refused the request at|is required: give\b/;
+  const pristine = [...document.querySelectorAll('.ferr, [aria-invalid=true], [data-act-why], [data-form-why]')].filter((x) => vis(x) && !x.closest('.cm-editor, code, pre') && (x.getAttribute('aria-invalid') === 'true' || (x.matches('.ferr') && T(x)) || PRISTINE.test(T(x))))
+    .map((x) => ({ text: (x.getAttribute('aria-invalid') === 'true' ? `field "${x.getAttribute('aria-label') || x.getAttribute('name') || x.dataset.field || x.tagName.toLowerCase()}" marked invalid` : T(x)).slice(0, 140), where: head(x) }));
+  // rule 7 landing: the next steps the page offers (a drill's, the builder's, a Result's), followed by the walk
+  const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), where: head(a) }));
+  // rule 7 once: a sentence a page says twice (a notice, a restriction, a reason) and an action offered twice to the same place
+  // (two buttons or links of one label and one address), outside a list of rows, where repeating is the list's job
+  // an open modal dialog or drawer is what the reader is in: its own repeats count, the page behind it is out of reach
+  const once = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].find(vis) ?? root;
+  const seenT = new Map(); const seenA = new Map(); const repeats = [];
+  for (const x of once.querySelectorAll('p, .callout, [role=status], [role=note], small, [data-act-why]')) {
+    if (!vis(x) || x.closest('li, tr, [role=row], code, pre, .cm-editor, nav, #side') || x.querySelector('p, .callout')) continue;
+    // its first sentence: the same fact said with another tail is still said twice
+    const t = T(x); const k = t.split(/(?<=[.:;])\s/)[0].toLowerCase(); if (k.length < 30) continue; if (seenT.has(k)) { if (seenT.get(k) === 1) repeats.push({ kind: 'fact', text: t.slice(0, 120), where: head(x) }); seenT.set(k, 2); } else seenT.set(k, 1);
+  }
+  for (const b of once.querySelectorAll('a[href].btn, button.btn, a.btn')) {
+    if (!vis(b) || b.closest('li, tr, [role=row], nav, #side, .pager')) continue;
+    const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
+    if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
+  }
+  // identities (R17-20, RC38): every team a page names, as its link or entity names it, with the words it is drawn with
+  const idents = [...root.querySelectorAll('a[href^="#/teams/"], [data-ent^="team:"]')].filter(vis).map((a) => ({ raw: a.dataset.ent?.slice(5) || decodeURIComponent((a.getAttribute('href') || '').slice(8).split(/[?#/]/)[0]), text: T(a).slice(0, 60), where: head(a) }));
   // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
   // rule 7 (R17-21): a filter chip not picked is a choice: never struck through as if it were none
   const struck = [...document.querySelectorAll('[role=group][aria-label^="Filter"] .chip[aria-pressed=false]')].filter((c) => vis(c) && getComputedStyle(c).textDecorationLine.includes('line-through')).map((c) => T(c).slice(0, 60));
@@ -124,7 +160,19 @@ export const COLLECT = () => {
   const pageText = T(root);
   // rule 7 (R17-03): every readiness minimum a page says is one served minimum ("raise readiness … to 80", "meets 80")
   const minScores = [...new Set([...pageText.matchAll(/raise readiness(?: from \d+)? to (\d+)|readiness \d+ meets (?:min score )?(\d+)/g)].map((m) => m[1] ?? m[2]))]; const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, toasts: [...(window.__fdToasts || [])] };
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+};
+
+// LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
+// names; it is resolved when the focused element or the selection names it
+export const LANDED = (focus) => {
+  const vis = (x) => !!x && x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true });
+  const T = (x) => (x?.textContent || '').replace(/\s+/g, ' ').trim();
+  const a = document.activeElement; const sel = [...document.querySelectorAll('.cb-side, [aria-selected=true], .sel, [aria-current=true], dialog[open], [role=dialog]')].filter(vis).map(T).join(' ');
+  return { drawn: !!document.querySelector('main h1, main h2, #app h1, #app h2'), notFound: !!document.querySelector('[data-notfound]'), unknown: [...document.querySelectorAll('[data-unknown-params], [data-refused-param]')].filter(vis).map(T).join(' ').slice(0, 160),
+    // the focused element's row names it: in its words, its label or a value typed in it (an interface row holds its name in an input)
+    focused: !focus || (a && a !== document.body && a.id !== 'main' && a.tagName !== 'MAIN' && ((row) => T(row).includes(focus) || (a.getAttribute('aria-label') || '').includes(focus) || [...row.querySelectorAll('input, select, textarea')].some((x) => x.value === focus))(a.closest('li, label, tr, section') || a)) || sel.includes(focus),
+    acts: [...document.querySelectorAll('[data-may-ask], main button, main a.btn')].filter((b) => vis(b) && !b.closest('nav, .topbar, #side')).map((b) => ({ label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), enabled: !b.disabled && b.getAttribute('aria-disabled') !== 'true', ask: b.hasAttribute('data-may-ask') })) };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -144,6 +192,8 @@ export const ANSWERS = () => (window.__pactoFactsAnswers ? window.__pactoFactsAn
 
 // ---- in node ----
 const PERSONAL = /^(person\.|todo\.own|object\.owner)/; // the reader's own, whatever the page shows
+// rule 7 (addressed): the words that address a figure's reader
+const ADDRESSED = /\b(you|your|yours|yourself)\b|\bTo do\b|\bTo decide\b/i;
 const OBJECTISH = ['object', 'service', 'env', 'cluster', 'configuration', 'domain'];
 const norm = (at) => { if (!at) return ''; try { const o = JSON.parse(at); return JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v != null && k !== 'offset' && k !== 'rows').sort())); } catch { return at; } };
 // scopeOf: one fact's scope id: the scope the server took it over, else the object it names, else the route it is on (a
@@ -241,6 +291,11 @@ export function judge(pages, ctx = {}) {
     }
     if (ctx.viewOnly) for (const w of obs.writes || []) add(5, route, 'person.may', `"${w.label}" is offered to a view-only person, outside the one permission path`, `"${w.where}"`);
     for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
+    // 5 (one identity, R17-20, RC38): one team reads one name on a page: two spellings of one team (commerce-team and
+    // commerce, the one name teamKey reads) drawn on one page are two identities for one team
+    // (the words a person reads: a team link's own text when it is a spelling of that team, never a tab's or a filter's)
+    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); if (/\s/.test(i.text) || !sameTeam(i.text, i.raw)) continue; (seen.get(k) || seen.set(k, new Set()).get(k)).add(i.text); }
+      for (const [k, ws] of seen) if (ws.size > 1) add(5, route, k, `one team drawn as ${[...ws].map((w) => `"${w}"`).join(' and ')}`, 'page'); }
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
@@ -269,6 +324,22 @@ export function judge(pages, ctx = {}) {
     for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
     // 7: related facts agree (pkg/facts Relations)
     related(obs, route, served, add, ctx.relations || RELATIONS);
+  }
+  // 7: related facts agree, the flow relations (kinds pristine, refresh and landing): each is held only while the registry
+  // declares it, as every relation of rule 7 is
+  const rels = ctx.relations || RELATIONS, has = (k) => rels.some((r) => r.kind === k);
+  for (const { route, obs } of pages) {
+    if (has('pristine')) for (const x of obs.pristine || []) add(7, route, 'pristine', `says "${x.text}" before anything was typed`, `"${x.where}"`);
+    if (has('once')) for (const x of obs.repeats || []) add(7, route, 'once', `says the same ${x.kind} twice: "${x.text}"`, `"${x.where}"`);
+    if (has('refresh')) for (const x of obs.refreshLost || []) add(7, route, 'refresh', `a background refresh unmounted the open ${x}`, 'page');
+    const l = obs.landing; if (!l || !has('landing')) continue;
+    if (!l.drawn) add(7, route, 'landing', `the next step "${l.text}" lands on a page that does not draw`, l.from);
+    else if (l.notFound) add(7, route, 'landing', `the next step "${l.text}" lands on Page not found`, l.from);
+    if (l.unknown) add(7, route, 'landing', `the next step "${l.text}" carries a setting its page does not use: "${l.unknown}"`, l.from);
+    if (!l.focused) add(7, route, 'landing', `the next step "${l.text}" names ${l.focus} and its page focuses nothing of it`, l.from);
+    // a step worded as something to do lands where the reader can do it, or names who does: a page whose every control is
+    // refused to them is the wrong level
+    if (/^(Next: )?(Place|Choose|Fix|Declare|Serve|Set|Deliver|Approve|Add|Change|Plan)\b/.test(l.text) && l.acts.length && l.acts.filter((x) => x.ask).length && !l.acts.some((x) => x.ask && x.enabled)) add(7, route, 'landing', `the next step "${l.text}" lands on a page where every control is refused to the reader`, l.from);
   }
   // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a
   // divergence; two surfaces of one page, or a surface that draws other than what it read, are
@@ -302,6 +373,8 @@ function related(obs, route, served, add, rels) {
       if (f.n > w.n) add(7, route, f.key, `draws ${f.n}, more than its whole ${r.key} ${w.n} over ${norm(f.at) || 'no scope'} (${r.says})`, `${f.comp} "${f.where}"`);
       else if (r.kind === 'share' && f.n !== w.n && !new RegExp(`\\bof ${w.n.toLocaleString('en-US')}\\b|\\bof ${w.n}\\b`).test(f.blk || '')) add(7, route, f.key, `draws ${f.n} beside ${r.key} ${w.n} without saying it is ${f.n} of ${w.n} ("${(f.blk || '').slice(0, 80)}", ${r.says})`, `${f.comp} "${f.where}"`);
     }
+    // addressed: a figure of a person-scoped key stands in a sentence, or under a heading, addressed to its reader
+    if (r.kind === 'addressed') for (const f of obs.figs) if (f.key === r.key && !ADDRESSED.test(`${f.sent ?? f.blk ?? ''} | ${f.where} | ${f.sec ?? ''}`)) add(7, route, f.key, `draws the reader's own ${f.key} (${f.n ?? f.text}) in words addressed to nobody: "${(f.sent || f.text).slice(0, 90)}" (${r.says})`, `${f.comp} "${f.where}"`);
     if (r.kind === 'opens') for (const f of obs.figs) if (f.key === r.key && f.n && !f.link) add(7, route, r.key, `draws ${f.n} ("${(f.blk || '').slice(0, 60)}") with no way to open them (${r.says})`, `${f.comp} "${f.where}"`);
     if (r.kind === 'reason') for (const x of obs.nones || []) {
       if (!r.parts.includes(x.key) || x.reason) continue; const s = served[r.key + '|' + norm(x.at)];

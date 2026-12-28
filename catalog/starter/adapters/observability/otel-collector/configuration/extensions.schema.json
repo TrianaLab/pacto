@@ -1,8 +1,15 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Observability on otelCollector",
-  "description": "The otelCollector adapter declares no extension: the core holds every setting.",
+  "description": "The otelCollector adapter's settings beyond the core.",
   "type": "object",
   "additionalProperties": false,
-  "properties": {}
+  "properties": {
+    "caConfigMap": {
+      "type": "string",
+      "description": "A ConfigMap in the service's namespace whose ca.crt the exporter trusts, for a backend behind a private certificate authority. Unset, the system roots.",
+      "pattern": "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$",
+      "maxLength": 63
+    }
+  }
 }

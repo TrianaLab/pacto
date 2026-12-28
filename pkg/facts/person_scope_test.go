@@ -108,3 +108,13 @@ func checkPersonAsks(t *testing.T, q *fleet.Query, val *Caller) {
 		}
 	}
 }
+
+// TestPersonScoped (R17-04): a fact is the reader's own when its rows ask an act or it is registered as theirs; every other
+// fact is the fleet's.
+func TestPersonScoped(t *testing.T) {
+	for key, want := range map[string]bool{"todo.decide": true, "person.may": true, "delivery.waiting": true, "decisions.waiting": false, "services.declared": false} {
+		if d, _ := Lookup(key); d.PersonScoped() != want {
+			t.Errorf("%s: PersonScoped() = %t, want %t", key, !want, want)
+		}
+	}
+}

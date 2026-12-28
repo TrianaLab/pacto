@@ -30,6 +30,9 @@ describe('fact rows', () => {
     expect(previewOfRow('preview:preview-ab12 false ? payments prod')?.ttlLeft, 'seconds left the row does not write are unknown, never 0').toBeUndefined();
     expect(reviewOfRow('ladder:sha256:a')).toEqual({ type: 'ladder', key: 'ladder:sha256:a' });
     expect(reviewOfRow('review:ci')).toEqual({ type: 'ci', key: 'review:ci' });
+    // R11-01: the found-running row: the only service it names, or how many
+    expect(reviewOfRow('review:found 1 k8s:c1%2Fshop%2FDeployment%2Fcart cart')).toEqual({ type: 'found', key: 'review:found', n: 1, svcKey: 'k8s:c1%2Fshop%2FDeployment%2Fcart', name: 'cart' });
+    expect(reviewOfRow('review:found 3')).toEqual({ type: 'found', key: 'review:found', n: 3, svcKey: '', name: '' });
     expect(reviewOfRow('preview:p true 9 s e').type).toBe('preview');
     expect(reviewOfRow('d-1 offering postgres small')).toMatchObject({ type: 'draft', key: 'd-1', id: 'd-1', kind: 'offering', name: 'postgres small' });
     expect(fixOfRow('ent:service:pay%2Fapi')).toEqual({ key: 'ent:service:pay%2Fapi', svc: 'pay/api' });

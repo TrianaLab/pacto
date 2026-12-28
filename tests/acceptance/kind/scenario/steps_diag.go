@@ -91,6 +91,10 @@ func (d *starterDiag) dumps(s *scope, ns string) ([]dump, error) {
 	xrs := strings.Join([]string{"postgresqls." + g, "buckets." + g, "routes." + g, "tlscertificates." + g, "oidcauths." + g}, ",")
 	return []dump{
 		{"XRs, Configurations and Functions", kubectl("get", xrs, "-A", "-o", "yaml")},
+		// The kinds a smaller catalog may not define sit apart: an unknown
+		// kind fails the whole get.
+		{"", kubectl("get", "gateways."+g+",grpcroutes."+g+",dnsrecords."+g, "-A", "-o", "yaml")},
+		{"", kubectl("get", "lgtms."+g+",observabilities."+g+",backups."+g, "-A", "-o", "yaml")},
 		{"", kubectl("get", "configurations.pkg.crossplane.io,functions.pkg.crossplane.io,compositions.apiextensions.crossplane.io", "-o", "wide")},
 		{"stages + operations (" + app + ")", kubectl("-n", app, "get", "stages,operations", "-o", "yaml")},
 		{"gateways, routes, certificates, security policies", kubectl("get",

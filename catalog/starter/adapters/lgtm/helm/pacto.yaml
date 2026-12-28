@@ -1,0 +1,50 @@
+# The helm adapter of the lgtm interface: provider-helm Releases of the
+# Grafana, Loki, Tempo, Mimir and OpenTelemetry Collector charts, each
+# pinned by digest under the catalog's chart mirror (catalog/starter
+# charts.yaml). It honours every core field and guarantee of the interface.
+# It declares no extension.
+pactoVersion: "2.6"
+service:
+  name: lgtm-helm
+  version: 1.0.0
+  summary: A Grafana LGTM stack from the Grafana, Loki, Tempo, Mimir and OpenTelemetry Collector charts, installed by provider-helm
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/lgtm:1.0.0
+    adapter: helm
+state:
+  type: stateful
+  persistence:
+    scope: local
+    durability: persistent
+  dataCriticality: medium
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-provider-helm readiness claim checks it.
+  - name: provider-helm
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter composes and what the cluster runs for it
+    - id: setup-provider-helm
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: provider-helm runs with its default ClusterProviderConfig; the check at the end of the setup steps passes

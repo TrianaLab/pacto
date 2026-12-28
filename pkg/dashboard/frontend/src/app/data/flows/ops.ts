@@ -11,14 +11,16 @@
 import type { Verb } from '../../kit/acting.ts';
 
 export type OpVia = 'changeflow' | 'confirm' | 'stage';
-export type OpSpec = { kind: string; verb: Verb; confirm: string; via: OpVia };
+// destroys (R17-27, RC96): it removes something a person cannot get back from here; its confirm and its publish draw the
+// one destructive style (btn danger), never the green of a publish
+export type OpSpec = { kind: string; verb: Verb; confirm: string; via: OpVia; destroys?: true };
 // confirm: the title the person reads before it runs; {name} is the object it acts on
 export const OPS = {
   // write operations (data/write.ts WRITE)
   blockPublish: { kind: 'block', verb: 'publish', confirm: 'Publish {name}', via: 'changeflow' },
   blockPublishSet: { kind: 'block', verb: 'publish', confirm: 'Publish {name} and what it needs', via: 'changeflow' },
   blockPreview: { kind: 'environment', verb: 'create', confirm: 'Try {name} in a temporary environment', via: 'changeflow' },
-  blockPreviewDiscard: { kind: 'environment', verb: 'remove', confirm: 'Discard the temporary environment {name}', via: 'confirm' },
+  blockPreviewDiscard: { kind: 'environment', verb: 'remove', confirm: 'Discard the temporary environment {name}', via: 'confirm', destroys: true },
   blockPreviewExtend: { kind: 'environment', verb: 'edit', confirm: 'Keep the temporary environment {name} longer', via: 'changeflow' },
   blockDraftPublish: { kind: 'draft', verb: 'publish', confirm: 'Publish the draft {name}', via: 'confirm' },
   blockDraftAsk: { kind: 'draft', verb: 'edit', confirm: 'Ask for {name}', via: 'changeflow' },
@@ -30,7 +32,7 @@ export const OPS = {
   deliveryDecide: { kind: 'operation', verb: 'decide', confirm: 'Approve {name}', via: 'confirm' },
   deliveryCancel: { kind: 'operation', verb: 'decide', confirm: 'Withdraw {name}', via: 'confirm' },
   deliveryLadderConfirm: { kind: 'ladder', verb: 'decide', confirm: 'Confirm the environment {name}', via: 'confirm' },
-  fleetClusterApprove: { kind: 'cluster', verb: 'decide', confirm: 'Approve the cluster {name}', via: 'confirm' },
+  fleetClusterApprove: { kind: 'cluster', verb: 'decide', confirm: 'Approve the cluster {name}', via: 'changeflow' },
   // Stage operations (data/stageOps.ts DAY2): a restore or a backup of another team's data box is asked of its owners
   promote: { kind: 'stage', verb: 'operate', confirm: 'Promote {name}', via: 'stage' },
   restart: { kind: 'stage', verb: 'operate', confirm: 'Restart {name}', via: 'stage' },
@@ -59,7 +61,7 @@ export const ACTS = {
   'ladder:': { kind: 'ladder', verb: 'decide', confirm: 'Confirm the environment {name}', via: 'confirm' },
   'raise:': { kind: 'stage', verb: 'operate', confirm: 'Raise {name}', via: 'confirm' },
   'op:': { kind: 'stage', verb: 'operate', confirm: '{name}', via: 'confirm' },
-  'discard:': { kind: 'environment', verb: 'operate', confirm: 'Discard the temporary environment {name}', via: 'confirm' },
+  'discard:': { kind: 'environment', verb: 'operate', confirm: 'Discard the temporary environment {name}', via: 'confirm', destroys: true },
   'draft-publish:': { kind: 'draft', verb: 'publish', confirm: 'Publish the draft {name}', via: 'confirm' },
   'draft-withdraw:': { kind: 'draft', verb: 'withdraw', confirm: 'Withdraw the draft {name}', via: 'confirm' },
   'settings-rollback:': { kind: 'settings', verb: 'publish', confirm: 'Roll back settings to version {name}', via: 'confirm' },

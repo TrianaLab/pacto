@@ -44,6 +44,9 @@ type tabPublished struct {
 	// from Offerings: it reports the resources the request added; nil
 	// reports none.
 	onRequest func(rev fleet.RawRevision, c block.Change)
+	// onFound declares an offering a person offered from what Pacto found (the offer wizard's inferred start) as the
+	// declarer accepts one, and refolds the fleet the tab reads (R17-12: one flow); nil folds nothing
+	onFound func(name, text, record, who string) (block.Ref, error)
 	// onPreview is the adapter's turn after a person published a preview
 	// revision: it provisions the preview's environment; nil provisions
 	// nothing.

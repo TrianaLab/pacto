@@ -334,10 +334,13 @@ func codeDescription(t *testing.T, tl *mcpsdk.Tool) string {
 // repeats) and GoldenPathRefNotPinned (in the code enum every tool repeats)
 // bring it to 548.8 KB. Cold test round 14 (GatewayUnknown in the code
 // enum every tool repeats, and the shared-gateway exception in the attach
-// rule) brings it to 549.9 KB. Cold test round 17 (NothingToChange in the
-// code enum every tool repeats) brings it to 550.9 KB; the ceiling keeps
-// about 0.5 KB of headroom.
-const toolsListCeiling = 551_400
+// rule) brings it to 549.9 KB. The composable blocks' codes (UseNotAllowed,
+// OfferingClaimsDirectly, HostsDisagree), the needs and serves
+// pacto_block_get answers and the consumers of pacto_fleet_get add about
+// 3.6 KB, to 553.5 KB. Cold test round 17 (NothingToChange in the code enum
+// every tool repeats) brings it to 554.5 KB; the ceiling keeps about 0.5 KB
+// of headroom.
+const toolsListCeiling = 555_000
 
 func TestToolsListSizeBudget(t *testing.T) {
 	m := composedModes(t, true)

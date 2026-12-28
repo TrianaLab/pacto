@@ -104,3 +104,22 @@ it('R13-03: ?cl= alone ticks no join step; a served pending member ticks Request
   flushSync();
   expect(steps()).toEqual(['✓ Requested', '✓ Member installed', 'Approved', 'Joined']);
 });
+
+// R11-30 (RC05): the member's name and the kubeconfig context helm installs into are two fields: empty context uses the
+// name; a typed context goes into --kube-context and the approve-later sentence, never into the address
+it('R11-30: the kubeconfig context is its own field, defaulting to the name and kept out of the address', async () => {
+  session.loaded = true;
+  vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?nm=eu-staging') } });
+  flushSync();
+  await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+  const cmd = () => document.querySelector('[data-install-cmd]')!.textContent;
+  expect(cmd()).toContain('--kube-context eu-staging --namespace');
+  const ctx = document.querySelector<HTMLInputElement>('[data-cl-ctx]')!;
+  expect(ctx.hasAttribute('data-f')).toBe(false);
+  ctx.value = 'kind-eu'; ctx.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+  expect(cmd()).toContain('--kube-context kind-eu --namespace');
+  expect(document.querySelector('[data-approve-later]')!.textContent).toContain('kubeconfig context kind-eu; Pacto names the member eu-staging');
+  expect(location.hash).not.toContain('kind-eu');
+  vi.restoreAllMocks();
+});

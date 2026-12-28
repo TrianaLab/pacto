@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -91,5 +92,15 @@ func TestFillNext(t *testing.T) {
 	}
 	if got := FillNext([]BlockPlanStep{{Command: "pacto fleet audit"}}, refusal.Next{PlanFile: "p1.json"}); got[0].Agent != "" {
 		t.Fatalf("a command with no agent step gains none: %+v", got)
+	}
+}
+
+// TestBlockViewWithSummary: a get's summary carries the block's needs and
+// serves and the rows its card says them in (block.SummaryRows).
+func TestBlockViewWithSummary(t *testing.T) {
+	v := BlockView{Kind: block.KindService, Name: "api"}.WithSummary([]block.Need{{Path: "db", Offering: "postgresql", Required: true}},
+		[]contract.InterfaceServe{{Name: "http", Protocol: "http", Port: 8080}})
+	if len(v.Needs) != 1 || len(v.Serves) != 1 || strings.Join(v.Rows, " | ") != "Needs: a postgresql | Serves: http" {
+		t.Fatalf("summary = %+v", v)
 	}
 }

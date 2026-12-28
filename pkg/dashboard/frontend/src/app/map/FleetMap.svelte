@@ -29,8 +29,8 @@
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
   import { sentence } from '../kit/words.ts';
-  import { render, groupCountSaid, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
-  import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
+  import { render, groupCountSaid, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, reservedRect, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { Camera, L1, L2, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, kAt, levelView, firstView, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
   import { nodeEmphasis } from '../../lib/fleetMap/modes';
@@ -188,7 +188,11 @@
   // the view the camera is kept in: a camera kept on another scope or lens is dropped, never restored (kit/keep.ts keptCam)
   const camView = () => `${scopeKey}|${p.get('lens') ?? ''}`;
   let moved = false;
-  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view, camView()); } }
+  // R11-19 (RC32): the level of detail is the page's, not the grouping's: kept apart from each grouping's camera (lvKey), so
+  // a new grouping opens at the level the reader was on, never at the level that grouping was last left at
+  const lvKey = () => camKey('map-level');
+  const keptLevel = (): number | null => keptCam(lvKey(), camView())?.k ?? null;
+  function frame(now: number) { raf = 0; if (cam.step(now)) request(); draw(); if (moved && !cam.moving) { moved = false; keepCam(mapKey(), cam.view, camView()); keepCam(lvKey(), { k: level(gapOf(cam.view.k)), tx: 0, ty: 0 }, camView()); } }
   function groupsInView() {
     const a = store.answer;
     if (!a?.groups) return [];
@@ -242,8 +246,8 @@
     if (!cv || !wrap) return [];
     const c = cv.getBoundingClientRect();
     return [...wrap.querySelectorAll<HTMLElement>('.graph > .hud, #mini, .graph > .map-fs, .graph > .zoom')].filter((el) => !el.hidden && el.offsetParent).map((el) => {
-      const r = el.getBoundingClientRect();
-      return [r.left - c.left - 6, r.top - c.top - 6, r.right - c.left + 6, r.bottom - c.top + 6] as Rect;
+      // R11-23 (RC39): the crumbs and level row (.hud) reserve their whole band across the drawing
+      return reservedRect(el.getBoundingClientRect(), c, el.classList.contains('hud'));
     });
   }
   function resize() {
@@ -262,8 +266,8 @@
     if (!gs.length) return a.bounds;
     return { minX: Math.min(...gs.map((g) => g.x - g.r)), minY: Math.min(...gs.map((g) => g.y - g.r)), maxX: Math.max(...gs.map((g) => g.x + g.r)), maxY: Math.max(...gs.map((g) => g.y + g.r)) };
   }
-  // a new grouping or scope starts on the Groups level: a team's scope grouped by team is one group, whose fit alone would land on its services
-  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, Math.min(fitk, kForGap(L1 * 0.6)))); request(); }
+  // a new grouping or scope opens at the level the reader is on (R11-19), centred on what is drawn
+  function regroup() { const b = drawnBounds(); if (!b) return fit(); cam.go(levelView(vp, b, lv, fitk)); request(); }
   // Fit and the Whole fleet crumb (whole) land on the Groups level where the fit of what is drawn would land closer
   function fit(whole = false) { keepCam(mapKey(), null); const b = drawnBounds(); if (b) cam.go(whole && level(gapOf(fitK(b, vp))) > 0 ? viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kForGap(L1 * 0.6)) : fitView(b, vp)); request(); }
   // the buttons and keys glide; the wheel jumps (an animated move restarted by every wheel event kept a sliver of each step)
@@ -272,10 +276,9 @@
   let zoomSaid = $state(''), atFloor = $state(false);
   function zoomBtn(f: number) { const k = zoomAt(cam.view, vp.w / 2, vp.h / 2, f, fitk).k; zoomBy(f); zoomSaid = `zoom ${Math.round((k / fitk) * 100)}% of the whole fleet`; }
   function ladder(l: number) {
-    const target = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2][l];
     const [cx, cy] = toWorld(cam.view, vp.w / 2, vp.h / 2);
     moved = true;
-    cam.go(viewFor(vp, cx, cy, l === 0 ? Math.min(fitk, kForGap(target)) : kForGap(target)));
+    cam.go(viewFor(vp, cx, cy, kAt(l, fitk)));
     request();
   }
   // drag pans, the wheel zooms about the pointer, a click on a service opens its 3D neighbourhood
@@ -337,7 +340,7 @@
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(keptCam(mapKey(), camView()) ?? fitView(store.answer.bounds, vp)); request(); } else regroup(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(firstView(keptCam(mapKey(), camView()), keptLevel(), drawnBounds() ?? store.answer.bounds, store.answer.bounds, vp, fitk)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });

@@ -1,9 +1,11 @@
 [
  "agent.identities",
+ "agents.autonomy",
  "audit.events",
  "audit.events.err",
  "audit.events.neutral",
  "audit.events.ok",
+ "audit.events.op",
  "audit.events.pub",
  "audit.events.warn",
  "audit.registries",

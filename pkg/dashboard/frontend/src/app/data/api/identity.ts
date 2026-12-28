@@ -31,7 +31,7 @@ export const accountWords = (id: string, known: readonly KnownAccount[]) => { co
 // said one way (team bookings).
 // (R4-23: a suffix too, so payments-team, team/payments and payments are one team)
 // (R8-19: an owner reference, team:payments, is the same team too)
-export { teamKey, teamSaid } from '../../../lib/team.ts';
+export { teamKey, teamSaid, teamsSaid } from '../../../lib/team.ts';
 // ── one URL shape and one role word for every team and person (R4-23, RC38) ──
 // Every link to a team or a person is built here, so a team page and a person page have one address whatever links them
 // (identity.test.ts fails a '#/teams/' or '#/people/' written anywhere else); a team nobody is named opens Home's

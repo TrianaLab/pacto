@@ -1319,13 +1319,30 @@
   },
   "operation.phase": {
     "Concluded": {
+      "word": "is done",
       "is": [
         "concluded"
       ]
     },
     "Held": {
+      "word": "waits for an approval",
       "is": [
         "held"
+      ]
+    },
+    "Pending": {
+      "word": "is requested"
+    },
+    "Running": {
+      "word": "is running",
+      "is": [
+        "running"
+      ]
+    },
+    "Verifying": {
+      "word": "is running",
+      "is": [
+        "running"
       ]
     }
   },
@@ -1605,6 +1622,28 @@
       "is": [
         "outside"
       ]
+    }
+  },
+  "readiness.claim": {
+    "": {
+      "tone": "err",
+      "word": "no evidence yet"
+    },
+    "*": {
+      "tone": "err",
+      "word": "no evidence yet"
+    },
+    "deferred": {
+      "tone": "unknown",
+      "word": "deferred"
+    },
+    "done": {
+      "tone": "ok",
+      "word": "evidence given"
+    },
+    "partial": {
+      "tone": "warn",
+      "word": "partial evidence"
     }
   },
   "readiness.sends": {

@@ -66,6 +66,7 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/interfaces/pacto",
 		"starter-catalog trianalab/pacto/catalog/interfaces/gateway",
 		"starter-catalog trianalab/pacto/catalog/interfaces/grpc-route",
+		"starter-catalog trianalab/pacto/catalog/interfaces/lgtm",
 		"starter-catalog trianalab/pacto/catalog/adapters/postgresql/cloudnativepg",
 		"starter-catalog trianalab/pacto/catalog/adapters/postgresql/aws-rds",
 		"starter-catalog trianalab/pacto/catalog/adapters/vcluster/vcluster",
@@ -89,6 +90,7 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/adapters/pacto/helm",
 		"starter-catalog trianalab/pacto/catalog/adapters/gateway/gateway-api",
 		"starter-catalog trianalab/pacto/catalog/adapters/grpc-route/gateway-api",
+		"starter-catalog trianalab/pacto/catalog/adapters/lgtm/helm",
 		"starter-catalog trianalab/pacto/catalog/postgresql",
 		"starter-catalog trianalab/pacto/catalog/bucket",
 		"starter-catalog trianalab/pacto/catalog/queue",
@@ -106,10 +108,12 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/pacto",
 		"starter-catalog trianalab/pacto/catalog/gateway",
 		"starter-catalog trianalab/pacto/catalog/grpc-route",
+		"starter-catalog trianalab/pacto/catalog/lgtm",
 		"starter-catalog trianalab/pacto/catalog/http-postgres",
 		"starter-catalog trianalab/pacto/catalog/worker-queue",
 		"starter-catalog trianalab/pacto/catalog/agent-service",
 		"starter-catalog trianalab/pacto/catalog/shared-gateway",
+		"starter-catalog trianalab/pacto/catalog/observability-stack",
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql",
 		"starter-catalog trianalab/pacto/catalog/crossplane/bucket",
 		"starter-catalog trianalab/pacto/catalog/crossplane/queue",
@@ -127,6 +131,7 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/crossplane/pacto",
 		"starter-catalog trianalab/pacto/catalog/crossplane/gateway",
 		"starter-catalog trianalab/pacto/catalog/crossplane/grpc-route",
+		"starter-catalog trianalab/pacto/catalog/crossplane/lgtm",
 		// Each adapter's Crossplane package.
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql-cloudnativepg",
 		"starter-catalog trianalab/pacto/catalog/crossplane/postgresql-aws-rds",
@@ -151,8 +156,15 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/crossplane/pacto-helm",
 		"starter-catalog trianalab/pacto/catalog/crossplane/gateway-gateway-api",
 		"starter-catalog trianalab/pacto/catalog/crossplane/grpc-route-gateway-api",
+		"starter-catalog trianalab/pacto/catalog/crossplane/lgtm-helm",
 		// The upstream charts the release mirrors (release/mirror).
 		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
+		// The upstream OCI charts the release copies (catalog/starter/charts.yaml).
+		"starter-catalog trianalab/pacto/catalog/charts/grafana",
+		"starter-catalog trianalab/pacto/catalog/charts/loki",
+		"starter-catalog trianalab/pacto/catalog/charts/tempo",
+		"starter-catalog trianalab/pacto/catalog/charts/mimir-distributed",
+		"starter-catalog trianalab/pacto/catalog/charts/opentelemetry-collector",
 	}, "\n")
 	if got := strings.TrimSpace(out); got != want {
 		t.Fatalf("verify-public.sh would query:\n%s\nwant:\n%s", got, want)

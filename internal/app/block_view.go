@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -26,8 +27,13 @@ type BlockPlanDoc struct {
 	// Prerequisites are what a service's blocks need that Pacto does not
 	// make (pkg/prereq); each is a note too.
 	Prerequisites []prereq.Finding `json:"prerequisites,omitempty"`
-	Impact        []block.Affected `json:"impact,omitempty"`
-	IntentDigest  string           `json:"intentDigest,omitempty"`
+	// Resolves are the published head's prerequisites this plan no longer
+	// has: what the change resolves.
+	Resolves []prereq.Finding `json:"resolves,omitempty"`
+	// Destroys are the data stores a removal of a service deletes.
+	Destroys     []block.Destroyed `json:"destroys,omitempty"`
+	Impact       []block.Affected  `json:"impact,omitempty"`
+	IntentDigest string            `json:"intentDigest,omitempty"`
 	// Covers are the revisions a vulnerability exception's record covers.
 	Covers []string `json:"covers,omitempty"`
 	// Render is the objects the draft writes at its defaults, every secret
@@ -50,6 +56,13 @@ type BlockPlanDoc struct {
 	Environment *EnvironmentPlan `json:"environment,omitempty"`
 	// Detail is the planner's own plan, such as an adoption's.
 	Detail any `json:"detail,omitempty"`
+	// RemoveParts proposes the parts only a dropped head used: plan again
+	// without them to remove them.
+	RemoveParts *block.PartRemoval `json:"removeParts,omitempty"`
+	// Parts are a service's parts by head; Slots the required needs left
+	// unset, each with the call that fills it.
+	Parts map[string][]string `json:"parts,omitempty"`
+	Slots []block.EmptySlot   `json:"slots,omitempty"`
 	// Next is what follows a plan that holds an intent digest and needs
 	// no person (BlockPlanNext).
 	Next []BlockPlanStep `json:"next,omitempty"`
@@ -129,8 +142,8 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Prerequisites: p.Prerequisites, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
-		Next: BlockPlanNext(p)}
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		RemoveParts: p.RemoveParts, Parts: p.Parts, Slots: p.Slots, Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
 		// An engine plan refused before it planned a version is no plan:
@@ -199,27 +212,41 @@ func redactedChange(c block.Change) block.Change {
 // pacto_block_list and pacto_block_get answer it: one shape on both
 // surfaces (unified audit R6-38, RC19).
 type BlockView struct {
-	Kind   block.Kind   `json:"kind"`
-	Name   string       `json:"name"`
-	Ref    string       `json:"ref"`
-	Origin block.Origin `json:"origin,omitempty"`
-	Signer string       `json:"signer,omitempty"`
+	Kind   block.Kind   `json:"kind" doc:"The block kind: service, offering, interface, adapter, producer, golden-path or a whole-document kind"`
+	Name   string       `json:"name" doc:"The name consumers know the block by"`
+	Ref    string       `json:"ref" doc:"Its published reference, pinned to a digest once resolved"`
+	Origin block.Origin `json:"origin,omitempty" doc:"Where its draft came from: authored, inferred, wrapped, catalog or imported"`
+	Signer string       `json:"signer,omitempty" doc:"Who signed the published block"`
 	// Catalog, Publisher, Trust and Verdict say, for a catalog entry, the
 	// catalog it is listed in, who signed it, how this installation judges
 	// that publisher and the publisher's own suite verdict.
-	Catalog   string              `json:"catalog,omitempty"`
-	Publisher string              `json:"publisher,omitempty"`
-	Trust     string              `json:"trust,omitempty"`
-	Verdict   string              `json:"publisherVerdict,omitempty"`
-	Params    map[string]any      `json:"params,omitempty"`
-	Produces  []block.Output      `json:"produces,omitempty"`
-	Requires  []block.Requirement `json:"requires,omitempty"`
-	Setup     []string            `json:"setup,omitempty"`
+	Catalog   string              `json:"catalog,omitempty" doc:"For a catalog entry, the catalog it is listed in"`
+	Publisher string              `json:"publisher,omitempty" doc:"For a catalog entry, who signed it"`
+	Trust     string              `json:"trust,omitempty" doc:"For a catalog entry, how this installation judges its publisher"`
+	Verdict   string              `json:"publisherVerdict,omitempty" doc:"For a catalog entry, the publisher's own suite verdict"`
+	Params    map[string]any      `json:"params,omitempty" doc:"Its closed parameter schema, tiers included"`
+	Produces  []block.Output      `json:"produces,omitempty" doc:"What it produces: interfaces, capabilities and connection keys"`
+	Requires  []block.Requirement `json:"requires,omitempty" doc:"What it needs from elsewhere: dependencies, external systems, provider configurations, producers and slots"`
+	Setup     []string            `json:"setup,omitempty" doc:"The setup providers its external requirements have steps for"`
 	// Values is a settings, agent access or placement declaration's values.
-	Values map[string]any `json:"values,omitempty"`
+	Values map[string]any `json:"values,omitempty" doc:"A whole-document kind's declaration as values"`
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
-	InputSchema json.RawMessage `json:"inputSchema,omitempty"`
+	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	// Needs and Serves are, on a get's summary, the needs of the block's
+	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
+	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
+	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"The names its interface serves (its own, or the interface the offering implements) that a consumer reaches"`
+	// Rows are what it needs and serves in the words its card says
+	// (block.SummaryRows).
+	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
+}
+
+// WithSummary is v with the needs and serves of its block's summary and
+// the rows they read as.
+func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
+	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+	return v
 }
 
 // BlockRow is b as a listing answers it: no parameters, which a get reads.

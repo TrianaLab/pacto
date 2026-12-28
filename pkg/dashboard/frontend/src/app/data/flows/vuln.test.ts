@@ -39,3 +39,13 @@ describe('vulnFacts', () => {
   });
 });
 afterEach(() => { document.body.innerHTML = ''; });
+
+// R17-08 (RC64): an exception's record covers every affected revision of its service; Exceptions in force names each of
+// them, as its Result did ("revisions 1.1.0, 1.2.0"), so the drawer is given every revision, never one row per service
+import { exceptable, exceptionsInForce } from './vuln.ts';
+it('Exceptions in force names every revision the exception covers', () => {
+  const rev = (v: string) => ({ ...item('rec', 'affected'), revision: { key: `rec@${v}`, version: v }, exception: { id: 'CVE-1', until: '2026-11-23', signer: 'Alice', reason: 'r' } });
+  const F = vulnFacts({ items: [rev('1.2.0'), rev('1.1.0')], total: 2, summary: {} } as never);
+  expect(exceptionsInForce(exceptable(F.hits)).rows[0].revs).toEqual(['1.2.0', '1.1.0']);
+  expect(exceptionsInForce(exceptable(F.affected.rows)).rows[0].revs, 'one row per service loses a revision').toEqual(['1.2.0']);
+});

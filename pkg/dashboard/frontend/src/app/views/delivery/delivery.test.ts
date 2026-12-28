@@ -122,7 +122,7 @@ describe('the Delivery data layer', () => {
 
   it('lists only the decisions this person may answer, with Approve and Reject', () => {
     modelOf(ENV, INBOX);
-    expect(needsOf(INBOX.held!)[0].acts.map(([, l]) => l)).toEqual(['Approve', 'Reject']);
+    expect(needsOf(INBOX.held!)[0].acts, 'R17-12: Approve and Reject have one home, the decision page').toEqual([]);
   });
 
   it('names each decision in a few words by its type: a placement, an autonomy raise, a rollback and a new signer', () => {
@@ -132,7 +132,7 @@ describe('the Delivery data layer', () => {
     expect(needTitle(h('rollback'), 'prod')).toBe('receipts → prod: roll back to 1.3.0');
     expect(needTitle(h('trust'), 'prod')).toBe('receipts: confirm a new signer');
     expect(needTitle(h('promote', { decision: 'accept-unknown' }), 'prod')).toBe('receipts 1.3.0 → prod: accept the unknown');
-    expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve'], ['hold:pay/payments-promote-2', 'Reject']] })]);
+    expect(needsOf(INBOX.held!)).toEqual([expect.objectContaining({ key: 'pay/payments-promote-2', acts: [], href: '#/delivery/decisions/pay/payments-promote-2' })]);
   });
 
   it('offers the installation ladder proposal to a person who may confirm it, and plans the command that signs it', () => {
@@ -365,7 +365,7 @@ describe('the Delivery data layer', () => {
       expect(M.toks[0]).toMatchObject({ id: 'payments-service@1.5.0', st: 'waiting', why: 'Your approval sends when the Undo window closes; nothing is signed yet' });
       await a.undo!();
       M = needsYou(M0);
-      expect(M.needs[0].acts.length).toBeGreaterThan(0);
+      expect(M.needs[0].href, 'R17-12: it opens its decision page again, the one home of Approve').toBe('#/delivery/decisions/pay/payments-promote-2');
       expect(M.toks[0].st).toBe('waiting');
       confirmOf('hold:pay/payments-promote-2', w);
       expect(needsYou(M0).toks[0]).toMatchObject({ st: 'waiting', why: expect.stringMatching(/^Your rejection sends/) });
@@ -727,6 +727,28 @@ describe('Delivery pages', () => {
     expect(r.querySelector('time')!.getAttribute('datetime')).toBe('2026-12-10T10:01:00Z');
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: { ...D, refused: [] }, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('[data-refused]')).toBeNull();
+  });
+
+  // #452 composable blocks: a stack's provision lists its changes under the head's offering title, the shared parts apart
+  it('groups a provision\'s changes by the head each is a part of, titled from the service\'s configurations', async () => {
+    const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;
+    const ch = (configuration: string, offering: string, partOf = '', sharedBy?: string[]) => ({ configuration, offering, partOf, sharedBy, action: 'create', name: configuration, namespace: 'prod', deletionPolicy: 'Delete' });
+    const changes = [ch('lgtm', 'lgtm'), ch('grafana-db', 'postgresql', 'lgtm'), ch('telemetry', 'bucket', 'lgtm'), ch('backups', 'bucket', '', ['lgtm', 'search']), ch('cache', 'cache')];
+    const D = { ...D0, op: { ...D0.op!, status: { ...D0.op!.status, plan: { ...D0.op!.status.plan, provision: { environment: 'prod', changes } } } } } as unknown as typeof D0;
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'svc:payments-service', label: D.svc }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'service', key: 'svc:payments-service', label: D.svc }, service: { configurations: { items: [{ name: 'lgtm', ref: 'oci://r/catalog/offerings/lgtm:1.0.0@sha256:a', content: { title: 'Telemetry store' } }] } } } as never);
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
+    await settle(); await settle();
+    const sec = document.querySelector('[data-provision]')!;
+    expect(sec.querySelector('#dp-h')!.textContent).toBe('What it provisions');
+    const head = sec.querySelector('[data-prov-head="lgtm"]')!;
+    expect(head.textContent).toBe('Telemetry store');
+    expect([...head.nextElementSibling!.querySelectorAll('[data-prov]')].map((x) => x.getAttribute('data-prov'))).toEqual(['lgtm', 'grafana-db', 'telemetry']);
+    expect(sec.querySelector('[data-prov-shared] + ul')!.textContent).toContain('Create backupsbucket · shared by Telemetry store and search');
+    expect(sec.querySelector('[data-prov-alone] + ul [data-prov="cache"]')).not.toBeNull();
+    unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: D0, id: 'payments-promote-2' } }); await settle();
+    expect(document.querySelector('[data-provision]')).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it('a finished step hands over in its figure, and After Approve says the impact in its own sentence (cold test 4 C2)', async () => {

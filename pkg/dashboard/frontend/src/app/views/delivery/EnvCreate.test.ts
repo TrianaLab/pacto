@@ -43,7 +43,8 @@ it('both lifetimes state owner and expiry, and a taken name is a field error, ne
   expect(q('#envc-nh')?.textContent ?? '', 'the clash beside the name').toMatch(/prod/);
   const review = q('[data-cf-review]')!;
   expect(review.textContent).not.toMatch(/Nothing to publish/);
-  expect((review as HTMLButtonElement).disabled || review.getAttribute('aria-disabled') === 'true').toBe(true);
+  // off: refused, or busy while the name's plan check runs (kit/Act: a check on its way is a wait, never a refusal)
+  expect((review as HTMLButtonElement).disabled || review.getAttribute('aria-disabled') === 'true' || review.getAttribute('aria-busy') === 'true').toBe(true);
 });
 
 // R14-28 (RC69): Use it here from + New environment (no place picked yet) stays in the form and asks where inline; the

@@ -6,11 +6,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -377,5 +380,22 @@ func TestMemberHandoffKeys(t *testing.T) {
 		{Name: "member-recorder:m2", PublicKey: "pem", Streams: []string{"provisions/hub/m2"}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("keys %+v", got)
+	}
+}
+
+// TestProvisionedStatusDropsUndeclaredAndSecretPaths: the status an intent
+// asks the adapter to report holds only the paths the interface declares,
+// through the binding's projection, never one its core marks secret.
+func TestProvisionedStatusDropsUndeclaredAndSecretPaths(t *testing.T) {
+	ci := &contract.CanonicalInterface{Outputs: contract.InterfaceOutputs{Status: []contract.InterfaceStatus{
+		{Path: "endpoints.otlp", Required: true}, {Path: "auth.token"}, {Path: "ready"}}}}
+	b := &producer.Binding{Outputs: producer.Outputs{Status: map[string]string{"endpoints.otlp": "ingest.url", "password": "admin.password"}}}
+	doc := map[string]any{"properties": map[string]any{"auth": map[string]any{"type": "object", "writeOnly": true}}}
+	got := intentStatus(ci, b, doc)
+	if want := map[string]string{"endpoints.otlp": "ingest.url", "ready": "ready"}; !maps.Equal(got, want) {
+		t.Errorf("status = %v, want %v", got, want)
+	}
+	if intentStatus(nil, b, doc) != nil {
+		t.Error("an offering that implements no interface reports no status")
 	}
 }

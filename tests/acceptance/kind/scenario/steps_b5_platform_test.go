@@ -46,6 +46,18 @@ func TestProvisioned(t *testing.T) {
 			}
 		})
 	}
+	// On a named cluster it reads that cluster's Operation; a cluster that
+	// does not expand fails.
+	onB := func(cluster string, f *fake) *testRunner {
+		return newRawRunner(t, strings.Replace(steps("      - provisioned: {namespace: team-a, operation: v9}\n        cluster: "+cluster+"\n"),
+			"steps:", b5Vars+"clusters: {b: /kc-b}\nsteps:", 1), f, nil)
+	}
+	f0 := (&fake{}).on("get operation v9 ", ok(unverified))
+	b5Passes(t, onB("b", f0))
+	if kc := kubeconfigOf(f0.call(t, "get operation v9")); kc != "/kc-b" {
+		t.Errorf("read on %q", kc)
+	}
+	b5Fails(t, onB("'${NOPE}'", &fake{}), "undefined variable NOPE")
 	// An Operation named outright is not looked up.
 	f := (&fake{}).on("get operation v9 ", ok(unverified))
 	b5Passes(t, b5Runner(t, "      - provisioned: {namespace: team-a, operation: v9}\n", f, nil))

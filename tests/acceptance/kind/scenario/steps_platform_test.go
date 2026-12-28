@@ -73,6 +73,18 @@ func TestInstallPlatform(t *testing.T) {
 	if out := tr.out.String(); !strings.Contains(out, "PASS: pacto-evidence, adapter and Dex run") {
 		t.Errorf("out %s", out)
 	}
+	// A second platform cluster on the kind network takes a pool of its own.
+	f = platformFake()
+	if fl := platformRunner(t, platformAction+"          pool: 254.200-254.250\n", f).failure(t); fl != nil {
+		t.Fatal(fl)
+	}
+	pooled := false
+	for _, c := range f.calls {
+		pooled = pooled || strings.Contains(c.Stdin, `addresses: ["172.18.254.200-172.18.254.250"]`)
+	}
+	if !pooled {
+		t.Error("no pool 172.18.254.200-172.18.254.250")
+	}
 }
 
 func TestInstallPlatformFailures(t *testing.T) {

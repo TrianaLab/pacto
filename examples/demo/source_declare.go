@@ -315,6 +315,19 @@ func (d *demoDeclarer) sign(r *http.Request, w dashboard.DeclareWorkload, in das
 	return &dashboard.DeclareAcceptAnswer{Published: rev.ResolvedRef, Tag: p.Plan.Version, Signed: true}, nil
 }
 
+// acceptFound declares the offering name a person offered from what Pacto found (the offer wizard's inferred start), its
+// contract text and record, as acceptOffering does, and refolds the fleet: the tab's onFound (R17-12, RC101).
+func (d *demoDeclarer) acceptFound(name, text, record, who string) (block.Ref, error) {
+	rev, err := acceptedOffering(name, text, record, who)
+	if err != nil {
+		return block.Ref{}, err
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.declared["offering:"+name] = rev
+	return refOf(rev), d.refoldLocked()
+}
+
 // declaredRevision is w's contract text and record rec, declared by who, as
 // the fleet reads it from the default registry: the record names the
 // workload, so the fleet lists one service and records that it replaced the

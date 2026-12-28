@@ -18,7 +18,7 @@ import path from 'path';
 import { execFileSync } from 'child_process';
 import * as ENV from './env.mjs';
 import { browser, routes, pool } from './paths-lib.mjs';
-import { COLLECT, SERVED, ANSWERS, queries, held, judge } from './fact-divergence-lib.mjs';
+import { COLLECT, SERVED, ANSWERS, LANDED, queries, held, judge } from './fact-divergence-lib.mjs';
 
 // the probes first: a rule that cannot fire on a constructed page proves nothing on a real one
 execFileSync(process.execPath, [path.join(ENV.HERE, 'fact-divergence-probe.mjs')], { stdio: 'inherit' });
@@ -38,6 +38,8 @@ export const COMBOS = [
 // team address under a lens that looks across everything (No owner)
 const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/?show=payments&lens=unowned', '#/audit?show=payments', '#/offerings?show=payments',
   // the drill, every level (R16: the Home domain discs were never reached): the fleet's domains, the service, its cause, its reach
+  // round 17 lane flow (rule 7): forms a person fills in and the drills whose next steps it follows
+  '#/sources/connect?kind=argocd&step=3', '#/sources/connect?kind=cloud&step=2', '#/vulnerabilities/CVE-2026-48213?do=exception', '#/build/new?goal=agent&step=3', '#/build/new?goal=offer', '#/services/orders-service?drill=checks%3Aorders-service', '#/delivery?drill=checks%3Achargebacks-service%3Areadiness',
   // R17 rule 7: the Stages and services whose header, To do and ladder said different things (a version nobody could name
   // beside a ladder naming it, "Nothing to do" beside Problem cards)
   '#/stages/orders-service/prod', '#/stages/payments-service/prod', '#/services/subscriptions', '#/services/pay-agent',
@@ -63,11 +65,13 @@ const settle = (p, cap) => p.evaluate((cap) => new Promise((res) => { const t0 =
   const tick = () => { const busy = document.querySelector('#app')?.getAttribute('aria-busy') === 'true' || (window.__pactoFactsBusy && window.__pactoFactsBusy()) || typeof window.__pactoServe !== 'function' || [...document.querySelectorAll('.waiting, [data-waiting]')].some((x) => x.checkVisibility?.());
     if ((!busy && Date.now() - last > 600) || Date.now() - t0 > cap) { mo.disconnect(); res(Date.now() - t0); } else setTimeout(tick, 100); }; tick(); }), cap).catch(() => -1);
 
+// rule 7: the background refreshes each page takes while its forms and drawers stay open, and the next steps followed per combo
+const REFRESHES = +process.env.REFRESHES || 3, LANDINGS = +process.env.LANDINGS || 40;
 const B = await browser(); const all = []; const log = []; const undrawn = [];
 const run = pool(+process.env.WP || 2);
 await Promise.all(combos.map((c) => run(async () => {
   const p = await B.page(); await p.context().addInitScript(TOASTS); await p.context().addInitScript(`try { localStorage.removeItem('pacto.as'); } catch {}`);
-  const cap = c.slow ? 60000 : 15000; const pages = []; const t0 = Date.now();
+  const cap = c.slow ? 60000 : 15000; const pages = []; const t0 = Date.now(); const nexts = new Map();
   const url = (h) => `${ENV.PAGE}?live=0${c.q ? '&' + c.q : ''}&n=${Math.random().toString(36).slice(2, 7)}${h}`;
   try {
     await p.goto(url('#/'), { timeout: 60000 }); await p.waitForFunction(DRAWN, null, { timeout: c.slow ? 240000 : 60000, polling: 100 }).catch(() => {}); await settle(p, c.slow ? 120000 : cap);
@@ -82,8 +86,22 @@ await Promise.all(combos.map((c) => run(async () => {
         const drawn = await p.evaluate(DRAWN);
         if (!drawn) { undrawn.push({ a: 3, route: h, key: '', seen: `the page did not draw within ${cap} ms`, where: 'page', fixture: c.name.replace(/-(alice|carol|val)$/, ''), persona: c.as }); continue; }
         const obs = await p.evaluate(COLLECT); const own = held(await p.evaluate(ANSWERS), queries(obs, h)); const served = { ...own.served, ...(await p.evaluate(SERVED, own.missing)) };
+        // rule 7 refresh: every open form and drawer survives N background refreshes (the live poll's tick, __liveTick)
+        obs.refreshLost = await p.evaluate(async (n) => { const open = [...document.querySelectorAll('form, .form, [role=dialog], .drawer')].filter((x) => x.checkVisibility?.());
+          for (let i = 0; i < n; i++) { window.__liveTick?.(true); await new Promise((r) => setTimeout(r, 400)); }
+          return [...new Set(open.filter((x) => !x.isConnected).map((x) => (x.getAttribute('role') === 'dialog' || x.classList.contains('drawer') ? 'drawer' : 'form') + (x.querySelector('h2, legend')?.textContent ? ` "${x.querySelector('h2, legend').textContent.trim().slice(0, 40)}"` : '')))]; }, REFRESHES);
+        if (obs.refreshLost.length) await settle(p, cap);
+        for (const n of obs.nexts) if (!nexts.has(n.href)) nexts.set(n.href, { ...n, from: `${h} "${n.where}"` });
         pages.push({ route: h, obs, served }); log.push(`${c.name} ${h}: ${obs.figs.length} figures, ${obs.lists.length} lists, ${obs.acts.length} controls, ${obs.status.length} statuses (${ms} ms)`);
       } catch (e) { log.push(`${c.name} ${h}: not read (${e.message.split('\n')[0].slice(0, 100)})`); }
+    }
+    // rule 7 landing: every next step a page offered, followed as the reader would (at most LANDINGS of them)
+    for (const n of [...nexts.values()].slice(0, LANDINGS)) {
+      try {
+        const focus = new URLSearchParams(n.href.split('?')[1] || '').get('focus') || '';
+        await p.evaluate((h) => { location.hash = h; }, n.href); await p.waitForTimeout(50); await p.waitForFunction(DRAWN, null, { timeout: cap, polling: 100 }).catch(() => {}); await settle(p, cap); await p.waitForTimeout(1600);
+        const l = await p.evaluate(LANDED, focus); pages.push({ route: n.href, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], sums: [], toasts: [], landing: { ...l, text: n.text, from: n.from, focus } }, served: {} });
+      } catch (e) { log.push(`${c.name} next step ${n.href}: not followed (${e.message.split('\n')[0].slice(0, 100)})`); }
     }
     if (p.errs.length) log.push(`${c.name}: page errors ${[...new Set(p.errs)].slice(0, 3).join(' | ')}`);
   } catch (e) { log.push(`${c.name}: did not open (${e.message.split('\n')[0]})`); }

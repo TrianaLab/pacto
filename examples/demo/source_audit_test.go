@@ -280,7 +280,7 @@ func TestDemoAuditAgreesWithRunRecords(t *testing.T) {
 	if newest.IsZero() {
 		t.Fatal("the run records hold no prod promotion")
 	}
-	if err := a.promotions(recs, []string{story.Alice.User}); err != nil {
+	if err := a.promotions(recs, []string{story.Alice.User}, nil); err != nil {
 		t.Fatal(err)
 	}
 	p, err := a.reader.Read(auditlog.Filter{Actions: []string{"promoted", "approved"}, Environments: []string{story.Prod}, Limit: auditlog.MaxLimit}, nil)
@@ -384,5 +384,48 @@ func TestOperationRecordNamesItsExactObject(t *testing.T) {
 	o.Spec.Params.Restore = &delivery.RestoreParams{Configuration: "subscriptions-db"}
 	if got := auditObjectOf(o, "subscriptions"); got != "subscriptions/subscriptions-db" {
 		t.Fatalf("a restore is about %q", got)
+	}
+}
+
+// TestDemoPromotionNamesItsVersion (R17-24, RC33): a promotion record names the version it moved to, resolved from its
+// run's digest through the fleet's version/digest map, so History reads the version, never a run number.
+func TestDemoPromotionNamesItsVersion(t *testing.T) {
+	now := time.Now()
+	read, err := demoStats(now, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := read(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := fleet.NewQuery(demoFleet(t))
+	a := newDemoAudit(now, auditServices(q), nil)
+	var recs []runrecord.Record
+	versions := map[string]string{}
+	for _, e := range set.Entries {
+		recs = append(recs, e.Record)
+		if e.Record.Contract != "" {
+			versions[e.Record.Contract] = "1.2.3"
+		}
+	}
+	if err := a.promotions(recs, []string{story.Alice.User}, versions); err != nil {
+		t.Fatal(err)
+	}
+	p, err := a.reader.Read(auditlog.Filter{Actions: []string{"promoted"}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil || len(p.Events) == 0 {
+		t.Fatalf("%d %v", len(p.Events), err)
+	}
+	named := 0
+	for _, e := range p.Events {
+		if e.Version == "1.2.3" {
+			named++
+		}
+	}
+	if named == 0 {
+		t.Fatalf("no promotion names its version: %+v", p.Events[0])
+	}
+	if got := auditDigestVersions(q); len(got) == 0 {
+		t.Error("the fleet's version/digest map is empty")
 	}
 }

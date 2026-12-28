@@ -9,7 +9,6 @@
 import { claimOfRow, rowText } from '../factRows.ts';
 import { ownerKind, ownerName, teamOwnerKey } from '../../../lib/team.ts';
 import { servicesQ } from '../population.ts';
-import { declareDoor } from '../../kit/doors.ts';
 import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
@@ -39,6 +38,8 @@ import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
 import { agree } from '../../../lib/format.ts';
+// the offering a configuration reference names: its repository's last segment
+export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -249,15 +250,8 @@ export function certWord(ph: string, open: string, undelivered: string): [tone: 
   if (undelivered) return ['unknown', `Not delivered yet: comes in ${undelivered}`];
   return ph ? ['warn', 'Being issued'] : ['unknown', 'Not issued yet: nothing reports on it'];
 }
-// The one declare door (unified audit round 2, V15, RC09): the builder opened on the declare intent with the workload it
-// adopts and its name; the builder reads the full proposed contract once (data/api/build.ts declareSeed: the owner a source
-// proposes, every dependency Pacto saw, the environments it runs in), never a copy of it carried in the address. Every
-// page that knows the inferred service links here; a page that knows only its name opens the inferred page, whose door this is.
-export function declareHref(m: Pick<InferredModel, 'name' | 'key'>): string {
-  const k = m.key.startsWith('k8s:') ? decodeURIComponent(m.key.slice(4)).split('/') : [];
-  const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
-  return declareDoor(workload || m.name, workload ? { name: m.name } : {});
-}
+// the one declare door lives with the other doors (kit/doors.ts), so the To do rail links it without this module
+export { declareHref } from '../../kit/doors.ts';
 // The server's range verdict (satisfied, unsatisfied, unknown) in the page's words, so the glyph and the filter counts agree,
 // read as the server says it (pkg/facts States claim.rangeStatus, RC06)
 export const rangeOf = (s?: string) => (is('claim.rangeStatus', s, 'inRange') ? 'in-range' : is('claim.rangeStatus', s, 'outOfRange') ? 'out-of-range' : 'unknown');
@@ -315,7 +309,18 @@ export type ServiceModel = {
   obsUrl: string;
   // the worst running revision's vulnerability state (else the newest's); null when no source read vulnerability evidence
   security: Security | null;
+  // a composed service (#452 composable blocks): its configurations folded under their heads (fleet ServiceParts); absent when nothing
+  // folds and no required need is empty
+  stack?: Stack;
+  // the services whose newest revision sends to it through a use (fleet sendsHere): where each runs and its tenant
+  sendsHere?: SendsHere[];
 };
+// A composed service (#452 composable blocks) as the server folds and judges it (fleet ServiceParts): each head with its
+// parts, the tone of its box and its parts in one line; each part two heads share; each required need left empty with
+// the service's other configurations of that offering, which could fill it (the sheet's Use <existing>)
+export type Stack = NonNullable<ServiceEntityDetail['service']['parts']>;
+export type StackCfg = Stack['heads'] extends (infer H)[] | undefined ? H : never;
+export type SendsHere = components['schemas']['Fleet.UseConsumer'];
 export type Security = { version: string; status: string; reason: string; packages: number; format: string; open: { critical: number; high: number; medium: number; low: number; unknown: number }; notAffected: number; exceptions: number; lastScan: string; scanner: string; sbomRef: string;
   // the open vulnerabilities, most severe first (at most 20): the package each is in and the version that fixes it
   findings: { id: string; pkg: string; version: string; sev: string; fix: string }[] };
@@ -421,6 +426,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     claims: x.claims, sbom: rv ? provOf(rv).sbom : null, aud: x.aud, wins: x.wins,
     workload: rv?.workload ?? '', observed: x.observed ?? null, stages: x.stages ?? null, dlv: x.dlv ?? null, ladders: x.ladders ?? null, budgets: x.budgets ?? null, cost: x.cost ?? null, obsUrl: rv ? obsUrlOf(rv) : '',
     security: securityOf(s),
+    ...(s.parts ? { stack: s.parts } : {}), ...(s.sendsHere?.length ? { sendsHere: s.sendsHere } : {}),
   };
 }
 
@@ -654,7 +660,7 @@ export type ContractModel = {
   operations: { iface: string; method: string; path: string; summary: string; mutating: boolean }[];
   deps: Dep[]; hiddenDeps: number | null; configs: { name: string; ref: string; schema: string; required: boolean }[];
   findings: { severity: string; code: string; path: string; message: string }[]; stages: { name: string; status: string }[];
-  readiness: { score: number; minScore: number; expires: string; expired: boolean } | null;
+  readiness: { score: number; minScore: number; expires: string; expired: boolean; checks: { id: string; status: string; evidence: string; description: string }[] } | null;
   metadata: { key: string; value: string }[]; history: HistoryWindow | null; code: CodeSpec;
   envs: Env[]; keys: CfgKey[]; props: CfgProp[]; prov: Prov; breaks: { reason: string; consumer: string; expires: string }[]; breaksHidden: number | null;
   accepted: { field: string; signer: string; state: string }[]; fields: Field[] | null; fieldsHidden: number | null;
@@ -711,7 +717,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
   const r = d.revision, revKey = d.entity.key;
   const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering, claim: c ?? undefined }; });
   const acc = r.provenance?.bundle?.acceptances;
-  const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean } | undefined;
+  const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean; checks?: { items?: { id?: string; status?: string; evidence?: string; description?: string }[] } } | undefined;
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
     team: r.ownership?.owner ?? '', digest: r.identity?.digest ?? '', pactoVersion: r.pactoVersion ?? '',
@@ -723,7 +729,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
     stages: ((r.stages ?? []) as { name?: string; status?: string }[]).map((s) => ({ name: s.name ?? '', status: s.status ?? '' })),
-    readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired } : null,
+    readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired, checks: (rd.checks?.items ?? []).map((c) => ({ id: c.id ?? '', status: c.status ?? '', evidence: c.evidence ?? '', description: c.description ?? '' })) } : null,
     metadata: ((r.metadata?.items ?? []) as { key?: string; value?: string }[]).map((m) => ({ key: m.key ?? '', value: m.value ?? '' })), history, code,
     envs: envsOf(r),
     props: cfgProps(r as never),
@@ -880,19 +886,12 @@ export async function ownerCode(team: string, key: string, ans: TeamAnswer | nul
   const digest = crypto.subtle ? 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('') : undefined;
   return { title: team, ref: ans ? "the installation's owner policy and the team's contracts" : 'nothing Pacto could read', digest, cmd: `pacto fleet get owner:${key} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'ownerpolicy.yaml', kind: 'OwnerPolicy', text }] };
 }
-// probs: each team's worst open problem, by owner key, read as the one worst item; a
-// team whose read fails has none
-export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
+export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
 export async function loadPerson(id: string) {
   try {
     const ans = await cached(`person:${id}`, () => api.fleetPerson(id));
-    const probs: Record<string, Problem> = {};
-    await Promise.all((ans.teams ?? []).slice(0, 7).map(async (t) => {
-      const r = await problemsOf({ ownerKey: t.ownerKey }, t.label, 1).catch(() => null);
-      const w = (r?.list ?? []).filter((x) => isProblem(x.sev)).sort((a, b) => rankOf('tone.rank', a.sev) - rankOf('tone.rank', b.sev))[0];
-      if (w) probs[t.ownerKey] = w;
-    }));
-    return { model: { kind: 'person', id, ans, code: entityCode('person', id, `pacto fleet get person:${id}`, [['kind', 'Person'], ['id', id], ['teams', (ans.teams ?? []).map((t) => t.label)]]), probs } as PersonModel };
+    // R17-20 (RC38): a person page draws its teams with no team's problem mark, so no problems are read for it
+    return { model: { kind: 'person', id, ans, code: entityCode('person', id, `pacto fleet get person:${id}`, [['kind', 'Person'], ['id', id], ['teams', (ans.teams ?? []).map((t) => t.label)]]) } as PersonModel };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { name: id, candidates: [] };
     throw e;

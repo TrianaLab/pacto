@@ -709,7 +709,7 @@ func TestLoadKey_LengthAndDecodeErrors(t *testing.T) {
 	if err := os.WriteFile(shortPub, []byte("YWJj"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadPublicKey(shortPub); err == nil {
+	if _, err := evidenceingest.LoadPublicKey(shortPub); err == nil {
 		t.Error("expected public-key length error")
 	}
 
@@ -721,7 +721,7 @@ func TestLoadKey_LengthAndDecodeErrors(t *testing.T) {
 		t.Error("expected base64 decode error")
 	}
 
-	if _, err := loadPublicKey("/nope"); err == nil {
+	if _, err := evidenceingest.LoadPublicKey("/nope"); err == nil {
 		t.Error("expected read error")
 	}
 }
@@ -1780,22 +1780,6 @@ func TestServeEvidenceProvisionedReadsReadyWithoutReferrers(t *testing.T) {
 	}
 	if got := col.Provisioning; len(got) != 1 || got[0].Phase != "Ready" || got[0].Outcome != "Observed" || !got[0].Verified {
 		t.Fatalf("provisioning = %+v, want one verified observed Ready record", got)
-	}
-}
-
-// TestTrustConfigRefusesInferredProviderRepo: no key may be scoped to an
-// inferred contract repository, the prefix or one identity below it.
-func TestTrustConfigRefusesInferredProviderRepo(t *testing.T) {
-	t.Parallel()
-	for _, p := range []string{"ghcr.io/acme/pacto-inferred", "ghcr.io/acme/pacto-inferred/stripe", "zot:5000/pacto-inferred/stripe"} {
-		err := validateProviderScope(trustConfigKey{AllowedProviderRepos: []string{p}, AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}})
-		if err == nil || !strings.Contains(err.Error(), "claim the external first") {
-			t.Errorf("%s: %v", p, err)
-		}
-	}
-	// A host named pacto-inferred is no inferred repository.
-	if err := validateProviderScope(trustConfigKey{AllowedProviderRepos: []string{"pacto-inferred.example/acme/db"}, AllowedObservationKinds: []string{string(evidence.ResourceProvisioned)}}); err != nil {
-		t.Error(err)
 	}
 }
 

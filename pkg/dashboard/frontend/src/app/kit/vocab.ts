@@ -73,11 +73,14 @@ export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)
+// Combining blocks into one offering (maintainer, 2026-12-17): one flow, Offer to teams at From blocks you combined; every
+// place a person looks for it (Build, the catalog door, the palette) says it in these words and lands there
+export const COMBINE = { t: 'Combine blocks into one offering', ex: 'a monitoring stack: database, bucket, routes and login in one', h: '#/build/new?goal=offer&step=1&tab=combined' } as const;
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', builderHref({}, 'build')],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path?focus=new:gate'],
   source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
-  offer: ['catalog', '#/build/new?goal=offer&step=1'], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
+  offer: ['catalog', '#/build/new?goal=offer&step=1'], combine: ['catalog', COMBINE.h], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
   // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
   // goes on to Sources (BuildCatalog, unified audit round 1, U42: a goal never leaves its door before the person acts)
@@ -112,7 +115,11 @@ export const LEXICON = {
   waiting: ['waiting', 'A delivery state only: a version stopped at a gate until it passes or a person decides.'],
   ladder: ['ladder', 'The order of environments a version moves through, such as test then prod.'],
   step: ['Step', 'One environment on a ladder.'],
-  gate: ['gate', 'A check a version passes before it enters the next environment.'],
+  gate: ['gate', 'What a version passes before it enters the next environment. A step counts its gates; a check is only what a gate or a validation runs.'],
+  // R17-18 (RC42): the decisions waiting for you are To decide on every surface, the group's one name
+  toDecide: ['To decide', 'The decisions waiting for you: approve or reject each on its own page.'],
+  // R17-18 (RC42): an environment is said by its declared name (prod); production is the tier an environment declares
+  tier: ['production tier', 'The tier an environment declares (prod, staging, dev). An environment is always said by its own name, such as prod.'],
   stage: ['Stage', 'One service in one environment, such as payments-service in prod.'],
   approve: ['Approve', 'Let a waiting version move on, signed with your name.'],
   reject: ['Reject', 'Stop a waiting version, signed with your name.'],
@@ -165,6 +172,9 @@ export const LEXICON = {
   notEvaluated: ['Not evaluated', 'Nothing runs yet for Pacto to check, so there is no verdict. It never counts as OK.'],
   contractBump: ['contract bump', 'A new version of a contract, published when what it declares changes.'],
   teamMember: ['member', 'A person in a team: who may approve, own and act for that team.'],
+  // R11-22 (RC42): the round 11 words with no explanation
+  managed: ['managed', 'Created and kept by Pacto: a change to it goes through a plan and a person, never an edit in the cluster.'],
+  hub: ['hub cluster', 'The cluster where Pacto runs and decides; it delivers to its member clusters.'],
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
@@ -181,6 +191,7 @@ export const ALIASES: Record<string, keyof typeof LEXICON> = {
   // its one name's entry through GLOSS_AKA (kit.ts)
   conformance: 'compliance', me: 'showing', 'my teams': 'showing', fleet: 'showing', everything: 'showing', scope: 'showing',
   temporary: 'temporary', preview: 'temporary', 'team member': 'teamMember',
+  'managed by pacto': 'managed',
 };
 // R13-19: the scope control's words (Home's Showing listbox, kit/scope.ts), which the glossary's Showing entry says
 export const SCOPE_WORDS = { label: 'Showing', all: 'Everything' } as const;
@@ -209,7 +220,13 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   // an offering, so an external system is never Unclaimed or claimed
   // R8-27 (RC42): the temporary environment has one name (TRY_WORD), never 'your preview'
   ['temporary-environment', /\byour previews?\b/i],
-  ['take-ownership', /\bunclaimed\b|\bclaim the external\b/i],
+  // R17-18 (RC42): owning what nobody owns is Take ownership on every surface, never 'Claim them' or 'claim it for your team'
+  ['take-ownership', /\bunclaimed\b|\bclaim the external\b|\bClaim them\b|\bclaim it for your team\b/i],
+  // R17-18 (RC42): what belongs to no domain is No domain, and a domain is never a 'domain group'
+  ['domain', /\bdomain groups?\b/i],
+  // R17-18 (RC42): a step's count names its gates (never 'N checks'), and the decisions waiting for you are To decide
+  ['gates', /\b\d+ checks?(?:: | pass(?:es)?\b)/],
+  ['to-decide', /(?<!To )\bDecide \d/],
   // R10-24 (RC42): the person's own requests are Your requests, the way every other surface addresses the reader
   ['your-requests', /\bMy requests\b/],
 ];

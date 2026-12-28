@@ -918,6 +918,32 @@ func TestPlanViewCarriesNotes(t *testing.T) {
 	}
 }
 
+// TestBlockGetNamesNeedsAndServes: the summary of a block names the sibling
+// configurations its schema needs, from the schema alone, so a user-made
+// offering lists its needs as a starter does; a plan view carries a
+// service's parts and empty slots.
+func TestBlockGetNamesNeedsAndServes(t *testing.T) {
+	b := testBlock(t, "reg.io/acme/seen")
+	b.Params = schemax.Doc{"type": "object", "required": []any{"store"}, "properties": map[string]any{
+		"store": map[string]any{"type": "string", "x-pacto-dependency": "bucket"}, "size": map[string]any{"type": "integer"}}}
+	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{b}}})})
+	var d BlockDetail
+	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef), http.StatusOK, &d)
+	if len(d.Needs) != 1 || d.Needs[0] != (block.Need{Path: "store", Offering: "bucket", Required: true}) || d.Serves != nil {
+		t.Fatalf("needs %+v serves %+v", d.Needs, d.Serves)
+	}
+	var code BlockDetail
+	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef)+"&detail=code", http.StatusOK, &code)
+	if code.Needs != nil {
+		t.Fatalf("a detail view names needs: %+v", code.Needs)
+	}
+	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}}}
+	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" {
+		t.Fatalf("%+v %+v", v.Parts, v.Slots)
+	}
+}
+
 // digestlessWriter plans with no intent digest and no refusal.
 type digestlessWriter struct{ *fakeBlockWriter }
 
@@ -936,4 +962,16 @@ func TestBlockPlanWithoutDigestIsRefused(t *testing.T) {
 	if e.Code != string(refusal.Unplannable) || !strings.Contains(e.Message, "no intent digest") {
 		t.Fatalf("%+v", e)
 	}
+}
+
+// TestAcceptVulnerabilityReasonIsThePlans (R17-07, RC05): an empty reason
+// reaches the plan, whose own rule refuses it at --reason with a code, so a
+// form shows it at its field once the person typed there. The request schema
+// refused the whole request before (422, "validation failed" at
+// acceptVulnerability.reason), which the exception form read as a check that
+// could not run and said before anything was typed.
+func TestAcceptVulnerabilityReasonIsThePlans(t *testing.T) {
+	base := serveOptions(t, Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{})), Auth: viewerAuth(true, AuthState{}), Blocks: block.NewKernel(block.Options{}), BlockWrites: &fakeBlockWriter{}})
+	in := BlockChangeInput{Kind: "service", Name: "pay", AcceptVulnerability: &BlockAcceptVulnerability{ID: "CVE-2026-0001", Until: "2026-12-31"}}
+	postJSON(t, base+"/api/block/plan", in, http.StatusOK, nil)
 }

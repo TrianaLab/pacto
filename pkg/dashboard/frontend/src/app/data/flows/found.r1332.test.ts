@@ -1,6 +1,6 @@
 // R13-32 (RC37): what Pacto found is listed once, every kind with its one flow, and one import door. The offer wizard's
 // Found tab lists every found kind an offering comes from (the releases that run and the kinds a producer defines), each XRD
-// opening its one accept flow; every door that imports a catalog is the one IMPORT_DOOR, and Share a catalog names it.
+// picked there (R17-12: one flow); every door that imports a catalog is the one IMPORT_DOOR, and Share a catalog names it.
 import { it, expect } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
@@ -15,7 +15,10 @@ it('the Found tab lists every found kind The catalog lists, each with its one fl
   const running = [{ cluster: 'c', ns: 'shop', name: 'mysql', kind: 'helm' as const, found: true }];
   const picks = cfFound('offer', cat as never, running);
   expect(picks.map((p) => p.id).sort()).toEqual(['mysql', 'objectstores']);
-  expect(picks.find((p) => p.id === 'objectstores')?.href, 'an XRD opens its one accept flow').toBe(foundHome('offering', 'objectstores'));
+  // R17-12 (RC101): an XRD is picked in the wizard itself and planned from its inferred record, the one flow, and its
+  // found home is the same wizard with it picked
+  expect(picks.find((p) => p.id === 'objectstores')?.start, 'an XRD is planned from its inferred record here').toEqual({});
+  expect(foundHome('offering', 'objectstores')).toBe('#/build/new?goal=offer&step=1&use=found%3Aobjectstores');
   // the same kinds The catalog lists under Bring in what you already run
   const kinds = new Set(foundItems({ found: cat.offerings.filter((o: { prov: string }) => o.prov === 'inferred'), foundGp: [] }).map((x) => x.kind));
   expect([...kinds].sort()).toEqual(['release', 'xrd']);

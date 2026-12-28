@@ -2,6 +2,7 @@
 // each scripted approve and publish. The Home badge, the Home headline, Decide + Fix + Review and the team page count are
 // one number; Delivery's and the service page's items are parts of Home's; an acted item leaves every surface in the same
 // render; a newer version replaces an older waiting decision; agents get no count.
+import { session } from '../../lib/session.svelte.ts';
 import { asRows } from './facts.testkit.ts';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
@@ -132,7 +133,7 @@ describe('the one attention count', () => {
     });
   }
 
-  // W12 RC12: the drawn sum is never false, for a person who may act and for a view-only one (Val: "Decide 0 + Fix 46 +
+  // W12 RC12: the drawn sum is never false, for a person who may act and for a view-only one (Val: "To decide 0 + Fix 46 +
   // Review 0 = 0"); every "a + b + c = n" the rail draws holds
   it('never draws a false sum, view-only included', async () => {
     for (let seed = 1; seed <= 15; seed++) for (const viewOnly of [false, true]) {
@@ -278,12 +279,19 @@ describe('the one attention count', () => {
 
   it('cold test 14 C13: a service that runs nowhere gets choosing where as its next step, never a delivery to production', () => {
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+    // R17-09 (RC21): the step lands at the reader's level: anyone but team platform is told who places it and reaches them
     const n = nextOf(A, 'new-svc', '0.1.0', [])!;
-    expect(n.act).toBe('Choose where new-svc runs');
-    expect(n.text).toBe('Next: choose where new-svc runs. It runs nowhere until you do, and each place you choose waits for an approval.');
+    expect(n.act).toBe('Ask team platform to place new-svc');
+    expect(n.text).toBe('Next: team platform places new-svc on the Path to production. It runs nowhere until they do; ask them through their page.');
+    expect(n.href).toBe('#/teams/platform');
     // cold test 17 M4: Review says "Publishing does not deliver it" once; the next step never repeats it
     expect(n.text).not.toContain('Publishing does not deliver');
+    // a person on team platform places it on their own Path to production
+    const was = session.data;
+    session.data = { ...(was ?? {}), self: { ...(was?.self ?? {}), teams: ['platform'] } } as typeof session.data;
     expect(nextOf(A, 'new-svc', '', [])!.href, 'with no version too: a reload keeps it').toBe('#/build/path');
+    expect(nextOf(A, 'new-svc', '', [])!.act).toBe('Place new-svc on the Path to production');
+    session.data = was;
     expect(nextOf(A, 'pay', '', ['test']), 'it runs somewhere and nothing waits').toBeNull();
   });
 
@@ -378,5 +386,22 @@ describe('inDecideOrder', () => {
     const served = [urgent, extra, mine, old];
     expect(inDecideOrder(served, [mine, urgent]).map((x: { key: string }) => x.key)).toEqual(['mine', 'old', 'urgent', 'extra']);
     expect(inDecideOrder([old], [mine]).map((x: { key: string }) => x.key), 'a replaced row whose newer one is not listed still shows').toEqual(['old']);
+  });
+});
+
+// R11-01: a found-running service in scope is a Review to-do that declares it (pkg/facts todoReview's review:found row):
+// the only one opens its declare door, several Home's found-running lens, the count the row's own
+describe('the found-running to-do', () => {
+  const base = { agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null } as never as AttInput;
+  const review = (row: string) => attentionOfServed({ ...base, served: { decide: [], fix: [], review: asRows(row) } })!.review;
+  it('names the only service and opens its declare door', async () => {
+    const { declareHref } = await import('./api/entity.ts');
+    const [x] = review('review:found 1 k8s:c1%2Fshop%2FDeployment%2Fcart cart');
+    expect(x).toMatchObject({ key: 'review:found', svc: 'cart', title: 'Declare cart, which Pacto found running with no contract', href: declareHref({ name: 'cart', key: 'k8s:c1%2Fshop%2FDeployment%2Fcart' }) });
+  });
+  it('counts several and opens the found-running lens', () => {
+    const [x] = review('review:found 3');
+    expect(x.title).toBe('Declare the 3 services Pacto found running with no contract');
+    expect(x.href).toContain('lens=inferred');
   });
 });

@@ -36,73 +36,180 @@ import (
 //   - oneword  each object Key's rows name has one state word, so every page that draws a state for it (the Requests list,
 //     the request page, the service's data) draws that one word; the detector holds every page's data-state-of words
 //     across pages to one per object
+//   - addressed  Key is registered person-scoped (Def.PersonScoped: its answer depends on who reads it), so a page draws
+//     its figure only in words addressed to its reader (you, your, To do), never as the fleet's; with Parts, every row of
+//     Key is a row of Parts[0], the fleet's figure a fleet card draws instead (todo.decide is part of decisions.waiting).
+//     Every other fact never reads its viewer (examples/demo TestFleetFactsIgnoreTheViewer). One per person-scoped key,
+//     made from the registry itself (R17-04: "3 decisions wait at a gate" for Alice and 0 for Val on one Everything view)
 //   - names    every environment service.versionStates names a running version in is one status.perEnv's record of
 //     names that version in: no surface says "a version Pacto cannot name" for a version the ladder names
+//
+// The kinds about a person's own flow (a form, a drawer, a draft, a Review, a next step) relate what the page shows to what
+// its plan, its draft or its route holds, not one figure to another: they name no Key or Parts, Hold is nothing for them,
+// and their Guard test holds them (lane flow, round 17):
+//   - sent-draft        a sent draft is never offered again until its publish reads back
+//   - pristine          a field shows an error only after input or submit; a default passes the server's validator
+//   - review-from-plan  the Review states only what the plan does: what it resolves is the plan's own answer
+//   - landing           every next step lands on a route at the reader's level, focused on what it names
+//   - refresh           a background refresh never unmounts, resets or re-validates an open drawer or form
+//   - once              a page says each fact and offers each action once (a list repeats on its rows by design)
+//
+// Every relation names Guard, the test that holds it ("<package dir>.<TestName>" for Go, "<file>: <test name>" for the
+// dashboard's unit tests), and Check, the rule 7 check of the behavioural detector that holds it on the page ("" when a
+// page it only reads cannot show it); TestRelationsAreEnforced fails a relation without both.
 type Relation struct {
 	ID    string   `json:"id"`
 	Kind  string   `json:"kind"`
-	Key   string   `json:"key"`
-	Parts []string `json:"parts"`
+	Key   string   `json:"key,omitempty"`
+	Parts []string `json:"parts,omitempty"`
 	// On is the scope the relation holds over: view (a team, a domain, an environment, a cluster, one service's
 	// slice), person (the caller's own), service (object: one service's name), advisory (object: an advisory id),
 	// audit (object: the Audit log's filters) or environment (object: an environment's name; Parts are read over it as env).
-	On   string `json:"on"`
-	Says string `json:"says"`
+	On    string `json:"on"`
+	Says  string `json:"says"`
+	Guard string `json:"guard"`
+	Check string `json:"check,omitempty"`
 }
 
 // The relation kinds.
 const (
-	RelSum     = "sum"
-	RelSubset  = "subset"
-	RelShare   = "share"
-	RelReason  = "reason"
-	RelNames   = "names"
-	RelOpens   = "opens"
-	RelUnmoved = "unmoved"
-	RelOneWord = "oneword"
+	RelSum       = "sum"
+	RelSubset    = "subset"
+	RelShare     = "share"
+	RelReason    = "reason"
+	RelNames     = "names"
+	RelOpens     = "opens"
+	RelUnmoved   = "unmoved"
+	RelOneWord   = "oneword"
+	RelAddressed = "addressed"
+
+	RelSentDraft      = "sent-draft"
+	RelPristine       = "pristine"
+	RelReviewFromPlan = "review-from-plan"
+	RelLanding        = "landing"
+	RelRefresh        = "refresh"
+	RelOnce           = "once"
 )
 
+// flowKinds are the kinds about a person's own flow: no figure to compute, held by their Guard and rule 7's page checks.
+var flowKinds = []string{RelSentDraft, RelPristine, RelReviewFromPlan, RelLanding, RelRefresh, RelOnce}
+
+// IsFlow says r is about a person's own flow, with no Key or Parts to compute.
+func (r Relation) IsFlow() bool { return slices.Contains(flowKinds, r.Kind) }
+
+// guardFacts is the property test that holds every relation between facts over the demo and scale fixtures.
+const guardFacts = "examples/demo.TestRelatedFactsAgree"
+
+// guardPreview holds every unmoved relation across a preview it starts; guardOneWord holds a oneword relation's rows to
+// one state word per object (rule 7's oneword check holds it across pages).
+const (
+	guardPreview = "examples/demo.TestPreviewNeverMovesLiveFacts"
+	guardOneWord = "pkg/facts.TestRelationHoldNamesAndOneWord"
+	// guardAddressed: no fleet fact reads its viewer, so every viewer-dependent figure is a person-scoped key's
+	guardAddressed = "examples/demo.TestFleetFactsIgnoreTheViewer"
+)
+
+// fleetOf is the fleet's figure a person-scoped key is part of, where one is: what a fleet card draws in its place.
+var fleetOf = map[string]string{"todo.decide": "decisions.waiting", "todo.own.decide": "decisions.waiting", "todo.fix": "problems.open", "todo.own.fix": "problems.open"}
+
+// addressed is one addressed relation per person-scoped key, in key order.
+func addressed() []Relation {
+	var out []Relation
+	for _, k := range Keys() {
+		if !defs[k].PersonScoped() {
+			continue
+		}
+		r := Relation{ID: k + "=>addressed", Kind: RelAddressed, Key: k, Parts: []string{}, On: "person", Says: "your own figure is said to you, never drawn as the fleet's",
+			Guard: guardAddressed, Check: RelAddressed}
+		if f, ok := fleetOf[k]; ok {
+			r.Parts = []string{f}
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 var relations = []Relation{
-	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review"},
-	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.fix", "todo.own.review"}, On: "person", Says: "your To do is its Decide, Fix and Review"},
-	{ID: "services=sum", Kind: RelSum, Key: "services", Parts: []string{"services.declared", "services.inferred"}, On: "view", Says: "the services are the declared and the inferred ones"},
-	{ID: "services.problem=sum", Kind: RelSum, Key: "services.problem", Parts: []string{"services.error", "services.warning"}, On: "view", Says: "a service with a problem has an error or a warning at worst, never both"},
-	{ID: "offerings.declared=sum", Kind: RelSum, Key: "offerings.declared", Parts: []string{"offerings.requestable", "offerings.unavailable"}, On: "person", Says: "the declared offerings are the ones you can add and the ones you cannot"},
-	{ID: "offerings.notAvailable=sum", Kind: RelSum, Key: "offerings.notAvailable", Parts: []string{"offerings.unavailable", "offerings.found"}, On: "person", Says: "Not available to you is the declared ones you cannot add and what Pacto found running"},
-	{ID: "offerings.all=sum", Kind: RelSum, Key: "offerings.all", Parts: []string{"offerings.requestable", "offerings.notAvailable"}, On: "person", Says: "the catalog is what you can add and what you cannot"},
-	{ID: "audit.events=sum", Kind: RelSum, Key: "audit.events", Parts: []string{"audit.events.pub", "audit.events.ok", "audit.events.warn", "audit.events.err", "audit.events.neutral"}, On: "audit", Says: "the Audit log's legend adds up to its heading"},
+	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
+	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.fix", "todo.own.review"}, On: "person", Says: "your To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
+	{ID: "services=sum", Kind: RelSum, Key: "services", Parts: []string{"services.declared", "services.inferred"}, On: "view", Says: "the services are the declared and the inferred ones", Guard: guardFacts, Check: RelSum},
+	{ID: "services.problem=sum", Kind: RelSum, Key: "services.problem", Parts: []string{"services.error", "services.warning"}, On: "view", Says: "a service with a problem has an error or a warning at worst, never both", Guard: guardFacts, Check: RelSum},
+	{ID: "offerings.declared=sum", Kind: RelSum, Key: "offerings.declared", Parts: []string{"offerings.requestable", "offerings.unavailable"}, On: "person", Says: "the declared offerings are the ones you can add and the ones you cannot", Guard: guardFacts, Check: RelSum},
+	{ID: "offerings.notAvailable=sum", Kind: RelSum, Key: "offerings.notAvailable", Parts: []string{"offerings.unavailable", "offerings.found"}, On: "person", Says: "Not available to you is the declared ones you cannot add and what Pacto found running", Guard: guardFacts, Check: RelSum},
+	{ID: "offerings.all=sum", Kind: RelSum, Key: "offerings.all", Parts: []string{"offerings.requestable", "offerings.notAvailable"}, On: "person", Says: "the catalog is what you can add and what you cannot", Guard: guardFacts, Check: RelSum},
+	{ID: "audit.events=sum", Kind: RelSum, Key: "audit.events", Parts: []string{"audit.events.pub", "audit.events.ok", "audit.events.warn", "audit.events.err", "audit.events.neutral"}, On: "audit", Says: "the Audit log's legend adds up to its heading", Guard: guardFacts, Check: RelSum},
 	// R17-01: the advisory's legend omitted the services running outside production, so it added up to 2 of 3 affected
-	{ID: "cve.affected=sum", Kind: RelSum, Key: "cve.affected", Parts: []string{"cve.production", "cve.runningElsewhere", "cve.idle"}, On: "advisory", Says: "the services an advisory affects run in production, run elsewhere or run nowhere"},
-	{ID: "todo.fix<problems.open", Kind: RelSubset, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "every problem you are asked to fix is an open problem"},
-	{ID: "todo.own<todo.view", Kind: RelSubset, Key: "todo.view", Parts: []string{"todo.own"}, On: "person", Says: "your own To do is part of the To do of every team"},
+	{ID: "cve.affected=sum", Kind: RelSum, Key: "cve.affected", Parts: []string{"cve.production", "cve.runningElsewhere", "cve.idle"}, On: "advisory", Says: "the services an advisory affects run in production, run elsewhere or run nowhere", Guard: guardFacts, Check: RelSum},
+	{ID: "todo.fix<problems.open", Kind: RelSubset, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "every problem you are asked to fix is an open problem", Guard: guardFacts, Check: RelSubset},
+	{ID: "todo.own<todo.view", Kind: RelSubset, Key: "todo.view", Parts: []string{"todo.own"}, On: "person", Says: "your own To do is part of the To do of every team", Guard: guardFacts, Check: RelSubset},
 	// R17-13: "over 80 promotions" beside "Promotions 114": the lead time is taken over the promotions that measured one
-	{ID: "metric.leadTime<metric.promotions", Kind: RelShare, Key: "metric.promotions", Parts: []string{"metric.leadTime"}, On: "view", Says: "the lead time is taken over the promotions that measured one, said as a share of all of them"},
+	{ID: "metric.leadTime<metric.promotions", Kind: RelShare, Key: "metric.promotions", Parts: []string{"metric.leadTime"}, On: "view", Says: "the lead time is taken over the promotions that measured one, said as a share of all of them", Guard: guardFacts, Check: RelShare},
 	// R17-02: orders-service had two Problem cards and a To do that said "Nothing to do on orders-service"
-	{ID: "problems.open=>todo.fix", Kind: RelReason, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are"},
+	{ID: "problems.open=>todo.fix", Kind: RelReason, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are", Guard: guardFacts, Check: RelReason},
 	// R17-02, R17-03: the orders-service prod Stage said "a version Pacto cannot name" beside a ladder naming v1.2.0
-	{ID: "service.versionStates=>status.perEnv", Kind: RelNames, Key: "service.versionStates", Parts: []string{"status.perEnv"}, On: "service", Says: "the version a service runs in an environment is the one its status there names"},
+	{ID: "service.versionStates=>status.perEnv", Kind: RelNames, Key: "service.versionStates", Parts: []string{"status.perEnv"}, On: "service", Says: "the version a service runs in an environment is the one its status there names", Guard: guardFacts, Check: RelNames},
 	// R17-01: Delivery's prod box said "13 to look at" over 5 chips, with no way to the rest
-	{ID: "environment.attention=>opens", Kind: RelOpens, Key: "environment.attention", Parts: []string{"delivery.stages"}, On: "environment", Says: "the Stages to look at in an environment are Stages there, and a link to every one of them"},
+	{ID: "environment.attention=>opens", Kind: RelOpens, Key: "environment.attention", Parts: []string{"delivery.stages"}, On: "environment", Says: "the Stages to look at in an environment are Stages there, and a link to every one of them", Guard: guardFacts, Check: RelOpens},
 	// R17-02: a draft running in a preview turned payments-webhooks' live Runtime conforms to Problem and raised the To do
-	{ID: "findings.open~preview", Kind: RelUnmoved, Key: "findings.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open findings of what runs live"},
-	{ID: "problems.open~preview", Kind: RelUnmoved, Key: "problems.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open problems of what runs live"},
-	{ID: "services.problem~preview", Kind: RelUnmoved, Key: "services.problem", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes which live services have a problem"},
-	{ID: "todo.fix~preview", Kind: RelUnmoved, Key: "todo.fix", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never adds a live problem to fix"},
-	{ID: "status.perEnv~preview", Kind: RelUnmoved, Key: "status.perEnv", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes the status of a live environment"},
-	{ID: "service.versionStates~preview", Kind: RelUnmoved, Key: "service.versionStates", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes what runs in a live environment"},
+	{ID: "findings.open~preview", Kind: RelUnmoved, Key: "findings.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open findings of what runs live", Guard: guardPreview},
+	{ID: "problems.open~preview", Kind: RelUnmoved, Key: "problems.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open problems of what runs live", Guard: guardPreview},
+	{ID: "services.problem~preview", Kind: RelUnmoved, Key: "services.problem", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes which live services have a problem", Guard: guardPreview},
+	{ID: "todo.fix~preview", Kind: RelUnmoved, Key: "todo.fix", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never adds a live problem to fix", Guard: guardPreview},
+	{ID: "status.perEnv~preview", Kind: RelUnmoved, Key: "status.perEnv", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes the status of a live environment", Guard: guardPreview},
+	{ID: "service.versionStates~preview", Kind: RelUnmoved, Key: "service.versionStates", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes what runs in a live environment", Guard: guardPreview},
 	// R17-02: the Requests list said "Creating, step 3 of 4" for a request its service page called "Claimed, not created"
-	{ID: "service.claims=oneword", Kind: RelOneWord, Key: "service.claims", Parts: []string{"service.claims"}, On: "service", Says: "a request reads one state word on the Requests list, its page and its service's page"},
+	{ID: "service.claims=oneword", Kind: RelOneWord, Key: "service.claims", Parts: []string{"service.claims"}, On: "service", Says: "a request reads one state word on the Requests list, its page and its service's page", Guard: guardOneWord, Check: RelOneWord},
+	{ID: "sent-draft", Kind: RelSentDraft, On: "flow", Says: "a sent draft is never offered again until its publish reads back",
+		Guard: "src/app/data/draftStore.sent.property.test.ts: every draft kind has a value here"},
+	{ID: "pristine", Kind: RelPristine, On: "flow", Says: "a field shows an error only after input or submit; a default passes the server's validator",
+		Guard: "pkg/dashboard.TestAcceptVulnerabilityReasonIsThePlans", Check: RelPristine},
+	{ID: "review-from-plan", Kind: RelReviewFromPlan, On: "flow", Says: "the Review states only what the plan does: what it resolves is the plan's own answer",
+		Guard: "pkg/block.TestPlanResolves"},
+	{ID: "landing", Kind: RelLanding, On: "flow", Says: "every next step lands on a route at the reader's level, focused on what it names",
+		Guard: "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix", Check: RelLanding},
+	{ID: "refresh", Kind: RelRefresh, On: "flow", Says: "a background refresh never unmounts, resets or re-validates an open drawer or form",
+		Guard: "src/app/RenderView.test.ts: refreshes 20 times", Check: RelRefresh},
+	{ID: "once", Kind: RelOnce, On: "flow", Says: "a page says each fact and offers each action once",
+		Guard: "e2e-functional/fact-divergence-probe.mjs: a page says one restriction twice", Check: RelOnce},
 }
 
 // Relations is every declared relation, in declaration order.
 func Relations() []Relation {
-	return slices.Clone(relations)
+	return append(slices.Clone(relations), addressed()...)
 }
 
 // Hold is every way r fails over in at s, each a sentence; none when it
 // holds or does not apply (a key s does not scope). An error is a read that
 // failed.
 func (r Relation) Hold(in Input, s Scope) ([]string, error) {
+	if r.IsFlow() {
+		return nil, nil // a flow relation computes no figure: its Guard and rule 7 hold it
+	}
+	got, ok, err := r.read(in, s)
+	if !ok || err != nil {
+		return nil, err
+	}
+	at := fmt.Sprintf("%s over %+v", r.ID, s)
+	switch r.Kind {
+	case RelSum:
+		return holdSum(r, got, at), nil
+	case RelSubset, RelShare, RelOpens, RelAddressed:
+		return holdRows(r, got, at), nil
+	case RelOneWord:
+		return holdOneWord(got[r.Key], at), nil
+	case RelReason:
+		return holdReason(in, s, r, at, got[r.Parts[0]])
+	case RelNames:
+		return holdNames(got[r.Key], got[r.Parts[0]], at), nil
+	}
+	return nil, nil
+}
+
+// read is r's key and parts computed at s, by name; not ok when r does not
+// apply there (a key s does not scope, a fact that refuses the request or an
+// unknown fact, never a disagreement). An opens relation reads its parts in
+// the environment s.Object names.
+func (r Relation) read(in Input, s Scope) (map[string]Fact, bool, error) {
 	keys := append([]string{r.Key}, r.Parts...)
 	got := map[string]Fact{}
 	for i, k := range keys {
@@ -111,52 +218,58 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 			ks = Scope{Env: s.Object}
 		}
 		if err := checkScope(defs[k], ks); err != nil {
-			return nil, nil
+			return nil, false, nil
 		}
 		f, err := Compute(in, k, ks)
 		var refused *Error
 		if errors.As(err, &refused) {
-			return nil, nil // a request the fact refuses (an object the caller cannot see) is no scope it holds over
+			return nil, false, nil // a request the fact refuses (an object the caller cannot see) is no scope it holds over
 		}
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		if !f.Known {
-			return nil, nil // unknown is never a disagreement: a surface says unknown for it
+			return nil, false, nil // unknown is never a disagreement: a surface says unknown for it
 		}
 		got[k] = f
 	}
-	at := fmt.Sprintf("%s over %+v", r.ID, s)
-	whole := got[r.Key]
-	switch r.Kind {
-	case RelSum:
-		n := 0
-		for _, p := range r.Parts {
-			n += got[p].Total
-		}
-		if n != whole.Total {
-			return []string{fmt.Sprintf("%s: %s is %d, its parts add up to %d", at, r.Key, whole.Total, n)}, nil
-		}
-	case RelSubset, RelShare, RelOpens:
-		sub, sup := r.Parts[0], r.Key
-		if r.Kind == RelOpens {
-			sub, sup = sup, sub
-		}
-		var out []string
-		for _, row := range got[sub].Rows {
-			if !slices.Contains(got[sup].Rows, row) {
-				out = append(out, fmt.Sprintf("%s: %s row %q is no row of %s", at, sub, row, sup))
-			}
-		}
-		return out, nil
-	case RelOneWord:
-		return holdOneWord(whole, at), nil
-	case RelReason:
-		return holdReason(in, s, r, at, got[r.Parts[0]])
-	case RelNames:
-		return holdNames(got[r.Key], got[r.Parts[0]], at), nil
+	return got, true, nil
+}
+
+// holdSum: r.Key's total is its parts' totals added up.
+func holdSum(r Relation, got map[string]Fact, at string) []string {
+	n := 0
+	for _, p := range r.Parts {
+		n += got[p].Total
 	}
-	return nil, nil
+	if whole := got[r.Key]; n != whole.Total {
+		return []string{fmt.Sprintf("%s: %s is %d, its parts add up to %d", at, r.Key, whole.Total, n)}
+	}
+	return nil
+}
+
+// holdRows: every row of the smaller fact is a row of the larger one. A
+// subset or share relation's first part sits inside its key; an opens or
+// addressed relation's key sits inside its first part, and an addressed key
+// must be a person-scoped fact.
+func holdRows(r Relation, got map[string]Fact, at string) []string {
+	if r.Kind == RelAddressed && !defs[r.Key].PersonScoped() {
+		return []string{fmt.Sprintf("%s: %s is drawn as the reader's own, and no person-scoped fact", at, r.Key)}
+	}
+	if len(r.Parts) == 0 {
+		return nil
+	}
+	sub, sup := r.Parts[0], r.Key
+	if r.Kind == RelOpens || r.Kind == RelAddressed {
+		sub, sup = sup, sub
+	}
+	var out []string
+	for _, row := range got[sub].Rows {
+		if !slices.Contains(got[sup].Rows, row) {
+			out = append(out, fmt.Sprintf("%s: %s row %q is no row of %s", at, sub, row, sup))
+		}
+	}
+	return out
 }
 
 // holdReason: every row of r.Key's asks the caller is not asked in asked is one MayOf refuses them.

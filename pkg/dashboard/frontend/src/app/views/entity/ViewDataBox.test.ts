@@ -192,6 +192,27 @@ describe('cold test 14 C7: Back up now updates the page live', () => {
   });
 });
 
+// R17-10 (RC99): an operation is drawn from the moment it is sent, held for its Undo window: the restore is listed as asked
+// for at once (before, nothing showed until the window ended and its record was read), Undo takes it off again, and once
+// written it reads as on its way until its record shows
+describe('R17-10: a restore on its way is listed at once, and Undo takes it off', () => {
+  it('draws the restore the moment it is sent, drops it on Undo, and keeps it once written', async () => {
+    const { OP_WRITTEN } = await import('./OpsGroup.svelte');
+    const t = page({ environment: 'prod' });
+    expect(t.querySelector('[data-db-asked-op=sent]')).toBeNull();
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: 'restore' } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Restore asked for by you now');
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Undo');
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: '', type: 'restore', undone: true } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]'), 'Undo takes it off').toBeNull();
+    window.dispatchEvent(new CustomEvent(OP_WRITTEN, { detail: { name: 'payments-restore-1', type: 'restore' } }));
+    flushSync();
+    expect(t.querySelector('[data-db-asked-op=sent]')!.textContent).toContain('Pacto is reading its record');
+  });
+});
+
 // unified audit round 1, U40 (RC35): a restore offers the box's own kind of backup first, newest first, objects last
 import { restoreRuns } from '../../data/api/databox.ts';
 it('a restore preselects a backup of the box kind, never an objects backup while one exists', () => {
@@ -209,5 +230,19 @@ describe('cold test 15 M2: a followed operation ends its running toast', () => {
     expect(followed(true, true, false)).toBe('');
     expect(doneWords('backup', 'postgresql', 'test')).toBe('Backup of postgresql in test is done.');
     expect(doneWords('restore', 'postgresql', '')).toBe('Restore of postgresql is done.');
+  });
+});
+
+// R11-08 (RC33): a data box's Audit section reads its events in every environment unless the person chose one: the box's
+// fallback environment (its first) never filters the log, so events recorded with no environment are not hidden
+describe('a data box\'s Audit section (R11-08)', () => {
+  const auditHref = (t: HTMLElement) => new URLSearchParams(t.querySelector<HTMLAnchorElement>('.aud-all a')!.getAttribute('href')!.split('?')[1]);
+  it('carries no environment the person did not choose', () => {
+    vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never);
+    expect(auditHref(page({ environment: 'prod' }, ['prod'])).has('env')).toBe(false);
+  });
+  it('carries the environment the person chose', () => {
+    vi.spyOn(api, 'audit').mockResolvedValue({ events: [], total: 0 } as never);
+    expect(auditHref(page({ environment: 'prod' }, ['prod'], {}, 'env=prod')).get('env')).toBe('prod');
   });
 });

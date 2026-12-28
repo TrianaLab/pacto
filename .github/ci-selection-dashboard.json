@@ -281,7 +281,8 @@
       ],
       "specs": [
         "e2e/iso3d.spec.ts",
-        "e2e/sources-evidence.spec.ts"
+        "e2e/sources-evidence.spec.ts",
+        "e2e/stress.spec.ts"
       ]
     },
     "stages": {

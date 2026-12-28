@@ -56,7 +56,7 @@ for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-t
 # the behavioural divergence detector (unified audit round 16) in its own CI leg (FN_LEG=facts, one part a job): FD_PARTS=n
 # adds its n parts, each two fixture-persona combos over every route; no baseline, every violation fails
 [ -n "$FD_PARTS" ] && for k in $(seq 0 $((FD_PARTS - 1))); do J+=("fact-divergence-$k|SHARD=$k/$FD_PARTS t 'fact-divergence $((k + 1))/$FD_PARTS' node fact-divergence.mjs"); done
-for t in goal-divergence raw-code dead-end duplicate-control; do J+=("$t|t $t node $t.mjs"); done
+for t in goal-divergence raw-code dead-end disabled-why duplicate-control one-home; do J+=("$t|t $t node $t.mjs"); done
 # the layout detectors (visual direction A, maintainer feedback 7, 8 and 10 of 2026-12-17, and the tab-title rule): the
 # space between neighbours, the rhythm of a list's siblings, focus rings, labels a drawing covers and the tab title;
 # expected red until the preview-1 fix batch (known-defects.yaml jobs:)

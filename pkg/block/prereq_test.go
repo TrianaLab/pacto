@@ -65,7 +65,7 @@ func TestPlanPrerequisites(t *testing.T) {
 		t.Errorf("no port: %+v", p.Prerequisites)
 	}
 	// a removal judges nothing
-	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, gatewayRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
+	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, useRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
 		t.Error("serviceName")
 	}
 }
@@ -271,5 +271,70 @@ func TestReviewParts(t *testing.T) {
 	}
 	if _, ok := configurationOf(nil, "x"); ok {
 		t.Error("configurationOf")
+	}
+}
+
+// TestPlanResolves (R17-08, RC64): what a change resolves is the plan's own
+// answer, the published head's findings by the same rule over the same
+// environments that the planned revision no longer has. A head whose route
+// goes through cert-gw (GatewayCertMissing) resolves it once the change moves
+// the route to edge-gw; a plan that keeps the route resolves nothing, so no
+// review ever says a change resolves a finding it still has; a service with no
+// published head resolves nothing.
+func TestPlanResolves(t *testing.T) {
+	reg := gatewayRegistry()
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/cert-gw", Digest: "sha256:cert-gw"}, Kind: KindService, Name: "cert-gw",
+		Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(gatewayService("cert-gw", "class: public"), "version: 1.0.0}", "version: 1.0.0, owner: {team: edge}}", 1) +
+			"  - {name: cert-gw-tls, ref: \"oci://reg.io/acme/certificate:1.0.0@sha256:cert\", values: {host: \"*.other.io\", issuer: letsencrypt}}\n")}})
+	if p := planPrereqs(t, reg, routeService("cert-gw", "internal"), nil); len(p.Resolves) != 0 {
+		t.Errorf("no head resolves nothing: %+v", p.Resolves)
+	}
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders-head"}, Kind: KindService, Name: "orders",
+		Files: map[string][]byte{"pacto.yaml": []byte(routeService("cert-gw", "internal"))}})
+	kept := planPrereqs(t, reg, routeService("cert-gw", "internal"), nil)
+	if len(kept.Prerequisites) != 1 || len(kept.Resolves) != 0 {
+		t.Errorf("a change that keeps the finding resolves nothing: %+v / %+v", kept.Prerequisites, kept.Resolves)
+	}
+	moved := planPrereqs(t, reg, routeService("edge-gw", "internal"), nil)
+	if len(moved.Resolves) != 1 || moved.Resolves[0].ID != "GatewayCertMissing:route-cert-gw::orders.apps.acme.io" {
+		t.Errorf("moving the route resolves the head's finding: %+v", moved.Resolves)
+	}
+	for _, r := range moved.Resolves {
+		if slices.ContainsFunc(moved.Prerequisites, func(f prereq.Finding) bool { return f.ID == r.ID }) {
+			t.Errorf("resolves a finding the plan still has: %s", r.ID)
+		}
+	}
+}
+
+// TestRetireDestroys (R17-08, RC64): a removal of a service names the data stores it deletes, from its published head:
+// each configuration that claims a stateful offering (postgresql), never a stateless one (queue); a service with no
+// published head deletes nothing Pacto can name.
+func TestRetireDestroys(t *testing.T) {
+	reg := reviewRegistry()
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: reviewService("")}}, Registry: reg})
+	retire := Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme", Action: ActionRetire, Version: "1.0.0"}
+	if got := k.destroys(t.Context(), Plan{Kind: KindService, Name: "orders", Change: retire}); got != nil {
+		t.Errorf("no head: %+v", got)
+	}
+	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders-head"}, Kind: KindService, Name: "orders",
+		Files: map[string][]byte{"pacto.yaml": []byte(reviewService("", "{name: db, ref: \""+pgRef+"\", configuration: provisioning}", "{name: jobs, ref: \"oci://reg.io/acme/queue:1.0.0@sha256:q\", configuration: provisioning}"))}})
+	got := k.destroys(t.Context(), Plan{Kind: KindService, Name: "orders", Change: retire})
+	if len(got) != 1 || got[0] != (Destroyed{Configuration: "db", Offering: "postgresql"}) {
+		t.Errorf("destroys = %+v", got)
+	}
+	p, err := k.PlanChange(t.Context(), retire)
+	if len(p.Destroys) != 1 {
+		t.Errorf("the retire plan carries what it deletes: %+v (%v)", p.Destroys, err)
+	}
+}
+
+// TestRetireDestroysWithoutRegistry: a removal named under no registry reads its planner's contract for what it deletes.
+func TestRetireDestroysWithoutRegistry(t *testing.T) {
+	decl := reviewService("", "{name: db, ref: \""+pgRef+"\", configuration: provisioning}")
+	none := func(context.Context, Kind, Ref) ([]Use, error) { return nil, nil }
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reviewRegistry(), Uses: none})
+	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Action: ActionRetire, Version: "1.0.0"})
+	if len(p.Destroys) != 1 || p.Destroys[0].Offering != "postgresql" {
+		t.Fatalf("%+v %v", p.Destroys, err)
 	}
 }

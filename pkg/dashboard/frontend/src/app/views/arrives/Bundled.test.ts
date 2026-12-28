@@ -59,3 +59,27 @@ for (const code of ['OriginUpgradeConflict', 'TemplateFileSensitive']) {
     expect(document.querySelector<HTMLButtonElement>('[data-cf-publish]')?.getAttribute('aria-disabled') === 'true' || document.querySelector<HTMLButtonElement>('[data-cf-publish]')?.disabled, 'a refused plan never publishes').toBe(true);
   });
 }
+
+// R11-16 (RC02, disabled-why): a disabled button says why beside it. The browser scan's own rule (e2e-functional/vqa-detect.js
+// disabled-why) runs here over the rendered section, so the reason is held without a browser: nothing picked yet, Plan
+// adding it is disabled and a reason line sits beside it
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+const disabledWhy = (): string[] => {
+  if (!('innerText' in HTMLElement.prototype) || document.createElement('p').innerText === undefined) Object.defineProperty(HTMLElement.prototype, 'innerText', { configurable: true, get() { return (this as HTMLElement).textContent; } });
+  new Function(readFileSync(join(__dirname, '..', '..', '..', '..', 'e2e-functional', 'vqa-detect.js'), 'utf8'))();
+  const out: string[] = [];
+  const vis = (el: Element) => !el.closest('[hidden]');
+  (window as unknown as { __vqaPathCats: (a: (c: string, el: Element, m: string) => void, v: typeof vis, s: (el: Element) => boolean) => void }).__vqaPathCats((c, _el, m) => { if (c === 'disabled-why') out.push(m); }, vis, () => false);
+  return out;
+};
+it('a disabled Plan adding it says why beside it (R11-16 disabled-why)', async () => {
+  app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
+  await settle();
+  expect(document.querySelector<HTMLButtonElement>('[data-gpb-add]')!.disabled).toBe(true);
+  expect(document.querySelector('.gpb-add [data-why]')?.textContent).toBe('Pick an offering to add first.');
+  expect(disabledWhy()).toEqual([]);
+  // the rule itself catches a bare disabled button
+  const b = document.createElement('div'); b.innerHTML = '<div class="form"><button type="button" disabled>Go</button></div>'; document.body.append(b);
+  expect(disabledWhy()).toHaveLength(1);
+});

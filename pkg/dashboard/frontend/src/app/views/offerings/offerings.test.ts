@@ -1,4 +1,5 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { describe, it, expect, afterEach, beforeEach, vi, onTestFinished } from 'vitest';
+import { session } from '../../../lib/session.svelte.ts';
 import Frame from '../../Frame.svelte';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
@@ -35,6 +36,8 @@ const cat: Catalog = {
 };
 const gp = { contract: 'pactoVersion: "2.4"\n', d: { entity: { kind: 'service', key: 'http-service', label: 'http-service', template: true }, service: { currentRevision: { version: '1.0.0' }, template: { plugins: [{ name: 'dockerfile' }], requirements: { items: [{ offering: 'postgresql' }] }, instantiate: { ref: 'oci://r/http-service', cli: 'pacto init <name> --from oci://r/http-service', mcp: 'pacto_create with from' } } } } };
 
+// asPlatform: the reader is on team platform for the rest of the test (what waits to be offered is theirs, R17-06)
+const asPlatform = () => { const was = session.data; session.data = { ...(was ?? {}), self: { ...(was?.self ?? {}), teams: ['platform'] } } as typeof session.data; onTestFinished(() => { session.data = was; }); };
 describe('the catalog pages', () => {
   let app: ReturnType<typeof mount> | undefined;
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; ui.dialog = null; for (const f of [plan, accept, declare, declareAccept, entities, blockCheck, blockPlan, blockPublish, detailRead, dlvEnvs]) f.mockReset(); });
@@ -112,6 +115,8 @@ describe('the catalog pages', () => {
   });
 
   it('R10-21: a found offering an agent proposed is listed once, under Waiting to be offered, never again as found running', async () => {
+    // R17-06 (RC46): what waits to be offered is shown to the team that offers it
+    asPlatform();
     const { api } = await import('../../../lib/api.ts');
     const { forget } = await import('../../data/core.ts');
     forget();
@@ -124,6 +129,19 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-pending-list="offering"]')?.textContent).toContain('xbucket');
     const na = [...document.querySelectorAll('[data-not-available] a.t1')].map((a) => a.textContent);
     expect(na, 'listed once').not.toContain('xbucket');
+    delete a.blockDrafts; sf.mockRestore(); forget();
+  });
+
+  it('R17-06: another team reading the catalog sees no draft the platform team has not offered yet', async () => {
+    const { api } = await import('../../../lib/api.ts');
+    const { forget } = await import('../../data/core.ts');
+    forget();
+    const a = api as unknown as Record<string, unknown>;
+    a.blockDrafts = async () => ({ drafts: [{ id: 'd1', kind: 'offering', name: 's3-bucket', author: 'carol@example.com' }] });
+    const sf = serveFacts({ 'drafts.pending|||||offering': { total: 1, known: true, rows: ['d1 offering s3-bucket'], unit: 'draft' } });
+    show('#/offerings', { catalog: cat });
+    await settle();
+    expect(document.querySelector('[data-pending-list="offering"]'), 'a draft shows in its scope, never on the consumer catalog').toBeNull();
     delete a.blockDrafts; sf.mockRestore(); forget();
   });
 
@@ -274,6 +292,34 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).not.toContain('3 services request it');
   });
 
+  it('needs and serves rows come from block get data', async () => {
+    // a user-made offering with two slots: the rows are block get's own (block.SummaryRows), never worked out here
+    const block = { rows: ['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui'] };
+    show('#/offerings/acme-telemetry', { page: { ...page({ n: 'acme-telemetry', key: 'acme-telemetry' }), block } });
+    expect([...document.querySelectorAll('[data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // its card in Offerings reads the same rows from block get of the reference a service consumes it by
+    const get = vi.spyOn((await import('../../../lib/api.ts')).api, 'blockGet').mockResolvedValue(block as never);
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ n: 'acme-telemetry', key: 'acme-telemetry', snippet: { yaml: '', ref: 'oci://r/acme-telemetry', digest: 'sha256:ab' } })] } });
+    await settle();
+    expect(get).toHaveBeenCalledWith({ ref: 'oci://r/acme-telemetry:17.0.0@sha256:ab' });
+    expect([...document.querySelectorAll('[data-ent="off:acme-telemetry"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
+    get.mockRestore();
+  });
+
+  it('golden path card lists stacks with Behind', async () => {
+    const t = { requirements: { items: [] }, createdServices: { total: 2, items: [] }, rows: ['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind'] };
+    detailRead.mockResolvedValue({ entity: { kind: 'service', key: 'gp:acme-stack', label: 'acme-stack', template: true }, service: { template: t } });
+    show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ n: 'acme-stack', key: 'gp:acme-stack', v: '1.1.0', prov: 'declared', pub: 'platform', sig: 'signed', created: 2 }] } });
+    await settle();
+    expect(detailRead).toHaveBeenCalledWith('service', 'gp:acme-stack');
+    expect([...document.querySelectorAll('[data-ent="gp:acme-stack"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    // its page reads the same rows from its template
+    show('#/golden-paths/acme-stack', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: { ...gp.d.service.template, ...t } } } } });
+    expect(document.body.textContent).toContain('obs-payments 1.0.0 Behind');
+  });
+
   it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', () => {
     // TODO PR #680: offering.consumers.services is the one count once the server sends it
     const d64 = { ...detail, offering: { ...detail.offering, consumers: { ...detail.offering.consumers, services: 64 } } };
@@ -378,34 +424,35 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
-  it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
+  // R11-29 (RC37): a found offering's consumer page links to where found items are offered, for every reader: a view-only
+  // reader (no publish on the offering's owner) is offered it too, and off team platform the offer is a draft they sign
+  it('links a found offering from its consumer page to Offer it in Build, for a reader who may not publish', async () => {
+    const g = globalThis as { __pactoTestMay?: (owner: string, verb: string, object: string) => string | null | undefined };
+    const prev = g.__pactoTestMay;
+    g.__pactoTestMay = (owner) => `allowed=false&why=team&who=${owner || 'platform'}&ask=draft`;
+    try {
+      const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+      show('#/offerings/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
+      await settle();
+      const a = document.querySelector('[data-edit-build="xbucket"]');
+      expect(a?.textContent).toBe('Offer it in Build');
+      expect(a?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket'); // R17-12: the one offer wizard
+    } finally { g.__pactoTestMay = prev; }
+  });
+
+  // R17-12 (RC101): a found offering is offered through the offer wizard (the one flow, its environments step included):
+  // its page offers it under its one verb as a way into the wizard with it picked, and its old ?accept=1 address lands there
+  it('offers an inferred offering through the offer wizard, under its one verb, and its old address lands there', async () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
-    declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
-    declareAccept.mockResolvedValue({ draft: true, tag: 'draft-1' });
-    show('#/build/offer/xbucket?accept=1', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
-    // the one Declare dialog (M15l services P3) opens from a shared ?accept=1 address, drawn in the Frame
-    const fr = document.createElement('div'); document.body.append(fr);
-    const frame = mount(Frame, { target: fr, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } });
+    show('#/build/offer/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
     await settle();
-    expect(document.querySelector('.ph-actions [data-declare]')?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
-    expect(document.querySelector('.ph-actions .code-btn')).not.toBeNull();
-    expect(document.querySelector('.cost-sec')).toBeNull();
-    const dq = <T extends Element>(x: string) => document.querySelector<T>(`[role=dialog] ${x}`);
-    dq<HTMLButtonElement>('[data-cf-review]')!.click();
-    await settle();
-    expect(declare).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined } });
-    dq<HTMLButtonElement>('[data-cf-publish]')!.click();
-    await settle();
-    expect(declareAccept).toHaveBeenCalledWith({ serviceKey: 'k/xbucket', offeringAcceptance: { version: '1.0.0', owner: undefined }, intentDigest: 'sha256:i', mode: 'draft' });
-    await vi.waitFor(() => expect(dq('[data-cf-result]')?.textContent).toContain('draft-1'));
+    const go = document.querySelector('.ph-actions [data-offer-accept]');
+    expect(go?.textContent, 'R7-16: a found offering is brought in under its one verb').toBe('Offer it');
+    expect(go?.getAttribute('href')).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket');
+    expect(document.querySelector('[role=dialog]'), 'no drawer of its own').toBeNull();
     unmount(app!); app = undefined;
-    declare.mockResolvedValue({ refusal: { code: 'OwnerRequired', message: 'set the owner' }, signing: { mode: 'none' }, write: { available: true } });
     show('#/build/offer/xbucket?accept=1', { page: page(inf, null) });
-    await settle();
-    dq<HTMLButtonElement>('[data-cf-review]')!.click();
-    await settle();
-    expect(dq('[data-code="OwnerRequired"]')).not.toBeNull();
-    unmount(frame);
+    await vi.waitFor(() => expect(location.hash).toBe('#/build/new?goal=offer&step=1&use=found%3Axbucket'));
   });
 
   it('names the starter catalog as the publisher of a starter offering, and the platform\'s own of the same name replaces it (13b-2)', () => {
@@ -493,6 +540,7 @@ describe('the catalog pages', () => {
     await settle();
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('Created from it: 1 service');
     gsf.mockRestore();
+    expect(document.querySelector('.builtby')?.textContent, 'R11-36: who made it, in the one team wording').toMatch(/^✓ Made by team [a-z-]+ in Build$/);
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
 

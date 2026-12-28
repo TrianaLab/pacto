@@ -1100,6 +1100,15 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
                             kept:
                               description: |-
                                 Kept lists, as Kind[.group]/name in Namespace, on a delete with
@@ -1125,6 +1134,12 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
                               type: string
                             produces:
                               description: |-
@@ -1184,8 +1199,43 @@ spec:
                                   maxLength: 63
                                   type: string
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from
@@ -3013,6 +3063,15 @@ spec:
                               items:
                                 type: string
                               type: array
+                            filled:
+                              additionalProperties:
+                                type: string
+                              description: |-
+                                Filled are the values a use's x-pacto-fills wrote from the signed
+                                provisioning report of the service it names, by value path: the plan
+                                digest covers them, so an intent renders only values a person or the
+                                gates approved.
+                              type: object
                             kept:
                               description: |-
                                 Kept lists, as Kind[.group]/name in Namespace, on a delete with
@@ -3038,6 +3097,12 @@ spec:
                             offeringDigest:
                               type: string
                             offeringRepository:
+                              type: string
+                            partOf:
+                              description: |-
+                                PartOf is the head configuration this change is a part of
+                                (block.PartsOf), derived from the needs of the revision: it labels
+                                the change and never names the resource.
                               type: string
                             produces:
                               description: |-
@@ -3097,8 +3162,43 @@ spec:
                                   maxLength: 63
                                   type: string
                               type: object
+                            sharedBy:
+                              description: |-
+                                SharedBy are the heads, sorted, of a part two or more heads need: it
+                                folds under none of them.
+                              items:
+                                type: string
+                              maxItems: 8
+                              type: array
                             stateful:
                               type: boolean
+                            trust:
+                              description: |-
+                                Trust are the (cluster, subject) pairs and tenants the planner wrote
+                                beside the allow list of what the configuration serves
+                                (AdmittedTrust), from the placement of each admitted service: the plan
+                                digest covers them, so a cluster move changes the approved claim.
+                              items:
+                                description: |-
+                                  IngestTrust is one (cluster, subject) pair an ingest trusts and the
+                                  tenant it maps the pair to. The ingest reads the cluster's issuer from
+                                  the issuers the operator writes (ConfigMap pacto-operator-idp-members):
+                                  a namespace environment's host cluster, a vcluster's own API server or a
+                                  member cluster, whichever placement names.
+                                properties:
+                                  cluster:
+                                    type: string
+                                  subject:
+                                    type: string
+                                  tenant:
+                                    type: string
+                                required:
+                                - cluster
+                                - subject
+                                - tenant
+                                type: object
+                              maxItems: 512
+                              type: array
                             wrap:
                               description: |-
                                 Wrap is manage on the update that moves a wrapped workload from

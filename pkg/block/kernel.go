@@ -254,7 +254,16 @@ type Plan struct {
 	// not make (pkg/prereq), each with every field a person reads; each is
 	// a note too.
 	Prerequisites []prereq.Finding
-	IntentDigest  string
+	// Resolves are the published head's prerequisites, by the same rule
+	// over the same environments, that this plan no longer has: what the
+	// change resolves, the one source of every "resolved by this change".
+	Resolves []prereq.Finding
+	// Destroys are the data stores a removal of a service deletes: each
+	// configuration of its published head that claims a stateful offering,
+	// with the offering. The one source of what a removal's Review says it
+	// deletes.
+	Destroys     []Destroyed
+	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
 	BaseDigest string
@@ -268,6 +277,14 @@ type Plan struct {
 	// objects itself (a placement's namespace and limits) sets them.
 	Render   []Object
 	Refusals []refusal.Refusal
+	// RemoveParts, set when the plan drops a head no use needs, proposes
+	// the parts only it used (removedHeads); nil for none.
+	RemoveParts *PartRemoval
+	// Parts are, on a service plan, the parts of each head (PartsOf), by
+	// head, sorted; Slots the required needs its configurations leave
+	// unset, each with the call that fills it.
+	Parts map[string][]string
+	Slots []EmptySlot
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -426,6 +443,14 @@ type Options struct {
 	// (its Stages, or its targets); nil, or none read, judges no route
 	// against where its gateway runs.
 	Runs func(ctx context.Context, repo string) []string
+	// SignedHead is the digest of the newest revision of the service
+	// published at repo whose publisher signature verified, as delivery
+	// reads it (fleet.Query.SignedRevision): a use reads its provider's
+	// allow list, and its consumer's business domain, only from there.
+	// judged says Pacto read a signature verdict for one of its revisions,
+	// so "" with judged is a service none of whose revisions verified. nil
+	// reads the repository's head as it is (a kernel with no fleet view).
+	SignedHead func(ctx context.Context, repo string) (digest string, judged bool)
 	// Availability reads the platform map: the offerings each environment
 	// of each ladder offers.
 	Availability func(context.Context) (Availability, error)
@@ -752,6 +777,10 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		return k.unplannedInUse(ctx, c, err)
 	}
 	p := k.precheck(ctx, spec, c)
+	if removes(c) && c.Kind == KindService {
+		// what the removal deletes is said whether or not it is refused: the Review states it from the plan alone
+		p.Destroys = k.destroys(ctx, p)
+	}
 	if len(p.Refusals) > 0 {
 		p.NeedsPerson = anypath.Unique(p.NeedsPerson)
 		return p, &p.Refusals[0]
@@ -768,8 +797,12 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 			return secretRefused(planned, refused), &refused[0]
 		}
 	}
+	planned.Destroys = p.Destroys
+	if removes(c) && c.Kind == KindService && len(planned.Destroys) == 0 && len(planned.Declarations) > 0 {
+		// a removal named under no registry reads no head: the contract its planner answers is the one it removes
+		planned.Destroys = k.destroysOf(ctx, declaredContract(planned), planFS(planned))
+	}
 	k.producerImpact(ctx, &planned)
-	k.routesBehind(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	k.adaptersFollow(ctx, &planned)
 	if !removes(c) {
@@ -878,19 +911,21 @@ func (k *Kernel) implementers(ctx context.Context, registry, name string) ([]Blo
 }
 
 // checkPlanned runs the checks a plan that adds or changes something gets
-// once its planner answered: gateways, state, producer and contract rules,
+// once its planner answered: uses, state, producer and contract rules,
 // the draft, the render and the network, then words every note for a
 // person. It answers the plan's refusals.
 func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan) []refusal.Refusal {
-	gw := k.gateways(ctx, *planned)
-	planned.Impact = append(planned.Impact, gw.impact...)
-	planned.Notes = append(planned.Notes, gw.notes...)
-	k.prerequisites(ctx, planned, gw)
+	planned.Refusals = append(planned.Refusals, k.usersBehind(ctx, planned)...)
+	used := k.uses(ctx, *planned)
+	planned.Impact = append(planned.Impact, used.impact...)
+	planned.Notes = append(planned.Notes, used.notes...)
+	k.prerequisites(ctx, planned, used)
 	if n := k.stateStillStateless(ctx, *planned); n != nil {
 		planned.Notes = append(planned.Notes, *n)
 	}
-	planned.Refusals = append(planned.Refusals, gw.refusals...)
+	planned.Refusals = append(planned.Refusals, used.refusals...)
 	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
+	k.planSlots(ctx, planned)
 	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
 	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
 	planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, planned)...)
@@ -963,11 +998,12 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 }
 
 // producerRules is what a plan p checks of producers: what produces an
-// offering it drafts, or what a producer change upgrades.
+// offering it drafts, and the claims it makes directly
+// (OfferingClaimsDirectly), or what a producer change upgrades.
 func (k *Kernel) producerRules(ctx context.Context, p *Plan) []refusal.Refusal {
 	switch {
 	case draftsOffering(p.Change):
-		return k.producersOf(ctx, p)
+		return append(validation.OfferingClaimRefusals(declaredContract(*p)), k.producersOf(ctx, p)...)
 	case p.Change.Kind == KindProducer:
 		return k.producerUpgrade(ctx, *p)
 	}

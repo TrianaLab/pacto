@@ -2,6 +2,7 @@ package facts_test
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -112,4 +113,47 @@ func checkTeamFilter(t *testing.T, in facts.Input, snap *fleet.FleetSnapshot, te
 			t.Errorf("%s %s match %q kept %s", team, k, match, r)
 		}
 	}
+}
+
+// TestTodoReviewDeclaresTheFoundServices (R11-01): every scope with services Pacto found running and no contract
+// (services.inferred) lists one Review to-do declaring them, naming the service when it is the only one; a scope with
+// none lists no such row.
+func TestTodoReviewDeclaresTheFoundServices(t *testing.T) {
+	in, sc, _ := everyKeyFleet(t)
+	in.Live.Caller = &facts.Caller{Mode: "shared", User: "ana@example.com", Teams: in.Live.Caller.Teams}
+	seen := map[int]bool{}
+	for _, s := range append(sc.View, facts.Scope{}) {
+		seen[min(checkReviewDeclaresFound(t, in, s), 2)] = true
+	}
+	if !seen[0] || !seen[2] {
+		t.Errorf("the fixture holds no scope with none or several found services: %v", seen)
+	}
+}
+
+// checkReviewDeclaresFound checks scope s lists one Review to-do declaring
+// its found services when it has any and none when it has none, and is how
+// many it found.
+func checkReviewDeclaresFound(t *testing.T, in facts.Input, s facts.Scope) int {
+	t.Helper()
+	found, err := facts.Compute(in, "services.inferred", s)
+	review, err2 := facts.Compute(in, "todo.review", s)
+	if err != nil || err2 != nil || !found.Known || !review.Known {
+		t.Fatalf("%+v: %v %v", s, err, err2)
+	}
+	var rows []string
+	for _, r := range review.Rows {
+		if strings.HasPrefix(r, "review:found") {
+			rows = append(rows, r)
+		}
+	}
+	n := len(found.Rows)
+	switch {
+	case n == 0 && len(rows) > 0, n > 0 && len(rows) != 1:
+		t.Errorf("%+v: %d found, rows %v", s, n, rows)
+	case n == 1 && !strings.HasPrefix(rows[0], "review:found 1 "+found.Rows[0]+" "):
+		t.Errorf("%+v: one found service %s, row %q", s, found.Rows[0], rows[0])
+	case n > 1 && rows[0] != "review:found "+strconv.Itoa(n):
+		t.Errorf("%+v: %d found, row %q", s, n, rows[0])
+	}
+	return n
 }

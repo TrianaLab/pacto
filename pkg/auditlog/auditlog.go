@@ -24,6 +24,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/identity"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -91,7 +92,7 @@ type Event struct {
 // action the vocabulary names (actionWords), so a tag that spells a version
 // with what happened to it (1.2.0-accepted-2) names the version, never a
 // prerelease called accepted-2.
-var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today", "promoted"}
 
 // actionWords are the first words of every action of Actions, its spelling
 // and its words, up to a hyphen as a tag reads them, with recordActions: the
@@ -201,7 +202,7 @@ type Bucket struct {
 	Actions []Count `json:"actions" doc:"Count split by action (io.pacto.action), most first; an empty value counts the events that name none"`
 	// Groups split Count by kind of action (Group), most first: every event
 	// of the day once, so the groups add up to Count.
-	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
+	Groups []Count `json:"groups" doc:"Count split by kind of action: pub (published, signed, imported or evidence), ok (approved, promoted or provisioned), op (restarted, scaled, frozen, backed up or restored), warn (waiting, emergency access or changed without a plan), err (refused) or neutral (retired, deleted and every other action); they add up to count"`
 }
 
 // RegistryState is how far one registry's part of an answer can be trusted.
@@ -514,6 +515,9 @@ func (f Filter) sets() [nFilters]map[string]bool {
 		if len(l) > 0 {
 			out[i] = map[string]bool{}
 			for _, v := range l {
+				if i == fActor {
+					v = identity.Of(v).ID // a Who filter written in any spelling selects its identity
+				}
 				out[i][v] = true
 			}
 		}
@@ -569,7 +573,9 @@ func (f Filter) matches(e *ociindex.Entry) bool {
 
 // facetValues are e's values in the order of the facet fields.
 func facetValues(e *ociindex.Entry) [fTime]string {
-	return [fTime]string{e.Registry, e.Kind, e.Action, e.Actor, e.Object, cmp.Or(e.Verdict, VerdictUnknown)}
+	// R17-20 (RC38): who did it is counted and filtered by the one identity record, so one person, agent or CI identity
+	// is one Who row whatever spelling its events carry (oidc:alice@example.com, an agent on behalf of a person)
+	return [fTime]string{e.Registry, e.Kind, e.Action, identity.Of(e.Actor).ID, e.Object, cmp.Or(e.Verdict, VerdictUnknown)}
 }
 
 // keep inserts e into top, newest first, holding at most n.

@@ -12,7 +12,7 @@ export const KD = yaml.load(fs.readFileSync(path.join(ENV.HERE, 'known-defects.y
 const DET = fs.readFileSync(ENV.DET, 'utf8');
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
 // the categories these jobs own: they fail here while every other job only reports them (vqa-detect.js PEND)
-export const OWN = ['raw-code', 'dead-end'];
+export const OWN = ['raw-code', 'dead-end', 'disabled-why'];
 
 // window.__pgWrites: the calls this document made that change the demo engine's state (a publish, a sign, an accept: any
 // call but a read or a plan). The engine lives as long as the document, so a soft reset after a write would start the next
@@ -44,9 +44,9 @@ export async function browser() {
     // (no engine boot); the walker checks the start state it reaches against a fresh document's and opens one when they differ
     p.writes = () => p.evaluate(() => window.__pgWrites || 0).catch(() => 1);
     p.soft = async (hash) => { await p.evaluate(async (h) => { try { sessionStorage.clear(); localStorage.clear(); } catch { /* opaque */ } location.hash = '#/__path-graph-reset'; await new Promise((r) => setTimeout(r, 60)); location.hash = h; }, hash); await p.waitForTimeout(60); await ENV.loaded(p, 40000).catch(() => {}); await p.quick(); };
-    // quick(): the DOM quiet for 80 ms (at most 800 ms), then the page region's read or a busy button's (an action planning its confirm) if one started (at most 5 s): a
+    // quick(): the DOM quiet for 80 ms (at most 800 ms), then the page region's read or a busy control's (an action planning its confirm, a form whose field check has not answered: kit/Act) if one started (at most 5 s): a
     // walker's step, where __settle's long waits for a face or a slow region would multiply by every replayed click
-    p.quick = () => p.evaluate(() => new Promise((res) => { let t; const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 80); }); const done = () => { mo.disconnect(); clearTimeout(cap); const t0 = Date.now(); const w = () => (document.querySelector('#app[aria-busy=true], button[aria-busy=true]') && Date.now() - t0 < 5000 ? setTimeout(w, 50) : requestAnimationFrame(() => res(true))); w(); }; mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(done, 80); const cap = setTimeout(done, 800); })).catch(() => {});
+    p.quick = () => p.evaluate(() => new Promise((res) => { let t; const mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(done, 80); }); const done = () => { mo.disconnect(); clearTimeout(cap); const t0 = Date.now(); const w = () => (document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') && Date.now() - t0 < 5000 ? setTimeout(w, 50) : requestAnimationFrame(() => res(true))); w(); }; mo.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true }); t = setTimeout(done, 80); const cap = setTimeout(done, 800); })).catch(() => {});
     p.settle = () => p.evaluate(() => window.__settle(100, 1200)).catch(() => {});
     p.findings = () => p.evaluate(() => (window.__vqaPathCats ? window.__vqaPathCats() : [])).catch(() => []);
     p.close2 = () => c.close();
@@ -92,12 +92,15 @@ export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number)
 // layout: true reads the layout categories (window.__vqaLayoutCats) at 1280x800, 1440x900 and 390x844 instead, opens
 // every fold of the page (the fleet map's Legend sits outside #app) and keys a finding without its pixel counts, so one
 // defect seen at three widths is one line.
+// the stand-in pages outside the app's hash routes (R11-11, RC60): the route scans read them too, so a page a flow opens in
+// a new tab (Open app's preview-app.html) is never a dead end nobody scans
+export const STANDINS = [{ id: 'preview-app', page: 'preview-app.html' }];
 export async function scanRoutes(cat, { layout = false, sizes: at, folds = true } = {}) {
-  const [SH, SN] = shardOf(); const R = routes().filter((_, i) => i % SN === SH);
+  const [SH, SN] = shardOf(); const R = [...routes(), ...(layout ? [] : STANDINS.map((x) => ({ ...x, hash: '' })))].filter((_, i) => i % SN === SH);
   const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
   const sizes = at || (layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]]);
   await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
-    try { await p.open(r.hash);
+    try { if (r.page) { await p.goto(ENV.PAGE.replace(/[^/]*$/, r.page), { timeout: 30000 }); await p.waitForLoadState('networkidle').catch(() => {}); } else await p.open(r.hash);
       const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
       const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
       await read(); const n = !folds ? 0 : await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }

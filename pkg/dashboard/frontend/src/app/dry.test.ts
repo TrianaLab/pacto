@@ -23,7 +23,9 @@ describe('the owner of a contract (P1, P2, P9, P10, P20)', () => {
   // a team page lists its services without one Change owner per card (flow audit C8): each service's own header has it
   it('is reachable from every page that shows an owner: the entity, its contract and a claimed external', () => {
     expect(src('views/entity/ViewOwner.svelte')).not.toMatch(/<OwnerEdit\b/);
-    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewContract.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
+    // R17-12 (RC101): the contract page links to the service page's Change owner, its one home
+    expect(src('views/entity/ViewContract.svelte')).toMatch(/data-owner-home/);
+    for (const f of ['views/entity/ViewService.svelte', 'views/entity/ViewExternal.svelte', 'views/arrives/BuildOfferPage.svelte', 'views/arrives/BuildGoldenPage.svelte', 'views/arrives/CanonEdit.svelte'])
       expect(src(f), f).toMatch(/<OwnerEdit\b/);
   });
   it("shows a service's contact routes on its page, read only", () => {
@@ -62,7 +64,10 @@ describe('every data-act button works on every page (P6)', () => {
 describe('declaring what Pacto inferred (P3)', () => {
   it('opens the one Declare dialog from every page that declares an inferred kind', () => {
     // R5-04 (RC50): the create flow picks a template Pacto found into its own four steps and the one Review and publish
-    for (const f of ['views/arrives/BuildOfferPage.svelte', 'views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
+    for (const f of ['views/entity/ViewExternal.svelte', 'views/entity/ViewInferred.svelte']) expect(src(f), f).toMatch(/<Declare\b/);
+    // R17-12 (RC101): a found offering is offered through the offer wizard, the one flow: its page links there
+    expect(src('views/arrives/BuildOfferPage.svelte')).not.toMatch(/<Declare\b/);
+    expect(src('views/arrives/BuildOfferPage.svelte')).toMatch(/data-offer-accept/);
     // nothing else plans a declaration in a view or writes one: no second plan-and-sign beside the dialog (an inferred
     // service's page reads its plan in data/api/entity.ts)
     const strays = files.filter((f) => f.rel !== 'kit/Declare.svelte' && !f.rel.endsWith('.test.ts') && (/api\.fleetDeclareAccept\(/.test(f.src) || (f.rel.endsWith('.svelte') && /api\.fleetDeclare\(/.test(f.src)))).map((f) => f.rel);

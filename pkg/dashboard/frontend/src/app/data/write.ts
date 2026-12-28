@@ -166,7 +166,12 @@ export const WRITE = {
   },
   blockPublishSet: {
     obj: ([b]) => blockObj(b.changes?.[0] ?? { kind: 'block' }),
-    readBack: async (_a, r) => (await Promise.all((r.steps ?? []).filter((s) => is('publishStep.status', s.status, 'published') && s.name && s.ref).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean),
+    // a block the set published twice (a combined offering's blocks, then its golden path) reads back its last revision:
+    // the earlier one is never the newest again
+    readBack: async (_a, r) => {
+      const all = (r.steps ?? []).filter((s) => is('publishStep.status', s.status, 'published') && s.name && s.ref);
+      return (await Promise.all(all.filter((s, i) => !all.slice(i + 1).some((y) => y.kind === s.kind && y.name === s.name)).map((s) => untilServed(s.kind, s.name!, s.ref!)))).every(Boolean);
+    },
     pending: () => null,
   },
   blockPreview: {

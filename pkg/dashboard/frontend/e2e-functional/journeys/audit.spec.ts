@@ -3,7 +3,7 @@
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { isTeamKey, teamKey } from '../../src/lib/team.ts';
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn, publishes } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes, offerFound } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -150,15 +150,11 @@ test.describe('UC-DECLARE', () => {
 
 test.describe('UC-OFFER-ACCEPT', () => {
   test('[UC-OFFER-ACCEPT] happy: Accept and sign ends signed (catalog-14)', async ({ page }) => {
-    // the one Declare dialog (M15l services P3): the proposed fields, the server's plan, then sign
-    await open(page, '#/build/offer/s3-bucket?accept=1', { as: 'pat' }); // team platform accepts a found offering (flow audit C1)
-    const d = page.getByRole('dialog');
-    for (const [l, v] of [[/version/i, '1.0.0'], [/owner/i, 'payments']] as const) { const f = d.getByLabel(l).first(); if (await f.count()) await f.fill(v); }
-    await d.locator('[data-cf-review]').click({ timeout: 3000 });
-    const pub = d.locator('[data-cf-publish]');
-    await expect(pub, 'team platform publishes the acceptance signed').toHaveText(/^Publish/, { timeout: 8000 });
+    // R17-12 (RC101): the offer wizard with the found offering picked, its four steps, then the one Review and publish
+    const pub = await offerFound(page, 's3-bucket', { as: 'pat', owner: 'payments' }); // team platform accepts a found offering (flow audit C1)
+    await expect(pub, 'team platform publishes the acceptance signed').toHaveText(/^Publish/, { timeout: 15_000 });
     await publishes(page, pub);
-    await expect(d.locator('.cf-result[role=status][data-cf-result="Published"]'), 'the acceptance is published signed').toBeVisible({ timeout: 8000 });
+    await expect(view(page).locator('.cf-result[role=status][data-cf-result="Published"]'), 'the acceptance is published signed').toBeVisible({ timeout: 15_000 });
   });
 });
 

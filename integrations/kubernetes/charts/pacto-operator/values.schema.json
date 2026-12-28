@@ -955,6 +955,16 @@
           "x-pacto-tier": "sensitive-person",
           "type": "string",
           "description": "The name of a Secret of trusted producer public keys the organization provisions in pacto-environments for each produced cluster's Evidence Server."
+        },
+        "evidenceURL": {
+          "type": "string",
+          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under evidenceTrustSecret.",
+          "pattern": "^(https?://.+)?$"
+        },
+        "evidenceTrustSecret": {
+          "x-pacto-tier": "sensitive-person",
+          "type": "string",
+          "description": "The name of a Secret the organization provisions in pacto-environments holding this hub's provider adapter trust (trust.yaml and the key it names)."
         }
       },
       "x-pacto-restart": true
@@ -3652,6 +3662,28 @@
             "type": "string",
             "minLength": 1
           }
+        },
+        "evidenceURLs": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https?://[^\\s]+$"
+          }
+        },
+        "evidenceTrust": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "existingSecret": {
+              "type": "string"
+            },
+            "configKey": {
+              "type": "string",
+              "description": "A key of the trust Secret holding a structured trust config; the server reads it as one by its .yaml or .yml extension.",
+              "pattern": "^$|^[A-Za-z0-9_-][A-Za-z0-9._-]*\\.(yaml|yml)$"
+            }
+          },
+          "x-pacto-tier": "sensitive-person"
         },
         "argocd": {
           "type": "object",

@@ -44,23 +44,7 @@ it('plans with the owner you choose in the one Review and publish, then saves a 
   expect(q('[data-cf-audit]')).not.toBeNull();
 });
 
-it('accepts an inferred offering with its version and owner, and words a refusal', async () => {
-  const plan = vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ ...draftHost, refusal: { code: 'OfferingInvalid', message: 'no such offering' } } as never);
-  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
-  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
-  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ kind: 'owner', key: 'team:data', label: 'data', services: 1 }] } as never);
-  apps.push(mount(Declare, { target: g, props: { serviceKey: 'offering:s3', name: 's3', kind: 'offering', auto: true } }));
-  await settle();
-  const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`);
-  set(q<HTMLInputElement>('[data-declf="owner"]')!, 'data'); await settle();
-  q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
-  expect(plan).toHaveBeenCalledWith({ serviceKey: 'offering:s3', offeringAcceptance: { version: '1.0.0', owner: 'data' } });
-  // the refusal in words with its next step, never its code, which stays on data-code for tools (flow audit B6)
-  const li = q('[data-code="OfferingInvalid"]')!;
-  expect(li.textContent).toContain('No such offering.');
-  expect(li.textContent).not.toContain('OfferingInvalid');
-});
-
+// R17-12 (RC101): a found offering is offered in the offer wizard (the one flow, environments included), never here
 it('an edited draft saves a new draft and withdraws the one it supersedes, with one publish button', async () => {
   vi.spyOn(api, 'fleetDeclare').mockResolvedValue({ write: { available: true }, signing: { mode: 'fresh-login' }, plan: { service: 'legacy-billing', version: '0.1.0', bundleRepo: 'oci://r/lb', intentDigest: 'sha256:i' } } as never);
   const acc = vi.spyOn(api, 'fleetDeclareAccept').mockImplementation(async (b) => ((b as { mode: string }).mode === 'draft' ? { draft: true, tag: 'draft-4', published: 'oci://r/lb@sha256:e' } : {}) as never);

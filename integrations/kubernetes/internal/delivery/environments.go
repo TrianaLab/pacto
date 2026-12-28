@@ -411,6 +411,9 @@ type placementState struct {
 	declared     map[delivery.DeclaredObject]*unstructured.Unstructured
 	adoptTargets map[delivery.DeclaredObject]adoptTarget
 	adoptions    []delivery.Adoption
+	// bundles is the newest published bundle of each service of the
+	// index, by service key: where a use's network reads the used service.
+	bundles map[string]string
 }
 
 // place reads the organization index and places each delivered service in
@@ -452,6 +455,10 @@ func (r *EnvironmentReconciler) place(ctx context.Context, view *delivery.Enviro
 	st.gitops = r.gitOps(ctx, &st)
 	r.readPlacementPolicy(ctx, &st)
 	r.platformReader().usePlacements(ctx, &st)
+	st.bundles = map[string]string{}
+	for _, e := range entries {
+		st.bundles[e.Service] = e.Bundle
+	}
 	rows := []delivery.PlacementRow{}
 	for _, e := range entries {
 		rows = append(rows, r.placeService(ctx, &st, e)...)
@@ -565,6 +572,30 @@ func (r *EnvironmentReconciler) readIndex(ctx context.Context, repo string) ([]o
 	return entries, unread, nil
 }
 
+// acceptedBundle is the bundle of the version of bundleRepo whose publisher
+// verdict is accepted, with that verdict, or why the service waits instead:
+// no publisher check, no accepted verdict, a check or a pull that failed (the
+// last two noted as missed reads of st).
+func (r *EnvironmentReconciler) acceptedBundle(ctx context.Context, st *placementState, svc delivery.ServiceRef, bundleRepo string) (*contract.Bundle, *delivery.PublisherVerdict, string) {
+	if r.Accepted == nil {
+		return nil, nil, "waiting: publisher not trusted yet (the promoter has no publisher check)"
+	}
+	v, why, err := r.Accepted(ctx, svc, bundleRepo)
+	switch {
+	case err != nil:
+		st.missed = append(st.missed, "the publisher check of "+bundleRepo+": "+err.Error())
+		return nil, nil, "the publisher check could not run: " + err.Error()
+	case v == nil:
+		return nil, nil, "waiting: publisher not trusted yet (" + why + ")"
+	}
+	b, err := r.Cluster.Registry().Pull(ctx, bundleRepo+"@"+v.Digest)
+	if err != nil {
+		st.missed = append(st.missed, "the accepted bundle "+bundleRepo+"@"+v.Digest+": "+err.Error())
+		return nil, nil, "the accepted bundle " + bundleRepo + "@" + v.Digest + " could not be read: " + err.Error()
+	}
+	return b, v, ""
+}
+
 // placeService is the rows of the service e names: one waiting row when no
 // version of its bundle repository has an accepted publisher verdict, an
 // unplaced row per environment this cluster hosts that its accepted
@@ -578,21 +609,9 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 		st.unsure[envKey(domain, name, "")] = true
 		return []delivery.PlacementRow{{Service: name, Domain: domain, Reason: why}}
 	}
-	if r.Accepted == nil {
-		return waiting("waiting: publisher not trusted yet (the promoter has no publisher check)")
-	}
-	v, why, err := r.Accepted(ctx, svc, bundleRepo)
-	switch {
-	case err != nil:
-		st.missed = append(st.missed, "the publisher check of "+bundleRepo+": "+err.Error())
-		return waiting("the publisher check could not run: " + err.Error())
-	case v == nil:
-		return waiting("waiting: publisher not trusted yet (" + why + ")")
-	}
-	b, err := r.Cluster.Registry().Pull(ctx, bundleRepo+"@"+v.Digest)
-	if err != nil {
-		st.missed = append(st.missed, "the accepted bundle "+bundleRepo+"@"+v.Digest+": "+err.Error())
-		return waiting("the accepted bundle " + bundleRepo + "@" + v.Digest + " could not be read: " + err.Error())
+	b, v, wait := r.acceptedBundle(ctx, st, svc, bundleRepo)
+	if wait != "" {
+		return waiting(wait)
 	}
 	c := b.Contract
 	if c == nil || c.Service.Name != name {
@@ -604,6 +623,7 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 	artifact, ok := deployArtifact(c, rec)
 	var bind *contract.Bindings
 	if !ok {
+		var err error
 		if bind, err = contract.ReadBindings(b.FS); err != nil || bind == nil { // checked when the block was planned
 			r.prunePactos(ctx, st, svc, nil)
 			return st.undeployable(svc, c) // Pacto delivers only what publishes a deploy artifact
@@ -625,7 +645,11 @@ func (r *EnvironmentReconciler) placeService(ctx context.Context, st *placementS
 			st.desired[envKey(domain, name, d.Name)] = d.RetireFrom
 			e := r.placeEnvironment(ctx, st, &in, d, desired)
 			e.deploy, e.artifact = deploy, artifact.Ref
-			e.podLabels, e.network = r.networkOf(ctx, st, c, d.Name)
+			own := ""
+			if e.row != nil && e.row.Placement != nil {
+				own = e.row.Placement.Namespace
+			}
+			e.podLabels, e.network = r.networkOf(ctx, st, domain, c, d.Name, own)
 			envs = append(envs, e)
 		}
 	}

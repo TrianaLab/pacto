@@ -53,7 +53,7 @@ describe('every operation runs through the one write path (M-F2)', () => {
   });
   // ponytail: a frozen list of the views that send through write()/send() themselves; each runs inside its own ChangeFlow
   // or Stage dialog. A new one joins only through the registry's via (a ChangeFlow, the confirm, a Stage dialog).
-  const SENDERS = ['kit/propose.ts', 'views/arrives/Bundled.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/MapReview.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/entity/OpsGroup.svelte', 'views/ops/MemberActs.svelte', 'views/ops/Producers.svelte'];
+  const SENDERS = ['kit/propose.ts', 'views/arrives/Bundled.svelte', 'views/arrives/ImplEdit.svelte', 'views/arrives/MapReview.svelte', 'views/arrives/ServiceBuilder.svelte', 'views/entity/OpsGroup.svelte', 'views/ops/Producers.svelte'];
   it('no new view sends a write of its own', () => {
     const now = SRC.filter(([f, s]) => /^(views|kit)\//.test(f) && /\b(send|write)\('[a-zA-Z]+'/.test(s)).map(([f]) => f).sort();
     expect(now.filter((f) => !SENDERS.includes(f))).toEqual([]);

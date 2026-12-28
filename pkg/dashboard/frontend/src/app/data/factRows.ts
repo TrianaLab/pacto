@@ -160,10 +160,17 @@ export const previewOfRow = (r0: Row): PreviewTodo | null => {
   const [k = '', ready = '', ttl = '', service = '', from = ''] = txt(r0).split(' ');
   return k.startsWith('preview:') ? { name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: num(ttl) } : null;
 };
-// a row of todo.review: the installation ladder proposal ("ladder:<digest>"), a preview, the CI step ("review:ci") or a draft
+// a row of todo.review: the installation ladder proposal ("ladder:<digest>"), a preview, the CI step ("review:ci"), the
+// services found running to declare ("review:found <n>", "review:found 1 <key> <name>" for the only one) or a draft
 export const reviewOfRow = (r0: Row) => {
   const { key } = keyedRow(r0), preview = previewOfRow(r0);
-  return key.startsWith('ladder:') ? { type: 'ladder' as const, key } : preview ? { type: 'preview' as const, key, preview } : key === 'review:ci' ? { type: 'ci' as const, key } : { type: 'draft' as const, key, ...draftOfRow(r0) };
+  return key.startsWith('ladder:') ? { type: 'ladder' as const, key } : preview ? { type: 'preview' as const, key, preview } : key === 'review:ci' ? { type: 'ci' as const, key } : key === 'review:found' ? { type: 'found' as const, key, ...foundOfRow(r0) } : { type: 'draft' as const, key, ...draftOfRow(r0) };
+};
+// the found-running row of todo.review: how many services, and the one it names when it is the only one; a count it does
+// not write is unknown, never 0
+export const foundOfRow = (r0: Row) => {
+  const [, n = '', key = '', name = ''] = txt(r0).split(' ');
+  return { n: num(n), svcKey: key, name: name || key };
 };
 // a row of todo.fix: the finding's drill key "<kind>:<a>[:<b>]", an entity's ("ent:<kind>:<service, URI-encoded>") naming its service last
 export const fixOfRow = (r0: Row) => {
@@ -211,3 +218,7 @@ export const observedOfRow = (r: Row) => {
 // callersOf: the callers a caller fact serves (the page of rows its answer holds, as rowKeys reads one); null while it is read
 // or when Pacto cannot tell (never no caller)
 export const callersOf = (f: Fact | null | undefined): Caller[] | null => (f?.state === 'known' ? f.rows.map(callerOfRow) : null);
+
+// agentAutonomyOfRow: one agents.autonomy row (pkg/facts agentsAutonomy: "<agent>\t<environment>\t<level>", the environment
+// and level empty for an agent with no Stage yet)
+export const agentAutonomyOfRow = (r: FactRow): { agent: string; env: string; level: string } => { const [agent = '', env = '', level = ''] = rowText(r).split('\t'); return { agent, env, level }; };

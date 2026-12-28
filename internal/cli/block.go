@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -267,8 +268,12 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 	var g blockGetFlags
 	cmd := &cobra.Command{
 		Use:   "get <oci://repo:version@digest | kind/name>",
-		Short: "Read one published block: its kind, parameters, outputs, requirements and setup steps",
-		Long: `Reads one published block. --detail schema explains its fields instead, from
+		Short: "Read one published block: its kind, parameters, outputs, requirements, setup steps, needs and serves",
+		Long: `Reads one published block: its kind, parameters, outputs, requirements and
+setup steps, the needs of its schema (each sibling configuration it needs, by
+path and offering) and what its interface serves (each name with its protocol,
+port, the need that routes it and the path of its allow list). --detail schema
+explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
 a parameter binds to and the reference page its schema source declares
@@ -328,7 +333,7 @@ no registry, the same on pacto_block_get.`,
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
 				return err
 			}
-			view := app.BlockDetail(b, idx.Providers)
+			view := app.BlockDetail(b, idx.Providers).WithSummary(k.NeedsAndServes(cmd.Context(), b))
 			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}
@@ -522,6 +527,9 @@ func printField(w io.Writer, f block.FieldDetail) {
 	if f.Maximum != nil {
 		line = append(line, fmt.Sprintf("maximum %v", *f.Maximum))
 	}
+	for _, k := range slices.Sorted(maps.Keys(f.Constraints)) {
+		line = append(line, fmt.Sprintf("%s %v", k, f.Constraints[k]))
+	}
 	if f.Default != nil {
 		line = append(line, fmt.Sprintf("default %v", f.Default))
 	}
@@ -549,6 +557,27 @@ func printBlock(w io.Writer, b blockView) {
 	}
 	if len(b.Setup) > 0 {
 		_, _ = fmt.Fprintf(w, "  setup steps: %s\n", strings.Join(b.Setup, ", "))
+	}
+	for _, n := range b.Needs {
+		_, _ = fmt.Fprintf(w, "  needs %s at %s\n", n.Offering, n.Path)
+	}
+	for _, sv := range b.Serves {
+		_, _ = fmt.Fprintf(w, "  serves %s (%s %d)\n", sv.Name, cmp.Or(sv.Protocol, "tcp"), sv.Port)
+	}
+	// R17-30 (RC80): the document itself, so a text get shows what an edit of it must restate (a ladder's environments,
+	// offerings, upstreams and gates; a declaration's values), as -o json does; an offering's parameters are --detail schema
+	printDoc(w, "values", b.Values)
+}
+
+// printDoc prints doc under name as indented YAML; nothing when it is empty.
+func printDoc(w io.Writer, name string, doc map[string]any) {
+	if len(doc) == 0 {
+		return
+	}
+	out, _ := yaml.Marshal(doc) // ponytail: a decoded JSON document always marshals
+	_, _ = fmt.Fprintf(w, "  %s:\n", name)
+	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		_, _ = fmt.Fprintf(w, "    %s\n", l)
 	}
 }
 

@@ -40,6 +40,8 @@ export class ApiError extends Error {
   /** The contract configuration the refusal is about, by name, and the key inside its values (R15-fields). */
   configuration = '';
   field = '';
+  /** The exact call that clears the refusal, when it names one (a UseNotAllowed's draft on the used service). */
+  next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string };
   /** On a removal refused because the block is in use: each place that uses it. */
   impact: string[] = [];
   /** On a refused block plan: the plan beside its refusals, the draft's declarations and files and its intent digest. */
@@ -488,9 +490,10 @@ function errorCode(error: unknown): { code: string; plan?: DeliveryPlan; differs
 }
 
 // errorRefusal reads the refusal shape a delivery answer carries.
-function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field'> {
-  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field', string>>;
-  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '', configuration: e.configuration ?? '', field: e.field ?? '' };
+function errorRefusal(error: unknown): Pick<ApiError, 'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field' | 'next'> {
+  const e = (error && typeof error === 'object' ? error : {}) as Partial<Record<'path' | 'closest' | 'cli' | 'mcp' | 'configuration' | 'field', string>> & { next?: unknown };
+  const next = e.next && typeof e.next === 'object' ? (e.next as ApiError['next']) : undefined;
+  return { path: e.path ?? '', closest: e.closest ?? '', cli: e.cli ?? '', mcp: e.mcp ?? '', configuration: e.configuration ?? '', field: e.field ?? '', ...(next ? { next } : {}) };
 }
 
 // errorCandidates reads the problem-details entries a 409 for an ambiguous target key

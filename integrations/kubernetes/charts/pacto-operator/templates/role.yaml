@@ -149,6 +149,15 @@ rules:
     resources: [deployments]
     verbs: [create, delete, get, patch, update]
   {{- end }}
+  {{- if include "pacto-operator.platform" . }}
+  # The member issuers (profile platform): the issuer of each cluster an
+  # environment runs on, which a stack's ingest validates collector tokens
+  # against. create is the unnamed rule above.
+  - apiGroups: [""]
+    resources: [configmaps]
+    verbs: [get, patch]
+    resourceNames: [{{ include "pacto-operator.fullname" . }}-idp-members]
+  {{- end }}
   {{- if include "pacto-operator.crossplaneAdapter" . }}
   {{- $adapter := include "pacto-operator.crossplaneAdapter.serviceAccountName" . }}
   # The Crossplane provider adapter (profile platform): the operator creates its key

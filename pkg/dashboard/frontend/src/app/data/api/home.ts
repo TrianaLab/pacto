@@ -21,7 +21,7 @@ import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, ownTeam, onShowPage, showTeams, factScopeOf } from '../../kit/scope.ts';
 import type { PageScope } from '../fact.svelte.ts';
 import { teamLabel } from '../attention.svelte.ts';
-import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
+import { fmt, plural, complianceTone, detailHref, addDataHref, decisionHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { dimOf, checkName, itemPk, itemHref, parseDrill, svcOf } from './findings.ts';
@@ -322,8 +322,10 @@ let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
-  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver', signs: true }));
-  palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
+  // R17-12 (RC101): a decision is made on its own page only, so the palette opens it there, never a confirm of its own
+  const page = (act: string) => { const [ns, ...rest] = act.slice(act.indexOf(':') + 1).split('/'); return decisionHref(ns, rest.join('/')); };
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: page(d.act), s: 'approve decide confirm placement promote deliver decision', dec: true }));
+  palette.items = palette.items.filter((x) => !x.dec).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
 // delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter. The read pages
@@ -376,6 +378,13 @@ export async function addsOne(it: PaletteItem): Promise<PaletteItem> {
 }
 // the palette's commands and terms load with the palette's first search, never in the first load (its budget)
 const palMod = () => import('../../palette.ts');
+// paletteStages (R8-10, R11-12): the Stages of one service whose operations a search offers: those in the environment it
+// names, else its production Stages, else (no environment named) any; each brings its own (up to three), so a service
+// in two production environments offers both, never only the first
+export const paletteStages = <R extends { environment: string }>(m: readonly R[], t: Record<string, string>, want: string): R[] => {
+  const one = want ? m.filter((x) => x.environment === want || (prodEnv(want) ? prodEnv(x.environment, t) : t[x.environment] === want)) : m.filter((x) => prodEnv(x.environment, t));
+  return (one.length ? one : want ? [] : m).slice(0, 3);
+};
 export function installPalette(wait = 200) {
   palette.items = [];
   const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_SETTINGS, ...P.PAL_TERMS, ...palette.items]; });
@@ -422,7 +431,7 @@ export function installPalette(wait = 200) {
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
         // R8-10: with no environment named and no production Stage, each of its Stages (up to three) brings its operations
-        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || (prodEnv(want) ? prodEnv(x.environment, t) : t[x.environment] === want)) : m.find((x) => prodEnv(x.environment, t)); return (one ? [one] : want ? [] : m.slice(0, 3)).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
+        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return paletteStages(m, t, want).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
         const stageOf = new Map([...stagesOf].map(([n, l]) => [n, l[0] ?? null] as const));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)

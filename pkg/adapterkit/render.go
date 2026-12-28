@@ -243,7 +243,28 @@ func drawInto(out, doc map[string]any, rng *rand.Rand, keep func(schemax.Paramet
 		}
 	}
 	keepBelow(out, doc)
+	dropIncomplete(out, doc)
 	return out
+}
+
+// dropIncomplete removes each object of out, below its root, that lacks a
+// property its schema node requires: a draw that reached only some fields
+// of an object (a route's backend, whose claim and serves no draw can
+// write) never leaves a value its schema refuses.
+func dropIncomplete(out, node map[string]any) {
+	props, _ := node["properties"].(map[string]any)
+	for name, sub := range props {
+		schema, _ := sub.(map[string]any)
+		v, ok := out[name].(map[string]any)
+		if !ok {
+			continue
+		}
+		dropIncomplete(v, schema)
+		required, _ := schema["required"].([]any)
+		if slices.ContainsFunc(required, func(r any) bool { k, _ := r.(string); _, has := v[k]; return !has }) {
+			delete(out, name)
+		}
+	}
 }
 
 // orDefault is v, else def when v is unset.
@@ -347,7 +368,7 @@ func platformValues(adapter Bundle) (map[string]any, *refusal.Refusal) {
 	ext := SchemaFile(adapter, contract.ExtensionsConfiguration)
 	for _, k := range slices.Sorted(maps.Keys(v)) {
 		if ownerAt(ext, k) != schemax.OwnerPlatform {
-			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", k)
+			cli, mcp := refusal.OwnerNext(schemax.OwnerConsumer, "", "", k)
 			return nil, refusal.New(refusal.ExtensionOwnerMismatch, PlatformFile+"."+k, k+" is no platform-owned extension of the adapter, so no binding sets it").WithCLI(cli).WithMCP(mcp)
 		}
 	}

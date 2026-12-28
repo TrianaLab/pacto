@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/lock"
@@ -238,11 +239,16 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 	reqs := q.templateRequirements(s, edges)
 	createdRefs := []EntityRef{}
 	usage := map[string]int{}
+	behind := map[string]*OriginBehind{}
 	for _, c := range q.snap.Services {
 		if !c.Template && !c.Inferred() && q.createdFrom(c.Key, string(s.Key)) {
-			createdRefs = append(createdRefs, serviceEntityRef(c))
+			ref := serviceEntityRef(c)
+			createdRefs = append(createdRefs, ref)
 			if r := q.snap.Revisions[c.Origin.Revision]; r != nil {
 				usage[r.Version]++
+				if b := q.behind(c, r); b != nil {
+					behind[ref.Key] = b
+				}
 			}
 		}
 	}
@@ -260,6 +266,15 @@ func (q *Query) templateDetail(s *ServiceRecord) *TemplateDetail {
 		Ladder:                 rev.Contract.Service.Template.Ladder,
 		Skeletons:              slices.Clone(rev.Contract.Service.Template.Skeletons),
 	}
+	for _, it := range d.CreatedServices.Items {
+		if b := behind[it.Key]; b != nil {
+			if d.CreatedBehind == nil {
+				d.CreatedBehind = map[string]*OriginBehind{}
+			}
+			d.CreatedBehind[it.Key] = b
+		}
+	}
+	d.Rows = templateRows(d)
 	for _, v := range slices.SortedFunc(maps.Keys(usage), semver.Compare) {
 		d.ByRevision = append(d.ByRevision, RevisionUsage{Version: v, Services: usage[v]})
 	}
@@ -521,4 +536,41 @@ func skeletonIDs(skeletons []contract.TemplateSkeleton) string {
 		ids[i] = s.ID
 	}
 	return strings.Join(ids, "|")
+}
+
+// stacksShown is how many created services a golden path's Stacks row names.
+const stacksShown = 5
+
+// templateRows are a golden path's rows (block.SummaryRows): Needs from the
+// offerings it requests and "Stacks: obs-platform 1.0.0 · obs-payments
+// 1.0.0 Behind · and 3 more", the services created from it, the first
+// stacksShown named with the version each came from and Behind when it is.
+func templateRows(d *TemplateDetail) []string {
+	var needs []string
+	for _, r := range d.Requirements.Items {
+		needs = append(needs, r.Offering)
+	}
+	out := block.SummaryRows(needs, nil)
+	items := d.CreatedServices.Items
+	if len(items) == 0 {
+		return out
+	}
+	shown := items[:min(len(items), stacksShown)]
+	said := make([]string, len(shown))
+	for i, v := range shown {
+		b := d.CreatedBehind[v.Key]
+		ver := v.Version
+		if ver == "" && b != nil {
+			ver = b.Version
+		}
+		said[i] = strings.TrimSpace(v.Label + " " + ver)
+		if b != nil {
+			said[i] += " Behind"
+		}
+	}
+	row := "Stacks: " + strings.Join(said, " · ")
+	if rest := d.CreatedServices.Total - len(shown); rest > 0 {
+		row += " · and " + strconv.Itoa(rest) + " more"
+	}
+	return append(out, row)
 }
