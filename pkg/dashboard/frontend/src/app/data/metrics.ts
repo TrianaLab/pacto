@@ -68,7 +68,8 @@ export const figureLabel = (m: NonNullable<Metric>, n: number | null) => (n == n
 // R12-03 (RC13): a section's figure is the served metric over the object's own scope (figureOf: every environment when the
 // object names none), and its drill keeps exactly that scope: no environment group is added, so a drill never narrows to prod
 // the object's own filters as the records read takes them; a data store's figures are its own box's, in every environment
-const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.kind === 'data' ? undefined : o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined });
+// R17-16 (RC52): a data box's figures keep the environment its page shows (?env=dev), as its Audit section does
+const filters = (o: Obj) => ({ service: o.service || undefined, services: o.services?.length ? o.services.join(',') : undefined, environment: o.env || undefined, configuration: o.kind === 'data' && o.box ? o.box : undefined });
 
 // drillHref: the run records one figure opens, with the same window and object, so the drill's total is the figure
 export function drillHref(m: NonNullable<Metric>, o: Obj, w = '90') {
@@ -109,7 +110,7 @@ export async function figureOf(m: NonNullable<Metric>, o: Obj, w = '90'): Promis
   // facts` and pacto_fleet_facts answer too) over the object's scope: its service and environment, its data box
   // (configuration, R11-02: the box's own backup runs), or its team, domain or cluster, and the window (month included),
   // read through the facts client (fact.svelte.ts); a read that fails or does not know is null, Unknown, never 0
-  const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.kind === 'data' ? '' : o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
+  const sc = Object.fromEntries(Object.entries({ service: o.service, env: o.env, configuration: o.kind === 'data' ? o.box : '', team: o.team, domain: o.domain, cluster: o.cluster }).filter(([, v]) => v));
   // an object's metric names its own scope (none: the fleet object, every team)
   const x = await factNow(key, { ...EVERY_TEAM, ...sc, window: window as FactAt['window'] });
   if (x.state !== 'known') return null;
@@ -133,7 +134,7 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   else if (o.domain) c.push(`domain ${o.domain}`);
   else if (o.cluster) c.push('one cluster');
   if (o.box) c.push(`data box ${o.box}`);
-  if (o.kind !== 'data') c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
+  if (o.kind !== 'data' || o.env) c.push(o.env || (envs.length ? envs.join(' and ') : 'every environment'));
   return c;
 }
 

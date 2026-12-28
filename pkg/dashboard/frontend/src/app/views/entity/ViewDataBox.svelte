@@ -157,5 +157,5 @@
   <!-- the same Metrics and Audit log sections every view embeds (unified audit round 1, U14, RC13): its service's records
        in its environment, each opening Metrics or the Audit log filtered to it -->
   <!-- R12-03 (RC13): the figures count this data box's own runs (its configuration, the runs its Backups section lists), never its backup policy's name, which no configuration carries -->
-  <Metrics service={svc} {env} kind="data" box={name} label="{name} of {svc}" /><AuditSection objs={bconf && bconf !== name ? [`${svc}/${name}`, `${svc}/${bconf}`] : [`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
+  <Metrics service={svc} env={route.query.get('env') ?? ''} kind="data" box={name} label="{name} of {svc}" /><AuditSection objs={bconf && bconf !== name ? [`${svc}/${name}`, `${svc}/${bconf}`] : [`${svc}/${name}`]} {env} ref="data/{svc}/{name}" label="{name} of {svc}" read />
 {/if}
