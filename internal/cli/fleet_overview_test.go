@@ -11,6 +11,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // overviewAnswer is `pacto fleet overview -o json`: the overview and the fleet summary facts.
@@ -61,7 +62,7 @@ func TestFleetOverviewText(t *testing.T) {
 		fmt.Sprintf("Knowledge: %d services · %d fully described · %d with gaps · %d no summary · %d no domain · ", k.Services, k.Described, k.WithGaps, k.Gaps.NoSummary, k.Gaps.NoDomain),
 		fmt.Sprintf("%d run nowhere · %d unverified capability · %d unknown", k.Gaps.NotDeployed, k.Gaps.UnverifiedCapability, k.Unknown),
 		fmt.Sprintf("Owners: %d declared · %d disputed · %d none declared · %d unknown", o.Consistent, o.Conflicting, o.Unowned, o.Unknown),
-		fmt.Sprintf("Coverage: %d of %d required assertions evaluated on %d targets; %d report none", c.Evaluated, c.Required, c.Reporting, c.NotReporting),
+		fmt.Sprintf("Coverage: %d of %d required assertions evaluated on %s; %d report none", c.Evaluated, c.Required, words.Count(c.Reporting, "target", "targets"), c.NotReporting),
 		fleet.NoBusinessDomain + "  ",
 		"Next: pacto fleet attention --local=" + root + " --target-state=" + ev + "  (Services needing attention: ",
 		"Next: pacto fleet attention --category non-compliant --local=" + root + " --target-state=" + ev + "  (Operational targets not compliant: 1)",

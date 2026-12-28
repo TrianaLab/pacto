@@ -664,7 +664,7 @@ func TestRestrictedViewCountsIdentityMismatches(t *testing.T) {
 			got = append(got, l)
 		}
 	}
-	if len(got) != 1 || strings.Contains(got[0].Message, "payments-db") || !strings.HasPrefix(got[0].Message, "1 contracts") {
+	if len(got) != 1 || strings.Contains(got[0].Message, "payments-db") || !strings.HasPrefix(got[0].Message, "1 contract ") {
 		t.Errorf("restricted mismatches = %+v", got)
 	}
 }
