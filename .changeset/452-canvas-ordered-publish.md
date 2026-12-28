@@ -1,5 +1,0 @@
----
-"@pacto/core": minor
----
-
-Several reviewed block plans publish as one action. `POST /api/block/publish/set`, `pacto_block_publish` with `intent_digests` and `pacto block publish` with `--plan` repeated publish every block through the same kernel publish, one by one in dependency order (ladder and placement, interface, adapter, offering, services in the order given, then policy and Stage). The first failure stops the rest, the answer lists each block as published, failed or skipped, and a retry with `resumeFrom`, `resume_from` or `--resume-from` at the failed step resumes there. Every publish takes an optional change set id (`changeSet`, `change_set`, `--change-set`), checked for length and charset, which the audit record of each block names, so one action reads as one entry. A scratch start with no folder and an external start take `interfaces` inline, each `{name, port, protocol}` with protocol `http` or `grpc` (`--interface api:8080/http` on the CLI): the draft declares each interface on its port with a blank spec.
