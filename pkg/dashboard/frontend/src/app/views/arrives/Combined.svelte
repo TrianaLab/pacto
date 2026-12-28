@@ -13,7 +13,7 @@
   import { catalogWithFacts, withEntries, type Off } from '../../data/builder/reads.ts';
   import { actor } from '../../../lib/session.svelte.ts';
   import { andList } from '../../kit/kit.ts';
-  import { validation, required, form as formOf } from '../../kit/validation.ts';
+  import { validation, required, form } from '../../kit/validation.ts';
   import Act from '../../kit/Act.svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import { changesOf, combinedWords, renamedCanvas, readCombined } from './canvas.ts';
@@ -48,7 +48,7 @@
   ]);
 </script>
 
-{#snippet form()}<div class="form" use:formOf={v}>
+{#snippet fields()}<div class="form" use:form={v}>
   <label class="fld"><span>Name teams see</span><input data-cmb="name" bind:value={name} oninput={() => flow.reset()} autocomplete="off" spellcheck="false" aria-describedby="cmb-bad" aria-invalid={v.invalid('name')}></label>
   <EntityPick kind="team" label="Owner (team)" bind:value={owner} check={ownerCheck} attrs={{ 'data-cmb': 'owner' }} oninput={() => flow.reset()} />
   <fieldset class="fld" data-cmb="becomes"><legend>What it becomes</legend>
@@ -77,7 +77,7 @@
         <li data-cmb-defaults><span class="t1">The values you set</span><span class="s more">the defaults teams start from</span></li>
         <li data-cmb-open><span class="t1">The fields you left open</span><span class="s more">what teams fill when they request it</span></li>
       </ul>
-      <ChangeFlow {flow} owner={PLATFORM} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} {sentences} edit={form} />
+      <ChangeFlow {flow} owner={PLATFORM} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} {sentences} edit={fields} />
       <!-- what the round after the create refused (the edit that adds the blocks), said where the result is: the service exists, its blocks wait -->
       {#if flow.refused && flow.published.length}<p class="callout warn" role="alert" data-cmb-refused={flow.refused.code}>{flow.refused.message}</p>{/if}
     {/if}

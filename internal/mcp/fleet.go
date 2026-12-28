@@ -498,7 +498,7 @@ func fleetGetTool() *mcpsdk.Tool {
 			"'replaces' lists the inferred services this service replaced when a Pacto target took over their workload or a " +
 			"person's accepted declaration named them ('link'); " +
 			"asked for by such an old key, the answer is the declared service with 'replacedFrom'. " +
-			"'consumers': the first " + strconv.Itoa(maxConsumers) + " services sending here through a use; 'consumersTotal': all. " +
+			"'consumers': its first " + strconv.Itoa(maxConsumers) + " users. " +
 			"A contributed service is inferred: a producer's record, never a contract; its 'contribution' names the producer, " +
 			"the record read, its 'asOf' and whether it is 'stale', and it never clears a gate. A target's 'reportedBy' names the " +
 			"producer that reported it through an Evidence Server. " + fleetProvenanceNote + " Read-only.",
@@ -551,7 +551,7 @@ type serviceAnswer struct {
 
 // maxConsumers is how many consumers pacto_fleet_get lists within its
 // budget; pacto_block_get detail consumers pages every use.
-const maxConsumers = 3
+const maxConsumers = 2
 
 // withConsumers is v with the first maxConsumers of cs.
 func withConsumers(v *fleet.ServiceView, cs []fleet.UseConsumer) serviceAnswer {
