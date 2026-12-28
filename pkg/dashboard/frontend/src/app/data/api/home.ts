@@ -18,7 +18,8 @@ import { advisoryOfRow } from '../factRows.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
+import { SCOPE, scope, ownTeam, onShowPage, showTeams, factScopeOf } from '../../kit/scope.ts';
+import type { PageScope } from '../fact.svelte.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
@@ -42,6 +43,10 @@ export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
   return ownScope();
 }
+// attFactScope: attScope as a fact's scope, the one the To do's figures read (R17-01): on a page that does not scope by
+// Showing the list is the reader's own, labelled with their team, so its figures are that team's too, never the fleet's
+// under the team's label ("Decide 3 + 15 + Review 1 = 19 for team payments" beside the badge's 18)
+export const attFactScope = (): PageScope => factScopeOf(attScope()[0]);
 // ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
 // Showing, lens or filters
 export function ownScope(): [ReturnType<typeof scopeQuery>, string] {

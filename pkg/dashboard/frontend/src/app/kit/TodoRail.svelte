@@ -40,7 +40,7 @@
   import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
   import { fact, factSaid, factsSettled, type Fact, type FactRow, type ViewScope as FactAt } from '../data/fact.svelte.ts';
-  import { homeScope, ownFactScope } from '../data/shell/home.ts';
+  import { attFactScope, ownFactScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
   import { undoAct, objRef, teamRef } from './acting.ts';
@@ -61,7 +61,7 @@
   // one Go function each, `pacto fleet facts` and pacto_fleet_facts read the same), in the slice's scope: an entity page's
   // (of.scope), the node picked on the map (one service), else Home's. The rows drawn are the served rows: a Decide row is
   // its operation (namespace/name), a Fix row its finding's drill key, so the heading and its list are one answer.
-  const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...homeScope(), service: [...near][0] } : homeScope()));
+  const sc = $derived<FactAt>(of?.scope ?? (near?.size === 1 ? { ...attFactScope(), service: [...near][0] } : attFactScope()));
   // RC02: the Fix part is the reader's served Fix list: todo.fix, or for a view-only reader, who may fix nothing,
   // problems.open, the problems their owners fix (fixKey): its figure and its rows are one fact either way
   const FIX = $derived(fixKey(M?.viewOnly));
