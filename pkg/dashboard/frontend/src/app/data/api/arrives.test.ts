@@ -991,7 +991,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(onStep()).toEqual(['approval']);
     edDropGate(g, 'web', 'dev>prod', 'approval');
     expect(onStep()).toEqual([]);
-    expect(edDiff(m, g)).toEqual(['Remove gate approval from web: dev → prod']);
+    expect(edDiff(m, g)).toEqual(['Remove the approval gate from web: dev → prod']);
     expect((mapDoc(edGraph(m, g), g).ladders as { gates?: unknown }[])[0].gates).toBeUndefined();
     // the gate block a step's gate is, and the rule its edit starts from; a gate no block sets has none
     // RC10: from the threshold the server serves, never the rule's words; a figure it does not declare starts empty

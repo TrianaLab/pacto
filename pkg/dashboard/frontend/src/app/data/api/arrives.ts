@@ -436,6 +436,10 @@ export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 // read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
 // as its slug. Code mode shows it as YAML and Preview the impact plans it.
 export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
+// The name a form gives a gate block nobody named (<kind>-into-<environment>), and the rule that tells one: a page names
+// such a gate by its label, never this name
+export const madeGateName = (kind: string, to: string) => slugName(`${kind}-into-${to}`);
+export const MADE_NAME = /^[a-z]+-into-[a-z0-9-]+$/;
 // The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
@@ -778,7 +782,7 @@ export function gateEdit(g: Pick<Gate, 'type' | 'block' | 'threshold'>, v?: Reco
 // The block that lifts a gate is the server's (SegmentGate.blockKind, by facts.GateGroup), never a list of types here.
 export function gateLift(g: Pick<Gate, 'type' | 'block' | 'threshold' | 'blockKind'>, to: string): { name: string; rule: EditRule } | null {
   if (g.block || g.blockKind !== 'progressive') return null;
-  const name = slugName(`progressive-into-${to}`).slice(0, 63);
+  const name = madeGateName('progressive', to);
   if (g.type === 'budget') return { name, rule: { t: 'progressive', waves: '100', wait: '', budget: g.threshold?.budgetMin ?? null } };
   return { name, rule: gateEdit({ ...g, block: name })!.rule };
 }
@@ -792,6 +796,10 @@ export function limitWords(l: Lim | undefined): string {
 // What the draft changes against the read, in words.
 export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
+  // R16-14 (RC22): a gate reads by its label (the change window gate), never its block name: a name the form made up
+  // (window-into-prod, checkBlockName) or a type key says nothing a person chose; a name a person gave stays beside it
+  const gateSaid = (t: string) => { const type = String(d.pol?.[t]?.type ?? m.blocks?.[t] ?? t); const label = `the ${gateName(type).toLowerCase()} gate`;
+    return t === type || drawnAs(t) === drawnAs(type) || MADE_NAME.test(t) ? label : `${label} ${t}`; };
   // one edit, one sentence (audit r3 W02): a new environment put on a ladder says where, and that ladder's path change is
   // that insert alone, so it is not said again
   const isNew = (id: string) => !m.rungs.some((r) => r.id === id);
@@ -808,14 +816,14 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
     if (!o) out.push(`Add ladder ${l.name}: ${path}`); else { if (o.name !== l.name) out.push(`Rename ladder ${o.name} → ${l.name}`); if (o.path.join() !== l.path.join() && !onlyInsert(l, o)) out.push(`Ladder ${l.name}: ${path}`); }
     const was = o ? m.rules?.[slugName(o.name)] : undefined;
     if (l.rule && (l.rule.k !== was?.k || (l.rule.v ?? '') !== (was?.v ?? ''))) out.push(`${l.name} takes ${l.rule.k === 'default' ? 'everything else' : `${l.rule.k} = ${l.rule.v ?? ''}`}`);
-    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Gate ${t} on ${l.name}: ${nm(a)} → ${nm(b)}`)); });
-    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove gate ${t} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
+    Object.entries(l.gates ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Add ${gateSaid(t)} on ${l.name}: ${nm(a)} → ${nm(b)}`)); });
+    Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { const [a, b] = sg.split('>'); ts.forEach((t) => out.push(`Remove ${gateSaid(t)} from ${l.name}: ${nm(a)} → ${nm(b)}`)); }); });
   m.ladders.forEach((o) => { if (!d.ladders.some((l) => l.id === o.id)) out.push(`Delete ladder ${o.name}`); });
   Object.entries(d.avail ?? {}).forEach(([id, ns]) => { if (d.envs.some((e) => e.id === id)) out.push(`Offerings in ${nm(id)}: ${ns.join(', ')}`); });
   // R4-03 (RC46): one edit, one change: the check a gate added in this draft carries is part of that gate's sentence, never
   // a second change of its own
   const added = new Set(d.ladders.flatMap((l) => Object.values(l.gates ?? {}).flat()));
-  Object.entries(d.pol ?? {}).forEach(([n, v]) => { if (!added.has(n) || m.blocks?.[n]) out.push(`${m.blocks?.[n] ? 'Change' : 'Set'} the ${gateName(String(v.type ?? n)).toLowerCase()} check ${n}`); });
+  Object.entries(d.pol ?? {}).forEach(([n, v]) => { if (!added.has(n) || m.blocks?.[n]) out.push(`${m.blocks?.[n] ? 'Change' : 'Set'} ${gateSaid(n)}`); });
   return out;
 }
 // The draft as an environment graph, the same shape Delivery draws: a new environment has no target until it is placed,

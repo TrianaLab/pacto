@@ -110,6 +110,17 @@ it('the round-16 raw forms read as words (R16-14)', () => {
   expect(humanText('trianalab/postgresql (publish.yml)')).toBe('trianalab/postgresql (publish.yml)');
 });
 
+// R16-14 follow-up (RC22): the classes the round-16 follow-up added read in words: a field by its label, a version and
+// what happened to it, a state word once, an object by its name and namespace, a gate by its name
+it('the round-16 follow-up classes read as words (R16-14)', () => {
+  expect(humanText('accept vulnerability.reason: expected length >= 1'.replace('accept vulnerability', 'acceptVulnerability'))).toBe('the reason: cannot be empty');
+  expect(humanText('The Audit log records 1.2.0-accepted-2')).toBe('The Audit log records 1.2.0 (accepted)');
+  expect(humanText('Unknown: unknown: several environments have no one figure.')).toBe('Unknown: several environments have no one figure.');
+  expect(humanText('Argo CD (Application prod/payments, tracking annotation) applies Deployment payments')).toBe('Argo CD (Application payments in namespace prod, tracking annotation) applies Deployment payments');
+  expect(humanText('Gate window-into-prod on main: staging → prod')).toBe('Gate change window on main: staging → prod');
+  expect(humanText('version 1.0.0-rc.1 and stale; stale counts')).toBe('version 1.0.0-rc.1 and stale; stale counts');
+});
+
 // R16-14 (RC22): no text a component draws names an internal ticket. This reads every component's markup text and every
 // string of its script and of every module (the TypeScript and Svelte parsers, so a ticket id inside a sentence or a
 // template is read and a comment is not); the Go side holds the same rule (tests/architecture TestNoTicketIDInProductStrings)

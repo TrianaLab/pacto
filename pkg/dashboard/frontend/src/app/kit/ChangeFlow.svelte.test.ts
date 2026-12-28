@@ -30,7 +30,9 @@ describe('the change flow words', () => {
     expect(verbOf({})).toBe('Publish');
     expect(verbOf({ plan: { needsPerson: ['SensitiveEdit'] } }), 'a person publishes what only a person changes').toBe('Publish');
     expect(verbOf({ agent: true, plan: { needsPerson: ['SensitiveEdit'] } })).toBe('Send for approval');
-    expect(whoPublishes({ agent: true, plan: { needsPerson: ['SettingNeedsPerson'], personKeys: ['SettingNeedsPerson', 'environments', 'ladders'] } }), 'no code in the words').toBe('A person publishes it: only a person changes environments, ladders.');
+    expect(whoPublishes({ agent: true, plan: { needsPerson: ['SettingNeedsPerson'], personKeys: ['SettingNeedsPerson', 'environments', 'ladders'] } }), 'no code in the words').toBe('A person publishes it: only a person changes the environments and the ladders.');
+    // R16-14: a key reads by its field's label, never the key (only a person changes timezone, type)
+    expect(whoPublishes({ agent: true, plan: { needsPerson: ['SettingNeedsPerson'], personKeys: ['timezone', 'type', 'approval.minApprovers'] } })).toBe('A person publishes it: only a person changes the timezone, the type and the min approvers.');
     expect(whoPublishes({ plan: { personKeys: ['environments'] } })).toBe('You. No second person needed.');
     expect(verbOf({ request: true })).toBe('Request');
     expect(verbOf({ review: true })).toBe('Approve and publish');
