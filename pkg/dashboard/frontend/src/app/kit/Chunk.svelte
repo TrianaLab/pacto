@@ -7,7 +7,10 @@
   import LoadError from './LoadError.svelte';
   import { pageFailure } from './chunkLoad.ts';
   import type { Failure } from '../data/errors.ts';
-  let { load, pending, children }: { load: () => Promise<M>; pending?: Snippet; children: Snippet<[M]> } = $props();
+  // quiet: a part of a page that already says it failed (the trail and title above "This page could not load"): its own
+  // failure is that one, so it draws nothing rather than a second notice (R17-14: a "taking longer" banner above a red
+  // "could not load")
+  let { load, pending, children, quiet = false }: { load: () => Promise<M>; pending?: Snippet; children: Snippet<[M]>; quiet?: boolean } = $props();
   let mod = $state<M | undefined>(undefined);
   let failed = $state<Failure | null>(null);
   let n = $state(0);
@@ -19,4 +22,4 @@
   });
 </script>
 
-{#if mod !== undefined}{@render children(mod)}{:else if failed}<LoadError f={failed} retry={() => { failed = null; n++; }} data-chunk-error="" />{:else if pending}{@render pending()}{/if}
+{#if mod !== undefined}{@render children(mod)}{:else if failed && !quiet}<LoadError f={failed} retry={() => { failed = null; n++; }} data-chunk-error="" />{:else if pending}{@render pending()}{/if}
