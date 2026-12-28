@@ -12,7 +12,7 @@ import { focus, exitFocus, setFocus } from './focus.svelte.ts';
 import { loadFocus } from '../data/api/entity.ts';
 import { measure } from '../kit/focus.ts';
 import { api } from '../../lib/api.ts';
-import { serveFacts } from '../data/facts.testkit.ts';
+import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { resetCore } from '../data/core.ts';
 import { att } from '../data/attention.svelte.ts';
 
@@ -57,8 +57,7 @@ async function mountView(props: Record<string, unknown> = {}, over: Parameters<t
   done = () => { unmount(c); target.remove(); done = () => {}; };
   await vi.waitFor(() => expect(store.answer).not.toBeNull());
   await new Promise((r) => setTimeout(r, 400)); // the fit glides in over 240 ms
-  for (let i = 0; i < 5; i++) await tick();
-  flushSync();
+  await settle();
   const at = (x: number, y: number) => toScreen(fitView(answer.bounds!, VP), x, y);
   return { target, store, map, p, at, cv: target.querySelector('canvas#cv') };
 }

@@ -18,7 +18,7 @@ import { session } from '../../lib/session.svelte.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); delete (globalThis as { __pactoPeople?: unknown }).__pactoPeople; });
-const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { settle } from './facts.testkit.ts';
 const team = () => vi.spyOn(api, 'fleetTeam').mockImplementation(async (k: string) => ({ members: k === 'team:payments' ? [{ identity: 'alice@example.com', email: 'alice@example.com' }, { identity: 'sam@example.com', email: 'sam@example.com' }] : [] }) as never);
 
 describe('the approval rule in words', () => {

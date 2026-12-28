@@ -18,7 +18,7 @@ const pending = (ds: readonly { id: string; kind: string; name: string }[] | rea
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); });
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { settle } from '../data/facts.testkit.ts';
 const d = (id: string, kind: string, name: string) => ({ id, kind, name, author: 'agent-1', actorClass: 'agent', authorSource: 'token', createdAt: '2026-12-01T00:00:00Z', expiresAt: '2026-12-20T00:00:00Z' });
 const list = { asOf: '2026-12-10T00:00:00Z', hidden: 0, drafts: [d('d1', 'service', 'pay'), d('d2', 'golden-path', 'http'), d('d3', 'policy', 'prod-gate')] };
 

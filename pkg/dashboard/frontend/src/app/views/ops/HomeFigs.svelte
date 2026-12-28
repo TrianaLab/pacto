@@ -43,7 +43,7 @@
             {#if rows.length}{@const max = Math.max(1, ...rows.map((r) => r.n ?? 0))}<ol class="bars hb" data-fig-by={k}>{#each rows as r (r.key)}<li><a href={r.href}><bdi>{r.label}</bdi></a><span class="bar"><i style="inline-size:{((r.n ?? 0) / max) * 100}%"></i></span><span class="v">{r.text}</span></li>{/each}</ol>{/if}
           </Fig>
         {/each}
-        <Fig question="Over time" answer={tr?.some((v) => v != null) ? undefined : id === 'services' ? 'The run records do not count services, so this figure has no history.' : 'No run record in this window carries this figure.'}>
+        <Fig question="Over time" answer={tr?.some((v) => v != null) ? undefined : id === 'services' ? 'The run records do not count services, so this figure has no history.' : 'The run records in this window do not carry this figure.'}>
           {#if tr?.some((v) => v != null)}<LineChart id="fig-{id}-tr" series={[{ name: TITLE[id], col: 'var(--c-accent)', pts: tr }]} {labels} />{/if}
         </Fig>
       </div>

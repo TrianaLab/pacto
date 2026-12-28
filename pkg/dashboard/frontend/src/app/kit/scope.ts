@@ -11,6 +11,7 @@ import { scope, afterTeams, runPending } from './scopeState.svelte.ts';
 import { teamRef } from './acting.ts';
 import { isOwnerKey, sameTeam } from '../../lib/team.ts';
 import { EVERY_TEAM, type PageScope, type ViewScope } from '../data/fact.svelte.ts';
+import { saysOf } from '../data/facts.says.ts';
 export { scope };
 // ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
 // DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
@@ -155,9 +156,10 @@ export const lensOf = (p: URLSearchParams): string => p.get('lens') || (p.get('o
 export const LENS_LEVEL: Readonly<Record<string, number>> = { security: 1, problems: 1 };
 // lensScope: where a lens looks, in the banner's words, from the page state's scope (a fleet lens always looks everywhere)
 export const lensScope = (lens: string): string => (FLEET_LENSES.has(lens) || SCOPE.get() === 'fleet' ? 'across everything' : `in ${showCur()}`);
-// the lenses of Home's one lens banner (kit/LensBanner.svelte): each lens's name and what it narrows
+// the lenses of Home's one lens banner (kit/LensBanner.svelte): each lens's name and what it narrows (the Problems lens its
+// key's population words, FactDef.says, the words its figures say)
 export const LENSES: Record<string, [name: string, what: string]> = {
-  security: ['Security', 'services with open vulnerabilities'], unowned: ['No owner', 'services with no owner'], problems: ['Problems', 'services with a problem'],
+  security: ['Security', 'services with open vulnerabilities'], unowned: ['No owner', 'services with no owner'], problems: ['Problems', saysOf('services.problem')![1]],
   inferred: ['Found running', 'services found running with no contract'], linked: ['Not described', 'what runs with no Pacto object'],
 };
 

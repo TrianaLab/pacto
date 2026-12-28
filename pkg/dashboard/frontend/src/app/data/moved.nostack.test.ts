@@ -5,7 +5,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { cached, forget, forgetMoved, resetCore, setSnapshot } from './core.ts';
-import { fact } from './fact.svelte.ts';
+import { fact, EVERY_TEAM } from './fact.svelte.ts';
 import { forceTick } from './live.svelte.ts';
 
 afterEach(() => { vi.restoreAllMocks(); resetCore(); });
@@ -41,15 +41,15 @@ describe('a host move never stacks a read on itself (R16-12)', () => {
     const calls = vi.spyOn(api, 'facts').mockImplementation(({ keys }) => new Promise((ok) => {
       answer = () => ok({ facts: [{ key: String(keys), total: 2, known: true, rows: [], unit: 'x', scope: {}, asOf: '' }] } as never);
     }));
-    expect(fact('metric.promotions').state).toBe('loading');
+    expect(fact('metric.promotions', EVERY_TEAM).state).toBe('loading');
     await tick();
     forceTick(true, false, true);
-    expect(fact('metric.promotions').state).toBe('loading');
+    expect(fact('metric.promotions', EVERY_TEAM).state).toBe('loading');
     await tick();
     expect(calls).toHaveBeenCalledTimes(1);
     answer();
     await tick();
-    const f = fact('metric.promotions');
+    const f = fact('metric.promotions', EVERY_TEAM);
     expect(f.state === 'known' && f.total).toBe(2);
   });
 });

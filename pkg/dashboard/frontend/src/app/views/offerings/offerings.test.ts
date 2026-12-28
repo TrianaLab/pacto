@@ -120,8 +120,7 @@ describe('the catalog pages', () => {
     // the list and its figure are the served drafts.pending of the kind (pkg/facts over the same drafts read)
     const sf = serveFacts({ 'drafts.pending|||||offering': { total: 1, known: true, rows: ['d1 offering xbucket'], unit: 'draft' } });
     show('#/offerings', { catalog: cat });
-    for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); }
-    flushSync();
+    await settle();
     expect(document.querySelector('[data-pending-list="offering"]')?.textContent).toContain('xbucket');
     const na = [...document.querySelectorAll('[data-not-available] a.t1')].map((a) => a.textContent);
     expect(na, 'listed once').not.toContain('xbucket');

@@ -2,7 +2,7 @@
 // (a Stage named prod, the operations group asking for production), it offers them instead of saying no Stage while the
 // page lists them (contracts-32).
 import { session } from '../../../lib/session.svelte.ts';
-import { serveFacts } from '../../data/facts.testkit.ts';
+import { serveFacts, factsIdle } from '../../data/facts.testkit.ts';
 import { localStamp, tzLabel } from '../../kit/kit.ts';
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -26,7 +26,7 @@ const windowEnds = async (propose: { mock: { calls: unknown[] } }) => { expect(p
 // the one write path (data/write.ts) reads the operation record back before done: the record answers at once here
 // the owner is read before any operation opens (R6-01): the service reads no owner here, so the server decides
 beforeEach(() => { vi.spyOn(api, 'deliveryOperation').mockResolvedValue({} as never); vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never); });
-const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const settle = async () => { await factsIdle(); for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 const frame = () => { const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
   apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));

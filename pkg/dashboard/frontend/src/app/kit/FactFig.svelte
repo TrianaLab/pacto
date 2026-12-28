@@ -22,11 +22,13 @@
   // fact's total in its unit, and labels it with the scope, the window and the as-of the server took it over (title and
   // data-fact-*, factAttrs), all read from the fact result itself: nothing here counts or names a unit of its own. '…'
   // while read, 'unknown' when Pacto cannot tell (never 0). bare draws the number alone where the words beside it say what
-  // it counts; the unit is still in its label. facts.figures.test.ts fails a served figure drawn any other way (factN, a bare total).
+  // it counts (never for a key with registry words, says); the unit is still in its label. facts.figures.test.ts fails a served figure drawn any other way (factN, a bare total).
   let { f, bare = false, many, cls = '' }: { f: Fact; bare?: boolean; many?: string; cls?: string } = $props();
-  const unit = $derived(f.state === 'known' ? plural(f.total, f.unit, many ?? f.many) : undefined);
+  // a key the registry counts by its own words (FactDef.says: todo.fix, problems.open, services.problem) draws them always, bare
+  // or not: its number never stands beside another key's as one count (facts.population.test.ts)
+  const unit = $derived(f.state === 'known' ? (f.says ? plural(f.total, ...f.says) : plural(f.total, f.unit, many ?? f.many)) : undefined);
   const where = $derived(factScopeSaid(f));
   const label = $derived(f.state === 'loading' ? 'reading…' : f.state !== 'known' ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
 </script>
 
-<span class="fact {cls}" {...factAttrs(f)} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare ? fmt(f.total) : unit}</span>
+<span class="fact {cls}" {...factAttrs(f)} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare && !f.says ? fmt(f.total) : unit}</span>

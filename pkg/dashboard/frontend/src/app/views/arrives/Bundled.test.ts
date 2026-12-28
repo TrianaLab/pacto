@@ -18,7 +18,7 @@ let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 import { beforeEach } from 'vitest';
 beforeEach(() => { bundled(); });
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+import { settle } from '../../data/facts.testkit.ts';
 
 it('adds a requestable offering it does not bundle yet and removes one it does, each planned then published', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'golden-path', declarations: 'dependencies: []\n', intentDigest: 'sha256:g', refusals: [] } as never);

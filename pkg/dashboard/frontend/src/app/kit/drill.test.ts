@@ -10,11 +10,12 @@ import { drill, backOf } from './drill.ts';
 import DrillBack from './DrillBack.svelte';
 import Metrics from './Metrics.svelte';
 import Spark from './Spark.svelte';
+// the facts client's settle (a read lands after the request's own turns of the event loop, never a counted microtask)
+import { settle } from '../data/facts.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); forget(); location.hash = ''; frame.caps = null; });
 const put = (C: never, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C, { target: d, props: props as never })); flushSync(); return d; };
-const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync(); };
 
 describe('drill', () => {
   it('carries the way back, and only an in-app address is ever one', () => {

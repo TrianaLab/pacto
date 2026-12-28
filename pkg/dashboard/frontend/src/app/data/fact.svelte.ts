@@ -15,12 +15,14 @@ import { onClear } from './core.ts';
 import { plural } from '../../lib/format.ts';
 import { untrack } from 'svelte';
 import type { REGISTRY } from './facts.registry.ts';
+import { saysOf } from './facts.says.ts';
 
 // RC13 RC60 (lane factunion): a fact is a discriminated union. Loading and unknown carry no total and no rows, so a reader
 // that would draw either as 0 (`f?.total ?? 0`, `f.known ? f.total : 0`) does not compile (fact.typetest.ts): it narrows
 // on state and words loading and unknown as such. stale: a refresh is on its way or failed over this known answer.
 export type Wire = NonNullable<FactsAnswer['facts']>[number];
-type Head = Pick<Wire, 'key' | 'unit' | 'many' | 'scope' | 'asOf' | 'env' | 'window'>;
+// says: the words the registry counts the key by (FactDef.says), which every figure and sentence of it says over its unit
+type Head = Pick<Wire, 'key' | 'unit' | 'many' | 'scope' | 'asOf' | 'env' | 'window'> & { says?: readonly [string, string] };
 export type FactLoading = { state: 'loading'; key: string };
 export type FactUnknown = Head & { state: 'unknown'; failed?: boolean };
 // FactRow (RC12): a fact's row is opaque to every page; only data/factRows.ts reads it (a split, slice or search of a
@@ -33,7 +35,8 @@ export type Fact = FactLoading | FactAnswered;
 // fromWire: the wire answer as the union: known false is unknown, whatever total it carries (the client's one adapter;
 // a test hands a server answer through it)
 export const fromWire = (w: Wire, failed = false): FactAnswered => {
-  const head: Head = { key: w.key, unit: w.unit, many: w.many, scope: w.scope, asOf: w.asOf, env: w.env, window: w.window };
+  const says = saysOf(w.key);
+  const head: Head = { key: w.key, unit: w.unit, many: w.many, scope: w.scope, asOf: w.asOf, env: w.env, window: w.window, ...(says ? { says } : {}) };
   return w.known ? { ...head, state: 'known', total: w.total, rows: (w.rows ?? []) as unknown as FactRow[], more: !!w.more, value: w.value } : { ...head, state: 'unknown', ...(failed ? { failed } : {}) };
 };
 // a fact's scope: Home's Showing teams (owner keys, comma-separated), a business domain, an environment, a cluster, the one object an
@@ -142,10 +145,12 @@ function flush() {
 // (key, the scope the server took it over, state and total), the served facts every surface is held to at the moment the
 // page read them (the demo's clock moves time-windowed facts between two reads)
 let inflight = 0;
+// factsBusy: a read is queued or on its way in this copy of the client (facts.testkit's factsIdle waits on it)
+export const factsBusy = () => inflight > 0 || queue.size > 0;
 { type Answer = { key: string; scope: unknown; state: string; total?: number; rows?: readonly unknown[] };
   type Said = { key: string; scope: unknown; total: number; text: string };
   const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[]; said: () => Said[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[]; __pactoFactsSaid?: () => Said[] };
-  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => inflight > 0 || queue.size > 0, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: factsBusy, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
   g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
   g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers());
   g.__pactoFactsSaid = () => [...g.__pactoFactsHooks!].flatMap((h) => h.said()); }
@@ -230,7 +235,8 @@ export function refreshFacts(prefix: string) {
 const saids = new Map<string, { key: string; scope: Wire['scope']; total: number; text: string }>();
 export const factSaid = (f: Fact, many?: string, one?: string): string => {
   if (f.state !== 'known') return f.state === 'loading' ? '…' : 'unknown';
-  const text = plural(f.total, one ?? f.unit, many ?? f.many), at = `${f.key}|${JSON.stringify(f.scope ?? {})}`;
+  // a key the registry counts by its own words (says) is said in them, whatever word the sentence asked for
+  const text = f.says ? plural(f.total, ...f.says) : plural(f.total, one ?? f.unit, many ?? f.many), at = `${f.key}|${JSON.stringify(f.scope ?? {})}`;
   for (const [k, v] of saids) if (k.startsWith(at + '|') && v.total !== f.total) saids.delete(k);
   saids.set(`${at}|${text}`, { key: f.key, scope: f.scope ?? {}, total: f.total, text });
   return text;
