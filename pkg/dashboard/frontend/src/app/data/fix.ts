@@ -9,6 +9,7 @@ import { builderHref } from '../kit/doors.ts';
 import { actor, PLATFORM } from '../../lib/session.svelte.ts';
 import { sameOwner } from '../../lib/team.ts';
 import { teamHref } from './api/identity.ts';
+import { isViewOnly } from '../kit/acting.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 export type FixLine = { svc: string; dep: string; path: string; from: string; to: string };
@@ -63,7 +64,7 @@ function fixLabel(it: Pick<AttRaw, 'category' | 'provider' | 'caller' | 'field'>
   return `Edit the contract of ${svc}`;
 }
 export type NextStep = { href: string; label: string; flow: 'editor' | 'builder' | 'clusters' | 'stage' | 'service' | 'drill' | 'claim' };
-export function nextStepOf(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
+function nextStepOf0(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'entity' | 'service' | 'label' | 'provider' | 'code' | 'fixKey'> & { owner?: string; caller?: AttRaw['caller'] }, here = ''): NextStep {
   const svc = svcOf(it as AttRaw) || it.entity?.label || it.label || '';
   const e = encodeURIComponent(svc), v = it.nextAction?.verb;
   const svcPage = `#/services/${e}`;
@@ -114,7 +115,7 @@ const CHECK: Record<string, (o: string, svc: string) => [fix: string, where: Whe
   EVIDENCE_INSUFFICIENT: (_o, s) => [`Add a collector that observes ${s} fully`, 'sources'],
 };
 export const CHECK_CODES = Object.keys(CHECK);
-export function checkStepOf(f: CheckFinding, svc: string): NextStep {
+function checkStepOf0(f: CheckFinding, svc: string): NextStep {
   const o = f.subject?.name ?? '', row = CHECK[f.code];
   const stage = f.env ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(f.env)}` : `#/services/${encodeURIComponent(svc)}`;
   if (!row) return { href: fixHref(svc, '', o, f.env), label: `Edit the contract of ${svc}`, flow: 'editor' };
@@ -128,3 +129,10 @@ export function checkStepOf(f: CheckFinding, svc: string): NextStep {
   if (f.code === 'DEPENDENCY_UNDECLARED' && o) return { href: builderHref({ svc, find: o, env: f.env }), label, flow: 'editor' };
   return { href: fixHref(svc, '', o, f.env), label, flow: 'editor' };
 }
+
+// R17-09 (RC21): a step lands at the reader's level: a reader who may change nothing is never sent into an editor where every
+// control is refused to them; the step says who changes it and opens their page (the service's, which names its owners)
+const lower = (t: string) => t[0].toLowerCase() + t.slice(1);
+const atLevel = (n: NextStep, svc: string): NextStep => (n.flow === 'editor' && isViewOnly() ? { href: `#/services/${encodeURIComponent(svc)}`, label: `Ask the owners of ${svc} to ${lower(n.label)}`, flow: 'service' } : n);
+export const nextStepOf = (...a: Parameters<typeof nextStepOf0>): NextStep => atLevel(nextStepOf0(...a), svcOf(a[0] as AttRaw) || a[0].entity?.label || a[0].label || '');
+export const checkStepOf = (f: CheckFinding, svc: string): NextStep => atLevel(checkStepOf0(f, svc), svc);
