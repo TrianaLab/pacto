@@ -93,8 +93,9 @@ export type Tok = {
   // readiness (convergence round 3, item 10): a candidate a readiness gate refuses, with the score it declares and the one
   // the gate needs, as the step evaluation serves them (StepGateResult score, minScore); never read from the reason's words
   readiness?: { score: number; min: number };
-  // on its own: how far along its ladder it goes with no person (-1: not even the first), and the next step up to ask
-  reach: number; step: { id: string; label: string } | null;
+  // the next step up to ask (the autonomy read's proposal for the next Stage); whether the change goes on its own past its
+  // step is the served step evaluation's person gate (next: the environment that step goes into), never worked out here
+  step: { id: string; label: string } | null; next?: string;
   // what keeps that next Stage from the next level, said before any step is offered (the autonomy read's blockers)
   stops?: string[];
   // the drill that explains a hold a finding causes (a gate that reads one), opened by Why?
@@ -303,6 +304,9 @@ export function reachOf(svc: string, path: string[], rows: Row[], proposals?: Ma
   return { reach, step: { id: `raise:${r.namespace}/${r.stage}:${to}`, label: LEVELS.indexOf(to) >= 2 ? `Ask to promote into ${next} automatically` : `Ask for “${levelWords(to)}” in ${next}` } };
 }
 
+// raiseOf: reachOf's next step up to ask and what stops it, for a token (how far it goes on its own is the served step
+// evaluation's, R17-03)
+const raiseOf = (svc: string, path: string[], rows: Row[], proposals?: Map<string, Proposal>) => { const { step, stops } = reachOf(svc, path, rows, proposals); return { step, ...(stops ? { stops } : {}) }; };
 export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine: Set<string>, rows: Row[] = [], proposals?: Map<string, Proposal>): Tok[] {
   const idx = new Map(rungs.map((r, i) => [r.id, i]));
   return moving.filter((m) => idx.has(m.environment)).map((m) => {
@@ -320,7 +324,8 @@ export function toksOf(moving: Moving[], rungs: Rung[], ladders: Ladder[], mine:
       id: `${m.service}@${m.version || m.name}`, svc: m.service, ver: m.version ?? '', st, why: st === 'waiting' ? `waits for ${mine.has(key) ? 'you' : 'a person'} at the gate` : m.reason || (st === 'running' ? 'verifying' : `promoting to ${m.environment}`),
       k: idx.get(m.environment)!, at: st === 'running' || !from ? 'n' : 'c', from, lad: lad?.id ?? '', pi, prog: m.progress ? { done: m.progress.done, total: m.progress.total } : undefined,
       you: mine.has(key), key, href: decisionHref(m.namespace, m.name), pv, ns: m.namespace, name: m.name,
-      ...(lad ? reachOf(m.service, lad.path, rows, proposals) : { reach: -1, step: null }),
+      next: st === 'running' || !from ? lad?.path[pi + 1] ?? '' : m.environment,
+      ...(lad ? raiseOf(m.service, lad.path, rows, proposals) : { step: null }),
     };
   });
 }
@@ -382,7 +387,7 @@ export function heldToks(errored: Held[], rungs: Rung[], ladders: Ladder[], rows
     const lad = ladders.find((l) => l.path.includes(env)); const pi = lad ? lad.path.indexOf(env) : -1;
     return [{ id: `${h.service || h.stage}@${h.toVersion || h.name}`, svc: h.service || h.stage, ver: h.toVersion ?? '', st: 'held', g: 'err', why: `failed: ${h.reason || 'its operation errored'}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: decisionKey(h.namespace, h.name), href: decisionHref(h.namespace, h.name), pv: [['Why', h.reason || 'its operation errored, so the Stage stays frozen'], ['Stage', h.stage], ['Environment', env]], ns: h.namespace, name: h.name,
-      ...(lad && h.service ? reachOf(h.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+      ...(lad && h.service ? raiseOf(h.service, lad.path, rows, proposals) : { step: null }) }];
   });
 }
 
@@ -404,7 +409,7 @@ export function holdToks(steps: readonly StepEvaluation[], rungs: Rung[], ladder
     const lad = ladders.find((l) => l.path.includes(s.environment));
     return [{ id: `${s.service}@${s.running || s.stage}`, svc: s.service, ver: s.running ?? '', st: 'held', why: s.next, k, at: 'n', from: null, lad: lad?.id ?? '', pi: lad ? lad.path.indexOf(s.environment) : -1,
       you: false, key: `${s.condition}:${s.namespace}/${s.stage}`, href: `#/stages/${encodeURIComponent(s.service)}/${encodeURIComponent(s.environment)}`, pv: [['Why', s.next], ['Stage', s.stage], ['Environment', s.environment]], ns: s.namespace, name: s.stage,
-      ...(lad ? reachOf(s.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+      ...(lad ? raiseOf(s.service, lad.path, rows, proposals) : { step: null }) }];
   });
 }
 
@@ -424,7 +429,7 @@ export function blockedToks(blocked: Blocked[], rungs: Rung[], ladders: Ladder[]
     return [{ id: `${b.service}@${ver || b.stage}:blocked`, svc: b.service, ver, st: 'held', why: `waits: ${why}`, k, at: 'n', from: null, lad: lad?.id ?? '', pi,
       you: false, key: `blocked:${b.namespace}/${b.stage}`, href: `#/stages/${encodeURIComponent(b.service)}/${encodeURIComponent(b.environment)}`, ...(dim ? { drill: drillKey(b.service, dim) } : {}), ...(rd ? { readiness: rd } : {}),
       pv: [['Why', why], ['Impact', imp ? `${is('gate.result', imp.result, 'pass') ? '✓' : '?'} ${imp.reason || imp.rule}` : 'not read: the plan judged no impact'], ['Fix', v.remedy || 'fix the cause, then it promotes']], ns: b.namespace, name: b.stage,
-      ...(lad ? reachOf(b.service, lad.path, rows, proposals) : { reach: -1, step: null }) }];
+      ...(lad ? raiseOf(b.service, lad.path, rows, proposals) : { step: null }) }];
   });
 }
 

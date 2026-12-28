@@ -86,7 +86,7 @@ describe('TodoRail', () => {
     const fix = [...document.querySelectorAll('#mq-fix ~ ol .mq-i')] as HTMLElement[];
     expect(fix.length).toBe(3);
     // the one that keeps a release waiting comes first, saying so in text
-    expect(fix[0].querySelector('.mq-t')!.textContent).toBe('e: raise readiness to 80');
+    expect(fix[0].querySelector('.mq-t')!.textContent).toBe('e: raise readiness from 50 to 80');
     expect(fix[0].querySelector('.mq-keeps')!.textContent).toBe('Keeps e 1.3.0 waiting at prod');
     expect(fix[1].querySelector('.mq-keeps')!.textContent).toBe('Not keeping a release waiting');
     // a readiness score is no contract line the dashboard changes, so it offers no Fix it cannot carry out
