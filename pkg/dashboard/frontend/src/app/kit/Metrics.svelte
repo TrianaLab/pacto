@@ -38,7 +38,7 @@
 
 {#if on}<section class="sec met-mini" aria-labelledby={hid} aria-busy={read.value === undefined} data-metrics={service || env || label}>
   <h2 class="h4" id={hid}>Metrics</h2>
-  <p class="hchips" data-metrics-chips>{#each chips as c (c)}<span class="fchip">{c}</span>{/each}</p>
+  <p class="hchips" data-metrics-chips>{#each chips as c (c)}<span class="tag">{c}</span>{/each}</p>
   {#if read.value === undefined}<Waiting say="Reading the run records" />{:else}
   <ul class="met-strip">{#each read.value ?? [] as f (f.metric)}<li><a href={drill(f.href, { label })} data-metric={f.metric}><b data-fact={metricFact(f.metric)} data-fact-of={metricFact(f.metric) ? `${service}|${env}|${services?.join(',') ?? ''}|${kind}` : undefined} data-fact-value={f.n ?? undefined}>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'None' : figureShown(f.metric, f.n)}</b> <span>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'lead time: no promotion' : f.label}{#if f.metric === 'promotions' && f.n != null} · about {fmt(Math.round((f.n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>{/if}
 </section>{/if}

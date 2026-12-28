@@ -1805,7 +1805,7 @@
           <!-- R13-14 (RC64): its domain and summary too: the published service's panel draws no domain field of its own, so owner,
                domain, summary and contacts are one form opened from here and from More > Change owner -->
           <!-- R12-15 (RC64): an empty owner is no owner: "Owned by team ." never shows; the one owner editor is OwnerEdit -->
-          {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: claim it for your team with`} <!-- R17-12 (RC101): the owner editor has one home, the service page's More > Change owner; the builder links there --><a href={svcHref(selN.name)} data-cb-owner-home>{W.changeOwner} on its page</a></p>{/if}
+          {@const pubOwner = pubOwnerOf(selN)}{#if !fresh}<p class="more" data-cb-owner>{pubOwner ? `Owned by team ${pubOwner}` : `No team owns ${selN.name} yet: take ownership of it for your team with`} <!-- R17-12 (RC101): the owner editor has one home, the service page's More > Change owner; the builder links there --><a href={svcHref(selN.name)} data-cb-owner-home>{W.changeOwner} on its page</a></p>{/if}
           {@const lost = ownerLossWords(selN.name, fresh ? '' : pubOwner, svcV.owner ?? '', (o: string) => canAct(teamRef(o), 'blockPublish'))}{#if lost}<p class="callout warn" role="note" data-cb-owner-lost>{lost}</p>{/if}
           {#if nameErr}<p class="ferr" id="cb-name-err" role="alert" data-cb-name-err>{nameErr}</p><p class="more" data-cb-name-keeps>{selN.name} keeps its name until then.</p>{/if}
           <div class="cb-startf" use:form={sbv}>
