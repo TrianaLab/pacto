@@ -28,6 +28,35 @@ import (
 // PACTO_UPDATE_FIELD_CASES=1 rewrites it from the plan check.
 var fieldCheckCasesFile = filepath.Join("..", "..", "pkg", "dashboard", "frontend", "src", "app", "kit", "testdata", "fieldcheck-cases.json")
 
+// routeCase is the refusal the kernel's plan of service svc's contract
+// gives on a fleet snap where its route's host web.example.com is held.
+func routeCase(t *testing.T, name string, snap *fleet.FleetSnapshot, svc string) fieldCase {
+	t.Helper()
+	a := newAttachEnv(t)
+	a.fleet = snap
+	_, err := a.svc.BlockKernel().PlanChange(a.ctx(t), block.Change{Kind: block.KindService, Name: svc, Registry: a.registry, Edit: &block.Edit{Set: map[string]any{"summary": svc}}})
+	r, ok := refusal.As(err)
+	if !ok {
+		t.Fatalf("%s: want a refusal, got %v", name, err)
+	}
+	return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
+}
+
+// templateCase (R16-08) is the refusal for the template a golden path points
+// to, by the rule the plan reads it with before the catalog (its form) and
+// the catalog's answer at url (not there).
+func templateCase(t *testing.T, name, ref, url string) fieldCase {
+	t.Helper()
+	_, err := (&Service{}).InferredTemplate(t.Context(), url, "", fleet.TemplateSubjectPrefix+ref)
+	r, ok := refusal.As(err)
+	if !ok {
+		t.Fatalf("%s: want a refusal, got %v", name, err)
+	}
+	// the stub's address changes per run: the case names the catalog by a fixed host
+	msg := strings.ReplaceAll(r.Message, strings.TrimPrefix(url, "http://"), "catalog.acme.io")
+	return fieldCase{Name: name, Form: "goldenpath", Input: map[string]any{"ref": ref}, Code: string(r.Code), Path: r.Path, Message: msg}
+}
+
 // fieldCase is one invalid input of one form and the server's verdict:
 // the refusal's code, the path it names and its message.
 type fieldCase struct {
@@ -57,29 +86,6 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		return fieldCase{Name: name, Form: "gate", Input: input, Code: string(r.Code), Path: r.Path, Message: r.Message}
 	}
 	now := time.Date(2026, 12, 26, 12, 0, 0, 0, time.UTC)
-	// R15-hosts: a route's public address, through the kernel's plan of the
-	// service's contract, as POST /api/block/plan answers the builder
-	route := func(name, env string) fieldCase {
-		a := newAttachEnv(t)
-		a.fleet = heldFleet("web.example.com", env)
-		_, err := a.svc.BlockKernel().PlanChange(a.ctx(t), block.Change{Kind: block.KindService, Name: "web", Registry: a.registry, Edit: &block.Edit{Set: map[string]any{"summary": "web"}}})
-		r, ok := refusal.As(err)
-		if !ok {
-			t.Fatalf("%s: want a refusal, got %v", name, err)
-		}
-		return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
-	}
-	// R16-08: a service that runs in test and prod on one cluster, its route's host set once for both
-	ownHosts := func(name string) fieldCase {
-		a := newAttachEnv(t)
-		a.fleet = &fleet.FleetSnapshot{GeneratedAt: time.Now()}
-		_, err := a.svc.BlockKernel().PlanChange(a.ctx(t), block.Change{Kind: block.KindService, Name: "web2", Registry: a.registry, Edit: &block.Edit{Set: map[string]any{"summary": "web2"}}})
-		r, ok := refusal.As(err)
-		if !ok {
-			t.Fatalf("%s: want a refusal, got %v", name, err)
-		}
-		return fieldCase{Name: name, Form: "route", Input: map[string]any{"host": "web.example.com"}, Code: string(r.Code), Path: r.Path, Message: r.Message}
-	}
 	ten := 10
 	got := []fieldCase{
 		gate("a provider Settings does not list", e, map[string]any{"prov": "zzz-nobody"}, map[string]any{"type": "external", "provider": "zzz-nobody"}),
@@ -87,30 +93,23 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		gate("no provider", e, map[string]any{"prov": ""}, map[string]any{"type": "external"}),
 		scaleCase(t, now, "replicas past the operation's bound", 99999, nil),
 		scaleCase(t, now, "replicas past the pod quota's room", 15, &ten),
-		route("a host another environment holds on the cluster", "staging"),
+		// R15-hosts: a route's public address, through the kernel's plan of the service's contract, as POST /api/block/plan
+		// answers the builder
+		routeCase(t, "a host another environment holds on the cluster", heldFleet("web.example.com", "staging"), "web"),
 		// R16-08: a gate type's own parameters, through the same plan: a change window that holds nothing
 		gate("a change window that holds nothing", e, map[string]any{"t": "window", "days": []any{}, "hours": ""}, map[string]any{"type": "window", "timezone": "UTC"}),
 		gate("an approval nobody gives", e, map[string]any{"t": "approval", "who": "", "n": 1}, map[string]any{"type": "approval", "approvers": []any{}, "count": 1}),
 		gate("a readiness above the scale", e, map[string]any{"t": "readiness", "min": 150}, map[string]any{"type": "readiness", "minScore": 150}),
 		gate("a policy bundle by a tag", e, map[string]any{"t": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}, map[string]any{"type": "policy", "bundle": "oci://ghcr.io/acme/policies/prod:1.0.0"}),
 		gate("waves whose first covers nothing", e, map[string]any{"t": "progressive", "waves": "0,100", "wait": ""}, map[string]any{"type": "progressive", "waves": 2, "sizes": []any{"0%"}}),
-		ownHosts("a host the service's two environments on one cluster both ask for"),
+		// R16-08: a service that runs in test and prod on one cluster, its route's host set once for both
+		routeCase(t, "a host the service's two environments on one cluster both ask for", &fleet.FleetSnapshot{GeneratedAt: time.Now()}, "web2"),
 	}
 	// R16-08: the template a golden path points to, by the rule the plan reads it with before the catalog (its form) and
 	// the catalog's answer (not there)
-	template := func(name, ref, url string) fieldCase {
-		_, err := (&Service{}).InferredTemplate(t.Context(), url, "", fleet.TemplateSubjectPrefix+ref)
-		r, ok := refusal.As(err)
-		if !ok {
-			t.Fatalf("%s: want a refusal, got %v", name, err)
-		}
-		// the stub's address changes per run: the case names the catalog by a fixed host
-		msg := strings.ReplaceAll(r.Message, strings.TrimPrefix(url, "http://"), "catalog.acme.io")
-		return fieldCase{Name: name, Form: "goldenpath", Input: map[string]any{"ref": ref}, Code: string(r.Code), Path: r.Path, Message: msg}
-	}
 	got = append(got,
-		template("a template that is no namespace/name", "My Template!", "https://catalog.acme.io"),
-		template("a template the catalog does not hold", "default/payments-api-template", backstageStub(t, 200, templatePage)),
+		templateCase(t, "a template that is no namespace/name", "My Template!", "https://catalog.acme.io"),
+		templateCase(t, "a template the catalog does not hold", "default/payments-api-template", backstageStub(t, 200, templatePage)),
 	)
 	// R15-forms: Connect's field validator is the source check, planned through the kernel as POST /api/block/plan
 	// answers a new connection (action create)

@@ -183,17 +183,7 @@ func followMCP(t *testing.T, cs *mcpsdk.ClientSession, line, call string, codes 
 		codes[r.Code] = true
 		trail = append(trail, string(r.Code)+" at "+r.Path+" -> "+r.MCP)
 		at := line + "\n  " + strings.Join(trail, "\n  ")
-		switch {
-		case r.Code == refusal.NotFound && len(trail) > 2:
-			t.Errorf("an MCP next step answers NotFound: %s\n%s", r.Message, at)
-			return
-		case seen[string(r.Code)+r.Path]:
-			t.Errorf("an MCP next step refuses %s at %s again:\n%s", r.Code, r.Path, at)
-			return
-		case r.MCP == "" || personStep(r.CLI) || strings.HasPrefix(r.MCP, "pacto_block_publish") || slices.Contains(outside, r.Code) || slices.Contains(personCodes, r.Code):
-			return // a person's step: the CLI names it
-		case r.MCP == call:
-			t.Errorf("the MCP next step is the refused call:\n%s", at)
+		if mcpWalkEnds(t, r, call, len(trail), seen, at) {
 			return
 		}
 		seen[string(r.Code)+r.Path] = true
@@ -208,6 +198,27 @@ func followMCP(t *testing.T, cs *mcpsdk.ClientSession, line, call string, codes 
 		call = next
 	}
 	t.Errorf("following the MCP next steps does not converge in %d steps:\n%s\n  %s", convergeSteps, line, strings.Join(trail, "\n  "))
+}
+
+// mcpWalkEnds reports whether the MCP walk ends at refusal r of call, the
+// trailLen-th step: an error where it answers NotFound past the first step,
+// refuses the same code at the same path again or names the refused call
+// itself; no error where the step is a person's (the CLI names it).
+func mcpWalkEnds(t *testing.T, r *refusal.Refusal, call string, trailLen int, seen map[string]bool, at string) bool {
+	t.Helper()
+	switch {
+	case r.Code == refusal.NotFound && trailLen > 2:
+		t.Errorf("an MCP next step answers NotFound: %s\n%s", r.Message, at)
+	case seen[string(r.Code)+r.Path]:
+		t.Errorf("an MCP next step refuses %s at %s again:\n%s", r.Code, r.Path, at)
+	case r.MCP == "" || personStep(r.CLI) || strings.HasPrefix(r.MCP, "pacto_block_publish") || slices.Contains(outside, r.Code) || slices.Contains(personCodes, r.Code):
+		// a person's step: the CLI names it
+	case r.MCP == call:
+		t.Errorf("the MCP next step is the refused call:\n%s", at)
+	default:
+		return false
+	}
+	return true
 }
 
 // personStep reports whether cli is a step only a person takes: publishing.

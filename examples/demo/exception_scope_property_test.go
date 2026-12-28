@@ -57,13 +57,7 @@ func TestDemoExceptionScopeIsThePlansCovers(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var svcs []string
-		for _, it := range a.Items {
-			if !slices.Contains(svcs, it.Service) {
-				svcs = append(svcs, it.Service)
-			}
-		}
-		for _, svc := range svcs {
+		for _, svc := range affectedServiceNames(a.Items) {
 			before := fleet.ExceptionCovers(a.Items, svc, false)
 			in := dashboard.BlockChangeInput{Kind: "service", Name: svc, AcceptVulnerability: &dashboard.BlockAcceptVulnerability{ID: adv.ID, Until: until, Reason: "unused path"}}
 			var p dashboard.BlockPlan
@@ -85,18 +79,37 @@ func TestDemoExceptionScopeIsThePlansCovers(t *testing.T) {
 				t.Errorf("%s on %s: the review covers %v, the published record covers %v", adv.ID, svc, p.Covers, got)
 			}
 			_, digest, _ := strings.Cut(pub.Ref, "@")
-			ev, err := w.audit.reader.Read(auditlog.Filter{Objects: []string{svc}, Limit: auditlog.MaxLimit}, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, e := range ev.Events {
-				if e.Digest == digest && !strings.HasPrefix(e.Action, "accepted "+adv.ID+" on "+strings.Join(p.Covers, ", ")+" until ") {
-					t.Errorf("%s on %s: the Audit log reads %q, the review covers %v", adv.ID, svc, e.Action, p.Covers)
-				}
-			}
+			assertAuditNamesCovers(t, w.audit.reader, adv.ID, svc, digest, p.Covers)
 		}
 	}
 	if published == 0 {
 		t.Fatal("no exception was published: the property held over nothing")
+	}
+}
+
+// affectedServiceNames is the services the affected items name, each once,
+// in the order they first appear.
+func affectedServiceNames(items []fleet.AffectedItem) []string {
+	var svcs []string
+	for _, it := range items {
+		if !slices.Contains(svcs, it.Service) {
+			svcs = append(svcs, it.Service)
+		}
+	}
+	return svcs
+}
+
+// assertAuditNamesCovers holds every Audit log event on svc for the
+// published digest to name the accepted advisory id on exactly covers.
+func assertAuditNamesCovers(t *testing.T, r *auditlog.Reader, id, svc, digest string, covers []string) {
+	t.Helper()
+	ev, err := r.Read(auditlog.Filter{Objects: []string{svc}, Limit: auditlog.MaxLimit}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ev.Events {
+		if e.Digest == digest && !strings.HasPrefix(e.Action, "accepted "+id+" on "+strings.Join(covers, ", ")+" until ") {
+			t.Errorf("%s on %s: the Audit log reads %q, the review covers %v", id, svc, e.Action, covers)
+		}
 	}
 }
