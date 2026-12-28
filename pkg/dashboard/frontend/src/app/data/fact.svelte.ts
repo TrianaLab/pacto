@@ -148,9 +148,9 @@ let inflight = 0;
 // factsBusy: a read is queued or on its way in this copy of the client (facts.testkit's factsIdle waits on it)
 export const factsBusy = () => inflight > 0 || queue.size > 0;
 { type Answer = { key: string; scope: unknown; state: string; total?: number; rows?: readonly unknown[] };
-  type Said = { key: string; scope: unknown; total: number; text: string };
+  type Said = { key: string; scope: unknown; total: number; text: string; on: string };
   const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => Answer[]; said: () => Said[] }>; __pactoFactsBusy?: () => boolean; __pactoFactsAnswers?: () => Answer[]; __pactoFactsSaid?: () => Said[] };
-  (g.__pactoFactsHooks ??= new Set()).add({ busy: factsBusy, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()] });
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: factsBusy, answers: () => Object.values(store).map((f) => ({ key: f.key, scope: f.scope ?? {}, state: f.state, total: f.state === 'known' ? f.total : undefined, rows: f.state === 'known' ? f.rows.slice(0, 1) : undefined })), said: () => [...saids.values()].filter((x) => x.on === here()) });
   g.__pactoFactsBusy = () => [...g.__pactoFactsHooks!].some((h) => h.busy());
   g.__pactoFactsAnswers = () => [...g.__pactoFactsHooks!].flatMap((h) => h.answers());
   g.__pactoFactsSaid = () => [...g.__pactoFactsHooks!].flatMap((h) => h.said()); }
@@ -232,13 +232,16 @@ export function refreshFacts(prefix: string) {
 // noted (key, the scope the server took it over, total, the words), the latest words per key and scope, and the behavioural
 // detector reads the notes (__pactoFactsSaid) and holds the words it finds on the page to that fact like any figure.
 // ponytail: one note per key, scope and wording ever said, bounded like the store by the keys and scopes the pages ask
-const saids = new Map<string, { key: string; scope: Wire['scope']; total: number; text: string }>();
+// R17 (rule 6): a note is kept for the address it was said on: a page reached later never reads the words a page before it
+// said over another scope ("15 things you can fix" said over team:payments, read again on ?show=all over everything)
+const saids = new Map<string, { key: string; scope: Wire['scope']; total: number; text: string; on: string }>();
+const here = () => (typeof location === 'undefined' ? '' : location.hash);
 export const factSaid = (f: Fact, many?: string, one?: string): string => {
   if (f.state !== 'known') return f.state === 'loading' ? '…' : 'unknown';
   // a key the registry counts by its own words (says) is said in them, whatever word the sentence asked for
   const text = f.says ? plural(f.total, ...f.says) : plural(f.total, one ?? f.unit, many ?? f.many), at = `${f.key}|${JSON.stringify(f.scope ?? {})}`;
   for (const [k, v] of saids) if (k.startsWith(at + '|') && v.total !== f.total) saids.delete(k);
-  saids.set(`${at}|${text}`, { key: f.key, scope: f.scope ?? {}, total: f.total, text });
+  saids.set(`${at}|${text}`, { key: f.key, scope: f.scope ?? {}, total: f.total, text, on: here() });
   return text;
 };
 // factMore: how many rows of a known fact a list folded after shown leaves under Show more (a fact read or unknown has no
