@@ -1,7 +1,9 @@
 package block
 
 import (
+	"errors"
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"testing"
@@ -103,47 +105,81 @@ func diffOf(path string) diff.Result {
 	return diff.Result{Classification: diff.PotentialBreaking, Changes: []diff.Change{{Path: path, Type: diff.Added}}}
 }
 
-// TestAccountNotesThroughAnAdapter: the producers an adapter the offering
-// binds requires are judged as its own, for the adapter's environments; an
-// adapter that does not resolve and an identity naming no account are
-// skipped, and a bound producer that does not read is unchecked by name.
-// An offering change that sets allowedAccounts gets the notes on its plan.
+// TestAccountNotesThroughAnAdapter (unified audit R16-13): an adapter the
+// offering binds brings the producers the registry holds that pin the
+// package it installs, for the adapter's environments; a configuration
+// that runs as no account stands for the producers of the packages it
+// depends on. An adapter that does not resolve, or installs no package,
+// adds none; a package no producer pins is unchecked with the producer
+// plan that pins it as the next step; a bound producer that does not read
+// is unchecked by name.
 func TestAccountNotesThroughAnAdapter(t *testing.T) {
-	doc := []byte(`kind: Producer
-name: provider-aws
-version: 1.0.0
-spec:
-  type: provider
-  package: xpkg.example.io/provider-aws:v1@sha256:` + strings.Repeat("a", 64) + `
-  identity:
-    - {member: eu-prod, cloud: aws, source: IRSA, principal: "arn:aws:iam::210987654321:role/crossplane"}
-    - {member: eu-dev, cloud: aws, source: IRSA, principal: "not-an-arn"}
-`)
-	prod := "reg.io/acme/producers/provider-aws:1.0.0@sha256:p"
-	reg := (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/producers/provider-aws", Digest: "sha256:p"}, Kind: KindProducer, Name: "provider-aws",
-		Files: map[string][]byte{producer.File: doc}}).
-		add(Block{Ref: Ref{Repo: "reg.io/acme/adapters/pg/aws", Digest: "sha256:a"}, Kind: KindAdapter, Name: "pg-aws",
-			Requires: []Requirement{{Kind: RequirementProducer, Name: "aws", Ref: prod}, {Kind: string(KindInterface), Name: "postgresql"}}})
-	k := NewKernel(Options{Registry: reg})
+	k := packageKernel()
 	reqs := []Requirement{
-		{Kind: string(KindAdapter), Name: "adapters.production", Ref: "oci://reg.io/acme/adapters/pg/aws@sha256:a", Environments: []string{"production"}},
+		{Kind: string(KindAdapter), Name: "adapters.production", Ref: "oci://reg.io/acme/adapters/pg/aws:1.0.0@sha256:a", Environments: []string{"production"}},
 		{Kind: string(KindAdapter), Name: "adapters.staging", Ref: "reg.io/acme/adapters/missing@sha256:z"},
+		{Kind: string(KindAdapter), Name: "adapters.qa", Ref: "reg.io/acme/adapters/pg/nopkg@sha256:n"},
+		{Kind: string(KindAdapter), Name: "adapters.edge", Ref: "reg.io/acme/adapters/pg/orphan@sha256:o"},
 		{Kind: RequirementProducer, Name: "dev", Ref: "reg.io/acme/producers/missing:1.0.0@sha256:z"},
 	}
-	notes := k.accountNotes(t.Context(), &Plan{}, producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs)
-	if len(notes) != 2 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "210987654321") ||
-		!strings.Contains(notes[0].Message, "production") || strings.Contains(notes[0].Message, "eu-dev") ||
-		notes[1].Code != refusal.AccountsUnchecked || !strings.Contains(notes[1].Message, "producer missing") {
+	notes := k.accountNotes(t.Context(), &Plan{Change: Change{Registry: "reg.io/acme"}}, producer.Binding{AllowedAccounts: []string{"123456789012"}}, reqs)
+	orphan := "reg.io/acme/crossplane/orphan:1.0.0@sha256:" + strings.Repeat("e", 64)
+	plan := CallOf(Change{Kind: KindProducer, Name: "orphan", Registry: "reg.io/acme"}, map[string]any{"values.package": orphan})
+	if len(notes) != 3 || notes[0].Code != refusal.AccountsUnchecked || !strings.Contains(notes[0].Message, orphan) || notes[0].Command != plan.CLI || notes[0].MCP != plan.MCP ||
+		notes[1].Code != refusal.AccountExcluded || !strings.Contains(notes[1].Message, "producer provider-aws") || !strings.Contains(notes[1].Message, "production") ||
+		notes[2].Code != refusal.AccountsUnchecked || !strings.Contains(notes[2].Message, "producer missing") {
 		t.Fatalf("%+v", notes)
 	}
-	p := &Plan{Name: "pg", Change: Change{Kind: KindOffering, Name: "pg", Edit: &Edit{Set: map[string]any{"allowedAccounts": []any{"123456789012"}}}},
-		Files: map[string][]byte{ProducersFile: []byte("producers: {production: " + prod + "}\nallowedAccounts: [\"123456789012\"]\n")}}
-	k.producersOf(t.Context(), p)
-	if !slices.ContainsFunc(p.Notes, func(n Note) bool {
-		return n.Code == refusal.AccountExcluded && strings.Contains(n.Message, "210987654321")
-	}) {
-		t.Fatalf("the plan's notes: %+v", p.Notes)
+	if got := packageProducers(nil, "reg.io/acme/crossplane/pg-aws:1.0.0"); got != nil {
+		t.Fatalf("a package named with no digest is pinned by none: %+v", got)
 	}
+	prov := heldProducer{doc: producer.Doc{Name: "p", Spec: producer.Spec{Package: "x.io/p@sha256:p",
+		Identity: []producer.Identity{{Member: "m", Cloud: "aws", Source: "IRSA", Principal: "arn:aws:iam::210987654321:role/r"}}}}}
+	lone := heldProducer{doc: producer.Doc{Name: "c", Spec: producer.Spec{Package: "x.io/c@sha256:c", Dependencies: []producer.Package{{Type: "provider", Package: "x.io/gone@sha256:g"}}}}}
+	if got := packageProducers([]heldProducer{prov, lone}, "x.io/p@sha256:p"); len(got) != 1 || got[0].doc.Name != "p" {
+		t.Fatalf("a provider pinned stands for itself: %+v", got)
+	}
+	if got := packageProducers([]heldProducer{prov, lone}, "oci://x.io/c@sha256:c"); len(got) != 1 || got[0].doc.Name != "c" {
+		t.Fatalf("a configuration whose dependencies no producer pins stands for itself: %+v", got)
+	}
+	paged := &fakeRegistry{}
+	for i := range MaxListPage + 1 {
+		paged.add(Block{Ref: Ref{Repo: fmt.Sprintf("reg.io/acme/producers/p%d", i), Digest: "sha256:p"}, Kind: KindProducer,
+			Files: map[string][]byte{producer.File: []byte(fmt.Sprintf("kind: Producer\nname: p%d\nversion: 1.0.0\nspec: {type: provider, package: x.io/p%d@sha256:p}\n", i, i))}})
+	}
+	if got := NewKernel(Options{Registry: paged}).heldProducers(t.Context(), "reg.io/acme"); len(got) != MaxListPage+1 {
+		t.Fatalf("producers on the second page: %d", len(got))
+	}
+	if NewKernel(Options{Registry: &fakeRegistry{listErr: errors.New("down")}}).heldProducers(t.Context(), "r") != nil {
+		t.Fatal("a listing that does not read holds producers")
+	}
+}
+
+// packageKernel is a kernel whose registry holds provider-aws (pinning its
+// provider package, running as 210987654321 on eu-prod), the configuration
+// pg-aws-config pinning the pg-aws package and depending on provider-aws,
+// the pg-aws adapter of the postgresql interface installing that package,
+// an adapter that installs none and one whose package no producer pins.
+func packageKernel() *Kernel {
+	provider := "xpkg.example.io/provider-aws:v1@sha256:" + strings.Repeat("a", 64)
+	pkg := "reg.io/acme/crossplane/pg-aws:1.0.0@sha256:" + strings.Repeat("c", 64)
+	prov := []byte("kind: Producer\nname: provider-aws\nversion: 1.0.0\nspec:\n  type: provider\n  package: " + provider + "\n  identity:\n" +
+		"    - {member: eu-prod, cloud: aws, source: IRSA, principal: \"arn:aws:iam::210987654321:role/crossplane\"}\n" +
+		"    - {member: eu-dev, cloud: aws, source: IRSA, principal: \"not-an-arn\"}\n")
+	conf := []byte("kind: Producer\nname: pg-aws-config\nversion: 1.0.0\nspec:\n  type: configuration\n  package: " + pkg + "\n  dependencies:\n    - {type: provider, package: " + provider + "}\n")
+	adapter := func(repo, digest, producers string) Block {
+		return Block{Ref: Ref{Repo: repo, Version: "1.0.0", Digest: digest}, Kind: KindAdapter, Name: path.Base(repo), Version: "1.0.0",
+			Requires: []Requirement{{Kind: string(KindInterface), Name: "postgresql"}}, Files: map[string][]byte{ProducersFile: []byte(producers)}}
+	}
+	target := "target: {apiVersion: x.io/v1, kind: PostgreSQL}\n"
+	reg := (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/producers/provider-aws", Version: "1.0.0", Digest: "sha256:p"}, Kind: KindProducer, Name: "provider-aws",
+		Files: map[string][]byte{producer.File: prov}}).
+		add(Block{Ref: Ref{Repo: "reg.io/acme/producers/pg-aws-config", Version: "1.0.0", Digest: "sha256:k"}, Kind: KindProducer, Name: "pg-aws-config",
+			Files: map[string][]byte{producer.File: conf}}).
+		add(adapter("reg.io/acme/adapters/pg/aws", "sha256:a", "producer: oci://"+pkg+"\n"+target)).
+		add(adapter("reg.io/acme/adapters/pg/nopkg", "sha256:n", target)).
+		add(adapter("reg.io/acme/adapters/pg/orphan", "sha256:o", "producer: oci://reg.io/acme/crossplane/orphan:1.0.0@sha256:"+strings.Repeat("e", 64)+"\n"+target))
+	return NewKernel(Options{Registry: reg})
 }
 
 // TestAdaptersFollowEveryPage: the implementers are read across every page
@@ -175,26 +211,6 @@ func TestAdaptersFollowEveryPage(t *testing.T) {
 	}
 }
 
-// boundOnlyKernel is a kernel whose registry holds provider-aws, running
-// as 210987654321 on eu-prod, and the pg-aws adapter of the postgresql
-// interface that requires it; the offering pg binds neither.
-func boundOnlyKernel() *Kernel {
-	doc := []byte(`kind: Producer
-name: provider-aws
-version: 1.0.0
-spec:
-  type: provider
-  package: xpkg.example.io/provider-aws:v1@sha256:` + strings.Repeat("a", 64) + `
-  identity:
-    - {member: eu-prod, cloud: aws, source: IRSA, principal: "arn:aws:iam::210987654321:role/crossplane"}
-`)
-	reg := (&fakeRegistry{}).add(Block{Ref: Ref{Repo: "reg.io/acme/producers/provider-aws", Version: "1.0.0", Digest: "sha256:p"}, Kind: KindProducer, Name: "provider-aws",
-		Files: map[string][]byte{producer.File: doc}}).
-		add(Block{Ref: Ref{Repo: "reg.io/acme/adapters/pg/aws", Version: "1.0.0", Digest: "sha256:a"}, Kind: KindAdapter, Name: "pg-aws", Version: "1.0.0",
-			Requires: []Requirement{{Kind: RequirementProducer, Name: "aws", Ref: "reg.io/acme/producers/provider-aws:1.0.0@sha256:p"}, {Kind: string(KindInterface), Name: "postgresql"}}})
-	return NewKernel(Options{Registry: reg})
-}
-
 // unboundOffering is the plan of pg, implementing postgresql, that sets
 // allowedAccounts over the producers file producers.
 func unboundOffering(producers string) *Plan {
@@ -223,9 +239,9 @@ func TestAccountsJudgedAgainstTheBoundProducerOnly(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := unboundOffering(producers)
-			boundOnlyKernel().producersOf(t.Context(), p)
+			packageKernel().producersOf(t.Context(), p)
 			notes := accountNotesOf(p)
-			bind := CallOf(p.Change, map[string]any{"adapter": "oci://reg.io/acme/adapters/pg/aws:1.0.0@sha256:a"})
+			bind := CallOf(p.Change, map[string]any{"adapter": "oci://reg.io/acme/adapters/pg/aws:1.0.0@sha256:a"}) // the first pinned adapter listed
 			if len(notes) != 1 || notes[0].Code != refusal.AccountsUnchecked ||
 				!strings.Contains(notes[0].Message, "cannot be checked until a producer is bound to this offering") {
 				t.Fatalf("an unbound producer is judged, or the note says otherwise: %+v", notes)
@@ -252,5 +268,31 @@ func TestAccountsUncheckedNamesTheBoundProducer(t *testing.T) {
 		notes[1].Code != refusal.AccountsUnchecked || !strings.Contains(notes[1].Message, "producer provider-gcp") ||
 		notes[1].Command != "pacto block get producer/provider-gcp --detail install --registry reg.io/acme" || !strings.Contains(notes[1].Next, notes[1].Command) {
 		t.Fatalf("%+v", notes)
+	}
+}
+
+// TestAccountsBindStepConverges (unified audit R16-13): following the
+// unchecked note's run line, which binds the adapter of the offering's
+// interface, judges allowedAccounts against the producer that adapter
+// brings: ACCOUNT_EXCLUDED naming provider-aws, never a second "binds
+// none" with the same step.
+func TestAccountsBindStepConverges(t *testing.T) {
+	k := packageKernel()
+	p := unboundOffering("")
+	k.producersOf(t.Context(), p)
+	first := accountNotesOf(p)
+	if len(first) != 1 || first[0].Code != refusal.AccountsUnchecked {
+		t.Fatalf("the first plan: %+v", first)
+	}
+	adapter := "oci://reg.io/acme/adapters/pg/aws:1.0.0@sha256:a"
+	if first[0].Command != CallOf(p.Change, map[string]any{"adapter": adapter}).CLI {
+		t.Fatalf("the run line binds another adapter: %s", first[0].Command)
+	}
+	next := unboundOffering("adapter: " + adapter + "\n")
+	next.Change = withSet(p.Change, map[string]any{"adapter": adapter})
+	k.producersOf(t.Context(), next)
+	notes := accountNotesOf(next)
+	if len(notes) != 1 || notes[0].Code != refusal.AccountExcluded || !strings.Contains(notes[0].Message, "producer provider-aws") || !strings.Contains(notes[0].Message, "210987654321") {
+		t.Fatalf("following the run line does not converge: %+v", notes)
 	}
 }
