@@ -57,7 +57,7 @@ export const SHELL_FACTS = {
   'contract.secrets': { served: true, scope: 'object', read: 'facts', what: "one contract revision's secrets (pkg/facts pagefigs.go)" },
   'contract.sections': { served: true, scope: 'object', read: 'facts', what: "one contract revision's sections (pkg/facts pagefigs.go)" },
   'contract.sectionsDeclared': { served: true, scope: 'object', read: 'facts', what: "one contract revision's sectionsDeclared (pkg/facts pagefigs.go)" },
-  'cve.affected': { served: true, scope: 'object', read: 'facts', what: "one advisory's affected (pkg/facts pagefigs.go)" },
+  'cve.affected': { served: true, scope: 'object', read: 'facts', what: "one advisory's affected (pkg/facts pagefigs.go): in production, running elsewhere or running nowhere", parts: ['cve.production', 'cve.runningElsewhere', 'cve.idle'] },
   'cve.idle': { served: true, scope: 'object', read: 'facts', what: "one advisory's idle (pkg/facts pagefigs.go)" },
   'cve.production': { served: true, scope: 'object', read: 'facts', what: "one advisory's production (pkg/facts pagefigs.go)" },
   'cve.running': { served: true, scope: 'object', read: 'facts', what: "one advisory's running (pkg/facts pagefigs.go)" },

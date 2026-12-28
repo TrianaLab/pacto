@@ -1,7 +1,7 @@
 // fact-divergence (unified audit round 16: RC12 RC06 RC60 RC10 RC02 RC85): the behavioural divergence detector. It plays
-// the built demo the way the auditors did and holds what every surface draws to the served facts, by the six rules of
+// the built demo the way the auditors did and holds what every surface draws to the served facts, by the seven rules of
 // fact-divergence-lib.mjs: equal fact equal number, a figure equals its rows, settled means known, one status per object,
-// one answer per person, scope is honoured. Code-shape guardrails held while these families came back; this reads the page.
+// one answer per person, scope is honoured, related facts agree. Code-shape guardrails held while these families came back; this reads the page.
 //   combos   a fixture and a persona: the default fleet as Alice, Carol and Val (view only, switched to in the tab, as a
 //            person does), ?scale=1000, ?empty=1, ?state=long, a slow read (?state=loading&delay=) and a failed one
 //            (?state=error on the facts of one key family)
@@ -38,6 +38,9 @@ export const COMBOS = [
 // team address under a lens that looks across everything (No owner)
 const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/?show=payments&lens=unowned', '#/audit?show=payments', '#/offerings?show=payments',
   // the drill, every level (R16: the Home domain discs were never reached): the fleet's domains, the service, its cause, its reach
+  // R17 rule 7: the Stages and services whose header, To do and ladder said different things (a version nobody could name
+  // beside a ladder naming it, "Nothing to do" beside Problem cards)
+  '#/stages/orders-service/prod', '#/stages/payments-service/prod', '#/services/subscriptions', '#/services/pay-agent',
   '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc%2Cfinding', '#/?drill=checks%3Aorders-service%3Aruntime&dp=fleet%2Csvc%2Creach'];
 
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
@@ -70,7 +73,7 @@ await Promise.all(combos.map((c) => run(async () => {
     await p.goto(url('#/'), { timeout: 60000 }); await p.waitForFunction(DRAWN, null, { timeout: c.slow ? 240000 : 60000, polling: 100 }).catch(() => {}); await settle(p, c.slow ? 120000 : cap);
     // a persona other than Alice is switched to in the tab (the User menu's Switch person): the switch itself changes nothing
     if (c.as !== 'alice') { const err = await p.evaluate((n) => window.__pactoSetPersona(n), c.as); if (err) log.push(`${c.name}: switching to ${c.as} failed: ${err}`); await settle(p, cap); await p.waitForTimeout(1500);
-      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], sums: [], toasts }, served: {} }); }
+      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], nones: [], unnamed: [], toasts }, served: {} }); }
     for (const h of ROUTES) {
       try {
         await p.evaluate((h) => { window.__fdToasts = []; location.hash = h; }, h);

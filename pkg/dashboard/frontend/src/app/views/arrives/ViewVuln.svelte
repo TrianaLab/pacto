@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FactRow } from '../../data/fact.svelte.ts';
+  import type { Fact, FactRow } from '../../data/fact.svelte.ts';
   import { svcKeyOfRow, rowText } from '../../data/factRows.ts';
   import { glyphOf, toneOf, wordOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
@@ -35,7 +35,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
-  import { type Aud, vFacts, vLine, nOf, found, perService, pkgOf, revOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
+  import { type Aud, vFacts, vLine, found, perService, pkgOf, revOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
   import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable, gateStrip } from '../../data/flows/vuln.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
@@ -145,7 +145,9 @@
     <FactList k="cve.consumers" at={{ object: id }} per={12} page="vcp" label="who depends on the revisions that carry {id}">{#snippet list(rows)}{@render drawn(consOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
-  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><Legend cls="vl-key" items={[c.prod?.state === 'known' === false ? ['stg', `${nOf(c.run)} running, environment unknown`] : ['prod', `${nOf(c.prod)} in production`], ['none', `${nOf(c.none)} not running`], ['vex', `${nOf(c.vex)} not affected (VEX)`], ['unk', `${nOf(c.unk)} Unknown`]]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}{x[1]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> with no SBOM{/if}</span></div>
+  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><!-- R17-01 (rule 7, cve.affected=sum): the legend's buckets are the served parts of the services it affects, every one
+       drawn (in production, running elsewhere, not running), so they add up to "3 services affected"; with no environment
+       read, the running ones are one bucket whose environment is unknown --><Legend cls="vl-key" items={[...(c.prod.state === 'known' || c.prod.state === 'loading' ? [['prod', c.prod, 'in production'], ['stg', c.elsewhere, 'running elsewhere']] as [string, Fact, string][] : [['stg', c.run, 'running, environment unknown']] as [string, Fact, string][]), ['none', c.none, 'not running'], ['vex', c.vex, 'not affected (VEX)'], ['unk', c.unk, 'Unknown']] as [string, Fact, string][]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}<FactFig f={x[1]} bare /> {x[2]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> with no SBOM{/if}</span></div>
   {/snippet}</TodoRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it <span class="more" data-vheading>{vulnHeading(F)}</span></h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->

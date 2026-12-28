@@ -99,9 +99,12 @@
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
   const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${wordOf('completeness.name', m.section, m.section)} ${fmt(m.count)}`).join(' · '));
-  const sev = $derived(attention.severities);
   const items = $derived(attention.items ?? []);
-  const nErr = $derived(sev?.errors ?? 0);
+  // R17-01 (rule 7, services.problem=sum): the answer counts the services with an error and with a warning, the served parts
+  // of the services with a problem every other surface counts, never the attention list's findings (35 errors and 28
+  // warnings beside "42 services with problems" and "46 open problems")
+  const FE = $derived(fact('services.error', homeScope())), FWn = $derived(fact('services.warning', homeScope()));
+  const nErr = $derived(FE.state === 'known' ? FE.total : null);
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
@@ -127,7 +130,7 @@
 
 {#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
-    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong>{plural(nErr, 'error')} and {plural(sev?.warnings ?? 0, 'warning')} are open</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    {#if fleet}<p class="answer" id="answer">{#if nErr}<strong><FactFig f={FE} /> {nErr === 1 ? 'has' : 'have'} an error and <FactFig f={FWn} /> a warning</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r" role="group" aria-label={fS.label}>
       <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv.state === 'known' ? FSv.total : undefined}><b class="kf-n" id="svc-v">{#if FSv.state === 'known'}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
       <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>

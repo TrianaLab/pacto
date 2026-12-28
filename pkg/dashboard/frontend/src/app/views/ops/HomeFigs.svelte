@@ -39,7 +39,9 @@
       <p class="mfig-head"><b class="kf-n" data-fig-headline={id} data-fig={id} data-fig-scope="view" data-fig-value={id === 'services' && FSv.state === 'known' ? FSv.total : undefined}>{#if id === 'services' && FSv.state === 'known'}<FactFig f={FSv} bare />{:else}{f.value}{/if}</b> <span class="kf-l">{f.label}</span></p>
       <div class="grid g2">
         {#each BYS as [k, l] (k)}{@const rows = breakdown(id, k, by[k])}
-          <Fig question={l} answer={by[k] == null ? 'Unknown: Pacto could not read this grouping.' : rows.length ? undefined : 'Zero groups of this kind in your view.'}>
+          <!-- R17-13: the headline counts each service once; an environment counts each place a service runs there (and each
+               declared environment it does not run in), so its figures are another measure and the answer says so -->
+          <Fig question={l} answer={by[k] == null ? 'Unknown: Pacto could not read this grouping.' : !rows.length ? 'Zero groups of this kind in your view.' : k === 'environment' && id !== 'services' ? `Each environment counts every place a service runs there, so these never add up to the ${id === 'match' ? 'match' : 'completeness'} above, which counts each service once.` : undefined}>
             {#if rows.length}{@const max = Math.max(1, ...rows.map((r) => r.n ?? 0))}<ol class="bars hb" data-fig-by={k}>{#each rows as r (r.key)}<li><a href={r.href}><bdi>{r.label}</bdi></a><span class="bar"><i style="inline-size:{((r.n ?? 0) / max) * 100}%"></i></span><span class="v">{r.text}</span></li>{/each}</ol>{/if}
           </Fig>
         {/each}

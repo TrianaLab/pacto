@@ -2,7 +2,7 @@
   import { FieldCheck, ruleCheck, type PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
-  import { decisionOfRow, rowText } from '../../data/factRows.ts';
+  import { decisionOfRow, rowText, stageOfRow } from '../../data/factRows.ts';
   import FactFig, { factAttrs } from '../../kit/FactFig.svelte';
   import { figAttrs } from '../../data/figures.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
@@ -172,6 +172,8 @@
     {:else if !M && !ro}<p class="more">Pacto could not read the platform map: this environment cannot be edited here now.</p>{/if}
   </details>
   <details class="md envp-live" use:openAt={first === 'live'}><summary>Live state</summary>
+    <!-- R17-01 (rule 7, environment.attention opens its rows): the map's "N to look at" opens here, every one of its Stages listed -->
+    <h3 class="h4">To look at <span class="more"><FactFig f={fact('environment.attention', { object: r.name })} /></span></h3><FactList k="environment.attention" at={{ object: r.name }} page="eap" label="the Stages to look at in {r.name}" cls="rows env-attn">{#snippet row(x)}{@const sv = stageOfRow(x).svc}<li data-env-attn={sv}><a class="t1" href="#/stages/{encodeURIComponent(sv)}/{encodeURIComponent(r.id)}">{rowText(x)}</a></li>{/snippet}{#snippet none()}<p class="more">Nothing to look at in {r.name}: every Stage here runs a version verified there.</p>{/snippet}</FactList>
     <h3 class="h4">Changes here <span class="more" {...figAttrs('delivery.envChanges', id)}>{#if EC}<FactFig f={EC} bare />{/if}</span></h3>{#if !X}<p class="more">Open Delivery to see the changes moving through it.</p>{:else}<FactList k="delivery.envChanges" at={{ ...shownSc(), object: r.id }} page="ecp" label="the changes moving through {r.name}">{#snippet list(rows)}{#if ontok}<div class="lm-tks">{#each ecOf(rows) as e (e.row)}{#if e.t}<TokChip t={e.t} onopen={ontok} />{:else}<span class="tag">{e.said}</span>{/if}{/each}</div>{:else}<ul class="dl">{#each ecOf(rows) as e (e.row)}{#if e.t}<DlvItem i={e.t} />{:else}<li>{e.said}</li>{/if}{/each}</ul>{/if}{/snippet}{#snippet none()}<p class="more">Quiet.</p>{/snippet}</FactList>{/if}
     <h3 class="h4">Where it runs <span class="more">{envSummary(r.envs)}</span></h3><EnvGrid id={r.id} envs={r.envs} env={{ name: r.name, prov: r.prov }} />
     <AuditSection read objs={[]} ref="environment/{name}" label={name} env={name} fold />

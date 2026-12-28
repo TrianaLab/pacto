@@ -30,7 +30,7 @@ import { BUILDER_FACTS } from './builder/facts.ts';
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
 // says: the words a figure of the key counts by, one and many, where the server's unit names a thing several keys count
 // (data/facts.says.ts, a leaf the facts client reads at load): every figure and sentence of the key says them
-// person (R17-04, RC02): the answer depends on who reads it (pkg/facts Def.PersonScoped, testdata/facts-person-keys.json):
+// person (R17-04, RC02): the answer depends on who reads it (pkg/facts Def.PersonScoped: its addressed relation in testdata/facts-relations.json):
 // a figure of it is the reader's own and is drawn only in a sentence addressed to them; every other key is the fleet's
 export type FactDef = { scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served: true; person?: true; says?: readonly [one: string, many: string] };
 
@@ -181,10 +181,8 @@ export const REGISTRY = {
   // ── the builder's, Build's and the pending drafts strip's (lane builder, data/builder/facts.ts) ──
   ...BUILDER_FACTS,
 } as const satisfies Record<string, FactDef>;
-// R16: the relations between keys, declared here once: a sum is its parts over one scope (parts). The behavioural detector
-// (e2e-functional/fact-divergence.mjs) reads them through __pactoFactsSums and holds every page that draws a sum and all its
-// parts over one scope to sum == parts, so two keys that must agree are compared without a list of their own there
-(globalThis as { __pactoFactsSums?: () => [string, readonly string[]][] }).__pactoFactsSums = () => Object.entries(REGISTRY as Record<string, FactDef>).filter(([, d]) => d.parts).map(([k, d]) => [k, d.parts!]);
+// R17 rule 7: the relations between keys are the server's (pkg/facts Relations, testdata/facts-relations.json); a sum's parts
+// here are held to its declaration there (facts.registry.test.ts), and the behavioural detector reads that list itself
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 

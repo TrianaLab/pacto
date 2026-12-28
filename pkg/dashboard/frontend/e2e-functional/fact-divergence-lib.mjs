@@ -1,9 +1,9 @@
 // fact-divergence-lib: what fact-divergence.mjs reads off a settled page (COLLECT, run in the page) and the six rules it
 // holds those readings to (judge, run in node), apart from the browser walk so the probes (fact-divergence-probe.mjs) hold
-// each rule to a constructed page. The six rules (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85):
+// each rule to a constructed page. The seven rules (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85; round 17 rule 7):
 //   1 equal fact, equal number   one fact key over one scope reads one number on every route and component (a figure, or a
 //                                fact said in words), the number the served fact (GET /api/facts with that scope) holds,
-//                                and a sum the facts registry declares equals its parts over one scope
+//                                (a sum and its parts are rule 7's)
 //   2 a figure equals its rows   a figure that heads a list equals the list's de-duplicated rows, or the list says how many
 //                                more it folds ("+N more", "Show all N", the pager's "of N") consistently
 //   3 settled means known        once the facts settle no surface says unknown, could not read or still reading, unless the
@@ -17,16 +17,22 @@
 //                                looks across everything, as its banner says, so its page draws no team's figure. A fact
 //                                the server takes no team for (pkg/facts Def.Scopes: the Audit log's registries, the
 //                                reader's offerings) is the same under every team: drawing it is no breach
-//   7 related facts agree        relations between DIFFERENT facts about one object or population, each declared once
-//                                server-side and held by a Go property test too. Person lane (R17-04, RC02): a fleet fact
-//                                never reads its viewer (examples/demo TestFleetFactsIgnoreTheViewer), so a figure of a
-//                                key registered person-scoped (pkg/facts Def.PersonScoped, testdata/facts-person-keys.json)
-//                                is the reader's own and stands only in a sentence or under a heading addressed to them
-//                                (you, your, To do): "3 decisions wait at a gate" drawn from todo.decide on a fleet card
-//                                read 3 for Alice and 0 for Val on one Everything view
+//   7 related facts agree       every relation the facts registry declares between DIFFERENT facts (pkg/facts Relations,
+//                                testdata/facts-relations.json) holds on the rendered page: a sum drawn with two of its
+//                                parts draws every part and adds up (a legend and its headline); a subset never draws more
+//                                than its whole, and a share drawn beside a different whole says it "of" that whole; a
+//                                page never says "Nothing to do" over a scope whose open problems it does not name who
+//                                fixes (reason); a figure that opens its rows is drawn as a link to them (opens); and
+//                                no page says "a version Pacto cannot name" for a service and
+//                                environment whose served versions name what runs there (names)
+//                                and a figure of a key registered person-scoped (addressed: pkg/facts Def.PersonScoped,
+//                                a fleet fact never reads its viewer) stands in words addressed to its reader (you, your,
+//                                To do), never as the fleet's ("3 decisions wait at a gate" from todo.decide)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
+import fs from 'fs';
 import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
-import personKeys from '../src/app/data/testdata/facts-person-keys.json' with { type: 'json' };
+// the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
+export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
 
 // ---- in the page ----
 // COLLECT: the page's figures, lists, words, statuses and controls, read once the facts settled. Self-contained: it runs in
@@ -42,14 +48,15 @@ export const COLLECT = () => {
   // said (rule 7): the sentence a figure stands in and the visible heading of every section around it, read whole (a
   // visually hidden landmark heading, "What the contracts give you", addresses nobody on the screen)
   const said = (x) => { const hs = []; for (let s = x.parentElement?.closest('section, article, aside, .card, details, [role=region]'); s; s = s.parentElement?.closest('section, article, aside, .card, details, [role=region]')) { const h = [...s.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > summary, :scope > .h4, :scope > header h1, :scope > header h2, :scope > header h3, :scope > div > h2, :scope > div > h3')].find(vis); if (h) hs.push(T(h).slice(0, 60)); }
-    return { blk: T(x.closest('p, li, h1, h2, h3, h4, summary, td, dd, label, [role=status]') || x).slice(0, 160), sec: hs.join(' / ') }; };
+    return { sent: T(x.closest('p, li, h1, h2, h3, h4, summary, td, dd, label, [role=status]') || x).slice(0, 160), sec: hs.join(' / ') }; };
   const figs = [];
   for (const e of document.querySelectorAll('[data-fact]')) {
     if (!vis(e) || e.querySelector('[data-fact]')) continue; // a wrapper names the figure inside it
     const t = e.tagName === 'CANVAS' ? '' : T(e); const unknown = /^unknown$/i.test(t) || /unknown, Pacto cannot tell/.test(e.title || ''); const loading = t === '…' || e.title === 'reading…';
     if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
     const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
-    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), ...said(e) });
+    const blk = T(e.closest('p, li, h1, h2, h3, h4, summary, td, .tile, .card, .lg, [role=status], div') || e.parentElement).slice(0, 200);
+    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]'), ...said(e) });
   }
   // a fact said in words (data/fact.svelte.ts factSaid notes each one, __pactoFactsSaid): every visible text outside a figure
   // that holds those words is that fact over its scope, held like any figure
@@ -103,9 +110,12 @@ export const COLLECT = () => {
   // a write offered outside the one permission path (no data-may-ask): enabled, worded as a write (r4-act-viewonly's words)
   const WRITE = /^(?:✓\s*)?(publish|review and publish|approve|re-approve|accept|create|new service|join|sign|restore|back up|request|declare|take ownership|add to draft|add to a service|give an agent|let an agent)\b/i;
   const writes = [...root.querySelectorAll('button, a.btn, [role=button]')].filter((b) => vis(b) && !b.closest('[data-may-ask]') && !b.hasAttribute('data-may-ask') && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && WRITE.test((b.getAttribute('aria-label') || T(b)))).map((b) => ({ label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), where: head(b) }));
-  // the relations the facts registry declares (data/facts.registry.ts __pactoFactsSums): [sum, parts]
-  const sums = window.__pactoFactsSums ? window.__pactoFactsSums() : [];
-  return { figs, lists, factLists, words, waiting, status, acts, writes, sums, toasts: [...(window.__fdToasts || [])] };
+  // rule 7: what a page claims there is none of (data-none: the key, data-fact-at: its scope; data-none-reason: it says why
+  // and who acts instead), and every place it says it cannot name a version
+  const nones = [...document.querySelectorAll('[data-none]')].filter(vis).map((x) => ({ key: x.dataset.none, at: x.dataset.factAt || '', reason: x.hasAttribute('data-none-reason') || !!x.querySelector('[data-none-reason]'), text: T(x).slice(0, 120), where: head(x) }));
+  const unnamed = []; const tu = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let nd = tu.nextNode(); nd; nd = tu.nextNode()) { if (!/cannot name/i.test(nd.nodeValue || '') || !/version/i.test(nd.nodeValue || '')) continue; const el = nd.parentElement; if (!el || !vis(el) || el.closest('script, style, code, pre, textarea')) continue; unnamed.push({ text: T(el).slice(0, 120), where: head(el) }); }
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -125,8 +135,7 @@ export const ANSWERS = () => (window.__pactoFactsAnswers ? window.__pactoFactsAn
 
 // ---- in node ----
 const PERSONAL = /^(person\.|todo\.own|object\.owner)/; // the reader's own, whatever the page shows
-// rule 7: the keys whose answer depends on who reads them (pkg/facts Def.PersonScoped), and the words that address the reader
-const PERSON = new Set(personKeys);
+// rule 7 (addressed): the words that address a figure's reader
 const ADDRESSED = /\b(you|your|yours|yourself)\b|\bTo do\b|\bTo decide\b/i;
 const OBJECTISH = ['object', 'service', 'env', 'cluster', 'configuration', 'domain'];
 const norm = (at) => { if (!at) return ''; try { const o = JSON.parse(at); return JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v != null && k !== 'offset' && k !== 'rows').sort())); } catch { return at; } };
@@ -150,6 +159,9 @@ const MEASURE = /\d\s*(%|ms|s|m|h|d|w|min|hours?|days?|weeks?)\b/;
 const EVENTS = /^#\/(delivery\/(history|published)|audit)|[?&]compare=/;
 const PERM = /view-only|Only team \S+ can|has not read which team owns|Agents propose|No team owns|who proposed it, can withdraw|still reading who may act/i;
 
+// svcEnvOf: the service (and environment) a route names: a Stage's page or a service's
+export const svcEnvOf = (route) => { const m = route.match(/^#\/stages\/([^/?#]+)\/([^/?#]+)/) || route.match(/^#\/services\/([^/?#]+)/); return m ? { svc: decodeURIComponent(m[1]), env: m[2] ? decodeURIComponent(m[2]) : '' } : null; };
+
 // queries(obs, route): the served reads judge needs for one page's readings
 export function queries(obs, route) {
   const q = new Set();
@@ -157,6 +169,9 @@ export function queries(obs, route) {
   for (const l of obs.factLists) q.add(JSON.stringify([l.key, norm(l.at)]));
   const show = showOf(route);
   if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
+  // rule 7: the fact a relation holds a page's none and its unnamed versions to
+  for (const x of obs.nones || []) for (const r of RELATIONS) if (r.kind === 'reason' && r.parts.includes(x.key)) q.add(JSON.stringify([r.key, norm(x.at)]));
+  const svc = svcEnvOf(route); if (svc && (obs.unnamed || []).length) q.add(JSON.stringify(['service.versionStates', JSON.stringify({ object: svc.svc })]));
   for (const a of obs.acts) { q.add(JSON.stringify(['person.may', JSON.stringify({ object: a.ask })])); const ref = a.ask.split('|')[0]; if (ref.startsWith('@') && ref !== '@mine') q.add(JSON.stringify(['object.owner', JSON.stringify({ object: ref.slice(1) })])); }
   return [...q].map((s) => JSON.parse(s));
 }
@@ -167,7 +182,9 @@ export function queries(obs, route) {
 export function held(answers, qs) {
   const m = new Map(); for (const a of answers) { const k = a.key + '|' + norm(JSON.stringify(a.scope || {})); const was = m.get(k); if (!was || (was.state !== 'known' && a.state === 'known')) m.set(k, a); }
   const served = {}; const missing = [];
-  for (const [key, at] of qs) { const a = m.get(key + '|' + norm(at || '{}')); if (a) served[key + '|' + at] = { known: a.state === 'known', total: a.total, rows: a.rows || [] }; else missing.push([key, at]); }
+  // the page holds the first row of each answer: a fact rule 7 reads row by row (a names relation's versions) is read whole
+  const whole = new Set(RELATIONS.filter((r) => r.kind === 'names').map((r) => r.key));
+  for (const [key, at] of qs) { const a = whole.has(key) ? null : m.get(key + '|' + norm(at || '{}')); if (a) served[key + '|' + at] = { known: a.state === 'known', total: a.total, rows: a.rows || [] }; else missing.push([key, at]); }
   return { served, missing };
 }
 const mayRow = (r) => { const q = new URLSearchParams(String(r ?? '')); return { allowed: q.get('allowed') === 'true', why: q.get('why') || '', na: q.get('na') || '', who: q.get('who') || '' }; };
@@ -189,13 +206,6 @@ export function judge(pages, ctx = {}) {
       if (s.known && (f.unknown || f.loading) && !ctx.failed) add(3, route, f.key, `draws ${f.loading ? '"…" (loading)' : '"unknown"'}, the served fact is known (${s.total})`, `${f.comp} "${f.where}"`);
       if (!s.known && !ctx.failed && !s.failed) add(3, route, f.key, `the served fact at ${norm(f.at) || 'no scope'} is unknown on a fixture that fails no read (drawn "${f.text}")`, `${f.comp} "${f.where}"`);
       if (!s.known && f.n != null) add(1, route, f.key, `draws ${f.n} for a fact the server cannot tell`, `${f.comp} "${f.where}"`);
-    }
-    // 1: a sum the facts registry declares equals its parts, drawn on one page over one scope (Decide + Fix + Review = To do,
-    // errors + warnings = services with a problem): two keys that must agree, compared
-    for (const [sum, parts] of obs.sums || []) for (const f of obs.figs) {
-      if (f.key !== sum || f.n == null || !f.at) continue; const sc = norm(f.at);
-      const ps = parts.map((p) => obs.figs.find((x) => x.key === p && x.n != null && x.at && norm(x.at) === sc));
-      if (ps.every(Boolean) && ps.reduce((a, x) => a + x.n, 0) !== f.n) add(1, route, sum, `draws ${f.n}, its parts over ${sc || 'no scope'} draw ${ps.map((x, i) => `${parts[i]} ${x.n}`).join(' + ')} = ${ps.reduce((a, x) => a + x.n, 0)}`, `${f.comp} "${f.where}"`);
     }
     // 2: a figure equals its rows
     for (const l of obs.lists) {
@@ -223,8 +233,6 @@ export function judge(pages, ctx = {}) {
     }
     if (ctx.viewOnly) for (const w of obs.writes || []) add(5, route, 'person.may', `"${w.label}" is offered to a view-only person, outside the one permission path`, `"${w.where}"`);
     for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
-    // 7 (person lane): a person-scoped figure stands in a sentence, or under a heading, addressed to its reader
-    for (const f of obs.figs) if (PERSON.has(f.key) && !ADDRESSED.test(`${f.blk ?? ''} | ${f.where} | ${f.sec ?? ''}`)) add(7, route, f.key, `draws the reader's own ${f.key} (${f.n ?? f.text}) in words addressed to nobody: "${(f.blk || f.text).slice(0, 90)}"`, `${f.comp} "${f.where}"`);
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
@@ -234,6 +242,8 @@ export function judge(pages, ctx = {}) {
       if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
     }
+    // 7: related facts agree (pkg/facts Relations)
+    related(obs, route, served, add, ctx.relations || RELATIONS);
   }
   // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a
   // divergence; two surfaces of one page, or a surface that draws other than what it read, are
@@ -244,4 +254,35 @@ export function judge(pages, ctx = {}) {
   for (const [ent, xs] of byEnt) { const tones = new Set(xs.map((x) => x.tone)); if (!(tones.has('ok') && (tones.has('err') || tones.has('warn')))) continue;
     add(4, xs[0].route, ent, `reads ${[...tones].join(' and ')}`, [...tones].map((t) => { const x = xs.find((y) => y.tone === t); return `${t} on ${x.route} ${x.comp} "${x.where}" (${x.text})`; }).join(' | ')); }
   return V;
+}
+
+// related: rule 7 over one page, each relation the server declares (rels)
+function related(obs, route, served, add, rels) {
+  const drawn = (k, sc) => obs.figs.find((x) => x.key === k && x.n != null && x.at && norm(x.at) === sc);
+  for (const r of rels) {
+    if (r.kind === 'sum') for (const f of obs.figs) {
+      if (f.key !== r.key || f.n == null || !f.at) continue; const sc = norm(f.at); const ps = r.parts.map((p) => drawn(p, sc));
+      const n = ps.filter(Boolean).length; if (n < 2) continue;
+      if (n < ps.length) { add(7, route, r.key, `draws ${f.n} and ${n} of its parts over ${sc || 'no scope'}, leaving out ${r.parts.filter((_, i) => !ps[i]).join(', ')} (${r.says})`, `${f.comp} "${f.where}"`); continue; }
+      const sum = ps.reduce((a, x) => a + x.n, 0);
+      if (sum !== f.n) add(7, route, r.key, `draws ${f.n}, its parts over ${sc || 'no scope'} draw ${ps.map((x, i) => `${r.parts[i]} ${x.n}`).join(' + ')} = ${sum} (${r.says})`, `${f.comp} "${f.where}"`);
+    }
+    if (r.kind === 'subset' || r.kind === 'share') for (const f of obs.figs) {
+      if (f.key !== r.parts[0] || f.n == null || !f.at) continue; const w = drawn(r.key, norm(f.at)); if (!w) continue;
+      if (f.n > w.n) add(7, route, f.key, `draws ${f.n}, more than its whole ${r.key} ${w.n} over ${norm(f.at) || 'no scope'} (${r.says})`, `${f.comp} "${f.where}"`);
+      else if (r.kind === 'share' && f.n !== w.n && !new RegExp(`\\bof ${w.n.toLocaleString('en-US')}\\b|\\bof ${w.n}\\b`).test(f.blk || '')) add(7, route, f.key, `draws ${f.n} beside ${r.key} ${w.n} without saying it is ${f.n} of ${w.n} ("${(f.blk || '').slice(0, 80)}", ${r.says})`, `${f.comp} "${f.where}"`);
+    }
+    // addressed: a figure of a person-scoped key stands in a sentence, or under a heading, addressed to its reader
+    if (r.kind === 'addressed') for (const f of obs.figs) if (f.key === r.key && !ADDRESSED.test(`${f.sent ?? f.blk ?? ''} | ${f.where} | ${f.sec ?? ''}`)) add(7, route, f.key, `draws the reader's own ${f.key} (${f.n ?? f.text}) in words addressed to nobody: "${(f.sent || f.text).slice(0, 90)}" (${r.says})`, `${f.comp} "${f.where}"`);
+    if (r.kind === 'opens') for (const f of obs.figs) if (f.key === r.key && f.n && !f.link) add(7, route, r.key, `draws ${f.n} ("${(f.blk || '').slice(0, 60)}") with no way to open them (${r.says})`, `${f.comp} "${f.where}"`);
+    if (r.kind === 'reason') for (const x of obs.nones || []) {
+      if (!r.parts.includes(x.key) || x.reason) continue; const s = served[r.key + '|' + norm(x.at)];
+      if (s?.known && s.total > 0) add(7, route, r.key, `says "${x.text}" while ${s.total} ${r.key} wait over ${norm(x.at) || 'no scope'}, naming nobody who fixes them (${r.says})`, `"${x.where}"`);
+    }
+    if (r.kind === 'names' && (obs.unnamed || []).length) {
+      const se = svcEnvOf(route); if (!se) continue; const s = served['service.versionStates|' + JSON.stringify({ object: se.svc })]; if (!s?.known) continue;
+      const runs = s.rows.map((row) => String(row).split('\t')).filter(([, st, envs]) => (st === 'running' || st === 'unpublished') && envs && (!se.env || envs.split(',').includes(se.env)));
+      if (runs.length) for (const u of obs.unnamed) add(7, route, r.key, `says "${u.text}" while ${se.svc} runs ${runs.map(([v, , e]) => `${v} in ${e}`).join(', ')} (${r.says})`, `"${u.where}"`);
+    }
+  }
 }

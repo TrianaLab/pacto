@@ -62,9 +62,9 @@
   // hold, its state, the next-promotion sentence and whether Approve is offered. The decision page reads the same answer.
   const step = $derived(stepInto(steps, S.env));
   const said = $derived(stepSaid(step));
-  // what runs here, from the one resolved status every view reads (unified audit round 1, U06, RC06): the Stage's own rows,
-  // else the service's ladder row for this environment, so the Stage never says version unknown beside a ladder naming it
-  const running = $derived(S.running || [...new Set((svc?.dlv?.rows ?? []).filter((r) => r.env === S.env && r.ver).map((r) => r.ver))].join(', '));
+  // what runs here, from the one resolved status every view reads (RC06, R17-02 rule 7): the step's versions, else the served
+  // status record's (stageOf), so the Stage never says version unknown beside a ladder naming it
+  const running = $derived(S.running);
   // the header and the ladder's box read one word for what runs here (runWord, U06): the box's rung, when the service's
   // ladder draws one, so the header never says verified beside a box that says unknown
   const rung = $derived(svc ? ladderRows(svc)?.rows.find((r) => r.env === S.env) ?? null : null);

@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // The object and platform facts (round 12, lane facts, RC12 RC10 RC06): what
@@ -327,6 +328,18 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 	st.delivered(in, sv.Name, ver)
 	st.observed(snap, sv, ver)
 	st.approved(in, snap, sv, ver)
+	// R17-02 (rule 7, service.versionStates=>status.perEnv): what runs in each environment is service.versionStates' one
+	// read (runningEnvs), named in the record, so a Stage header never says "a version Pacto cannot name" beside a ladder
+	// that names it
+	running := map[string][]string{}
+	for v, es := range runningEnvs(in, sv) {
+		for _, e := range es {
+			if e != "" {
+				st.get(e)
+				running[e] = append(running[e], v)
+			}
+		}
+	}
 	published := "Unknown"
 	if ver != "" {
 		published = tri(versions[ver])
@@ -336,6 +349,10 @@ func statusPerEnv(in Input, s Scope) ([]string, bool, error) {
 	for i, e := range envs {
 		r := st[e]
 		rows[i] = fmt.Sprintf("%s: published=%s approved=%s delivered=%s observed=%s conformant=%s", e, published, r.approved, r.delivered, r.observed, r.conformant)
+		if vs := running[e]; len(vs) > 0 {
+			slices.SortFunc(vs, func(a, b string) int { return semver.Compare(b, a) })
+			rows[i] += " version=" + strings.Join(vs, ",")
+		}
 	}
 	return rows, true, nil
 }

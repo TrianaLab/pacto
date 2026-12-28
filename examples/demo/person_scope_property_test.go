@@ -286,7 +286,7 @@ func teamSpellingsAgree(t *testing.T, name string, in facts.Input, me dashboard.
 // every team's people) and each one's view-only twin read the same rows, unless the key is registered person-scoped
 // (facts.Def.PersonScoped: its rows ask an act of their reader, or are registered as the reader's own). Alice read "3
 // decisions wait at a gate" and Val "0" on one Everything view because a fleet heading drew a person-scoped key; the
-// client registry's person flag is this one (facts-person-keys.json), and the divergence detector's rule 7 holds every
+// client registry's person flag is the addressed relations (facts-relations.json), and the divergence detector's rule 7 holds every
 // figure of a person-scoped key to a sentence addressed to its reader.
 func TestFleetFactsIgnoreTheViewer(t *testing.T) {
 	for _, fx := range []struct {

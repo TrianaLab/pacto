@@ -18,7 +18,8 @@ import { advisoryOfRow } from '../factRows.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
+import { SCOPE, scope, ownTeam, onShowPage, showTeams, factScopeOf } from '../../kit/scope.ts';
+import type { PageScope } from '../fact.svelte.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
@@ -42,6 +43,10 @@ export function attScope(): [ReturnType<typeof scopeQuery>, string] {
   if (onShowPage()) return [scopeQuery(), SCOPE.get() === 'fleet' ? 'all teams' : teamLabel(showTeams())];
   return ownScope();
 }
+// attFactScope: attScope as a fact's scope, the one the To do's figures read (R17-01): on a page that does not scope by
+// Showing the list is the reader's own, labelled with their team, so its figures are that team's too, never the fleet's
+// under the team's label ("Decide 3 + 15 + Review 1 = 19 for team payments" beside the badge's 18)
+export const attFactScope = (): PageScope => factScopeOf(attScope()[0]);
 // ownScope: the reader's own scope, whatever the page shows (W11 RC32): the Home badge counts it and never reads a page's
 // Showing, lens or filters
 export function ownScope(): [ReturnType<typeof scopeQuery>, string] {
@@ -107,7 +112,16 @@ export async function readBlocks(): Promise<Blocks> {
   ]);
   if (!m && !off && !gp) return null;
   const B: { t: string; built: number; found: number }[] = [];
-  if (m) B.push({ t: 'Environments', built: m.rungs.length, found: 0 }, { t: 'Ladders', built: m.ladders.length, found: 0 }, { t: 'Gates', built: m.gates.length, found: 0 });
+  // R17-01 (RC12): the platform's environments, ladders and gates are the served facts Build counts (pkg/facts
+  // platform.environments, ladders, platform.gates), never the map read's own lists (7 built here beside Build's 5); the
+  // environments the map draws beyond the declared ones are found ones, said as found
+  if (m) {
+    const [E, L, G] = await Promise.all([factNow('platform.environments', {}), factNow('ladders', EVERY_TEAM), factNow('platform.gates', {})]);
+    // a fact Pacto cannot tell is left out of the strip, never drawn as none built
+    if (E.state === 'known') B.push({ t: 'Environments', built: E.total, found: Math.max(0, m.rungs.length - E.total) });
+    if (L.state === 'known') B.push({ t: 'Ladders', built: L.total, found: 0 });
+    if (G.state === 'known') B.push({ t: 'Gates', built: G.total, found: 0 });
+  }
   if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
   if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
   return B;
