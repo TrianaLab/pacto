@@ -24,6 +24,7 @@ import (
 	pdigest "github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -285,7 +286,7 @@ func candidateMatch(c delivery.ClusterCandidate) string {
 // printClusterCounts prints what l hid or did not count, and its limitations.
 func printClusterCounts(w io.Writer, l delivery.ClusterJoinList) {
 	if l.Hidden > 0 {
-		_, _ = fmt.Fprintf(w, "%d clusters you may not approve are hidden\n", l.Hidden)
+		_, _ = fmt.Fprintf(w, "%s you may not approve are hidden\n", words.Count(l.Hidden, "cluster", "clusters"))
 	}
 	if l.HiddenCandidates > 0 {
 		_, _ = fmt.Fprintf(w, "%d candidate clusters are hidden: they show to those who may approve clusterjoins\n", l.HiddenCandidates)
@@ -433,9 +434,9 @@ func findCluster(l delivery.ClusterJoinList, uid string) (delivery.ClusterJoinSt
 		for _, c := range found {
 			ids = append(ids, c.UID)
 		}
-		return delivery.ClusterJoinState{}, fmt.Errorf("%s names %d clusters (%s): name more of the id", uid, len(found), strings.Join(ids, ", "))
+		return delivery.ClusterJoinState{}, fmt.Errorf("%s names %s (%s): name more of the id", uid, words.Count(len(found), "cluster", "clusters"), strings.Join(ids, ", "))
 	case len(uid) < minClusterPrefix:
-		return delivery.ClusterJoinState{}, fmt.Errorf("name the cluster by its id or at least %d characters of it", minClusterPrefix)
+		return delivery.ClusterJoinState{}, fmt.Errorf("name the cluster by its id or at least %s of it", words.Count(minClusterPrefix, "character", "characters"))
 	}
 	if l.Completeness != fleet.CompletenessComplete {
 		return delivery.ClusterJoinState{}, fmt.Errorf("no cluster %s was read from %s, and the list is partial: name its full id, which is read past the bounds", uid, l.Repository)

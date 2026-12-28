@@ -34,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
@@ -261,7 +262,7 @@ func runFailed(results []caseResult) error {
 		}
 		for _, c := range r.Calls {
 			if c.Over {
-				errs = append(errs, fmt.Errorf("%s: %s answered %d bytes, over its budget of %d", r.Name, c.Tool, c.Bytes, c.Budget))
+				errs = append(errs, fmt.Errorf("%s: %s answered %s, over its budget of %d", r.Name, c.Tool, words.Count(c.Bytes, "byte", "bytes"), c.Budget))
 			}
 		}
 	}

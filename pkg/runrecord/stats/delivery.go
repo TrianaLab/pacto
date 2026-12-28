@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationLeadTimeUnjoined says some promotions have no lead time.
@@ -354,5 +355,5 @@ func unjoinedLimitation(envs []EnvironmentMetrics) []fleet.Limitation {
 	if n == 0 {
 		return nil
 	}
-	return []fleet.Limitation{{Code: LimitationLeadTimeUnjoined, Message: fmt.Sprintf("%d promotions have no publish record with their digest, so their lead time is unknown", n)}}
+	return []fleet.Limitation{{Code: LimitationLeadTimeUnjoined, Message: fmt.Sprintf("%s have no publish record with their digest, so their lead time is unknown", words.Count(n, "promotion", "promotions"))}}
 }

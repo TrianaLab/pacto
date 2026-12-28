@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // sourceType is the artifact type of a published data source instance;
@@ -210,7 +211,7 @@ func (s *Service) sourceInstances(ctx context.Context, repo string) ([]block.Sou
 		}
 	}
 	if len(head) > block.MaxSources {
-		return nil, nil, fmt.Errorf("%d sources, more than the %d one check reads", len(head), block.MaxSources)
+		return nil, nil, fmt.Errorf("%s, more than the %d one check reads", words.Count(len(head), "source", "sources"), block.MaxSources)
 	}
 	out := []block.Source{}
 	for name, n := range head {
@@ -285,7 +286,7 @@ func (s *Service) listSources(ctx context.Context, q block.ListQuery) (block.Lis
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these %d sources: pass the next a page answered", q.Cursor, len(all)))
+			fmt.Sprintf("cursor %q is no position in these %s: pass the next a page answered", q.Cursor, words.Count(len(all), "source", "sources")))
 	}
 	end := min(start+q.Limit, len(all))
 	page := block.ListPage{AsOf: s.env().now().UTC().Format(time.RFC3339)}

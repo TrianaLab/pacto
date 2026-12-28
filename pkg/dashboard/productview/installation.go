@@ -8,6 +8,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // InstallationPending fills in the cluster join requests of an
@@ -25,7 +26,7 @@ func InstallationPending(ctx context.Context, in *fleet.InstallationInput, l del
 	}
 	switch {
 	case l.Hidden > 0:
-		in.JoinSource = fmt.Sprintf("%d clusters you may not approve are not counted", l.Hidden)
+		in.JoinSource = fmt.Sprintf("%s you may not approve are not counted", words.Count(l.Hidden, "cluster", "clusters"))
 	case l.Repository == "" && l.Completeness == fleet.CompletenessPartial: // the hub's detection could not be read
 		in.JoinSource = "the member clusters were not read, so pending clusters are not counted"
 	case l.Repository == "":

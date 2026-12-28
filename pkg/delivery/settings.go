@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The signed settings declaration: the installation's whole values
@@ -92,7 +93,7 @@ func settingsSubject(values string) []Subject {
 // SignSettings signs d and returns the bundle.
 func SignSettings(ctx context.Context, s Signer, d SettingsDeclaration) ([]byte, error) {
 	if len(d.Values) > MaxSettingsBytes {
-		return nil, fmt.Errorf("the values document is %d bytes, more than %d", len(d.Values), MaxSettingsBytes)
+		return nil, fmt.Errorf("the values document is %s, more than %d", words.Count(len(d.Values), "byte", "bytes"), MaxSettingsBytes)
 	}
 	bundle, _, err := signStatement(ctx, s, SettingsStatement{Type: StatementType, Subject: settingsSubject(d.Values),
 		PredicateType: PredicateSettings, Predicate: d})

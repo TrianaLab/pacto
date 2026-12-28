@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Federation: a parent installation reads each child installation's fleet
@@ -57,7 +58,7 @@ func CheckFederation(path []string, self string) *refusal.Refusal {
 	}
 	if len(path) >= MaxFederationDepth {
 		return refusal.New(refusal.FederationDepthExceeded, FederationPathHeader,
-			fmt.Sprintf("the federation path %s goes through %d installations, the most is %d", strings.Join(path, " > "), len(path), MaxFederationDepth))
+			fmt.Sprintf("the federation path %s goes through %s, the most is %d", strings.Join(path, " > "), words.Count(len(path), "installation", "installations"), MaxFederationDepth))
 	}
 	return nil
 }

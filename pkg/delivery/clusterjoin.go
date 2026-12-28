@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxAdvertisedEnvironments bounds the environments a join block names, and
@@ -111,7 +112,7 @@ func checkJoin(uid string, j SnapshotJoin) error {
 		return fmt.Errorf("name source %q: want one of %s", j.NameSource, strings.Join(snapshotNameSources, ", "))
 	}
 	if len(j.Environments) > maxAdvertisedEnvironments {
-		return fmt.Errorf("%d environments, over the %d bound", len(j.Environments), maxAdvertisedEnvironments)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(j.Environments), "environment", "environments"), maxAdvertisedEnvironments)
 	}
 	for _, e := range j.Environments {
 		if !k8sname.Label(e.Name) {
@@ -141,7 +142,7 @@ func checkJoinStreams(uid string, j SnapshotJoin) error {
 		}
 	}
 	if len(j.Streams) > MaxJoinStreams {
-		return fmt.Errorf("%d streams, over the %d bound", len(j.Streams), MaxJoinStreams)
+		return fmt.Errorf("%s, over the %d bound", words.Count(len(j.Streams), "stream", "streams"), MaxJoinStreams)
 	}
 	if len(j.Streams) > 0 && j.StreamsRepository == "" {
 		return errors.New("streams name no streams repository")
@@ -178,7 +179,7 @@ func (r *JoinRequests) Check() error {
 		return nil
 	}
 	if len(r.Issuers) > MaxJoinRequestEntries || len(r.Environments) > MaxJoinRequestEntries {
-		return fmt.Errorf("requests name %d issuers and %d environments, over the %d bound", len(r.Issuers), len(r.Environments), MaxJoinRequestEntries)
+		return fmt.Errorf("requests name %s and %s, over the %d bound", words.Count(len(r.Issuers), "issuer", "issuers"), words.Count(len(r.Environments), "environment", "environments"), MaxJoinRequestEntries)
 	}
 	for _, iss := range r.Issuers {
 		if u, err := url.Parse(iss); err != nil || u.Scheme == "" || u.Host == "" {

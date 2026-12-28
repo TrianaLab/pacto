@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // plugins returns a step for every plugin the golden path names and runs the
@@ -108,7 +109,7 @@ func (p *planner) runPlugin(ctx context.Context, pl contract.TemplatePlugin, bin
 			kept++
 		}
 	}
-	return fmt.Sprintf("ran %s: added %d files, kept %d", bin, added, kept), nil
+	return fmt.Sprintf("ran %s: added %s, kept %d", bin, words.Count(added, "file", "files"), kept), nil
 }
 
 // namesText lists the plugin names a golden path gives.

@@ -41,6 +41,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/tick"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Nodes list is the one grant detection adds, cluster-wide installs only; the
@@ -316,7 +317,7 @@ func (d *Detector) nodeEntries(ctx context.Context, scoped bool) []detect.Entry 
 		return []detect.Entry{detect.UnknownEntry("cloud", scopedNodes), detect.UnknownEntry("nodes", scopedNodes)}
 	}
 	ns, sampled, err := d.nodes(ctx)
-	why := fmt.Sprintf("sampled the first %d nodes", detect.MaxNodes)
+	why := fmt.Sprintf("sampled the first %s", words.Count(detect.MaxNodes, "node", "nodes"))
 	return []detect.Entry{
 		or(err, "cloud", func() detect.Entry { return sampledEntry(detect.Cloud(ns), sampled, why) }),
 		or(err, "nodes", func() detect.Entry { return sampledEntry(detect.Kernel(ns), sampled, why) }),

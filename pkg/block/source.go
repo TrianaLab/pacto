@@ -19,6 +19,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // sourceFS holds one closed JSON Schema per data source type.
@@ -57,7 +58,7 @@ func hostLen(h string) int {
 
 func (s SourceSettings) validate() error {
 	if len(s.AllowedHosts) > MaxAllowedHosts {
-		return fmt.Errorf("sources.allowedHosts: %d hosts, more than %d", len(s.AllowedHosts), MaxAllowedHosts)
+		return fmt.Errorf("sources.allowedHosts: %s, more than %d", words.Count(len(s.AllowedHosts), "host", "hosts"), MaxAllowedHosts)
 	}
 	for i, h := range s.AllowedHosts {
 		if !allowedHost.MatchString(h) || hostLen(h) > 253 {

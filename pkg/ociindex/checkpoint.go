@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Checkpoint bounds.
@@ -124,7 +126,7 @@ func (ix *Index) Restore(payload []byte) error {
 		entries, folded = entries+len(r.items), folded+len(r.cold.keys)
 	}
 	if entries > ix.opts.MaxEntries || folded > ix.opts.MaxCold {
-		return fmt.Errorf("the checkpoint holds %d entries and %d folded ones: %w", entries, folded, ErrFull)
+		return fmt.Errorf("the checkpoint holds %s and %d folded ones: %w", words.Count(entries, "entry", "entries"), folded, ErrFull)
 	}
 	ix.mu.Lock()
 	defer ix.mu.Unlock()

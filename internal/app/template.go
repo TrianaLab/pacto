@@ -30,6 +30,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // InitFrom is the golden path a service is created from and what the caller
@@ -212,7 +213,7 @@ func readTemplateDir(abs string) (fstest.MapFS, error) {
 			return err
 		}
 		if total += int64(len(data)); len(data) > oci.MaxFileSize || total > oci.MaxTotalSize {
-			return fmt.Errorf("%s is over the size a bundle may hold (%d bytes a file, %d in all)", name, oci.MaxFileSize, oci.MaxTotalSize)
+			return fmt.Errorf("%s is over the size a bundle may hold (%s a file, %d in all)", name, words.Count(oci.MaxFileSize, "byte", "bytes"), oci.MaxTotalSize)
 		}
 		out[name] = &fstest.MapFile{Data: data}
 		return nil

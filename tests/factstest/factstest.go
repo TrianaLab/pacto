@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Surface is one reader of the facts: it answers keys over a scope with
@@ -157,7 +158,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			t.Fatalf("%s %+v: %v", k, s, err)
 		}
 		if f.Total != len(f.Rows) {
-			t.Errorf("%s %+v: total %d over %d rows", k, s, f.Total, len(f.Rows))
+			t.Errorf("%s %+v: total %d over %s", k, s, f.Total, words.Count(len(f.Rows), "row", "rows"))
 		}
 		if len(slices.Compact(slices.Sorted(slices.Values(f.Rows)))) != len(f.Rows) {
 			t.Errorf("%s %+v: a row counted twice", k, s)
@@ -238,7 +239,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 				t.Fatalf("%s %+v: %v", sv.Name, s, err)
 			}
 			if len(ans.Facts) != len(keys) {
-				t.Fatalf("%s %+v: %d facts for %d keys", sv.Name, s, len(ans.Facts), len(keys))
+				t.Fatalf("%s %+v: %s for %s", sv.Name, s, words.Count(len(ans.Facts), "fact", "facts"), words.Count(len(keys), "key", "keys"))
 			}
 			for i, k := range keys {
 				want, got := compute(k, s), ans.Facts[i]
@@ -423,11 +424,11 @@ func checkMap(t *testing.T, q *fleet.Query, compute func(string, facts.Scope) fa
 				sc.Env = g.Key
 			}
 			if e, w := compute("services.error", sc).Total, compute("services.warning", sc).Total; e != g.Attention.Errors || w != g.Attention.Warnings {
-				t.Errorf("map by %s, %s: marks ✕%d ▲%d, services.error %d services.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, e, w)
+				t.Errorf("map by %s, %s: marks ✕%d ▲%d, services.error %s.warning %d", by, g.Key, g.Attention.Errors, g.Attention.Warnings, words.Count(e, "service", "services"), w)
 			}
 			if by == fleet.MapGroupByEnvironment {
 				if n := compute("services", sc).Total; n != g.Services {
-					t.Errorf("map by environment, %s: draws %d services, services counts %d", g.Key, g.Services, n)
+					t.Errorf("map by environment, %s: draws %s, services counts %d", g.Key, words.Count(g.Services, "service", "services"), n)
 				}
 			}
 		}

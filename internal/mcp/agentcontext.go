@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // agentContextURI serves the agent context of the server that reads it.
@@ -324,11 +325,11 @@ func writeResources(b *strings.Builder, s func(string) bool) {
 func writeBudgets(b *strings.Builder) {
 	d := fleet.Budgets().Defaults
 	fmt.Fprintf(b, "\n## Small answers\n\n"+
-		"- Every read answers summary first within %d bytes (%s); detail full raises the cap to %d bytes and still pages.\n"+
+		"- Every read answers summary first within %s (%s); detail full raises the cap to %s and still pages.\n"+
 		"- An answer that hits its cap carries capped, whose rest names the call that returns the rest.\n"+
 		"- Every list pages with cursor and page_size in a stable order: a fleet list at most %d per page (default %d), pacto_block_list at most %d; "+
 		"pass nextCursor with the same arguments. A cursor whose snapshot is gone is refused with %s: start again without it.\n",
-		d.AnswerBytes, d.AnswerBytesMeasures, d.FullAnswerBytes, d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
+		words.Count(d.AnswerBytes, "byte", "bytes"), d.AnswerBytesMeasures, words.Count(d.FullAnswerBytes, "byte", "bytes"), d.MaxPageSize, d.PageSize, block.MaxListPage, refusal.CursorExpired)
 }
 
 const agentContextWrites = `

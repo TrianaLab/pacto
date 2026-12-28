@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // newDeliveryRegistry is the production registry for the delivery verbs: the
@@ -1458,7 +1459,7 @@ func newDeliveryRecordCommand(v *viper.Viper, d deps) *cobra.Command {
 				err = fmt.Errorf("the records of %s do not verify: the problems and the records that did not verify are listed above", res.Stage)
 			}
 			if err == nil {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d records verified, chain intact to %s\n", len(res.Records), res.Head)
+				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s verified, chain intact to %s\n", words.Count(len(res.Records), "record", "records"), res.Head)
 			}
 			return err
 		},
@@ -1577,7 +1578,7 @@ func verifyAll(cmd *cobra.Command, v *viper.Viper, c *app.Delivery, ns string) e
 		err = errors.New("not every Stage's records verify: the problems and what could not be read are listed above")
 	}
 	if err == nil {
-		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%d streams verified\n", len(res.Streams))
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s verified\n", words.Count(len(res.Streams), "stream", "streams"))
 	}
 	return err
 }

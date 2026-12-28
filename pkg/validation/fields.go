@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The field rules (R15-forms, RC05): the one judge of a name and of a
@@ -86,7 +87,7 @@ func NameRefusal(path, what, v string) *refusal.Refusal {
 	case t == "":
 		return refusal.New(refusal.ParameterRequired, path, "give the "+what+" a name")
 	case len(t) > k8sname.MaxLabel:
-		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("a %s name has at most %d characters, and this one has %d", what, k8sname.MaxLabel, len(t)))
+		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("a %s name has at most %s, and this one has %d", what, words.Count(k8sname.MaxLabel, "character", "characters"), len(t)))
 	case !k8sname.Label(t):
 		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("%q is no %s name: use lower-case letters, digits and dashes, starting and ending with a letter or digit", t, what))
 	}
@@ -102,7 +103,7 @@ func ReasonRefusal(path, ask, v string) *refusal.Refusal {
 	case t == "":
 		return refusal.New(refusal.ReasonRequired, path, "say "+ask+": the record keeps it")
 	case utf8.RuneCountInString(t) > MaxReason:
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("say %s in at most %d characters", ask, MaxReason))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("say %s in at most %s", ask, words.Count(MaxReason, "character", "characters")))
 	}
 	return nil
 }
@@ -240,7 +241,7 @@ func ChartRefRefusal(path, v string) *refusal.Refusal {
 // than MaxLabel characters. nil when it holds.
 func LabelRefusal(path, v string) *refusal.Refusal {
 	if n := utf8.RuneCountInString(strings.TrimSpace(v)); n > MaxLabel {
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("use at most %d characters, not %d", MaxLabel, n))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("use at most %s, not %d", words.Count(MaxLabel, "character", "characters"), n))
 	}
 	return nil
 }

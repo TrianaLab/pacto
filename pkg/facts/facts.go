@@ -25,6 +25,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The fleet reads a fact makes, one variable each so a test can make the n-th
@@ -317,7 +318,7 @@ const MaxRows = 10000
 // answer.
 func Many(in Input, keys []string, s Scope, offset, rows int) ([]Fact, error) {
 	if len(keys) > MaxKeys {
-		return nil, &Error{fmt.Sprintf("at most %d keys are answered at once, not %d", MaxKeys, len(keys))}
+		return nil, &Error{fmt.Sprintf("at most %s are answered at once, not %d", words.Count(MaxKeys, "key", "keys"), len(keys))}
 	}
 	if rows < 0 || rows > MaxRows {
 		rows = MaxRows

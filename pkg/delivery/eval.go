@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ProviderEval is a suite runner: it runs one of the checks a version ships.
@@ -96,7 +97,7 @@ func CheckRunner(v Verdict, p RecordPredicate, verify RunnerVerifier) (string, e
 		return runner, errors.New(why)
 	}
 	if a.Total <= 0 || a.Passed < 0 || a.Passed > a.Total {
-		return runner, fmt.Errorf("%s counted %d of %d cases passed, which no verdict can rest on", runner, a.Passed, a.Total)
+		return runner, fmt.Errorf("%s counted %d of %s passed, which no verdict can rest on", runner, a.Passed, words.Count(a.Total, "case", "cases"))
 	}
 	want := rateResult(a, rate)
 	if params["requireObservedModel"] == "true" && a.ObservedModel == "" {
@@ -105,8 +106,8 @@ func CheckRunner(v Verdict, p RecordPredicate, verify RunnerVerifier) (string, e
 	// The record does not keep the contract's model versions, so a model the
 	// runner named may only have made the result worse, never better.
 	if v.Result != want && (a.ObservedModel == "" || worse(v.Result, want) != v.Result) {
-		return runner, fmt.Errorf("the verdict says %s, but %d of %d cases passed under minPassRate %s give %s",
-			v.Result, a.Passed, a.Total, strconv.FormatFloat(rate, 'g', 10, 64), want)
+		return runner, fmt.Errorf("the verdict says %s, but %d of %s passed under minPassRate %s give %s",
+			v.Result, a.Passed, words.Count(a.Total, "case", "cases"), strconv.FormatFloat(rate, 'g', 10, 64), want)
 	}
 	return runner, nil
 }
@@ -252,7 +253,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 	var signed bytes.Buffer
 	_ = json.Compact(&signed, raw) // postJSON decoded it, so it is JSON
 	if signed.Len() > maxRunnerAnswer {
-		return Verdict{Result: Unknown, Message: fmt.Sprintf("the runner's answer is %d bytes, more than the %d a verdict keeps", signed.Len(), maxRunnerAnswer)}
+		return Verdict{Result: Unknown, Message: fmt.Sprintf("the runner's answer is %s, more than the %d a verdict keeps", words.Count(signed.Len(), "byte", "bytes"), maxRunnerAnswer)}
 	}
 	st, runner, err := OpenEvalAnswer(signed.Bytes(), e.Verify)
 	if err != nil {
@@ -266,7 +267,7 @@ func (e Eval) Check(ctx context.Context, in GateInput, params map[string]string)
 		"run": a.Run, "suite": a.Suite, "suiteName": in.Suite.Name, "suitePath": in.Suite.Path, "contract": in.Contract, "subject": subject,
 		"passed": strconv.Itoa(a.Passed), "total": strconv.Itoa(a.Total), "runner": runner, "runnerBundle": signed.String(), "operation": a.Operation,
 	}}
-	v.Message = fmt.Sprintf("%d of %d cases passed, %s needed", a.Passed, a.Total, strconv.FormatFloat(minRate*100, 'g', 10, 64)+"%")
+	v.Message = fmt.Sprintf("%d of %s passed, %s needed", a.Passed, words.Count(a.Total, "case", "cases"), strconv.FormatFloat(minRate*100, 'g', 10, 64)+"%")
 	if a.Message != "" {
 		v.Message += ": " + a.Message
 	}
@@ -294,7 +295,7 @@ func answerProblem(in GateInput, a EvalResult, subject string) string {
 	case a.Suite != in.Suite.Digest:
 		return fmt.Sprintf("the runner ran the suite %q, not %s, the %s the version ships", a.Suite, in.Suite.Digest, in.Suite.Path)
 	case a.Total <= 0 || a.Passed < 0 || a.Passed > a.Total:
-		return fmt.Sprintf("the runner counted %d of %d cases passed", a.Passed, a.Total)
+		return fmt.Sprintf("the runner counted %d of %s passed", a.Passed, words.Count(a.Total, "case", "cases"))
 	}
 	return ""
 }

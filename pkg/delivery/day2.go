@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // BreakGlassRoles are the fixed roles a break-glass may elevate to. The chart
@@ -188,10 +189,10 @@ func day2Plan(in PlanInput, p *Plan) {
 		TypeBreakGlass:    "Elevate to " + in.Spec.Params.Role + " in " + in.Spec.Params.Namespace,
 	}[in.Spec.Type]
 	if in.Spec.Type == TypeScaleOverride && in.Spec.Params.Replicas != nil {
-		what += fmt.Sprintf(" to %d replicas until %s", *in.Spec.Params.Replicas, in.Spec.Params.ExpiresAt)
+		what += fmt.Sprintf(" to %s until %s", words.Count(*in.Spec.Params.Replicas, "replica", "replicas"), in.Spec.Params.ExpiresAt)
 	}
 	if in.Spec.Type == TypeBreakGlass {
-		what += fmt.Sprintf(" for %d minutes", in.Spec.Params.Minutes)
+		what += fmt.Sprintf(" for %s", words.Count(in.Spec.Params.Minutes, "minute", "minutes"))
 	}
 	if in.Spec.Type == TypeBreakGlass || in.Class == ClassAgent {
 		p.Floor = Floor{Human: true, Decision: Approve}

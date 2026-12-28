@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ErrLadderChanged is why a confirmation of a proposal other than the one the
@@ -119,7 +120,7 @@ func LadderRungs(view delivery.EnvironmentsView, drop []string) ([]delivery.Ladd
 		}
 	}
 	if kept := len(rungs) - len(view.Declared); kept > delivery.MaxLadderRungs {
-		return nil, nil, fmt.Errorf("%d rungs would be kept, over the %d a confirmation holds: leave at least %d out with --drop", kept, delivery.MaxLadderRungs, kept-delivery.MaxLadderRungs)
+		return nil, nil, fmt.Errorf("%s would be kept, over the %d a confirmation holds: leave at least %d out with --drop", words.Count(kept, "rung", "rungs"), delivery.MaxLadderRungs, kept-delivery.MaxLadderRungs)
 	}
 	dropped := slices.Clone(drop)
 	for _, n := range view.Dropped {

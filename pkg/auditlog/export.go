@@ -12,6 +12,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Export formats.
@@ -26,7 +28,7 @@ const MaxExport = 100000
 
 // ErrExportTooLarge is returned when the filters select more than MaxExport
 // events.
-var ErrExportTooLarge = fmt.Errorf("the filters select more than %d events: narrow them before exporting", MaxExport)
+var ErrExportTooLarge = fmt.Errorf("the filters select more than %s: narrow them before exporting", words.Count(MaxExport, "event", "events"))
 
 // csvHeader is the CSV column order; ReadExport reads it back by name.
 var csvHeader = []string{"time", "registry", "repository", "digest", "subject", "dangling", "kind", "action", "actor", "object", "verdict", "tags"}

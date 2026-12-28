@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // DefaultWindow is how far back a read looks when no since is given.
@@ -50,7 +52,7 @@ func parseBound(flag, v string, now, def time.Time) (time.Time, error) {
 	if n, ok := strings.CutSuffix(v, "d"); ok {
 		if days, err := strconv.Atoi(n); err == nil {
 			if days <= 0 || days > maxDays {
-				return time.Time{}, fmt.Errorf("%s %s: give between 1 and %d days", flag, v, maxDays)
+				return time.Time{}, fmt.Errorf("%s %s: give between 1 and %s", flag, v, words.Count(maxDays, "day", "days"))
 			}
 			return now.Add(-time.Duration(days) * 24 * time.Hour), nil
 		}

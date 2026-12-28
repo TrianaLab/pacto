@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"github.com/google/go-containerregistry/pkg/name"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // EnvFact is one allowlisted environment variable of a workload's
@@ -75,7 +77,7 @@ func workloadsFigure(n int) string {
 	if n == 1 {
 		return "running in 1 workload"
 	}
-	return fmt.Sprintf("running in %d workloads", n)
+	return fmt.Sprintf("running in %s", words.Count(n, "workload", "workloads"))
 }
 
 // prometheus is the Prometheus a service graph would be read from: the

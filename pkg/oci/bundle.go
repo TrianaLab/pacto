@@ -27,6 +27,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/boundio"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -337,7 +338,7 @@ func imageToBundle(img v1.Image) (*contract.Bundle, error) {
 	if n, err := io.Copy(io.Discard, io.LimitReader(rc, MaxTotalSize+1)); err != nil {
 		return nil, fmt.Errorf("failed to read layer: %w", err)
 	} else if n > MaxTotalSize {
-		return nil, fmt.Errorf("layer exceeds maximum total size of %d bytes", MaxTotalSize)
+		return nil, fmt.Errorf("layer exceeds maximum total size of %s", words.Count(MaxTotalSize, "byte", "bytes"))
 	}
 	return bundleFromFS(fsys)
 }
@@ -416,7 +417,7 @@ func extractTar(r io.Reader) (fs.FS, error) {
 
 		data, err := boundio.ReadAll(tr, MaxFileSize)
 		if errors.Is(err, boundio.ErrTooLarge) {
-			return nil, fmt.Errorf("file %s exceeds maximum size of %d bytes", name, MaxFileSize)
+			return nil, fmt.Errorf("file %s exceeds maximum size of %s", name, words.Count(MaxFileSize, "byte", "bytes"))
 		}
 		if err != nil {
 			return nil, fmt.Errorf("failed to read %s: %w", name, err)
@@ -424,7 +425,7 @@ func extractTar(r io.Reader) (fs.FS, error) {
 
 		totalSize += int64(len(data))
 		if totalSize > MaxTotalSize {
-			return nil, fmt.Errorf("extracted bundle exceeds maximum total size of %d bytes", MaxTotalSize)
+			return nil, fmt.Errorf("extracted bundle exceeds maximum total size of %s", words.Count(MaxTotalSize, "byte", "bytes"))
 		}
 
 		memFS[name] = &fstest.MapFile{Data: data, Mode: 0644}

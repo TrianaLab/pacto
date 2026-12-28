@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Level is how much a Stage lets Pacto do without a person.
@@ -319,7 +320,7 @@ func shadowEvidence(st StageStatus, n int, block func(kind, subject, msg string)
 			return ev
 		}
 	}
-	block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d versions GitOps applied were observed here; Pacto proposes advise after %d verified", len(ev), n, n))
+	block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %s GitOps applied were observed here; Pacto proposes advise after %d verified", len(ev), words.Count(n, "version", "versions"), n))
 	return ev
 }
 
@@ -346,7 +347,7 @@ scan:
 		}
 	}
 	if len(ev) < n {
-		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %d promotes and provisions verified since the level last changed", len(ev), n))
+		block(BlockerNeedsVerified, "", fmt.Sprintf("%d of %s and provisions verified since the level last changed", len(ev), words.Count(n, "promote", "promotes")))
 	}
 	return ev, cleared
 }

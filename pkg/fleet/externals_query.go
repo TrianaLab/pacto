@@ -8,6 +8,7 @@ import (
 	"sort"
 
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Reason codes an external system is explained with.
@@ -110,7 +111,7 @@ func (q *Query) externalsUnreported() []Limitation {
 		return nil
 	}
 	return []Limitation{{Code: LimitationExternalsUnreported, Source: "fleet",
-		Message: fmt.Sprintf("%d targets do not report the external systems they use, so the consumers listed may be incomplete", n)}}
+		Message: fmt.Sprintf("%s do not report the external systems they use, so the consumers listed may be incomplete", words.Count(n, "target", "targets"))}}
 }
 
 // ExternalsUnreported reports whether a visible target cannot say which
@@ -169,8 +170,8 @@ func (q *Query) explainExternal(key string) (*ExplainResult, error) {
 	}
 	if more := rec.ConsumersTotal - len(b.Consumers); more > 0 || rec.HiddenConsumers > 0 {
 		res.Reasons = append(res.Reasons, Reason{Code: ReasonExternalSourcesTruncated, Message: fmt.Sprintf(
-			"%d of %d consumers (%d sources) are listed; %d more are not, and %d consumers are hidden by your permissions; pacto fleet get counts them",
-			len(b.Consumers), rec.ConsumersTotal, rec.SourcesTotal, more, rec.HiddenConsumers)})
+			"%d of %s (%s) are listed; %d more are not, and %s are hidden by your permissions; pacto fleet get counts them",
+			len(b.Consumers), words.Count(rec.ConsumersTotal, "consumer", "consumers"), words.Count(rec.SourcesTotal, "source", "sources"), more, words.Count(rec.HiddenConsumers, "consumer", "consumers"))})
 	}
 	switch {
 	case rec.Catalog != nil:

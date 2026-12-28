@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -97,8 +98,8 @@ func BuildArtifact(rec evidenceingest.Record, subj Subject, subjectDesc ocispec.
 	}
 	payload, _ := json.Marshal(payloadDoc{SchemaVersion: RecordSchemaVersion, Record: rec}) // plain structs; marshalling cannot fail
 	if len(payload) > maxPayloadBytes {
-		return Artifact{}, fmt.Errorf("%w: payload is %d bytes, over the %d byte limit",
-			ErrInvalidArtifact, len(payload), maxPayloadBytes)
+		return Artifact{}, fmt.Errorf("%w: payload is %s, over the %d byte limit",
+			ErrInvalidArtifact, words.Count(len(payload), "byte", "bytes"), maxPayloadBytes)
 	}
 
 	// The registry index's shared keys (pkg/ociindex), so the audit log lists
@@ -166,13 +167,13 @@ func ValidateManifest(data []byte, subj Subject, subjectDesc ocispec.Descriptor)
 		return ocispec.Descriptor{}, fmt.Errorf("%w: artifact type %q, want %q",
 			ErrInvalidArtifact, m.ArtifactType, ArtifactType)
 	case len(m.Layers) != 1:
-		return ocispec.Descriptor{}, fmt.Errorf("%w: %d layers, want exactly 1", ErrInvalidArtifact, len(m.Layers))
+		return ocispec.Descriptor{}, fmt.Errorf("%w: %s, want exactly 1", ErrInvalidArtifact, words.Count(len(m.Layers), "layer", "layers"))
 	case m.Layers[0].MediaType != PayloadMediaType:
 		return ocispec.Descriptor{}, fmt.Errorf("%w: layer media type %q, want %q",
 			ErrInvalidArtifact, m.Layers[0].MediaType, PayloadMediaType)
 	case m.Layers[0].Size < 0 || m.Layers[0].Size > maxPayloadBytes:
-		return ocispec.Descriptor{}, fmt.Errorf("%w: layer is %d bytes, outside the 0..%d byte range",
-			ErrInvalidArtifact, m.Layers[0].Size, maxPayloadBytes)
+		return ocispec.Descriptor{}, fmt.Errorf("%w: layer is %s, outside the 0..%d byte range",
+			ErrInvalidArtifact, words.Count(m.Layers[0].Size, "byte", "bytes"), maxPayloadBytes)
 	case m.Subject == nil:
 		return ocispec.Descriptor{}, fmt.Errorf("%w: manifest has no subject", ErrInvalidArtifact)
 	}
@@ -201,12 +202,12 @@ func validateSubjectBinding(sub ocispec.Descriptor, subj Subject, resolved ocisp
 		return fmt.Errorf("%w: subject %s is not the configured revision %s",
 			ErrInvalidArtifact, sub.Digest, subj.Digest)
 	case sub.MediaType != resolved.MediaType || sub.Digest != resolved.Digest || sub.Size != resolved.Size:
-		return fmt.Errorf("%w: subject %s %s (%d bytes) is not the resolved revision %s %s (%d bytes)",
-			ErrInvalidArtifact, sub.MediaType, sub.Digest, sub.Size,
-			resolved.MediaType, resolved.Digest, resolved.Size)
+		return fmt.Errorf("%w: subject %s %s (%s) is not the resolved revision %s %s (%s)",
+			ErrInvalidArtifact, sub.MediaType, sub.Digest, words.Count(sub.Size, "byte", "bytes"),
+			resolved.MediaType, resolved.Digest, words.Count(resolved.Size, "byte", "bytes"))
 	case !inlineDataAgrees(sub):
-		return fmt.Errorf("%w: subject carries %d bytes of inline data that are not the %d bytes of %s",
-			ErrInvalidArtifact, len(sub.Data), sub.Size, sub.Digest)
+		return fmt.Errorf("%w: subject carries %s of inline data that are not the %s of %s",
+			ErrInvalidArtifact, words.Count(len(sub.Data), "byte", "bytes"), words.Count(sub.Size, "byte", "bytes"), sub.Digest)
 	}
 	return nil
 }
@@ -217,8 +218,8 @@ func validateSubjectBinding(sub ocispec.Descriptor, subj Subject, resolved ocisp
 // immutable contract ref are all malformed.
 func DecodePayload(data []byte, subj Subject) (evidenceingest.Record, error) {
 	if len(data) > maxPayloadBytes {
-		return evidenceingest.Record{}, fmt.Errorf("%w: payload is %d bytes, over the %d byte limit",
-			ErrInvalidArtifact, len(data), maxPayloadBytes)
+		return evidenceingest.Record{}, fmt.Errorf("%w: payload is %s, over the %d byte limit",
+			ErrInvalidArtifact, words.Count(len(data), "byte", "bytes"), maxPayloadBytes)
 	}
 	var doc payloadDoc
 	if err := strictjson.Unmarshal(data, &doc); err != nil {

@@ -60,7 +60,7 @@ const MaxCorrelationID = 128
 // bidirectional overrides and escape sequences are refused.
 func CheckCorrelationID(id string) error {
 	if len(id) > MaxCorrelationID {
-		return fmt.Errorf("the correlation id is %d bytes; at most %d printable ASCII characters are allowed", len(id), MaxCorrelationID)
+		return fmt.Errorf("the correlation id is %s; at most %d printable ASCII characters are allowed", words.Count(len(id), "byte", "bytes"), MaxCorrelationID)
 	}
 	for i := range len(id) {
 		if id[i] < 0x20 || id[i] > 0x7e {
@@ -662,7 +662,7 @@ func RecordsUnavailable(spec StageSpec, st StageStatus) string {
 	case st.Conditions[i].Status != "True":
 		return "the recorder is not writing its records (" + st.Conditions[i].Reason + ": " + st.Conditions[i].Message + ")"
 	case st.Stream.Seq-st.Stream.RecordedSeq > MaxRecordsPending:
-		return fmt.Sprintf("%d operations wait for a record, more than %d", st.Stream.Seq-st.Stream.RecordedSeq, MaxRecordsPending)
+		return fmt.Sprintf("%s wait for a record, more than %d", words.Count(st.Stream.Seq-st.Stream.RecordedSeq, "operation", "operations"), MaxRecordsPending)
 	}
 	return ""
 }

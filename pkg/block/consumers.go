@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Consumer is one place that uses a block, as the consumers detail names
@@ -71,7 +72,7 @@ func (k *Kernel) Consumers(ctx context.Context, r Ref, page Page, visible func(U
 	start, err := strconv.Atoi(cmp.Or(page.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return ConsumersDetail{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these %d consumers: pass the next a page answered", page.Cursor, len(all)))
+			fmt.Sprintf("cursor %q is no position in these %s: pass the next a page answered", page.Cursor, words.Count(len(all), "consumer", "consumers")))
 	}
 	if page.Limit <= 0 || page.Limit > MaxListPage {
 		page.Limit = MaxListPage

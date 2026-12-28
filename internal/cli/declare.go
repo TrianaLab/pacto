@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // errDraftAndFromDraft refuses a run that would both write and accept a
@@ -104,7 +105,7 @@ func printDeclarePlan(w io.Writer, p *app.DeclarePlan) {
 		_, _ = fmt.Fprintln(w, "note: "+n)
 	}
 	if n := len(p.Coverage); n > 0 {
-		_, _ = fmt.Fprintf(w, "Cluster read: %d of %d sources complete\n", complete(p.Coverage), n)
+		_, _ = fmt.Fprintf(w, "Cluster read: %d of %s complete\n", complete(p.Coverage), words.Count(n, "source", "sources"))
 	}
 	if p.PolicyNote != "" {
 		_, _ = fmt.Fprintln(w, p.PolicyNote)

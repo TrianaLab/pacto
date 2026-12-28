@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxChangeSet is the longest change set id; MaxPublishSet the most blocks
@@ -30,7 +31,7 @@ func CheckChangeSet(id string) error {
 	if id == "" || len(id) <= MaxChangeSet && changeSetID.MatchString(id) {
 		return nil
 	}
-	return refusal.New(refusal.ArgumentInvalid, "changeSet", fmt.Sprintf("a change set id is 1 to %d letters, digits, dots, dashes or underscores, starting with a letter or digit", MaxChangeSet))
+	return refusal.New(refusal.ArgumentInvalid, "changeSet", fmt.Sprintf("a change set id is 1 to %s, digits, dots, dashes or underscores, starting with a letter or digit", words.Count(MaxChangeSet, "letter", "letters")))
 }
 
 // NewChangeSet is a fresh change set id, cs- and 16 hex digits.

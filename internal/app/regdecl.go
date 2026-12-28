@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // declarationsPublicGoodNote says a registry declaration was judged with no
@@ -426,7 +427,7 @@ func judgeOwnerHistory(ctx context.Context, revs []fleet.ContractRevision, trunc
 	case !inWindow && !truncated:
 		return ownerVerdict{Reason: "declaration " + d.Ref + " is not among the releases of " + repo}
 	case !inWindow && (!ciSet || !current.Owner.Equal(d.Bundle.Contract.Service.Owner)), truncated && !ciSet:
-		return ownerVerdict{Reason: fmt.Sprintf("owner history longer than %d releases", carryOwnerRevisionCap)}
+		return ownerVerdict{Reason: fmt.Sprintf("owner history longer than %s", words.Count(carryOwnerRevisionCap, "release", "releases"))}
 	}
 	if r, judged := rights[key]; judged {
 		v.Allowed, v.Reason = r.Allowed, r.Message

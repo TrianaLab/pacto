@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // capabilitiesOutput reports which optional capabilities the running host has
@@ -659,9 +660,9 @@ func sourceInfoForKind(kind string, group []fleet.SourceState) SourceInfo {
 		info.Reason = sourceStateReason(group[0])
 		return info
 	}
-	info.Reason = fmt.Sprintf("%d sources, %d revisions, %d targets", len(group), revisions, targets)
+	info.Reason = fmt.Sprintf("%s, %s, %s", words.Count(len(group), "source", "sources"), words.Count(revisions, "revision", "revisions"), words.Count(targets, "target", "targets"))
 	if degraded > 0 {
-		info.Reason = fmt.Sprintf("%d sources, %d degraded, %d revisions, %d targets", len(group), degraded, revisions, targets)
+		info.Reason = fmt.Sprintf("%s, %d degraded, %s, %s", words.Count(len(group), "source", "sources"), degraded, words.Count(revisions, "revision", "revisions"), words.Count(targets, "target", "targets"))
 	}
 	return info
 }
@@ -680,7 +681,7 @@ func sourceStateReason(st fleet.SourceState) string {
 		}
 		return msg
 	}
-	counts := fmt.Sprintf("%d revisions, %d targets", st.RevisionCount, st.TargetCount)
+	counts := fmt.Sprintf("%s, %s", words.Count(st.RevisionCount, "revision", "revisions"), words.Count(st.TargetCount, "target", "targets"))
 	if st.Status == fleet.SourceAvailable {
 		return counts
 	}

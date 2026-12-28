@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // rekorNote is what a GitHub caller's keyless publish writes to a public log.
@@ -141,11 +142,11 @@ func printCIInit(cmd *cobra.Command, res *ciInitResult, b ci.Build) {
 		// The rest of the file is the user's own: show only the entry.
 		_, entry := ci.Caller("gitlab", b)
 		verb := map[bool]string{false: "added", true: "would add"}[dry]
-		_, _ = fmt.Fprintf(w, "%s the Pacto GitLab include entry to %s (%d lines):\n%s", verb, res.Path, res.Lines, entry)
+		_, _ = fmt.Fprintf(w, "%s the Pacto GitLab include entry to %s (%s):\n%s", verb, res.Path, words.Count(res.Lines, "line", "lines"), entry)
 		return
 	}
 	verb := map[bool]string{false: "wrote", true: "would write"}[dry]
-	_, _ = fmt.Fprintf(w, "%s %s (%d lines):\n%s", verb, res.Path, res.Lines, res.Content)
+	_, _ = fmt.Fprintf(w, "%s %s (%s):\n%s", verb, res.Path, words.Count(res.Lines, "line", "lines"), res.Content)
 	for _, n := range res.Notes {
 		_, _ = fmt.Fprintln(w, n)
 	}

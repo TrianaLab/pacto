@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // viewSubjects are the things a view scope narrows a figure to: a key named
@@ -83,7 +84,7 @@ func checkPages(t *testing.T, k string, s facts.Scope, f facts.Fact) {
 		p := facts.Page(f, off, per)
 		got = append(got, p.Rows...)
 		if p.Total != f.Total || p.More != (off+len(p.Rows) < f.Total) {
-			t.Errorf("%s %+v page at %d: total %d more %v over %d rows", k, s, off, p.Total, p.More, len(f.Rows))
+			t.Errorf("%s %+v page at %d: total %d more %v over %s", k, s, off, p.Total, p.More, words.Count(len(f.Rows), "row", "rows"))
 			return
 		}
 	}

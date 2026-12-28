@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/contractview"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // now is the clock a sunset is read against; tests replace it.
@@ -248,7 +249,7 @@ func writeEnvironmentFindings(b *strings.Builder, envs []fleet.EnvironmentResult
 			fmt.Fprintf(b, "| %s | %s | %s | %s | %s |\n", dash(e.Name), f.Severity, dash(string(f.Code)), dashText(msg), dash(locationText(f)))
 		}
 		if e.Findings.Truncated {
-			notes = append(notes, fmt.Sprintf("_%s: showing %d of %d findings._", dash(e.Name), e.Findings.Count, e.Findings.Total))
+			notes = append(notes, fmt.Sprintf("_%s: showing %d of %s._", dash(e.Name), e.Findings.Count, words.Count(e.Findings.Total, "finding", "findings")))
 		}
 	}
 	if header {

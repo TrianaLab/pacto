@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/override"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // dropped are the golden path's own values a created service does not carry
@@ -132,7 +133,7 @@ func (p *planner) reset(path *contract.Contract, m map[string]any) error {
 	}
 	if r := requiredReadiness(path, cmp.Or(p.opts.Template.Now, time.Now())); r != nil {
 		m["readiness"] = r
-		p.next("readiness: %d checks required by %s %s, not done: add evidence for each", len(path.Readiness.Claims), path.Service.Name, path.Service.Version)
+		p.next("readiness: %s required by %s %s, not done: add evidence for each", words.Count(len(path.Readiness.Claims), "check", "checks"), path.Service.Name, path.Service.Version)
 	}
 	if md, ok := m["metadata"].(map[string]any); ok && len(md) == 0 {
 		delete(m, "metadata")

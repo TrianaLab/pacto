@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxSchemas is the most schemas one kernel keeps.
@@ -240,7 +241,7 @@ func pageFields(fields []FieldDetail, page Page, partial, version string) (Schem
 	start, err := strconv.Atoi(cmp.Or(page.Cursor, "0"))
 	if err != nil || start < 0 || start > len(fields) {
 		return SchemaPage{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these %d fields: pass the next a page answered", page.Cursor, len(fields)))
+			fmt.Sprintf("cursor %q is no position in these %s: pass the next a page answered", page.Cursor, words.Count(len(fields), "field", "fields")))
 	}
 	if page.Limit <= 0 || page.Limit > MaxListPage {
 		page.Limit = MaxListPage

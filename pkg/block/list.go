@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // TrustTrusted is the Provenance.Trust of a catalog entry whose publisher
@@ -87,8 +88,8 @@ func KindNames() []string {
 
 // ListPaging is how a listing pages, the one sentence pacto block list and
 // pacto_block_list state (cold test 5, M17).
-var ListPaging = fmt.Sprintf("A page holds at most %d blocks, in the index's order: pass the cursor a page answers, with the same "+
-	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", MaxListPage)
+var ListPaging = fmt.Sprintf("A page holds at most %s, in the index's order: pass the cursor a page answers, with the same "+
+	"arguments, for the next. A page reads the registry live, so it is never pinned and can shift when the index changes.", words.Count(MaxListPage, "block", "blocks"))
 
 // unknownKind refuses a listing of a kind Pacto does not know, naming the
 // kinds it does and the one kind spelled with dashes for underscores.
@@ -168,7 +169,7 @@ func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these catalogs' %d entries: pass the next a page answered", q.Cursor, len(all)))
+			fmt.Sprintf("cursor %q is no position in these catalogs' %s: pass the next a page answered", q.Cursor, words.Count(len(all), "entry", "entries")))
 	}
 	end := min(start+q.Limit, len(all))
 	page.Blocks = all[start:end]
@@ -205,7 +206,7 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 			continue
 		}
 		if len(out) == MaxCatalogs {
-			return out, fmt.Sprintf("more than %d catalogs are listed and imported, so %s and the rest were not read", MaxCatalogs, c.Name)
+			return out, fmt.Sprintf("more than %s are listed and imported, so %s and the rest were not read", words.Count(MaxCatalogs, "catalog", "catalogs"), c.Name)
 		}
 		out = append(out, c)
 	}
@@ -238,7 +239,7 @@ func (k *Kernel) catalogsUnread(f Facts) string {
 	case !f.Read || f.Trust == nil:
 		return TrustUnread + ", so which catalogs this installation reads is unknown"
 	case len(f.Trust.Catalogs) > MaxCatalogs:
-		return fmt.Sprintf("blocks.catalogs lists %d catalogs, more than %d, so none was read", len(f.Trust.Catalogs), MaxCatalogs)
+		return fmt.Sprintf("blocks.catalogs lists %s, more than %d, so none was read", words.Count(len(f.Trust.Catalogs), "catalog", "catalogs"), MaxCatalogs)
 	case k.o.Catalogs == nil:
 		return "no catalog reader is configured, so no catalog was read"
 	}
@@ -255,7 +256,7 @@ func (k *Kernel) catalogEntries(ctx context.Context, q ListQuery, c Catalog) ([]
 	}
 	entries, err := k.o.Catalogs.Entries(ctx, c)
 	if err == nil && len(entries) > MaxCatalogEntries {
-		err = fmt.Errorf("it lists %d entries, more than %d", len(entries), MaxCatalogEntries)
+		err = fmt.Errorf("it lists %s, more than %d", words.Count(len(entries), "entry", "entries"), MaxCatalogEntries)
 	}
 	if re, ok := refusal.As(err); ok {
 		return nil, at + string(re.Code) + ": " + re.Message, false

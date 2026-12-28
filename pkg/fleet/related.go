@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // RelatedSummaryItems is how many items each related list carries in summary
@@ -440,9 +442,9 @@ func (q *Query) relatedEnvironments(c *serviceCtx) relatedSource {
 		}
 		switch {
 		case len(p.Revisions) > 0:
-			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("runs %s on %d targets", p.Revisions[0].Label, p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("runs %s on %s", p.Revisions[0].Label, words.Count(p.Targets, "target", "targets")), ObservedAt: evidence[p.Environment]})
 		case p.Targets > 0:
-			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%d targets; no exact link names the revision they run", p.Targets), ObservedAt: evidence[p.Environment]})
+			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceObserved, Note: fmt.Sprintf("%s; no exact link names the revision they run", words.Count(p.Targets, "target", "targets")), ObservedAt: evidence[p.Environment]})
 		case c.detail.Placement.CurrentRevision != nil:
 			items = append(items, RelatedItem{Entity: ref, Provenance: ProvenanceDeclared, Note: "declared by " + c.detail.Placement.CurrentRevision.Label + "; no target you can see runs it"})
 		}

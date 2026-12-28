@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // maxPlaces is the most places an in-use refusal names.
@@ -146,7 +147,7 @@ func places(uses []Use) string {
 	case hidden == 1:
 		names = append(names, "1 place you cannot see")
 	case hidden > 1:
-		names = append(names, fmt.Sprintf("%d places you cannot see", hidden))
+		names = append(names, fmt.Sprintf("%s you cannot see", words.Count(hidden, "place", "places")))
 	}
 	if len(names) == 1 {
 		return names[0]

@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The checkpoint artifact: one gzip JSON layer, named by a tag that sorts by
@@ -183,7 +184,7 @@ func (c *Checkpoints) manifest(ctx context.Context, repo *remote.Repository, tag
 // fetch reads desc, at most max bytes, and checks it against its digest.
 func fetch(ctx context.Context, repo *remote.Repository, desc ocispec.Descriptor, max int64) ([]byte, error) {
 	if desc.Size > max {
-		return nil, fmt.Errorf("%s is %d bytes, past its bound of %d", desc.Digest, desc.Size, max)
+		return nil, fmt.Errorf("%s is %s, past its bound of %d", desc.Digest, words.Count(desc.Size, "byte", "bytes"), max)
 	}
 	rc, err := repo.Fetch(ctx, desc)
 	if err != nil {

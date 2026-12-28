@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // SchemaVersion is the major version of the format this package writes. A
@@ -200,7 +201,7 @@ func Decode(data []byte) (Result, error) {
 // bound is an error, so the operator never writes what a reader would cut.
 func Encode(res Result) ([]byte, error) {
 	if len(res.Entries) > MaxEntries {
-		return nil, fmt.Errorf("detection has %d entries, more than %d", len(res.Entries), MaxEntries)
+		return nil, fmt.Errorf("detection has %s, more than %d", words.Count(len(res.Entries), "entry", "entries"), MaxEntries)
 	}
 	if err := checkResourceBounds(res); err != nil {
 		return nil, err
@@ -217,14 +218,14 @@ func Encode(res Result) ([]byte, error) {
 		// Decode only caps the profile, so an older reader keeps a newer
 		// operator's Result; the operator never writes more than the cap.
 		if n := len(res.Installation.Profile); n > MaxProfiles {
-			return nil, fmt.Errorf("detection installation names %d profiles, more than %d", n, MaxProfiles)
+			return nil, fmt.Errorf("detection installation names %s, more than %d", words.Count(n, "profile", "profiles"), MaxProfiles)
 		}
 		if inst := res.Installation; len(inst.ProviderConfigs) > envoffering.MaxProviderConfigs || len(inst.ProviderConfigKinds) > envoffering.MaxProviderConfigs {
-			return nil, fmt.Errorf("detection installation names %d ProviderConfigs and %d kinds, more than %d",
-				len(inst.ProviderConfigs), len(inst.ProviderConfigKinds), envoffering.MaxProviderConfigs)
+			return nil, fmt.Errorf("detection installation names %d ProviderConfigs and %s, more than %d",
+				len(inst.ProviderConfigs), words.Count(len(inst.ProviderConfigKinds), "kind", "kinds"), envoffering.MaxProviderConfigs)
 		}
 		if o := res.Installation.Offerings; o != nil && len(o.Observed) > MaxObservedOfferings {
-			return nil, fmt.Errorf("detection installation advertises %d offerings, more than %d", len(o.Observed), MaxObservedOfferings)
+			return nil, fmt.Errorf("detection installation advertises %s, more than %d", words.Count(len(o.Observed), "offering", "offerings"), MaxObservedOfferings)
 		}
 		res.Installation = cloneInstallation(*res.Installation)
 	}

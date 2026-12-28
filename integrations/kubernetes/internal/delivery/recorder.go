@@ -38,6 +38,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ConditionRecordStoreReady is the recorder's Stage condition.
@@ -985,7 +986,7 @@ func (w *writer) sign(ctx context.Context, st delivery.Statement, l locations, i
 	bundle, id, err := delivery.SignRecord(ctx, w.Signer, st)
 	if n := int64(len(bundle)); err == nil && in != nil && n > deliveryrecord.MaxBytes {
 		st, l = delivery.NewUnrecordable(*in, delivery.CheckSize,
-			fmt.Sprintf("the signed record is %d bytes, more than the %d a reader fetches", n, deliveryrecord.MaxBytes)), locations{anchor: w.anchor}
+			fmt.Sprintf("the signed record is %s, more than the %d a reader fetches", words.Count(n, "byte", "bytes"), deliveryrecord.MaxBytes)), locations{anchor: w.anchor}
 		bundle, id, err = delivery.SignRecord(ctx, w.Signer, st)
 	}
 	if err != nil {

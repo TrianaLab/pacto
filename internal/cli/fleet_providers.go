@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetProvidersCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -51,7 +52,7 @@ func printFleetProviders(cmd *cobra.Command, res *fleet.ProvidersResult, format 
 			_, _ = fmt.Fprintf(w, "... %d more not read\n", more)
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "... %d of %d rows shown\n", len(res.Providers), res.Total)
+			_, _ = fmt.Fprintf(w, "... %d of %s shown\n", len(res.Providers), words.Count(res.Total, "row", "rows"))
 		}
 		warnProductPartial(cmd, res.Meta)
 		return nil

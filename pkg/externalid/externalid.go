@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/publicsuffix"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ID is a canonical external identity. Build one with [Parse].
@@ -44,11 +46,11 @@ func Parse(s string) (ID, error) {
 		return "", fmt.Errorf("external identity %q: reserved identity for the folded node", s)
 	}
 	if len(s) > maxLen {
-		return "", fmt.Errorf("external identity %q: longer than %d bytes", s, maxLen)
+		return "", fmt.Errorf("external identity %q: longer than %s", s, words.Count(maxLen, "byte", "bytes"))
 	}
 	segs := strings.Split(s, "/")
 	if len(segs) > maxSegments {
-		return "", fmt.Errorf("external identity %q: at most %d segments", s, maxSegments)
+		return "", fmt.Errorf("external identity %q: at most %s", s, words.Count(maxSegments, "segment", "segments"))
 	}
 	for _, seg := range segs {
 		switch {

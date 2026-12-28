@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/name"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The reads the operator bounds: more running pods or nodes than these make
@@ -71,7 +72,7 @@ func Registries(ws []Workload, sampled, clusterWide bool) Entry {
 	}
 	ranked := t.ranked()
 	figure := func(c *tally) string {
-		return fmt.Sprintf("%d of %d namespaces, %d%% of workloads", len(c.ns), len(namespaces), int(math.Round(float64(c.n)*100/float64(counted))))
+		return fmt.Sprintf("%d of %s, %d%% of workloads", len(c.ns), words.Count(len(namespaces), "namespace", "namespaces"), int(math.Round(float64(c.n)*100/float64(counted))))
 	}
 	e := Entry{Kind: "registry", Value: ranked[0].name, Evidence: "in " + figure(ranked[0]), Source: "running pods", Completeness: Complete}
 	for _, c := range capped(ranked, MaxDetails) {

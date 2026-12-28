@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ConsumableOffering is what an offering row of a consumable list carries:
@@ -571,7 +572,7 @@ func providersOfOfferings(n int) string {
 	if n == 1 {
 		return "1 provider of an offering you may see"
 	}
-	return fmt.Sprintf("%d providers of offerings you may see", n)
+	return fmt.Sprintf("%s of offerings you may see", words.Count(n, "provider", "providers"))
 }
 
 // someNames is up to maxConsumableNames of the distinct names, sorted, and

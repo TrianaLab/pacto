@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxOwnerPolicyRules bounds the signer rules of one owner policy, default
@@ -57,7 +58,7 @@ func (p OwnerPolicy) Check() error {
 		}
 	}
 	if n > MaxOwnerPolicyRules {
-		return fmt.Errorf("%d rules, over the %d rule bound", n, MaxOwnerPolicyRules)
+		return fmt.Errorf("%s, over the %d rule bound", words.Count(n, "rule", "rules"), MaxOwnerPolicyRules)
 	}
 	if slices.Contains(p.EmailIssuers, "") {
 		return errors.New("emailIssuers holds an empty issuer")

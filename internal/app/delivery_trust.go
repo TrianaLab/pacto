@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PublisherTrust is which publishers the services of stages accept, as the caller
@@ -215,7 +216,7 @@ func cutNote(s delivery.ServiceRef, cut bool) string {
 	if !cut {
 		return ""
 	}
-	return fmt.Sprintf("more than %d pins of %s are attached and only %d were read", deliveryrecord.MaxPins, s.Name, deliveryrecord.MaxPins)
+	return fmt.Sprintf("more than %s of %s are attached and only %d were read", words.Count(deliveryrecord.MaxPins, "pin", "pins"), s.Name, deliveryrecord.MaxPins)
 }
 
 // trustReads collects what a trust answer could not read.

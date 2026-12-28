@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxProvisionChanges is the most resource changes one provision plan
@@ -444,7 +445,7 @@ func PlanProvision(in ProvisionInput) ProvisionPlan {
 		p.Changes = append(p.Changes, c)
 	}
 	if n := len(p.Changes); n > MaxProvisionChanges {
-		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %d changes, at most %d per plan; split the contract's configurations or ask a person to provision them", refusal.ProvisionTooLarge, n, MaxProvisionChanges))
+		p.Unknown = append(p.Unknown, fmt.Sprintf("%s: %s, at most %d per plan; split the contract's configurations or ask a person to provision them", refusal.ProvisionTooLarge, words.Count(n, "change", "changes"), MaxProvisionChanges))
 		p.Changes = p.Changes[:MaxProvisionChanges]
 	}
 	return p

@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // gatewayOffering is the one offering a route names across services
@@ -299,7 +300,7 @@ func routesStillUse(uses []Use, name string) string {
 	case 1:
 		return "1 route still uses " + name
 	}
-	return fmt.Sprintf("%d routes still use %s", n, name)
+	return fmt.Sprintf("%s still use %s", words.Count(n, "route", "routes"), name)
 }
 
 // RouteRefusals are the refusals the gateway check of a service plan

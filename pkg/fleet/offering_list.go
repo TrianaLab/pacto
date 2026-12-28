@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/evidence"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provider lifecycle values on an offering row and the Lifecycle filter (see
@@ -291,7 +292,9 @@ func (c *ownerClaimSet) merge(o ownerClaimSet) {
 }
 
 // ownersClaimLabel is the owner label of a row whose revisions name n owners.
-func ownersClaimLabel(n int) string { return fmt.Sprintf("%d owners claim it", n) }
+func ownersClaimLabel(n int) string {
+	return fmt.Sprintf("%s claim it", words.Count(n, "owner", "owners"))
+}
 
 // ownerByContactsLabel is the owner label of a row whose one owner names no
 // team or DRI, only contacts.

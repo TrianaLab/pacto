@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const usage = "usage: genexternalcatalog check [-f file] [--digest-only] | push oci://<repository>:<tag>"
@@ -56,7 +57,7 @@ func run(args []string) error {
 			fmt.Println(s.Digest)
 			return nil
 		}
-		fmt.Printf("%s %d entries\n", s.Digest, s.Entries)
+		fmt.Printf("%s %s\n", s.Digest, words.Count(s.Entries, "entry", "entries"))
 		return nil
 	case "push":
 		if len(args) != 2 {

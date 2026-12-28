@@ -25,6 +25,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // DefaultRetireAfter is how long an environment that stopped being desired
@@ -263,5 +264,5 @@ func (st *placementState) bound() {
 	for _, o := range retiring[:min(n-maxManagedObjects, len(retiring))] {
 		st.state.drop(o)
 	}
-	st.unread = append(st.unread, fmt.Sprintf("the private state holds %d objects, over its bound of %d; the Stages retiring longest are forgotten", n, maxManagedObjects))
+	st.unread = append(st.unread, fmt.Sprintf("the private state holds %s, over its bound of %d; the Stages retiring longest are forgotten", words.Count(n, "object", "objects"), maxManagedObjects))
 }

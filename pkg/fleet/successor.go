@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationSuccessorUnresolved is raised for each provider whose declared
@@ -86,7 +87,7 @@ func (q *Query) successorRevision(provider *ServiceRecord, ref string) (*Contrac
 	case 1:
 		return match[0], ""
 	}
-	return nil, fmt.Sprintf("%d revisions of %s match it", len(match), name)
+	return nil, fmt.Sprintf("%s of %s match it", words.Count(len(match), "revision", "revisions"), name)
 }
 
 // latestSupported is the newest readable revision of provider that declares no

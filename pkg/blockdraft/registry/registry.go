@@ -39,6 +39,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -153,7 +154,7 @@ func (s *Store) Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, 
 	d.ID = strconv.FormatInt(d.ExpiresAt.Unix(), 10) + "-" + author + "-" + hex.EncodeToString(sum[:])[:16]
 	raw, _ = json.Marshal(d) // it marshalled one line above
 	if len(raw) > MaxDraftBytes {
-		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %d bytes, more than the %d a pending draft holds", len(raw), MaxDraftBytes))
+		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %s, more than the %d a pending draft holds", words.Count(len(raw), "byte", "bytes"), MaxDraftBytes))
 	}
 	for at := d.CreatedAt.Truncate(day); !at.After(d.ExpiresAt); at = at.Add(day) {
 		stamp := strconv.FormatInt(at.Unix(), 10)
@@ -220,7 +221,7 @@ func (s *Store) Replace(ctx context.Context, id string, d blockdraft.Draft) (blo
 	d.ID, d.Author, d.CreatedAt, d.ExpiresAt = id, old.Author, old.CreatedAt, old.ExpiresAt
 	raw, _ := json.Marshal(d) // a Draft always marshals
 	if len(raw) > MaxDraftBytes {
-		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %d bytes, more than the %d a pending draft holds", len(raw), MaxDraftBytes))
+		return d, refusal.New(refusal.ArgumentInvalid, "values", fmt.Sprintf("the draft is %s, more than the %d a pending draft holds", words.Count(len(raw), "byte", "bytes"), MaxDraftBytes))
 	}
 	// ponytail: two replaces racing leave the loser ErrTagTaken, said as is
 	tag := draftPrefix + id + revSep + strconv.Itoa(sc.rev[id]+1)

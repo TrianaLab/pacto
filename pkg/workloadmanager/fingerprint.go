@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/boundio"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // External names a manager an installation configured: a tool Pacto knows
@@ -59,7 +60,7 @@ func validateOffer(o *Offer, promoter bool) error {
 	case !k8sname.Label(o.ID):
 		return fmt.Errorf("offer id %q must be lowercase letters, digits and dashes, at most 63 bytes", sanitize(o.ID))
 	case sanitize(o.Text) != o.Text || len(o.Text) > maxOfferText || !strings.HasPrefix(o.Text, "Gate every ") || strings.HasSuffix(o.Text, "."):
-		return fmt.Errorf("offer %s: text must be printable ASCII of at most %d bytes that starts with \"Gate every \" and ends with no period", o.ID, maxOfferText)
+		return fmt.Errorf("offer %s: text must be printable ASCII of at most %s that starts with \"Gate every \" and ends with no period", o.ID, words.Count(maxOfferText, "byte", "bytes"))
 	case err != nil || sanitize(o.Doc) != o.Doc || u.Scheme != "https" || u.Host == "":
 		return fmt.Errorf("offer %s: doc must be an absolute https URL", o.ID)
 	}
@@ -89,7 +90,7 @@ func ParseFingerprints(r io.Reader) (Fingerprints, error) {
 	data, err := boundio.ReadAll(r, maxFingerprintsBytes)
 	switch {
 	case errors.Is(err, boundio.ErrTooLarge):
-		return fp, fmt.Errorf("fingerprints exceed %d bytes", maxFingerprintsBytes)
+		return fp, fmt.Errorf("fingerprints exceed %s", words.Count(maxFingerprintsBytes, "byte", "bytes"))
 	case err != nil:
 		return fp, err
 	}
@@ -102,7 +103,7 @@ func ParseFingerprints(r io.Reader) (Fingerprints, error) {
 		return Fingerprints{}, errors.New("fingerprints hold more than one document")
 	}
 	if n := len(fp.Managers) + len(fp.Promoters); n > MaxFingerprints {
-		return Fingerprints{}, fmt.Errorf("%d fingerprints exceed the bound of %d", n, MaxFingerprints)
+		return Fingerprints{}, fmt.Errorf("%s exceed the bound of %d", words.Count(n, "fingerprint", "fingerprints"), MaxFingerprints)
 	}
 	for i, f := range fp.Managers {
 		if err := f.check(false); err != nil {
@@ -124,7 +125,7 @@ func (f Fingerprint) check(promoter bool) error {
 			set++
 		}
 		if sanitize(v) != v {
-			return fmt.Errorf("value %q is not printable ASCII of at most %d bytes", sanitize(v), maxValue)
+			return fmt.Errorf("value %q is not printable ASCII of at most %s", sanitize(v), words.Count(maxValue, "byte", "bytes"))
 		}
 	}
 	switch {

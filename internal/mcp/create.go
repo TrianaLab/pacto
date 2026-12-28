@@ -29,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // fileOps is what the create, edit and check paths write files and encode YAML
@@ -995,7 +996,7 @@ func setTemplate(svc map[string]any, in TemplateInput) string {
 		return "removed service template"
 	}
 	svc["template"] = contract.Template{Plugins: in.Plugins}
-	return fmt.Sprintf("set service template with %d plugins", len(in.Plugins))
+	return fmt.Sprintf("set service template with %s", words.Count(len(in.Plugins), "plugin", "plugins"))
 }
 
 // setLifecycle sets service.lifecycle, or removes it when in.Clear is set.

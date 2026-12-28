@@ -32,6 +32,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // acceptanceReadTimeout bounds reading the acceptances of one subject.
@@ -331,7 +332,7 @@ func resolveCandidate(ctx context.Context, repo *remote.Repository, c acceptance
 // anything is fetched.
 func acceptanceLayer(ctx context.Context, repo *remote.Repository, d ocispec.Descriptor, dgst string) (ocispec.Descriptor, string, string, error) {
 	if d.Size > maxAcceptanceManifest {
-		return ocispec.Descriptor{}, "", fmt.Sprintf("its manifest is larger than %d bytes", maxAcceptanceManifest), nil
+		return ocispec.Descriptor{}, "", fmt.Sprintf("its manifest is larger than %s", words.Count(maxAcceptanceManifest, "byte", "bytes")), nil
 	}
 	raw, err := content.FetchAll(ctx, repo, d)
 	if err != nil {
@@ -345,7 +346,7 @@ func acceptanceLayer(ctx context.Context, repo *remote.Repository, d ocispec.Des
 	case m.Subject == nil || dgst != "" && m.Subject.Digest != digest.Digest(dgst):
 		return ocispec.Descriptor{}, "", "it is attached to another subject", nil
 	case m.Layers[0].Size > delivery.MaxAcceptanceBytes:
-		return ocispec.Descriptor{}, "", fmt.Sprintf("its record is larger than %d bytes", delivery.MaxAcceptanceBytes), nil
+		return ocispec.Descriptor{}, "", fmt.Sprintf("its record is larger than %s", words.Count(delivery.MaxAcceptanceBytes, "byte", "bytes")), nil
 	}
 	return m.Layers[0], m.Subject.Digest.String(), "", nil
 }
@@ -584,7 +585,7 @@ func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 	case err != nil:
 		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %s ahead: %s is outside that", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
 	default:
 	}
 	if field == "" {

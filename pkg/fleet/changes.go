@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/readiness"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ChangeEvent is one declared change to a service between two consecutive
@@ -248,7 +249,7 @@ func ReachedTimes(unreadable, doubts []string) (times, reason string, names []st
 	}
 	var why []string
 	if len(unreadable) > 0 {
-		why = append(why, fmt.Sprintf("%d namespaces or Stages could not be read", len(unreadable)))
+		why = append(why, fmt.Sprintf("%s or Stages could not be read", words.Count(len(unreadable), "namespace", "namespaces")))
 	}
 	if len(doubts) > 0 {
 		why = append(why, fmt.Sprintf("%d Stages or artifacts were read only in part, so a time may be missing or later than the first", len(doubts)))

@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The gate types a gate block of the platform map shows as that no Stage
@@ -142,12 +143,12 @@ func blockRule(t string, v map[string]any) string {
 		return wavesRule(v)
 	case t == GateTypePerson:
 		who, _ := v["approvers"].([]any)
-		words := make([]string, 0, len(who))
+		names := make([]string, 0, len(who))
 		for _, w := range who {
-			words = append(words, strings.Replace(fmt.Sprint(w), ":", " ", 1))
+			names = append(names, strings.Replace(fmt.Sprint(w), ":", " ", 1))
 		}
-		if len(words) > 0 {
-			return "A person of " + strings.Join(words, " or ") + " approves"
+		if len(names) > 0 {
+			return "A person of " + strings.Join(names, " or ") + " approves"
 		}
 	}
 	return ""
@@ -207,13 +208,13 @@ func wavesRule(v map[string]any) string {
 	if i, ok := v["waves"].(int); ok {
 		n = float64(i)
 	}
-	rule := fmt.Sprintf("Moves in %d waves", int(n))
+	rule := fmt.Sprintf("Moves in %s", words.Count(int(n), "wave", "waves"))
 	if sizes, _ := v["sizes"].([]any); len(sizes) > 0 {
-		words := make([]string, len(sizes))
+		sizeNames := make([]string, len(sizes))
 		for i, s := range sizes {
-			words[i] = fmt.Sprint(s)
+			sizeNames[i] = fmt.Sprint(s)
 		}
-		rule += " of " + strings.Join(words, ", ") + ", 100%"
+		rule += " of " + strings.Join(sizeNames, ", ") + ", 100%"
 	}
 	if w, _ := v["wait"].(string); w != "" {
 		rule += ", waiting " + w + " between waves"

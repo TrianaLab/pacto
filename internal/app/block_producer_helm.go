@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // What a Helm https import reads at most, charged before the bytes are
@@ -284,7 +285,7 @@ func helmFetcher(client *http.Client) func(ctx context.Context, u string, limit 
 		}
 		b, err := boundio.ReadAll(resp.Body, limit)
 		if errors.Is(err, boundio.ErrTooLarge) {
-			err = fmt.Errorf("%s is over the %d bytes Pacto reads", u, limit)
+			err = fmt.Errorf("%s is over the %s Pacto reads", u, words.Count(limit, "byte", "bytes"))
 		}
 		return b, err
 	}

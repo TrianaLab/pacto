@@ -24,6 +24,8 @@ import (
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func main() {
@@ -127,11 +129,11 @@ func decode(in io.Reader) ([]round, error) {
 func pick(rounds []round, target string) (round, result, []string) {
 	if target == "" {
 		if len(rounds) == 0 || !rounds[len(rounds)-1].Final {
-			return round{}, result{}, []string{fmt.Sprintf("no final round among %d rounds", len(rounds))}
+			return round{}, result{}, []string{fmt.Sprintf("no final round among %s", words.Count(len(rounds), "round", "rounds"))}
 		}
 		r := rounds[len(rounds)-1]
 		if len(r.Targets) != 1 {
-			return round{}, result{}, []string{fmt.Sprintf("the final round has %d targets, want 1", len(r.Targets))}
+			return round{}, result{}, []string{fmt.Sprintf("the final round has %s, want 1", words.Count(len(r.Targets), "target", "targets"))}
 		}
 		return r, r.Targets[0], nil
 	}
@@ -140,7 +142,7 @@ func pick(rounds []round, target string) (round, result, []string) {
 			return rounds[i], rounds[i].Targets[j], nil
 		}
 	}
-	return round{}, result{}, []string{fmt.Sprintf("no round among %d names target %s", len(rounds), target)}
+	return round{}, result{}, []string{fmt.Sprintf("no round among %s target %s", words.Count(len(rounds), "name", "names"), target)}
 }
 
 // matches reports whether a finding is CODE[:kind/name].

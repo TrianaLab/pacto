@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Index read bounds. Vars so tests shorten or lower them.
@@ -336,7 +337,7 @@ func (s *Service) readEntries(ctx context.Context, repo string, newest map[strin
 	prefixes := slices.Sorted(maps.Keys(newest))
 	unread = map[string]bool{}
 	if len(prefixes) > indexMaxServices {
-		lims = indexLim(orgindex.LimitationTruncated, fmt.Sprintf("the index lists %d services; only the first %d were read", len(prefixes), indexMaxServices))
+		lims = indexLim(orgindex.LimitationTruncated, fmt.Sprintf("the index lists %s; only the first %d were read", words.Count(len(prefixes), "service", "services"), indexMaxServices))
 		for _, p := range prefixes[indexMaxServices:] {
 			unread[p] = true
 		}

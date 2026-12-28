@@ -19,6 +19,8 @@ import (
 	"time"
 
 	"k8s.io/client-go/util/jsonpath"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // source reads what a check names and returns it as a Result: a process's
@@ -138,7 +140,7 @@ func (r *Runner) anyHolds(ctx context.Context, s *scope, list []Check) error {
 		}
 		why = append(why, err.Error())
 	}
-	return fail("any of %d checks holds", strings.Join(why, "; "), len(list))
+	return fail("any of %s holds", strings.Join(why, "; "), words.Count(len(list), "check", "checks"))
 }
 
 func isClaim(err error) bool {
@@ -304,7 +306,7 @@ func expect(e *Expect, res Result) error {
 		return fail("the output is %q", out, *e.Equals)
 	}
 	if e.Lines != nil && len(fieldsBy(out, "\n")) != *e.Lines {
-		return fail("the output has %d lines", out, *e.Lines)
+		return fail("the output has %s", out, words.Count(*e.Lines, "line", "lines"))
 	}
 	for _, j := range e.JSON {
 		if err := expectJSON(j, res.Stdout); err != nil {
@@ -402,7 +404,7 @@ func jsonMismatch(j JSONExpect, got string, items []string) string {
 	case j.Empty != nil && (got == "") != *j.Empty:
 		return fmt.Sprintf("is empty: %t", *j.Empty)
 	case j.Count != nil && len(items) != *j.Count:
-		return fmt.Sprintf("holds %d items", *j.Count)
+		return fmt.Sprintf("holds %s", words.Count(*j.Count, "item", "items"))
 	}
 	return itemsMismatch(j, items)
 }

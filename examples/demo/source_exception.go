@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // demoExceptionID is the shape of a vulnerability id, as the app checks it.
@@ -75,7 +76,7 @@ func demoCheckException(v block.AcceptVulnerability, now time.Time) error {
 	case err != nil:
 		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+fmt.Sprintf("%q", v.Until)
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %d days ahead: %s is outside that", delivery.MaxExceptionDays, v.Until)
+		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %s ahead: %s is outside that", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
 	}
 	if field == "" && (strings.TrimSpace(v.Reason) == "" || len([]rune(v.Reason)) > 500) {
 		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"

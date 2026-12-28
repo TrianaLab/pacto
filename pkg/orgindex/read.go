@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Read bounds. The tag listing's own page bound belongs to the registry
@@ -96,7 +97,7 @@ func (e Entry) Names(p Provider) bool {
 func Decode(b []byte) (Entry, error) {
 	var e Entry
 	if len(b) > MaxEntryBytes {
-		return e, refused("the entry is over its size bound", fmt.Sprintf("the index entry is %d bytes, over the %d-byte bound", len(b), MaxEntryBytes))
+		return e, refused("the entry is over its size bound", fmt.Sprintf("the index entry is %s, over the %d-byte bound", words.Count(len(b), "byte", "bytes"), MaxEntryBytes))
 	}
 	if err := strictjson.Unmarshal(b, &e); err != nil {
 		return Entry{}, refused("the entry does not decode", "the index entry does not decode: "+err.Error())
@@ -120,7 +121,7 @@ func EntryLayer(rawManifest []byte) (ocispec.Descriptor, error) {
 	case len(m.Layers) != 1 || m.Layers[0].MediaType != MediaType:
 		return ocispec.Descriptor{}, fmt.Errorf("the manifest is not one %s layer", MediaType)
 	case m.Layers[0].Size > MaxEntryBytes:
-		return ocispec.Descriptor{}, fmt.Errorf("the entry layer is %d bytes, over the %d-byte bound", m.Layers[0].Size, MaxEntryBytes)
+		return ocispec.Descriptor{}, fmt.Errorf("the entry layer is %s, over the %d-byte bound", words.Count(m.Layers[0].Size, "byte", "bytes"), MaxEntryBytes)
 	}
 	return m.Layers[0], nil
 }
@@ -148,7 +149,7 @@ func ReadEntry(ctx context.Context, r Repository, repo, tag string, layer LayerF
 		return Entry{}, err
 	}
 	if desc.Size > MaxManifestBytes {
-		return Entry{}, fmt.Errorf("the manifest is %d bytes, over the %d-byte bound", desc.Size, MaxManifestBytes)
+		return Entry{}, fmt.Errorf("the manifest is %s, over the %d-byte bound", words.Count(desc.Size, "byte", "bytes"), MaxManifestBytes)
 	}
 	if layer == nil {
 		layer = func(ctx context.Context, desc ocispec.Descriptor) ([]byte, error) { return fetchLayer(ctx, r, desc) }
@@ -190,7 +191,7 @@ func fetchAll(ctx context.Context, r Repository, desc ocispec.Descriptor) ([]byt
 	case err != nil:
 		return nil, err
 	case int64(len(b)) != desc.Size || godigest.FromBytes(b) != desc.Digest:
-		return nil, fmt.Errorf("the content of %s is not the %d bytes its descriptor names", desc.Digest, desc.Size)
+		return nil, fmt.Errorf("the content of %s is not the %s its descriptor names", desc.Digest, words.Count(desc.Size, "byte", "bytes"))
 	}
 	return b, nil
 }

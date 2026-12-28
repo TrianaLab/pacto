@@ -56,7 +56,7 @@ func printFleetOverview(cmd *cobra.Command, q *fleet.Query, format string) error
 		printOverviewHeader(w, ov)
 		printOverviewFirstRisks(w, ov, sum)
 		printOverviewTargets(w, s)
-		_, _ = fmt.Fprintf(w, "Evidence: %d targets with evidence (%d stale) · %d never observed\n", s.Evidence.WithEvidence, s.Evidence.Stale, s.Evidence.WithoutEvidence)
+		_, _ = fmt.Fprintf(w, "Evidence: %s with evidence (%d stale) · %d never observed\n", words.Count(s.Evidence.WithEvidence, "target", "targets"), s.Evidence.Stale, s.Evidence.WithoutEvidence)
 		h := s.OperationalHealth
 		_, _ = fmt.Fprintf(w, "Health: healthy %d · failing %d · unknown %d · not observed %d%s\n",
 			h.Available, h.Unavailable, h.Unknown, h.NotObserved, countSuffix(h.Degraded, "degraded"))
@@ -64,7 +64,7 @@ func printFleetOverview(cmd *cobra.Command, q *fleet.Query, format string) error
 		o := s.Ownership
 		_, _ = fmt.Fprintf(w, "Owners: %d declared · %d disputed · %d none declared · %d unknown\n", o.Consistent, o.Conflicting, o.Unowned, o.Unknown)
 		c := s.Coverage
-		_, _ = fmt.Fprintf(w, "Coverage: %d of %d required assertions evaluated on %d targets; %d report none\n", c.Evaluated, c.Required, c.Reporting, c.NotReporting)
+		_, _ = fmt.Fprintf(w, "Coverage: %d of %d required assertions evaluated on %s; %d report none\n", c.Evaluated, c.Required, words.Count(c.Reporting, "target", "targets"), c.NotReporting)
 		printOverviewDomains(w, s.ByDomain, func(d fleet.DomainTally) string { return domainServices(in, d) })
 		printIncompleteSources(w, ov.Meta.Sources, ov.Meta.SourcesTruncated)
 		src := sourceArgsText(cmd)
@@ -81,7 +81,7 @@ func printFleetOverview(cmd *cobra.Command, q *fleet.Query, format string) error
 func printOverviewHeader(w io.Writer, ov *fleet.Overview) {
 	incomplete := ""
 	if n := ov.Summary.DegradedSources + ov.Summary.StaleSources + ov.Summary.UnavailableSources; n > 0 {
-		incomplete = fmt.Sprintf(" (%d sources incomplete)", n)
+		incomplete = fmt.Sprintf(" (%s incomplete)", words.Count(n, "source", "sources"))
 	}
 	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s%s\n", ov.Meta.AsOf.Format(time.RFC3339), ov.Meta.Completeness, incomplete)
 }
@@ -140,9 +140,9 @@ func countSuffix(n int, name string) string {
 
 func printOverviewKnowledge(w io.Writer, k fleet.KnowledgeTally) {
 	g := k.Gaps
-	_, _ = fmt.Fprintf(w, "Knowledge: %d services · %d fully described · %d with gaps · %d no summary · %d no domain · "+
+	_, _ = fmt.Fprintf(w, "Knowledge: %s · %d fully described · %d with gaps · %d no summary · %d no domain · "+
 		"%d no interface document · %d no readiness assessment · %d run nowhere · %d unverified capability · %d unknown\n",
-		k.Services, k.Described, k.WithGaps, g.NoSummary, g.NoDomain, g.NoInterfaceDocs, g.NoReadiness, g.NotDeployed, g.UnverifiedCapability, k.Unknown)
+		words.Count(k.Services, "service", "services"), k.Described, k.WithGaps, g.NoSummary, g.NoDomain, g.NoInterfaceDocs, g.NoReadiness, g.NotDeployed, g.UnverifiedCapability, k.Unknown)
 	printContractCompleteness(w, k.ContractCompleteness)
 }
 

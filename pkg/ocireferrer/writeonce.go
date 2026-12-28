@@ -16,6 +16,7 @@ import (
 	"oras.land/oras-go/v2/registry/remote/errcode"
 
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // tagPageSize is the tag listing page size [Tags] asks for when the caller
@@ -62,10 +63,10 @@ func Tags(ctx context.Context, repo *remote.Repository, prefix string) ([]string
 	switch why := fullScanReason(err, last); {
 	case why != "":
 		if out, err = scanTags(ctx, repo, "", prefix, false); errors.Is(err, ErrTagPagesExceeded) {
-			return nil, fmt.Errorf("listing the tags of %s: %s, and the full scan passed %d pages: %w", repo.Reference, why, maxTagPages, ErrTagPagesExceeded)
+			return nil, fmt.Errorf("listing the tags of %s: %s, and the full scan passed %s: %w", repo.Reference, why, words.Count(maxTagPages, "page", "pages"), ErrTagPagesExceeded)
 		}
 	case errors.Is(err, ErrTagPagesExceeded):
-		return nil, fmt.Errorf("listing the tags of %s from %q: more than %d pages: %w", repo.Reference, last, maxTagPages, ErrTagPagesExceeded)
+		return nil, fmt.Errorf("listing the tags of %s from %q: more than %s: %w", repo.Reference, last, words.Count(maxTagPages, "page", "pages"), ErrTagPagesExceeded)
 	}
 	if err != nil {
 		return nil, err
@@ -191,7 +192,7 @@ func Attached(ctx context.Context, repo *remote.Repository, subject ocispec.Desc
 			return nil, nil, err
 		}
 		if len(descs) > 0 {
-			return nil, nil, fmt.Errorf("the referrers listing of %s stopped after %d referrers: %w", subject.Digest, len(descs), err)
+			return nil, nil, fmt.Errorf("the referrers listing of %s stopped after %s: %w", subject.Digest, words.Count(len(descs), "referrer", "referrers"), err)
 		}
 		if mode, perr := probeReferrers(ctx, clientOf(repo), repo, subject); perr != nil || mode != capabilities.ReferrersWriteOnceTags {
 			return nil, nil, fmt.Errorf("listing the referrers of %s: %w", subject.Digest, cmp.Or(perr, err))

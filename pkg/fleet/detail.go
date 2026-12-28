@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/readiness"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/textcap"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // This file builds the strongly typed, discriminated entity-detail model. There
@@ -237,7 +238,7 @@ func (w *runtimeWalker) walkMap(prefix string, t map[string]any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("{map: %d keys}", len(t)))
+		w.emit(prefix, fmt.Sprintf("{map: %s}", words.Count(len(t), "key", "keys")))
 		return
 	}
 	keys, all := keysBounded(t, maxRuntimeScan-w.scanned)
@@ -258,7 +259,7 @@ func (w *runtimeWalker) walkSlice(prefix string, t []any, depth int) {
 		return
 	}
 	if depth >= maxRuntimeDepth {
-		w.emit(prefix, fmt.Sprintf("[array: %d items]", len(t)))
+		w.emit(prefix, fmt.Sprintf("[array: %s]", words.Count(len(t), "item", "items")))
 		return
 	}
 	for i, e := range t {

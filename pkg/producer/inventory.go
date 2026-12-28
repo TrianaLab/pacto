@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/anypath"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The bounds of what Inventory reads, charged before anything is parsed.
@@ -72,7 +73,7 @@ func Inventory(files map[string][]byte, charts ChartReader) ([]Found, []refusal.
 	}
 	if len(files) > MaxInventoryFiles || total > MaxInventoryBytes {
 		return nil, []refusal.Refusal{*refusal.New(refusal.ContractInvalid, OfferingFile,
-			fmt.Sprintf("%d files of %d bytes, at most %d files and %d bytes are inventoried", len(files), total, MaxInventoryFiles, MaxInventoryBytes))}
+			fmt.Sprintf("%s of %s, at most %s and %s are inventoried", words.Count(len(files), "file", "files"), words.Count(total, "byte", "bytes"), words.Count(MaxInventoryFiles, "file", "files"), words.Count(MaxInventoryBytes, "byte", "bytes")))}
 	}
 	w := &inventory{charts: charts}
 	for _, name := range slices.Sorted(maps.Keys(files)) {

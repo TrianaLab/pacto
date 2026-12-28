@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // printStats prints a stats answer as JSON or text. Text says every
@@ -64,8 +65,8 @@ func printStatsGroups(w io.Writer, st *stats.Stats) {
 	_, _ = fmt.Fprintf(tw, "%s\tBREAKING CAUGHT\tCONSUMERS PROTECTED\tCLEAR\tBLOCKED\tUNVERIFIED\n", by)
 	for _, g := range rows {
 		m := g.Metrics
-		_, _ = fmt.Fprintf(tw, "%s\t%d (%d runs)\t%d (%d unknown)\t%d\t%d\t%d\n", g.Label,
-			m.BreakingCaught.Distinct, m.BreakingCaught.Runs, m.ConsumersProtected.Count, m.ConsumersProtected.Unknown,
+		_, _ = fmt.Fprintf(tw, "%s\t%d (%s)\t%d (%d unknown)\t%d\t%d\t%d\n", g.Label,
+			m.BreakingCaught.Distinct, words.Count(m.BreakingCaught.Runs, "run", "runs"), m.ConsumersProtected.Count, m.ConsumersProtected.Unknown,
 			m.Gates.Clear, m.Gates.Blocked, m.Gates.Unverified)
 	}
 	_ = tw.Flush()
@@ -85,7 +86,7 @@ func printFeedback(w io.Writer, f *stats.Feedback) {
 	if f == nil {
 		return
 	}
-	_, _ = fmt.Fprintf(w, "agent feedback: %d reports\n", f.Reports)
+	_, _ = fmt.Fprintf(w, "agent feedback: %s\n", words.Count(f.Reports, "report", "reports"))
 	for _, t := range f.Tools {
 		_, _ = fmt.Fprintf(w, "  %s: failed %d, confusing %d, slow %d, other %d\n", t.Tool, t.Failed, t.Confusing, t.Slow, t.Other)
 	}
@@ -116,7 +117,7 @@ func coverageText(c *runrecord.Coverage) string {
 		known = fmt.Sprintf("%d described, %d observed", k.Described, k.Services-k.Unknown-k.NotDeployed)
 		unknown = fmt.Sprintf(", %d unknown", k.Unknown)
 	}
-	return fmt.Sprintf("\ncoverage %d services, %s%s as of %s (%s)", c.Services, known, unknown,
+	return fmt.Sprintf("\ncoverage %s, %s%s as of %s (%s)", words.Count(c.Services, "service", "services"), known, unknown,
 		c.SnapshotAsOf.Format(time.RFC3339), c.Completeness)
 }
 

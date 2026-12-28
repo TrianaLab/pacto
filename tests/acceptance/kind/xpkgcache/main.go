@@ -44,6 +44,8 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 	"github.com/google/go-containerregistry/pkg/v1/mutate"
 	"github.com/google/go-containerregistry/pkg/v1/remote"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // roots are the trees whose pins a kind cluster or a render installs.
@@ -166,9 +168,9 @@ func write(ctx context.Context, dir string, refs []string) error {
 		}
 	}
 	if total > maxCache {
-		return fmt.Errorf("the package cache holds %d bytes, over the %d a Crossplane package-cache volume can take", total, maxCache)
+		return fmt.Errorf("the package cache holds %s, over the %d a Crossplane package-cache volume can take", words.Count(total, "byte", "bytes"), maxCache)
 	}
-	fmt.Printf("xpkgcache: %d packages, %d bytes in %s\n", len(refs), total, dir)
+	fmt.Printf("xpkgcache: %s, %s in %s\n", words.Count(len(refs), "package", "packages"), words.Count(total, "byte", "bytes"), dir)
 	return nil
 }
 
@@ -185,7 +187,7 @@ func retry(ctx context.Context, ref string, try func(context.Context) error) err
 			return nil
 		}
 		if i == len(backoff) {
-			return fmt.Errorf("fetching %s failed %d times: %w", ref, i+1, err)
+			return fmt.Errorf("fetching %s failed %s: %w", ref, words.Count(i+1, "time", "times"), err)
 		}
 		fmt.Fprintf(os.Stderr, "xpkgcache: fetching %s: %v; retrying in %s\n", ref, err, backoff[i])
 		time.Sleep(backoff[i])

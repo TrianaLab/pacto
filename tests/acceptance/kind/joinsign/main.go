@@ -43,6 +43,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/signing/testutil"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // tb is the testing.TB testutil.New asks for, outside a test: a fatal error
@@ -121,7 +122,7 @@ func run(ctx context.Context, ss *testutil.Sigstore, r request, out io.Writer) e
 		if err != nil {
 			return err
 		}
-		_, err = fmt.Fprintf(out, "mapped %d groups of %s for %s as %s; recorded %s (%s)\n", len(r.rules), r.cluster, r.mapIssuer, r.approver, ref, mode)
+		_, err = fmt.Fprintf(out, "mapped %s of %s for %s as %s; recorded %s (%s)\n", words.Count(len(r.rules), "group", "groups"), r.cluster, r.mapIssuer, r.approver, ref, mode)
 		return err
 	}
 	rec := delivery.ClusterJoin{Cluster: r.cluster, Hub: r.hub, KeyID: strings.TrimPrefix(r.key, "sha256:"), PublicKey: r.publicKey,

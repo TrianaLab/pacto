@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // imageReadTimeout bounds every image read of the repository rungs
@@ -188,7 +189,7 @@ func readRepoMap(path, service string) (*repoMapEntry, string, error) {
 	defer func() { _ = f.Close() }()
 	raw, err := boundio.ReadAll(f, maxRepoMap)
 	if errors.Is(err, boundio.ErrTooLarge) {
-		err = fmt.Errorf("it is larger than %d bytes", maxRepoMap)
+		err = fmt.Errorf("it is larger than %s", words.Count(maxRepoMap, "byte", "bytes"))
 	}
 	var m map[string]repoMapEntry
 	if err == nil {

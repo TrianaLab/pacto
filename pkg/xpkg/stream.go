@@ -23,6 +23,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/producer"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MaxEntry is the most bytes one file read out of a package or an archive
@@ -123,7 +124,7 @@ func TarEntry(r io.Reader, match func(string) bool) ([]byte, error) {
 			continue
 		}
 		if h.Size > MaxEntry {
-			return nil, fmt.Errorf("%s is %d bytes, at most %d", h.Name, h.Size, MaxEntry)
+			return nil, fmt.Errorf("%s is %s, at most %d", h.Name, words.Count(h.Size, "byte", "bytes"), MaxEntry)
 		}
 		return io.ReadAll(tr)
 	}
@@ -135,7 +136,7 @@ func CompositionNames(stream []byte) ([]string, error) {
 	var out []string
 	for i := 0; ; i++ {
 		if i == producer.MaxSchemaDocs {
-			return nil, fmt.Errorf("the package holds more than %d documents", producer.MaxSchemaDocs)
+			return nil, fmt.Errorf("the package holds more than %s", words.Count(producer.MaxSchemaDocs, "document", "documents"))
 		}
 		var doc struct {
 			Kind     string `yaml:"kind"`

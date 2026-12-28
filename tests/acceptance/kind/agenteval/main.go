@@ -28,6 +28,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 	"github.com/trianalab/pacto/v5/tests/acceptance/kind/infrainventory"
 )
@@ -121,7 +122,7 @@ func realMain(ctx context.Context, args []string, stdout, stderr io.Writer, gete
 		return harness(stderr, err)
 	}
 	if c.check {
-		_, _ = fmt.Fprintf(stdout, "task set v%d: %d tasks, model %s, effort %s\n", ts.Version, len(ts.Tasks), ts.Model, ts.Effort)
+		_, _ = fmt.Fprintf(stdout, "task set v%d: %s, model %s, effort %s\n", ts.Version, words.Count(len(ts.Tasks), "task", "tasks"), ts.Model, ts.Effort)
 		return exitOK
 	}
 	if c.begin != "" || c.end != "" || c.grade {

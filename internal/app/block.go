@@ -34,6 +34,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -655,7 +656,7 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(rd.entries)+len(rd.producers) {
 		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %d entries: pass the next a page answered", q.Cursor, len(rd.entries)+len(rd.producers)))
+			fmt.Sprintf("cursor %q is no position in this index of %s: pass the next a page answered", q.Cursor, words.Count(len(rd.entries)+len(rd.producers), "entry", "entries")))
 	}
 	return rd, start, nil
 }
@@ -666,7 +667,7 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 func noneConsumable(registry string, n int) string {
 	why := "your view of the fleet names no offering you may consume"
 	if n > 0 {
-		why = fmt.Sprintf("the %d offerings you may consume are not published under %s", n, registry)
+		why = fmt.Sprintf("the %s you may consume are not published under %s", words.Count(n, "offering", "offerings"), registry)
 	}
 	return "no offering is listed: " + why + ". List without consumable to see every offering, or ask the team that owns one to share it with yours"
 }

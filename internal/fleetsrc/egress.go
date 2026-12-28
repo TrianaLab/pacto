@@ -7,6 +7,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // egressRowStatus is the row status of an egress coverage state and how bad
@@ -52,7 +53,7 @@ func KernelEgressRow(source string, views []delivery.PactoView, now time.Time) (
 			at = *reconciled
 		}
 		if len(row.Services) == 1 || at.After(latest) {
-			latest, row.Evidence = at, fmt.Sprintf("node agent on %d/%d nodes", st.NodesWithAgent, st.Nodes)
+			latest, row.Evidence = at, fmt.Sprintf("node agent on %d/%s", st.NodesWithAgent, words.Count(st.Nodes, "node", "nodes"))
 		}
 		if why == "" {
 			why = st.Why // every coverage is stale until a fresh one says otherwise

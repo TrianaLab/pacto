@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // newFleetRepositoriesCommand is pacto fleet repositories: pacto fleet
@@ -127,7 +128,7 @@ func printRepositories(w io.Writer, res *fleet.EntityList, gaps map[string]strin
 	_ = tw.Flush()
 	line := fmt.Sprintf("asOf %s  completeness %s", res.Meta.AsOf.UTC().Format("2006-01-02T15:04Z"), res.Meta.Completeness)
 	if noRepo > 0 {
-		line += fmt.Sprintf("  (%d services with no known repository)", noRepo)
+		line += fmt.Sprintf("  (%s with no known repository)", words.Count(noRepo, "service", "services"))
 	}
 	_, _ = fmt.Fprintln(w, line)
 	for i, r := range attention {

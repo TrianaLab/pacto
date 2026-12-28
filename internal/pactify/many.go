@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Many pactifies each folder in dirs with base, which names no folder or
@@ -18,7 +19,7 @@ import (
 // named <parent>-<name>, listed in Bulk.Renamed.
 func Many(ctx context.Context, base Options, dirs []string, writeFile func(string, []byte, os.FileMode) error) (*Bulk, error) {
 	if base.Name != "" && len(dirs) > 1 {
-		return nil, fmt.Errorf("a name is one service's, so it cannot be given with %d folders", len(dirs))
+		return nil, fmt.Errorf("a name is one service's, so it cannot be given with %s", words.Count(len(dirs), "folder", "folders"))
 	}
 	out := &Bulk{Results: make([]*Result, len(dirs)), Skipped: []string{}}
 	names := folderNames(dirs)

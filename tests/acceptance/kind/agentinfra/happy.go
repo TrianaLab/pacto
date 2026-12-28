@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/agentmcp"
 	"gopkg.in/yaml.v3"
 )
@@ -287,7 +288,7 @@ func (h *agentRun) consumablePages(ctx context.Context, args map[string]any, vis
 		}
 		tool, args = list.Capped.Rest.Tool, list.Capped.Rest.Arguments
 	}
-	return fmt.Errorf("pacto_fleet_entities still names a capped.rest after %d pages", maxConsumablePages)
+	return fmt.Errorf("pacto_fleet_entities still names a capped.rest after %s", words.Count(maxConsumablePages, "page", "pages"))
 }
 
 // consumable reads the consumable offerings and builds the database entry

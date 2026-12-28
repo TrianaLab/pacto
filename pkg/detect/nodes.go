@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Node is what the rules read of one node.
@@ -31,7 +32,7 @@ func Cloud(ns []Node) Entry {
 		return UnknownEntry("cloud", "no node carries a providerID")
 	}
 	ranked := t.ranked()
-	e := Entry{Kind: "cloud", Value: ranked[0].name, Evidence: fmt.Sprintf("on %d of %d nodes", ranked[0].n, len(ns)),
+	e := Entry{Kind: "cloud", Value: ranked[0].name, Evidence: fmt.Sprintf("on %d of %s", ranked[0].n, words.Count(len(ns), "node", "nodes")),
 		Source: "node providerID", Completeness: Complete, Scope: fleet.ScopeCluster, Details: nodeDetails(ranked)}
 	if ranked[0].n < len(ns) {
 		return partial(e, "nodes name more than one provider or none")
@@ -88,7 +89,7 @@ func Kernel(ns []Node) Entry {
 		btf = max(btf, level)
 	}
 	ranked := t.ranked()
-	return partial(Entry{Kind: "nodes", Value: fmt.Sprintf("kernel %s on %d of %d nodes", ranked[0].name, ranked[0].n, len(ns)),
+	return partial(Entry{Kind: "nodes", Value: fmt.Sprintf("kernel %s on %d of %s", ranked[0].name, ranked[0].n, words.Count(len(ns), "node", "nodes")),
 		Evidence: "BTF " + btfLevels[btf] + " (unconfirmed)", Source: "nodes", Scope: fleet.ScopeCluster, Details: nodeDetails(ranked)},
 		"not confirmed on the node")
 }
@@ -127,7 +128,7 @@ func majorMinor(version string) (int, int, bool) {
 func nodeDetails(ranked []*tally) []string {
 	var out []string
 	for _, c := range capped(ranked, MaxDetails) {
-		out = append(out, fmt.Sprintf("%s: %d nodes", c.name, c.n))
+		out = append(out, fmt.Sprintf("%s: %s", c.name, words.Count(c.n, "node", "nodes")))
 	}
 	return out
 }

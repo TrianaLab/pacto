@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // TemplateSubjectPrefix starts the subject that accepts an inferred golden
@@ -175,7 +176,7 @@ func skippedTemplates(source string, names []string) Limitation {
 		}
 	}
 	return Limitation{Code: LimitationInferredTemplatesSkipped, Source: source,
-		Message: fmt.Sprintf("%d templates have a name a contract cannot carry and are not listed: %s", len(names), strings.Join(shown, ", "))}
+		Message: fmt.Sprintf("%s have a name a contract cannot carry and are not listed: %s", words.Count(len(names), "template", "templates"), strings.Join(shown, ", "))}
 }
 
 // markNames sets DeclaredAs on an item whose name (case-insensitively) is a

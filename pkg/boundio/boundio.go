@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ErrTooLarge is the error ReadAll wraps when r holds more than max bytes.
@@ -21,7 +23,7 @@ func ReadAll(r io.Reader, maxBytes int64) ([]byte, error) {
 		return nil, err
 	}
 	if int64(len(b)) > maxBytes {
-		return nil, fmt.Errorf("%w of %d bytes", ErrTooLarge, maxBytes)
+		return nil, fmt.Errorf("%w of %s", ErrTooLarge, words.Count(maxBytes, "byte", "bytes"))
 	}
 	return b, nil
 }

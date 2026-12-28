@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -604,7 +605,7 @@ func offeringRowFacts(e fleet.EntityRef) string {
 	s := fmt.Sprintf("owners %s  lifecycle %s  availability %s (%s)  consumers %s  failed consumers %d  observed targets %s",
 		orDash(e.Owner), orDash(e.Lifecycle), orDash(string(e.Availability)), orDash(e.AvailabilityProvenance), consumers, e.FailedRequests, targets)
 	if n := e.HiddenProviders; n != nil && *n > 0 {
-		s += fmt.Sprintf("  +%d providers you may not see", *n)
+		s += fmt.Sprintf("  +%s you may not see", words.Count(*n, "provider", "providers"))
 	}
 	return s
 }
@@ -680,11 +681,11 @@ func printOriginRanking(w io.Writer, o *fleet.OriginTally) {
 }
 
 // appendCount adds "N words" when N is not zero.
-func appendCount(parts []string, n int, words string) []string {
+func appendCount(parts []string, n int, phrase string) []string {
 	if n == 0 {
 		return parts
 	}
-	return append(parts, fmt.Sprintf("%d %s", n, words))
+	return append(parts, fmt.Sprintf("%d %s", n, phrase))
 }
 
 func printFleetEntity(cmd *cobra.Command, res *fleet.EntityDetail, format string) error {
@@ -739,7 +740,7 @@ func printFleetVersions(cmd *cobra.Command, res *fleet.OfferingVersionsResult, f
 			note = p.Versions.Note
 		}
 		if res.Truncated {
-			_, _ = fmt.Fprintf(w, "%d of %d providers shown\n", len(res.Providers), res.Total)
+			_, _ = fmt.Fprintf(w, "%d of %s shown\n", len(res.Providers), words.Count(res.Total, "provider", "providers"))
 		}
 		_, _ = fmt.Fprintln(w, note)
 		warnProductPartial(cmd, res.Meta)
@@ -1073,7 +1074,7 @@ func printResources(w io.Writer, d *fleet.ServiceDetailData) {
 		printUsesTallies(w, uses)
 	}
 	if d.HiddenProviders > 0 {
-		_, _ = fmt.Fprintf(w, "  at least %d resources from providers you may not see\n", d.HiddenProviders)
+		_, _ = fmt.Fprintf(w, "  at least %s from providers you may not see\n", words.Count(d.HiddenProviders, "resource", "resources"))
 	}
 	_, _ = fmt.Fprintln(w, "  "+fleet.ResourceActionsNote)
 }
@@ -1117,7 +1118,7 @@ func printRevisionPlace(w io.Writer, r *fleet.RevisionDetailData) {
 	if r.Current {
 		current = ", current"
 	}
-	_, _ = fmt.Fprintf(w, "Position: %d of %d revisions, newest first%s\n", r.Position, r.Revisions, current)
+	_, _ = fmt.Fprintf(w, "Position: %d of %s, newest first%s\n", r.Position, words.Count(r.Revisions, "revision", "revisions"), current)
 	if v := r.PactoVersionText(); v != "" {
 		_, _ = fmt.Fprintf(w, "Pacto version: %s\n", v)
 	}
@@ -1137,7 +1138,7 @@ func printDependents(w io.Writer, d *fleet.ServiceDetailData) {
 	_, _ = fmt.Fprintf(w, "Dependents: %d (%d compliant, %d non-compliant, %d unknown, %d other)\n",
 		d.Dependents.Total, t.Compliant, t.NonCompliant, t.Unknown, t.Total()-t.Compliant-t.NonCompliant-t.Unknown)
 	if d.HiddenDependents > 0 {
-		_, _ = fmt.Fprintf(w, "%d dependents you may not see\n", d.HiddenDependents)
+		_, _ = fmt.Fprintf(w, "%s you may not see\n", words.Count(d.HiddenDependents, "dependent", "dependents"))
 	}
 }
 
@@ -1224,7 +1225,7 @@ func printFleetNeighborhood(cmd *cobra.Command, nb *fleet.Neighborhood, format s
 			_, _ = fmt.Fprintf(w, "  %s -> %s  %s  %s\n", e.From.Label, e.To.Label, e.Provenance, orDash(e.Difference))
 		}
 		if nb.Truncated {
-			_, _ = fmt.Fprintf(w, "truncated: %d of %d services shown; raise --max-nodes to see more\n", len(nb.Nodes), nb.TotalNodes)
+			_, _ = fmt.Fprintf(w, "truncated: %d of %s shown; raise --max-nodes to see more\n", len(nb.Nodes), words.Count(nb.TotalNodes, "service", "services"))
 		}
 		if nb.TruncatedEdges {
 			_, _ = fmt.Fprintln(w, "truncated: some edges are not shown; raise --max-edges to see more")

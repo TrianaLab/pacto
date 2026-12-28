@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The engines a member install is generated for.
@@ -295,8 +296,8 @@ func argoNamespace(o MemberInstallOptions) (string, []string) {
 	case 1:
 		return nss[0], nil
 	}
-	return nss[0], []string{fmt.Sprintf("Argo CD runs in %d namespaces (%s): the ApplicationSet in %s reaches only the clusters of the Argo CD there; apply a copy in each other namespace",
-		len(nss), strings.Join(nss, ", "), nss[0])}
+	return nss[0], []string{fmt.Sprintf("Argo CD runs in %s (%s): the ApplicationSet in %s reaches only the clusters of the Argo CD there; apply a copy in each other namespace",
+		words.Count(len(nss), "namespace", "namespaces"), strings.Join(nss, ", "), nss[0])}
 }
 
 // splitChart is an oci:// chart reference as an Argo CD repository URL (no

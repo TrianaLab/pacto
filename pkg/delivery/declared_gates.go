@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // DeclaredGate is one gate block the platform map's ladder step lists for
@@ -114,7 +115,7 @@ func declaredVerdict(ctx context.Context, in PlanInput, p *Plan, g DeclaredGate)
 		count := max(number(g.Values["count"]), 1)
 		if count > len(approvers) {
 			// ponytail: the promoter counts one approval per listed approver.
-			return Verdict{Result: Fail, Message: fmt.Sprintf("asks for %d approvals from %d approvers, which the promoter cannot count: list %d approvers", count, len(approvers), count)}
+			return Verdict{Result: Fail, Message: fmt.Sprintf("asks for %s from %s, which the promoter cannot count: list %s", words.Count(count, "approval", "approvals"), words.Count(len(approvers), "approver", "approvers"), words.Count(count, "approver", "approvers"))}
 		}
 		return unknown("holds until " + strings.Join(approvers, ", ") + " approve, never the requester")
 	case "window":

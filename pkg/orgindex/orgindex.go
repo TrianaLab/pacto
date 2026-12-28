@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 const (
@@ -92,7 +93,7 @@ func NewEntry(key fleet.ServiceKey, c *contract.Contract, bundle string, pub Pub
 func Encode(e Entry) ([]byte, error) {
 	b, _ := json.Marshal(e) // fields are strings and slices of strings
 	if len(b) > MaxEntryBytes {
-		return nil, fmt.Errorf("the index entry is %d bytes, over the %d-byte bound", len(b), MaxEntryBytes)
+		return nil, fmt.Errorf("the index entry is %s, over the %d-byte bound", words.Count(len(b), "byte", "bytes"), MaxEntryBytes)
 	}
 	return b, nil
 }
@@ -110,7 +111,7 @@ func Prefix(key fleet.ServiceKey) string {
 func Tag(key fleet.ServiceKey, version string) (string, error) {
 	t := Prefix(key) + "-" + strings.ReplaceAll(version, "+", "_")
 	if len(t) > MaxTagLen {
-		return "", fmt.Errorf("the index tag for version %s is %d characters, over the %d OCI allows", version, len(t), MaxTagLen)
+		return "", fmt.Errorf("the index tag for version %s is %s, over the %d OCI allows", version, words.Count(len(t), "character", "characters"), MaxTagLen)
 	}
 	return t, nil
 }

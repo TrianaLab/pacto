@@ -15,6 +15,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/types"
 
 	"github.com/trianalab/pacto/v5/pkg/boundio"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // AnnotationTitle names the file a layer of a files artifact holds.
@@ -49,7 +50,7 @@ func (c *Client) Files(ctx context.Context, repo, digest string, limit int64) (s
 		total += l.Size
 	}
 	if total > limit {
-		return "", nil, fmt.Errorf("%s@%s holds %d bytes, over the %d Pacto reads", repo, digest, total, limit)
+		return "", nil, fmt.Errorf("%s@%s holds %s, over the %d Pacto reads", repo, digest, words.Count(total, "byte", "bytes"), limit)
 	}
 	files := map[string][]byte{}
 	for _, l := range m.Layers {

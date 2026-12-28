@@ -47,6 +47,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ContractLoader abstracts contract loading and tag listing.
@@ -857,8 +858,8 @@ func contractStatusMessage(pacto *pactov1.Pacto) string {
 	if summary == nil {
 		summary = &pactov1.Summary{}
 	}
-	return fmt.Sprintf("ContractStatus: %s, %d errors, %d warnings",
-		pacto.Status.ContractStatus, summary.ErrorCount, summary.WarningCount)
+	return fmt.Sprintf("ContractStatus: %s, %s, %s",
+		pacto.Status.ContractStatus, words.Count(summary.ErrorCount, "error", "errors"), words.Count(summary.WarningCount, "warning", "warnings"))
 }
 
 // emitContractStatusEvent records a contract-status event only when the status

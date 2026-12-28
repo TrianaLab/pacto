@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Provenance is said by every answer: run records are unsigned statistics.
@@ -565,7 +566,7 @@ func truncatedLimitation(bound, service string, unread int, restricted bool) *fl
 	case unread == 1:
 		listing += "; 1 service after it was not read at all"
 	case unread > 1:
-		listing += fmt.Sprintf("; %d services after it were not read at all", unread)
+		listing += fmt.Sprintf("; %s after it were not read at all", words.Count(unread, "service", "services"))
 	}
 	return limitationIf(bound != "", LimitationTruncated, "the read was cut at "+bound+listing+"; records past the bound are left out of every number")
 }

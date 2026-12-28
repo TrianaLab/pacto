@@ -95,6 +95,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	pvalidation "github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -1761,7 +1762,7 @@ func readRecorderKey(path string) (*core.TrustedKey, error) {
 		return nil, fmt.Errorf("--recorder-trust-file: %w", err)
 	}
 	if len(t.Keys) != 1 {
-		return nil, fmt.Errorf("--recorder-trust-file: %d keys, want the recorder's one", len(t.Keys))
+		return nil, fmt.Errorf("--recorder-trust-file: %s, want the recorder's one", words.Count(len(t.Keys), "key", "keys"))
 	}
 	k := t.Keys[0]
 	k.Streams = nil

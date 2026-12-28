@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // blankBody is the blank contract below service.
@@ -418,7 +419,7 @@ func (p *planner) completeCluster(declared *contract.Contract, planned map[strin
 		p.next("%s is from an earlier read: delete it and run again to record what the cluster shows now", contract.InferredRecordFile)
 		return nil
 	}
-	p.found("Pacto completed %d values from the cluster in %s (read %s)", n, contract.InferredRecordFile, rec.Inputs.Cluster.AsOf)
+	p.found("Pacto completed %s from the cluster in %s (read %s)", words.Count(n, "value", "values"), contract.InferredRecordFile, rec.Inputs.Cluster.AsOf)
 	return nil
 }
 

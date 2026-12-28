@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // auditSource is the Audit log over a set of repositories: the registry
@@ -189,7 +190,7 @@ func auditFilterFlags(cmd *cobra.Command, now time.Time) (auditlog.Filter, error
 
 func printAuditPage(cmd *cobra.Command, p auditlog.Page) {
 	w := cmd.OutOrStdout()
-	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s  %d events", p.AsOf.Format(time.RFC3339), p.Completeness, p.Total)
+	_, _ = fmt.Fprintf(w, "asOf %s  completeness %s  %s", p.AsOf.Format(time.RFC3339), p.Completeness, words.Count(p.Total, "event", "events"))
 	if p.Hidden > 0 {
 		_, _ = fmt.Fprintf(w, " (%d hidden)", p.Hidden)
 	}
@@ -242,11 +243,11 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 				for _, f := range found {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "row %d %s: %s\n", f.Row, f.Digest, f.Why)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %d rows hold\n", len(events)-len(found), len(events))
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %s hold\n", len(events)-len(found), words.Count(len(events), "row", "rows"))
 				return nil
 			}, nil)
 			if len(found) > 0 {
-				return fmt.Errorf("%d of %d rows no longer hold", len(found), len(events))
+				return fmt.Errorf("%d of %s no longer hold", len(found), words.Count(len(events), "row", "rows"))
 			}
 			return nil
 		},

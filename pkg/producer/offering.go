@@ -16,6 +16,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // OfferingFile is the bundle file of an offering that names what makes
@@ -360,7 +361,7 @@ type IdentityOutput struct {
 // carry) or an adapter's own file (D10). An empty file names nothing.
 func ParseBinding(data []byte) (Binding, error) {
 	if len(data) > MaxOfferingFileBytes {
-		return Binding{}, fmt.Errorf("%s is %d bytes, at most %d", OfferingFile, len(data), MaxOfferingFileBytes)
+		return Binding{}, fmt.Errorf("%s is %s, at most %d", OfferingFile, words.Count(len(data), "byte", "bytes"), MaxOfferingFileBytes)
 	}
 	var b Binding
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -414,9 +415,9 @@ func (b Binding) valid() error {
 	case len(b.AllowedAccounts) > maxBindingEntries:
 		return fmt.Errorf("%s allows %d cloud accounts, at most %d", OfferingFile, len(b.AllowedAccounts), maxBindingEntries)
 	case len(b.Producers) > maxBindingEntries || len(b.Creates) > maxBindingEntries:
-		return fmt.Errorf("%s names %d producers and %d kinds it creates, at most %d each", OfferingFile, len(b.Producers), len(b.Creates), maxBindingEntries)
+		return fmt.Errorf("%s names %s and %s it creates, at most %d each", OfferingFile, words.Count(len(b.Producers), "producer", "producers"), words.Count(len(b.Creates), "kind", "kinds"), maxBindingEntries)
 	case len(b.AdapterRefs()) > maxBindingEntries || len(b.Classes) > maxBindingEntries || len(b.Fields) > maxBindingEntries*4:
-		return fmt.Errorf("%s binds %d adapters, %d classes and %d fields, at most %d, %d and %d", OfferingFile, len(b.AdapterRefs()), len(b.Classes), len(b.Fields), maxBindingEntries, maxBindingEntries, maxBindingEntries*4)
+		return fmt.Errorf("%s binds %s, %s and %s, at most %d, %d and %d", OfferingFile, words.Count(len(b.AdapterRefs()), "adapter", "adapters"), words.Count(len(b.Classes), "class", "classes"), words.Count(len(b.Fields), "field", "fields"), maxBindingEntries, maxBindingEntries, maxBindingEntries*4)
 	case b.Observed != nil && (b.Observed.Name == "" || b.Observed.Detection == "" || len(b.Producers) > 0):
 		return fmt.Errorf("%s: an observed producer names its name and detection, and the file names no producer by ref beside it", OfferingFile)
 	}

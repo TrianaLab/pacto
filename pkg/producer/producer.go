@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // MediaType is the media type of a producer declaration layer.
@@ -168,7 +169,7 @@ var compiled = sync.OnceValue(func() *jsonschema.Schema {
 // it decodes into Doc.
 func Parse(b []byte) (Doc, error) {
 	if len(b) > MaxBytes {
-		return Doc{}, fmt.Errorf("%s is %d bytes, at most %d", File, len(b), MaxBytes)
+		return Doc{}, fmt.Errorf("%s is %s, at most %d", File, words.Count(len(b), "byte", "bytes"), MaxBytes)
 	}
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	var raw any

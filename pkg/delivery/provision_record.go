@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/predicate"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PredicateProvisionIntent is a signed provision intent: the resource changes
@@ -93,7 +94,7 @@ func (p ProvisionIntent) Verify() error {
 	case len(changes) == 0:
 		return errors.New("the provision intent names no change")
 	case len(changes) > MaxProvisionChanges:
-		return fmt.Errorf("the provision intent names %d changes, more than the %d of one plan", len(changes), MaxProvisionChanges)
+		return fmt.Errorf("the provision intent names %s, more than the %d of one plan", words.Count(len(changes), "change", "changes"), MaxProvisionChanges)
 	case ProvisionPlanDigest(changes) != p.PlanDigest:
 		return fmt.Errorf("the provision intent's changes do not hash to its plan digest %s", short(p.PlanDigest))
 	}

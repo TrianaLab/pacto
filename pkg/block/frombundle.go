@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // FromBundle is the bundle of contract c and files (by path) as the kernel
@@ -69,7 +70,7 @@ func offeringParams(cfgs []contract.Configuration, files map[string][]byte) (sch
 	case len(cfgs) == 0:
 		return nil, ""
 	case len(cfgs) > 1:
-		return nil, fmt.Sprintf("the offering declares %d configurations and only one is read", len(cfgs))
+		return nil, fmt.Sprintf("the offering declares %s and only one is read", words.Count(len(cfgs), "configuration", "configurations"))
 	case cfgs[0].Schema == "":
 		return nil, "configuration " + cfgs[0].Name + " takes its schema from " + cfgs[0].Ref + ", which is not read here"
 	}

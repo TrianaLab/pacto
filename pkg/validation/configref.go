@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ResolvedConfigRef is what a configuration that names its schema by ref
@@ -301,7 +302,7 @@ func SelectConfiguration(entry contract.Configuration, provider *contract.Contra
 	case len(names) == 0:
 		return contract.Configuration{}, "CONFIG_REF_UNKNOWN_CONFIGURATION", who + " declares no configuration"
 	}
-	return contract.Configuration{}, "CONFIG_REF_AMBIGUOUS", fmt.Sprintf("%s declares %d configurations (%s); set configuration: <name> to pick one", who, len(names), strings.Join(names, ", "))
+	return contract.Configuration{}, "CONFIG_REF_AMBIGUOUS", fmt.Sprintf("%s declares %s (%s); set configuration: <name> to pick one", who, words.Count(len(names), "configuration", "configurations"), strings.Join(names, ", "))
 }
 
 // refNeeded reports whether a value depends on resolving cfg's ref: in 2.4 its

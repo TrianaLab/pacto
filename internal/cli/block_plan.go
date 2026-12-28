@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // blockArgs are the flags pacto block plan and pacto block publish share:
@@ -998,8 +999,8 @@ func interfaceCore(p block.Plan) string {
 // the command that answers it (unified audit V21).
 func printEditImpact(w io.Writer, rev pactomcp.RevisionEdit) {
 	if i := rev.Impact; i != nil {
-		_, _ = fmt.Fprintf(w, "impact: %s %s -> %s: %d consumers affected (%s answer); gate %s: %s\n", i.Classification, i.OldVersion, i.NewVersion,
-			i.Affected, i.Completeness, i.Gate, i.GateReason)
+		_, _ = fmt.Fprintf(w, "impact: %s %s -> %s: %s affected (%s answer); gate %s: %s\n", i.Classification, i.OldVersion, i.NewVersion,
+			words.Count(i.Affected, "consumer", "consumers"), i.Completeness, i.Gate, i.GateReason)
 		for _, l := range i.Limitations {
 			_, _ = fmt.Fprintf(w, "  limitation %s\n", l)
 		}

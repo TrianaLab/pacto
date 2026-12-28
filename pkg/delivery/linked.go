@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The linked targets: the workloads the operator linked to a published
@@ -76,7 +77,7 @@ func LinkLabels(l fleet.ObservedLink) map[string]string {
 func EncodeLinked(l LinkedTargets) ([]byte, error) {
 	b, _ := json.Marshal(l) // plain data; marshalling cannot fail
 	if len(b) > MaxLinkedBytes {
-		return nil, fmt.Errorf("the linked targets are %d bytes, over the %d-byte bound", len(b), MaxLinkedBytes)
+		return nil, fmt.Errorf("the linked targets are %s, over the %d-byte bound", words.Count(len(b), "byte", "bytes"), MaxLinkedBytes)
 	}
 	return b, nil
 }
@@ -86,7 +87,7 @@ func EncodeLinked(l LinkedTargets) ([]byte, error) {
 func DecodeLinked(b []byte) (LinkedTargets, error) {
 	var l LinkedTargets
 	if len(b) > MaxLinkedBytes {
-		return l, fmt.Errorf("the linked targets are %d bytes, over the %d-byte bound", len(b), MaxLinkedBytes)
+		return l, fmt.Errorf("the linked targets are %s, over the %d-byte bound", words.Count(len(b), "byte", "bytes"), MaxLinkedBytes)
 	}
 	if err := strictjson.Unmarshal(b, &l); err != nil {
 		return LinkedTargets{}, fmt.Errorf("the linked targets: %w", err)

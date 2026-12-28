@@ -29,6 +29,7 @@ import (
 
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // restartedAtAnnotation is the pod template annotation kubectl rollout
@@ -197,7 +198,7 @@ func (r *OperationReconciler) scaleOverride(ctx context.Context, op *dv1.Operati
 		}
 		return writeRefused(err, fmt.Sprintf("kubectl scale %s/%s -n %s --replicas=%d", strings.ToLower(u.GetKind()), u.GetName(), u.GetNamespace(), n))
 	}
-	return conclusion{outcome: delivery.Succeeded, reason: fmt.Sprintf("Scaled: %s runs %d replicas until %s, then reverts", what, n, op.Spec.Params.ExpiresAt)}, nil
+	return conclusion{outcome: delivery.Succeeded, reason: fmt.Sprintf("Scaled: %s runs %s until %s, then reverts", what, words.Count(n, "replica", "replicas"), op.Spec.Params.ExpiresAt)}, nil
 }
 
 // writeRefused turns a Forbidden workload write into the refusal that

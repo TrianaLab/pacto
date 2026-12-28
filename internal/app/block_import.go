@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // What an import writes beside the bytes it copies, and the publisher's
@@ -201,7 +202,7 @@ func overlayDoc(raw []byte) (schemax.Doc, []refusal.Refusal) {
 		return nil, nil
 	}
 	if len(raw) > maxOverlayBytes {
-		return nil, []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", fmt.Sprintf("the overlay is %d bytes, more than %d", len(raw), maxOverlayBytes))}
+		return nil, []refusal.Refusal{*refusal.New(refusal.SchemaTooLarge, "overlay", fmt.Sprintf("the overlay is %s, more than %d", words.Count(len(raw), "byte", "bytes"), maxOverlayBytes))}
 	}
 	var doc schemax.Doc
 	if err := json.Unmarshal(raw, &doc); err != nil || doc == nil {
