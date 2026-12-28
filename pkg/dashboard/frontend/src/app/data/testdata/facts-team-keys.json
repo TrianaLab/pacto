@@ -53,6 +53,7 @@
  "stages.frozen",
  "stages.paused",
  "stages.waiting",
+ "step.waiting",
  "teams.attention",
  "todo.decide",
  "todo.fix",
