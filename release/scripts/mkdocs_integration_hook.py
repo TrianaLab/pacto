@@ -31,6 +31,7 @@ import re
 from collections import namedtuple
 
 import yaml
+from mkdocs.plugins import event_priority
 from mkdocs.structure.files import File
 
 
@@ -142,6 +143,24 @@ def _demote_headings(md: str) -> str:
     return "\n".join(out)
 
 
+def _follow_redirects(text: str, config) -> str:
+    """Point links at pages the docs cut moved to where they live now.
+
+    A CHANGELOG.md is a shipped record and is never rewritten, but the page
+    assembled from it links into today's site, where an old path only exists as
+    a redirect (mkdocs.yml `redirect_maps`). The link goes to the redirect's
+    target, so the strict build resolves it.
+    """
+    plugin = config["plugins"].get("redirects")
+    maps = dict(plugin.config.get("redirect_maps") or {}) if plugin else {}
+
+    def repl(m):
+        # The redirect's own target, anchor included: an old anchor may not exist there.
+        return m.group(1) + maps.get(m.group(2), m.group(2) + (m.group(3) or ""))
+
+    return re.sub(r"(\]\()([\w./-]+\.md)(#[\w-]*)?(?=\))", repl, text)
+
+
 def _changelog_markdown(config) -> str:
     """Assemble the Changelog page from every release unit's CHANGELOG.md."""
     root = _repo_root(config)
@@ -164,7 +183,7 @@ def _changelog_markdown(config) -> str:
         # Drop the Changesets top-level "# <package>" H1; we add our own heading.
         if lines and lines[0].startswith("# "):
             lines = lines[1:]
-        body = _demote_headings("\n".join(lines).strip())
+        body = _follow_redirects(_demote_headings("\n".join(lines).strip()), config)
         sections.append(f"## {display}\n\n{body}".rstrip())
 
     if not sections:
@@ -176,6 +195,9 @@ def _changelog_markdown(config) -> str:
     return f"# Changelog\n\n{_CHANGELOG_INTRO}\n\n" + "\n\n".join(sections) + "\n"
 
 
+# Ahead of the plugins (default priority 0): mkdocs-redirects reads the file list
+# in its own on_files, and redirects that land on assembled pages need them there.
+@event_priority(50)
 def on_files(files, config):
     root = _repo_root(config)
     files.append(File.generated(config, "changelog.md", content=_changelog_markdown(config)))
