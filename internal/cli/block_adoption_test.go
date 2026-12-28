@@ -322,3 +322,15 @@ func TestAdoptionPatchOfAnotherPlan(t *testing.T) {
 		t.Fatalf("patch = %q", p)
 	}
 }
+
+// TestAdoptPlanNoClusterIsClusterUnreachable: an adoption reads the cluster,
+// so with no context reaching one its plan is refused ClusterUnreachable
+// with the step that points a context at one.
+func TestAdoptPlanNoClusterIsClusterUnreachable(t *testing.T) {
+	d := adoptionDeps()
+	d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
+	_, _, err := runRoot(t, d, nil, "block", "plan", "adoption/payments", "-n", "payments")
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ClusterUnreachable || r.CLI != ClusterContextNext {
+		t.Fatalf("an adoption with no cluster = %v", err)
+	}
+}
