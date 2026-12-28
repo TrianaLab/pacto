@@ -16,6 +16,8 @@
   const of = $derived(f.state !== 'loading' && f.scope && (['object', 'env', 'service', 'cluster', 'configuration'] as const).some((k) => (f.scope as Record<string, unknown>)[k]) ? where : undefined);
   const label = $derived(f.state === 'loading' ? 'reading…' : f.state !== 'known' ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
   const at = $derived(f.state === 'loading' ? undefined : f);
+  // data-fact-at: the scope the server took the figure over, whole (the behavioural detector reads the served fact again with it)
+  const atJson = $derived(at ? JSON.stringify(at.scope ?? {}) : undefined);
 </script>
 
-<span class="fact {cls}" data-fact={f.key} data-fact-value={f.state === 'known' ? f.total : undefined} data-fact-of={of} data-fact-unit={at?.unit} data-fact-scope={where || undefined} data-fact-window={at?.window || undefined} data-fact-asof={at?.asOf || undefined} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare ? fmt(f.total) : unit}</span>
+<span class="fact {cls}" data-fact={f.key} data-fact-value={f.state === 'known' ? f.total : undefined} data-fact-of={of} data-fact-at={atJson} data-fact-unit={at?.unit} data-fact-scope={where || undefined} data-fact-window={at?.window || undefined} data-fact-asof={at?.asOf || undefined} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare ? fmt(f.total) : unit}</span>

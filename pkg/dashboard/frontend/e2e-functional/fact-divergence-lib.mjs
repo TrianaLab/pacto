@@ -1,0 +1,206 @@
+// fact-divergence-lib: what fact-divergence.mjs reads off a settled page (COLLECT, run in the page) and the six rules it
+// holds those readings to (judge, run in node), apart from the browser walk so the probes (fact-divergence-probe.mjs) hold
+// each rule to a constructed page. The six rules (unified audit round 16, RC12 RC06 RC60 RC10 RC02 RC85):
+//   1 equal fact, equal number   one fact key over one scope reads one number on every route and component, and the
+//                                number the served fact (GET /api/facts with that scope) holds
+//   2 a figure equals its rows   a figure that heads a list equals the list's de-duplicated rows, or the list says how many
+//                                more it folds ("+N more", "Show all N", the pager's "of N") consistently
+//   3 settled means known        once the facts settle no surface says unknown, could not read or still reading, unless the
+//                                fixture failed that read; an empty fixture says empty, never unknown
+//   4 one status per object      an object (service, Stage, cluster, team, environment) reads one tone everywhere
+//   5 one answer per person      every control the one permission path draws (data-may-ask) is offered exactly when the served
+//                                person.may allows it, a known owner never reads as unknown to the gate, every To do figure
+//                                is the served todo.* fact, and no read says "a change nobody on this page made"
+//   6 scope is honoured          a page filtered by Showing draws its figures over that team, each the fact read with it;
+//                                a Home lens whose objects belong to no team (found running, no owner, not described)
+//                                looks across everything, as its banner says, so its page draws no team's figure. A fact
+//                                the server takes no team for (pkg/facts Def.Scopes: the Audit log's registries, the
+//                                reader's offerings) is the same under every team: drawing it is no breach
+// A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
+
+// ---- in the page ----
+// COLLECT: the page's figures, lists, words, statuses and controls, read once the facts settled. Self-contained: it runs in
+// the page through page.evaluate, and in the probes on a constructed page.
+export const COLLECT = () => {
+  const vis = (x) => !!x && x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true }) && !x.closest('[aria-hidden=true], [inert], .visually-hidden');
+  const T = (x) => (x?.textContent || '').replace(/\s+/g, ' ').trim();
+  const num = (t) => { const m = (t || '').match(/(\d[\d,]*(?:\.\d+)?)\s*([kKM])?\b/); if (!m) return null; let n = Number(m[1].replace(/,/g, '')); if (m[2]) n *= m[2] === 'M' ? 1e6 : 1e3; return n; };
+  const head = (x) => { let e = x; while (e && e !== document.body) { let s = e.previousElementSibling; while (s) { if (/^H[1-4]$/.test(s.tagName) || s.matches?.('summary, .h4, legend')) return T(s).slice(0, 60); s = s.previousElementSibling; } e = e.parentElement; if (e && /^H[1-4]$/.test(e.tagName)) return T(e).slice(0, 60); } return ''; };
+  // the component a figure is drawn in: the place the audit names it by
+  const comp = (x) => x.closest('#side, nav[aria-label], .badge, .nb') ? 'badge' : x.closest('svg, canvas, .disc, .bub, .bubs') ? 'circle' : x.closest('h1, h2, h3, h4, summary, .h4, legend') ? 'heading' : x.closest('aside, .rail, [class*=rail]') ? 'rail' : x.closest('.tabs') ? 'tab' : x.closest('li, tr, [role=row]') ? 'list' : x.closest('.plate, .card, .tile, .ph') ? 'plate' : x.closest('.lens, .modebar, [role=status]') ? 'banner' : 'text';
+  const root = document.querySelector('main') || document.querySelector('#app') || document.body;
+  const figs = [];
+  for (const e of document.querySelectorAll('[data-fact]')) {
+    if (!vis(e) || e.querySelector('[data-fact]')) continue; // a wrapper names the figure inside it
+    const t = e.tagName === 'CANVAS' ? '' : T(e); const unknown = /^unknown$/i.test(t) || /unknown, Pacto cannot tell/.test(e.title || ''); const loading = t === '…' || e.title === 'reading…';
+    if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
+    const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
+    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e) });
+  }
+  // lists a figure heads: a heading holding one figure, then the rows up to the next heading
+  const lists = [];
+  for (const h of root.querySelectorAll('h2, h3, h4, summary, .h4')) {
+    if (!vis(h)) continue; const fs = [...h.querySelectorAll('[data-fact]')].filter((x) => vis(x) && !x.querySelector('[data-fact]'));
+    if (fs.length !== 1) continue; const f = fs[0]; const n = num(T(f)); if (n == null || /unknown|…/.test(T(f))) continue;
+    const box = h.tagName === 'SUMMARY' ? h.parentElement : null; const rows = new Set(); let more = null; let all = null; let of = null;
+    const scan = (el) => { for (const li of el.querySelectorAll('li, tr:not(:first-child), [role=row]')) { if (!vis(li) || li.parentElement.closest('li') || li.querySelector('.more-row')) continue; const k = (li.querySelector('a[href]')?.getAttribute('href') || T(li)).slice(0, 120); if (k) rows.add(k); }
+      const tx = T(el); const m1 = tx.match(/\+\s?(\d[\d,]*) more/); if (m1) more = Number(m1[1].replace(/,/g, '')); const m2 = tx.match(/Show all (\d[\d,]*)/i); if (m2) all = Number(m2[1].replace(/,/g, '')); const m3 = tx.match(/\bof (\d[\d,]*)\b/); if (m3 && el.querySelector('.pager, [data-pager], nav[aria-label*=age]')) of = Number(m3[1].replace(/,/g, '')); };
+    if (box) { for (const c of box.children) if (c !== h) scan(c); } else { let s = h.nextElementSibling; while (s && !/^H[1-4]$/.test(s.tagName) && !s.matches('.h4')) { if (vis(s)) scan(s); s = s.nextElementSibling; } }
+    if (!rows.size) continue;
+    lists.push({ key: f.dataset.fact, at: f.dataset.factAt || '', n, rows: rows.size, more, all, of, where: T(h).slice(0, 60) });
+  }
+  // FactList: its rows are the fact's page; with no pager they are all of it
+  const factLists = [...root.querySelectorAll('[data-fact-list]')].filter(vis).map((l) => ({ key: l.dataset.factList, at: l.dataset.factAt || '', rows: new Set([...l.children].filter(vis).map((c) => T(c).slice(0, 120))).size, pager: !!l.parentElement?.querySelector('.pager, [data-pager]'), where: head(l) }));
+  // the words a settled page must not say: every visible text block of the page, the sidebar and the toasts
+  const words = []; const seen = new Set();
+  const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let nd = tw.nextNode(); nd; nd = tw.nextNode()) {
+    const s = nd.nodeValue; if (!s || !/unknown|could not read|couldn.t read|cannot tell|still reading|Reading/i.test(s)) continue;
+    const el = nd.parentElement; if (!el || !vis(el) || el.closest('script, style, code, pre, .cm-editor, textarea, #dlg-root .code')) continue;
+    const blk = el.closest('p, li, h1, h2, h3, h4, summary, td, button, a, label, .more, .toast-t, [role=status], div') || el; const t = T(blk).slice(0, 160);
+    if (!seen.has(t)) { seen.add(t); words.push({ text: t, comp: comp(blk), where: head(blk) }); }
+  }
+  const waiting = [...document.querySelectorAll('.waiting, [data-waiting], [aria-busy=true]')].filter((x) => vis(x) && x.id !== 'app').map((x) => T(x).slice(0, 80) || x.tagName.toLowerCase());
+  // statuses: a row that names one object and draws one tone
+  const ENT = /^#\/(services|stages|clusters|teams|environments|offerings|domains)\/([^?#]+)/;
+  const TONE = (r) => { const t = new Set(); for (const g of r.querySelectorAll('.g, .st, .pill, [class*=tone-]')) { if (!vis(g)) continue; const c = typeof g.className === 'string' ? g.className : g.className?.baseVal || ''; const m = c.match(/\b(?:g-|tone-)?(ok|warn|err|wait)\b/); if (m) t.add(m[1]); }
+    const tx = T(r); if (/✕/.test(tx)) t.add('err'); if (/▲/.test(tx)) t.add('warn'); if (/✓/.test(tx) && !/✕|▲/.test(tx)) t.add('ok'); return t; };
+  const status = [];
+  for (const a of root.querySelectorAll('a[href^="#/"], [data-ent]')) {
+    if (!vis(a)) continue; const h = a.getAttribute('href') || ''; const m = h.match(ENT); const ent = a.dataset.ent || (m ? `${m[1]}:${decodeURIComponent(m[2]).replace(/\/$/, '')}` : ''); if (!ent || /\/(data|edit|create)\b/.test(h)) continue;
+    const r = a.closest('li, tr, .tile, .card, [role=row]'); if (!r || r.closest('nav, #side, .crumb')) continue;
+    const ents = new Set([...r.querySelectorAll('a[href^="#/"], [data-ent]')].map((x) => x.dataset.ent || (x.getAttribute('href') || '').match(ENT)?.slice(1, 3).join(':')).filter(Boolean)); if (ents.size !== 1) continue;
+    const t = TONE(r); if (t.size !== 1) continue; status.push({ ent, tone: [...t][0], comp: comp(r), where: head(r), text: T(r).slice(0, 70) });
+  }
+  // controls of the one permission path (kit/Act: data-may-ask)
+  const acts = [...document.querySelectorAll('[data-may-ask]')].filter(vis).map((b) => { const d = b.getAttribute('aria-describedby'); const why = (d && T(document.getElementById(d))) || b.title || '';
+    return { ask: b.dataset.mayAsk, label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), enabled: !b.disabled && b.getAttribute('aria-disabled') !== 'true' && b.getAttribute('aria-busy') !== 'true', busy: b.getAttribute('aria-busy') === 'true', why: why.slice(0, 160), where: head(b) }; });
+  // a write offered outside the one permission path (no data-may-ask): enabled, worded as a write (r4-act-viewonly's words)
+  const WRITE = /^(?:✓\s*)?(publish|review and publish|approve|re-approve|accept|create|new service|join|sign|restore|back up|request|declare|take ownership|add to draft|add to a service|give an agent|let an agent)\b/i;
+  const writes = [...root.querySelectorAll('button, a.btn, [role=button]')].filter((b) => vis(b) && !b.closest('[data-may-ask]') && !b.hasAttribute('data-may-ask') && !b.disabled && b.getAttribute('aria-disabled') !== 'true' && WRITE.test((b.getAttribute('aria-label') || T(b)))).map((b) => ({ label: (b.getAttribute('aria-label') || T(b)).slice(0, 50), where: head(b) }));
+  return { figs, lists, factLists, words, waiting, status, acts, writes, toasts: [...(window.__fdToasts || [])] };
+};
+
+// SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
+// fails reads answers the same way the page does). qs: [[key, scopeJSON]] -> { "<key>|<scopeJSON>": {known,total,rows} }
+export const SERVED = async (qs) => {
+  const out = {};
+  await Promise.all(qs.map(async ([key, at]) => {
+    const sc = at ? JSON.parse(at) : {}; const u = new URLSearchParams({ keys: key, ...Object.fromEntries(Object.entries(sc).filter(([, v]) => v !== '' && v != null)) });
+    // noTeam: the server refuses a team for this key (pkg/facts checkScope: "this fact takes no team scope")
+    try { const r = await fetch('/api/facts?' + u); const j = await r.json(); const f = (j.facts || []).find((x) => x.key === key); out[key + '|' + at] = f ? { known: !!f.known, total: f.total, rows: f.rows || [] } : { known: false, failed: true, ...(/takes no team scope/.test(JSON.stringify(j)) ? { noTeam: true } : {}) }; } catch { out[key + '|' + at] = { known: false, failed: true }; }
+  }));
+  return out;
+};
+
+// ANSWERS: the answers the page holds (data/fact.svelte.ts __pactoFactsAnswers), read in the page
+export const ANSWERS = () => (window.__pactoFactsAnswers ? window.__pactoFactsAnswers() : []);
+
+// ---- in node ----
+const PERSONAL = /^(person\.|todo\.own|object\.owner)/; // the reader's own, whatever the page shows
+const OBJECTISH = ['object', 'service', 'env', 'cluster', 'configuration', 'domain'];
+const norm = (at) => { if (!at) return ''; try { const o = JSON.parse(at); return JSON.stringify(Object.fromEntries(Object.entries(o).filter(([k, v]) => v !== '' && v != null && k !== 'offset' && k !== 'rows').sort())); } catch { return at; } };
+// scopeOf: one fact's scope id: the scope the server took it over, else the object it names, else the route it is on (a
+// figure with no scope of its own is compared only with the figures of its own page)
+export const scopeOf = (f, route) => (f.at ? 'at:' + norm(f.at) : /[^|,\s]/.test(f.of || '') ? 'of:' + f.of : 'route:' + route);
+// showOf: the team a route's Showing names ('' for none, 'all' for everyone); a Home lens whose objects belong to no team
+// (kit/scope.ts FLEET_LENSES) shows everyone whatever ?show= names
+const FLEET_LENS = new Set(['inferred', 'unowned', 'linked']);
+export const showOf = (route) => { const q = new URLSearchParams((route.split('?')[1] || '')); const s = q.get('show') || ''; return s === 'all' || s === 'fleet' || (/^#\/?(\?|$)/.test(route) && FLEET_LENS.has(q.get('lens') || '')) ? 'all' : s ? s.split(',').filter((t) => !t.startsWith('inst:')).map((t) => 'team:' + t.trim().toLowerCase().replace(/^(?:team[-/:\s]+)+/, '').replace(/(?:[-/\s]+team)+$/, '')).join(',') : ''; };
+// a phrase that says a read failed or is still on its way (rule 3); in an empty fixture any unknown is one
+const NOT_SETTLED = /could not read|couldn.t read|cannot tell|still reading|Reading unknown|unknown (?:of|match|declared|\()|:\s*unknown\b|\bis unknown\b|\bare unknown\b/i;
+// a notice that names the read that failed and why (a registry that did not answer, a partial answer, clusters not read):
+// the demo fleet fails those reads on purpose, so saying so is the true state, never a placeholder
+const NAMED_FAILURE = /did not answer|\bpartial\b|\bnot read: |could not read every (source|repository)/i;
+// a figure drawn as a duration or a share: its words are not its count
+const MEASURE = /\d\s*(%|ms|s|m|h|d|w|min|hours?|days?|weeks?)\b/;
+// rows that tell what happened (History, the published versions, the Audit log): an event's or a signature's mark is the event's, never the object's status
+// and a comparison of two versions (what a change would do) marks what it would do, not what is
+const EVENTS = /^#\/(delivery\/(history|published)|audit)|[?&]compare=/;
+const PERM = /view-only|Only team \S+ can|has not read which team owns|Agents propose|No team owns|who proposed it, can withdraw|still reading who may act/i;
+
+// queries(obs, route): the served reads judge needs for one page's readings
+export function queries(obs, route) {
+  const q = new Set();
+  for (const f of obs.figs) if (f.at) q.add(JSON.stringify([f.key, norm(f.at)]));
+  for (const l of obs.factLists) q.add(JSON.stringify([l.key, norm(l.at)]));
+  const show = showOf(route);
+  if (show && show !== 'all') for (const f of obs.figs) if (!PERSONAL.test(f.key) && f.at) { const o = JSON.parse(norm(f.at) || '{}'); if (!o.team && !OBJECTISH.some((k) => o[k])) q.add(JSON.stringify([f.key, JSON.stringify({ team: show })])); }
+  for (const a of obs.acts) { q.add(JSON.stringify(['person.may', JSON.stringify({ object: a.ask })])); const ref = a.ask.split('|')[0]; if (ref.startsWith('@') && ref !== '@mine') q.add(JSON.stringify(['object.owner', JSON.stringify({ object: ref.slice(1) })])); }
+  return [...q].map((s) => JSON.parse(s));
+}
+
+// held(answers, qs): the served answers the page itself holds for qs ({ "<key>|<scope>": {known,total,rows} }) and the
+// queries it holds none for (read from the server then): every surface is held to the answer the page read, at the moment
+// it read it, so a fact the demo's clock moves between two reads is never a divergence
+export function held(answers, qs) {
+  const m = new Map(); for (const a of answers) { const k = a.key + '|' + norm(JSON.stringify(a.scope || {})); const was = m.get(k); if (!was || (was.state !== 'known' && a.state === 'known')) m.set(k, a); }
+  const served = {}; const missing = [];
+  for (const [key, at] of qs) { const a = m.get(key + '|' + norm(at || '{}')); if (a) served[key + '|' + at] = { known: a.state === 'known', total: a.total, rows: a.rows || [] }; else missing.push([key, at]); }
+  return { served, missing };
+}
+const mayRow = (r) => { const q = new URLSearchParams(String(r ?? '')); return { allowed: q.get('allowed') === 'true', why: q.get('why') || '', na: q.get('na') || '', who: q.get('who') || '' }; };
+
+// judge(pages, ctx): every violation of the six rules over one fixture and persona's pages ([{route, obs, served}]).
+// ctx: { failed: the fixture fails reads, empty: the fixture is the empty organization, viewOnly: the persona may change nothing }
+export function judge(pages, ctx = {}) {
+  const V = []; const add = (a, route, key, seen, where) => V.push({ a, route, key, seen, where });
+  const byFact = new Map(); const byEnt = new Map();
+  for (const { route, obs, served } of pages) {
+    // 1 (and 5 for the To do): one number per fact and scope, and the served one
+    for (const f of obs.figs) {
+      const h = f.at ? served[f.key + '|' + norm(f.at)] : null;
+      if (f.n != null) { const k = f.key + ' ' + scopeOf(f, route); (byFact.get(k) || byFact.set(k, []).get(k)).push({ n: f.n, route, comp: f.comp, where: f.where, held: !!h?.known && h.total === f.n }); }
+      if (f.n != null && f.val !== '' && Number(f.val) !== f.n && !MEASURE.test(f.text)) add(f.key.startsWith('todo.') ? 5 : 1, route, f.key, `draws ${f.n}, its own fact value ${f.val}`, `${f.comp} "${f.where}"`);
+      if (!f.at) continue; const s = served[f.key + '|' + norm(f.at)]; if (!s) continue;
+      const a = f.key.startsWith('todo.') ? 5 : 1;
+      if (s.known && f.n != null && s.total !== f.n && !MEASURE.test(f.text)) add(a, route, f.key, `draws ${f.n}, the served fact at ${norm(f.at) || 'no scope'} is ${s.total}`, `${f.comp} "${f.where}"`);
+      if (s.known && (f.unknown || f.loading) && !ctx.failed) add(3, route, f.key, `draws ${f.loading ? '"…" (loading)' : '"unknown"'}, the served fact is known (${s.total})`, `${f.comp} "${f.where}"`);
+      if (!s.known && !ctx.failed && !s.failed) add(3, route, f.key, `the served fact at ${norm(f.at) || 'no scope'} is unknown on a fixture that fails no read (drawn "${f.text}")`, `${f.comp} "${f.where}"`);
+      if (!s.known && f.n != null) add(1, route, f.key, `draws ${f.n} for a fact the server cannot tell`, `${f.comp} "${f.where}"`);
+    }
+    // 2: a figure equals its rows
+    for (const l of obs.lists) {
+      const ok = l.rows === l.n || (l.more != null && l.rows + l.more === l.n) || (l.all != null && l.all === l.n) || (l.of != null && l.of === l.n);
+      if (!ok) add(2, route, l.key, `heading says ${l.n}, the list under it holds ${l.rows} distinct rows${l.more != null ? ` and "+${l.more} more"` : ''}${l.all != null ? ` and "Show all ${l.all}"` : ''}${l.of != null ? ` and "of ${l.of}"` : ''}`, `"${l.where}"`);
+    }
+    for (const l of obs.factLists) { const s = served[l.key + '|' + norm(l.at)]; if (s?.known && !l.pager && l.rows !== s.total && l.rows < 24) add(2, route, l.key, `the list draws ${l.rows} rows with no pager, the served fact holds ${s.total}`, `"${l.where}"`); }
+    // 3: settled means known
+    if (!ctx.failed) {
+      for (const w of obs.words) if ((NOT_SETTLED.test(w.text) && !NAMED_FAILURE.test(w.text)) || (ctx.empty && /\bunknown\b/i.test(w.text))) add(3, route, '', `says "${w.text}"`, `${w.comp} "${w.where}"`);
+      for (const w of obs.waiting) add(3, route, '', `still busy after the facts settled: "${w}"`, 'page');
+    }
+    // 4: one status per object (collected over the fixture, judged below)
+    if (!EVENTS.test(route)) for (const s of obs.status) (byEnt.get(s.ent) || byEnt.set(s.ent, []).get(s.ent)).push({ ...s, route });
+    // 5: one answer per person
+    for (const c of obs.acts) {
+      const s = served['person.may|' + JSON.stringify({ object: c.ask })]; if (!s) continue;
+      if (!s.known) { if (!ctx.failed) add(5, route, 'person.may', `the served answer for ${c.ask} is unknown ("${c.label}" ${c.enabled ? 'offered' : 'refused'})`, `"${c.where}"`); continue; }
+      const m = mayRow(s.rows[0]);
+      if (c.enabled && !m.allowed && !m.na) add(5, route, 'person.may', `"${c.label}" is offered, the served answer for ${c.ask} refuses it (${m.why || 'no reason'})`, `"${c.where}"`);
+      if (!c.enabled && m.allowed && PERM.test(c.why)) add(5, route, 'person.may', `"${c.label}" is refused ("${c.why.slice(0, 90)}"), the served answer for ${c.ask} allows it`, `"${c.where}"`);
+      const ref = c.ask.split('|')[0]; const o = ref.startsWith('@') ? served['object.owner|' + JSON.stringify({ object: ref.slice(1) })] : null;
+      const owner = o?.known && o.rows?.length ? String(o.rows[0]) : '';
+      if (m.why === 'noowner' && owner) add(5, route, 'person.may', `"${c.label}": the gate reads no owner for ${ref.slice(1)}, while its served owner is ${owner}`, `"${c.where}"`);
+    }
+    if (ctx.viewOnly) for (const w of obs.writes || []) add(5, route, 'person.may', `"${w.label}" is offered to a view-only person, outside the one permission path`, `"${w.where}"`);
+    for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
+    // 6: scope is honoured
+    const show = showOf(route);
+    if (show) for (const f of obs.figs) {
+      if (PERSONAL.test(f.key) || !f.at) continue; const o = JSON.parse(norm(f.at) || '{}'); if (OBJECTISH.some((k) => o[k])) continue;
+      if (show === 'all') { if (o.team) add(6, route, f.key, `draws a team figure (${o.team}) on a page that shows every team`, `${f.comp} "${f.where}"`); continue; }
+      if (o.team && o.team !== show) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
+      if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
+    }
+  }
+  // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a
+  // divergence; two surfaces of one page, or a surface that draws other than what it read, are
+  for (const [k, xs] of byFact) { const vals = new Map(); for (const x of xs) (vals.get(x.n) || vals.set(x.n, []).get(x.n)).push(x); if (vals.size < 2) continue;
+    const pagesOf = new Map(); for (const x of xs) (pagesOf.get(x.route) || pagesOf.set(x.route, new Set()).get(x.route)).add(x.n);
+    if (xs.every((x) => x.held) && [...pagesOf.values()].every((v) => v.size === 1)) continue;
+    const [key] = k.split(' '); add(key.startsWith('todo.') ? 5 : 1, xs[0].route, key, `${k.slice(key.length + 1)} reads ${[...vals.keys()].join(' vs ')}`, [...vals.entries()].map(([n, v]) => `${n} on ${[...new Set(v.map((x) => `${x.route} ${x.comp} "${x.where}"`))].slice(0, 3).join(', ')}`).join(' | ')); }
+  for (const [ent, xs] of byEnt) { const tones = new Set(xs.map((x) => x.tone)); if (!(tones.has('ok') && (tones.has('err') || tones.has('warn')))) continue;
+    add(4, xs[0].route, ent, `reads ${[...tones].join(' and ')}`, [...tones].map((t) => { const x = xs.find((y) => y.tone === t); return `${t} on ${x.route} ${x.comp} "${x.where}" (${x.text})`; }).join(' | ')); }
+  return V;
+}

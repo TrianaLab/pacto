@@ -30,7 +30,7 @@
   import { actorWord } from '../../lib/format.ts';
   import { svcLink } from './selection.ts';
   import { fixAllSpec, promptOf, type Decision as KitDecision } from './prompts.ts';
-  import { scopeLabel, scope, ownerKey } from './scope.ts';
+  import { scopeLabel } from './scope.ts';
   import { possessive } from './words.ts';
   import type { Problem } from './prompts.ts';
   import { problemsOf } from '../data/delivery.ts';
@@ -40,8 +40,8 @@
   import { todoKeyOfRow } from '../data/factRows.ts';
   import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
-  import { fact, factsSettled, type Fact, type FactRow, type FactScope as FactAt } from '../data/fact.svelte.ts';
-  import { homeScope } from '../data/shell/home.ts';
+  import { fact, factsSettled, type Fact, type FactRow, type ViewScope as FactAt } from '../data/fact.svelte.ts';
+  import { homeScope, ownFactScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
   import { ui } from '../ui.svelte.ts';
   import { undoAct, objRef, teamRef } from './acting.ts';
@@ -109,7 +109,7 @@
   // an entity page's slice is part of the reader's own work when every item it lists is: then it reads against the badge
   const own = $derived(badge());
   // the reader's own To do (the badge's served figure), which a slice reads against ('1 of your 27')
-  const OWN = $derived(fact('todo.view', scope.teams.length ? { team: scope.teams.map(ownerKey).join(',') } : {}));
+  const OWN = $derived(fact('todo.view', ownFactScope()));
   const ofOwn = $derived(of && own && [...dec, ...fix, ...rev].every((x) => own.items.some((y) => y.key === x.key)) ? { own: num(OWN) } : null);
   // the severity of each Fix: the problems the page read, else the ones its items carry
   const P = $derived(probs ?? problemsOf((M?.fix ?? []).flatMap((x) => (x.raw ? [x.raw] : []))));

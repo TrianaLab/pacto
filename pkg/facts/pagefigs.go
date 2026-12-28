@@ -115,11 +115,11 @@ func pageFigsAdvisory() {
 	defs["cve.production"] = Def{Unit: "service", Scopes: obj, rows: cveProduction}
 	defs["cve.unknown"] = Def{Unit: "revision", Scopes: obj, rows: count(cveUnknown)}
 	// the temporary environments (Delivery's Temporary): those expiring within a day and those expired
-	defs["delivery.temporarySoon"] = Def{Unit: "temporary environment", rows: count(temporaryWhere(func(e fleet.TemporaryEnvironment, now time.Time) bool {
+	defs["delivery.temporarySoon"] = Def{Unit: "temporary environment", Scopes: tempScopes, rows: count(temporaryWhere(func(e fleet.TemporaryEnvironment, now time.Time) bool {
 		t, err := time.Parse(time.RFC3339, e.Expires)
 		return !e.Expired && err == nil && t.Sub(now) <= 24*time.Hour
 	}))}
-	defs["delivery.temporaryExpired"] = Def{Unit: "temporary environment", rows: count(temporaryWhere(func(e fleet.TemporaryEnvironment, _ time.Time) bool { return e.Expired }))}
+	defs["delivery.temporaryExpired"] = Def{Unit: "temporary environment", Scopes: tempScopes, rows: count(temporaryWhere(func(e fleet.TemporaryEnvironment, _ time.Time) bool { return e.Expired }))}
 	// one environment (object: its name): its Stages to look at (held, failed, frozen, paused or unknown)
 	defs["environment.attention"] = Def{Unit: "Stage", Scopes: obj, rows: live(func(in Input, s Scope) ([]string, bool, error) {
 		return stagesWhere(func(st Stage) bool { t, _ := targetTone(st.State, st.Verified); return t != "ok" })(in, Scope{Env: s.Object})
@@ -860,15 +860,16 @@ func cveUnknown(q *fleet.Query, s Scope) ([]string, error) {
 }
 
 func temporaryWhere(keep func(fleet.TemporaryEnvironment, time.Time) bool) func(*fleet.Query, Scope) ([]string, error) {
-	return func(q *fleet.Query, _ Scope) ([]string, error) {
+	return func(q *fleet.Query, s Scope) ([]string, error) {
 		now := q.AsOf()
+		tmp, err := temporaryIn(q, s)
 		var rows []string
-		for _, e := range q.TemporaryEnvironments(now) {
+		for _, e := range tmp {
 			if keep(e, now) {
 				rows = append(rows, e.Service+"/"+e.Name)
 			}
 		}
-		return rows, nil
+		return rows, err
 	}
 }
 

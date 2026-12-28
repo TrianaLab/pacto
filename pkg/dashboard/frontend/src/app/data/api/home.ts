@@ -13,12 +13,12 @@ import { palette, type PaletteItem } from '../../ui.svelte.ts';
 import { actor } from '../../../lib/session.svelte.ts';
 import { signedSaid } from '../../kit/words.ts';
 import { cached, soft } from '../core.ts';
-import { factNow, type FactScope } from '../fact.svelte.ts';
+import { factNow } from '../fact.svelte.ts';
 import { advisoryOfRow } from '../factRows.ts';
 import { readTeams, readClusters, readEnvironments } from './fleet.ts';
 import { resolve } from './entity.ts';
 import { frame } from '../frame.svelte.ts';
-import { SCOPE, scope, showParam, ownerKey, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
+import { SCOPE, scope, ownTeam, onShowPage, showTeams } from '../../kit/scope.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
@@ -33,21 +33,8 @@ export { itemPk } from './findings.ts';
 
 // The entity pages of the dashboard's scheme: the API's /fleet/<kind>/<key> hrefs land on #/<kind>/<key>, as REDIRECTS would.
 
-// The scope a read asks for, always as owner keys: the reader's team (the "me" is the first of their teams, not
-// the API's me, which keeps only the services naming the person), the teams they chose, or everything (fleet).
-export function scopeQuery(): { scope?: 'me' | 'teams' | 'fleet'; teams?: string } {
-  const s = SCOPE.get();
-  if (s === 'fleet') return {};
-  if (s === 'me') return { scope: 'teams', teams: ownTeam() };
-  const teams = showParam().split(',').filter((t) => t && !t.startsWith('inst:'));
-  return teams.length ? { scope: 'teams', teams: teams.map(ownerKey).join(',') } : scope.teams.length ? { scope: 'teams' } : {};
-}
-
-// homeScope: the address's Showing as a fact's scope (data/fact.svelte.ts), the same teams scopeQuery reads
-export function homeScope(): FactScope {
-  const q = scopeQuery();
-  return q.teams ? { team: q.teams } : q.scope === 'teams' ? { team: scope.teams.map(ownerKey).join(',') } : {};
-}
+export { scopeQuery, homeScope, factScopeOf, EVERY_TEAM, ownFactScope } from '../../kit/scope.ts';
+import { scopeQuery, EVERY_TEAM } from '../../kit/scope.ts';
 
 // attScope: the scope the attention count is for. A page that scopes reads the address's Showing; every other page counts
 // for the reader's team, so the Home badge reads the same number wherever the reader is.
@@ -342,7 +329,7 @@ export async function stageItems(text: string): Promise<PaletteItem[]> {
 // GHSA id no row names still opens its page, which says who it affects or that no signed SBOM carries it.
 export async function advisoryItems(text: string): Promise<PaletteItem[]> {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-  const F = await cached('home:advisories', () => factNow('security.advisories', { rows: -1 })).catch(() => null);
+  const F = await cached('home:advisories', () => factNow('security.advisories', { ...EVERY_TEAM, rows: -1 })).catch(() => null);
   const href = (id: string) => '#/vulnerabilities/' + encodeURIComponent(id);
   // a list Pacto cannot read lists no advisory and says so in one row, never an empty list (RC60)
   const rows = F?.state === 'known' ? F.rows.map(advisoryOfRow) : null;

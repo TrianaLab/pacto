@@ -5,7 +5,8 @@
   import { ownerKey } from '../../kit/scope.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, type FactAt, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import type { ViewScope as FactAt } from '../../data/fact.svelte.ts';
   import { figAttrs } from '../../data/figures.ts';
   import Term from '../../kit/Term.svelte';
   import { envHref } from '../../kit/kit.ts';
@@ -40,7 +41,8 @@
   const K: Record<string, string> = { domain: 'dom', team: 'team', env: 'stage' };
   // R11-01 (RC12): a row's ✕ and ▲ are the served facts services.error and services.warning of its team, domain or
   // environment (pkg/facts), the numbers its own page shows, never the map group's attention item tally
-  const scopeOf = (key: string): FactAt => (group === 'team' ? { team: key } : group === 'env' ? { env: key } : { domain: key });
+  // a group's figure is the page's Showing narrowed to the group (a team row is that team's)
+  const scopeOf = (key: string): FactAt => (group === 'team' ? { team: key } : group === 'env' ? { ...homeScope(), env: key } : { ...homeScope(), domain: key });
   const nm = (g: (typeof all)[number]) => g.label || g.key;
   const worst = (g: (typeof all)[number]) => g.attention.worst?.[0] ? `${attentionCategoryLabel(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '';
   // keyed by the ribbon's place: two groups can share a label (and a pair of labels two ribbons), never a ribbon its place
@@ -49,8 +51,7 @@
   const maxP = $derived(Math.max(1, ...links.map((l) => l.n)));
 </script>
 
-{#snippet sev(err: number, warn: number)}{#if err}<span class="g g-err" aria-hidden="true">✕</span> {fmt(err)}{/if} {#if warn}<span class="g g-warn" aria-hidden="true">▲</span> {fmt(warn)}{/if}{#if !err && !warn}<span class="g g-ok" aria-hidden="true">✓</span> fine{/if}{/snippet}
-{#snippet sevOf(sc: FactAt)}{@const e = fact('services.error', sc)}{@const w = fact('services.warning', sc)}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={e?.state === 'known' ? e.total : undefined}>{#if e.state === 'loading' || w.state === 'loading'}…{:else if e.state !== 'known' || w.state !== 'known'}<span class="more">unknown</span>{:else}{@render sev(e.total, w.total)}{/if}</span>{/snippet}
+{#snippet sevOf(sc: FactAt)}{@const e = fact('services.error', sc)}{@const w = fact('services.warning', sc)}{#if e.state === 'loading' || w.state === 'loading'}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''}>…</span>{:else if e.state !== 'known' || w.state !== 'known'}<span class="more" data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''}>unknown</span>{:else}<!-- each count is its own figure: a warning count is never read as the errors' -->{#if e.total}<span data-fact="services.error" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={e.total}><span class="g g-err" aria-hidden="true">✕</span> {fmt(e.total)}</span>{/if} {#if w.total}<span data-fact="services.warning" data-fact-of={sc.team ?? sc.domain ?? ''} data-fact-value={w.total}><span class="g g-warn" aria-hidden="true">▲</span> {fmt(w.total)}</span>{/if}{#if !e.total && !w.total}<span class="g g-ok" aria-hidden="true">✓</span> fine{/if}{/if}{/snippet}
 {#snippet row(g: (typeof all)[number])}<li><a class="t1" href={detailHref(K[group], nm(g))} data-ent="{K[group]}:{nm(g)}">{nm(g)}</a><span class="r">{@render sevOf(scopeOf(g.key))}</span><span class="s" title={worst(g)}>{worst(g)}</span></li>{/snippet}
 <section id="map-list" aria-labelledby="ml-h" class="card">
   {#if group === 'env'}<h2 class="h2" id="ml-h">Environments <span class="more">in promotion order · their clusters: {#if clusters}1 hub, {clusters.members} <Term k="member" text={clusters.members === 1 ? 'member' : 'members'} />{:else}unknown{/if} · <a href="#/sources/add-cluster">Add a cluster</a></span></h2><ol class="rows">{#each all.filter((g) => !isSpecial(g)) as g (g.key)}{@const SE = fact('services', { ...homeScope(), env: nm(g) })}<li><a class="t1" href={envHref(nm(g))} data-env-link={nm(g)} title="Open {nm(g)} on the Delivery map: its panel, gates and placements">{nm(g)}</a><span class="s" {...figAttrs('services', nm(g))} data-fig-value={SE?.state === 'known' ? SE.total : undefined}><span {...figAttrs('services', `${(void hash, scopeLabel())} · ${nm(g)}`)} data-fig-value={SE?.state === 'known' ? SE.total : undefined}><FactFig f={SE} bare /></span> running</span></li>{/each}</ol><p class="more"><a href="#/delivery">Where each change is, on the Delivery map</a></p>

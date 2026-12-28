@@ -666,7 +666,9 @@ jobs:
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
   # (tests/ciselect from e2e-functional/use-cases.yaml: dashboard_journeys, a --grep over their titles; empty runs
   # every journey). The matrix comes from tests/ciselect (functionalLegs): every shard in the merge queue and the
-  # nightly run, a sample on a pull request. path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every
+  # nightly run, a sample on a pull request. The facts leg (e2e-functional/fact-divergence.mjs, the behavioural divergence
+  # detector: one figure, status and permission answer per fact on every route, fixture and persona) runs its 4 shards on
+  # every pull request, unsampled. path-graph (unified audit plan, amendment 2026-12-18) takes every edge of every
   # flow in parts of its own (job dashboard-functional-paths, its matrix from tests/ciselect paths too). The `required`
   # aggregate needs it.
   dashboard-functional:

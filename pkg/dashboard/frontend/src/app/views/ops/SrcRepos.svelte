@@ -1,5 +1,6 @@
 <script lang="ts">
   import { teamKey } from '../../../lib/team.ts';
+  import { homeScope } from '../../data/shell/home.ts';
   import { is, toneOf } from '../../data/states.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
@@ -29,7 +30,7 @@
     return () => { gone = true; };
   });
   // the adoption gap is the served todo.repositories (pkg/facts), the figure the To do, MCP and the CLI say
-  const NC = $derived(fact('todo.repositories', {}));
+  const NC = $derived(fact('todo.repositories', homeScope()));
   const reposAns = $derived.by(() => { const t = repos?.tally; if (!repos || !t) return ''; return `${plural(repos.all, 'repository', 'repositories')}: ${fmt(t.byCaller.workflow)} run Pacto in CI from their own workflow, ${fmt(t.byCaller.old)} use the retired pacto-actions, no CI run for ${factSaid(NC, 'repositories')} with a pacto.yaml (an adoption gap)${t.byCaller.unknown ? `, and for ${fmt(t.byCaller.unknown)} Pacto cannot tell` : ''}.`; });
 </script>
 

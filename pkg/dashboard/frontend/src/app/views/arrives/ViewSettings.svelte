@@ -1,5 +1,6 @@
 <script lang="ts">
   import { exceptionOfRow, rowText } from '../../data/factRows.ts';
+  import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import FactList from '../../kit/FactList.svelte';
   import Act from '../../kit/Act.svelte';
@@ -239,7 +240,7 @@
     <details class="fold set-g" data-sg="all" open={anyRest || restOpen} hidden={!!find.trim() && !anyRest} ontoggle={(e) => (restOpen = e.currentTarget.open)}><summary><b>Every chart value</b><span class="more">the rest of values.schema.json</span></summary><div class="fold-b">{#if anyRest || restOpen}{#each rest as g (g.key)}{@const its = g.fields.map(item).filter(hit)}{#if its.length}<h2 class="h4">{keyTitle(g.title)}</h2>{#each its as it (it.key)}{@render row(it)}{/each}{/if}{/each}{/if}</div></details>
   {/if}
   {#if !D.schema}<p class="more">Pacto could not read the settings kind's schema, so which keys this installation carries beyond these groups is unknown.</p>{/if}
-{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more" {...figAttrs('security.exceptions')}><FactFig f={fact('security.exceptions', {})} /></span></h2><FactList k="security.exceptions" per={50} page="rkp" label="the exceptions in force">{#snippet row(key)}{@const x = exceptionOfRow(key)}<li><a class="t1" href={detailHref('svc', x.svc)}>{x.svc}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {identity(x.signer)} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/snippet}{#snippet none()}<p class="more">{EMPTY_LINE.risks}</p>{/snippet}</FactList><p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
+{#if tab === 'safety' && !find.trim()}<section class="sec" id="set-risks" aria-labelledby="sr-h"><h2 class="h4" id="sr-h">Accepted risks <span class="more" {...figAttrs('security.exceptions')}><FactFig f={fact('security.exceptions', EVERY_TEAM)} /></span></h2><FactList k="security.exceptions" at={EVERY_TEAM} per={50} page="rkp" label="the exceptions in force">{#snippet row(key)}{@const x = exceptionOfRow(key)}<li><a class="t1" href={detailHref('svc', x.svc)}>{x.svc}{x.version ? ' ' + x.version : ''}</a><span class="r">{x.id}</span><span class="s">accepted by {identity(x.signer)} until {x.expires.slice(0, 10)}{x.reason ? ` · ${x.reason}` : ''}</span></li>{/snippet}{#snippet none()}<p class="more">{EMPTY_LINE.risks}</p>{/snippet}</FactList><p class="more">A risk is accepted from the vulnerability's Why? on Home (Fix > Accept the risk) and expires on its own.</p></section>
 <p class="more" id="breakglass">Emergency access is requested on a Stage (More > Emergency access): a person approves it, it ends on its own and every step lands in the Audit log. The rule above only turns it on or off.</p>{/if}
 {#if tab === 'advanced'}
 <p class="more" id="set-seed">The first-install seed for Path to production is the platform map Pacto starts with: <a href="#/build/path">edit it in Build</a>.</p>

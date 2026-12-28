@@ -78,13 +78,13 @@ export const REGISTRY = {
   'offerings.all': { served: true, scope: 'person', read: 'facts', what: 'every offering the catalog lists: the ones you can add, then the ones under Not available to you (the count sentence\'s total)', parts: ['offerings.requestable', 'offerings.notAvailable'] },
   // ── teams and domains ──
   // ── platform: ladders, Stages, environments (Build, the platform map, Delivery) ──
-  ladders: { served: true, scope: 'fleet', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike); under a team scope the ones that team follows (Delivery Now\'s "3 of 7")' },
+  ladders: { served: true, scope: 'view', read: 'facts', what: 'ladders the platform map publishes (Show all, Build and the ladder list alike); under a team scope the ones that team follows (Delivery Now\'s "3 of 7")' },
   'delivery.stages': { served: true, scope: 'view', read: 'facts', what: 'Stages delivering the services in scope: a team\'s, a domain\'s and an environment\'s Stages in their scope (the Delivery box and its panel, the team page and the Build path alike)' },
   // (R11, lane ax) Delivery's own figures: a station's places, the temporary environments, the changes in one environment,
   // the changes waiting on Delivery Now and the newest versions listed
-  'delivery.targets': { served: true, scope: 'object', read: 'facts', what: 'places (a member cluster, else a namespace here) the Stages of one environment run on (the station, its panel and its node alike)' },
-  'delivery.temporary': { served: true, scope: 'fleet', read: 'facts', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
-  'delivery.envChanges': { served: true, scope: 'object', read: 'facts', what: 'version changes on their way into one environment' },
+  'delivery.targets': { served: true, scope: 'view', read: 'facts', what: 'places (a member cluster, else a namespace here) the Stages of one environment run on (the station, its panel and its node alike)' },
+  'delivery.temporary': { served: true, scope: 'view', read: 'facts', what: 'temporary environments the Stages run in (the side node and the temporary panel alike)' },
+  'delivery.envChanges': { served: true, scope: 'view', read: 'facts', what: 'version changes on their way into one environment' },
   'environment.verifiedToday': { served: true, scope: 'object', read: 'facts', what: 'promotions verified into one environment since the start of today (the live map\'s station)' },
   'delivery.waiting': { served: true, scope: 'view', read: 'facts', what: 'changes stopped on their way: a failed change, a Stage a pause, failure, freeze or auto-hold holds, a candidate a plan refuses, what you asked for that somebody else decides (Delivery Now\'s Waiting heading and its rows)' },
   'delivery.moving': { served: true, scope: 'view', read: 'facts', what: 'changes on their way and not waiting for a person: planned, applying or verifying (Delivery Now\'s Moving now heading and its rows)' },
@@ -94,7 +94,7 @@ export const REGISTRY = {
   // ── data sources and clusters ──
   'clusters.fleet': { served: true, scope: 'fleet', order: 0, read: 'facts', what: 'clusters Pacto reads (the Clusters tab and its card alike)' },
   'sources.fleet': { served: true, scope: 'fleet', order: 0, read: 'facts', what: 'data sources connected' },
-  'touched.byRelation': { served: true, scope: 'view', read: 'facts', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
+  'touched.byRelation': { served: true, scope: 'fleet', read: 'facts', what: 'objects Pacto touches, per relation (managed, adopted, wrapped, observed)' },
   repositories: { served: true, scope: 'fleet', read: 'facts', what: 'repositories Pacto reads (the Repositories tab heading and its pager alike)' },
   // ── security ──
   'cve.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
@@ -147,7 +147,7 @@ export const REGISTRY = {
   'service.versions': { served: true, scope: 'object', read: 'facts', what: 'versions of a service\'s revisions, newest first (its Overview and Changes alike)' },
   // ── round 12 (lane facts): the figures each page draws from its own server answer, keyed so a second surface is held to one number ──
   'offering.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that use one offering' },
-  'services.staged': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
+  'services.staged': { served: true, scope: 'view', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
   'gate.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages into one environment that declare one gate kind' },
   'findings.health': { served: true, scope: 'view', read: 'facts', what: 'health findings in scope' },
   'findings.unowned': { served: true, scope: 'view', read: 'facts', what: 'findings of no owner in scope (Home\'s context pillar)' },
@@ -158,7 +158,7 @@ export const REGISTRY = {
   'drill.unknown': { served: true, scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject Pacto cannot tell (their evidence)' },
   'drill.ok': { served: true, scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject that are suggestions' },
   'golden.services': { served: true, scope: 'object', read: 'facts', what: 'services created from one golden path' },
-  'gate.holdsNow': { served: true, scope: 'object', read: 'facts', what: 'decisions waiting for a person to move a change into one environment (a gate into it keeps them waiting now)' },
+  'gate.holdsNow': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person to move a change into one environment (a gate into it keeps them waiting now)' },
   'service.versionStates': { served: true, scope: 'object', read: 'facts', what: 'versions of one service, each with its one state (running, next, older, unpublished) and where it runs' },
   'service.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages of one service (a drill and its page)' },
   'externals.unclaimed': { served: true, scope: 'view', read: 'facts', what: 'outside systems no declared contract claims' },
