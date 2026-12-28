@@ -267,7 +267,7 @@ func printServiceEdges(w io.Writer, sv *fleet.ServiceView) {
 	}
 	for _, c := range sv.Capabilities {
 		if len(c.Tools) > 0 || len(c.Skills) > 0 {
-			_, _ = fmt.Fprintf(w, "Revision %s (v%s): tools=%s=%d\n", c.Revision, c.Version, words.Count(len(c.Tools), "skill", "skills"), len(c.Skills))
+			_, _ = fmt.Fprintf(w, "Revision %s (v%s): tools=%d skills=%d\n", c.Revision, c.Version, len(c.Tools), len(c.Skills)) // key=value: the keys never change
 		}
 	}
 }
