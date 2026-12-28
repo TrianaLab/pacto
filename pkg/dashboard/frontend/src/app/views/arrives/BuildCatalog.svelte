@@ -36,9 +36,9 @@
   const door = doorOf('catalog');
   // R7-08 (RC03): the catalog's parts with their figures, a proposal that waits for review listed as waiting (the one
   // drafts read), never under Not offered yet
-  let drafts = $state<Awaited<ReturnType<typeof readPending>>>(null);
+  let drafts = $state<Awaited<ReturnType<typeof readPending>>>();
   void readPending().then((l) => (drafts = l));
-  const parts = $derived(catalogParts(cat, drafts));
+  const parts = $derived(catalogParts(cat, drafts ?? null));
   const offered = $derived(parts?.offered ?? []);
   const found = $derived(parts?.found ?? []);
   const foundGp = $derived(parts?.foundGp ?? []);
@@ -59,7 +59,7 @@
   // never filed under a kind or offered for acceptance it was never read for
   const foundOf = (row: FactRow): FoundItem | undefined => foundRows.find((x) => x.key === entityOfRow(row).key);
   // RC12: each waiting list is its figure's served drafts.pending rows ('<id> <kind> <name>'), dressed by why it waits
-  const waits = (rows: readonly FactRow[], kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts, kind); return rows.map((r) => { const n = draftOfRow(r).name; return { n, why: why.get(n) ?? 'waits for review' }; }); };
+  const waits = (rows: readonly FactRow[], kind: 'offering' | 'golden-path') => { const why = waitingOf(drafts ?? null, kind); return rows.map((r) => { const n = draftOfRow(r).name; return { n, why: why.get(n) ?? 'waits for review' }; }); };
   // the producers section loads with the page's first paint, drawn once its code arrived (no raw {#await} in markup)
   let Producers = $state<Component | null>(null);
   void import('../ops/Producers.svelte').then((m) => (Producers = m.default));
@@ -78,7 +78,7 @@
   $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
-  let map = $state<PlatformMap>(null);
+  let map = $state<PlatformMap>();
   void readMap().then((m) => (map = m));
 </script>
 
@@ -113,4 +113,4 @@
     <p class="more">An interface is the fields a team fills; an adapter is how this platform builds it.</p>
     <ul class="rows">{#each ifaces ?? [] as i (i.key)}<li data-bk-iface={i.n}><span class="t1">{i.n} {i.v}</span><span class="s more">{i.adapters.length ? `built by ${i.adapters.map((a) => a.slice(a.lastIndexOf('/') + 1)).join(', ')}` : 'no adapter builds it yet'}{i.offerings.length ? ` · used by ${i.offerings.join(', ')}` : ' · used by no offering yet'}</span><span class="r"><CanonEdit kind="interface" name={i.n} /></span></li>{:else}<li class="more">{ifaces ? 'The catalog holds no interface yet: import one from a reference above.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul></section>
 {/if}
-<MapReview {map} />
+<MapReview map={map ?? null} />

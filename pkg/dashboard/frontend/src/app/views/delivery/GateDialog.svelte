@@ -51,7 +51,7 @@
   const nm = (id: string) => X.rungs.find((x) => x.id === id)?.name || id;
 
   // the whole published platform map (never the page's view of it, which a team filter narrows) and the shared draft
-  let full = $state<PlatformMap>(null);
+  let full = $state<PlatformMap>();
   $effect(() => { void readMap().then((m) => (full = m)); });
   let own = $state<EdDraft | null>(null);
   $effect.pre(() => { if (full && !draft && !own) own = edLoad(full); });

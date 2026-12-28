@@ -17,10 +17,10 @@
   let { ref, tool = '' }: { ref: string; tool?: string } = $props();
   let provs = $state<string[] | null>(null);
   let prov = $state('');
-  let doc = $state<BlockDetail | null>(null);
+  let doc = $state<BlockDetail | null>();
   let failed = $state('');
   $effect(() => {
-    const r = ref; provs = null; doc = null; failed = '';
+    const r = ref; provs = null; doc = undefined; failed = '';
     readBlock({ ref: r }).then((s) => {
       provs = s.setup ?? [];
       let saved = ''; try { saved = localStorage.getItem(PROV_KEY) ?? ''; } catch { /* storage off */ }
@@ -29,7 +29,7 @@
   });
   $effect(() => {
     const p = prov; if (!p) return;
-    doc = null; failed = '';
+    doc = undefined; failed = '';
     readBlock({ ref, detail: 'setup', provider: p }).then((d) => (doc = d)).catch((e) => (failed = String(e?.message ?? e)));
   });
   const pick = (p: string) => { prov = p; try { localStorage.setItem(PROV_KEY, p); } catch { /* storage off: this page only */ } };

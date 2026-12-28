@@ -31,7 +31,7 @@
   };
   let { id, X = null, map, draft = null, first = 'live', place = 'dialog', ongate, ontok, onedit, ro = false }: Props = $props();
 
-  let read = $state<PlatformMap>(null);
+  let read = $state<PlatformMap>();
   $effect(() => { if (map === undefined && !read) void readMap().then((m) => (read = m)); });
   const M = $derived(map ?? read);
   let own = $state<EdDraft | null>(null);

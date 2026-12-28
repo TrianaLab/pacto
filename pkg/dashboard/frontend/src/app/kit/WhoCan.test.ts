@@ -32,4 +32,22 @@ describe('WhoCan', () => {
     expect(t.querySelector('a[href="#/teams/platform"]')).not.toBeNull();
     unmount(c);
   });
+  // a part that lands with a late read says it is busy until then: the ask's email link arrives with the team read, so the
+  // who-can line is aria-busy meanwhile (a crawl that listed the controls before the read missed the link on a loaded runner)
+  it('says it is busy while the team read for its ask is on its way, and stops once it answers', async () => {
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'sam@example.com', groups: ['team-payments'] } as never;
+    session.loaded = true;
+    let answer!: (v: unknown) => void;
+    vi.spyOn(api, 'fleetTeam').mockReturnValue(new Promise((r) => (answer = r)) as never);
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(WhoCan, { target: t, props: { owner: 'team-ledger', what: 'restart redis' } });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(t.querySelector('.who-can')?.getAttribute('aria-busy')).toBe('true');
+    expect(t.querySelector('[data-who-can-ask]')).toBeNull();
+    answer({ members: [{ identity: 'pat@example.com', email: 'pat@example.com', role: 'member' }] });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(t.querySelector('.who-can')?.hasAttribute('aria-busy')).toBe(false);
+    expect(t.querySelector('[data-who-can-ask]')).not.toBeNull();
+    unmount(c);
+  });
 });

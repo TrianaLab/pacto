@@ -33,17 +33,17 @@
   const G = $derived(map && d ? edGraph(map, d) : null);
 
   let clusters = $state<string[]>([]);
-  let labels = $state<ClusterLabels>(null);
+  let labels = $state<ClusterLabels>();
   void readClusterNames().then((c) => (clusters = c ?? []));
   void readClusterLabels().then((l) => (labels = l));
   // the environment offering each environment runs on, from its published placement: a deleted one releases it
-  let offs = $state<Record<string, string> | null>(null);
+  let offs = $state<Record<string, string> | null>();
   void readEnvOfferings().then((o) => (offs = o));
   // an environment the draft deletes: where it runs goes once the map publishes, each placement Pacto wrote for it
   const gone = $derived(map && d ? goneOfMap(map, d).flatMap((x) => x.places) : []);
   const change = () => {
     if (!map || !G || !d) return []; // R15-fields: drawn only once the map is read; an unread map plans nothing
-    return mapChanges(G, d, (s) => selMatch(s, clusters, labels), code ?? mapYaml(G, d)) as BlockChangeBody[];
+    return mapChanges(G, d, (s) => selMatch(s, clusters, labels ?? null), code ?? mapYaml(G, d)) as BlockChangeBody[];
   };
   const flow = createBlockFlow(change, { named: true });
   let unErr = $state<Refusal | null>(null);

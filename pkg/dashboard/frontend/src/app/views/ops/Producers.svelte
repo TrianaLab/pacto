@@ -53,7 +53,7 @@ import { memberState } from '../../data/facts.ts';
   // the clusters a producer installs on: the hub and the joined members, never a pending or found cluster
   let cls = $state<string[] | null>(null);
   let hub = $state('');
-  let aud = $state<Aud | null>(null);
+  let aud = $state<Aud | null>();
   $effect(() => {
     listBlocks({ kind: 'producer' }).then((p) => {
       page = p;
