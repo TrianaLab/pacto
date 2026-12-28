@@ -89,3 +89,78 @@ test('a door\'s change picked by a person is kept as the draft the leave dialog 
   await appReady(page, '/index.html?live=0#/services/payments-worker?edit=1');
   await expect(page.locator('main')).toContainText('payments-worker uses cache');
 });
+
+// a new load of the page (the address's hash alone moving keeps the page): nothing held in memory survives it
+async function reloaded(page: Page) {
+  await page.reload();
+  await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
+  await loaded(page);
+}
+
+// R16-07 (RC46): a Settings change sent to team platform comes back after a reload as what it is, a proposal waiting for
+// them: its values stay marked waiting, and nothing is offered to send again ("1. Edit", "Review and publish (1)")
+test('a sent Settings change is never offered to send again after a reload (R16-07)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await appReady(page, '/index.html?live=0#/settings');
+  const add = page.locator('input[aria-label^="Add to Default approvers"]').first();
+  await add.fill('dave@example.com');
+  await add.press('Enter');
+  await page.locator('button:visible', { hasText: /^Review and publish/ }).first().click();
+  const send = page.locator('button:visible', { hasText: /^Send to team platform/ });
+  await send.click();
+  const signIn = page.locator('button:visible', { hasText: /Sign in (again )?as/ });
+  await expect.poll(async () => (await signIn.count()) > 0 || (await send.count()) === 0).toBe(true);
+  if (await signIn.count()) await signIn.first().click();
+  await expect(send).toHaveCount(0);
+  await reloaded(page);
+  await expect(page.locator('[data-set-waits]')).toBeVisible();
+  await expect(page.locator('main')).toContainText('dave@example.com');
+  await expect(page.locator('#set-pend')).toHaveCount(0);
+  await expect(page.locator('button:visible', { hasText: /Review and publish \(\d+\)/ })).toHaveCount(0);
+});
+
+// R16-11 (RC25): a new service a golden path started, discarded, is gone from the address for good: a reload starts nothing
+// again under a new draft=
+test('a discarded golden path draft never comes back on a reload (R16-11)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await appReady(page, '/index.html?live=0#/build/service?gp=http-service');
+  await expect(page).toHaveURL(/draft=payments-http-service/);
+  const yours = page.locator('main a, main button').filter({ hasText: /Your changes/ }).first();
+  if (await yours.count()) await yours.click();
+  await page.locator('button:visible', { hasText: /^Discard draft$/ }).first().click();
+  await expect(page).not.toHaveURL(/draft=/);
+  await reloaded(page);
+  await expect(page).not.toHaveURL(/[?&](draft|gp)=/);
+});
+
+// R16-07 (RC46): an offering sent for review exists only as that proposal; See the draft opens the proposal on the
+// offering's page, with See the changes, never a page that only says it is not live yet
+test('See the draft of a new offering opens the proposal (R16-07)', async ({ page }) => {
+  test.setTimeout(180_000);
+  await appReady(page, '/index.html?live=0#/build/new?goal=offer');
+  await page.getByText('Interface', { exact: true }).first().click();
+  await page.getByText(/^queue/).first().click();
+  await page.getByRole('button', { name: 'Continue to choices' }).click();
+  await page.getByRole('button', { name: 'Continue to where and who' }).click();
+  await page.locator('select[data-cff=adapter] option').nth(1).waitFor({ state: 'attached' });
+  await page.evaluate(() => { const s = document.querySelector<HTMLSelectElement>('select[data-cff=adapter]')!; s.selectedIndex = 1; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); });
+  for (const e of ['test', 'prod']) await page.locator('main').getByText(e, { exact: true }).first().click();
+  await page.getByPlaceholder('Type a team').fill('payments');
+  await page.locator('[role=option]:visible').filter({ hasText: /^payments$/ }).click();
+  await page.getByRole('button', { name: 'Continue to review and publish' }).click();
+  const send = page.getByRole('button', { name: /Send to team platform for review/ }).first();
+  await send.click();
+  const signIn = page.locator('button:visible', { hasText: /Sign in (again )?as/ });
+  await expect.poll(async () => (await signIn.count()) > 0 || (await send.count()) === 0).toBe(true);
+  if (await signIn.count()) await signIn.first().click();
+  await page.getByText('See the draft').first().click();
+  await expect(page).toHaveURL(/#\/build\/offer\/queue-2/);
+  await expect(page.locator('[data-draft] [data-draft-see]')).toHaveCount(1);
+});
+
+// R16-11 (RC52): an address naming an environment the service does not run in is said, with the one it shows instead
+test('a builder address naming an environment the service does not run in says so (R16-11)', async ({ page }) => {
+  test.setTimeout(120_000);
+  await appReady(page, '/index.html?live=0#/services/payments-webhooks?edit=1&env=dev');
+  await expect(page.locator('[data-refused-param="env"]')).toContainText('payments-webhooks does not run in dev, so the drawing shows test');
+});

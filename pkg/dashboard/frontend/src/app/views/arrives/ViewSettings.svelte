@@ -8,7 +8,7 @@
   import { keyWords, valueSaid } from '../../data/deltaWords.ts';
   import { writtenSaid, waitsFor } from '../../data/changeFlow.ts';
   import { waitsOn } from '../../data/write.ts';
-  import { proposedSettings, proposedEdits } from '../../data/flows/proposed.ts';
+  import { proposedSettings, proposedEdits, unsentEdits } from '../../data/flows/proposed.ts';
   import { fact } from '../../data/facts.registry.ts';
   import { may, objRef, viewOnlyFor, when } from '../../kit/acting.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
@@ -116,6 +116,8 @@
   // pending store (data/write.ts pendingBody): each proposed value is listed and marked waiting, as the banner says
   let overlaid = false;
   const marked = $derived(pending.length > 0);
+  // R16-07 (RC46): what is left to send is the edits the proposal does not hold yet; the values it holds stay marked waiting
+  const toSend = $derived(unsentEdits(pending, waiting ? proposedEdits([...fields.keys()], current, proposedSettings()) : {}));
   $effect(() => { if (overlaid || !cur || !waiting || Object.keys(edits).length) return; overlaid = true; edits = proposedEdits([...fields.keys()], current, proposedSettings()); });
   const reset = () => setFlow.reset();
   const set = (f: Field, raw: string | boolean) => { edits = { ...edits, [f.key]: parseInput(f, raw) }; reset(); };
@@ -219,10 +221,10 @@
 <!-- R6-40: a draft is listed on the tab it belongs to (data/api/drafts.ts OWNER): agent access on Agents, settings on the rest -->
 <PendingDrafts page={tab === 'agents' ? '#/settings/agents' : '#/settings'} />
 <!-- R14-13 (RC60): a failed read is a failure with Try again (the one State), never "View only" or "not published yet" -->{#if D.unread?.length}<State state="partial" missing={D.unread} what="the settings values and who may change them" retry={() => void readSettingsDecl().then((d) => (fresh = d))} data-set-unread="1" />{:else if (!D.write && !proposing) || q.get('view') === 'reader'}<p class="callout warn" data-view-only>View only: you can read every setting and its code. {!D.write ? 'Changing them happens on a local dashboard, or with the command under Ask an agent.' : ''}{#if D.write}{' '}<a href={withQ(here, { view: '' })}>Back to the platform-admin view</a>{/if}</p>{/if}
-{#if (pending.length || setFlow.published.length) && !setViewer}
+{#if (toSend.length || setFlow.published.length) && !setViewer}
   <section class="card set-pend" id="set-pend" aria-labelledby="sp-h"><h2 id="sp-h">{setFlow.published.length ? 'Settings change' : 'Settings changed'}</h2>{#if personKeys.length}<p class="more">Includes a sensitive setting: a second person approves it before it takes effect.</p>{/if}
-    <ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings" name="pacto" home="#/settings" sentences={pending.map(([k, was, now]) => ({ text: `${keyLabel(k)}: ${said(was)} → ${said(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
-      {#snippet edit()}<ul class="rows">{#each pending as [k, was, now] (k)}<li><span class="t1">{keyLabel(k)}: {said(was)} → <b>{said(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
+    <ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings" name="pacto" home="#/settings" sentences={toSend.map(([k, was, now]) => ({ text: `${keyLabel(k)}: ${said(was)} → ${said(now)}`, remove: () => unset(k) }))} notes={setNotes} done={`The settings are published: the operator reconciles them.`}>
+      {#snippet edit()}<ul class="rows">{#each toSend as [k, was, now] (k)}<li><span class="t1">{keyLabel(k)}: {said(was)} → <b>{said(now)}</b></span></li>{/each}</ul><div class="actions"><button type="button" class="btn" data-setdiscard="1" onclick={discard}>Discard the change</button><AgentPrompt spec={applyPrompt} /></div>{/snippet}
     </ChangeFlow>
     <AgentLine tools={['pacto_block_plan', 'pacto_block_publish']} note="the same diff and impact; sensitive changes need a person" /></section>
 {/if}

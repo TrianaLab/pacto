@@ -275,3 +275,10 @@ export const WHO_APPROVES: Record<string, { name: string; does: string }> = {
   'auto-nonbreaking': { name: 'safe changes go on their own', does: 'promotes safe changes on its own' },
   autonomous: { name: 'everything goes on its own', does: 'promotes every change on its own' },
 };
+
+// R6-02, R16-07 (RC03, RC46): the states a gate of the reader's own platform map draft is drawn in (data/api/arrives.ts
+// edGraph): in the draft and not sent yet, or held by the ask already sent, waiting for team platform. Every list that
+// tells the draft's gates apart from the published ones reads isDrafted, and the words a held kind gives read the state
+export const GATE_DRAFT = 'draft, not published yet';
+export const GATE_ASKED = 'proposed, waits for team platform';
+export const isDrafted = (state: string): boolean => state === GATE_DRAFT || state === GATE_ASKED;

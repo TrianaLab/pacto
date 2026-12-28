@@ -8,7 +8,7 @@ import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
-import { sigOf, drawnAs, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS } from '../../kit/vocab.ts';
+import { sigOf, drawnAs, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
@@ -119,7 +119,13 @@ export function cfLoad(goal: string): CfDraft {
 export const cfSource = (d: Pick<CfDraft, 'pick'>) => (d.pick ? `${d.pick.src}:${d.pick.id}` : '');
 // RC46 (R11-07): the empty start is the draft's blank, so a first save of the form as it opened (a step's address visited,
 // nothing typed) keeps no draft; cfKept says whether one is kept, so a page saves its edits only once the person input one
-export const cfSave = (d: CfDraft) => { drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: cfSource(d), blank: cfNew(d.goal) }); };
+// R16-07 (RC46): one create flow is one draft: a pick of another source replaces the draft of the old source (its Undo
+// puts that one back the same way), so Build never lists both and a deep link never reopens the replaced one
+export const cfSave = (d: CfDraft) => {
+  const src = cfSource(d);
+  for (const r of drafts.all()) if (r.kind === 'wizard' && r.name === d.goal && r.source && r.source !== src && drafts.unsent(r)) drafts.clearKey(drafts.recId(r));
+  drafts.save('wizard', d.goal, d, { base: { rev: '' }, source: src, blank: cfNew(d.goal) });
+};
 export const cfKept = (goal: string) => !!drafts.read('wizard', goal);
 // cfRepick: the draft once it is picked. The same source keeps every choice; another source is a new draft that keeps only
 // what the person chose apart from the source (the tab they picked in, the owner team): never the old source's adapter,
@@ -439,7 +445,7 @@ export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '
 // The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
-const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (x.state.startsWith('draft') || !l.gatesRead ? slugName(x.type) : '');
+const blockOf = (l: { gatesRead?: boolean }, x: { type: string; state: string; block?: string }) => x.block ?? (isDrafted(x.state) || !l.gatesRead ? slugName(x.type) : '');
 // The published entry of an environment in the platform map, without what the draft writes itself: its name, its
 // offerings and its upstreams (the promotion order the ladders' paths give; a published list would contradict a reorder,
 // LadderNotLinear)
@@ -832,10 +838,12 @@ export function onSteps<G>(gates: Record<string, G[]>, path: string[], key: (g: 
   }
   return out;
 }
-export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft): NonNullable<PlatformMap> {
+// asked: the draft as its ask holds it (sent for review): a gate it holds is drawn as sent (GATE_ASKED), one only the
+// draft adds as not sent yet (GATE_DRAFT)
+export function edGraph(m: NonNullable<PlatformMap>, d: EdDraft, asked: EdDraft | null = edAskedDraft()): NonNullable<PlatformMap> {
   const by = new Map(m.rungs.map((r) => [r.id, r])); const ok = new Set(d.envs.map((e) => e.id));
   const ladders = d.ladders.map((l, i) => { const o = m.ladders.find((x) => x.id === l.id); const gates = { ...(o?.gates ?? {}) };
-    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? drawnAs(pt) : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: 'draft, not published yet', rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
+    Object.entries(l.gates ?? {}).forEach(([sg, bs]) => { const ts = bs.map((b) => { const pt = d.pol?.[b]?.type; return [m.blocks?.[b] ?? (typeof pt === 'string' ? drawnAs(pt) : b), b] as const; }); gates[sg] = [...(gates[sg] ?? []), ...ts.filter(([t]) => !gates[sg]?.some((g) => g.type === t)).map(([t, b]) => ({ type: t, label: t, state: asked?.ladders.find((a) => a.id === l.id)?.gates?.[sg]?.includes(b) ? GATE_ASKED : GATE_DRAFT, rule: ruleWords(''), stages: 0, platform: true, group: 'proposed', ...(b !== t ? { block: b } : {}) }))]; });
     Object.entries(l.drop ?? {}).forEach(([sg, ts]) => { if (gates[sg]) gates[sg] = gates[sg].filter((g) => !ts.includes(g.type)); });
     const path = l.path.filter((x) => ok.has(x));
     return { ...(o ?? { colour: i, services: 0, provenance: 'new, not published yet', source: 'this draft' }), gates: onSteps(gates, path), id: l.id, name: l.name, path }; });

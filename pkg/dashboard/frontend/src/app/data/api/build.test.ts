@@ -71,6 +71,15 @@ describe('the checks on a step', () => {
     expect(k.find((x) => x.kind === 'vulnerability')?.why).toContain('Settings');
     expect(k.find((x) => x.kind === 'check')?.why).toBe('Every promotion runs it already.');
   });
+  // R16-07 (RC46): a kind the reader's draft adds says where it is: in the draft, not sent yet, or sent for review once its
+  // ask holds it, never "in your draft" after Send
+  it('says a drafted kind is sent for review once the ask holds it (R16-07)', () => {
+    const m = map(), d = edFrom(m);
+    d.ladders[0].gates = { ...(d.ladders[0].gates ?? {}), 'test>prod': ['readiness'] };
+    const why = (asked: typeof d | null) => checkKinds(edGraph(m, d, asked).ladders[0].gates['test>prod']).find((x) => x.kind === 'readiness')?.why;
+    expect(why(null)).toBe('Already in your draft: not sent yet.');
+    expect(why(structuredClone(d))).toBe('Already sent for review: it waits for team platform, not published yet.');
+  });
   it('prefills a published approval with its approvers, from the block or else from the served threshold', () => {
     expect(approversOf({}, { type: 'approval', approvers: ['team:payments-leads'] })).toEqual(['team:payments-leads']);
     expect(approversOf({ threshold: { approvers: ['team:payments-leads'] } })).toEqual(['team:payments-leads']);

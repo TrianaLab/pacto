@@ -5,6 +5,8 @@ import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
 import { builderHref, compareHref, declareDoor } from './kit/doors.ts';
+// the tabs of a service page that are their own path (views/changes/changes.ts svcTabs)
+export const SVC_TAB_PATHS: readonly string[] = ['changes', 'history', 'cost'];
 
 export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // audit r3 W33 (RC25): no page folds the sidebar on its own: every builder door keeps the shell as the person left it, so
@@ -180,7 +182,7 @@ export const adoptHref = declareDoor;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
-export const pageKey = (path: string) => path.replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/^\/settings\/[a-z]+\/?$/, '/settings').replace(/^\/sources\/(touched|clusters|repositories)\/?$/, '/sources').replace(/\/$/, '');
+export const pageKey = (path: string) => path.replace(/^\/services\/([^/]+)\/(history|cost)\/?$/, '/services/$1').replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/^\/settings\/[a-z]+\/?$/, '/settings').replace(/^\/sources\/(touched|clusters|repositories)\/?$/, '/sources').replace(/\/$/, '');
 // The address without what never changes the page's data (an open drill): the same key reads the same data.
 export const viewKey = (hash = location.hash) => {
   const p = queryOf(hash);
@@ -207,11 +209,10 @@ function queryMove(path: string, q: URLSearchParams): string | null {
     if (['offer', 'golden-path', 'agent'].includes(g)) return g === q.get('goal') ? null : '#/build/new?' + new URLSearchParams({ ...Object.fromEntries(q), goal: g });
     return BUILD_GOALS[g]?.[1] ?? '#/build';
   }
-  // R5-34 (RC52): a service's tabs answer either shape a person types: ?tab=changes is the Changes tab's address, and
-  // /history and /cost are the History and Cost tabs (?tab=), so no tab address leads nowhere
-  const st = path.match(/^\/services\/([^/]+)(?:\/(history|cost))?\/?$/);
-  if (st && st[2]) { q.set('tab', st[2]); return `#/services/${st[1]}?${q}`; }
-  if (st && q.get('tab') === 'changes') { q.delete('tab'); return `#/services/${st[1]}/changes${q.size ? '?' + q : ''}`; }
+  // R5-34, R16-11 (RC52): a service's tabs have one address form, a path (views/changes/changes.ts svcTabs: /changes,
+  // /history, /cost); the ?tab= a person types or an old link holds lands on that path
+  const st = path.match(/^\/services\/([^/]+)\/?$/), stTab = q.get('tab') ?? '';
+  if (st && SVC_TAB_PATHS.includes(stTab)) { q.delete('tab'); return `#/services/${st[1]}/${stTab}${q.size ? '?' + q : ''}`; }
   // Offerings is the consumer catalog (#600 M16 phase 10): its old tabs land on Start a new service or on Build
   if (/^\/offerings\/?$/.test(path) && ['golden-paths', 'interfaces', 'adapters', 'offerings'].includes(q.get('tab') ?? '')) {
     const t = q.get('tab'); q.delete('tab');

@@ -4,6 +4,7 @@ import { andList } from '../kit/kit.ts';
 import { samePerson } from '../../lib/format.ts';
 import { labelOf, inSentence } from '../kit/labels.ts';
 import { whoSaid, session } from '../../lib/session.svelte.ts';
+import { teamSaid } from '../../lib/team.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
@@ -15,6 +16,10 @@ const fieldWord = (f: string) => inSentence(labelOf(f.replace(/^service\./, '').
 // fleet): the one rule, never guessed again here. '' when the server reads no owner, so Review and publish and Withdraw
 // say Pacto has not read which team owns it rather than ask another team
 export const draftOwner = (d: { owner?: string }): string => d.owner ?? '';
+// draftDue (R16-07, RC46): what a pending draft's expiry asks, and of whom: the owning team publishes it before then, or it
+// lapses. The person who just signed and sent it is never told "a person signs it": their own sign-in already did
+export const draftDue = (d: { owner?: string }, when: string): string =>
+  `it lapses on ${when} unless ${teamSaid(draftOwner(d)) || 'a person who may publish it'} publishes it`;
 // A draft planned on no published revision (no baseDigest) starts its block: it is named new, per instance (audit r2 V05, RC47).
 // R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
 export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {

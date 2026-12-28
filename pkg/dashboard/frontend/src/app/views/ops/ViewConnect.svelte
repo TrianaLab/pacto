@@ -26,7 +26,7 @@
   import { hrefFor } from '../../router.ts';
   import { srcModel, srcFound, SRC_DOC, sourceDoc, sourceName, connectCode, sourceQueryOf, srcLabel, srcField, connectHeld } from './ops.ts';
   import { claimsOf, unplacedSaid } from '../../data/flows/connect.ts';
-  import { listBlocks, planChange, readAllowedHosts, type readSources } from '../../data/flows/reads.ts';
+  import { listBlocks, planChange, readAllowedHosts, draftHref, type readSources } from '../../data/flows/reads.ts';
   import { ApiError } from '../../data/shell/session.ts';
   import { HOST_KEYS, SHELL_KEYS } from '../../data/urlParams.ts';
   import { frame } from '../../data/frame.svelte.ts';
@@ -207,7 +207,7 @@
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
   <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${possessive(to)} Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>
     <p>{to ? `Sent to team ${to} for review: they publish it, and Pacto reads ${k.t} from then on.` : p.get('draft') ? draftSaid(ref || `source ${name}`) : `Pacto reads ${k.t} on its next snapshot.`}{at ? ` It reads ${at}.` : ''}</p>{#if ref}<p class="more">Revision <span class="mono aud-dig">{ref.replace(/@sha256:.*$/, '')}</span></p>{/if}
-    <div class="actions"><a class="btn primary" href="#/sources">{to || p.get('draft') ? 'See the draft in Data sources' : 'Back to Data sources'}</a><a class="btn" href={withQ(DRAFT_HREF, { q: ref.match(/sha256:[0-9a-f]+/)?.[0] || name })} data-cf-audit="1">See in Audit log</a></div></section>
+    <div class="actions"><a class="btn primary" href={to || p.get('draft') ? draftHref({ kind: 'source', name }) : '#/sources'} data-cf-see-draft={to || p.get('draft') ? name : undefined}>{to || p.get('draft') ? 'See the draft in Data sources' : 'Back to Data sources'}</a><a class="btn" href={withQ(DRAFT_HREF, { q: ref.match(/sha256:[0-9a-f]+/)?.[0] || name })} data-cf-audit="1">See in Audit log</a></div></section>
 {:else if step === 1 || !k}
   <section class="sec"><p class="more">Argo CD, a registry or a cloud account, for example. Connecting one publishes a signed declaration your team can review.</p>{#if found.length}<h2 class="h4">Found around the installation</h2><div class="cards">{#each found as f (f.id + f.where)}<a class="dcard pick" href="#/sources/connect?kind={f.id}&step=2"><h3>{f.t}</h3><p class="more">found {f.where ? `in cluster ${f.where}` : 'around the installation'}</p></a>{/each}</div>{/if}<h2 class="h4">Every kind</h2><div class="cards">{#each KINDS as x (x.id)}<a class="dcard pick" href="#/sources/connect?kind={x.id}&step=2"><h3>{x.t}</h3><p class="more">{x.g}</p></a>{/each}</div></section>{@render nav(null)}
 {:else if step === 2 && doc}

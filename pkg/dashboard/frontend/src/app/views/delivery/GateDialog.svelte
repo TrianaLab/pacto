@@ -26,7 +26,7 @@
   import { stepGates, knownGates, gatesOfStep, gatesSaid, type StepGatesRead } from '../../data/delivery.ts';
   import { plural } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { gateName, MAP_WORDS, advIds } from '../../kit/vocab.ts';
+  import { gateName, MAP_WORDS, advIds, isDrafted } from '../../kit/vocab.ts';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import DelMenu from '../../kit/DelMenu.svelte';
   import type { DelItem } from '../../kit/del.ts';
@@ -83,9 +83,9 @@
   // what one gate holds on this step, as the server counts it: the changes its step judgement fails or waits on (holds)
   // a count the server did not write is unknown, as is a gate Pacto cannot judge that holds none it can see (RC60)
   const heldOf = (x: Gate): string => (x.holds == null || (gateUnknown(x) && !x.holds) ? 'unknown' : String(x.holds));
-  const ownerOf = (x: Gate) => (x.block ? `the gate block ${x.block} on the ${MAP_WORDS.doc}` : x.state.startsWith('draft') ? `the gate block ${blockFor(full ?? {}, x.type)}, in this draft` : x.stages ? `the ${plural(x.stages, 'Stage')} into ${r?.name ?? ''}` : `the Stages into ${r?.name ?? ''}`);
+  const ownerOf = (x: Gate) => (x.block ? `the gate block ${x.block} on the ${MAP_WORDS.doc}` : isDrafted(x.state) ? `the gate block ${blockFor(full ?? {}, x.type)}, in this draft` : x.stages ? `the ${plural(x.stages, 'Stage')} into ${r?.name ?? ''}` : `the Stages into ${r?.name ?? ''}`);
   // a gate the platform map sets (a gate block, or one this draft adds) is taken off here; one only a Stage sets is the Stage's
-  const mapSet = (x: Gate) => !!x.block || x.state.startsWith('draft');
+  const mapSet = (x: Gate) => !!x.block || isDrafted(x.state);
   let pick = $state<Record<string, string>>({});
   // one validation result for Add a gate (round 3 W04, RC05): a kind already on the step (or one it cannot take) keeps the
   // button off with that reason beside it, read every time the step changes, never a stale pick
