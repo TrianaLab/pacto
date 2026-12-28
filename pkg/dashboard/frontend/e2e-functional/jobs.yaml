@@ -428,6 +428,14 @@ jobs:
       action, on every route of the route map and the extra flow routes, settled and with every fold open
       (vqa-detect.js __vqaDupCtl); a control repeated once per row of a list acts on its own row and is left out
     routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: one-home
+    file: one-home.mjs
+    class: generic
+    checks: >-
+      an action of the home registry (homes.mjs: change the owner of a service, remove it, approve a member cluster, approve
+      or reject a decision) is offered as a control only on a route of its home's family, on every route of the route map
+      and the extra flow routes, settled and with every fold open; anywhere else the page links to the home (R17-12)
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: too-close-0
     file: layout-cats.mjs
     class: generic

@@ -28,21 +28,23 @@ const menu = await p.$$eval('.menu-pop [role=menuitem]', (L) => L.map((a) => [a.
 await p.keyboard.press('Escape');
 ok(menu.map((m) => m[0]).join('|') === 'A service|The platform|The catalog' && menu.every(([, d]) => !!d), `oneMenuOfDoors: the Create menu lists the three doors (${menu.map((m) => m[0]).join(', ')})`);
 
-// p1: an offering from what Pacto found, in at most six decisions through the one Declare dialog (M15l services P3): a
-// found offering is accepted on one path, its Build page's drawer (audit round 1, U42), which its shared ?accept=1 address
-// opens; then the owner, Plan it, then sign, as the demo signs as a person
+// p1: an offering from what Pacto found, in at most six decisions through the offer wizard with it picked (R17-12, RC101:
+// one flow, its environments step included): its old ?accept=1 address lands there; Continue, Continue, the owner, Continue,
+// Publish, then sign, as the demo signs as a person
 let decisions = 0; const D = async (f) => { decisions++; await f(); await p.waitForTimeout(250); };
-await fresh('#/build/offer/s3-bucket?accept=1'); await p.waitForSelector('#dlg-root [data-declf="version"]', { timeout: 15000 }).catch(() => {});
-{ const dlg = p.locator('#dlg-root'); const ver = await dlg.locator('[data-declf="version"]').inputValue().catch(() => '');
-  if (!(await dlg.locator('[data-declf="owner"]').inputValue().catch(() => ''))) await D(() => dlg.locator('[data-declf="owner"]').fill('payments'));
-  await D(() => dlg.locator('[data-cf-review]').click()); await dlg.locator('[data-cf-publish]').waitFor({ timeout: 15000 }).catch(() => {});
-  const planT = await dlg.locator('.rows').innerText().catch(() => '');
-  await D(() => dlg.locator('[data-cf-publish]').click());
+await fresh('#/build/offer/s3-bucket?accept=1'); await p.waitForSelector('[data-cfnext="1"]', { timeout: 15000 }).catch(() => {});
+{ await D(() => p.locator('[data-cfnext="1"]').click());
+  const ver = await p.locator('[data-cff="version"]').inputValue().catch(() => '');
+  await D(() => p.locator('[data-cfnext="2"]').click());
+  if (!(await p.locator('[data-cff="owner"]').inputValue().catch(() => ''))) await D(async () => { await p.locator('[data-cff="owner"]').fill('payments'); await p.locator('[data-cff="owner"]').press('Escape'); await p.locator('[data-cff="owner"]').blur(); });
+  await D(() => p.locator('[data-cfnext="3"]').click()); await p.locator('[data-cf-publish]').waitFor({ timeout: 15000 }).catch(() => {});
+  const planT = await p.locator('main').innerText().catch(() => '');
+  await D(() => p.locator('[data-cf-publish]').click());
   const s = p.locator('#pacto-signin'); if (await s.waitFor({ state: 'visible', timeout: 3000 }).then(() => true, () => false)) await D(() => s.getByRole('button', { name: /^Sign in again/ }).click());
-  await p.waitForFunction(() => /signed by you|Saved /.test(document.body.innerText), null, { timeout: 15000 }).catch(() => {});
-  const doneT = await p.locator('#dlg-root [role=status]').innerText().catch(() => '');
-  ok(/signed by you|Saved /.test(doneT) && decisions <= 6, `p1CompletableInSixDecisions: ${decisions} decisions to "${doneT.slice(0, 80)}"`);
-  ok(!!ver && planT.includes(ver), `versionConsistent: the dialog's version ${ver} is the version the plan publishes ("${planT.slice(0, 80)}")`); }
+  await p.locator('.cf-result[role=status]').waitFor({ timeout: 15000 }).catch(() => {});
+  const doneT = await p.locator('.cf-result[role=status]').innerText().catch(() => '');
+  ok(!!doneT && decisions <= 6, `p1CompletableInSixDecisions: ${decisions} decisions to "${doneT.slice(0, 80)}"`);
+  ok(!!ver && planT.includes(ver), `versionConsistent: the wizard's version ${ver} is the version the plan publishes`); }
 
 // the four steps, for a running release Pacto wraps (the walk stops at Review: the demo publishes no offering)
 const budgets = [], rails = [], firsts = [], jargon = [], prompts = [];

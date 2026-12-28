@@ -3,12 +3,11 @@ package facts
 import (
 	"slices"
 
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // R17-12 (RC101): how far each agent goes on its own has one home, Settings > Agents, which lists every agent (a service
-// whose newest revision exposes tools: an mcp interface, the shape a golden path starts as an agent) with the autonomy level
+// whose newest revision is an AI agent by the contract's one rule, contract.IsAgent) with the autonomy level
 // of each of its Stages; each row opens that Stage's Who approves, where the level changes.
 
 // StageLevel is one Stage's autonomy level as the delivery autonomy read answers it ("" when the Stage reports none).
@@ -21,16 +20,13 @@ func init() {
 	liveKeys["agents.autonomy"] = true
 }
 
-// agentServices is every service whose newest revision exposes an mcp interface, by name.
+// agentServices is every service whose newest revision is an AI agent (contract.IsAgent), by name.
 func agentServices(q *fleet.Query) []string {
 	snap := q.SnapshotForSerialization()
 	var out []string
 	for _, s := range snap.Services {
 		rev := fleet.NewestRevision(snap, s, nil)
-		if rev == nil || rev.Contract == nil {
-			continue
-		}
-		if slices.ContainsFunc(rev.Contract.Interfaces, func(i contract.Interface) bool { return i.Type == contract.InterfaceTypeMCP }) {
+		if rev != nil && rev.Contract.IsAgent() {
 			out = append(out, s.Name)
 		}
 	}

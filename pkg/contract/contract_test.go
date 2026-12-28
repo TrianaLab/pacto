@@ -708,3 +708,12 @@ interface:
 		t.Fatalf("got %+v", c.Interface.Serves)
 	}
 }
+
+// TestIsAgent (R17-12): a contract is an AI agent exactly when it exposes tools (an interface of type mcp), the definition
+// pacto_schema documents; no contract is no agent.
+func TestIsAgent(t *testing.T) {
+	var none *Contract
+	if none.IsAgent() || (&Contract{Interfaces: []Interface{{Type: InterfaceTypeOpenAPI}}}).IsAgent() || !(&Contract{Interfaces: []Interface{{Type: InterfaceTypeOpenAPI}, {Type: InterfaceTypeMCP}}}).IsAgent() {
+		t.Fatal("IsAgent: nil and an openapi-only contract are no agent, one exposing mcp tools is")
+	}
+}

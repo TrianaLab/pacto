@@ -68,7 +68,7 @@ describe('TodoRail', () => {
     expect([...li.querySelectorAll('button')].map((b) => b.dataset.act)).toEqual(['draft-publish:d-1']);
     expect(document.querySelector('#mq-review')!.textContent).toBe('Review …');
     // parts still read say … as their headings do, and the line is busy until they land, never unknown
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide … + … things you can fix + Review … = … for the payments team');
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('To decide … + … things you can fix + Review … = … for the payments team');
     expect(document.querySelector('#mq-sum')!.getAttribute('aria-busy')).toBe('true');
     unmount(app);
   });
@@ -123,7 +123,7 @@ describe('TodoRail', () => {
     expect([...document.querySelectorAll('#todo-rail .mq-i .mq-t b')].map((b) => b.textContent)).toEqual(['pay']);
     expect(document.querySelector('#todo-rail .mq-i')!.classList.contains('mq-warn')).toBe(true);
     // parts still read say … as their headings do, and the line is busy until they land, never unknown
-    expect(document.querySelector('#mq-sum')!.textContent).toBe('Decide … + … things you can fix + Review … = … for the payments team');
+    expect(document.querySelector('#mq-sum')!.textContent).toBe('To decide … + … things you can fix + Review … = … for the payments team');
     expect(document.querySelector('#mq-sum')!.getAttribute('aria-busy')).toBe('true');
     att.own = null;
     unmount(app);

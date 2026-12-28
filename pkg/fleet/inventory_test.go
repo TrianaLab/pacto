@@ -420,3 +420,20 @@ func TestTeamLabelIsTeamName(t *testing.T) {
 		}
 	}
 }
+
+// TestSkeletonAgentIsTheContractRule (R17-12): a golden path starts an agent exactly when the contract's one rule says the
+// interfaces describe an agent (contract.IsAgent), the rule agents.autonomy lists agents by, so the two never disagree.
+func TestSkeletonAgentIsTheContractRule(t *testing.T) {
+	types := []string{contract.InterfaceTypeMCP, contract.InterfaceTypeOpenAPI, contract.InterfaceTypeGRPC, "event"}
+	for mask := range 1 << len(types) {
+		var ifs []contract.Interface
+		for i, ty := range types {
+			if mask&(1<<i) != 0 {
+				ifs = append(ifs, contract.Interface{Type: ty})
+			}
+		}
+		if (skeletonOf(ifs) == "agent") != (&contract.Contract{Interfaces: ifs}).IsAgent() {
+			t.Errorf("%v: skeleton %q, contract.IsAgent %t", ifs, skeletonOf(ifs), (&contract.Contract{Interfaces: ifs}).IsAgent())
+		}
+	}
+}

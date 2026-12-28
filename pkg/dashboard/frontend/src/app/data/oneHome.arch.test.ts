@@ -14,20 +14,9 @@ const code = (s: string) => s.replace(/<!--[^]*?-->/g, '').replace(/^\s*\/\/.*$/
 const RAW = new Map(walk(APP).map((f) => [relative(APP, f), readFileSync(f, 'utf8')] as const));
 const SRC = [...RAW].map(([f, s]) => [f, code(s)] as const);
 
-// id: the action; action: what the person does; offers: the code that offers it (a control, never a link); homes: how many
-// modules may offer it. A home says so in its own code (a comment "home: <id>" beside the control), so the registry names no
-// file: a module that offers a registered action without that declaration, or more homes than the action has, fails.
-export const HOMES: { id: string; action: string; offers: RegExp; homes: number }[] = [
-  // OwnerEdit with no kind is a service record's: a service on its page, and an outside system (its own object) on its own
-  { id: 'change-owner', action: 'change the owner of a service', offers: /<OwnerEdit\b(?![^>]*(?:\bkind=|{kind}))|<OwnerEdit\b[^>]*kind="service"/, homes: 2 },
-  { id: 'remove-service', action: 'remove or retire a service', offers: /(?<!function )svcDelItems\(/, homes: 1 },
-  // a pending member is approved where it joins (its lifecycle drawn there); the cluster page links there (R7-16) and
-  // offers only a joined member's own acts
-  { id: 'approve-pending-member', action: 'approve a pending member cluster', offers: /<MemberActs\b(?![^>]*pending=\{false\})/, homes: 1 },
-  { id: 'approve-joined-member', action: 'approve a joined member cluster again', offers: /<MemberActs\b[^>]*pending=\{false\}/, homes: 1 },
-  // the decision page's model mints Approve and Reject; the To do's model mints them for its agent prompt only
-  { id: 'decide', action: 'approve or reject a decision', offers: /\[`(?:approve|hold):\$\{/, homes: 2 },
-];
+// the one registry (e2e-functional/homes.mjs), which the crawler's one-home.mjs reads too: a home says so in its own code
+// (a comment "home: <id>" beside the control), so the registry names no file
+import { HOMES } from '../../../e2e-functional/homes.mjs';
 const declares = (s: string, id: string) => new RegExp(`home: ${id}\\b`).test(s);
 
 it('every registered action is offered from its home; every other place links there', () => {

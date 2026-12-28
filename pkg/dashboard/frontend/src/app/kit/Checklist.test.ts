@@ -26,7 +26,7 @@ describe('Checklist', () => {
     expect(rows.map((r) => r.getAttribute('data-state'))).toEqual(['fail', 'accepted', 'pass']);
     expect(rows[0].querySelector('[data-check-remedy]')!.textContent).toMatch(/passes on its own once at least 25%/);
     expect(rows[1].querySelector('.g')!.textContent).not.toBe('✓');
-    expect(document.querySelector('[data-gates-said]')!.textContent).toContain('3 checks: one does not pass (Budget), 1 accepted (Vuln), one passes');
+    expect(document.querySelector('[data-gates-said]')!.textContent).toContain('3 gates: one does not pass (Budget), 1 accepted (Vuln), one passes');
   });
   it('keeps a check\'s failed call out of its words, in data-cause and the title (cold test 10 B4)', () => {
     app = mount(Checklist, { target: document.body, props: { checks: [{ gate: 'pacto.backup', label: 'Backup', tri: "Can't tell", text: "Backup: Can't tell, Pacto could not read the backup offering of configuration backup", cause: 'no embedded bundle' }] } });

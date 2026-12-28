@@ -209,6 +209,7 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// log records the publish and the promoter carries it up the service's Stages as each Stage's policy says (the demo
 	// story, chapters 2 and 3; cold test 3 B2).
 	tab := newTab(folder, world, d, func(err error) { in.Report("the tab did not record the publish: " + err.Error()) })
+	tab.onFound = declarer.acceptFound // an offering offered from what Pacto found is declared, as the declarer accepts one
 	folder.replaying = d.isReplaying
 	opts.Blocks = demoTabKernel(byRef, cur.Load, tab)
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}

@@ -78,12 +78,12 @@ const step = (o: Partial<Record<keyof StepFacts, number>>, failing: string[] = [
 describe('a gate nothing runs', () => {
   // the count agrees with its verb (copy-lint agreement): 'one has not run yet', never '1 not run yet'
   it('words the served results, a failing gate named first, and a count with a verb that agrees', () => {
-    expect(gatesWords(step({ checks: 3, notRun: 1, passing: 2 }))).toBe('3 checks: one has not run yet, 2 pass');
+    expect(gatesWords(step({ checks: 3, notRun: 1, passing: 2 }))).toBe('3 gates: one has not run yet, 2 pass');
     // r17 B1: a check the Stage does not run is said apart, never counted as a pass
-    expect(gatesWords(step({ checks: 3, notHere: 1, passing: 2 }))).toBe('3 checks: one is not run here, 2 pass');
-    expect(gatesWords(step({ checks: 3, failing: 1, waiting: 1, passing: 1 }, ['pacto.readiness']))).toBe('3 checks: one does not pass (Readiness), one waits for a person, one passes');
-    expect(gatesWords(step({ checks: 2, passing: 2 }))).toBe('2 checks pass');
-    expect(gatesWords(step({ checks: 2, failing: 2 }, ['a', 'b']), true), 'the pill names none').toBe('2 checks: 2 do not pass');
+    expect(gatesWords(step({ checks: 3, notHere: 1, passing: 2 }))).toBe('3 gates: one is not run here, 2 pass');
+    expect(gatesWords(step({ checks: 3, failing: 1, waiting: 1, passing: 1 }, ['pacto.readiness']))).toBe('3 gates: one does not pass (Readiness), one waits for a person, one passes');
+    expect(gatesWords(step({ checks: 2, passing: 2 }))).toBe('2 gates pass');
+    expect(gatesWords(step({ checks: 2, failing: 2 }, ['a', 'b']), true), 'the pill names none').toBe('2 gates: 2 do not pass');
     expect(gatesWords({ ...step({}), checks: fromWire({ key: '', total: 0, known: false, rows: [], unit: 'gate', scope: {}, asOf: '' }) })).toBe('its gates are unknown');
   });
   it('words the served check counts and names a draft\'s proposed gates, never counting them', () => {

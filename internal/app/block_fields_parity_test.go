@@ -162,7 +162,8 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		return c
 	}
 	got = append(got,
-		ruleCase(t, "an offering version that is no release", "declare", map[string]any{"version": "1.0"}, validation.RuleVersion, "version", "the offering", "1.0"),
+		// R17-12: a found offering is offered in the offer wizard; the declaration drawer keeps an outside system's owner team
+		ruleCase(t, "an outside system's owner team Pacto does not read", "declare", map[string]any{"owner": "nope", "known": []string{"payments"}}, validation.RuleEntity, "owner", "team", "nope", "payments"),
 		ruleCase(t, "a team Pacto does not read", "entity", map[string]any{"value": "nope", "known": []string{"payments"}}, validation.RuleEntity, "v", "team", "nope", "payments"),
 		as(policyRequired, "schemaform", map[string]any{"provider": ""}),
 		as(policyRequired, "signin", map[string]any{"token": ""}),

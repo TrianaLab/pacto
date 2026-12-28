@@ -72,3 +72,23 @@ it('one ask per screen: the header keeps it, the part below draws none', async (
   expect(shown[0].closest('.ph')).not.toBeNull();
   unmount(a); unmount(b);
 });
+
+// R17-04 (RC02): the owner line states the served rule, the same on every page ("Only they change it"), and the way to ask
+// follows from that one answer: a draft of the page's changes when it offers some, else the team's contact. eu-prod read
+// "drafts they review" and ap-dev "Only they change it" for the same permission, because each line read its page's controls.
+describe('one rule, one ask, from the one answer', () => {
+  const mountAs = (asks: { label: string; change: object }[]) => {
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    app = mount(OwnerLine, { target: document.body, props: { owner: 'platform', asks: asks as never } }); flushSync();
+    return { rule: document.querySelector('[data-owner-rule]')?.textContent, draft: !!document.querySelector('[data-ask]'), contact: !!document.querySelector('[data-owner-ask="contact"]') };
+  };
+  it('says the same rule with and without changes to ask for, and always offers a way to ask', () => {
+    const withAsks = mountAs([{ label: 'Retire version 1.2.0 x', change: {} }]);
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const without = mountAs([]);
+    expect(withAsks.rule).toBe('Owned by team platform. Only they change it.');
+    expect(without.rule).toBe(withAsks.rule);
+    expect([withAsks.draft, withAsks.contact]).toEqual([true, false]);
+    expect([without.draft, without.contact]).toEqual([false, true]);
+  });
+});

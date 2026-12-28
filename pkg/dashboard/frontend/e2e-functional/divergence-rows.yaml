@@ -119,12 +119,12 @@ rows:
       - { at: '#/build/path', find: '^Add a cluster$' } # Also on the platform
   - id: D16
     action: Accept a found offering or catalog
-    home: '^#/build/offer/[^/?]+\?(.*&)?accept=1'
+    # R17-12 (RC101): accepting a found offering is the offer wizard with it picked, every place lands there
+    home: '^#/build/new\?(.*&)?goal=offer'
     places:
-      - { at: '#/build/offer/s3-bucket?accept=1' }
-      - { at: '#/offerings/s3-bucket?accept=1' }
-      - { at: '#/build/catalog', find: '^Offer it$' } # The catalog's Bring in what you already run (U42: the one place)
-      - { at: '#/build/new?goal=offer&step=1&use=s3-bucket' } # the old Accept address of the create flow, its query kept
+      - { at: '#/build/offer/s3-bucket?accept=1' } # the old drawer address lands on the wizard
+      - { at: '#/build/catalog?open=bring-in', find: '^Offer it$' } # The catalog's Bring in what you already run
+      - { at: '#/build/new?goal=offer&step=1&use=found%3As3-bucket' }
   - id: D17
     action: Read events
     na: the shared Timeline component has no marker the demo draws on every place yet; the testers read each place

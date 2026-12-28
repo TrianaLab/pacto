@@ -660,6 +660,12 @@ func (w demoBlockWriter) publishFolded(who string, now block.Plan) (ref block.Re
 		ref, draft, err = w.foldNew(requestRevision(now, who))(who)
 	case fix || isRequest(now.Change):
 		ref, draft, err = w.nextRevision(now, who, !fix)
+	// R17-12 (RC101): an offering offered from what Pacto found (the offer wizard's inferred start) is declared as the
+	// declarer accepts one, the fleet refolded, as a live host's declaration of it is
+	case offersFound(now.Change) && w.tab.onFound != nil:
+		producer, _ := contract.ContributionRef(now.Change.Start.Inferred.Repo)
+		record := offeringRecord(contract.OfferingInferredFrom(producer, now.Change.Name, now.Change.Start.Inferred.Digest))
+		ref, err = w.tab.onFound(now.Change.Name, string(now.Declarations), string(record), who)
 	case startsFromStarter(now.Change) || implementsInterface(now.Change):
 		if ref, draft, err = w.foldNew(starterRevision(now, who))(who); err == nil {
 			w.tab.listed(now, ref, who)
@@ -670,6 +676,11 @@ func (w demoBlockWriter) publishFolded(who string, now block.Plan) (ref block.Re
 		return block.Ref{}, false, false, nil
 	}
 	return ref, draft, true, err
+}
+
+// offersFound reports whether c offers an offering from what Pacto found (an inferred start).
+func offersFound(c block.Change) bool {
+	return c.Kind == block.KindOffering && c.Start != nil && c.Start.Inferred != nil
 }
 
 // editsService reports whether p is the next revision of a service the fleet

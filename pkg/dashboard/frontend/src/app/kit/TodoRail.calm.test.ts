@@ -2,7 +2,7 @@
 // every state of its served fact: "Nothing to …" is drawn only from a fact known at 0. A fact still loading reads as
 // reading, an unknown one says so, and a known total whose rows a selection filtered out names the total; the heading is
 // that same fact's total, never a forced 0. Before this, a loading or lens-filtered list read "✓ Nothing to do" under a
-// non-zero figure (Decide 15 over "Nothing to decide").
+// non-zero figure (To decide 15 over "Nothing to decide").
 import { servedAll } from '../../test-served.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount } from 'svelte';
