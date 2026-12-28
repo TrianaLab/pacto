@@ -166,6 +166,11 @@ var defs = map[string]Def{
 	"services.declared": {Unit: "service", Scopes: viewScopes, rows: count(servicesDeclared)},
 	"services.inferred": {Unit: "service", Scopes: searchScopes, AnyObject: true, rows: count(named(servicesInferred))},
 	"services.external": {Unit: "outside system", Scopes: viewScopes, rows: count(servicesExternal)},
+	// the services no revision declares an owner of (fleet's Ownership unowned): the No owner lens's count, across
+	// everything as its banner says (R17-21: the lens drew no count)
+	"services.unowned": {Unit: "service", Scopes: nil, rows: count(func(q *fleet.Query, _ Scope) ([]string, error) {
+		return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Ownership: fleet.OwnershipUnowned})
+	})},
 	"services.error":    {Unit: "service", Scopes: viewScopes, rows: count(worstIs("error"))},
 	"services.warning":  {Unit: "service", Scopes: viewScopes, rows: count(worstIs("warning"))},
 	// a service with a problem: its worst open finding is an error or a warning (the sum of the two, each service once)

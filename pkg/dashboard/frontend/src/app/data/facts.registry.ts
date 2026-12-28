@@ -62,6 +62,7 @@ export const REGISTRY = {
   'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object: a search, part of a name; the Show filter of a list is the key it lists, services, services.problem or services.inferred)', parts: ['services.declared', 'services.inferred'] },
   'services.declared': { served: true, scope: 'view', order: 1, read: 'facts', what: 'services with a contract' },
   'services.inferred': { served: true, scope: 'view', order: 2, read: 'facts', what: 'services Pacto found running with no contract (object: a search, part of a name)' },
+  'services.unowned': { served: true, scope: 'fleet', read: 'facts', what: 'services no revision declares an owner of (the No owner lens)' },
   'services.external': { served: true, scope: 'view', order: 3, read: 'facts', what: 'outside systems the services call' },
   // a service counts once at its worst open finding (the map's node mark), so a header, a filter and a plate agree
   'services.error': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
