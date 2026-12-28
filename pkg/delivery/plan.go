@@ -1627,7 +1627,7 @@ func unreadReason(snap *fleet.FleetSnapshot) []string {
 	case n == 1:
 		return []string{"1 cluster publishes to this hub and is not a member, so consumers there are unknown: approve or remove it (pacto cluster list)"}
 	case n > 1:
-		return []string{strconv.Itoa(n) + " clusters publish to this hub and are not members, so consumers there are unknown: approve or remove them (pacto cluster list)"}
+		return []string{words.Count(n, "cluster", "clusters") + " publish to this hub and are not members, so consumers there are unknown: approve or remove them (pacto cluster list)"}
 	}
 	return nil
 }

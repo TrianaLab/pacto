@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/validation"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The five parts of an entity's status strip, in strip order.
@@ -484,5 +484,5 @@ func itoaDays(n int) string {
 	if n == 1 {
 		return "1 day"
 	}
-	return strconv.Itoa(n) + " days"
+	return words.Count(n, "day", "days") + ""
 }

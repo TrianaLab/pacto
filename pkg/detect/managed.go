@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ManagedUpgradeHint is the hint of a managed-resources row that names a
@@ -38,7 +39,7 @@ func ManagedEntry(groups, unread []string, total, unverified int, scoped bool) E
 		e.Value, e.Evidence = strconv.Itoa(total)+" managed resources", "lists the catalog kinds of "+strings.Join(groups, ", ")
 	}
 	if unverified > 0 {
-		e.Details = []string{ClaimUnverified + ": " + strconv.Itoa(unverified) + " resources name a claim Pacto could not confirm with a composite it read; their claim labels are ignored"}
+		e.Details = []string{ClaimUnverified + ": " + words.Count(unverified, "resource", "resources") + " name a claim Pacto could not confirm with a composite it read; their claim labels are ignored"}
 	}
 	if len(unread) > 0 {
 		e.Completeness, e.Hint = Partial, ManagedUpgradeHint

@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // offeringDoc reports whether r's chain reaches an offering and returns the
@@ -480,13 +481,13 @@ func schemaBound(doc any, path []string) string {
 // nodeBound describes the values the schema node n allows.
 func nodeBound(n map[string]any) string {
 	var parts []string
-	for _, b := range []struct{ key, text string }{
-		{"type", "of type %v"}, {"enum", "in %v"}, {"const", "equal to %v"},
-		{"minimum", ">= %v"}, {"exclusiveMinimum", "> %v"}, {"maximum", "<= %v"}, {"exclusiveMaximum", "< %v"},
-		{"multipleOf", "a multiple of %v"}, {"minLength", "at least %v characters long"},
-		{"maxLength", "at most %v characters long"}, {"pattern", "matching %v"}, {"format", "in format %v"},
-		{"minItems", "with at least %v items"}, {"maxItems", "with at most %v items"},
-		{"minProperties", "with at least %v keys"}, {"maxProperties", "with at most %v keys"},
+	for _, b := range []struct{ key, text, one, many string }{
+		{key: "type", text: "of type %v"}, {key: "enum", text: "in %v"}, {key: "const", text: "equal to %v"},
+		{key: "minimum", text: ">= %v"}, {key: "exclusiveMinimum", text: "> %v"}, {key: "maximum", text: "<= %v"}, {key: "exclusiveMaximum", text: "< %v"},
+		{key: "multipleOf", text: "a multiple of %v"}, {key: "minLength", text: "at least %s long", one: "character", many: "characters"},
+		{key: "maxLength", text: "at most %s long", one: "character", many: "characters"}, {key: "pattern", text: "matching %v"}, {key: "format", text: "in format %v"},
+		{key: "minItems", text: "with at least %s", one: "item", many: "items"}, {key: "maxItems", text: "with at most %s", one: "item", many: "items"},
+		{key: "minProperties", text: "with at least %s", one: "key", many: "keys"}, {key: "maxProperties", text: "with at most %s", one: "key", many: "keys"},
 	} {
 		v, ok := n[b.key]
 		if !ok {
@@ -494,6 +495,14 @@ func nodeBound(n map[string]any) string {
 		}
 		if list, isList := v.([]any); isList {
 			v = joinValues(list)
+		}
+		if b.one != "" {
+			// a count and its noun are one value (words.Count): a bound of 1 reads "1 character"
+			if f, isNum := v.(float64); isNum && f == float64(int(f)) {
+				v = words.Count(int(f), b.one, b.many)
+			} else {
+				v = fmt.Sprint(v) + " " + b.many
+			}
 		}
 		parts = append(parts, fmt.Sprintf(b.text, v))
 	}

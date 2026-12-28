@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The path to production, evaluated once per step and candidate (unified
@@ -675,7 +676,7 @@ func personResult(r *StepGateResult, d decided, j gateJudgement) bool {
 		// one team approved, another is still asked: the gate waits, saying how many of the teams approved and who is left
 		left := slices.DeleteFunc(slices.Clone(j.owners), func(t string) bool { return slices.Contains(j.approvedT, t) })
 		r.Result, r.By, r.At = StepWaiting, d.approved.By, d.approved.At
-		r.Reason = "Approved by " + d.approved.By + " (" + strconv.Itoa(len(j.approvedT)) + " of " + strconv.Itoa(len(j.owners)) + " teams); waits for a person" + teamsSaid(left)
+		r.Reason = "Approved by " + d.approved.By + " (" + strconv.Itoa(len(j.approvedT)) + " of " + words.Count(len(j.owners), "team", "teams") + "); waits for a person" + teamsSaid(left)
 	case d.approved != nil:
 		r.Result, r.By, r.At, r.Reason = StepPass, d.approved.By, d.approved.At, "Approved by "+d.approved.By
 	case d.rejected != nil:
@@ -975,7 +976,7 @@ func restingState(ev StepEvaluation) (string, string) {
 	case ev.Running == "" && ev.Operation == "" && ev.Counts.Total == ev.Counts.After:
 		return "idle", "Nothing has moved into " + env + " yet."
 	case ev.Running == "" && ev.Operation == "":
-		return "idle", "Nothing has moved into " + env + " yet; a new version passes " + strconv.Itoa(ev.Counts.Total-ev.Counts.After) + " gates on the way in."
+		return "idle", "Nothing has moved into " + env + " yet; a new version passes " + words.Count(ev.Counts.Total-ev.Counts.After, "gate", "gates") + " on the way in."
 	case ev.Operation == "" && ev.Candidate != "" && ev.Candidate != ev.Running && person:
 		return "clear", ver + " can move into " + env + "; a person approves it once it is proposed."
 	case ev.Operation == "" && ev.Candidate != "" && ev.Candidate != ev.Running:

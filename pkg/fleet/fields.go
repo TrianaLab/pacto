@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Where a field of a declared service comes from: written in its pacto.yaml,
@@ -281,7 +282,7 @@ func (p *FieldsPreview) Lines() []string {
 		out = append(out, "  "+strconv.Itoa(more)+" more")
 	}
 	if p.Hidden > 0 {
-		out = append(out, "  "+strconv.Itoa(p.Hidden)+" fields hidden by your permissions")
+		out = append(out, "  "+words.Count(p.Hidden, "field", "fields")+" hidden by your permissions")
 	}
 	return out
 }

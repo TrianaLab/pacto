@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/externalcatalog"
 	"github.com/trianalab/pacto/v5/pkg/externalid"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // routedToApprovers is how an unclaimed external system is routed: a fixed
@@ -259,7 +260,7 @@ func (q *Query) unownedExternalAttention() []AttentionItem {
 		if n == 0 || rec.Class == ClassOtherEgress || !rec.unowned() {
 			continue
 		}
-		label := rec.Label + ": " + strconv.Itoa(n) + " services use it"
+		label := rec.Label + ": " + words.Count(n, "service", "services") + " use it"
 		if n == 1 {
 			label = rec.Label + ": 1 service uses it"
 		}
@@ -288,7 +289,7 @@ func (q *Query) unownedWhy(k ExternalKey, rec *ExternalRecord) (reason, step str
 	}
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
-		return strconv.Itoa(rec.Claimants) + " services claim it, so no claim counts", claimantsStep, nil
+		return words.Count(rec.Claimants, "service", "services") + " claim it, so no claim counts", claimantsStep, nil
 	case c == nil:
 		reason = "no declared contract claims it"
 		if q.sourcesIncomplete() {
@@ -332,7 +333,7 @@ func consumerWords(rec *ExternalRecord) string {
 func claimReason(rec *ExternalRecord, incomplete bool) Reason {
 	switch c := rec.Claim; {
 	case rec.Claimants > 1:
-		return Reason{Code: ReasonExternalUnclaimed, Message: "Claimed by " + strconv.Itoa(rec.Claimants) + " services, so no claim counts until all but one are retracted"}
+		return Reason{Code: ReasonExternalUnclaimed, Message: "Claimed by " + words.Count(rec.Claimants, "service", "services") + ", so no claim counts until all but one are retracted"}
 	case c == nil && incomplete:
 		return Reason{Code: ReasonExternalUnclaimed, Message: "No claim was read, and some sources are incomplete, so it may be claimed: " + routedToApprovers}
 	case c == nil:

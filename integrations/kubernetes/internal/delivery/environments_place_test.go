@@ -127,7 +127,7 @@ func (pe *placeEnv) missedHas(t *testing.T, v delivery.EnvironmentsView, want st
 	if err := pe.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.PlacementsConfigMap}, cm); err != nil {
 		t.Fatal(err)
 	}
-	return v.Completeness == fleet.CompletenessPartial && strings.Contains(v.CompletenessReason, "objects of delivered services") &&
+	return v.Completeness == fleet.CompletenessPartial && strings.Contains(v.CompletenessReason, " of delivered services") &&
 		!strings.Contains(v.CompletenessReason, want) && strings.Contains(cm.Data[unreadKey], want)
 }
 

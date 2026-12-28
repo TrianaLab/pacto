@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -322,7 +321,7 @@ func (s *Service) readIndex(ctx context.Context, candidates []string) *indexRead
 	newest, ignored := orgindex.Newest(tags)
 	rd.services = len(newest)
 	if ignored > 0 {
-		rd.note = strings.TrimSpace(rd.note + " " + strconv.Itoa(ignored) + " tags outside the entry scheme ignored")
+		rd.note = strings.TrimSpace(rd.note + " " + words.Count(ignored, "tag", "tags") + " outside the entry scheme ignored")
 	}
 	rd.entries, rd.unread, rd.lims = s.readEntries(ctx, repo, newest)
 	rd.entries, rd.producers = splitProducers(rd.entries)

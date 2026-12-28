@@ -16,6 +16,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // A preview runs reviewed service changes, edits and new services, in an
@@ -392,7 +393,7 @@ func (pv Preview) AsAnswered() Preview {
 // lifetime starts once a person publishes.
 func DraftedPreviewNote(pv Preview) string {
 	return "drafted only: the environment " + pv.Environment + " does not exist yet and no address answers; it starts once a person publishes these drafts signed as them, and lives " +
-		strconv.Itoa(pv.TTLMinutes) + " minutes from then"
+		words.Count(pv.TTLMinutes, "minute", "minutes") + " from then"
 }
 
 // RunPreview starts a preview of the reviewed plans in an environment

@@ -40,6 +40,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/skills"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds keep the projected snapshot from growing unboundedly on pathological
@@ -981,7 +982,7 @@ func clusterMergeLimitations(snap *FleetSnapshot, c clusterIndex) {
 // clusterless targets to a snapshot with several clusters.
 func clusterUnknownMulti(id string, n int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown, Source: id,
-		Message: strconv.Itoa(n) + " targets from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
+		Message: words.Count(n, "target", "targets") + " from source " + id + " carry no cluster id, so they cannot be told apart from another cluster's; give the source a cluster id (for the live source: get on namespaces/kube-system)"}
 }
 
 // clusterUnknownMerged is the CLUSTER_UNKNOWN of a source whose clusterless
@@ -995,7 +996,7 @@ func clusterUnknownMerged(id, clusterName string, keys []string) Limitation {
 // one known cluster whose total clusterless targets merged into none.
 func clusterUnknownInfo(total int) Limitation {
 	return Limitation{Code: LimitationClusterUnknown,
-		Message: strconv.Itoa(total) + " targets carry no cluster id; with one known cluster their keys stay unqualified"}
+		Message: words.Count(total, "target", "targets") + " carry no cluster id; with one known cluster their keys stay unqualified"}
 }
 
 // boundedKeyList joins at most 20 keys and counts the rest, so a limitation

@@ -17,11 +17,42 @@ import (
 // count is one.
 var countThenPlural = regexp.MustCompile(`%d ([a-z]+s)\b`)
 
+// itoaThenPlural is the literal after a count spelled by strconv: " services ...".
+var itoaThenPlural = regexp.MustCompile(`^ ([a-z]+s)\b`)
+
+// isItoa reports whether e spells a count as text: strconv.Itoa(n) or strconv.FormatInt(n, 10).
+func isItoa(e ast.Expr) bool {
+	for b, ok := e.(*ast.BinaryExpr); ok && b.Op == token.ADD; b, ok = e.(*ast.BinaryExpr) {
+		e = b.Y // "N: " + strconv.Itoa(n) + " services": the operand just before the literal
+	}
+	c, ok := e.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	return ok && pkg.Name == "strconv" && (sel.Sel.Name == "Itoa" || sel.Sel.Name == "FormatInt" || sel.Sel.Name == "FormatUint")
+}
+
 // notPluralNoun are the words ending in s that are no plural noun after a count: the verbs and function words a
 // number standing as an identifier or a subject is followed by ("seq %d is", "score %d meets", "%d this answer
 // holds"), and the nouns whose singular and plural are one word. This is English grammar, never a list of sites.
 var notPluralNoun = map[string]bool{"is": true, "was": true, "has": true, "does": true, "goes": true, "meets": true,
 	"predates": true, "its": true, "as": true, "this": true, "plus": true, "vs": true, "series": true, "kubernetes": true}
+
+// singularOf is the singular a fix names for plural w: entries, entry; patches, patch; services, service.
+func singularOf(w string) string {
+	switch {
+	case strings.HasSuffix(w, "ies"):
+		return strings.TrimSuffix(w, "ies") + "y"
+	case strings.HasSuffix(w, "ches"), strings.HasSuffix(w, "shes"), strings.HasSuffix(w, "sses"), strings.HasSuffix(w, "xes"):
+		return strings.TrimSuffix(w, "es")
+	}
+	return strings.TrimSuffix(w, "s")
+}
 
 // pluralNoun reports whether w, a word ending in s after a count, is a plural noun.
 func pluralNoun(w string) bool {
@@ -68,6 +99,17 @@ func pluralCountsIn(t *testing.T, path string) []pluralHit {
 	}
 	var hits []pluralHit
 	ast.Inspect(f, func(n ast.Node) bool {
+		// strconv.Itoa(n) + " services": the same count before a fixed plural noun, spelled by concatenation
+		if b, ok := n.(*ast.BinaryExpr); ok && b.Op == token.ADD && isItoa(b.X) {
+			if lit, ok := b.Y.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if val, err := strconv.Unquote(lit.Value); err == nil {
+					if m := itoaThenPlural.FindStringSubmatch(val); m != nil && pluralNoun(m[1]) {
+						hits = append(hits, pluralHit{strconv.Itoa(fset.Position(lit.Pos()).Line), singularOf(m[1]), m[1]})
+					}
+				}
+			}
+			return true
+		}
 		lit, ok := n.(*ast.BasicLit)
 		if !ok || lit.Kind != token.STRING {
 			return true
@@ -79,7 +121,7 @@ func pluralCountsIn(t *testing.T, path string) []pluralHit {
 		for _, m := range countThenPlural.FindAllStringSubmatch(val, -1) {
 			if pluralNoun(m[1]) {
 				p := fset.Position(lit.Pos())
-				hits = append(hits, pluralHit{strconv.Itoa(p.Line), strings.TrimSuffix(m[1], "s"), m[1]})
+				hits = append(hits, pluralHit{strconv.Itoa(p.Line), singularOf(m[1]), m[1]})
 			}
 		}
 		return true
@@ -95,6 +137,8 @@ func TestCountsSpellTheirNounDetects(t *testing.T) {
 		`fmt.Sprintf("seq %d is a gap", s)`:                        false,
 		`fmt.Sprintf("%s", words.Count(n, "service", "services"))`: false,
 		`fmt.Sprintf("%d%% of %d", a, b)`:                          false,
+		`strconv.Itoa(n) + " records were unsigned"`:               true,
+		`strconv.Itoa(n) + " of them"`:                             false,
 	} {
 		path := filepath.Join(t.TempDir(), "x.go")
 		if err := os.WriteFile(path, []byte("package x\n\nvar _ = "+in+"\n"), 0o600); err != nil {

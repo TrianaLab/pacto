@@ -410,6 +410,10 @@ func TestSchemaBoundAndOwnerFallbacks(t *testing.T) {
 	if got := schemaBound(doc, []string{"a"}); got != "equal to x, > 1, < 9, a multiple of 2, at least 1 character long, at most 3 characters long" {
 		t.Fatalf("got %q", got)
 	}
+	// a count bound Pacto cannot read as a whole number keeps its value beside the noun
+	if got := schemaBound(map[string]any{"properties": map[string]any{"a": map[string]any{"minItems": "two"}}}, []string{"a"}); got != "with at least two items" {
+		t.Fatalf("got %q", got)
+	}
 	r := ResolvedConfigRef{Offering: &contract.Contract{Service: contract.Service{Name: "pg"}}}
 	if got := nextStep(string(finding.CodeTierNotTunable), r, 0, doc, nil, "", nil); !strings.Contains(got, "ask the offering owner") {
 		t.Fatalf("got %q", got)

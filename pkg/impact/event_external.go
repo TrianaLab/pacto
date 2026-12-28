@@ -357,7 +357,7 @@ func claimNote(id string, rec *fleet.ExternalRecord) string {
 	c := rec.Claim
 	switch {
 	case rec.Claimants > 1:
-		return "external " + id + " is claimed by " + strconv.Itoa(rec.Claimants) + " services, so no claim counts until all but one are retracted"
+		return "external " + id + " is claimed by " + words.Count(rec.Claimants, "service", "services") + ", so no claim counts until all but one are retracted"
 	case c == nil:
 		return "external " + id + " has no claim: name its owner with pacto block plan service --start external:" + id + " --owner <team>"
 	case c.Hidden:

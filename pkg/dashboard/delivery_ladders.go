@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Delivery's live metro map (#600 P37d): the ladders the services follow,
@@ -664,7 +665,7 @@ func stageGates(st *delivery.StageObject, production []string, minScores map[str
 		g = append(g, SegmentGate{Type: GateTypeBudget, Rule: "At least " + strconv.Itoa(b.Min) + "% of the error budget remains", Threshold: &facts.GateThreshold{BudgetMin: &b.Min}})
 	}
 	if w := st.Spec.Gates.Waves; w != nil {
-		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + strconv.Itoa(w.Waves) + " waves, each verified before the next", Threshold: &facts.GateThreshold{Waves: &w.Waves, Sizes: w.Sizes, Wait: w.Wait}})
+		g = append(g, SegmentGate{Type: GateTypeWaves, Rule: "Moves in " + words.Count(w.Waves, "wave", "waves") + ", each verified before the next", Threshold: &facts.GateThreshold{Waves: &w.Waves, Sizes: w.Sizes, Wait: w.Wait}})
 	}
 	switch lvl := st.Status.Level; {
 	case st.Spec.Approval.Always:

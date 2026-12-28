@@ -1,6 +1,8 @@
 package schemax
 
-import "strconv"
+import (
+	"github.com/trianalab/pacto/v5/pkg/words"
+)
 
 // The size bounds of an offering's parameter schema: how deep its
 // subschemas nest and how many properties it declares in all.
@@ -19,9 +21,9 @@ func CheckBounds(doc any) []string {
 		switch p, _ := m["properties"].(map[string]any); {
 		case out != nil:
 		case depth > MaxDepth:
-			out = []string{path + " nests deeper than " + strconv.Itoa(MaxDepth) + " schemas"}
+			out = []string{path + " nests deeper than " + words.Count(MaxDepth, "schema", "schemas") + ""}
 		case props+len(p) > MaxProperties:
-			out = []string{"the schema declares more than " + strconv.Itoa(MaxProperties) + " properties, at " + path}
+			out = []string{"the schema declares more than " + words.Count(MaxProperties, "property", "properties") + ", at " + path}
 		default:
 			props += len(p)
 			return true

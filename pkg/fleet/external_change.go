@@ -3,11 +3,11 @@ package fleet
 import (
 	"maps"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // ExternalOpenAPIMetadataKey is the metadata key under which an inferred
@@ -221,7 +221,7 @@ func (q *Query) externalChangedItem(rec *ExternalRecord) (AttentionItem, bool) {
 // included.
 func consumersToReview(rec *ExternalRecord) string {
 	if n := rec.ConsumersTotal + rec.HiddenConsumers; n != 1 {
-		return strconv.Itoa(n) + " consumers to review"
+		return words.Count(n, "consumer", "consumers") + " to review"
 	}
 	return "1 consumer to review"
 }

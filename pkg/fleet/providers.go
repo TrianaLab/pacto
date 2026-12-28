@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // LimitationProviderSourceDegraded: a detected-provider row is not available
@@ -642,7 +643,7 @@ func EdgeCountText(n int) string {
 	if n == 1 {
 		return "1 edge in the last 15 minutes"
 	}
-	return strconv.Itoa(n) + " edges in the last 15 minutes"
+	return words.Count(n, "edge", "edges") + " in the last 15 minutes"
 }
 
 // edgeCountHidden replaces [EdgeCountText] for a reader who may read only

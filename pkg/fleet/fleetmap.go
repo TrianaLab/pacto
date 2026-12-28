@@ -10,6 +10,7 @@ import (
 	"sync"
 
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Bounds of a fleet map answer.
@@ -577,7 +578,7 @@ func (b *mapBuild) fold() {
 	b.groups[mapKeyOther] = other
 	b.order = slices.DeleteFunc(append(b.order, mapKeyOther), func(k string) bool { return b.rename[k] != "" })
 	b.limits = append(b.limits, Limitation{Code: LimitationMapGroupsFolded,
-		Message: strconv.Itoa(len(folded)) + " of the smallest groups are folded into Other: a map shows at most " + strconv.Itoa(MaxMapGroups) + " groups"})
+		Message: strconv.Itoa(len(folded)) + " of the smallest groups are folded into Other: a map shows at most " + words.Count(MaxMapGroups, "group", "groups") + ""})
 }
 
 // resolve is the group a key names after folding.

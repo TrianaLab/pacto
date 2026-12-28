@@ -524,7 +524,7 @@ func (r *Result) gate() (string, string) {
 	}
 	inferred, accepted := r.inferredOnlyConsumers(), r.acceptedConsumers()
 	if known := len(r.Consumers) - inferred - len(accepted); known > 0 {
-		n := strconv.Itoa(known) + " consumers depend"
+		n := words.Count(known, "consumer", "consumers") + " depend"
 		if known == 1 {
 			n = "1 consumer depends"
 		}
@@ -578,7 +578,7 @@ func inferredNote(n int, lead string) string {
 		return lead + "1 service may depend on it, named only by its inferred record, so Pacto cannot check its compatibility: " +
 			"declare the dependency with a compatibility range in that service's pacto.yaml"
 	}
-	return lead + strconv.Itoa(n) + " services may depend on it, named only by their inferred records, so Pacto cannot check their compatibility: " +
+	return lead + words.Count(n, "service", "services") + " may depend on it, named only by their inferred records, so Pacto cannot check their compatibility: " +
 		"declare each dependency with a compatibility range in those services' pacto.yaml"
 }
 

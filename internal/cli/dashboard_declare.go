@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // noPushCredential is why a shared dashboard without a push credential of
@@ -840,8 +841,8 @@ func ownedBy(p *app.DeclarePlan) *dashboard.DeclareRefusal {
 		froms = append(froms, dv.From)
 	}
 	if p.DraftsTotal > len(p.Drafts) {
-		return refused(refusal.NotAllowed, "Pacto read who the newest "+strconv.Itoa(len(p.Drafts))+" of the "+strconv.Itoa(p.DraftsTotal)+
-			" drafts in "+p.BundleRepo+" belong to, not the rest, so it writes nothing there: run the command", "")
+		return refused(refusal.NotAllowed, "Pacto read who the newest "+strconv.Itoa(len(p.Drafts))+" of the "+words.Count(p.DraftsTotal, "draft", "drafts")+
+			" in "+p.BundleRepo+" belong to, not the rest, so it writes nothing there: run the command", "")
 	}
 	if i := slices.IndexFunc(froms, func(f app.Declared) bool { return foreign(f, p.InferredFrom, p.Cluster) }); i >= 0 {
 		return refused(refusal.NotAllowed, p.BundleRepo+" belongs to "+froms[i].InferredFrom, "")

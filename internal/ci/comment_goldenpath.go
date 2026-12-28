@@ -98,7 +98,7 @@ func goldenSentence(g GoldenPathChange) string {
 	s += "."
 	if g.Variables != nil {
 		if n := total(g.Variables.BreakingTotal, g.Variables.Breaking); n > 0 {
-			s += " " + words.Plural(n, "One variable becomes", strconv.Itoa(n)+" variables become") +
+			s += " " + words.Plural(n, "One variable becomes", words.Count(n, "variable", "variables")+" become") +
 				" stricter, so `pacto init --from` calls that no longer fit are refused with `ParameterOutOfRange`."
 		}
 	}

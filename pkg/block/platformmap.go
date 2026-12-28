@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // PlatformMap is the ladder kind's document: the environments and their
@@ -546,7 +547,7 @@ func (m PlatformMap) LadderOf(s LadderSubject) (MapLadder, string) {
 	if l, _ := m.ladder("default", ""); l.Name != "" {
 		return l, "the ladder default"
 	}
-	return MapLadder{}, "no rule matches, and the platform map holds " + strconv.Itoa(len(m.Ladders)) + " ladders, none named default"
+	return MapLadder{}, "no rule matches, and the platform map holds " + words.Count(len(m.Ladders), "ladder", "ladders") + ", none named default"
 }
 
 // ladder is m's ladder name, chosen by why; none, and why not, when m

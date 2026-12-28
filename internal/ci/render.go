@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/mdsafe"
 	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Text writes the plan as the terminal reads it: the detected values, one
@@ -313,7 +314,7 @@ func version(r Row) string {
 // inferred is the INFERRED cell: "<n> fields", "1 field", or "-" for none,
 // then ", <a> accepted" when signed acceptances made fields declared.
 func inferred(n, accepted int) string {
-	out := strconv.Itoa(n) + " fields"
+	out := words.Count(n, "field", "fields") + ""
 	switch {
 	case n == 1:
 		out = "1 field"

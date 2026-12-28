@@ -357,7 +357,7 @@ func (h *agentRun) wrapDraft(ctx context.Context, name string, o wrapOffering, s
 	case in.InputSchema["additionalProperties"] != false:
 		return fmt.Errorf("the input schema of %s is open: %s", name, schema)
 	case !hasDefault(in.InputSchema, o.Replicas):
-		return fmt.Errorf("the input schema of %s has no parameter defaulting to today's %v replicas: %s", name, o.Replicas, schema)
+		return fmt.Errorf("the input schema of %s has no parameter defaulting to today's %v (the replica count): %s", name, o.Replicas, schema)
 	case o.Sensitive && props["secrets"] == nil:
 		return fmt.Errorf("the input schema of %s takes its sensitive value as no Secret reference: %s", name, schema)
 	}
