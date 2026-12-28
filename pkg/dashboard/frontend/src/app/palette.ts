@@ -130,6 +130,10 @@ export const restoreTarget = (text: string) => text.replace(RESTORE_RE, ' ').rep
 // verb ('restart orders'), a restore word and a kind word ('payments team') say what to do or which kind, never a name
 // (R4-21: a question word before a name, 'runtime orders-service' or 'why orders-service', names orders-service too)
 const VERBS = /^(?:restart|freeze|unfreeze|pause|resume|scale|rotate(?: secret)?|roll ?back|emergency access|break[- ]?glass|deliver|promote|change|edit|open|show|find|go to|claim|own|take ownership(?: of)?|runtime(?: of)?|why(?: is| does)?|who (?:owns|calls)|callers of|owner of|stage|add (?:a |an )?(?:database|cache|bucket|queue|backup|route)(?: to)?|try|preview)\s+/i;
+// R11-12 (RC15): a verb after the name ('orders restart', 'orders restart prod') is the same command as before it: the
+// server's search is a substring match (pkg/fleet query.go), so the verb leaves the name either way
+const VERBS_AFTER = /\s+(restart|freeze|unfreeze|pause|resume|scale|rotate(?: secret)?|roll ?back|emergency access|break[- ]?glass|deliver|promote|change|edit|claim|own|take ownership)(\s+\S+)?$/i;
+export const verbFirst = (text: string): string => { const t = text.trim(), m = VERBS_AFTER.exec(t); return m && m.index > 0 && (!m[2] || envIn(m[2].trim())) ? `${m[1]} ${t.slice(0, m.index)}${m[2] ?? ''}` : text; };
 const KINDS = /\s+(?:team|teams|domain|domains|service|services|offering|offerings|cluster|clusters|callers|consumers|runtime|owner|stage)$/i;
 // a kind word before the name ('team payments') says the kind as much as after it (R5-19)
 const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/i;
@@ -138,7 +142,7 @@ const KINDS_BEFORE = /^(?:team|domain|service|offering|cluster|stage|person)\s+/
 const envIn = (w: string) => ENV_WORDS.has(w.toLowerCase());
 export const envWord = (text: string): string => { const ws = text.trim().split(/\s+/); return ws.length > 1 ? ws.slice(1).find(envIn)?.toLowerCase() ?? '' : ''; };
 const dropEnv = (t: string) => { const ws = t.split(/\s+/), kept = ws.filter((w, i) => i === 0 || !envIn(w)); return kept.join(' '); };
-export const searchWords = (text: string): string => { const t = dropEnv(restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, '')); return t || text.trim(); };
+export const searchWords = (text: string): string => { text = verbFirst(text); const t = dropEnv(restoreTarget(text).replace(VERBS, '').replace(KINDS, '').trim().replace(KINDS_BEFORE, '')); return t || text.trim(); };
 
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.

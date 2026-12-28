@@ -7,8 +7,11 @@
   import { waitsInToDecide } from '../data/attention.svelte.ts';
   import { session } from '../../lib/session.svelte.ts';
   import { samePerson } from '../../lib/format.ts';
+  import { teamsSaid } from '../../lib/team.ts';
   import { localStamp } from './kit.ts';
   import { copyText } from '../ui.svelte.ts';
+  // R11-16 (RC02): a view-only reader asks nobody, so is offered no link to send
+  import { isViewOnly } from './acting.ts';
   // until: when the request expires if nobody decides it (its approval deadline), '' when it sets none
   // waitKey (R11-16, RC02): the decision's key in the attention query; the request is said to wait on their Home, and the
   // link offered, only while the asked teams' own To decide lists it (waitsInToDecide)
@@ -23,4 +26,4 @@
   const link = $derived(href ? new URL(href, location.href).href : '');
 </script>
 
-<p class="more" data-approvers={people?.length ?? ''}>{#if people === null}Reading who can approve…{:else if people.length}Who can approve: {people.map((p) => p.name).join(', ')}.{#if link && waits && others.length}{' '}<span data-ask-waits>{askWaits(others)}</span>{' '}<button type="button" class="btn sm" data-ask-them onclick={() => copyText(link, askSaid(others, until ? localStamp(until) : ''))}>{askLabel(others)}</button>{:else if link && waitKey && !waits}{' '}<span data-ask-waits="no">It is in nobody's To decide while it does not wait for a person.</span>{/if}{:else}Pacto reads no one else{teams.length ? ` in team ${teams.join(' or ')}` : ''} who can approve it. Add a member to the team's owner policy.{/if}</p>
+<p class="more" data-approvers={people?.length ?? ''}>{#if people === null}Reading who can approve…{:else if people.length}Who can approve: {people.map((p) => p.name).join(', ')}.{#if link && waits && others.length}{' '}<span data-ask-waits>{askWaits(others)}</span>{#if !isViewOnly()}{' '}<button type="button" class="btn sm" data-ask-them onclick={() => copyText(link, askSaid(others, until ? localStamp(until) : ''))}>{askLabel(others)}</button>{/if}{:else if link && waitKey && !waits}{' '}<span data-ask-waits="no">It is in nobody's To decide while it does not wait for a person.</span>{/if}{:else}Pacto reads no one else{teams.length ? ` in ${teamsSaid(teams, ' or ')}` : ''} who can approve it. Add a member to the team's owner policy.{/if}</p>

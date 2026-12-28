@@ -362,6 +362,13 @@ export async function addsOne(it: PaletteItem): Promise<PaletteItem> {
 }
 // the palette's commands and terms load with the palette's first search, never in the first load (its budget)
 const palMod = () => import('../../palette.ts');
+// paletteStages (R8-10, R11-12): the Stages of one service whose operations a search offers: those in the environment it
+// names, else its production Stages, else (no environment named) any; each brings its own (up to three), so a service
+// in two production environments offers both, never only the first
+export const paletteStages = <R extends { environment: string }>(m: readonly R[], t: Record<string, string>, want: string): R[] => {
+  const one = want ? m.filter((x) => x.environment === want || (prodEnv(want) ? prodEnv(x.environment, t) : t[x.environment] === want)) : m.filter((x) => prodEnv(x.environment, t));
+  return (one.length ? one : want ? [] : m).slice(0, 3);
+};
 export function installPalette(wait = 200) {
   palette.items = [];
   const base = palMod().then((P) => { palette.items = [...P.PAL_ACTIONS, ...P.PAL_SETTINGS, ...P.PAL_TERMS, ...palette.items]; });
@@ -408,7 +415,7 @@ export function installPalette(wait = 200) {
         // each named service's Stage as stageOps reads it, so only the operations that apply now are offered (W21 RC11):
         // its prod-tier Stage, else its one Stage
         // R8-10: with no environment named and no production Stage, each of its Stages (up to three) brings its operations
-        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; const one = want ? m.find((x) => x.environment === want || (prodEnv(want) ? prodEnv(x.environment, t) : t[x.environment] === want)) : m.find((x) => prodEnv(x.environment, t)); return (one ? [one] : want ? [] : m.slice(0, 3)).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
+        const stagesOf = new Map(await Promise.all(named.map(async (n) => [n, await Promise.all([readEnvironments({ service: n }), readSteps(n).catch(() => null)]).then(([e, steps]) => { const m = (e.environments ?? []).filter((x) => x.service === n); const t = e.environmentTiers ?? {}; return paletteStages(m, t, want).map((x) => stageStateOf(x, stepOfStage(steps, stepKey(x)))); }, () => [])] as const)));
         const stageOf = new Map([...stagesOf].map(([n, l]) => [n, l[0] ?? null] as const));
         // and their data stores' backup commands (Restore, Backups, Add a backup); a search that asks to restore with no
         // service named lists the boxes a backup covers (cold test 2, B4)
