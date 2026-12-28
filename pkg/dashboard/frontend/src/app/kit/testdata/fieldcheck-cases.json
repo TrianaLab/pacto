@@ -83,7 +83,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.approvers",
-    "message": "values.approvers is outside this policy's parameters: use a value of type array, with at least 1 items, with at most 20 items"
+    "message": "values.approvers is outside this policy's parameters: use a value of type array, with at least 1 item, with at most 20 items"
   },
   {
     "name": "a readiness above the scale",
@@ -443,7 +443,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.ref",
-    "message": "values.ref is outside this catalog's parameters: use a value of type string, at least 1 characters long, at most 512 characters long, matching ^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+    "message": "values.ref is outside this catalog's parameters: use a value of type string, at least 1 character long, at most 512 characters long, matching ^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$"
   },
   {
     "name": "an adoption step there is none of",
