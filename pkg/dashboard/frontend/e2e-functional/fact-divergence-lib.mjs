@@ -115,7 +115,9 @@ export const COLLECT = () => {
   const nones = [...document.querySelectorAll('[data-none]')].filter(vis).map((x) => ({ key: x.dataset.none, at: x.dataset.factAt || '', reason: x.hasAttribute('data-none-reason') || !!x.querySelector('[data-none-reason]'), text: T(x).slice(0, 120), where: head(x) }));
   const unnamed = []; const tu = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let nd = tu.nextNode(); nd; nd = tu.nextNode()) { if (!/cannot name/i.test(nd.nodeValue || '') || !/version/i.test(nd.nodeValue || '')) continue; const el = nd.parentElement; if (!el || !vis(el) || el.closest('script, style, code, pre, textarea')) continue; unnamed.push({ text: T(el).slice(0, 120), where: head(el) }); }
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, toasts: [...(window.__fdToasts || [])] };
+  // identities (R17-20, RC38): every team a page names, as its link or entity names it, with the words it is drawn with
+  const idents = [...root.querySelectorAll('a[href^="#/teams/"], [data-ent^="team:"]')].filter(vis).map((a) => ({ raw: a.dataset.ent?.slice(5) || decodeURIComponent((a.getAttribute('href') || '').slice(8).split(/[?#/]/)[0]), text: T(a).slice(0, 60), where: head(a) }));
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -233,6 +235,10 @@ export function judge(pages, ctx = {}) {
     }
     if (ctx.viewOnly) for (const w of obs.writes || []) add(5, route, 'person.may', `"${w.label}" is offered to a view-only person, outside the one permission path`, `"${w.where}"`);
     for (const t of obs.toasts) if (/nobody on this page made/i.test(t)) add(5, route, 'todo.view', `toast "${t.slice(0, 120)}" while nobody changed anything`, 'toast');
+    // 5 (one identity, R17-20, RC38): one team reads one name on a page: two spellings of one team (commerce-team and
+    // commerce, the one name teamKey reads) drawn on one page are two identities for one team
+    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); const shown = /\s/.test(i.text) ? '' : i.text; for (const w of [i.raw, shown].filter(Boolean)) (seen.get(k) || seen.set(k, new Set()).get(k)).add(w); }
+      for (const [k, ws] of seen) if (ws.size > 1) add(5, route, k, `one team drawn as ${[...ws].map((w) => `"${w}"`).join(' and ')}`, 'page'); }
     // 6: scope is honoured
     const show = showOf(route);
     if (show) for (const f of obs.figs) {
