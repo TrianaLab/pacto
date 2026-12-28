@@ -340,7 +340,7 @@ func TestLeadSecondsAreTheRowsOfTheLeadTimeFigure(t *testing.T) {
 func TestChangeFailureWithoutAStageIsOneFailure(t *testing.T) {
 	r := promote(delivery.Failed, delivery.Unverified, hoursAgo(1))
 	r.Stage, r.Environment, r.To = nil, "production", digest('f')
-	if got := changeFailureRecords([]Entry{{Record: r}}); len(got) != 1 {
+	if got := changeFailureRecords([]*Entry{{Record: r}}); len(got) != 1 {
 		t.Fatalf("change failures = %d", len(got))
 	}
 }

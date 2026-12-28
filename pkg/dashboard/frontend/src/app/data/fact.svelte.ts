@@ -81,7 +81,8 @@ const clears = $state({ epoch: 0 });
 // untracked: a clear an effect asks for (a publish that forgets the cache) never makes that effect read the store it refreshes.
 // soft (every snapshot change and write): every answer goes stale and is asked again when read; hard (resetCore): emptied
 // ponytail: the store keeps one answer per key and scope ever read, no eviction; bounded by the keys and scopes the pages ask
-onClear((hard) => untrack(() => { gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
+// moved (core.ts): a host's move asks again only what has answered; a fact still being asked keeps its request and lands
+onClear((hard, moved) => untrack(() => { if (moved) { for (const id of fresh) asked.delete(id); fresh.clear(); clears.epoch++; return; } gen++; asked.clear(); fresh.clear(); queue = new Map(); queueMicrotask(() => { for (const w of waiting.values()) fact(w.key, w.scope); }); if (hard) for (const k of Object.keys(store)) delete store[k]; clears.epoch++; }));
 
 // dropFacts: a test serving a new server (facts.testkit serveFacts) empties the answers of the old one, so a key it
 // leaves unknown reads unknown rather than the last server's known value (the app never calls it: it keeps its answers)

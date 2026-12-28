@@ -138,22 +138,29 @@ func retiredActionRuns(now time.Time) []runrecord.Record {
 // stress leg spent a third of a service page in it); nil reads them every time.
 func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, error), rd *auditlog.Reader, gen func() int64) func(context.Context, []string) (stats.RecordSet, error) {
 	var mu sync.Mutex
-	kept, at := []runrecord.Record(nil), int64(-1)
-	promotions := func() []runrecord.Record {
+	kept, at := []stats.Entry(nil), int64(-1)
+	var whole merged
+	// promotions are the log's promotions as entries, each encoded and digested once per generation (R16-12, RC23):
+	// never once per Metrics read, which at x1000 encoded thousands of records per fact.
+	promotions := func() ([]stats.Entry, int64) {
 		if gen == nil {
-			return auditPromotionRecords(rd)
+			return auditPromotionEntries(rd), -1
 		}
 		mu.Lock()
 		defer mu.Unlock()
 		if g := gen(); g != at {
-			kept, at = auditPromotionRecords(rd), g
+			kept, at = auditPromotionEntries(rd), g
 		}
-		return kept
+		return kept, at
 	}
 	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
 		set, err := base(ctx, services)
 		if err != nil || rd == nil {
 			return set, err
+		}
+		extra, g := promotions()
+		if services == nil {
+			return whole.of(set, extra, g >= 0, g), nil
 		}
 		want := map[string]bool{}
 		for _, s := range services {
@@ -161,19 +168,60 @@ func withAuditPromotions(base func(context.Context, []string) (stats.RecordSet, 
 		}
 		out := set
 		out.Entries = slices.Clone(set.Entries)
-		for _, r := range promotions() {
-			if services != nil && !want[r.Service] {
-				continue
+		for _, e := range extra {
+			if want[e.Record.Service] {
+				out.Entries = append(out.Entries, e)
 			}
-			data, err := runrecord.Encode(r)
-			if err != nil {
-				continue // ponytail: an event the record schema cannot hold stays an Audit event only
-			}
-			sum := sha256.Sum256(data)
-			out.Entries = append(out.Entries, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
 		}
 		return out, nil
 	}
+}
+
+// merged is a whole-fleet read with entries appended, made once per base read and version of what is appended
+// (R16-12, RC23): every Metrics fact reads the whole fleet's records, and a copy per read of tens of thousands of
+// records was the garbage that stopped the tab's engine at x1000. A read hands out the one slice, clipped, so no
+// caller's append reaches it.
+type merged struct {
+	mu      sync.Mutex
+	base    []stats.Entry
+	version int64
+	out     stats.RecordSet
+}
+
+// of is set with extra appended, at version: the kept answer while set's entries and version are the ones it was
+// made from (keep false makes it anew every time).
+func (m *merged) of(set stats.RecordSet, extra []stats.Entry, keep bool, version int64) stats.RecordSet {
+	if len(extra) == 0 {
+		return set
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if keep && m.out.Entries != nil && m.version == version && sameEntries(m.base, set.Entries) {
+		return m.out
+	}
+	out := set
+	out.Entries = slices.Clip(append(slices.Clip(set.Entries), extra...))
+	m.base, m.version, m.out = set.Entries, version, out
+	return out
+}
+
+// sameEntries is whether a and b are one slice: the same backing array and length.
+func sameEntries(a, b []stats.Entry) bool {
+	return len(a) == len(b) && (len(a) == 0 || &a[0] == &b[0])
+}
+
+// auditPromotionEntries is auditPromotionRecords as the stats repository lists them.
+func auditPromotionEntries(rd *auditlog.Reader) []stats.Entry {
+	var out []stats.Entry
+	for _, r := range auditPromotionRecords(rd) {
+		data, err := runrecord.Encode(r)
+		if err != nil {
+			continue // ponytail: an event the record schema cannot hold stays an Audit event only
+		}
+		sum := sha256.Sum256(data)
+		out = append(out, stats.Entry{Record: r, Digest: "sha256:" + hex.EncodeToString(sum[:]), Anchor: runrecord.AnchorTag(r.Service)})
+	}
+	return out
 }
 
 // auditPromotionRecords reads the Audit log's promotions no run record wrote, each as the promote record the recorder
@@ -260,6 +308,7 @@ func (d *demoDelivery) keepRun(r runrecord.Record) {
 // withRuns reads base and then the run records the tab's promoter wrote
 // (emitRun), of the services named, every one when services is nil.
 func (d *demoDelivery) withRuns(base func(context.Context, []string) (stats.RecordSet, error)) func(context.Context, []string) (stats.RecordSet, error) {
+	var whole merged
 	return func(ctx context.Context, services []string) (stats.RecordSet, error) {
 		set, err := base(ctx, services)
 		if err != nil {
@@ -267,12 +316,16 @@ func (d *demoDelivery) withRuns(base func(context.Context, []string) (stats.Reco
 		}
 		d.mu.Lock()
 		defer d.mu.Unlock()
+		if services == nil {
+			// the runs only grow, so their count is the version of what a whole-fleet read appends
+			return whole.of(set, d.runs, true, int64(len(d.runs))), nil
+		}
 		if len(d.runs) == 0 {
 			return set, nil // nothing written yet: the repository's read as it is, uncopied
 		}
 		set.Entries = slices.Clone(set.Entries)
 		for _, e := range d.runs {
-			if services == nil || slices.Contains(services, e.Record.Service) {
+			if slices.Contains(services, e.Record.Service) {
 				set.Entries = append(set.Entries, e)
 			}
 		}

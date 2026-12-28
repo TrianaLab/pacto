@@ -6,7 +6,7 @@
 import { sameOwner } from '../../lib/team.ts';
 import { api } from '../../lib/api.ts';
 import { live, observe, editing } from '../../lib/live.svelte.ts';
-import { setSnapshot, forget } from './core.ts';
+import { setSnapshot, forget, forgetMoved } from './core.ts';
 import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
 import { refreshFacts, onMoved } from './fact.svelte.ts';
 import { scope as showing, ownerKey } from '../kit/scope.ts';
@@ -80,7 +80,7 @@ export function startLive() {
   // write (a publish, a request, a removal): what they did lands at once, wherever they read (cold test 1 B2). A host whose
   // state moves outside the page (the browser demo's promoter after each step) sends it with detail.host: it lands now too,
   // unless the reader is editing a field, where it waits until they leave it.
-  window.addEventListener('pacto:refresh', (e) => { const own = !(e as CustomEvent).detail?.host; if (own) markOwn(); forceTick(true, own); refreshFacts('todo.'); follow(); });
+  window.addEventListener('pacto:refresh', (e) => { const own = !(e as CustomEvent).detail?.host; if (own) markOwn(); forceTick(true, own, !own); refreshFacts('todo.'); follow(); });
   // pacto:identity is a switch of person (the browser demo's Switch person): who the frame names, their teams and the
   // decisions waiting for them are read again with the new identity, then the page.
   window.addEventListener('pacto:identity', () => { void loadFrame().then(() => forceTick(true)); });
@@ -90,7 +90,7 @@ export function startLive() {
   // pacto:moved is a move nobody on the page asked for (the browser demo's search-indexer and organization promoter, every
   // step): it lands only while Live is on, and only where the moves are drawn: Delivery and Home's Now.
   // ponytail: a route prefix, not a per-view subscription; widen it when another view draws the moves.
-  window.addEventListener('pacto:moved', () => { if (!pollPaused(poll) && drawsMoves(location.hash)) { forceTick(true); refreshFacts('todo.'); } });
+  window.addEventListener('pacto:moved', () => { if (!pollPaused(poll) && drawsMoves(location.hash)) { forceTick(true, false, true); refreshFacts('todo.'); } });
   void liveTick();
   streamLive();
 }
@@ -110,10 +110,12 @@ export function streamLive(ES: typeof EventSource | undefined = globalThis.Event
 
 // forceTick is the suite's __liveTick(changed): changed lands a new snapshot (the cache empties and the page re-reads),
 // unchanged re-applies the same answer; own lands it even while the reader edits a field (their own write). It runs while
-// paused too, and never moves focus or remounts the page.
-export function forceTick(changed: boolean, own = false) {
+// paused too, and never moves focus or remounts the page. moved: a move the host made, which keeps the reads still being
+// answered (core.ts forgetMoved) instead of asking them again behind themselves.
+export function forceTick(changed: boolean, own = false, moved = false) {
   if (changed) {
-    forget();
+    if (moved) forgetMoved();
+    else forget();
     seen = `${snapshot}~${++forced}`;
   }
   observe(seen, live.asOf, own);
@@ -132,7 +134,7 @@ export function follow(now = Date.now()) {
   followEnd = now + FOLLOW_FOR;
   followT ??= setInterval(() => {
     if (Date.now() > followEnd) { clearInterval(followT); followT = undefined; return; }
-    forceTick(true); refreshFacts('todo.');
+    forceTick(true, false, true); refreshFacts('todo.');
   }, FOLLOW_EVERY);
 }
 
