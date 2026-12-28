@@ -1,6 +1,6 @@
 <script lang="ts">
   import { possessive } from '../../kit/words.ts';
-  import { provRows, failedOf } from '../../data/flows/request.ts';
+  import { provRows, failedOf, requestWord } from '../../data/flows/request.ts';
   // #/offerings/requests/<service>.<offering> (#600 M16 phase 10): a request's result, read from the fleet each time the
   // page draws. Requested, Approved (the service's contract reads it), Creating (until its provider reports the resource
   // Ready) and Ready, then the resource's name and the Secret its keys are in, as the provider's signed report names them:
@@ -24,6 +24,7 @@
   // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
   let me = $state<{ version?: string; undelivered?: string } | null>(null);
   $effect(() => { const s = svc; me = null; void loadIso(s).then((m) => { if (svc === s) me = m; }, () => {}); });
+  // R17-02 (rule 7, oneword): the request's state word is the one requestWord says on the Requests list and the service's page
   const at = $derived(requestAt(draft, !!ref && !draft, st, !!me?.undelivered));
   const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] || me?.undelivered || me?.version || '');
   // Creating says what it waits for (r4 M8): the provider's own reason, else the version not delivered yet, else the provider
@@ -53,7 +54,7 @@
   <!-- R6-24: a request is the service's, listed under Your requests; the offering is what it asks for, never its parent -->
   <Crumb parts={[['Offerings', '#/offerings'], ['Your requests', '#/offerings/requests'], [`${offering} for ${svc}`]]} />
   <PageHeader title="{offering} for {svc}{route.query.get('settings') === '1' ? ': changing settings' : ''}" verdict={failed ? `Problem: ${failed.reason || 'the provider could not create it'}.` : REQUEST_STATES[at] === 'Ready' ? 'Ready to use.' : draft && at === 0 ? `Waiting for ${st?.owner || 'team platform'} to approve it in Review.` : st === null ? "Pacto could not read the request's state, so it is unknown." : at === 2 ? `Creating: ${waits}. Pacto shows Ready once the provider reports it.` : at === 1 && st?.claim === 'requested' ? `Claimed, not created: ${svc} claims ${offering}, and its provider has not started creating it.` : at === 1 ? `Published in ${svc} ${me?.undelivered}: it is created once that version is approved into an environment and delivered there.` : 'Requested.'} />
-  <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
+  <div data-rq-status><ol class="del-steps rq-steps" aria-label="Request" data-rq-at={REQUEST_STATES[at]} data-state-of="request:{svc}/{offering}" data-state-word={requestWord(at, st).word.split(', step ')[0]}>{#each REQUEST_STATES as s, i (s)}<li aria-current={i === at ? 'step' : undefined} class={i < at ? 'done' : ''}>{s}</li>{/each}</ol>
   <dl class="kv rq-facts">{#each rows as p, i (i)}{#if p?.environment}<dt>Environment</dt><dd>{p.environment}</dd>{/if}<dt>Name</dt><dd class:mono={!!p?.externalRef} data-rq-name>{p?.externalRef || 'unknown until the provider creates it'}</dd>{#if secret}<dt>Secret</dt><dd class:mono={!!p?.secret} data-rq-secret>{p?.secret || 'unknown until the provider reports it'}</dd>{/if}{/each}{#if version}<dt>Revision</dt><dd>version {version} of {possessive(svc)} contract</dd>{/if}</dl></div>
   {#each addr as a (a)}<p data-rq-route>{a}</p>{/each}
   <p class="actions"><a class="btn primary" href={detailHref('svc', svc)} data-rq-open="1">Open {svc}</a><a class="btn" href={objectAuditHref(svc, { digest: ref.match(/@(sha256:[0-9a-f]+)/)?.[1] })} data-rq-audit="1">See in Audit log</a></p>
