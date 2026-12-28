@@ -550,6 +550,21 @@ func printBlock(w io.Writer, b blockView) {
 	if len(b.Setup) > 0 {
 		_, _ = fmt.Fprintf(w, "  setup steps: %s\n", strings.Join(b.Setup, ", "))
 	}
+	// R17-30 (RC80): the document itself, so a text get shows what an edit of it must restate (a ladder's environments,
+	// offerings, upstreams and gates; a declaration's values), as -o json does; an offering's parameters are --detail schema
+	printDoc(w, "values", b.Values)
+}
+
+// printDoc prints doc under name as indented YAML; nothing when it is empty.
+func printDoc(w io.Writer, name string, doc map[string]any) {
+	if len(doc) == 0 {
+		return
+	}
+	out, _ := yaml.Marshal(doc) // ponytail: a decoded JSON document always marshals
+	_, _ = fmt.Fprintf(w, "  %s:\n", name)
+	for _, l := range strings.Split(strings.TrimRight(string(out), "\n"), "\n") {
+		_, _ = fmt.Fprintf(w, "    %s\n", l)
+	}
 }
 
 // newBlockCheckCommand is pacto block check: every block is described by a

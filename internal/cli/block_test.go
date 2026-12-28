@@ -1197,3 +1197,18 @@ func TestBareDocumentKindReadsItsSchema(t *testing.T) {
 		}
 	}
 }
+
+// R17-30 (RC80): a text get of a whole-document kind prints its document, so a ladder edit sees the environments,
+// offerings and gates it must restate, as -o json does.
+func TestPrintBlockPrintsItsDocument(t *testing.T) {
+	var b strings.Builder
+	printBlock(&b, blockView{Kind: block.KindLadder, Name: "default", Ref: "r/ladders/default:1.0.0", Values: map[string]any{"environments": []any{map[string]any{"name": "test", "gates": []any{"check"}}}}})
+	if want := "ladder default\n  ref: r/ladders/default:1.0.0\n  values:\n    environments:\n        - gates:\n            - check\n          name: test\n"; b.String() != want {
+		t.Fatalf("%q", b.String())
+	}
+	b.Reset()
+	printDoc(&b, "values", nil)
+	if b.Len() != 0 {
+		t.Fatal(b.String())
+	}
+}
