@@ -72,11 +72,23 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 			oldest = v.scanTime
 		}
 	}
-	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: fmt.Sprintf("no vulnerability at or above %s in the scans of %s", threshold, words.Count(len(vs), "image", "images"))}
+	msg := fmt.Sprintf("no vulnerability at or above %s in the scans of %s", threshold, words.Count(len(vs), "image", "images"))
+	// R17-02: a pass that rests on an exception says so, never "no vulnerability" beside a page that lists it affected
+	if ids := findingsAtLeast(vs, threshold, o, ex, true); len(ids) > 0 {
+		shown := ids[:min(len(ids), maxGateIDs)]
+		msg = fmt.Sprintf("passes by exception: %s at or above %s, each covered by a signed exception in force (%s)", words.Count(len(ids), "vulnerability", "vulnerabilities"), threshold, strings.Join(shown, ", "))
+	}
+	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: msg}
 }
 
 // blocking lists, sorted, the ids of uncovered findings at or above threshold.
 func blocking(vs []imageView, threshold Severity, o Options, ex []Exception) []string {
+	return findingsAtLeast(vs, threshold, o, ex, false)
+}
+
+// findingsAtLeast lists, sorted, the ids of the findings at or above threshold no VEX clears: those no exception covers,
+// or, with byException, those one does.
+func findingsAtLeast(vs []imageView, threshold Severity, o Options, ex []Exception, byException bool) []string {
 	seen := map[string]bool{}
 	var ids []string
 	for _, v := range vs {
@@ -85,7 +97,7 @@ func blocking(vs []imageView, threshold Severity, o Options, ex []Exception) []s
 		}
 		for _, f := range v.scan.Findings {
 			all := append([]string{f.ID}, f.Aliases...)
-			if !f.Severity.AtLeast(threshold) || clears(v.cover(all)) || excepted(ex, all, o.Now) || seen[f.ID] {
+			if !f.Severity.AtLeast(threshold) || clears(v.cover(all)) || excepted(ex, all, o.Now) != byException || seen[f.ID] {
 				continue
 			}
 			seen[f.ID] = true

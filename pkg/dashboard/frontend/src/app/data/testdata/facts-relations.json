@@ -195,6 +195,84 @@
   "check": "opens"
  },
  {
+  "id": "findings.open~preview",
+  "kind": "unmoved",
+  "key": "findings.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open findings of what runs live",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "problems.open~preview",
+  "kind": "unmoved",
+  "key": "problems.open",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes the open problems of what runs live",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "services.problem~preview",
+  "kind": "unmoved",
+  "key": "services.problem",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never changes which live services have a problem",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "todo.fix~preview",
+  "kind": "unmoved",
+  "key": "todo.fix",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "view",
+  "says": "a preview never adds a live problem to fix",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "status.perEnv~preview",
+  "kind": "unmoved",
+  "key": "status.perEnv",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes the status of a live environment",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "service.versionStates~preview",
+  "kind": "unmoved",
+  "key": "service.versionStates",
+  "parts": [
+   "delivery.temporary"
+  ],
+  "on": "service",
+  "says": "a preview never changes what runs in a live environment",
+  "guard": "examples/demo.TestPreviewNeverMovesLiveFacts"
+ },
+ {
+  "id": "service.claims=oneword",
+  "kind": "oneword",
+  "key": "service.claims",
+  "parts": [
+   "service.claims"
+  ],
+  "on": "service",
+  "says": "a request reads one state word on the Requests list, its page and its service's page",
+  "guard": "pkg/facts.TestRelationHold",
+  "check": "oneword"
+ },
+ {
   "id": "sent-draft",
   "kind": "sent-draft",
   "on": "flow",

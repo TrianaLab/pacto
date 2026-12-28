@@ -3018,7 +3018,7 @@ export interface components {
         BlockAcceptVulnerability: {
             /** @description The vulnerability, such as CVE-2026-0001 */
             id: string;
-            /** @description Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is refused by the plan at --reason, so a form shows it at its field */
+            /** @description Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is the plan's refusal */
             reason: string;
             /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal */
             until?: string;
@@ -4661,7 +4661,7 @@ export interface components {
              */
             manager?: "argocd" | "flux" | "helm" | "external" | "unsupported" | "ambiguous" | "none";
             message?: string;
-            /** @description The object that manages the workloads, such as Application payments/payments */
+            /** @description The object that manages the workloads, in words, such as Application payments in namespace payments */
             owner?: string;
             /** @description When this result was first seen (RFC 3339) */
             since?: string;

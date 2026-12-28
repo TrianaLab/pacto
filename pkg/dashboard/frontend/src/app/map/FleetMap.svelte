@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Waiting from '../kit/Waiting.svelte';
   import { toneWord, glyphOf, wordOf } from '../data/states.ts';
   import { fact, factSaid } from '../data/facts.registry.ts';
   import { homeScope } from '../data/shell/home.ts';
@@ -28,7 +29,7 @@
   import { onTheme } from '../../lib/theme.ts';
   import { agree } from '../../lib/format.ts';
   import { sentence } from '../kit/words.ts';
-  import { render, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
+  import { render, groupCountSaid, readPalette, onFontsLoaded, EDGE_DASH, placeNodes, placeEdges, drawMinimap, type PlacedNode, type PlacedEdge, type MiniTransform, type Rect } from '../../lib/fleetMap/render';
   import { Camera, L1, L2, L3, LEVEL_NAMES, NODE_R, clampK, fitK, fitView, gapOf, kForGap, level, toScreen, toWorld, viewFor, zoomAt, type Viewport } from '../../lib/fleetMap/view';
   import { circleAt } from '../../lib/fleetMap/hit';
   import { groupCount, type MapGroup } from '../../lib/fleetMap/lens';
@@ -218,7 +219,7 @@
     const subj = hiName ? placed.find((pn) => nameOf(pn.node) === hiName) : undefined;
     const blast = subj ? new Set([subj, ...neighbours(subj).out, ...neighbours(subj).inc].map((pn) => pn.node.key)) : null;
     const t0 = performance.now();
-    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
+    render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, of: ofTotals, reserved: reserved(), mode: gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined });
     // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the group under the middle of the canvas once services are drawn
@@ -340,6 +341,17 @@
   let lensSeen = '';
   $effect(() => { const l = lensOf(p), want = LENS_LEVEL[l] ?? 0; void rev; if (!store.answer || l === lensSeen) return; lensSeen = l; if (want && untrack(() => lv) < want) untrack(() => ladder(want)); });
   const answer = $derived((void rev, store.answer));
+  // R17-01 (rule 7): under a team's Showing a domain disc draws only that team's services; its count says how many of the
+  // domain's served services it shows ("29 of 32 services shown"), never 29 beside the domain page's 32
+  const ofTotals = $derived.by(() => {
+    if (groupBy !== 'domain' || (void p, SCOPE.get()) === 'fleet') return undefined;
+    const out: Record<string, number> = {};
+    for (const g of answer?.groups ?? []) { if (g.kind !== 'domain') continue; const f = fact('services', { domain: g.key }); if (f.state === 'known') out[g.key] = f.total; }
+    return out;
+  });
+  $effect(() => { void ofTotals; request(); });
+  // the groups the canvas draws, in its own words, for the behavioural detector (rule 7 reads canvas figures here)
+  const drawnGroups = $derived(JSON.stringify((answer?.groups ?? []).filter((g) => groupCount(g, lens) > 0).map((g) => ({ key: g.key, kind: g.kind, n: groupCount(g, lens), of: ofTotals?.[g.key] ?? null, said: groupCountSaid(g, groupCount(g, lens), ofTotals?.[g.key]) }))));
   let flown = '';
   function flyToPick() {
     const name = untrack(() => pick), k = `${groupBy}|${name}`;
@@ -445,7 +457,7 @@
   <div class="graph" data-tour="fleet-map" hidden={tableV}>
     {#if !svc}
       <!-- svelte-ignore a11y_no_interactive_element_to_noninteractive_role -->
-      <canvas id="cv" tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.state === 'known' ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${carriersF ? factSaid(carriersF) : "…"} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
+      <canvas id="cv" data-groups={drawnGroups} tabindex={S ? -1 : 0} role="img" aria-roledescription="dependency map" aria-hidden={S ? 'true' : undefined} data-sec={sec ? (carrierSet && carriersF?.state === 'known' ? carriersF.total : 'unknown') : undefined} data-fact="security.carriers" aria-label="Fleet map grouped by {groupBy}.{sec ? (carrierSet ? ` Security lens: the ${carriersF ? factSaid(carriersF) : "…"} that carry an open advisory are drawn red.` : ' Security lens: no vulnerability evidence is read, so every service is Unknown.') : ''} The list beside the map holds the problems it draws. Select a service to see what is around it in 3D. Plus and minus zoom, arrow keys pan, 0 fits the fleet." bind:this={cv} onpointerdown={down} onpointermove={move} onpointerup={upPtr} onpointerleave={() => { tip = null; if (hoverGroup) { hoverGroup = null; request(); } }} onwheel={wheel} onkeydown={key}></canvas>
       {#if !S}
         <div class="hud">
           <nav class="crumbs" id="crumbs" aria-label="Where you are">{#if crumbs.length || away || pick}<button type="button" onclick={() => { if (pick) go({ [group]: '' }); fit(true); }}>{rootLabel}</button>{#each crumbs as c (c)}<span class="sep" aria-hidden="true">›</span><bdi aria-current="location">{c}</bdi>{/each}{:else}<bdi>{rootLabel}</bdi>{/if}</nav>
@@ -463,7 +475,7 @@
     {/if}
     {#if S}<IsoStage cls="iso-fleet by-state" label="Neighbourhood of {S.name}" up={svc ? 'Home' : rootLabel} crumb={crumb3} onUp={up} {build}>{#snippet tools()}<button type="button" class="btn sm" id="map-fs" aria-keyshortcuts="f" onclick={toggleFs}>{fs ? '← Exit full screen' : 'Full screen'}</button>{/snippet}</IsoStage>
     {:else if !answer && store.error}<!-- R4-26 (RC24): a failed read is the one LoadError, its cause and Try again -->
-    <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<p class="empty" role="status" aria-busy="true">Reading the fleet…</p>{/if}
+    <div class="empty" role="alert"><b>Pacto could not read the fleet.</b> <LoadError f={failureOf(store.error)} /></div>{:else if !answer}<Waiting say="Reading the fleet…" />{/if}
     <div class="visually-hidden" aria-live="polite" id="live">{focusLive || (S || svc ? '' : `${LEVEL_NAMES[lv]} level${zoomSaid ? ', ' + zoomSaid : ''}`)}</div>
   </div>
   </div>

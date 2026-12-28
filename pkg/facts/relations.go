@@ -30,6 +30,12 @@ import (
 //   - opens    a figure of Key is a way to its rows: a page draws it as a link to the list of every one of them, so "13 to
 //     look at" never sits over 5 chips with no way to the rest; and each row is one of Parts[0] over the environment the
 //     object names (the Stages to look at in prod are Stages in prod)
+//   - unmoved  Key over every live scope reads the same whether a temporary environment (a preview of a draft) runs or not:
+//     a preview never changes live facts. It compares two moments, so Hold has nothing to hold over one; the demo's
+//     TestPreviewNeverMovesLiveFacts starts a preview and holds every unmoved relation across it
+//   - oneword  each object Key's rows name has one state word, so every page that draws a state for it (the Requests list,
+//     the request page, the service's data) draws that one word; the detector holds every page's data-state-of words
+//     across pages to one per object
 //   - names    every environment service.versionStates names a running version in is one status.perEnv's record of
 //     names that version in: no surface says "a version Pacto cannot name" for a version the ladder names
 //
@@ -62,12 +68,14 @@ type Relation struct {
 
 // The relation kinds.
 const (
-	RelSum    = "sum"
-	RelSubset = "subset"
-	RelShare  = "share"
-	RelReason = "reason"
-	RelNames  = "names"
-	RelOpens  = "opens"
+	RelSum     = "sum"
+	RelSubset  = "subset"
+	RelShare   = "share"
+	RelReason  = "reason"
+	RelNames   = "names"
+	RelOpens   = "opens"
+	RelUnmoved = "unmoved"
+	RelOneWord = "oneword"
 
 	RelSentDraft      = "sent-draft"
 	RelPristine       = "pristine"
@@ -85,6 +93,13 @@ func (r Relation) IsFlow() bool { return slices.Contains(flowKinds, r.Kind) }
 
 // guardFacts is the property test that holds every relation between facts over the demo and scale fixtures.
 const guardFacts = "examples/demo.TestRelatedFactsAgree"
+
+// guardPreview holds every unmoved relation across a preview it starts; guardOneWord holds a oneword relation's rows to
+// one state word per object (rule 7's oneword check holds it across pages).
+const (
+	guardPreview = "examples/demo.TestPreviewNeverMovesLiveFacts"
+	guardOneWord = "pkg/facts.TestRelationHold"
+)
 
 var relations = []Relation{
 	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
@@ -107,6 +122,15 @@ var relations = []Relation{
 	{ID: "service.versionStates=>status.perEnv", Kind: RelNames, Key: "service.versionStates", Parts: []string{"status.perEnv"}, On: "service", Says: "the version a service runs in an environment is the one its status there names", Guard: guardFacts, Check: RelNames},
 	// R17-01: Delivery's prod box said "13 to look at" over 5 chips, with no way to the rest
 	{ID: "environment.attention=>opens", Kind: RelOpens, Key: "environment.attention", Parts: []string{"delivery.stages"}, On: "environment", Says: "the Stages to look at in an environment are Stages there, and a link to every one of them", Guard: guardFacts, Check: RelOpens},
+	// R17-02: a draft running in a preview turned payments-webhooks' live Runtime conforms to Problem and raised the To do
+	{ID: "findings.open~preview", Kind: RelUnmoved, Key: "findings.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open findings of what runs live", Guard: guardPreview},
+	{ID: "problems.open~preview", Kind: RelUnmoved, Key: "problems.open", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes the open problems of what runs live", Guard: guardPreview},
+	{ID: "services.problem~preview", Kind: RelUnmoved, Key: "services.problem", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never changes which live services have a problem", Guard: guardPreview},
+	{ID: "todo.fix~preview", Kind: RelUnmoved, Key: "todo.fix", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never adds a live problem to fix", Guard: guardPreview},
+	{ID: "status.perEnv~preview", Kind: RelUnmoved, Key: "status.perEnv", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes the status of a live environment", Guard: guardPreview},
+	{ID: "service.versionStates~preview", Kind: RelUnmoved, Key: "service.versionStates", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes what runs in a live environment", Guard: guardPreview},
+	// R17-02: the Requests list said "Creating, step 3 of 4" for a request its service page called "Claimed, not created"
+	{ID: "service.claims=oneword", Kind: RelOneWord, Key: "service.claims", Parts: []string{"service.claims"}, On: "service", Says: "a request reads one state word on the Requests list, its page and its service's page", Guard: guardOneWord, Check: RelOneWord},
 	{ID: "sent-draft", Kind: RelSentDraft, On: "flow", Says: "a sent draft is never offered again until its publish reads back",
 		Guard: "src/app/data/draftStore.sent.property.test.ts: every draft kind has a value here"},
 	{ID: "pristine", Kind: RelPristine, On: "flow", Says: "a field shows an error only after input or submit; a default passes the server's validator",
@@ -179,6 +203,8 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 			}
 		}
 		return out, nil
+	case RelOneWord:
+		return holdOneWord(whole, at), nil
 	case RelReason:
 		return holdReason(in, s, r, at, got[r.Parts[0]])
 	case RelNames:
@@ -225,6 +251,21 @@ func holdNames(versions, status Fact, at string) []string {
 				out = append(out, fmt.Sprintf("%s: version %s runs in %s, its status there names %q", at, parts[0], env, named[env]))
 			}
 		}
+	}
+	return out
+}
+
+// holdOneWord: no object (a row's first tab-separated field) of f reads two words (its last field).
+func holdOneWord(f Fact, at string) []string {
+	said := map[string]string{}
+	var out []string
+	for _, row := range f.Rows {
+		parts := strings.Split(row, "\t")
+		obj, word := parts[0], parts[len(parts)-1]
+		if was, ok := said[obj]; ok && was != word {
+			out = append(out, fmt.Sprintf("%s: %s reads %q and %q", at, obj, was, word))
+		}
+		said[obj] = word
 	}
 	return out
 }

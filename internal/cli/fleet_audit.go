@@ -243,7 +243,7 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 				for _, f := range found {
 					_, _ = fmt.Fprintf(cmd.OutOrStdout(), "row %d %s: %s\n", f.Row, f.Digest, f.Why)
 				}
-				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %s hold\n", len(events)-len(found), words.Count(len(events), "row", "rows"))
+				_, _ = fmt.Fprintf(cmd.OutOrStdout(), "%d of %s %s\n", len(events)-len(found), words.Count(len(events), "row", "rows"), words.Plural(len(events)-len(found), "holds", "hold"))
 				return nil
 			}, nil)
 			if len(found) > 0 {

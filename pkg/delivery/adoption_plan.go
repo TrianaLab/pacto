@@ -267,7 +267,7 @@ func annotationsOf(obj map[string]any) map[string]string {
 // declarationSentence says what the declaration of step changes on o, from
 // the step it declares now.
 func declarationSentence(o DeclaredObject, current, step AdoptionStep) string {
-	what := " " + o.Kind + " " + o.Namespace + "/" + o.Name
+	what := " " + workloadmanager.ObjectWords(o.Kind, o.Namespace, o.Name)
 	switch {
 	case step == current:
 		return "unchanged on" + what
@@ -291,7 +291,7 @@ func applierName(kind string) string {
 
 // refuse appends the refusal of code to p.
 func refuse(p *AdoptionPlan, code refusal.Code, path, format string, args ...any) *refusal.Refusal {
-	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(p.Object.Kind + " " + p.Object.Namespace + "/" + p.Object.Name)
+	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(workloadmanager.ObjectWords(p.Object.Kind, p.Object.Namespace, p.Object.Name))
 	p.Refusals = append(p.Refusals, r)
 	return r
 }

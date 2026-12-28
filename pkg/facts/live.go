@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/semver"
@@ -36,6 +37,9 @@ type Live struct {
 	// Steps is one service's path to production evaluated: one record per step into each of its Stages and the
 	// candidate there (GET /api/delivery/steps?service=, pkg/dashboard evaluateStep).
 	Steps func(service string) ([]Step, error)
+	// Blocked is every step into a production Stage whose newest candidate nothing proposed yet and whose gates fail
+	// now, over every service the caller may read (GET /api/delivery/steps?blocked=true): the steps a release waits on.
+	Blocked func() ([]Step, error)
 	// Ladders is the ladders Stages promote along, each step with the gates a promotion passes on it (GET
 	// /api/delivery/environments ladders).
 	Ladders func() ([]Ladder, error)
@@ -128,6 +132,9 @@ type Decision struct {
 	Namespace, Name, Service, Environment, Version, Type string
 	// State is where a moving change is (Live.Moving only): moving, verifying or waiting (held for a person).
 	State string
+	// Asked is the teams a held change is asked of (plan.floor.owners, as GET /api/delivery/inbox reads them):
+	// the change waits on them, whoever owns its service; none: its Stage's owner is asked.
+	Asked []string
 }
 
 // Draft is one pending draft.
@@ -426,7 +433,7 @@ func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
 	paused := stageCandidates(in, newest)
 	var rows []Asked
 	for _, d := range all {
-		if (names != nil && !names[d.Service]) || (s.Env != "" && d.Environment != s.Env) {
+		if (names != nil && !names[d.Service] && !askedOf(d, s.Team)) || (s.Env != "" && d.Environment != s.Env) {
 			continue
 		}
 		if promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
@@ -435,6 +442,17 @@ func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
 		rows = append(rows, decisionAsk(in, d))
 	}
 	return rows, true, nil
+}
+
+// askedOf says d is asked of one of team's teams (a comma-separated scope): a change asked of a team is in that
+// team's scope, whoever owns its service.
+func askedOf(d Decision, team string) bool {
+	for _, t := range strings.Split(team, ",") {
+		if t != "" && slices.ContainsFunc(d.Asked, func(a string) bool { return contract.SameTeam(a, t) }) {
+			return true
+		}
+	}
+	return false
 }
 
 // stageCandidates is the paused Stages (service/environment), and raises
@@ -516,21 +534,28 @@ func todoFix(in Input, s Scope) ([]Asked, bool, error) {
 
 // keepsFirst puts first the Fix rows a release waits on: the check (checks:<service>:<dimension>) a failing gate reads
 // on a step into a production environment that nothing proposed yet. Every page of the To do is a slice of this one
-// order, so its first rows are the Fixes that stop a change on its way to prod; the rest keep their order. A dashboard
-// with no delivery read, or a step read that fails, orders none.
+// order, so its first rows are the Fixes that stop a change on its way to prod; the rest keep their order. It reads the
+// blocked steps once (Live.Blocked), never every step of every service with a problem: those evaluations made a x1000
+// Audit page's To do allocate past what the tab's engine collects. A dashboard with no delivery read, or a blocked read
+// that fails, orders none.
 func keepsFirst(in Input, rows []Asked) []Asked {
-	if in.Live == nil || in.Live.Steps == nil {
+	if in.Live == nil || in.Live.Blocked == nil || !slices.ContainsFunc(rows, func(a Asked) bool { return strings.HasPrefix(a.Row, "checks:") }) {
 		return rows
 	}
-	keeps, read := map[string]bool{}, map[string]bool{}
-	for _, r := range rows {
-		rest, ok := strings.CutPrefix(r.Row, "checks:")
-		svc, _, ok2 := strings.Cut(rest, ":")
-		if !ok || !ok2 || read[svc] {
+	sts, err := in.Live.Blocked()
+	if err != nil {
+		return rows // ponytail: an unread step orders nothing; the Fix itself still lists
+	}
+	keeps := map[string]bool{}
+	for _, st := range sts {
+		if st.Operation != "" || st.State != "failing" || !fleet.ProductionEnvironment(st.Environment, nil) {
 			continue
 		}
-		read[svc] = true
-		stepKeeps(in, svc, keeps)
+		for _, g := range st.Gates {
+			if dim := GateKinds.Dimensions[g.Type]; dim != "" && g.Result == "fail" {
+				keeps["checks:"+st.Service+":"+dim] = true
+			}
+		}
 	}
 	rank := func(a Asked) int {
 		if keeps[a.Row] {
@@ -540,24 +565,6 @@ func keepsFirst(in Input, rows []Asked) []Asked {
 	}
 	slices.SortStableFunc(rows, func(a, b Asked) int { return rank(a) - rank(b) })
 	return rows
-}
-
-// stepKeeps marks in keeps each check of svc a failing gate reads on an unproposed step into production.
-func stepKeeps(in Input, svc string, keeps map[string]bool) {
-	sts, err := in.Live.Steps(svc)
-	if err != nil {
-		return // ponytail: an unread step orders nothing; the Fix itself still lists
-	}
-	for _, st := range sts {
-		if st.Operation != "" || st.State != "failing" || !fleet.ProductionEnvironment(st.Environment, nil) {
-			continue
-		}
-		for _, g := range st.Gates {
-			if dim := GateKinds.Dimensions[g.Type]; dim != "" && g.Result == "fail" {
-				keeps["checks:"+svc+":"+dim] = true
-			}
-		}
-	}
 }
 
 // todoReview is the drafts the caller may publish, the installation ladder

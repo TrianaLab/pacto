@@ -69,12 +69,10 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	if s.opts.Audit != nil {
 		l.Referrers = memoBy(func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) })
 		l.Registries = func() (map[string]string, error) {
-			page, err := factAudit(s, ctx, &auditInput{Limit: 1})
-			if err != nil {
-				return nil, err
-			}
+			// the registries' states as the page lists them, read without tallying the log (auditlog.Reader.Registries):
+			// how far the log can be trusted is no caller's, so it reads no view and fails on none
 			out := map[string]string{}
-			for _, r := range page.Body.Registries {
+			for _, r := range s.opts.Audit.Registries() {
 				out[r.Registry] = r.State
 			}
 			return out, nil
@@ -129,6 +127,7 @@ func memoBy[K comparable, V any](f func(K) (V, error)) func(K) (V, error) {
 
 // liveDelivery fills the delivery readers of l, for a dashboard that serves delivery (factsLive).
 func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live) {
+	ctx = withStepsRead(ctx) // every step this answer evaluates reads the Stages and changes once (stepsRead)
 	read := sync.OnceValues(func() (deliveryFacts, error) { return s.factDelivery(ctx) })
 	l.Stages = func() ([]facts.Stage, error) { d, err := read(); return d.stages, err }
 	l.Decisions = func() ([]facts.Decision, error) { d, err := read(); return d.decisions, err }
@@ -144,6 +143,7 @@ func (s *Server) liveDelivery(ctx context.Context, q *fleet.Query, l *facts.Live
 	l.Approvals = func() ([]facts.Approval, error) { d, err := read(); return d.approvals, err }
 	l.Offers = memoBy(func(service string) ([]facts.Stage, error) { return s.factStages(ctx, service) })
 	l.Steps = s.factSteps(ctx)
+	l.Blocked = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Blocked: true}) })
 	l.Ladders = sync.OnceValues(func() ([]facts.Ladder, error) { return s.factLadders(ctx) })
 	// the ladder proposal the caller may confirm, read as GET /api/delivery/inbox reads it (inboxLadder)
 	l.Ladder = sync.OnceValues(func() (string, error) { return s.factLadder(ctx) })
@@ -325,11 +325,24 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 		}
 		d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type)}
 		if p := o.Status.Plan; p != nil {
-			d.Version = p.ToVersion
+			d.Version, d.Asked = p.ToVersion, p.Floor.Owners // the teams the inbox asks (inboxItem), never the service's owner alone
 		}
 		out.decisions = append(out.decisions, d)
 	}
 	return out, nil
+}
+
+// factStepsOf is the steps GET /api/delivery/steps answers for in (deliverySteps), as facts read them.
+func factStepsOf(s *Server, ctx context.Context, in *stepsInput) ([]facts.Step, error) {
+	out, err := factStepsRead(s, ctx, in)
+	if err != nil {
+		return nil, err
+	}
+	steps := make([]facts.Step, len(out.Body.Steps))
+	for i, ev := range out.Body.Steps {
+		steps[i] = factStep(ev)
+	}
+	return steps, nil
 }
 
 // factSteps reads one service's path to production as GET
@@ -342,17 +355,7 @@ func (s *Server) factSteps(ctx context.Context) func(string) ([]facts.Step, erro
 		mu.Lock()
 		read, ok := done[service]
 		if !ok {
-			read = sync.OnceValues(func() ([]facts.Step, error) {
-				out, err := factStepsRead(s, ctx, &stepsInput{Service: service})
-				if err != nil {
-					return nil, err
-				}
-				steps := make([]facts.Step, len(out.Body.Steps))
-				for i, ev := range out.Body.Steps {
-					steps[i] = factStep(ev)
-				}
-				return steps, nil
-			})
+			read = sync.OnceValues(func() ([]facts.Step, error) { return factStepsOf(s, ctx, &stepsInput{Service: service}) })
 			done[service] = read
 		}
 		mu.Unlock()

@@ -154,7 +154,7 @@ func (s *EvidenceHTTPSource) readContributions(ctx context.Context, contributors
 	)
 	if n := len(contributors); n > MaxContributors {
 		lims = append(lims, fleet.Limitation{Code: fleet.LimitationContributionUnread, Source: s.id,
-			Message: fmt.Sprintf("%s contribute; the contributions of the %d past the first %d were not read", words.Count(n, "producer", "producers"), n-MaxContributors, MaxContributors)})
+			Message: fmt.Sprintf("%s; the contributions of the %d past the first %d were not read", words.Count(n, "producer", "producers", "contributes", "contribute"), n-MaxContributors, MaxContributors)})
 		contributors = contributors[:MaxContributors]
 	}
 	for _, c := range contributors {

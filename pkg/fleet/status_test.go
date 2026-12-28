@@ -189,7 +189,7 @@ func TestStatusDependencyStates(t *testing.T) {
 	q := NewQuery(f.snap)
 	wantPart(t, q.StatusOf(KindService, "unres"), PartDependencies, PartUnknown, "UNRESOLVED_DEPENDENCY", "ghost is not resolved")
 	wantPart(t, q.StatusOf(KindService, "out"), PartDependencies, PartWarn, LimitationRangeUnsatisfied, "out accepts prov ^1.0")
-	wantPart(t, q.StatusOf(KindService, "unk"), PartDependencies, PartUnknown, "", "the fleet holds no one version of prov to hold to the range ^1.0")
+	wantPart(t, q.StatusOf(KindService, "unk"), PartDependencies, PartUnknown, "", "the fleet has no single version of prov to check against the range ^1.0")
 	wantPart(t, q.StatusOf(KindService, "ext"), PartDependencies, PartOK, "", "declares no dependencies")
 	wantPart(t, q.StatusOf(KindService, "hid"), PartDependencies, PartUnknown, "", "hidden from you")
 }

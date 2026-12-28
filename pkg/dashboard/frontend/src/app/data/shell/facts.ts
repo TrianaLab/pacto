@@ -124,7 +124,7 @@ export const SHELL_FACTS = {
   'service.targetsUnknown': { served: true, scope: 'object', read: 'facts', what: "one service page's targetsUnknown (pkg/facts pagefigs.go)" },
   'stage.promotions': { served: true, scope: 'object', read: 'facts', what: "one Stage's promotions, rollbacks and overrides the cluster still lists (object <service>/<environment>)" },
   'stage.promotionsRefused': { served: true, scope: 'object', read: 'facts', what: "one Stage's promotions that failed or were refused (object <service>/<environment>)" },
-  'step.waiting': { served: true, scope: 'object', read: 'facts', what: "one ladder step's waiting (pkg/facts pagefigs.go)" },
+  'step.waiting': { served: true, scope: 'view', read: 'facts', what: "one ladder step's changes waiting for a person (object: <ladder>/<from>><to>), under a Showing that scope's (pkg/facts pagefigs.go)" },
   'target.errors': { served: true, scope: 'object', read: 'facts', what: "one running target's errors (pkg/facts pagefigs.go)" },
   'target.findingKinds': { served: true, scope: 'object', read: 'facts', what: "one running target's findingKinds (pkg/facts pagefigs.go)" },
   'target.findingsCode': { served: true, scope: 'object', read: 'facts', what: "one running target's findings of one code (object <target key>|<code>)" },

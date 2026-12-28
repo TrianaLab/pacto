@@ -763,7 +763,7 @@ func (cl *cluster) only(w string, described map[string]bool) error {
 		cl.workloads = found
 		return nil
 	case len(found) > 1:
-		return &matchError{ErrWorkloadAmbiguous, fmt.Sprintf("%s are named %s: pass ns/Kind/name", words.Count(len(found), "workload", "workloads"), w)}
+		return &matchError{ErrWorkloadAmbiguous, fmt.Sprintf("%s named %s: pass ns/Kind/name", words.Count(len(found), "workload", "workloads", "is", "are"), w)}
 	case declared != "":
 		return &matchError{ErrAlreadyDeclared, declared + " already has a contract: change it with pacto publish"}
 	}

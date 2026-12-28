@@ -187,7 +187,8 @@ func pageFigsOffering() {
 	}
 	// the changes waiting for a person at one ladder step (object: <ladder>/<from>><to>): the decisions into <to> of the
 	// services on that ladder
-	defs["step.waiting"] = Def{Unit: "change", Scopes: obj, rows: live(stepWaiting)}
+	// R17-01: under a Showing the step counts that scope's waiting changes, the population its chips and Delivery's Waiting draw
+	defs["step.waiting"] = Def{Unit: "change", Scopes: []string{sObject, sTeam, sDomain}, rows: live(stepWaiting)}
 	liveKeys["step.waiting"] = true
 }
 
@@ -890,9 +891,13 @@ func stepWaiting(in Input, s Scope) ([]string, bool, error) {
 		return nil, false, err
 	}
 	svcs := set(on)
+	shown, err := stageServices(in.Q, Scope{Team: s.Team, Domain: s.Domain})
+	if err != nil {
+		return nil, false, err
+	}
 	var rows []string
 	for _, d := range all {
-		if d.Environment == to && svcs[d.Service] {
+		if d.Environment == to && svcs[d.Service] && (shown == nil || shown[d.Service]) {
 			rows = append(rows, decisionRow(d))
 		}
 	}

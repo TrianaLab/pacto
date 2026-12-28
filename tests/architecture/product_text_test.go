@@ -87,3 +87,110 @@ var c = "Round 2 of R2D2 and RCA, version 1.2-3"
 		t.Fatalf("want the tag, the sentence and the raw string, got %v", got)
 	}
 }
+
+// doubledState is a state word said twice in a row ("Unknown: unknown:
+// several environments"): a label that already says the state is prefixed
+// with it again.
+var doubledState = regexp.MustCompile(`(?i)\b(unknown|known|loading|unavailable|pending|stale|held)\b[:,]?\s+\b(unknown|known|loading|unavailable|pending|stale|held)\b`)
+
+// TestProductTextNamesFieldsByLabel (unified audit RC22): no product
+// sentence prints the keys of the fields only a person changes ("only a
+// person changes timezone, type"): a strings.Join of a NeedsPerson or
+// person-keys list concatenated into a string is the keys, which
+// block.FieldsSaid names by their labels. And no string literal says a
+// state word twice in a row.
+func TestProductTextNamesFieldsByLabel(t *testing.T) {
+	root := repoRoot(t)
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "*.go").Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	for _, file := range productGoFiles(nulFields(out)) {
+		fs := token.NewFileSet()
+		f, err := parser.ParseFile(fs, filepath.Join(root, file), nil, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatalf("parse %s: %v", file, err)
+		}
+		for _, hit := range keysInSentences(fs, f) {
+			t.Errorf("%s: %s", file, hit)
+		}
+	}
+}
+
+// keysInSentences is each sentence of f that joins the keys only a person
+// changes, and each literal that doubles a state word, as "line N: why".
+func keysInSentences(fs *token.FileSet, f *ast.File) []string {
+	var hits []string
+	at := func(n ast.Node) string { return "line " + strconv.Itoa(fs.Position(n.Pos()).Line) + ": " }
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.BasicLit:
+			if x.Kind == token.STRING && doubledState.MatchString(x.Value) && strings.EqualFold(doubledState.FindStringSubmatch(x.Value)[1], doubledState.FindStringSubmatch(x.Value)[2]) {
+				hits = append(hits, at(x)+"says a state word twice: "+doubledState.FindString(x.Value))
+			}
+		case *ast.BinaryExpr:
+			if x.Op != token.ADD {
+				return true
+			}
+			for _, side := range []ast.Expr{x.X, x.Y} {
+				if c, ok := side.(*ast.CallExpr); ok && isJoinOfPersonKeys(c) {
+					hits = append(hits, at(c)+"joins the keys only a person changes into a sentence: name them with block.FieldsSaid")
+				}
+			}
+		}
+		return true
+	})
+	return hits
+}
+
+// isJoinOfPersonKeys reports whether c is strings.Join over a list named
+// NeedsPerson or person keys.
+func isJoinOfPersonKeys(c *ast.CallExpr) bool {
+	s, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || s.Sel.Name != "Join" || len(c.Args) == 0 {
+		return false
+	}
+	if pkg, isIdent := s.X.(*ast.Ident); !isIdent || pkg.Name != "strings" {
+		return false
+	}
+	name := ""
+	switch a := c.Args[0].(type) {
+	case *ast.Ident:
+		name = a.Name
+	case *ast.SelectorExpr:
+		name = a.Sel.Name
+	}
+	name = strings.ToLower(name)
+	return name == "needsperson" || name == "personkeys"
+}
+
+// TestKeysInSentencesFindsEveryForm: the scan reads a join of the keys
+// only a person changes in a sentence and a doubled state word, and leaves
+// a join of other lists, the labelled form and two different states alone.
+func TestKeysInSentencesFindsEveryForm(t *testing.T) {
+	src := `package x
+import "strings"
+var d struct{ NeedsPerson []string }
+var personKeys, codes []string
+var a = "only a person changes " + strings.Join(d.NeedsPerson, ", ")
+var b = strings.Join(personKeys, ", ") + " need a person"
+var c = "codes: " + strings.Join(codes, ", ")
+var e = "Unknown: unknown: several environments"
+var g = "unknown, not loading"
+var h = "only a person changes " + FieldsSaid(d.NeedsPerson)
+`
+	fs := token.NewFileSet()
+	f, err := parser.ParseFile(fs, "x.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(keysInSentences(fs, f), "\n")
+	for _, want := range []string{"line 5: joins", "line 6: joins", "line 8: says a state word twice"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("want %q in\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "line 7") || strings.Contains(got, "line 9") || strings.Contains(got, "line 10") {
+		t.Errorf("flagged a clean line:\n%s", got)
+	}
+}

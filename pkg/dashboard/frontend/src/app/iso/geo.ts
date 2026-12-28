@@ -576,7 +576,7 @@ export function ladderStack({ add, plats, edges, x0 = 0, y0 = 0, ladder, label =
     // the track from the step before: along its front, up the riser with an arrow, onto this step; its gate a barrier across it
     if (prev) {
       edges.push({ path: [[prev.x + 0.4, yT, prev.z + 0.01], [prev.x + prev.w, yT, prev.z + 0.01], [x, yT, z + 0.01], [x + 0.9, yT, z + 0.01]], cls: 'track', label: '', ids: '', from0: false, short: 0.05 });
-      if (r.gate) { const g = r.gate, word = wordOf('isoGate.state', g.state), nx = now !== undefined && i === now + 1;
+      if (r.gate) { const g = r.gate, word = g.stw ?? wordOf('isoGate.state', g.state), nx = now !== undefined && i === now + 1;
         add(Object.assign(g, { kind: is('isoGate.state', g.state, 'open') ? 'gate-open' : 'gate-closed', x: prev.x + prev.w - GW / 2, y: yT, z: prev.z, kl: `gate · ${word}${nx ? ' · next' : ''}`, halo: !is('isoGate.state', g.state, 'open'), quiet: false, dim: false, focus: true })); }
     }
     plats.push({ x, y: y0 + IN, w, d: D, z, h: z, label: e.name, chip: drawn ? undefined : r.runs, nameAlways: true, cls: 'rung' + prog(i) + (e.proposed ? ' proposed' : ''), href: e.href, state: e.state, flags, ent: `env:${e.name}`,

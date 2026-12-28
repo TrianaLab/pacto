@@ -37,7 +37,10 @@ const stRank = (s: St) => rankOf('isoNode.state', s);
 // barrier is lowered). It opens that gate on Path to production (?focus=env:<to>/gate:<ladder>:<from>><to>), or the
 // ladder's gates when Pacto reads no ladder id
 // tone: the step's one tone, served (pkg/facts step.tone for a service's step, ladder.tone for a ladder's), never judged here
-const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown'): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: toneOf('stepTone.iso', tone) as St, sub: `gate before ${env}`,
+// R17-03: a step whose gates the served step evaluation says have not run (no change judged there yet) says so, never
+// "state unknown" beside a Stage list that reads the running version compliant
+const notRunYet = (f: ReturnType<typeof stepChecks>) => (f.checks.state === 'known' && f.notRun.state === 'known' && f.notHere.state === 'known' && f.checks.total > 0 && f.notRun.total + f.notHere.total === f.checks.total ? 'not run yet' : undefined);
+const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown', stw?: string): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: toneOf('stepTone.iso', tone) as St, ...(stw ? { stw } : {}), sub: `gate before ${env}`,
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
 // the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown,
 // as the server says it (pkg/facts States ladderGate.tri)
@@ -123,7 +126,7 @@ export function deliveryRungs(m: DlvSvc, opt: { ver?: string; targets?: ServiceM
     return {
       env: viaT ? { kind: 'environment', name: env, state: st, sub: `${v}environment its targets report; no Stage delivers it`, href: lr.href || null, act: 'Select to open its target', kl: 'environment' }
         : { kind: 'environment', name: env, state: st, sub: `${v}environment on the platform map`, href: '#/build/path', kl: 'environment' },
-      gate: gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? '', stepTone(stepChecks(m.name, env))), runs: vs.length ? vs.join(', ') : 'nothing read running',
+      gate: ((sf) => gateNode(gs, env, i ? fromOf(i) : '', d.ladder?.id ?? '', stepTone(sf), notRunYet(sf)))(stepChecks(m.name, env)), runs: vs.length ? vs.join(', ') : 'nothing read running',
       stages: viaT ? [] : rows.map((r) => ({ n: { kind: 'service', name: verOn(env, r.cluster) || 'nothing read running', ent: stand(env, r.cluster), state: ((r.tone ?? 'unknown') as St), sub: `${m.name} in ${env} on ${r.cluster} · ${stepHoldSaid(stepOfStage(d.steps, r.key ?? '')) ? `Stage: ${stepHoldSaid(stepOfStage(d.steps, r.key ?? ''))}` : 'Stage'}`, href: `#/stages/${enc(m.name)}/${enc(env)}`, act: 'Select to open this Stage', kl: 'Stage' } as INode, cluster: r.cluster })),
       clusters: cls.map(clNode), targets: [], moreHref: lr.href || undefined,
     };

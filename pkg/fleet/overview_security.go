@@ -132,6 +132,20 @@ func (q *Query) SecurityRows(now time.Time, keep map[ServiceKey]bool) (advisorie
 	return w.advisoriesWorstFirst(), slices.Sorted(maps.Keys(w.carriers)), exceptions, expiring, len(w.judged) > 0
 }
 
+// SecurityUnknown is, over the running revisions of the services keep holds (nil: every one), the services whose
+// running revision reads unknown (no SBOM, no fresh scan), by name, sorted: the overview's Unknown, as rows (R17-01: the
+// security lens counted it on the client beside the served services with no SBOM).
+func (q *Query) SecurityUnknown(now time.Time, keep map[ServiceKey]bool) []string {
+	w := q.securityWalk(now, keep)
+	names := map[string]bool{}
+	for k := range w.unknown {
+		if sv := q.snap.Services[k]; sv != nil {
+			names[sv.Name] = true
+		}
+	}
+	return slices.Sorted(maps.Keys(names))
+}
+
 // advisoriesWorstFirst is the open advisories, the most severe first, then
 // the one more services carry, then by ID.
 func (w securityWalked) advisoriesWorstFirst() []OverviewAdvisory {

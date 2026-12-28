@@ -100,6 +100,12 @@ func TestRelationHold(t *testing.T) {
 	if bad := hold(names, in, Scope{}); len(bad) != 1 || !strings.Contains(bad[0], "1.2.0 runs in test") {
 		t.Errorf("1.2.0 runs in test, its status names none: %v", bad)
 	}
+	if bad := holdOneWord(Fact{Rows: []string{"cache\trequested\twarn\tClaimed, not created", "db\tready\tok\tReady", "cache\tready\tok\tReady"}}, "w"); len(bad) != 1 || !strings.Contains(bad[0], `cache reads "Claimed, not created" and "Ready"`) {
+		t.Errorf("one request read two words: %v", bad)
+	}
+	if bad := hold(Relation{ID: "w", Kind: RelOneWord, Key: "t.whole", Parts: []string{"t.whole"}}, in, Scope{}); len(bad) != 0 {
+		t.Errorf("rows with one word each: %v", bad)
+	}
 	if bad := hold(Relation{ID: "k", Kind: "nobody", Key: "t.whole", Parts: []string{"t.p1"}}, in, Scope{}); len(bad) != 0 {
 		t.Errorf("an undeclared kind: %v", bad)
 	}

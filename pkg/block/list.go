@@ -206,7 +206,7 @@ func (k *Kernel) importedCatalogs(ctx context.Context, q ListQuery, listed []Cat
 			continue
 		}
 		if len(out) == MaxCatalogs {
-			return out, fmt.Sprintf("more than %s are listed and imported, so %s and the rest were not read", words.Count(MaxCatalogs, "catalog", "catalogs"), c.Name)
+			return out, fmt.Sprintf("more than %s listed and imported, so %s and the rest were not read", words.Count(MaxCatalogs, "catalog", "catalogs", "is", "are"), c.Name)
 		}
 		out = append(out, c)
 	}

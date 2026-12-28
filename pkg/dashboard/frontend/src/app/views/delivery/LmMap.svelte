@@ -32,7 +32,7 @@
   const gatesAt = (l: Ladder, a: string, b: string) => stepGates(l.name, a, b);
   // the changes waiting for a person at a step, served (pkg/facts step.waiting: the decisions into b of the ladder's services;
   // gate.holdsNow: every decision into b), never counted from the map's tokens
-  const waitAt = (l: Ladder, a: string, b: string) => fact('step.waiting', { object: `${l.name}/${a}>${b}` });
+  const waitAt = (l: Ladder, a: string, b: string) => fact('step.waiting', { ...shownSc(), object: `${l.name}/${a}>${b}` });
   const attnOf = (r: Rung) => fact('environment.attention', { object: r.name });
   const midOf = (own: Ladder[]) => own[Math.floor((own.length - 1) / 2)];
   // a station's first height (layout only, measured once drawn): never a figure read

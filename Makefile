@@ -70,7 +70,7 @@ test-fleet-budgets:
 	CGO_ENABLED=0 go test ./pkg/dashboard -run 'TestFleetMapBudget|TestFleetRelatedBudget|TestScopedReadsWithinBudget|TestFeedBudget|TestHistoryBudget|TestCompareBudget|TestTeamBudget|TestEveryDashboardReadHasABudgetRow|TestDashboardReadsWithinBudget' -count=1 -v
 	CGO_ENABLED=0 go test ./internal/mcp -run TestAgentBudget -count=1 -v
 	CGO_ENABLED=0 go test ./internal/cli -run TestAgentBudgetCLI -count=1 -v -timeout 30m
-	CGO_ENABLED=0 go test ./examples/demo -run TestDemoBootBudget -count=1 -v
+	CGO_ENABLED=0 go test ./examples/demo -run 'TestDemoBootBudget|TestScaleRoutesKeepTheEngine' -count=1 -v
 
 # The registry index's p95 budgets (pkg/ociindex/testdata/scale-budgets.json)
 # over 1,000,000 referrers of 10,000 objects in three fake registries: the

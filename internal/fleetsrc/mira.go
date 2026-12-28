@@ -163,10 +163,10 @@ func miraPartial(m miraMap, unattributed int) string {
 		clauses = append(clauses, fmt.Sprintf("the read stopped at %s", words.Count(miraMaxSpans, "span", "spans")))
 	}
 	if m.Map.Unresolved > 0 {
-		clauses = append(clauses, fmt.Sprintf("%s have a parent Mira could not resolve", words.Count(m.Map.Unresolved, "span", "spans")))
+		clauses = append(clauses, fmt.Sprintf("%s a parent Mira could not resolve", words.Count(m.Map.Unresolved, "span", "spans", "has", "have")))
 	}
 	if unattributed > 0 {
-		clauses = append(clauses, fmt.Sprintf("%s are not attributable to a named service", words.Count(unattributed, "call", "calls")))
+		clauses = append(clauses, fmt.Sprintf("%s not attributable to a named service", words.Count(unattributed, "call", "calls", "is", "are")))
 	}
 	if len(m.Map.Nodes) == 0 {
 		clauses = append(clauses, "Mira returned no spans in the last 15 minutes")

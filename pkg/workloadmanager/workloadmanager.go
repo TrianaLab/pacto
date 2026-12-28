@@ -97,6 +97,27 @@ func pickManager(hits []Manager, o Object) Manager {
 	return Manager{Name: None}
 }
 
+// ObjectWords names a namespaced object the way a person reads it: its
+// kind, its name and its namespace in words (Application payments in
+// namespace prod), never the namespace/name key a reader cannot tell from a
+// path.
+func ObjectWords(kind, namespace, name string) string {
+	s := strings.TrimSpace(kind + " " + name)
+	if name != "" && namespace != "" {
+		s += " in namespace " + namespace
+	}
+	return s
+}
+
+// OwnerWords names the object that manages m (ObjectWords); a Helm
+// release is named alone, as Helm keys it.
+func OwnerWords(m Manager) string {
+	if m.Name == Helm {
+		return ObjectWords(m.OwnerKind, "", m.OwnerName)
+	}
+	return ObjectWords(m.OwnerKind, m.OwnerNamespace, m.OwnerName)
+}
+
 // Describe is the one display line every surface prints for m.
 func Describe(m Manager) string {
 	switch m.Name {
@@ -107,14 +128,7 @@ func Describe(m Manager) string {
 	case External:
 		return "external: " + m.Product + " (" + m.Evidence + ")"
 	}
-	owner := m.OwnerKind
-	if m.OwnerName != "" {
-		name := m.OwnerName
-		if m.OwnerNamespace != "" && m.Name != Helm {
-			name = m.OwnerNamespace + "/" + name
-		}
-		owner += " " + name
-	}
+	owner := OwnerWords(m)
 	if owner != "" {
 		owner += ", "
 	}

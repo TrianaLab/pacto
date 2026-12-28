@@ -23,7 +23,7 @@
 //                                than its whole, and a share drawn beside a different whole says it "of" that whole; a
 //                                page never says "Nothing to do" over a scope whose open problems it does not name who
 //                                fixes (reason); a figure that opens its rows is drawn as a link to them (opens); and
-//                                no page says "a version Pacto cannot name" for a service and
+//                                one object reads one state word on every page (oneword); and no page says "a version Pacto cannot name" for a service and
 //                                environment whose served versions name what runs there (names)
 //                                The relations about a person's own flow (lane flow, kinds pristine, refresh and landing)
 //                                hold here too: pristine (a page nobody typed in shows no field error, no refusal of its
@@ -133,7 +133,13 @@ export const COLLECT = () => {
     const k = ((b.getAttribute('aria-label') || T(b)) + '|' + (b.getAttribute('href') || b.dataset.mayAsk || '')).toLowerCase(); if (!T(b)) continue;
     if (seenA.has(k)) { if (seenA.get(k) === 1) repeats.push({ kind: 'action', text: (b.getAttribute('aria-label') || T(b)).slice(0, 80), where: head(b) }); seenA.set(k, 2); } else seenA.set(k, 1);
   }
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 (oneword): every state word a page draws for one object (data-state-of, data-state-word)
+  const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
+  // rule 7 (R17-21): a lens banner states its count (a figure of a served fact) in every mode
+  const lenses = [...document.querySelectorAll('[data-lens]')].filter(vis).map((x) => ({ lens: x.dataset.lens, fig: [...x.querySelectorAll('[data-fact]')].some(vis), text: T(x).slice(0, 100) }));
+  // rule 7: the groups a canvas draws, in its own words (data-groups: key, count shown, the served whole population, the words)
+  const canvasGroups = [...document.querySelectorAll('canvas[data-groups]')].filter((c) => !c.closest('[hidden]')).flatMap((c) => { try { return JSON.parse(c.dataset.groups || '[]'); } catch { return []; } });
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, canvasGroups, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -270,6 +276,14 @@ export function judge(pages, ctx = {}) {
       if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
     }
+    // 7 (R17-01): a canvas group that shows part of its served population says it ("29 of 32 services shown"), and never more
+    for (const g of obs.canvasGroups || []) {
+      if (g.of == null) continue;
+      if (g.n > g.of) add(7, route, 'group:' + g.key, `draws ${g.n}, more than its whole ${g.of}`, 'canvas');
+      else if (g.n < g.of && !/\bof\b/.test(g.said || '')) add(7, route, 'group:' + g.key, `draws "${g.said}" for ${g.n} of ${g.of}, without saying it shows part`, 'canvas');
+    }
+    // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
+    for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
     // 7: related facts agree (pkg/facts Relations)
     related(obs, route, served, add, ctx.relations || RELATIONS);
   }
@@ -295,6 +309,11 @@ export function judge(pages, ctx = {}) {
     const pagesOf = new Map(); for (const x of xs) (pagesOf.get(x.route) || pagesOf.set(x.route, new Set()).get(x.route)).add(x.n);
     if (xs.every((x) => x.held) && [...pagesOf.values()].every((v) => v.size === 1)) continue;
     const [key] = k.split(' '); add(key.startsWith('todo.') ? 5 : 1, xs[0].route, key, `${k.slice(key.length + 1)} reads ${[...vals.keys()].join(' vs ')}`, [...vals.entries()].map(([n, v]) => `${n} on ${[...new Set(v.map((x) => `${x.route} ${x.comp} "${x.where}"`))].slice(0, 3).join(', ')}`).join(' | ')); }
+  // 7 (oneword): an object reads one state word on every page of the fixture (the Requests list, its page, its service's page)
+  if ((ctx.relations || RELATIONS).some((r) => r.kind === 'oneword')) {
+    const byObj = new Map(); for (const { route, obs } of pages) for (const w of obs.stateWords || []) (byObj.get(w.obj) || byObj.set(w.obj, []).get(w.obj)).push({ ...w, route });
+    for (const [obj, xs] of byObj) { const ws = new Set(xs.map((x) => x.word)); if (ws.size > 1) add(7, xs[0].route, obj, `reads ${[...ws].map((w) => `"${w}"`).join(' and ')}`, xs.map((x) => `${x.route} "${x.where}": ${x.word}`).slice(0, 3).join(' | ')); }
+  }
   for (const [ent, xs] of byEnt) { const tones = new Set(xs.map((x) => x.tone)); if (!(tones.has('ok') && (tones.has('err') || tones.has('warn')))) continue;
     add(4, xs[0].route, ent, `reads ${[...tones].join(' and ')}`, [...tones].map((t) => { const x = xs.find((y) => y.tone === t); return `${t} on ${x.route} ${x.comp} "${x.where}" (${x.text})`; }).join(' | ')); }
   return V;

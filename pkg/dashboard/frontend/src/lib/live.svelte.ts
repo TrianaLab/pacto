@@ -83,7 +83,10 @@ export function observe(snapshotId: string, asOf: string, apply = false, now = D
   if (snapshotId) snapshot = snapshotId;
   if (asOf) live.asOf = asOf;
   if (apply || !editing(doc)) {
-    const said = live.page === 'error' ? 'Pacto could not read this page; it reads it again with the next update.' : live.page === 'busy' || live.page === 'none' ? '' : 'The page shows the latest data.';
+    // R17-14: "the latest data" only once every figure the page asked has its answer (the facts client's busy hook): at scale
+    // the footer said it while the figures still read "reading"
+    const reading = (globalThis as { __pactoFactsBusy?: () => boolean }).__pactoFactsBusy?.() ?? false;
+    const said = live.page === 'error' ? 'Pacto could not read this page; it reads it again with the next update.' : live.page === 'busy' || live.page === 'none' || reading ? '' : 'The page shows the latest data.';
     if ((changed || live.pending) && said) announce(said, now);
     applyUpdates();
     return;

@@ -186,7 +186,7 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 	})
 	b := &BlockMode{Kernel: block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: &echoPlanner{}}}), Plans: true, Drafts: true, Pending: st}
 	s := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: b}))
-	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "x", Author: "local"})
+	d, err := st.Put(t.Context(), blockdraft.Draft{Kind: block.KindService, Name: "x", Author: "local", AuthorSource: "local"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -212,14 +212,21 @@ func TestPendingDraftStoreFailures(t *testing.T) {
 		}
 	}
 	fail, failClose = false, true
-	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !res.IsError {
-		t.Errorf("a withdraw the registry refuses: %s", contentText(res))
+	// the caller wrote the draft, so the withdraw reaches the store and fails there, never at MayWithdraw
+	if res := blockCall(t, s, "pacto_block_withdraw", map[string]any{"id": d.ID}); !storeError(t, res) {
+		t.Errorf("a withdraw the registry refuses fails as the store's error: %s", contentText(res))
 	}
 	failClose = false
 	bad := "x"
 	if res := blockCall(t, s, "pacto_block_drafts", map[string]any{"page_size": 9999, "cursor": bad}); !res.IsError {
 		t.Errorf("a page past the bound: %s", contentText(res))
 	}
+}
+
+// storeError says res failed as the draft store's own error (CallFailed), never a refusal before it.
+func storeError(t *testing.T, res *mcpsdk.CallToolResult) bool {
+	r := structuredRefusal(t, res)
+	return res.IsError && r != nil && r.Code == refusal.CallFailed
 }
 
 // TestHeldWriteOutlivesTheSession (cold test r14): over stdio a publish or

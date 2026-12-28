@@ -39,7 +39,7 @@ func ManagedEntry(groups, unread []string, total, unverified int, scoped bool) E
 		e.Value, e.Evidence = strconv.Itoa(total)+" managed resources", "lists the catalog kinds of "+strings.Join(groups, ", ")
 	}
 	if unverified > 0 {
-		e.Details = []string{ClaimUnverified + ": " + words.Count(unverified, "resource", "resources") + " name a claim Pacto could not confirm with a composite it read; their claim labels are ignored"}
+		e.Details = []string{ClaimUnverified + ": " + words.Count(unverified, "resource", "resources", "names", "name") + " a claim Pacto could not confirm with a composite it read; " + words.Plural(unverified, "its claim label is", "their claim labels are") + " ignored"}
 	}
 	if len(unread) > 0 {
 		e.Completeness, e.Hint = Partial, ManagedUpgradeHint

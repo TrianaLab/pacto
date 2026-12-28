@@ -1690,7 +1690,15 @@ func (q *Query) attentionList(items []AttentionItem, f AttentionFilter) *Attenti
 // attentionPopulation is every item of items f matches, sorted: the one
 // population an attention page and a fact (AttentionItems) read.
 func (q *Query) attentionPopulation(items []AttentionItem, f AttentionFilter) []AttentionItem {
-	filtered := items[:0:0]
+	sorted := false
+	if q.attention != nil {
+		if all := q.attention(); len(items) > 0 && len(items) == len(all) && &items[0] == &all[0] {
+			// the whole gathered list reads in the order it is sorted in once per query: the sort is stable, so the
+			// sorted list filtered is the filtered list sorted, without a copy and a sort of every item per read (R16-12)
+			items, sorted = q.Memo("fleet.sortedAttention", func() any { s := slices.Clone(all); sortAttention(s); return s }).([]AttentionItem), true
+		}
+	}
+	var keep []int
 	audience := q.audienceServices(f.Audience)
 	// The service questions (owner, owner key, domain) are asked once per service,
 	// never once per item: an owner question walks the service's revisions, and a
@@ -1704,12 +1712,21 @@ func (q *Query) attentionPopulation(items []AttentionItem, f AttentionFilter) []
 		}
 		return ok
 	}
-	for _, it := range items {
-		if q.attentionMatches(it, f) && inScope(it.Service) && audience.has(ServiceKey(it.Service)) {
-			filtered = append(filtered, it)
+	for i := range items {
+		if it := &items[i]; q.attentionMatches(*it, f) && inScope(it.Service) && audience.has(ServiceKey(it.Service)) {
+			keep = append(keep, i)
 		}
 	}
-	sortAttention(filtered)
+	filtered := items[:0:0] // nil for nil items, as an empty page has always answered
+	if len(keep) > 0 {
+		filtered = make([]AttentionItem, len(keep))
+	}
+	for k, i := range keep {
+		filtered[k] = items[i]
+	}
+	if !sorted {
+		sortAttention(filtered)
+	}
 	return filtered
 }
 
@@ -1784,16 +1801,26 @@ func attentionCategories(items []AttentionItem) []AttentionCategoryCount {
 // collectAttention gathers every attention item from the snapshot, none about a
 // golden path: it runs nowhere, so nothing about it needs attention. The
 // snapshot never changes under a query, so the items are gathered once per
-// query (see NewQuery) and each caller gets its own copy to sort or filter.
+// query (see NewQuery). Every caller shares the one slice, clipped so an
+// append reallocates, and only reads it: a reader that sorts or narrows copies
+// the items it keeps (attentionPopulation, attentionFor), never the whole
+// list (R16-12: a copy per read of every item was a third of what Audit and
+// Metrics allocated at x1000).
 func (q *Query) collectAttention() []AttentionItem {
-	return slices.Clone(q.attention())
+	return slices.Clip(q.attention())
 }
 
 // attentionFor is collectAttention narrowed to the items about the services
 // keys names: a page of the map or a focus filters the gathered items, so it
 // never re-walks the whole fleet.
 func (q *Query) attentionFor(keys map[ServiceKey]bool) []AttentionItem {
-	return slices.DeleteFunc(q.collectAttention(), func(it AttentionItem) bool { return !keys[ServiceKey(it.Service)] })
+	var out []AttentionItem
+	for _, it := range q.collectAttention() {
+		if keys[ServiceKey(it.Service)] {
+			out = append(out, it)
+		}
+	}
+	return out
 }
 
 func (q *Query) gatherAttention() []AttentionItem {

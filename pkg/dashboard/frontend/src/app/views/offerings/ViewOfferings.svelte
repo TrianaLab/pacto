@@ -93,13 +93,17 @@
   // one filter row: the categories, then the families of the chosen one (or the family an address already names)
   const cats = $derived(facetsOf(catalog.ifaces ?? null).cats);
   const fams = $derived(fcat || ffam ? facetsOf((catalog.ifaces ?? []).filter((i) => !fcat || i.cat === fcat)).fams : []);
+  // R17-14 (one state per page): a category or family no interface names is a filter that matches nothing, said once by the
+  // no-match line; the counts it would refuse (the server answers 422 for it) are not drawn beside it as unknown
+  const noSuch = $derived(!!catalog.ifaces && ((!!fcat && !cats.includes(fcat)) || (!!ffam && !facetsOf(catalog.ifaces).fams.includes(ffam))));
   // a card names its category only: the family is a filter word (key value, relational), which a card leaves out (flow audit C15)
   const catOf = (o: Off) => o.cat || '';
   // nobody using an offering yet reads as that, never as a bare 0 (flow audit C15)
   const usedBy = (o: Off) => usedByText(o, mine);
   // shown once its bindings or its detail are read, so an unread card never says unknown
   // (envsPartial is set once its facts are read: an unknown answer then reads unknown)
-  const where = (o: Off) => (o.bound || o.envs || o.envsPartial ? worksInText(o) : '');
+  // a card whose detail is still on its way says nothing yet: its bindings alone would word where resources run as unknown
+  const where = (o: Off) => (facts[o.key] === undefined && unread.includes(o.key) ? '' : o.bound || o.envs || o.envsPartial ? worksInText(o) : '');
   const pk = $derived(pageParam('pk', Infinity, route.query));
   // one grid for every card, sorted by kind, each naming its kind (cold test 2, M1: a heading per kind left one card a row)
   // the service Request a resource started from rides along on every card
@@ -118,7 +122,7 @@
      its own kind (flow audit M8: Start a new service once showed the offerings one) -->
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
 <p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>Your requests</a>: what your services asked for and where each stands</p>
-<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} label={fcat || ffam ? fcat || famLabel(ffam) : ''} /></p>
+{#if !noSuch}<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} label={fcat || ffam ? fcat || famLabel(ffam) : ''} /></p>{/if}
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), OF.requestable.state === 'known' ? OF.requestable.total : null, 'add', 'offerings.requestable'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), GF.state === 'known' ? GF.total : null, 'start', 'catalog.golden']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
@@ -140,5 +144,5 @@
   {:else if can.length === 0}<Empty title="Nothing to request yet" why="Your platform team offers databases, caches and queues in Build." act={{ label: 'Offer something in Build', href: hrefFor('/build/catalog') }} />
   {:else}<h2 class="vh">Offerings you can add</h2><div class="cards offcards">{#each groupsOf(can).flatMap((g) => g.items) as o (o.key)}{@render card(o)}{/each}</div>{/if}
   {#if OF.requestable.state === 'known'}<Pager k="pk" n={OF.requestable.total} per={LIMIT} p={pk} label="Offerings" unit="offerings you can request" />{/if}
-  {#if NA.state !== 'known' || NA.total}<details class="md" data-not-available={NA.state === 'known' ? NA.total : NA.state}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- RC12: the fold lists the rows of the very fact its summary counts (offerings.notAvailable), paged on the server --><FactList k="offerings.notAvailable" at={naAt} per={25} page="nap" label="offerings not available to you" cls="rows">{#snippet row(r)}{@const e = entityOfRow(r)}{@const o = offOf.get(e.key)}{@const n = o?.n ?? e.name}{#if o}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">{why(o)}</span></li>{:else}<li><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">open it for why it is not available to you</span></li>{/if}{/snippet}</FactList></details>{/if}
+  {#if !noSuch && (NA.state !== 'known' || NA.total)}<details class="md" data-not-available={NA.state === 'known' ? NA.total : NA.state}><summary>Not available to you: <span {...figAttrs('offerings.notAvailable')}><FactFig f={NA} /> (<FactFig f={OF.unavailable} bare /> declared{#if OF.found.state !== 'loading' && (OF.found.state !== 'known' || OF.found.total)}, <FactFig f={OF.found} bare /> Pacto found running{/if})</span></summary><!-- RC12: the fold lists the rows of the very fact its summary counts (offerings.notAvailable), paged on the server --><FactList k="offerings.notAvailable" at={naAt} per={25} page="nap" label="offerings not available to you" cls="rows">{#snippet row(r)}{@const e = entityOfRow(r)}{@const o = offOf.get(e.key)}{@const n = o?.n ?? e.name}{#if o}<li class={o.prov === 'inferred' ? 'muted' : ''}><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">{why(o)}</span></li>{:else}<li><a class="t1" href={detailHref('off', n)}>{n}</a><span class="s">open it for why it is not available to you</span></li>{/if}{/snippet}</FactList></details>{/if}
 {/if}

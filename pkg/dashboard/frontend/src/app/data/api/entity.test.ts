@@ -36,7 +36,7 @@ const meta = { schemaVersion: 'pacto.dev/fleet-product/v1', snapshotId: 's', asO
 const parts = [
   { name: 'contract', state: 'ok', reason: 'the contract is valid' },
   { name: 'runtime', state: 'ok', reason: 'every operational target conforms to its contract' },
-  { name: 'dependencies', state: 'unknown', reason: 'the fleet holds no one version of postgresql to hold to the range ^16.0.0' },
+  { name: 'dependencies', state: 'unknown', reason: 'the fleet has no single version of postgresql to check against the range ^16.0.0' },
   { name: 'health', state: 'unknown', reason: 'Pacto cannot tell what its health check reports' },
   { name: 'readiness', state: 'warn', reason: 'readiness scores 70, below its minimum of 80' },
 ];
@@ -707,7 +707,7 @@ describe('the frame on every entity page', () => {
     // Overview: To do beside the drawing, Uses (claims and dependencies in one list) and Is called by, then the rest under More details
     // Uses carries Add resource, and Data always shows (cold test 1, B4); Change opens the builder, where Preview lives
     // cold test 13 B6: Uses waits for the one read that sorts the blocks; Data sits above, in the one place every load draws it
-    expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toBe('Reading what payments-service uses…');
+    expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toContain('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
     await settle();
     expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);

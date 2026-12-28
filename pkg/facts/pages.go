@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -81,7 +82,7 @@ func versionsOf(q *fleet.Query, sv *fleet.ServiceRecord) []string {
 	snap := q.SnapshotForSerialization()
 	var revs []*fleet.ContractRevision
 	for _, k := range sv.Revisions {
-		if r := snap.Revisions[k]; r != nil && r.Version != "" {
+		if r := snap.Revisions[k]; r != nil && r.Version != "" && !isPreview(r.Version) {
 			revs = append(revs, r)
 		}
 	}
@@ -227,7 +228,7 @@ func versionState(v string, i int, top string, runs, published bool) string {
 func runningEnvs(in Input, sv *fleet.ServiceRecord) map[string][]string {
 	snap, envs := in.Q.SnapshotForSerialization(), map[string][]string{}
 	runs := func(v, env string) {
-		if v != "" && !slices.Contains(envs[v], env) {
+		if v != "" && !isPreview(v) && !slices.Contains(envs[v], env) {
 			envs[v] = append(envs[v], env)
 		}
 	}
@@ -247,6 +248,13 @@ func runningEnvs(in Input, sv *fleet.ServiceRecord) map[string][]string {
 		}
 	}
 	return envs
+}
+
+// isPreview: v is a draft's preview version (block.PreviewOf), which runs only in its temporary environment: R17-02 (rule 7,
+// the registry's unmoved relations), a preview never changes the versions a service publishes or runs live.
+func isPreview(v string) bool {
+	_, ok := block.PreviewOf(v)
+	return ok
 }
 
 // b2i is 1 for true and 0 for false.

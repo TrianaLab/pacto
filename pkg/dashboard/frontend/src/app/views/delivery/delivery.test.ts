@@ -576,7 +576,8 @@ describe('a decision and a Stage', () => {
 
 describe('Delivery pages', () => {
   let app: ReturnType<typeof mount> | undefined;
-  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+  // each test serves its own facts: a serveFacts spy never outlives the test that set it
+  afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
   it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
     const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
@@ -688,12 +689,19 @@ describe('Delivery pages', () => {
   });
 
   it('says a partial answer leaves what is missing unknown', async () => {
-    app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
-    await settle();
-    expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-    // R12-02: the To decide this test serves no fact for reads unknown, never "Nothing to decide"
-    expect(document.querySelector('#todo-rail')!.textContent).toContain('How many wait is unknown');
-    expect(document.querySelector('#todo-rail')!.textContent).not.toContain('Nothing to decide.');
+    // it serves no fact and its attention model holds no decision, by its own table and model: never a spy or an attention
+    // answer a test before it left, nor a real request racing settle (an unknown To decide with items draws them under its
+    // unknown figure)
+    serveFacts({});
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null, mine: new Set<string>() });
+    try {
+      app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
+      await settle();
+      expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
+      // R12-02: the To decide this test serves no fact for reads unknown, never "Nothing to decide"
+      expect(document.querySelector('#todo-rail')!.textContent).toContain('How many wait is unknown');
+      expect(document.querySelector('#todo-rail')!.textContent).not.toContain('Nothing to decide.');
+    } finally { att.input = null; }
   });
 
   it('draws no promotion order when no ladder is declared', async () => {

@@ -111,7 +111,7 @@ func (q *Query) externalsUnreported() []Limitation {
 		return nil
 	}
 	return []Limitation{{Code: LimitationExternalsUnreported, Source: "fleet",
-		Message: fmt.Sprintf("%s do not report the external systems they use, so the consumers listed may be incomplete", words.Count(n, "target", "targets"))}}
+		Message: fmt.Sprintf("%s not report the external systems %s, so the consumers listed may be incomplete", words.Count(n, "target", "targets", "does", "do"), words.Plural(n, "it uses", "they use"))}}
 }
 
 // ExternalsUnreported reports whether a visible target cannot say which
@@ -170,8 +170,9 @@ func (q *Query) explainExternal(key string) (*ExplainResult, error) {
 	}
 	if more := rec.ConsumersTotal - len(b.Consumers); more > 0 || rec.HiddenConsumers > 0 {
 		res.Reasons = append(res.Reasons, Reason{Code: ReasonExternalSourcesTruncated, Message: fmt.Sprintf(
-			"%d of %s (%s) are listed; %d more are not, and %s are hidden by your permissions; pacto fleet get counts them",
-			len(b.Consumers), words.Count(rec.ConsumersTotal, "consumer", "consumers"), words.Count(rec.SourcesTotal, "source", "sources"), more, words.Count(rec.HiddenConsumers, "consumer", "consumers"))})
+			"%d of %s (%s) %s listed; %d more %s not, and %s hidden by your permissions; pacto fleet get counts them",
+			len(b.Consumers), words.Count(rec.ConsumersTotal, "consumer", "consumers"), words.Count(rec.SourcesTotal, "source", "sources"), words.Plural(len(b.Consumers), "is", "are"),
+			more, words.Plural(more, "is", "are"), words.Count(rec.HiddenConsumers, "consumer", "consumers", "is", "are"))})
 	}
 	switch {
 	case rec.Catalog != nil:

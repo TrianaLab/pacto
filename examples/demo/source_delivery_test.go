@@ -886,8 +886,8 @@ func TestDemoStagesCarryApplier(t *testing.T) {
 			t.Errorf("%s: applyRef kind %q, manager %q", id, st.Spec.ApplyRef.Kind, a.Manager)
 		}
 	}
-	for svc, want := range map[string]string{"payments": "Argo CD (Application prod/payments, tracking annotation)",
-		"orders": "Flux (Kustomization prod/orders, kustomize-controller labels)"} {
+	for svc, want := range map[string]string{"payments": "Argo CD (Application payments in namespace prod, tracking annotation)",
+		"orders": "Flux (Kustomization orders in namespace prod, kustomize-controller labels)"} {
 		if r := rowOf(t, environments(t, h, svc), story.Prod, svc); r.Applier == nil || r.Applier.Display != want {
 			t.Errorf("%s: dashboard row applier %+v, want %q", svc, r.Applier, want)
 		}
