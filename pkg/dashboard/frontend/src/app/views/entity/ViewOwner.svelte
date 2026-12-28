@@ -27,6 +27,8 @@
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, ORDER, decisionHref } from '../../kit/kit.ts';
   import { type OwnerModel } from '../../data/shell/entity.ts';
   import Empty from '../../kit/Empty.svelte';
+  import { listState, filtered } from '../../kit/readState.ts';
+  import { BUILD_GOALS } from '../../kit/vocab.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -109,7 +111,7 @@
   {#if S.state === 'known' && S.total > per}  <div class="bar"><input class="tsearch" type="search" placeholder="Find among {factSaid(S)}" value={p.get('tq') || ''} data-f="tq" aria-label="Find a service of {m.name}" onchange={(e) => (location.hash = withQ(pathOf(), { tq: e.currentTarget.value, wpage: '' }))}>
     <span class="seg" role="group" aria-label="Show">{#each [['', 'All'], ['problems', 'Problems'], ['inferred', 'Inferred']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { ts: v2, wpage: '' })} aria-current={sf === v2 ? 'true' : undefined}>{l}</a>{/each}</span>
     <span class="seg" role="group" aria-label="Group by">{#each [['domain', 'By domain'], ['state', 'By state']] as [v2, l] (v2)}<a class="segb" href={withQ(pathOf(), { tg: v2, wpage: '' })} aria-current={grp === v2 ? 'true' : undefined}>{l}</a>{/each}</span></div>{/if}
-  <FactList k={LK} at={listAt} {per} page="wpage" label="services of {m.name}">{#snippet list(rows)}{#each groupsOf(rows) as [k, a] (k)}<div class="sgroup"><h3>{k}</h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{/each}{/snippet}{#snippet none()}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/snippet}</FactList></section>
+  <FactList k={LK} at={listAt} {per} page="wpage" label="services of {m.name}">{#snippet list(rows)}{#each groupsOf(rows) as [k, a] (k)}<div class="sgroup"><h3>{k}</h3><div class="scards">{#each a as v (v.name)}<SvcCard {v} />{/each}</div></div>{/each}{/snippet}{#snippet none()}{#if listState({ rows: 0, filtered: filtered(p, ['tq', 'ts']) }) === 'empty'}<!-- R11-11 (RC60): a team that owns nothing is no match --><Empty title="No service yet" why="the team owns no service Pacto reads." act={{ label: 'Start a new service', href: BUILD_GOALS.service[1] }} />{:else}<Empty title="No service matches" why="the search or the Show filter leaves none of its services." act={{ label: 'Clear the search and the filter', href: withQ(pathOf(), { tq: '', ts: '', wpage: '' }) }} />{/if}{/snippet}</FactList></section>
 <details class="fold" id="o-more" use:keptFold={{ key: 'o-more', open: p.get('more') === '1' }}><summary><b>More details</b><span class="more">who relies on it, repositories, offerings, Stages and its Audit log</span></summary><div class="fold-b">
 <Fig question="Who relies on {m.name}, and whom does it rely on?" answer="Arrows carry the number of dependencies between teams. Select a team to open it."><Focus {spec} /></Fig>
 <div class="folds">

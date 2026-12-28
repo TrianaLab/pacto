@@ -383,3 +383,19 @@ describe('fonts', () => {
     } finally { delete (document as { fonts?: unknown }).fonts; }
   });
 });
+
+// R11-23 (RC39): the crumbs and level row reserve their whole band, so no name sits in their row beside them; a zoomed card
+// is clamped to the viewport and scrolls inside
+import { reservedRect } from './render';
+describe('reservedRect (R11-23)', () => {
+  const c = { left: 100, top: 50, right: 1100, bottom: 650, width: 1000 };
+  const r = { left: 120, top: 60, right: 400, bottom: 90, width: 280 };
+  it('the HUD band spans the canvas; any other HUD element keeps its own box', () => {
+    expect(reservedRect(r, c, true)).toEqual([0, 4, 1000, 46]);
+    expect(reservedRect(r, c, false)).toEqual([14, 4, 306, 46]);
+  });
+  it('a zoomed card is clamped to the viewport and scrolls inside', () => {
+    const css = readFileSync(`${process.cwd()}/src/app/styles/views.css`, 'utf8');
+    expect(css).toMatch(/\.mt-wrap\.zoomed \.mt-card \{ max-block-size: calc\(100dvh - 120px\); overflow-y: auto; overscroll-behavior: contain; \}/);
+  });
+});

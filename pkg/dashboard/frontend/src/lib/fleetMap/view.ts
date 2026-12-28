@@ -64,6 +64,23 @@ export function fitView(b: Bounds, vp: Viewport): View {
   return viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, fitK(b, vp));
 }
 
+/** The zoom each level of detail lands on (the ladder's buttons); Groups never closer than the fit. */
+const LEVEL_GAP = [L1 * 0.6, L1 * 1.4, L2 * 1.4, L3 * 1.2];
+export const kAt = (l: number, fit: number): number => (l === 0 ? Math.min(fit, kForGap(LEVEL_GAP[0])) : kForGap(LEVEL_GAP[l]));
+
+/** levelView centres what is drawn at a level of detail. */
+export const levelView = (vp: Viewport, b: Bounds, l: number, fit: number): View => viewFor(vp, (b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2, kAt(l, fit));
+
+/**
+ * firstView (R11-19, RC32): the camera a fresh page opens a grouping at. The level of detail is the page's, kept apart from
+ * each grouping's camera: the grouping's kept camera is restored only at the kept level; otherwise what is drawn opens at
+ * that level, and with nothing kept the whole drawing is fitted.
+ */
+export function firstView(kept: View | null, keptLevel: number | null, drawn: Bounds, all: Bounds, vp: Viewport, fit: number): View {
+  if (kept && (keptLevel == null || level(gapOf(kept.k)) === keptLevel)) return kept;
+  return keptLevel != null ? levelView(vp, drawn, keptLevel, fit) : fitView(all, vp);
+}
+
 /** The zoom range: half the fitted zoom out, neighbours 240px apart in. */
 export function clampK(k: number, fit: number): number {
   return Math.min(kForGap(MAX_GAP), Math.max(fit * 0.5, k));
