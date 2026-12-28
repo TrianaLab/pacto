@@ -495,8 +495,8 @@ var changeFields = map[string]string{"owner": "<team>", "version": "<version>", 
 func correctable(r *refusal.Refusal) bool {
 	e, ok := refusal.Lookup(r.Code)
 	_, field := changeFields[strings.TrimPrefix(r.Path, "--")]
-	if !ok || !stillGeneric(r, e, field) || !settablePath(r.Path) {
-		return false
+	if !ok || r.Code == refusal.SchemaFileMissing || !stillGeneric(r, e, field) || !settablePath(r.Path) {
+		return false // no value fixes a package that lacks its schema: its step reads what the block takes
 	}
 	if r.Code == refusal.ArgumentInvalid && r.Closest != "" && strings.HasPrefix(r.Path, "add_") {
 		// an entry the edit adds, refused with the value that fixes it (a

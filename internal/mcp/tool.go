@@ -281,8 +281,8 @@ func sameCall(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.
 		c := *r
 		r = c.AtRegistry(reg)
 	}
-	if args[arg] != nil || !takes(t, arg) {
-		return r
+	if r.Corrected || args[arg] != nil || !takes(t, arg) {
+		return r // a corrected call is the call already (unified audit R16-13): never a placeholder over it
 	}
 	if r.FlagValue(refusal.FlagOf(arg)) != "" || arg == "registry" && registryNamed(r.CLI) != "" {
 		// the call read a value there (the server's own registry) and the

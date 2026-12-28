@@ -99,6 +99,17 @@ func checkEveryNextConverges(t *testing.T, registry string, cs *mcpsdk.ClientSes
 			followMCP(t, cs, line, call, codes)
 		}
 	}
+	// the same mistakes as an agent makes them over MCP, from its own call
+	for _, spec := range block.Kinds() {
+		k := string(spec.Kind)
+		for _, call := range []string{
+			`pacto_block_plan {"kind":"` + k + `","name":"r16","registry":"` + registry + `"}`,
+			`pacto_block_plan {"kind":"` + k + `","name":"r16","registry":"` + registry + `","edit":{"no.such.path":1,"other.path":"two"}}`,
+			`pacto_block_get {"ref":"` + k + `/r16","detail":"schema","registry":"` + registry + `"}`,
+		} {
+			followMCP(t, cs, call, call, codes)
+		}
+	}
 	for _, want := range []refusal.Code{refusal.ArgumentInvalid, refusal.ParameterRequired, refusal.ParameterOutOfRange,
 		refusal.NotPublished, refusal.NotFound, refusal.SchemaFileMissing, refusal.OwnerRequired, refusal.InterfaceInvalid} {
 		if !codes[want] {
