@@ -222,9 +222,9 @@
     const t0 = performance.now();
     const mode: Mode | undefined = gaps ? { kind: 'gaps', gaps } : sec ? { kind: 'security', carriers: carrierSet } : only ? { kind: 'problems' } : blast ? { kind: 'blast', nodes: blast } : undefined;
     render(ctx, { groups: a.groups ?? [], ribbons: a.ribbons ?? [], nodes: placed, edges, view: cam.view, w: vp.w, h: vp.h, dpr: devicePixelRatio || 1, palette: P, lens, groupBy, hoverGroup, of: ofTotals, reserved: reserved(), mode });
-    // R17-21 (rule 7): how many services with a problem the drawing marks, for the detector: under no mode, the Problems
+    // R17-21 (rule 7): the services with a problem the drawing leaves unmarked, for the detector: under no mode, the Problems
     // mode or a blast every one keeps its mark (lib/fleetMap/modes nodeEmphasis)
-    if (cv) { const probs = placed.filter((pn) => pn.vis && (pn.node.severity === 'error' || pn.node.severity === 'warning')); cv.dataset.marks = JSON.stringify({ mode: mode?.kind ?? '', problems: probs.length, marked: probs.filter((pn) => nodeEmphasis(pn.node, mode ?? null)).length }); }
+    if (cv) { const probs = placed.filter((pn) => pn.vis && (pn.node.severity === 'error' || pn.node.severity === 'warning')); cv.dataset.marks = JSON.stringify({ mode: mode?.kind ?? '', unmarked: probs.filter((pn) => !nodeEmphasis(pn.node, mode ?? null)).map((pn) => pn.node.key) }); }
     // the first paint of the fleet, for the scale spec (stress.spec.ts reads the measure)
     if (!drawnOnce) { drawnOnce = true; performance.measure?.('fleetmap:first-draw', { start: t0 }); }
     // the group under the middle of the canvas once services are drawn
