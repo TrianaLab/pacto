@@ -30,23 +30,31 @@ var version = "dev"
 // holds the scale fixture's boot to it.
 const engineMemoryLimit = 1 << 30
 
+// settledMemoryLimit is the soft memory limit every engine keeps once booted: above what the grown fleet takes from the
+// system at x1000 (about 600 MiB live, 1.15 GiB with the runtime's own), so the collector runs when the heap doubles,
+// and at 3/8 of the 32-bit engine's 4 GiB. Under engineMemoryLimit the booted x1000 engine sat past its own limit: the
+// collector marked the whole fleet after every 100 to 200 MiB a read allocated and returned memory to the system between
+// reads, half of every Metrics and Audit read (R16-12).
+const settledMemoryLimit = 3 << 29
+
 // holdGC holds the garbage collector for the story's boot and returns what settles it for the engine's life. The
 // story's boot allocates about 280 MB for a 9 MB live heap, and wasm collects on the one thread the boot runs on: the
 // collector waits until the build is done (or the heap reaches 128 MiB). A grown fleet (story false) keeps the
 // collector, under engineMemoryLimit: its live heap outgrows the story's limit, and its garbage, collected late,
-// outgrew the tab's memory (R13-12). After the boot every engine keeps engineMemoryLimit (R16-12, RC23): the default
-// collector lets a heap grow to twice what it keeps, and a grown fleet keeps enough that twice it, in the 32-bit
-// engine's 4 GiB, stopped the tab on Metrics after Audit at x1000.
+// outgrew the tab's memory (R13-12). After the boot every engine keeps settledMemoryLimit (R16-12, RC23): never none,
+// as the default collector lets a heap grow to twice what it keeps without a bound, and never engineMemoryLimit, which
+// the booted x1000 fleet already fills.
 func holdGC(story bool) (settle func()) {
+	settled := func() { debug.SetMemoryLimit(settledMemoryLimit) }
 	if !story {
 		debug.SetMemoryLimit(engineMemoryLimit)
-		return func() {}
+		return settled
 	}
 	gcPercent := debug.SetGCPercent(-1)
 	debug.SetMemoryLimit(128 << 20)
 	return func() {
 		debug.SetGCPercent(gcPercent)
-		debug.SetMemoryLimit(engineMemoryLimit)
+		settled()
 	}
 }
 
