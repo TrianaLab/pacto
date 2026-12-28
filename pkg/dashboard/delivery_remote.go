@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"net/http"
+	"slices"
+	"sync"
 	"time"
 
 	"golang.org/x/sync/errgroup"
@@ -210,6 +212,57 @@ func (f fanned) readOnlyItems(items []InboxItem) {
 // be read is partial and shows nothing, a hidden one is only counted, and
 // the whole listing is partial when any cluster is.
 func (s *Server) listsAll(ctx context.Context, api DeliveryAPI, withOps bool) ([]delivery.StageObject, []delivery.OperationObject, Listing, fanned, error) {
+	m, _ := ctx.Value(listsMemoKey{}).(*listsMemo)
+	if m == nil {
+		return s.listsAll0(ctx, api, withOps)
+	}
+	a := m.of(withOps, func() listsAnswer {
+		st, ops, l, f, err := s.listsAll0(ctx, api, withOps)
+		return listsAnswer{st, ops, l, f, err}
+	})
+	// clipped: a reader that appends gets its own array, never one the next reader of the request shares
+	return slices.Clip(a.stages), slices.Clip(a.ops), a.l, a.f, a.err
+}
+
+// listsMemoKey marks a context whose delivery lists are read once (withListsMemo): the facts of one request read the Stages
+// and Operations of every service's step, environments and decisions from one listing, never one listing per service (R17,
+// TestScaleRoutesKeepTheEngine: a To do over 1000 services listed every Stage and Operation once per service, 4.4 GiB).
+type listsMemoKey struct{}
+
+type listsAnswer struct {
+	stages []delivery.StageObject
+	ops    []delivery.OperationObject
+	l      Listing
+	f      fanned
+	err    error
+}
+
+// listsMemo is one request's listings, one per withOps.
+type listsMemo struct {
+	mu sync.Mutex
+	by map[bool]func() listsAnswer
+}
+
+func (m *listsMemo) of(withOps bool, read func() listsAnswer) listsAnswer {
+	m.mu.Lock()
+	f := m.by[withOps]
+	if f == nil {
+		f = sync.OnceValue(read)
+		m.by[withOps] = f
+	}
+	m.mu.Unlock()
+	return f()
+}
+
+// withListsMemo is ctx whose delivery lists are read once, by every reader that asks them.
+func withListsMemo(ctx context.Context) context.Context {
+	if _, ok := ctx.Value(listsMemoKey{}).(*listsMemo); ok {
+		return ctx
+	}
+	return context.WithValue(ctx, listsMemoKey{}, &listsMemo{by: map[bool]func() listsAnswer{}})
+}
+
+func (s *Server) listsAll0(ctx context.Context, api DeliveryAPI, withOps bool) ([]delivery.StageObject, []delivery.OperationObject, Listing, fanned, error) {
 	f := fanned{DeliveryAPI: api, by: map[string]DeliveryAPI{}, next: map[string]func(string) string{}}
 	stages, ops, l, err := s.lists(ctx, api, withOps)
 	home, remotes := s.remotes(ctx)
