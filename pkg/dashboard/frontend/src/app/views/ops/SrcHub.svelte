@@ -78,12 +78,14 @@ import { clusterPending } from '../../data/facts.ts';
   // which states it holds and lists the instances themselves)
   const has = (k: SrcKind, ...st: string[]) => k.I.some((x) => st.includes(x.st));
   const agg = (k: SrcKind) => {
-    // R17-02 (one status per object): a kind with instances in several states says how many are in each, never a list of
-    // states that reads as one card with several statuses ("installed · missing", "connected · partial · Unknown")
-    const many = k.I.length > 1, of = (...st: string[]) => k.I.filter((x) => st.includes(x.st)).length;
+    // R17-02 (one status per object): a kind whose instances are in several states says its worst one and that it holds
+    // for some of them, never a list of states that reads as one card with several statuses ("installed · missing",
+    // "connected · partial · Unknown")
+    const states = ([['ok', 'connected'], ['partial', 'partial'], ['unknown', 'Unknown'], ['none|found', 'not connected']] as const).filter(([st]) => has(k, ...st.split('|')));
+    const mixed = states.length > 1;
     const words: [boolean, string][] = k.pc
-      ? [[has(k, 'ok', 'partial', 'unknown'), many ? `installed on ${of('ok', 'partial', 'unknown')} of ${k.I.length} clusters` : 'installed'], [has(k, 'none') && (!many || !has(k, 'ok', 'partial', 'unknown')), many ? `missing on all ${k.I.length} clusters` : 'missing']]
-      : ([['ok', 'connected'], ['partial', 'partial'], ['unknown', 'Unknown'], ['none|found', 'not connected']] as const).map(([st, w]): [boolean, string] => [has(k, ...st.split('|')), many ? `${of(...st.split('|'))} ${w}` : w]);
+      ? [[has(k, 'none'), has(k, 'ok', 'partial', 'unknown') ? 'missing on some clusters' : 'missing'], [!has(k, 'none') && has(k, 'ok', 'partial', 'unknown'), 'installed']]
+      : [[states.length > 0, mixed ? `${(states.find(([st]) => st === 'partial') ?? states.find(([st]) => st === 'unknown') ?? states.find(([st]) => st !== 'ok') ?? states[0])[1]} for some` : states[0]?.[1] ?? '']];
     const worst = has(k, 'partial') || (k.pc && has(k, 'none')) ? 'warn' : has(k, 'unknown') ? 'unknown' : has(k, 'ok') ? 'ok' : 'unknown';
     return { n: k.I.length > 0, many: k.I.length > 6, text: words.filter(([v]) => v).map(([, w]) => w).join(' · '), worst, read: k.I.map((x) => x.read).filter((x): x is string => !!x).sort().at(-1) };
   };
