@@ -514,3 +514,26 @@ func TestFactsReadEachLiveSourceOnce(t *testing.T) {
 		t.Fatal("more than MaxKeys keys were answered")
 	}
 }
+
+// TestFactAutonomyOf (R17-12): agents.autonomy reads one service's Stages and their levels through the autonomy read,
+// and a read that fails is an error.
+func TestFactAutonomyOf(t *testing.T) {
+	was := factAutonomy
+	t.Cleanup(func() { factAutonomy = was })
+	factAutonomy = func(_ *Server, _ context.Context, in *autonomyInput) (*autonomyOutput, error) {
+		out := &autonomyOutput{}
+		out.Body.Stages = []AutonomyStage{{Service: in.Service, Environment: "prod", Level: "advise"}}
+		return out, nil
+	}
+	var l facts.Live
+	(&Server{}).liveDelivery(context.Background(), nil, &l)
+	if got, err := l.Autonomy("pay-agent"); err != nil || len(got) != 1 || got[0] != (facts.StageLevel{Environment: "prod", Level: "advise"}) {
+		t.Fatalf("Autonomy = %+v %v", got, err)
+	}
+	factAutonomy = func(*Server, context.Context, *autonomyInput) (*autonomyOutput, error) {
+		return nil, errors.New("down")
+	}
+	if _, err := (&Server{}).factAutonomyOf(context.Background(), "pay-agent"); err == nil {
+		t.Error("a failed autonomy read is no answer")
+	}
+}

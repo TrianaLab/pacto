@@ -274,7 +274,7 @@
   },
   {
    "key": "team:team-bookings",
-   "label": "team-bookings",
+   "label": "bookings",
    "kind": "team",
    "services": 10,
    "attention": {
@@ -294,7 +294,7 @@
   },
   {
    "key": "team:growth-team",
-   "label": "growth-team",
+   "label": "growth",
    "kind": "team",
    "services": 7,
    "attention": {
@@ -304,7 +304,7 @@
   },
   {
    "key": "team:logistics-team",
-   "label": "logistics-team",
+   "label": "logistics",
    "kind": "team",
    "services": 7,
    "attention": {
@@ -324,7 +324,7 @@
   },
   {
    "key": "team:support-team",
-   "label": "support-team",
+   "label": "support",
    "kind": "team",
    "services": 5,
    "attention": {
@@ -334,7 +334,7 @@
   },
   {
    "key": "team:catalog-team",
-   "label": "catalog-team",
+   "label": "catalog",
    "kind": "team",
    "services": 4,
    "attention": {
@@ -354,7 +354,7 @@
   },
   {
    "key": "team:identity-team",
-   "label": "identity-team",
+   "label": "identity",
    "kind": "team",
    "services": 4,
    "attention": {
@@ -364,7 +364,7 @@
   },
   {
    "key": "team:messaging-team",
-   "label": "messaging-team",
+   "label": "messaging",
    "kind": "team",
    "services": 3,
    "attention": {
@@ -404,7 +404,7 @@
   },
   {
    "key": "team:commerce-team",
-   "label": "commerce-team",
+   "label": "commerce",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -414,7 +414,7 @@
   },
   {
    "key": "team:content-team",
-   "label": "content-team",
+   "label": "content",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -424,7 +424,7 @@
   },
   {
    "key": "team:finance-team",
-   "label": "finance-team",
+   "label": "finance",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -434,7 +434,7 @@
   },
   {
    "key": "team:frontend-team",
-   "label": "frontend-team",
+   "label": "frontend",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -454,7 +454,7 @@
   },
   {
    "key": "team:media-team",
-   "label": "media-team",
+   "label": "media",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -464,7 +464,7 @@
   },
   {
    "key": "team:mobile-team",
-   "label": "mobile-team",
+   "label": "mobile",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -484,7 +484,7 @@
   },
   {
    "key": "team:pricing-team",
-   "label": "pricing-team",
+   "label": "pricing",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -494,7 +494,7 @@
   },
   {
    "key": "team:reviews-team",
-   "label": "reviews-team",
+   "label": "reviews",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -504,7 +504,7 @@
   },
   {
    "key": "team:search-team",
-   "label": "search-team",
+   "label": "search",
    "kind": "team",
    "services": 2,
    "attention": {
@@ -524,7 +524,7 @@
   },
   {
    "key": "team:ledger-team",
-   "label": "ledger-team",
+   "label": "ledger",
    "kind": "team",
    "services": 1,
    "attention": {
@@ -574,7 +574,7 @@
   },
   {
    "key": "team:team-storage",
-   "label": "team-storage",
+   "label": "storage",
    "kind": "team",
    "services": 1,
    "attention": {

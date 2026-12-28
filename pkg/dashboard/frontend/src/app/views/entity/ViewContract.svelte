@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { W } from '../../kit/words.ts';
   import { rangeKey } from '../../data/shell/home.ts';
   import type { FactRow } from '../../data/fact.svelte.ts';
   import FactList from '../../kit/FactList.svelte';
@@ -39,7 +40,6 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import HistorySection from '../changes/HistorySection.svelte';
   import type { HistoryRead } from '../../data/shell/entity.ts';
-  import OwnerEdit from './OwnerEdit.svelte';
   import { plural, fmt, detailHref, q, withQ, pathOf, asOfText, pageParam, short } from '../../kit/kit.ts';
   import { kindWord } from '../../data/shell/entity.ts';
   import { promptOf, readinessSpec, envSpec } from '../../kit/prompts.ts';
@@ -137,7 +137,7 @@ import { signatureTone, envCheck, acceptanceTone, checkStage } from '../../data/
   <!-- a compare Pacto could not make states no revision's validity or signature (U06, RC06): neither side of it was read -->
   {#snippet status()}{#if m.current}<span class="tag">current</span>{:else if held}<span class="tag err" title={held.reason}>breaking, nothing runs it</span>{:else}<span class="tag dash">earlier revision</span>{/if}<span class="tag"><Sw status={sigTone} word="signature {m.prov.sig?.status ?? 'unknown'}" /></span>{/snippet}
   {#snippet mid()}<a class="tag" href="#c-validation"><Sw status={m.valid ? 'ok' : 'err'} word={m.valid ? 'valid' : 'invalid'} /></a>{/snippet}
-  {#snippet more()}{#if m.current}<OwnerEdit name={m.name} team={m.team} contacts={m.contacts} truncated={m.contactsTruncated} menu />{/if}{/snippet}
+  {#snippet more()}{#if m.current}<!-- R17-12 (RC101): the owner editor has one home, the service page's More; the contract page links there --><a class="ovm-i" role="menuitem" href="#/services/{encodeURIComponent(m.name)}" data-owner-home>{W.changeOwner} on the service page</a>{/if}{/snippet}
 </PageHeader>
 <Strip4 name={m.name} status={m.status} />
 {#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}

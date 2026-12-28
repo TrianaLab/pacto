@@ -21,7 +21,7 @@ import { frame } from '../frame.svelte.ts';
 import { SCOPE, scope, ownTeam, onShowPage, showTeams, factScopeOf } from '../../kit/scope.ts';
 import type { PageScope } from '../fact.svelte.ts';
 import { teamLabel } from '../attention.svelte.ts';
-import { fmt, plural, complianceTone, detailHref, addDataHref } from '../../kit/kit.ts';
+import { fmt, plural, complianceTone, detailHref, addDataHref, decisionHref } from '../../kit/kit.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
 import { dimOf, checkName, itemPk, itemHref, parseDrill, svcOf } from './findings.ts';
@@ -322,8 +322,10 @@ let palSeq = 0;
 // each decision you may take, in its button's words ("Approve: raise ...", "Confirm placement: promote ..."); it opens
 // the same confirmation as its button on Home
 export function palDecisions(decs: { title: string; outcome: string; mayDecide: boolean; act: string }[]) {
-  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: `act:${d.act}`, s: 'approve decide confirm placement promote deliver', signs: true }));
-  palette.items = palette.items.filter((x) => !x.h.startsWith('act:')).concat(acts);
+  // R17-12 (RC101): a decision is made on its own page only, so the palette opens it there, never a confirm of its own
+  const page = (act: string) => { const [ns, ...rest] = act.slice(act.indexOf(':') + 1).split('/'); return decisionHref(ns, rest.join('/')); };
+  const acts = decs.filter((d) => d.mayDecide).map((d): PaletteItem => ({ k: 'Action', t: `${d.outcome}: ${d.title.replace(/^./, (c) => c.toLowerCase())}`, h: page(d.act), s: 'approve decide confirm placement promote deliver decision', dec: true }));
+  palette.items = palette.items.filter((x) => !x.dec).concat(acts);
 }
 // The Stages whose words match what was typed ("Stage payments-service production"), each opening its Stage page, from the
 // delivery read every page shares (cached per snapshot); at most 20, and none when Pacto reads no promoter. The read pages

@@ -106,7 +106,8 @@ export type Tok = {
 // members extend or discard it; canvas: a preview's way back to the canvas, '' for any other
 export type Temp = { name: string; service: string; expires: string; expired: boolean; owner: string; team: string; canvas: string };
 // stage: the Stage page of a decision's service in the environment it moves into, when the environments read places it
-export type NeedsYou = { key: string; acts: [string, string][]; held: boolean; owner?: string };
+// href (R17-12, RC101): the decision page, the one home of Approve and Reject; every other place links there
+export type NeedsYou = { key: string; acts: [string, string][]; held: boolean; owner?: string; href?: string };
 const isPromote = (type?: string) => type === 'delivery.pacto.trianalab.io/promote';
 export type DlvModel = {
   asOf: string; completeness: string; flat: boolean; rungs: Rung[]; ladders: Ladder[]; temp: Temp[]; toks: Tok[];
@@ -359,8 +360,9 @@ export function askedOf(asked: Held[]): AskedRow[] {
 }
 export function needsOf(held: Held[]): NeedsYou[] {
   return held.filter((h) => !h.readOnly).map((h, i) => [h, i] as const).sort(([a, i], [b, j]) => needRank(a) - needRank(b) || i - j).map(([h]) => ({
-    key: decisionKey(h.namespace, h.name), held: false,
-    acts: [[`approve:${decisionKey(h.namespace, h.name)}`, 'Approve'], ...(isRaise(h.type) ? [] : [[`hold:${decisionKey(h.namespace, h.name)}`, 'Reject'] as [string, string]])],
+    key: decisionKey(h.namespace, h.name), held: false, href: decisionHref(h.namespace, h.name),
+    // R17-12 (RC101): a decision is approved or rejected on its own page only, so the Delivery chip links there
+    acts: [],
     owner: teamKey(h.owners?.[0] ?? ''),
   }));
 }

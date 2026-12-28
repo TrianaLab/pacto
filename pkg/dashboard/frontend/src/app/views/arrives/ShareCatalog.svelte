@@ -29,7 +29,7 @@
   {#if docs === undefined}<p class="more" role="status">Reading the catalogs this installation imported.</p>
   {:else if docs === null}<p class="more" role="status">Pacto could not read the catalogs this installation imported, so what it can share is unknown.</p>
   {:else if !docs.length}<p class="more" role="status" data-share-none>This installation imported no catalog yet. Import one, such as the starter catalog, and it can be shared from here.</p>
-  {:else}<ul class="rows" aria-label="Catalogs to share">{#each docs as d (d.name)}<li data-share={d.name}><span class="t1">{catalogLabel(d.name)}</span><span class="s mono">{d.ref || 'reference unknown'}</span><span class="r"><button type="button" class="btn sm" data-share-copy={d.name} disabled={!d.ref} onclick={() => copyText(yaml(d), `Copied catalog.yaml for ${catalogLabel(d.name)}`)}>Copy catalog.yaml</button></span></li>{/each}</ul>
+  {:else}<ul class="rows" aria-label="Catalogs to share">{#each docs as d (d.name)}<li data-share={d.name}><span class="t1">{catalogLabel(d.name)}</span><span class="s mono">{d.ref || 'reference unknown'}</span><span class="r"><button type="button" class="btn sm" data-share-copy={d.name} disabled={!d.ref} onclick={() => copyText(yaml(d), `Copied catalog.yaml for ${catalogLabel(d.name)}`)}>Copy catalog.yaml<span class="visually-hidden"> for {catalogLabel(d.name)}</span></button></span></li>{/each}</ul>
     <p class="more" data-share-door>The other installation pastes the values into <a href={IMPORT_DOOR.href}>{IMPORT_DOOR.said}</a>.</p><Cli s="pacto block plan catalog/<name> --values catalog.yaml" mcp="pacto_block_plan" />{/if}
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/snippet}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { W } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts } from '../../data/draftStore.ts';
@@ -105,7 +106,7 @@
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
 {#if map && d && (pending || flow.published.length || flow.plans.length)}
   <div class="bk-bar" role="region" aria-label={UNSAVED} data-bk-bar={new Set(sentences.map((x) => x.of ?? x)).size}>
-    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>Discard</button></p>{/snippet}
+    {#snippet edit()}<p class="bk-n"><b>Unsaved changes</b> <button type="button" class="btn sm" data-bk-discard="1" onclick={discard}>{W.discardDraft}</button></p>{/snippet}
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: 'Publish the changes', change }]} primary onasked={asked} /></p>

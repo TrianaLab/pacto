@@ -1,5 +1,6 @@
 [
  "agent.identities",
+ "agents.autonomy",
  "audit.events",
  "audit.events.err",
  "audit.events.neutral",

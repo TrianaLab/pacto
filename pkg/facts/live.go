@@ -76,6 +76,8 @@ type Live struct {
 	// Box is one data box's backups view in one environment ("" the one it runs in), as GET /api/fleet/backups answers it:
 	// its runs, newest first, and the operations asked on it and not done (databox.* count them).
 	Box func(service, configuration, environment string) (*fleet.BackupsView, error)
+	// Autonomy is one service's Stages with their autonomy level, as GET /api/delivery/autonomy?service= lists them.
+	Autonomy func(service string) ([]StageLevel, error)
 	// Caller is who reads, as the session answers them (nil: not identified yet, every permission unknown).
 	Caller *Caller
 	// Portability is what one contract change does to consumer portability (object: <service key>|<from revision

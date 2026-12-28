@@ -13,7 +13,7 @@ export type AgentTool = [tool: string, what: string, scope: string];
 // state: a short word a result carries beside its kind, such as a published service nothing runs yet (cold test 2, B3)
 // signs: running it signs or approves something (a decision waiting for you): never highlighted by default (cold test 11 B1)
 // of: the object a part belongs to (a Stage's service), so the object ranks first and is listed with it
-export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string; verb?: string };
+export type PaletteItem = { k: string; t: string; s?: string; h: string; mine?: boolean; state?: string; pin?: number; kw?: string; signs?: boolean; of?: string; verb?: string; dec?: boolean };
 
 // a sign-in the host draws itself (SignInDialog): fresh signs the same person in again; done is the publish waiting on it,
 // why what it signs ('this removal') and from the control that asked (its dialog or drawer draws the sign-in inside it)

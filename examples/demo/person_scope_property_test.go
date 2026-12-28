@@ -350,3 +350,20 @@ func TestFleetFactsIgnoreTheViewer(t *testing.T) {
 		})
 	}
 }
+
+// TestAgentsAutonomyListsPayAgent (R17-12): Settings > Agents, the one home of how far an agent goes on its own, lists the
+// demo's agent pay-agent with the level of each of its Stages (the old Delivery autonomy tab landed on a list without it).
+func TestAgentsAutonomyListsPayAgent(t *testing.T) {
+	srv, _, w := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) { w.delivery.wire(o) })
+	q := w.fold.cur.Load()
+	f, err := facts.Compute(facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}, "agents.autonomy", facts.Scope{})
+	if err != nil || !f.Known {
+		t.Fatalf("agents.autonomy: %+v %v", f, err)
+	}
+	if !slices.ContainsFunc(f.Rows, func(r string) bool {
+		p := strings.Split(r, "\t")
+		return p[0] == "pay-agent" && p[1] != "" && p[2] != ""
+	}) {
+		t.Errorf("agents.autonomy lists no Stage level of pay-agent: %q", f.Rows)
+	}
+}

@@ -35,5 +35,5 @@ it('R5-12: a form that keeps live values builds its links from them, never from 
   // serves them (R15-forms: GET /api/field-rules exceptionDays)
   expect(ex, 'Expires is a native date field').toMatch(/<input type="date" min=\{day\(1\)\} max=\{RULES \? day\(RULES\.exceptionDays\) : undefined\}[^>]*data-excuntil/);
   const ac = files.find((x) => x.rel === 'views/ops/ViewAddCluster.svelte')!.src;
-  expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">Run this from your own terminal/);
+  expect(ac, 'the install command is drawn only while the name holds').toMatch(/\{#if v\.ok\}<p class="more">\{joinNo \? 'A person on team platform runs this from their terminal' : 'Run this from your own terminal'\}/);
 });
