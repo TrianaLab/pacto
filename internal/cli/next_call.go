@@ -21,12 +21,23 @@ import (
 // are the next step's own, set or dropped on purpose, and the flag the
 // refusal is about is never carried.
 func forCaller(cmd *cobra.Command, r *refusal.Refusal) {
+	r.CLI = callerStep(cmd, r.CLI, refusal.FlagOf(refusal.ArgOf(r.Path)))
 	if f := cmd.Flags().Lookup("registry"); f != nil && f.Changed && f.Value.String() != "" {
-		_ = r.AtRegistry(f.Value.String())
+		r.MCP = strings.ReplaceAll(r.MCP, refusal.RegistryPlaceholder, f.Value.String())
 	}
-	_ = r.ForBlock(blockRefArg(cmd))
-	r.CLI = planFile(cmd).Fill(carryCall(cmd, r.CLI, refusal.FlagOf(refusal.ArgOf(r.Path))))
+	r.MCP = refusal.BlockFilled(r.MCP, blockRefArg(cmd))
 	r.Agent = refusal.AgentStep(r.CLI)
+}
+
+// callerStep is next, a CLI step, built from the caller's call: its
+// registry at the registry placeholder, its block at <ref>, its flags
+// carried (skip excepted) and its plan file at plan.json.
+func callerStep(cmd *cobra.Command, next, skip string) string {
+	if f := cmd.Flags().Lookup("registry"); f != nil && f.Changed && f.Value.String() != "" {
+		next = strings.ReplaceAll(next, refusal.RegistryPlaceholder, f.Value.String())
+	}
+	next = refusal.BlockFilled(next, blockRefArg(cmd))
+	return planFile(cmd).Fill(carryCall(cmd, next, skip))
 }
 
 // planFile is the caller's state a next step names: the file its --out
@@ -41,11 +52,9 @@ func planFile(cmd *cobra.Command) refusal.Next {
 // noteForCaller is n, a plan note, with its command built from the caller's
 // call as forCaller builds a refusal's.
 func noteForCaller(cmd *cobra.Command, n *block.Note) {
-	r := refusal.Refusal{CLI: n.Command}
-	forCaller(cmd, &r)
-	n.Command, n.Next = r.CLI, planFile(cmd).Fill(n.Next)
+	n.Command, n.Next = callerStep(cmd, n.Command, ""), planFile(cmd).Fill(n.Next)
 	if n.Agent != "" {
-		n.Agent = r.Agent
+		n.Agent = refusal.AgentStep(n.Command)
 	}
 }
 

@@ -142,15 +142,21 @@ func ShellWords(s string) []string {
 // service) its name, on the CLI and over MCP alike. "" keeps r as it is.
 // r is changed in place and returned.
 func (r *Refusal) ForBlock(ref string) *Refusal {
+	r.CLI, r.MCP = BlockFilled(r.CLI, ref), BlockFilled(r.MCP, ref)
+	r.Agent = AgentStep(r.CLI)
+	return r
+}
+
+// BlockFilled is s, a next step, with the placeholders that stand for the
+// block ref names filled, as ForBlock fills a refusal's: a plan note's
+// command reads it too. "" keeps s.
+func BlockFilled(s, ref string) string {
 	if ref == "" {
-		return r
+		return s
 	}
 	repl := []string{"<ref>", ref}
 	if kind, name, ok := strings.Cut(ref, "/"); ok && !strings.Contains(kind, ":") && name != "" && !strings.Contains(name, "/") {
 		repl = append(repl, kind+"/<"+kind+">", kind+"/"+name, kind+"/<name>", kind+"/"+name, "<"+kind+">", name)
 	}
-	rep := strings.NewReplacer(repl...)
-	r.CLI, r.MCP = rep.Replace(r.CLI), rep.Replace(r.MCP)
-	r.Agent = AgentStep(r.CLI)
-	return r
+	return strings.NewReplacer(repl...).Replace(s)
 }
