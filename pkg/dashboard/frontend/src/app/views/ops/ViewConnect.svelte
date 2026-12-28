@@ -111,9 +111,10 @@
   const first = $derived((fc.refusals ?? [])[0]);
   const bad = $derived(v && !v.ok ? { code: first?.code ?? '', msg: v.why, field: v.reasons[0].field } : null);
   const codeOf = (f: string) => fc.at(f)[0]?.code;
+  let left = $state<Record<string, boolean>>({});
   // R17-07 (RC05): before the person typed in or left the field, an empty required field is the next step to take, never
   // an error: "Fill in the endpoint to continue"; what the check refuses about a value they gave reads as the fix
-  const labelOf = (f: string) => { if (!doc) return f; const l = f === 'ep' ? srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep) : f === 'name' ? 'Name' : srcLabel(doc.type, doc.f.find(([x]) => x === f)?.[2] ?? f); return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l; };
+  const labelOf = (f: string) => { if (!doc) return f; const l = f === 'ep' ? srcLabel(doc.type, doc.ep === 'account' ? 'account' : doc.ep ?? '') : f === 'name' ? 'Name' : srcLabel(doc.type, doc.f.find(([x]) => x === f)?.[2] ?? f); return /^[A-Z][a-z]/.test(l) ? l[0].toLowerCase() + l.slice(1) : l; };
   const stop = $derived(!bad ? '' : bad.code === 'ParameterRequired' && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
   // checking: the source check has not answered yet. A re-check keeps its last answer drawn (R17-11, RC106): the Review
   // drawer and its sign-in stay open while it runs, and a refusal it lands moves the step back as it did
@@ -123,7 +124,6 @@
   // the endpoint's own error shows once something is typed there; an empty endpoint (a cloud prefix alone too) is told
   // by the step's Fix this line
   // a field's refusal as the field shows it: a wrong value as it is typed, a missing one once the person left the field
-  let left = $state<Record<string, boolean>>({});
   const atField = (f: string) => (left[f] || fc.at(f)[0]?.code !== 'ParameterRequired' ? fc.of(f) : '');
   // the document carries the scope the form shows (the free default included), so the command, the code and the review
   // name what is on screen

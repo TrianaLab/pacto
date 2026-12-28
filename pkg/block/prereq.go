@@ -49,7 +49,10 @@ func (k *Kernel) prerequisites(ctx context.Context, p *Plan, gw gatewayRead) {
 	// over the same environments (the gateways its own routes name, read the same way), that the planned revision no longer
 	// has. A finding the plan still has is never resolved by it
 	if hc, hfs := k.headBundle(ctx, *p); hc != nil {
-		hp := Plan{Kind: p.Kind, Name: p.Name, Change: p.Change, Declarations: hfs[contractFile].Data}
+		hp := Plan{Kind: p.Kind, Name: p.Name, Change: p.Change}
+		if f := hfs[contractFile]; f != nil {
+			hp.Declarations = f.Data
+		}
 		for _, f := range of(hc, hfs, k.gateways(ctx, hp)) {
 			if !slices.ContainsFunc(p.Prerequisites, func(x prereq.Finding) bool { return x.ID == f.ID }) {
 				p.Resolves = append(p.Resolves, f)
