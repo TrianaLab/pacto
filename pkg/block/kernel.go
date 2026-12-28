@@ -1054,11 +1054,15 @@ func (k *Kernel) boundAdapters(ctx context.Context, p *Plan, b producer.Binding,
 // account Pacto reads is ACCOUNTS_UNCHECKED about that producer, and none
 // bound is ACCOUNTS_UNCHECKED whose next step binds one, never silence.
 func (k *Kernel) accountNotes(ctx context.Context, p *Plan, b producer.Binding, reqs []Requirement) []Note {
-	producers := k.boundProducers(ctx, reqs)
-	if len(producers) == 0 {
+	registry := cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)
+	producers, unpinned := k.boundProducers(ctx, p.Change.Registry, reqs)
+	if len(producers) == 0 && len(unpinned) == 0 {
 		return []Note{k.bindProducerNote(ctx, p)}
 	}
 	var notes []Note
+	for _, pkg := range unpinned {
+		notes = append(notes, unpinnedPackageNote(pkg, p.Change.Registry))
+	}
 	seen := map[string]bool{}
 	for _, q := range producers {
 		// a binding's producer requirement is named for its environment, so
@@ -1085,7 +1089,7 @@ func (k *Kernel) accountNotes(ctx context.Context, p *Plan, b producer.Binding, 
 		}
 		if !read && !seen[name] {
 			seen[name] = true
-			notes = append(notes, unreadProducerNote(name, cmp.Or(p.Change.Registry, refusal.RegistryPlaceholder)))
+			notes = append(notes, unreadProducerNote(name, registry))
 		}
 	}
 	return notes
@@ -1108,6 +1112,18 @@ func unreadProducerNote(name, registry string) Note {
 		}{"producer/" + name, "install", registry})}
 	n.Next = "read the identity of producer " + name + " with " + n.Command + ", or check its accounts with the platform team before publishing"
 	return n
+}
+
+// unpinnedPackageNote is ACCOUNTS_UNCHECKED for pkg, the package an
+// adapter bound to the offering installs, which no producer the registry
+// holds pins: the next step plans the producer that pins it, which names
+// what else it needs (its members, its identity) in its own refusals.
+func unpinnedPackageNote(pkg, registry string) Note {
+	e, _ := refusal.Lookup(refusal.AccountsUnchecked)
+	call := CallOf(Change{Kind: KindProducer, Name: path.Base(ParseRef(pkg).Repo), Registry: registry}, map[string]any{"values.package": pkg})
+	return Note{Code: e.Code, Path: "allowedAccounts", Command: call.CLI, MCP: call.MCP,
+		Message: "the adapter bound to this offering installs package " + pkg + ", which no producer the registry holds pins, so the accounts it runs as cannot be checked until one does",
+		Next:    "publish the producer that pins the package with " + call.CLI + ", then plan allowedAccounts again"}
 }
 
 // bindProducerNote is ACCOUNTS_UNCHECKED for the offering plan p sets
@@ -1153,13 +1169,17 @@ func (k *Kernel) adapterToBind(ctx context.Context, p *Plan) string {
 	return ""
 }
 
-// boundProducers is the producer requirements of reqs that name a producer
-// by ref, direct or behind an adapter they bind (each in the adapter
-// requirement's environments): a requirement that names none, such as an
-// observed producer, binds none (unified audit R16-13), and an adapter
-// that does not resolve adds none.
-func (k *Kernel) boundProducers(ctx context.Context, reqs []Requirement) []Requirement {
-	var producers []Requirement
+// boundProducers is what produces the offering through the requirements
+// reqs it binds (unified audit R16-13): each requirement that names a
+// producer by ref, and for each adapter bound by ref the producers the
+// registry under registry holds that pin the package the adapter installs
+// (packageProducers), in the adapter requirement's environments. A
+// requirement that names none, such as an observed producer, binds none,
+// and an adapter that does not resolve adds none; unpinned is each package
+// a bound adapter installs that no producer pins.
+func (k *Kernel) boundProducers(ctx context.Context, registry string, reqs []Requirement) (producers []Requirement, unpinned []string) {
+	var held []heldProducer
+	read := false
 	for _, q := range reqs {
 		switch {
 		case q.Ref == "":
@@ -1170,15 +1190,89 @@ func (k *Kernel) boundProducers(ctx context.Context, reqs []Requirement) []Requi
 			if r != nil {
 				continue
 			}
-			for _, pq := range a.Requires {
-				if pq.Kind == RequirementProducer && pq.Ref != "" {
-					pq.Environments = q.Environments
-					producers = append(producers, pq)
-				}
+			ab, err := producer.ParseBinding(a.Files[ProducersFile])
+			if err != nil || ab.Producer == "" {
+				continue
+			}
+			if !read {
+				held, read = k.heldProducers(ctx, registry), true
+			}
+			pkg := contract.TrimOCIScheme(ab.Producer)
+			got := packageProducers(held, pkg)
+			if len(got) == 0 {
+				unpinned = append(unpinned, pkg)
+			}
+			for _, h := range got {
+				producers = append(producers, Requirement{Kind: RequirementProducer, Name: h.doc.Name, Ref: h.ref.String(), Environments: q.Environments})
 			}
 		}
 	}
-	return producers
+	return producers, unpinned
+}
+
+// heldProducer is a producer the registry holds, pinned, and its document.
+type heldProducer struct {
+	ref Ref
+	doc producer.Doc
+}
+
+// heldProducers are the producers the registry under registry lists,
+// across every page, each read by digest; one that does not read is left
+// out, as a listing that does not read lists none.
+func (k *Kernel) heldProducers(ctx context.Context, registry string) []heldProducer {
+	var out []heldProducer
+	q := ListQuery{Kind: KindProducer, Registry: registry, Limit: MaxListPage}
+	for {
+		page, err := k.List(ctx, q)
+		if err != nil {
+			return out
+		}
+		for _, b := range page.Blocks {
+			got, r := k.resolve(ctx, b.Ref)
+			if d, err := producer.Parse(got.Files[producer.File]); r == nil && err == nil {
+				out = append(out, heldProducer{ref: b.Ref, doc: d})
+			}
+		}
+		if page.Next == "" {
+			return out
+		}
+		q.Cursor = page.Next
+	}
+}
+
+// packageProducers are the producers of held that pin pkg, by repository
+// and digest (a package named with no digest is pinned by none). One whose
+// identity names no account, such as a configuration, whose managed
+// resources run under its providers' identities, stands for the producers
+// of held that pin the packages it depends on, when held has any.
+func packageProducers(held []heldProducer, pkg string) []heldProducer {
+	var out []heldProducer
+	for _, h := range pinning(held, pkg) {
+		var deps []heldProducer
+		if !slices.ContainsFunc(h.doc.Spec.Identity, func(id producer.Identity) bool { return producer.Account(id) != "" }) {
+			for _, d := range h.doc.Spec.Dependencies {
+				deps = append(deps, pinning(held, d.Package)...)
+			}
+		}
+		if len(deps) == 0 {
+			deps = []heldProducer{h}
+		}
+		out = append(out, deps...)
+	}
+	return out
+}
+
+// pinning are the producers of held whose package is pkg, by repository
+// and digest.
+func pinning(held []heldProducer, pkg string) []heldProducer {
+	want := ParseRef(contract.TrimOCIScheme(pkg))
+	if want.Digest == "" {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(held), func(h heldProducer) bool {
+		got := ParseRef(contract.TrimOCIScheme(h.doc.Spec.Package))
+		return got.Repo != want.Repo || got.Digest != want.Digest
+	})
 }
 
 // availabilityUnread is the producers gate's verdict when the environments
