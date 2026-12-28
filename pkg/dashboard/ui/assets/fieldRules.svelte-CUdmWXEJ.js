@@ -1,1 +1,0 @@
-import{Ll as e,Rs as t,xl as n,ys as r,zl as i}from"./index-exnD0hG7.js";var a=i(null),o=null,s=()=>{if(!o){let n=t.fieldRules().then(t=>{o===n&&e(a,t,!0)},()=>{o===n&&(o=null)});o=n}return n(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;r(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
