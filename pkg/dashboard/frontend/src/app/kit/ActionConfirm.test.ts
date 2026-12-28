@@ -75,3 +75,14 @@ describe('the shared dialog body says when it scrolls', () => {
     expect(el.hasAttribute('data-more-below')).toBe(false);
   });
 });
+
+// R17-27 (RC96): a confirm that removes something draws the one destructive style, never the green of a publish
+describe('a destructive confirm', () => {
+  it('draws Discard as danger and Approve as primary', () => {
+    const d = put('discard:preview-1');
+    expect(d.querySelector('[data-confirm]')!.className).toContain('danger');
+    unmount(app!); app = undefined; document.body.innerHTML = '';
+    const e = put('approve:payments/op-1');
+    expect(e.querySelector('[data-confirm]')!.className).toContain('primary');
+  });
+});
