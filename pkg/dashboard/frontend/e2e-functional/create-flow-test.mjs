@@ -10,6 +10,8 @@ import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const JARGON = /\b(producer|XRD|Composition|binding|conformance|narrow-only|kind|tier|tunable|render|allowlist|claim|hub|member|OCI|schema|enum|lowerCamelCase|SubjectAccessReview|block)\b|spec\./i;
 const LABELS = ['What', 'Choices', 'Where and who', 'Review and publish'];
+// a golden path's four steps name what it asks (data/api/arrives.ts cfSteps): its version and who owns it
+const GP_LABELS = ['What', 'Version', 'Who owns it', 'Review and publish'];
 const p = await open(1440, 900);
 // a fresh page with no draft: a load (never a hash change on the same document), the drafts cleared, then a reload
 const fresh = async (h) => { await p.go(h); await p.evaluate(() => sessionStorage.clear()); await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${h}`, { timeout: 30000 }); await ENV.loaded(p, 30000).catch(() => {}); await p.waitForTimeout(400); };
@@ -71,7 +73,7 @@ ok(!jargon.length, `noUnexplainedJargon: ${jargon.join('; ') || 'none'}`);
 const four = [], pre = [], prim = [];
 for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) {
   await fresh(`#/build/new?goal=${g}&step=${s}`); await p.waitForFunction((n) => document.querySelectorAll('.cf-steps li .cf-lab').length === n, LABELS.length, { timeout: 15000 }).catch(() => {}); /* a slow runner draws the steps after the page */
-  const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(LABELS)) four.push(`${g}${s}`);
+  const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(g === 'golden-path' ? GP_LABELS : LABELS)) four.push(`${g}${s}`);
   if (await p.locator('.cf-form .cf-err:not([hidden])').count()) pre.push(`${g}${s}`);
   prim.push(await p.locator('.cf-form .btn.primary:visible').count());
 }
