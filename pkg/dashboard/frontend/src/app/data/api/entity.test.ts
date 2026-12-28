@@ -448,9 +448,9 @@ describe('the entity pages', () => {
     // no revision read: the Environments fold stays out rather than claiming none
     expect(document.querySelector('#s-envs')).toBeNull();
     // the tabs are Overview | Changes | History | Cost, Overview current
-    expect([...document.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['Overview', '#/services/payments-service', 'page'], ['Changes', '#/services/payments-service/changes', null], ['History', '#/services/payments-service?tab=history', null], ['Cost', '#/services/payments-service?tab=cost', null]]);
+    expect([...document.querySelectorAll('nav.tabs a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([['Overview', '#/services/payments-service', 'page'], ['Changes', '#/services/payments-service/changes', null], ['History', '#/services/payments-service/history', null], ['Cost', '#/services/payments-service/cost', null]]);
     unmount(app); app = undefined; document.body.innerHTML = '';
-    history.replaceState(null, '', '#/services/payments-service?tab=cost');
+    history.replaceState(null, '', '#/services/payments-service/cost');
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     expect(text('.cost-sec .r')).toBe('?Unknown');
@@ -462,7 +462,7 @@ describe('the entity pages', () => {
     const m0 = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     const cost = { by: 'service', window: '30d', completeness: 'complete', managed: 'unknown', total: 1, meta: { asOf: '2026-12-01T10:00:00Z' }, sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }],
       items: [{ key: 'service:registry.example/' + m0.name, amounts: [{ amount: 1716, currency: 'EUR' }] }] };
-    history.replaceState(null, '', '#/services/payments-service?tab=cost');
+    history.replaceState(null, '', '#/services/payments-service/cost');
     app = mount(ViewService, { target: document.body, props: { m: { ...m0, cost: cost as never } } });
     flushSync();
     history.replaceState(null, '', '#/');
@@ -737,7 +737,7 @@ describe('the frame on every entity page', () => {
     expect([...document.querySelectorAll<HTMLAnchorElement>('.pa a')].find((x) => x.textContent === 'Message owner')!.getAttribute('href')).toBe('#/teams/payments'); // R9-16 (RC38): every spelling of a team opens its one page
     // History: the Audit log about it
     unmount(app!); app = undefined; document.body.innerHTML = '';
-    history.replaceState(null, '', '#/services/payments-service?tab=history');
+    history.replaceState(null, '', '#/services/payments-service/history');
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');
@@ -752,7 +752,7 @@ describe('the frame on every entity page', () => {
     expect(text('.wins')).toContain('Nothing Pacto did for payments-service in the last 24 hours is on record.');
     await vi.waitFor(() => expect(text('#svc-infra')).toContain("fraud-service?Can't tell"));
     unmount(app!); app = undefined; document.body.innerHTML = '';
-    history.replaceState(null, '', '#/services/payments-service?tab=history');
+    history.replaceState(null, '', '#/services/payments-service/history');
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');

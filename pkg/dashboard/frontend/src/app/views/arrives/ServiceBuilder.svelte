@@ -81,9 +81,10 @@
   import { byEnvOrder } from '../../data/builder/reads.ts';
   import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/builder/reads.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
-  import { doorSaid, doorTitle } from '../../kit/doors.ts';
+  import { doorSaid, doorTitle, DOOR_ONCE } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
   import { watch as watchDrafts, go as goKept } from '../../data/draftStore.ts';
+  import { refuseParam } from '../../data/urlParams.ts';
   import { toastAct, mayNow, may, writeDoor, type Want } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
@@ -184,6 +185,9 @@
   // R7-13: Plan the upgrade of an advisory opens where the version it fixes runs furthest along the ladder (prod, where the
   // advisory runs), never on test while the CVE runs in prod
   const env = $derived(((a) => (a && (!runsIn.length || runsIn.includes(a)) ? a : ''))(qp.get('env') ?? '') || (qp.get('cve') ? runsIn.at(-1) : runsIn[0]) || usualEnv || envs[0]?.name || '');
+  // R16-11 (RC52): an address naming an environment the service does not run in is said through the one notice
+  // (data/urlParams.ts refuseParam), with the environment shown instead, never dropped silently
+  $effect(() => { const a = qp.get('env') ?? ''; if (a && scope && env && runsIn.length && !runsIn.includes(a)) untrack(() => refuseParam('env', `${scope} does not run in ${a}, so the drawing shows ${env}`)); });
   // the picker lists the service's own environments; a new service, which runs nowhere yet, the platform's (cold test 2, C1)
   const pickEnvs = $derived([...new Set([...(runsIn.length ? runsIn : envs.map((r) => r.name)), ...(env ? [env] : [])])]);
   // cold test 3 C2: the picker scopes what the drawing shows, never where a change lands, and says so in one sentence
@@ -359,6 +363,9 @@
     undo.push(JSON.stringify($state.snapshot(c))); edits++; // the builder's own Undo brings it back too (cold test 6, C4)
     c = { id: c.id, env: c.env, scope: c.scope, nodes: [], edges: [] };
     if (model) seedScope(model, env);
+    // R16-11 (RC25): the door that started the draft is done once its draft is discarded: its once-only intent (gp=, add=)
+    // leaves the address, so a reload never starts the discarded draft again under a new draft=
+    for (const k of DOOR_ONCE) drop(k);
     keep(); flow.reset(); probe.reset(); sel = ''; say(`Draft discarded.${said ? '' : ' Undo brings it back.'}`);
   }
   // R6-10: once a proposal holds the draft (data/draftStore.ts sent, on the ask's write), the drawing shows what is

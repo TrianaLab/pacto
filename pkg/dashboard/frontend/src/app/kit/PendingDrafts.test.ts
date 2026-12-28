@@ -34,6 +34,19 @@ it('lists the drafts of its object with Review and publish and Withdraw, and Bui
   expect([...b.querySelectorAll('[data-act^="draft-publish:"]')].map((x) => x.getAttribute('data-act'))).toEqual(['draft-publish:d2', 'draft-publish:d3']);
 });
 
+// R16-07 (RC46): the expiry names who acts on the draft (its owning team publishes it), never "a person signs it" to the
+// person who just signed and sent it
+it('says who publishes a pending draft before it lapses, never that a person signs it', async () => {
+  const mineDraft = { ...d('d1', 'service', 'pay'), actorClass: 'person', author: 'alice', owner: 'payments' };
+  vi.spyOn(api, 'blockDrafts').mockResolvedValue({ ...list, drafts: [mineDraft] } as never); pending([mineDraft]);
+  const a = document.createElement('div'); document.body.append(a);
+  apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
+  await settle();
+  const line = a.querySelector('[data-draft="d1"] .s')!.textContent!;
+  expect(line).not.toContain('signs it');
+  expect(line).toMatch(/lapses on .+ unless team payments publishes it/);
+});
+
 it('draws nothing when nothing is pending or the drafts cannot be read', async () => {
   vi.spyOn(api, 'blockDrafts').mockRejectedValue(new Error('404'));
   const a = document.createElement('div'); document.body.append(a);

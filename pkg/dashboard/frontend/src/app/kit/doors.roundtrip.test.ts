@@ -2,7 +2,7 @@
 // its tab, filter or search) returns to that exact page; the declare door keeps naming its workload after the builder
 // consumed adopt and name (DOOR_ONCE), so the heading and trail never fall back to a generic line.
 import { describe, it, expect, afterEach } from 'vitest';
-import { BUILDER_ORIGINS, DOOR_ONCE, builderHref, builderOrigin, declareDoor, doorTitle, type BuilderOrigin } from './doors.ts';
+import { BUILDER_ORIGINS, DOOR_ONCE, builderHref, builderOrigin, declareDoor, doorSaid, doorTitle, type BuilderOrigin } from './doors.ts';
 
 const q = (h: string) => new URLSearchParams(h.split('?')[1] ?? '');
 // what the builder's adopt door drops from the address once it seeds the declare flow (ServiceBuilder: adopt and name)
@@ -22,9 +22,25 @@ describe('R9-13: every builder door round-trips (RC25)', () => {
     const h2 = builderHref({ add: 'cache' }, o as BuilderOrigin);
     expect(builderOrigin(q(h2).get('from'), '', q(h2).get('back') ?? '')).toEqual(BUILDER_ORIGINS[o]);
   });
+  // R16-11 (RC52): the builder's own next door (the picker's Enter on a service name) keeps the way back the door carried
+  it.each(Object.keys(BUILDER_ORIGINS) as (keyof typeof BUILDER_ORIGINS)[])('a service picked in a door opened on %s still returns to that exact page', (o) => {
+    const page = `${BUILDER_ORIGINS[o][1]}${BUILDER_ORIGINS[o][1].includes('?') ? '&' : '?'}q=post`;
+    location.hash = page;
+    location.hash = builderHref({ add: 'cache' }, o as BuilderOrigin);
+    const u = q(builderHref({ svc: 'payments-worker', add: 'cache' }, o as BuilderOrigin));
+    expect(builderOrigin(u.get('from'), '', u.get('back') ?? '')).toEqual([BUILDER_ORIGINS[o][0], page]);
+  });
   it('a back that names another section or a script is never followed', () => {
     expect(builderOrigin('offerings', '', '#/settings')).toEqual(BUILDER_ORIGINS.offerings);
     expect(builderOrigin('offerings', '', 'javascript:alert(1)')).toEqual(BUILDER_ORIGINS.offerings);
+  });
+  // R16-11 (RC25): a door that started a new service names the trail only while that service is new; once it is published
+  // the heading reads Editing <service> and the trail never keeps "Start from" or "Describe" under it
+  it.each([['golden path', builderHref({ gp: 'http-service' }, 'offerings')], ['declare', declareDoor('shop/Deployment/legacy-billing', { name: 'legacy-billing' })]])('%s: the trail follows the heading once the service is published', (_k, h) => {
+    const u = q(h);
+    expect(doorSaid(u, 'payments-http-service-2', false, true), 'while the service is new').toBe(doorTitle(u, 'payments-http-service-2', true));
+    expect(doorTitle(u, 'payments-http-service-2', false)).toBe('Editing payments-http-service-2');
+    expect(doorSaid(u, 'payments-http-service-2', false, false)).toBe('Change payments-http-service-2');
   });
   it('the declare door names its workload before and after the builder consumes adopt and name', () => {
     const h = declareDoor('shop/Deployment/legacy-billing', { name: 'legacy-billing' });

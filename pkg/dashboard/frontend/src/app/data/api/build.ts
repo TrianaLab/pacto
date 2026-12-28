@@ -4,7 +4,7 @@
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
 import { isTeamKey, ownerName, teamSaid } from '../../../lib/team.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
-import { gateName, drawnAs } from '../../kit/vocab.ts';
+import { gateName, drawnAs, isDrafted, GATE_ASKED } from '../../kit/vocab.ts';
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
 
@@ -26,7 +26,7 @@ export function envNameCheck(x: EdDraft, v: string): NameCheck {
 export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: string, at: number, env: string, move = false) {
   const l = x.ladders.find((y) => y.id === lid); if (!l) return;
   const prev = l.path[at - 1], next = l.path[at];
-  const moving = move && prev && next ? (edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[`${prev}>${next}`] ?? []).filter((g) => !!g.block || g.state.startsWith('draft')) : [];
+  const moving = move && prev && next ? (edGraph(m, x).ladders.find((y) => y.id === lid)?.gates[`${prev}>${next}`] ?? []).filter((g) => !!g.block || isDrafted(g.state)) : [];
   edLadderPath(x, lid, [...l.path.slice(0, at), env, ...l.path.slice(at)]);
   for (const g of moving) {
     const b = g.block ?? blockFor(m, g.type);
@@ -40,10 +40,10 @@ export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: strin
 export const CHECK_KINDS = ['approval', 'readiness', 'impact', 'window', 'progressive', 'runtime', 'policy', 'external'];
 export type CheckKind = { kind: string; type: string; label: string; why: string };
 export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[]): CheckKind[] {
-  const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || g.state.startsWith('draft')));
+  const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || isDrafted(g.state)));
   return [
     // R6-02 (RC03): a kind only the reader's draft adds is proposed, said so, never "already on this step"
-    ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const proposed = onStep.some((g) => g.type === t && g.state.startsWith('draft')) && !onStep.some((g) => g.type === t && !g.state.startsWith('draft')); return { kind: k, type: t, label: gateName(k), why: proposed ? 'Already in your draft: proposed, not published yet.' : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const mine = onStep.filter((g) => g.type === t), proposed = mine.length > 0 && mine.every((g) => isDrafted(g.state)); return { kind: k, type: t, label: gateName(k), why: proposed ? (mine.some((g) => g.state === GATE_ASKED) ? 'Already sent for review: it waits for team platform, not published yet.' : 'Already in your draft: not sent yet.') : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
     { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];

@@ -90,7 +90,8 @@ import { sourceTone } from '../../data/facts.ts';
   $effect(() => { void live.tick; const t = m.team; if (!t) { tin = null; return; } let gone = false; readInput({ scope: 'teams', teams: ownerKey(t) }, teamLabel([t]), m.key).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
   const owners = $derived(tin ? attentionOf({ ...tin, acted: new Set(attStore.acted) }) : undefined);
   const enc = $derived(encodeURIComponent(m.name));
-  const tab = $derived(p.get('tab') === 'history' ? 'history' : p.get('tab') === 'cost' ? 'cost' : 'overview');
+  // R16-11 (RC52): the tab is the address's path (#/services/<n>/history, /cost), the one form svcTabs writes
+  const tab = $derived.by(() => { void p; const t = location.hash.split('?')[0].split('/')[3]; return t === 'history' || t === 'cost' ? t : 'overview'; });
   // Edit: the builder drawn here in place of the scene (?edit=1), for whoever may change the service
   const editing = $derived(p.get('edit') === '1' && tab === 'overview');
   // Add data opens its own flow, which reads the answer again (door: offered while it loads, RC85)

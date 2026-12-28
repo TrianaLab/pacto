@@ -1158,3 +1158,17 @@ describe('the platform map draft store (W02, RC46)', () => {
     expect(edRebase(edLoad(moved), edLoad(moved), edLoad(moved))).toEqual(edLoad(moved)); // nothing edited, nothing moves
   });
 });
+
+// R16-07 (RC46): a create flow is one draft. A pick of another source replaces the draft the toast says it replaced: one
+// record is left, the new source's, and the Undo that saves the old draft again leaves the old one alone
+it('a create flow repicked from another source keeps one draft, the one it shows (R16-07)', () => {
+  localStorage.clear();
+  const gp = (n: string) => ({ n, key: `template:default/${n}`, v: '', prov: 'inferred', pub: 'backstage', sig: '', created: 0, acceptable: true });
+  const [a, b] = cfFound('golden-path', { offerings: [], golden: [gp('springboot'), gp('objectstore')] } as never);
+  cfSave({ ...cfNew('golden-path'), name: 'a', owner: 'payments', pick: a } as never);
+  cfSave({ ...cfNew('golden-path'), name: 'b', owner: 'payments', pick: b } as never);
+  const left = () => drafts.all().filter((r) => r.kind === 'wizard').map((r) => r.source);
+  expect(left()).toEqual([`${b.src}:${b.id}`]);
+  cfSave({ ...cfNew('golden-path'), name: 'a', owner: 'payments', pick: a } as never);
+  expect(left()).toEqual([`${a.src}:${a.id}`]);
+});

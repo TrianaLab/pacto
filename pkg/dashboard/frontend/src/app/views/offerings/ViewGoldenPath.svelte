@@ -92,6 +92,9 @@
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
 {:else if !gp || !t}
   <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
+  <!-- R16-07 (RC46): on Build's page (edit), one that exists only as a proposal lists that proposal, the page a draft's See the
+       draft opens (data/draftPage.ts ownPage), never only "not live yet" -->
+  {@render edit?.drafts?.()}
 {:else}
   <Crumb parts={crumb} level="golden-path" />
   <PageHeader title={name} owner={edit ? owner || PLATFORM : undefined} verdict="Created from it: {factSaid(GS)}." {code} dels={edit?.dels(kids.map((v) => v.label), GS, ver) ?? []} more={edit?.more}>{#snippet sub()}{ver}{owner ? ` · owner ${owner}` : ''} · {sig}{/snippet}{#snippet primary()}{#if !edit}<Act action={ownWant('request', `a new service from ${name}`)} class="btn primary" href={startHref(name)} title="Start a service from {name}; its contract records the golden path" data-gp-start={name}>Start from it</Act>{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}</PageHeader>

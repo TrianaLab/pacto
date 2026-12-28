@@ -22,7 +22,7 @@ async function load(r: Route) {
   if (!name || sub === 'changes' || sub === 'upgrade-origin') return missing;
   switch (area) {
     case 'services': {
-      if (sub !== 'contract' && !(sub === 'v' && ver)) return { ...base, ...(sub ? missing : await loadService(name)) };
+      if (sub !== 'contract' && !(sub === 'v' && ver)) return { ...base, ...(sub && sub !== 'history' && sub !== 'cost' ? missing : await loadService(name)) };
       // diffFor: ?compare=a..b opens What changed from a to b at the top of the contract page
       const [a, b] = (r.query.get('compare') ?? '').split('..');
       // historySection: the whole history read for the address (window, filters, jump), beside the contract

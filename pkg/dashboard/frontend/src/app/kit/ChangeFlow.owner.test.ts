@@ -29,3 +29,17 @@ for (const [team, may] of [['payments', true], ['orders', false]] as const) it(`
   expect(d.textContent, 'never the kind owner the object reference reads').not.toMatch(/team platform/i);
   if (!may) expect(d.textContent).toMatch(/team orders/i);
 });
+
+// R16-11 (RC52): before the send nothing waits anywhere, so the review's next step offers no link out of it (See where it
+// waits opened Data sources on a list that did not hold the change yet); the result's See the draft opens it once it waits
+it('a review sent to another team offers no link to where it waits before it is sent', async () => {
+  session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
+  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', name: 'argocd-2', declarations: 'x: 1\n', intentDigest: 'sha256:s' } as never);
+  const flow = createBlockFlow(() => [{ kind: 'source', name: 'argocd-2' } as never], { propose: () => 'platform' });
+  const d = document.createElement('div'); document.body.append(d);
+  apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'source', name: 'argocd-2', home: '#/sources', edit, sentences: [{ text: 'Connect Argo CD as source argocd-2' }] } }));
+  flushSync();
+  d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+  expect(d.textContent).toContain('Team platform reviews it in their Review');
+  expect([...d.querySelectorAll('a')].map((a) => a.textContent!.trim())).not.toContain('See where it waits');
+});

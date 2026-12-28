@@ -7,11 +7,12 @@ import { possessive } from '../../kit/words.ts';
 import { toneOf, wordOf } from '../../data/states.ts';
 
 export const chgHref = (n: string) => `#/services/${encodeURIComponent(n)}/changes`;
-// svcTabs: a service page's tabs (#600 M16 phase 7), Overview | Changes | History | Cost; Changes is its own address
+// svcTabs: a service page's tabs (#600 M16 phase 7), Overview | Changes | History | Cost; R16-11 (RC52): each tab is its own
+// path, one address form (router.ts SVC_TAB_PATHS redirects the ?tab= form to it)
 export type SvcTab = 'overview' | 'changes' | 'history' | 'cost';
 export const svcTabs = (n: string, cur: SvcTab): { items: [string, string, null, string][]; cur: string } => {
   const h = `#/services/${encodeURIComponent(n)}`;
-  return { items: [['Overview', h, null, 'overview'], ['Changes', chgHref(n), null, 'changes'], ['History', `${h}?tab=history`, null, 'history'], ['Cost', `${h}?tab=cost`, null, 'cost']], cur };
+  return { items: [['Overview', h, null, 'overview'], ['Changes', chgHref(n), null, 'changes'], ['History', `${h}/history`, null, 'history'], ['Cost', `${h}/cost`, null, 'cost']], cur };
 };
 
 // stepTag (R13-28, RC94): the revision a change landed in, worded by what the change did: a removed operation was removed

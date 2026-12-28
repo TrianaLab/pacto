@@ -270,13 +270,15 @@ describe('every redirect is said', () => {
   });
 });
 
-// R5-34 (RC52): every tab of a service answers both address shapes
+// R5-34, R16-11 (RC52): every tab of a service has one address form, the path its tab link writes; the ?tab= form lands on it
 import { route as rt } from './router.ts';
-it('a service tab answers ?tab= and a path alike (R5-34)', () => {
-  expect(rt('#/services/orders/history')).toEqual({ kind: 'redirect', to: '#/services/orders?tab=history' });
-  expect(rt('#/services/orders/cost?show=all')).toEqual({ kind: 'redirect', to: '#/services/orders?show=all&tab=cost' });
-  expect(rt('#/services/orders?tab=changes')).toEqual({ kind: 'redirect', to: '#/services/orders/changes' });
-  expect(rt('#/services/orders?tab=history').kind).toBe('area');
+import { svcTabs } from './views/changes/changes.ts';
+it('a service tab has one address, its path, and ?tab= lands on it (R5-34, R16-11)', () => {
+  for (const [label, href, , id] of svcTabs('orders', 'overview').items) {
+    expect(href, `${label} is a path`).not.toContain('?');
+    expect(rt(href).kind, `${label} draws a page`).toBe('area');
+    if (id !== 'overview') expect(rt(`#/services/orders?tab=${id}&show=all`), `?tab=${id}`).toEqual({ kind: 'redirect', to: `${href}?show=all` });
+  }
 });
 
 // R6-09 (RC52) detector: an old address that lands in another area must land on the page that answers the question the
@@ -347,7 +349,7 @@ describe('a crumb never resolves to its own page (R10-13)', () => {
   });
   it('the Build crumb of New service opens Build, and an address that does not redirect is kept as written', () => {
     expect(parentHref('#/build?goal=service', '#/build/service?from=build')).toBe('#/build');
-    expect(parentHref('#/services/orders', '#/services/orders?tab=history')).toBe('#/services/orders');
+    expect(parentHref('#/services/orders', '#/services/orders/history')).toBe('#/services/orders');
     expect(parentHref('#/owners/commerce', '#/')).toBe('#/teams/commerce');
   });
 });

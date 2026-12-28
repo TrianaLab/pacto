@@ -47,6 +47,17 @@ export function entityLinkIssues(file: string, src: string): string[] {
   return [...new Set(bad)];
 }
 
+// R16-11 (RC52): a link that opens a draft (See the draft, See where it waits) is built by draftHref (data/draftPage.ts), the
+// one rule of the page that lists a draft beside what it changes, never a section address written by hand
+export const draftLinkIssues = (file: string, src: string): string[] =>
+  [...src.matchAll(/<a\b[^>]*\bhref="#\/[^"]*"[^>]*>(?:(?!<\/a>)[\s\S])*?(?:the draft|where it waits)(?:(?!<\/a>)[\s\S])*?<\/a>/g)].map((m) => `${file}: ${m[0].slice(0, 90)}: a draft's link written by hand: build it with draftHref`);
+it('every link to a draft is built by draftHref (R16-11, RC52)', () => {
+  const bad = walk(SRC).filter((f) => f.endsWith('.svelte')).flatMap((f) => draftLinkIssues(relative(SRC, f), readFileSync(f, 'utf8')));
+  expect(bad).toEqual([]);
+  expect(draftLinkIssues('x.svelte', `<a class="btn" href="#/sources">{to ? 'See the draft in Data sources' : 'Back'}</a>`), 'seeded').not.toEqual([]);
+  expect(draftLinkIssues('x.svelte', `<a class="btn" href={draftHref({ kind, name })}>See the draft</a>`)).toEqual([]);
+});
+
 it('every entity page is addressed by its key, never by the name it shows (R16-11, RC52)', () => {
   const bad = walk(SRC).filter(isSrc).flatMap((f) => entityLinkIssues(relative(SRC, f), readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);

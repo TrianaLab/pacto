@@ -107,6 +107,9 @@
 
 {#if !o}
   <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
+  <!-- R16-07 (RC46): on Build's page (edit), one that exists only as a proposal lists that proposal, the page a draft's See the
+       draft opens (data/draftPage.ts ownPage), never only "not live yet" -->
+  {@render edit?.drafts?.()}
 {:else}
   <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} level={edit ? lv : undefined} />
   {#if edit && tab !== 'history' && !inferred && impl0}<!-- R12-33 (RC90): the one How is this made? step down on the offering's overview too, never only behind its tab --><!-- the level shown and its step down stay in view while its part is scrolled to --><div class="lv-bar" data-lv-bar={lv}><StepDown n={lv} what={lvWhat} href={lv < 5 ? stepDownHref(name, back, from, lv + 1) : ''} /></div>{/if}

@@ -103,7 +103,7 @@
   const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}. ${deliverWords(null)}`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
   // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
   // once sent: its next step is their review, never "once published, the change is done"
-  const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.`, href: draftHref({ kind, name }), act: 'See where it waits' } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
+  const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.` /* R16-11 (RC52): nothing waits before the send, so no link leaves the review for an empty list; the result's See the draft opens it once it waits */ } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
   const nextSteps = $derived<Step[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
   const stops = $derived(isBlocked(ready));
   let useFrom = $state(false);

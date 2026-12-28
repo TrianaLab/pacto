@@ -30,6 +30,9 @@ export function builderHref(intent: BuilderIntent = {}, origin?: BuilderOrigin):
   // so the way back returns there, never to the section's first tab (from=offerings came back to Start, filter lost)
   const here = globalThis.location?.hash ?? '';
   if (origin && origin in BUILDER_ORIGINS && here !== BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1] && pathPart(here) === pathPart(BUILDER_ORIGINS[origin as keyof typeof BUILDER_ORIGINS][1])) q.set('back', here);
+  // R16-11 (RC52): a builder door opened from a builder address of the same origin (the picker's Enter on a service name)
+  // carries that address's way back, so the trail still returns to the origin's exact page, never its first tab
+  else if (origin && isBuilderHash(here)) { const cur = new URLSearchParams(here.split('?')[1] ?? ''); if (cur.get('from') === origin && cur.get('back')) q.set('back', cur.get('back')!); }
   return (svc ? `#/services/${encodeURIComponent(svc)}` : '#/build/service') + (q.size ? '?' + q : '');
 }
 // DOOR_ONCE (R7-18, RC25): the intents the builder consumes from its address once acted on, because acting again on a
@@ -54,9 +57,12 @@ export function doorSaid(q: URLSearchParams, scope = '', inPlace = false, fresh 
   // R9-13 (RC25): the declare door keeps naming its workload once the builder consumed adopt and name from the address:
   // its origin (from=service:<name>) still names it, so the heading and the trail never fall back to a generic line
   const of = g('name') || g('adopt') || (g('from').startsWith('service:') ? g('from').slice(8) : '');
-  if (g('declare') && of) return `Describe ${of.split('/').pop()} in a contract`;
-  if (g('declare')) return 'Describe a running workload in a contract';
-  if (g('gp')) return `Start from ${g('gp')}`;
+  // R16-11 (RC25): a door that starts a new service (a golden path, a declare) names the page only until that service is
+  // published; then the trail reads as the heading does (doorTitle: Editing <service>), never "Start from" under it
+  const starting = !scope || fresh;
+  if (starting && g('declare') && of) return `Describe ${of.split('/').pop()} in a contract`;
+  if (starting && g('declare')) return 'Describe a running workload in a contract';
+  if (starting && g('gp')) return `Start from ${g('gp')}`;
   if (g('add')) return `Add ${g('add')}${to}`;
   if (g('find')) return `Add ${withArticle(g('find'))}${to}`;
   if (g('through')) return `Route ${scope || 'a service'} through ${g('through')}`;
