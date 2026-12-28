@@ -45,11 +45,10 @@
   // the fields are typed, not first at Review; each refusal shows at the field its flag names, and it drives Review
   // (ChangeFlow blocked)
   // R16-14: a refusal names a field by its flag (--reason) or by its body key (acceptVulnerability.reason): both show at
-  // that field, never as a form-wide raw key. An empty reason is required()'s, said in words as the action's reason, and
-  // the check runs once there is a reason to judge, so no validator message shows before the person typed one
+  // that field, never as a form-wide raw key; an empty reason is the plan check's own words, as every other rule
   const AT: Record<string, string> = { '--until': 'until', '--reason': 'reason', until: 'until', reason: 'reason' };
-  const fc = new FieldCheck(() => { if (!target || !reason.trim()) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? AT[path.split('.').pop() ?? ''] ?? '');
-  const v = $derived(validation([required('svc', target, 'the service the exception is for'), required('reason', reason, mode === 'withdraw' ? 'the reason you withdraw it' : 'the reason it is accepted'), ...fc.rules]));
+  const fc = new FieldCheck(() => { if (!target) return null; const c = { kind: 'service', name: target, acceptVulnerability: $state.snapshot(body) }; return () => planChange(c as never).then((r) => r.refusals ?? []); }, (path) => AT[path] ?? AT[path.split('.').pop() ?? ''] ?? '');
+  const v = $derived(validation([required('svc', target, 'the service the exception is for'), ...fc.rules]));
   // R6-12 (RC50): the record covers every revision of the service the advisory lists, and the review names each one, so
   // the scope it publishes is the scope it says
   const revs = $derived([...new Set(items.filter((x) => x.service === target).map(revOf))]);

@@ -269,9 +269,12 @@ type BlockAccept struct {
 // BlockAcceptVulnerability is one vulnerability a service owner accepts
 // until a date.
 type BlockAcceptVulnerability struct {
-	ID       string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
-	Until    string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
-	Reason   string `json:"reason" minLength:"1" maxLength:"500" doc:"Why the vulnerability is accepted, or why the exception is withdrawn"`
+	ID    string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	Until string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
+	// Reason has no minLength: an empty reason is the plan's own refusal
+	// (validation.ReasonRefusal), said in words at the reason field, never the
+	// schema validator's "expected length >= 1" at the body key.
+	Reason   string `json:"reason" maxLength:"500" doc:"Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is the plan's refusal"`
 	Withdraw bool   `json:"withdraw,omitempty" doc:"Withdraw the exception the newest published version holds for the vulnerability instead: the newest record wins"`
 }
 

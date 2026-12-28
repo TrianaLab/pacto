@@ -3014,7 +3014,7 @@ export interface components {
         BlockAcceptVulnerability: {
             /** @description The vulnerability, such as CVE-2026-0001 */
             id: string;
-            /** @description Why the vulnerability is accepted, or why the exception is withdrawn */
+            /** @description Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is the plan's refusal */
             reason: string;
             /** @description The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal */
             until?: string;
