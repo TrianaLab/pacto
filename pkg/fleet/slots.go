@@ -230,8 +230,8 @@ type StackPart struct {
 	// none does): what Tone, Word and a head's Said read, never served
 	// beside them.
 	Phase string `json:"-"`
-	Tone          string `json:"tone" enum:"ok,warn,err,unknown"`
-	Word          string `json:"word"`
+	Tone  string `json:"tone" enum:"ok,warn,err,unknown"`
+	Word  string `json:"word"`
 }
 
 // StackHead is a head and its parts: Worst is the tone of the head's box
