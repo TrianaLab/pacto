@@ -20,10 +20,11 @@
   import { cfCollected, collectedSaid } from './arrives.ts';
   import { planFiles, unreadOf } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
+  import { planChange } from '../../data/flows/reads.ts';
   import { availChanges } from '../../data/builder/avail.ts';
   import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
   import { proposalOf } from '../../kit/propose.ts';
-  import { FieldCheck, ruleCheck, fieldResult, refusalsAt } from '../../kit/fieldCheck.svelte.ts';
+  import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
   import { validation, required, form } from '../../kit/validation.ts';
   // cfView() (#600, M10b): one create goal, its four steps and the rail of what the request creates. An
   // offering and a golden path, the two kinds the kernel plans today, start from a release that runs, a starter, an
@@ -165,6 +166,10 @@
   const rc = new FieldCheck(() => (k === 'offer' && d.tab === 'own' && d.ownMode === 'have' && d.ownRef.trim() ? ruleCheck('chartRef', 'chart', d.ownRef, 'ownRef') : null));
   // the owner names a team Pacto reads: the server's entity rule, as it is typed (EntityPick shows it)
   const oc = new FieldCheck(() => (builds && d.owner.trim() ? ruleCheck('entity', 'team', d.owner, 'owner') : null));
+  // R16-08 (RC05): the draft's plan, the check its publish runs, as it is typed: each refusal at the step and field its path
+  // names (cfStepOf; a path no step sets is the review's own, 'plan'), planned as the flow plans it (a proposal as its ask, read as the check starts so a session refresh never re-runs it), so a step's Continue waits on what the plan cannot use
+  // there (no owner, a template it cannot read or name) and no step is ticked over a mistake only step 4 used to say
+  const pc = new FieldCheck(() => { if (!builds || !d.pick || step >= 4) return null; const c = cfChange(d), asking = untrack(() => !!flow.proposeTo); return () => planChange(c as never, asking).then((p) => p.refusals ?? []); }, (p) => cfStepOf(p).f || 'plan');
   // R15-forms (RC05, survivor 2): the steps' one validation result, made only of the server's checks (the name, the version,
   // the owner) and the presence of what a person picks or types (required()): no mistake of the draft is judged here. What
   // only the plan knows (a first publish's owner, the interface's pinned reference, the adapter's values) is the plan's
@@ -172,10 +177,12 @@
   const wv = $derived(validation([
     required('pick', d.pick?.id, d.goal === 'offer' ? 'what to offer: pick it' : 'the template to start from: pick it'),
     ...nc.rules, ...vc.rules, ...buildRules(), ...oc.rules,
+    // (on Review the flow's own plan of the same change says it, pErrs, so pc checks only the steps before it: said once)
+    ...pc.rules,
   ]));
   // the step a field is set on (a check still running holds the step on screen); the code a field's refusal carries
   const stepOf = (f: string) => (f === '' ? at : f === 'pick' || f === 'name' ? 1 : f === 'version' ? 2 : f === 'owner' || f === 'adapter' || f.startsWith('ad.') ? 3 : 4);
-  const codeAt = (f: string) => [...nc.at(f), ...vc.at(f), ...oc.at(f)][0]?.code ?? (wv.of(f) ? 'ParameterRequired' : '');
+  const codeAt = (f: string) => [...nc.at(f), ...vc.at(f), ...oc.at(f), ...pc.at(f)][0]?.code ?? (wv.of(f) ? 'ParameterRequired' : '');
   const stepWhy = (n: number) => wv.reasons.find((r) => stepOf(r.field) === n)?.why ?? '';
   // a later step with nothing picked opens step 1 and says why, as the gate note does (a ?use= pick lands first)
   // a pick whose own step still refuses it (a name already in the catalog) holds the flow there too: the later steps never
@@ -213,7 +220,8 @@
   function pick(it: CfPick) {
     const keep = touched.name && !!d.name;
     const r = cfRepick($state.snapshot(d) as typeof d, it, keep);
-    d = r.d; flow.reset(); input();
+    // R16-08: what was picked is the person's choice, so the plan's verdict on it shows at once (a template it cannot read)
+    d = r.d; touched.pick = true; flow.reset(); input();
     if (!keep) { freeing = true; void freeName(d.name).finally(() => (freeing = false)); }
     if (r.was?.pick) { const was = r.was; toast(`Started a new draft from ${it.title}. Your draft from ${was.pick!.title} was replaced.`, { act: ['Undo', () => { d = was; }] }); }
   }
@@ -365,7 +373,7 @@
           <p class="more cf-ask">Not sure which to pick? <AgentPrompt spec={ownSpec} /></p></section>
       {:else if d.tab === 'own'}
         <p class="more" data-cfgpown="1">A golden path starts from a template: a starter repository, kept in a portal such as Backstage, with the files and settings every new service begins with. Point to one your portal holds.</p>
-        <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r" aria-invalid={fieldResult('pick', refusalsAt(pErrs, (p) => (['start', 'template', 'inferred', 'wrap', 'catalog'].some((x) => p.startsWith(x)) ? 'pick' : ''), 'pick')).invalid('pick')}></label>
+        <label class="fld"><span>Where the template lives</span><input data-cff="gpRef" data-cfownref="1" bind:value={d.ownRef} placeholder="default/springboot-service" autocomplete="off" spellcheck="false" aria-describedby="cf-own-r" aria-invalid={pc.invalid('pick')}></label>
         <p class="more" id="cf-own-r">A template your catalog holds, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act action="local" class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => { pick(cfOwnPick(d.ownRef.trim())); requestAnimationFrame(() => document.getElementById('cf-ph')?.focus()); }}>Use this template</Act></div>
         <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href={docsAt('golden-paths.md')} target="_blank" rel="noopener">How golden paths work</a></p>
@@ -402,7 +410,7 @@
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} data-field="adapter.{e}" value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
         {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={pErrs} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} own bind:picked={() => d.avail ?? [], (v) => (d.avail = v)} bind:edits={() => d.availEdits, (v) => (d.availEdits = v)} /></section>{/if}
-    <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} check={oc} field="owner" placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint="The team that owns it. {k === 'offer' ? 'An offering' : 'A golden path'} published for the first time needs one." oninput={() => (touched.owner = true)} />
+    <EntityPick kind="team" blank label="Owner (team)" bind:value={d.owner} check={oc} field="owner" placeholder="Type a team" attrs={{ 'data-cff': 'owner' }} hint={k === 'offer' ? 'The team that owns it. An offering published for the first time needs one.' : 'The team that owns it. Continue waits here when the plan needs one; a template from your portal may take its owner in a later version.'} oninput={() => (touched.owner = true)} />{#if !oc.of('owner')}{@render ferr('owner')}{/if}
   {:else}
     <h2 id="cf-h" tabindex="-1">Review and publish</h2>
     {@render step4()}

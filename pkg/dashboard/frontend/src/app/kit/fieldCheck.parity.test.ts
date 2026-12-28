@@ -49,6 +49,7 @@ import ExportChart from '../views/arrives/ExportChart.svelte';
 import AudSaved from '../views/ops/AudSaved.svelte';
 import CfView from '../views/arrives/CfView.svelte';
 import { CF_GOALS, cfNew } from '../data/api/arrives.ts';
+import { NEW_RULE } from '../data/delivery.ts';
 import * as drafts from '../data/draftStore.ts';
 import { verdictHits, allSrc, SRCDIR } from './verdicts.testkit.ts';
 import FixFlow from './FixFlow.svelte';
@@ -77,12 +78,13 @@ async function gate(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
   const g = document.createElement('div'); document.body.append(g);
-  const r: EditRule = { t: 'external', prov: String(c.input.prov ?? '') };
+  // R16-08: the rule of the case's gate type with its own fields (a change window's days and hours), never only an external
+  // check's provider: every type's parameters go through the one plan check
+  const r: EditRule = c.input.t ? { ...NEW_RULE[String(c.input.t)], ...c.input } as EditRule : { t: 'external', prov: String(c.input.prov ?? '') };
   apps.push(mount(GateRule, { target: g, props: { r, id: 'x' } }));
   await checked();
-  const field = g.querySelector<HTMLInputElement>('[data-grule=external] input')!;
   // the Add to draft beside the rule reads the rule's one result (GateDialog): the form says it through use:form
-  return { said: [...g.querySelectorAll('[role=alert], [role=status], .ferr')].map((e) => e.textContent?.trim()).filter(Boolean).join(' | '), invalid: field.getAttribute('aria-invalid') === 'true', confirmOff: g.querySelector('[data-grule]')?.getAttribute('data-form') === 'refused' };
+  return { said: [...g.querySelectorAll('[role=alert], [role=status], .ferr')].map((e) => e.textContent?.trim()).filter(Boolean).join(' | '), invalid: !!g.querySelector(`[data-grule=${r.t}] [aria-invalid="true"]`), confirmOff: g.querySelector('[data-grule]')?.getAttribute('data-form') === 'refused' };
 }
 
 async function scale(c: Case, answer: Case | null): Promise<Seen> {
@@ -573,6 +575,28 @@ async function chart(c: Case, answer: Case | null): Promise<Seen> {
   return seen;
 }
 
+// R16-08 (RC05): a golden path's steps (CfView): the template you point to, and each later field, are judged by the plan
+// of the draft as it is typed, so the step that sets the refused field keeps its Continue off and says the plan's reason
+async function goldenpath(c: Case, answer: Case | null): Promise<Seen> {
+  ruled(null);
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  vi.spyOn(api, 'blockPlan').mockImplementation(async () => { if (answer) throw Object.assign(new ApiError(422, answer.message, answer.code), { path: answer.path }); return { kind: 'golden-path', declarations: 'x', intentDigest: 'sha256:p', refusals: [] } as never; });
+  location.hash = '#/build/new?goal=golden-path&step=1';
+  const cat = { offerings: [], offTotal: 0, inferredOff: 0, golden: [], gpTotal: 0, asOf: '2026-12-26T00:00:00Z', partial: false, limits: [] };
+  const g = host();
+  apps.push(mount(CfView, { target: g, props: { goal: CF_GOALS.find((x) => x[0] === 'golden-path')!, step: 1, cat: cat as never, releases: [] as never, teams: ['payments'] } }));
+  await settle();
+  g.querySelector<HTMLButtonElement>('[data-cftab="own"]')!.click(); await settle();
+  const f = g.querySelector<HTMLInputElement>('[data-cff="gpRef"]')!;
+  typeIn(f, String(c.input.ref)); await settle();
+  g.querySelector<HTMLButtonElement>('[data-cfuseown]')!.click(); await checked();
+  const next = g.querySelector('[data-cfnext="1"]');
+  (next as HTMLButtonElement | null)?.click(); await settle();
+  const seen = { said: shownText(g.querySelector('#cf-e-pick')), invalid: g.querySelector<HTMLInputElement>('[data-cff="gpRef"]')?.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('[data-cfnext="1"]')) || !!g.querySelector('[data-cfstep="1"]') };
+  location.hash = ''; drafts.clear('wizard', 'golden-path'); await settle();
+  return seen;
+}
+
 // the platform map panels (EnvPanel, LadderPanel): each edit goes into the draft as made and each field shows the server's
 // verdict on it, the field rule's (POST /api/field-check) or the platform map plan's at the ladder's path. They have no
 // confirm of their own (the unsaved changes bar's Review plans the same draft), so a refusal is the field's
@@ -652,6 +676,7 @@ const FORMS: Record<string, Entry> = {
   savedview: { file: 'app/views/ops/AudSaved.svelte', run: savedview },
   create: { file: 'app/views/arrives/CfView.svelte', run: create },
   chart: { file: 'app/views/arrives/CfView.svelte', run: chart },
+  goldenpath: { file: 'app/views/arrives/CfView.svelte', run: goldenpath },
   fix: { file: 'app/kit/FixFlow.svelte', run: fixflow },
   catalog: { file: 'app/views/arrives/ImportCatalog.svelte', run: catalog },
   adopt: { file: 'app/views/ops/Adopt.svelte', run: adopt },
@@ -674,6 +699,14 @@ describe('the field validator is the plan check (R15-09)', () => {
     // a presence form is tied to the server's ParameterRequired, the one rule it keeps
     for (const [k, e] of Object.entries(FORMS)) if (e.presence) expect(CASES.filter((c) => c.form === k).map((c) => c.code), k).toEqual(['ParameterRequired']);
   }, 120_000);
+  // R16-08 (RC05): every gate type the gate form gives fields to has its own case, so each type's parameters go through the
+  // plan check and show at their field (a change window's days escaped while only an external check's provider had one)
+  it('every gate type with fields of its own has a case (R16-08)', () => {
+    const typed = new Set(CASES.filter((c) => c.form === 'gate').map((c) => String(c.input.t ?? 'external')));
+    const withFields = Object.entries(NEW_RULE).filter(([, r]) => Object.keys(r).length > 1).map(([t]) => t);
+    expect(withFields.length, 'the gate form offers types with fields').toBeGreaterThan(3);
+    expect(withFields.filter((t) => !typed.has(t)), 'give each gate type a case in internal/app TestFieldCheckCasesAreThePlanCheck').toEqual([]);
+  });
   for (const c of CASES) {
     it(`${c.form}: ${c.name}: the server's reason at the field, the confirm off`, async () => {
       const e = FORMS[c.form];

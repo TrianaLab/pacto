@@ -5,8 +5,9 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 const AD = 'oci://reg/adapters/postgresql-aws-rds:1.1.0@sha256:bb';
 const schema = { type: 'object', properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, securityGroups: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } };
-// the field check (POST /api/field-check: the name, the version, the owner) answers no refusal, as for values that hold
-vi.mock('../../../lib/api.ts', () => ({ api: new Proxy({}, { get: (_t, k) => (k === 'blockGet' ? async () => ({ inputSchema: schema }) : k === 'fieldCheck' ? async () => ({ refusals: [] }) : () => new Promise(() => {})) }) }));
+// the field check (POST /api/field-check: the name, the version, the owner) and the draft's plan as it is typed (R16-08:
+// POST /api/block/plan) answer no refusal, as for values that hold
+vi.mock('../../../lib/api.ts', () => ({ api: new Proxy({}, { get: (_t, k) => (k === 'blockGet' ? async () => ({ inputSchema: schema }) : k === 'fieldCheck' ? async () => ({ refusals: [] }) : k === 'blockPlan' ? async () => ({ kind: 'offering', intentDigest: 'sha256:p', refusals: [] }) : () => new Promise(() => {})) }) }));
 vi.mock('../../data/api/canonical.ts', async (orig) => ({ ...(await orig<object>()), interfaceStart: async () => ({ ref: 'oci://reg/interfaces/postgresql:1.0.0@sha256:aa', adapters: [{ ref: AD, label: 'AWS RDS' }] }) }));
 const { default: CfView } = await import('./CfView.svelte');
 const { CF_GOALS, cfNew } = await import('../../data/api/arrives.ts');

@@ -671,7 +671,7 @@ steps:
         with: {svc: billing}
       - use: deliver
         with: {svc: billing, ver: 0.1.0}
-      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}", refused: HostNotAllowed, text: held by invoices in staging}
+      - provisioned: {namespace: "${APP_NS}", stage: billing-staging, contract: "${C_billing_0.1.0}", refused: HostHeld, text: held by invoices in staging}
         save: B1
       - check:
           not: {get: {kind: "routes.${GROUP}", name: billing-route-staging, namespace: "${APP_NS}"}}

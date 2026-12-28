@@ -3,6 +3,7 @@ package delivery
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -106,7 +107,7 @@ func TestGateRefusesHostHeldByAnotherService(t *testing.T) {
 	in := exposureIn(map[string]any{"host": "Invoices.apps.acme.io."}, acmeLists)
 	holder(&in, map[string]any{"host": "invoices.apps.acme.io"})
 	v := parametersOf(t, in)
-	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostHeld) || !strings.Contains(v.Message, "is held by billing in staging") {
 		t.Fatalf("got %+v", v)
 	}
 	// Another host, or the same host in a report of another offering: no hold.
@@ -157,7 +158,7 @@ func TestGateRefusesHostHeldOnTheSameCluster(t *testing.T) {
 		in.Snapshot.Services[rep.ServiceKey] = &fleet.ServiceRecord{Key: rep.ServiceKey, Name: svc}
 		in.Snapshot.Revisions["billing@"+c1].ServiceKey = rep.ServiceKey
 		onClusters(&in, map[string]string{"staging": "hub", "production": "hub"})
-		if v := parametersOf(t, in); v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) ||
+		if v := parametersOf(t, in); v.Result != Fail || v.Citation["code"] != string(refusal.HostHeld) ||
 			!strings.Contains(v.Message, "host "+host+" is held by "+svc+" in production, which shares a cluster with staging") {
 			t.Fatalf("%s in production on staging's cluster: %+v", svc, v)
 		}
@@ -224,7 +225,7 @@ func TestGateHeldHostReportedUnderAnEarlierRevision(t *testing.T) {
 	in.Provisioned = []fleet.RawProvisioning{{Service: rep.Service, Digest: c3, Kind: rep.Kind, Name: rep.Name, Environment: rep.Environment,
 		Provider: rep.Provider, ExternalRef: rep.ExternalRef, Outcome: rep.Outcome, ObservedAt: rep.ObservedAt, Verified: true}}
 	v := parametersOf(t, in)
-	if v.Result != Fail || v.Citation["code"] != string(refusal.HostNotAllowed) || !strings.Contains(v.Message, "is held by billing in staging") {
+	if v.Result != Fail || v.Citation["code"] != string(refusal.HostHeld) || !strings.Contains(v.Message, "is held by billing in staging") {
 		t.Fatalf("got %+v", v)
 	}
 	// The running revision's Pacto status sets the values, and a report the
@@ -373,8 +374,9 @@ func TestContractHostRefusal(t *testing.T) {
 	fsys := fstest.MapFS{"staging.yaml": {Data: []byte("{}\n")}, "production.yaml": {Data: []byte("route:\n  host: " + host + "\n")}}
 	claim := HostClaim{Service: "invoices", Viewer: true, Snapshot: in.Snapshot}
 	r := ContractHostRefusal(claim, ct, fsys, in.To.ConfigRefs)
-	if r == nil || r.Code != refusal.HostNotAllowed || r.Path != "configurations.route.values.host" ||
-		!strings.Contains(r.Message, "host "+host+" is held by billing in production: use another host, or ask the team of billing to release it") {
+	// one cause in the message, one next step (the catalog's): never the two glued (R16-10)
+	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
+		r.Message != "host "+host+" is held by billing in production" || r.CLI != "use another host, or ask the team that holds it to release it" {
 		t.Fatalf("got %+v", r)
 	}
 	if r := ContractHostRefusal(HostClaim{Service: "invoices", Snapshot: in.Snapshot}, ct, fsys, in.To.ConfigRefs); r == nil || !strings.Contains(r.Message, "held by another service") {
@@ -383,7 +385,7 @@ func TestContractHostRefusal(t *testing.T) {
 	// The default environment: a contract with none, its host held there.
 	bare := &contract.Contract{Configurations: []contract.Configuration{{Name: "route", Ref: ct.Configurations[0].Ref, Values: map[string]any{"host": host}}}}
 	in.Snapshot.Provisioning[0].Environment = ""
-	if r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs); r == nil || !strings.Contains(r.Message, "held by billing in the default environment:") {
+	if r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs); r == nil || !strings.Contains(r.Message, "held by billing in the default environment") {
 		t.Fatalf("default environment: %+v", r)
 	}
 	refs := validation.ConfigRefs{"route": {Name: "route", Err: errFake("registry down")}}
@@ -391,5 +393,57 @@ func TestContractHostRefusal(t *testing.T) {
 	if ContractHostRefusal(claim, bare, fstest.MapFS{}, refs) != nil || ContractHostRefusal(claim, ct, unread, in.To.ConfigRefs) != nil ||
 		ContractHostRefusal(HostClaim{Service: "invoices"}, bare, fstest.MapFS{}, in.To.ConfigRefs) != nil {
 		t.Fatal("an unresolved configuration, an unreadable file or no graph refuses")
+	}
+}
+
+// TestContractHostRefusalJudgesItsOwnEnvironments (R16-08): a contract asks
+// for its hosts in each environment it runs in, those it declares, else
+// those the fleet runs it in (never a preview's), and one host asked for in
+// two of them that share a cluster is HostHeld at the later one's field;
+// on clusters of their own, or with no graph, it plans.
+func TestContractHostRefusalJudgesItsOwnEnvironments(t *testing.T) {
+	const host = "invoices.apps.acme.io"
+	in := exposureIn(map[string]any{"host": host}, acmeLists)
+	ct := in.To.Bundle.Contract
+	bare := &contract.Contract{Configurations: []contract.Configuration{{Name: "route", Ref: ct.Configurations[0].Ref, Values: map[string]any{"host": host}}}}
+	claim := HostClaim{Service: "invoices", Viewer: true, Snapshot: in.Snapshot}
+	if got := claim.EnvironmentsOf(bare); !slices.Equal(got, []string{""}) {
+		t.Fatalf("no environment declared or run: %v", got)
+	}
+	onClusters(&in, map[string]string{"staging": "hub", "production": "hub", "dev": "eu", "preview-1a2b": "hub"})
+	if got := claim.EnvironmentsOf(bare); !slices.Equal(got, []string{"dev", "production", "staging"}) {
+		t.Fatalf("the environments it runs in, never a preview's: %v", got)
+	}
+	r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs)
+	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
+		r.Message != "host "+host+" is asked for in both production and staging, which share a cluster: each environment of invoices serves its own host" {
+		t.Fatalf("got %+v", r)
+	}
+	// one cluster known in the fleet: shared whatever the targets say
+	one := in
+	one.Snapshot = &fleet.FleetSnapshot{Targets: in.Snapshot.Targets, GeneratedAt: in.Snapshot.GeneratedAt}
+	if r := ContractHostRefusal(HostClaim{Service: "invoices", Snapshot: one.Snapshot}, bare, fstest.MapFS{}, in.To.ConfigRefs); r == nil || r.Code != refusal.HostHeld {
+		t.Fatalf("one cluster: %+v", r)
+	}
+	in.Snapshot.Targets, in.Snapshot.Clusters = nil, nil
+	onClusters(&in, map[string]string{"staging": "hub", "production": "eu"})
+	if r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs); r != nil {
+		t.Fatalf("each on a cluster of its own: %+v", r)
+	}
+	// declared environments, each with its own file: one host apart from the other plans
+	ct.Environments = []contract.Environment{{Name: "staging", File: "staging.yaml"}, {Name: "production", File: "production.yaml"}}
+	in.Snapshot.Targets, in.Snapshot.Clusters = nil, nil
+	onClusters(&in, map[string]string{"staging": "hub", "production": "hub"})
+	apart := fstest.MapFS{"staging.yaml": {Data: []byte("{}\n")}, "production.yaml": {Data: []byte("route:\n  host: invoices-prod.apps.acme.io\n")}}
+	if r := ContractHostRefusal(claim, ct, apart, in.To.ConfigRefs); r != nil {
+		t.Fatalf("a host of its own in each: %+v", r)
+	}
+	// a configuration whose offering schema cannot be read judges no host of its own
+	unread := validation.ConfigRefs{"route": in.To.ConfigRefs["route"]}
+	r0 := unread["route"]
+	r0.Offering = nil
+	unread["route"] = r0
+	if r := ContractHostRefusal(claim, bare, fstest.MapFS{}, unread); r != nil {
+		t.Fatalf("an unread schema: %+v", r)
 	}
 }

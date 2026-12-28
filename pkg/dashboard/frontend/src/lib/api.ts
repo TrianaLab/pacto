@@ -528,7 +528,8 @@ async function unwrap<T>(p: Promise<FetchResult<T>>): Promise<T> {
     // each use a refused removal counts, as the plan's impact names it ({service, why})
     if (Array.isArray(impact)) err.impact = impact.flatMap((x) => (typeof (x as { service?: unknown } | null)?.service === 'string' ? [(x as { service: string }).service] : []));
     const bp = error as Partial<BlockPlan> | null;
-    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string')) err.blockPlan = bp as BlockPlan;
+    // a refused plan names its kind (a source refused for its scope has no declarations or digest, only its answer: R16-08)
+    if (bp && typeof bp === 'object' && (typeof bp.intentDigest === 'string' || typeof bp.declarations === 'string' || typeof bp.kind === 'string')) err.blockPlan = bp as BlockPlan;
     throw err;
   }
   return (data ?? null) as T;

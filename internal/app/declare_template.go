@@ -33,15 +33,13 @@ const templateReadsNoWorkload = "a golden path reads no workload"
 // the name rule and the bounds are the same. A catalog that cannot be read
 // is a refusal with its sanitized reason, never "no such template".
 func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject string) (*fleet.InferredTemplate, error) {
-	ref, ok := strings.CutPrefix(subject, fleet.TemplateSubjectPrefix)
-	ns, name, slash := strings.Cut(ref, "/")
-	if !ok || !slash || ns == "" || name == "" {
-		return nil, refusal.New(refusal.NameInvalid, subject, subject+" names no golden path: a catalog template is template:<namespace>/<name>")
+	// The fold skips a name of no form, so it is never found: say why
+	// (the one form rule, which the demo's plan applies too).
+	if why := fleet.TemplateSubjectProblem(subject); why != "" {
+		return nil, refusal.New(refusal.NameInvalid, subject, why)
 	}
-	if !contract.ValidSlug(name) {
-		// The fold skips such a name, so it is never found: say why.
-		return nil, refusal.New(refusal.NameInvalid, subject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name))
-	}
+	ref, _ := strings.CutPrefix(subject, fleet.TemplateSubjectPrefix)
+	_, name, _ := strings.Cut(ref, "/")
 	if baseURL == "" {
 		return nil, refusal.New(refusal.TemplateCatalogUnset, "--backstage-url", "accepting a template reads the Backstage catalog: "+refusal.Arg("--backstage-url <url>")+"; the reader token comes from PACTO_BACKSTAGE_TOKEN").WithCLI(DeclareRequest{TemplateSubject: subject, Service: name}.templateCommand(""))
 	}

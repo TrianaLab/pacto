@@ -102,6 +102,11 @@
       "find": "allowed hosts"
     },
     {
+      "code": "HostHeld",
+      "cause": "Another service or environment already serves this host on the same cluster.",
+      "step": "Use another host, or ask the team that holds it to release it"
+    },
+    {
       "code": "AgentsMayNotApprove",
       "cause": "You are an agent: you may prepare this decision, and a person decides it.",
       "step": "Ask a person to decide it"

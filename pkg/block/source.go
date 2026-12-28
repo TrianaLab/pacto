@@ -275,8 +275,11 @@ func ScopesOf(s Source, others []Source, q ScopeQuery) *SourceScopes {
 		}
 		return append([]string{want}, slices.DeleteFunc(slices.Clone(xs), func(x string) bool { return x == want })...)
 	}
-	for _, ns := range first(cmp.Or(s.str("namespace"), "*"), q.Namespaces) {
-		for _, c := range first(s.str("cluster"), q.Clusters) {
+	// the source's own cluster first, so the free scope a form offers for
+	// the cluster it shows is on that cluster (R16-08: a default the
+	// overlap rule refuses is never offered while a free one is there)
+	for _, c := range first(s.str("cluster"), q.Clusters) {
+		for _, ns := range first(cmp.Or(s.str("namespace"), "*"), q.Namespaces) {
 			if holder(c, ns) == nil {
 				out.Free = &SourceScope{Cluster: c, Namespace: ns}
 				return out

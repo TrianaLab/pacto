@@ -47,6 +47,7 @@ var persons = map[Code]Person{
 	RegistryUnreadable:           {Cause: "Pacto could not read the registry.", Step: "Check the data sources", Page: PageSources},
 	ParameterRequired:            {Cause: "A required field is empty.", Step: "Fill in {field}"},
 	HostNotAllowed:               {Cause: "This host is not on the list of hosts Pacto may connect to.", Step: "Use an allowed host, or ask a person on team platform to add this one to the allowed hosts in Settings", Page: PageSettings, Find: "allowed hosts"},
+	HostHeld:                     {Cause: "Another service or environment already serves this host on the same cluster.", Step: "Use another host, or ask the team that holds it to release it"},
 	NameTaken:                    {Cause: "Something already has this name.", Step: "Choose another name"},
 	TemplateNotFound:             {Cause: "The golden path names a template Pacto cannot find.", Step: "Open the golden paths in Build", Page: PageCatalog},
 	AdapterNotConformant:         {Cause: "The adapter does not provide everything its interface asks for.", Step: "Open the adapters in Build", Page: PageCatalog},

@@ -158,6 +158,7 @@ SlotTypeMismatch
 DefaultOutOfRange
 ParameterPrivileged
 HostNotAllowed
+HostHeld
 IssuerNotAllowed
 IdentityProviderNotAllowed
 StorageLocationNotAllowed

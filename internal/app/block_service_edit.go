@@ -764,7 +764,8 @@ const (
 // (cold test r2 C4). With no lists read it refuses nothing: the provision
 // gate judges the value against its own installation. A host another
 // service, or the service in another environment, holds on the cluster of
-// an environment the contract declares is HostNotAllowed too, judged by the
+// an environment the contract declares, or that two of its environments on
+// one cluster both ask for, is HostHeld, judged by the
 // provision gate's own rule (delivery.ContractHostRefusal) over the fleet
 // the caller reads (R15-hosts).
 func (s *Service) allowedValues(ctx context.Context, repo string, files map[string][]byte) (*contract.Contract, error) {
@@ -774,7 +775,10 @@ func (s *Service) allowedValues(ctx context.Context, repo string, files map[stri
 	}
 	bc := BlockCallerOf(ctx)
 	lists, snap := bc.Facts.Allowed, bc.Declare.Fleet
-	held := snap != nil && slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool { return r.Kind == "configuration" })
+	claim := delivery.HostClaim{Service: nc.Service.Name, Domain: contract.OCIDomain(contract.OCIScheme + repo), Viewer: true, Snapshot: snap}
+	// a host is judged against what others hold, and against the contract's
+	// own other environments (R16-08): with neither, nothing to resolve
+	held := snap != nil && (len(claim.EnvironmentsOf(nc)) > 1 || slices.ContainsFunc(snap.Provisioning, func(r fleet.ProvisioningRecord) bool { return r.Kind == "configuration" }))
 	if lists == nil && !held {
 		return nc, nil // nothing to judge the values against: resolve no offering
 	}
@@ -784,7 +788,6 @@ func (s *Service) allowedValues(ctx context.Context, repo string, files map[stri
 			return nil, &rs[0]
 		}
 	}
-	claim := delivery.HostClaim{Service: nc.Service.Name, Domain: contract.OCIDomain(contract.OCIScheme + repo), Viewer: true, Snapshot: snap}
 	if r := delivery.ContractHostRefusal(claim, nc, mapFS(files), refs); r != nil {
 		return nil, r
 	}

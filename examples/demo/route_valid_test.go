@@ -45,7 +45,8 @@ func TestDemoRouteThroughSharedGatewayIsValid(t *testing.T) {
 		t.Fatalf("a visibility of its own in prod: %d %s", rec.Code, rec.Body)
 	}
 
-	once := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{"add_configuration_refs": []any{route}}}
+	// test and prod share a cluster: the host is written once and prod sets its own (R16-08)
+	once := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: withHostPerEnvironment(map[string]any{"add_configuration_refs": []any{route}}, name, svc+".apps.example.io", svc+"-prod.apps.example.io")}
 	publishChange(t, h, once)
 	d := serviceDetail(t, h, svc)
 	q := w.fold.cur.Load()

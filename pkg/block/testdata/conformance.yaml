@@ -118,6 +118,16 @@ rows:
     admission: n/a
     after_apply: n/a
     kind: HostNotAllowed
+  - name: host held on the cluster
+    kinds: [service]
+    input: "host: web.example.com, which another service, or the service's other environment on the same cluster, already serves there (R16-08, R16-10)"
+    form: n/a
+    mcp: n/a
+    check: n/a
+    plan: HostHeld
+    admission: n/a
+    after_apply: n/a
+    kind: n/a
   - name: dns record name not allowed
     kinds: [service, offering]
     fixture: dns-name

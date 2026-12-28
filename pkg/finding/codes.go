@@ -122,6 +122,7 @@ const (
 	// offering's coded rule (x-pacto-refusal), and the two notes of a check
 	// that could not read what it needs.
 	CodeHostNotAllowed              Code = Code(refusal.HostNotAllowed)              // a host outside the installation's allowed domains
+	CodeHostHeld                    Code = Code(refusal.HostHeld)                    // a host another serves on the same cluster
 	CodeIssuerNotAllowed            Code = Code(refusal.IssuerNotAllowed)            // an issuer outside the installation's allowed issuers
 	CodeIdentityProviderNotAllowed  Code = Code(refusal.IdentityProviderNotAllowed)  // an identity provider outside the installation's list
 	CodeStorageLocationNotAllowed   Code = Code(refusal.StorageLocationNotAllowed)   // a backup storage location outside the installation's list
@@ -274,6 +275,7 @@ var registry = map[Code]codeMeta{
 	CodeParameterSensitive:             {CategoryConfigurationViolation, SeverityError},
 	CodeParameterRequired:              {CategoryMissingConfiguration, SeverityError},
 	CodeHostNotAllowed:                 {CategoryConfigurationViolation, SeverityError},
+	CodeHostHeld:                       {CategoryConfigurationViolation, SeverityError},
 	CodeIssuerNotAllowed:               {CategoryConfigurationViolation, SeverityError},
 	CodeIdentityProviderNotAllowed:     {CategoryConfigurationViolation, SeverityError},
 	CodeStorageLocationNotAllowed:      {CategoryConfigurationViolation, SeverityError},

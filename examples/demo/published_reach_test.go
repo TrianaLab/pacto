@@ -254,9 +254,11 @@ func TestDemoGoldenPathServiceIsFound(t *testing.T) {
 func TestDemoRouteReachesBothServices(t *testing.T) {
 	const svc = "payments-webhooks"
 	h, w := reachDemo(t)
-	change := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: map[string]any{"add_configuration_refs": []any{
+	// test and prod share a cluster, so each serves a host of its own (R16-08), as the builder writes it
+	change := dashboard.BlockChangeInput{Kind: "service", Name: svc, Origin: "canvas", Edit: withHostPerEnvironment(map[string]any{"add_configuration_refs": []any{
 		map[string]any{"name": "http-route-edge-gateway-api", "ref": routeRef(t, w.fold.cur.Load()), "required": true,
-			"values": map[string]any{"host": svc + ".edge-gateway", "visibility": "public", "gateway": "edge-gateway", "interface": "api"}}}}}
+			"values": map[string]any{"host": svc + ".edge-gateway", "visibility": "public", "gateway": "edge-gateway", "interface": "api"}}}},
+		"http-route-edge-gateway-api", svc+".edge-gateway", svc+"-prod.edge-gateway")}
 	var plan dashboard.BlockPlan
 	post(t, h, "/api/block/plan", change, &plan)
 	// the plan pins the gateway and asks no second person: its owner does not accept a route (pkg/block/gateway.go)
@@ -592,4 +594,15 @@ func TestDemoTabKeepsWhatItDoesNotFold(t *testing.T) {
 	if r := tab.keep(block.Plan{Change: block.Change{Kind: block.KindOffering}, Name: "cache"}, "x"); r.Repo != demoProducerRegistry+"/cache" {
 		t.Errorf("no registry answers %+v", r)
 	}
+}
+
+// withHostPerEnvironment is edit with test and prod declared, each with its
+// values file setting configuration cfg's host (testHost, prodHost): what the
+// builder writes for a service whose environments share a cluster, where
+// each serves a host of its own (R16-08).
+func withHostPerEnvironment(edit map[string]any, cfg, testHost, prodHost string) map[string]any {
+	edit["add_environments"] = []any{map[string]any{"name": "test", "file": "environments/test.yaml"}, map[string]any{"name": "prod", "file": "environments/prod.yaml"}}
+	edit["set_environment_values"] = []any{map[string]any{"environment": "test", "configuration": cfg, "values": map[string]any{"host": testHost}},
+		map[string]any{"environment": "prod", "configuration": cfg, "values": map[string]any{"host": prodHost}}}
+	return edit
 }
