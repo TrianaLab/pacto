@@ -1,1 +1,0 @@
-import{Dl as e,dl as t,kl as n,ks as r,us as i}from"./index-SBcdXegg.js";var a=n(null),o=null,s=()=>{if(!o){let t=r.fieldRules().then(n=>{o===t&&e(a,n,!0)},()=>{o===t&&(o=null)});o=t}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
