@@ -257,12 +257,12 @@ type Plan struct {
 	// Resolves are the published head's prerequisites, by the same rule
 	// over the same environments, that this plan no longer has: what the
 	// change resolves, the one source of every "resolved by this change".
-	Resolves     []prereq.Finding
+	Resolves []prereq.Finding
 	// Destroys are the data stores a removal of a service deletes: each
 	// configuration of its published head that claims a stateful offering,
 	// with the offering. The one source of what a removal's Review says it
 	// deletes.
-	Destroys []Destroyed
+	Destroys     []Destroyed
 	IntentDigest string
 	// BaseDigest is the head digest of the block's repository at plan time
 	// ("" for a new block); IntentDigest binds it, and publish compares it.
