@@ -111,8 +111,9 @@
   const first = $derived((fc.refusals ?? [])[0]);
   const bad = $derived(v && !v.ok ? { code: first?.code ?? '', msg: v.why, field: v.reasons[0].field } : null);
   const codeOf = (f: string) => fc.at(f)[0]?.code;
-  // checking: the source check has not answered the values held now
-  const checking = $derived(fc.pending);
+  // checking: the source check has not answered yet. A re-check keeps its last answer drawn (R17-11, RC106): the Review
+  // drawer and its sign-in stay open while it runs, and a refusal it lands moves the step back as it did
+  const checking = $derived(!fc.answered);
   const step = $derived(asked === 3 && bad && !checking ? 2 : asked);
   const found = $derived(srcFound(src));
   // the endpoint's own error shows once something is typed there; an empty endpoint (a cloud prefix alone too) is told
