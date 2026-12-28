@@ -267,7 +267,8 @@ func printServiceEdges(w io.Writer, sv *fleet.ServiceView) {
 	}
 	for _, c := range sv.Capabilities {
 		if len(c.Tools) > 0 || len(c.Skills) > 0 {
-			_, _ = fmt.Fprintf(w, "Revision %s (v%s): tools=%d skills=%d\n", c.Revision, c.Version, len(c.Tools), len(c.Skills)) // key=value: the keys never change
+			// key=value: the keys are names a reader greps for, never a noun a count inflects
+			_, _ = fmt.Fprintf(w, "Revision %s (v%s): %s=%d %s=%d\n", c.Revision, c.Version, "tools", len(c.Tools), "skills", len(c.Skills))
 		}
 	}
 }
