@@ -286,11 +286,12 @@ is refused.
 
 ## Create a service from the dashboard or an agent { #create-a-service-from-the-dashboard-or-an-agent }
 
-With a registry, a golden path's page in the dashboard carries
-**Create service**: name the service, pick its owner team and namespace, set
-the values of each offering, **Review** and **Sign as** to publish it. The
-handover gives you a `pacto init --from` command and a zip of the files; Pacto
-holds no Git token.
+With a registry, a golden path's page in the dashboard offers **Start from
+it**, which opens the service builder with what the path brings. Name the
+service, pick its owner team, set the values of each offering, then
+**Review and publish**. A service found running with no contract offers
+**Describe it in a contract**, which opens **Build a service** started from
+its workload. Pacto holds no Git token.
 
 An agent plans the same service with `pacto_block_plan`, kind `golden-path`
 and start `golden_path`, over `pacto mcp --transport stdio`, and

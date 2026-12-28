@@ -112,10 +112,8 @@ no trusted publisher signed is counted as untrusted and never used. See
 
 ### Declare an inferred service { #declare-an-inferred-service }
 
-A service found running with no contract offers **Describe it in a
-contract**, which opens **Build a service** started from its running
-workload. A service Pacto only inferred lists the drafts saved for it, and
-**Accept** or **Edit** on a draft opens **Declare this service**. It plans what
+A service Pacto only inferred lists its saved drafts; **Accept** or **Edit**
+on one opens **Declare this service**. It plans what
 [`pacto block publish service --start workload:<name>`](integrations/kubernetes/delivery-setup.md#declare-a-running-service) would publish, with
 your own credentials, and signs it with **Sign as** or saves an unsigned draft.
 The panel always shows the CLI command that does the same.

@@ -2568,6 +2568,7 @@ key, each a `secretKeyRef` to the Secret's key. `env` needs pactoVersion 2.6
 The dashboard reads what a connection gives the app from
 `GET /api/block/connection`, and the service builder sets `env` through the
 service edit `add_configuration_refs`.
+
 ## Validation layers { #validation }
 
 `pacto validate` tells you whether a contract is well-formed before anyone
