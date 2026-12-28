@@ -380,3 +380,20 @@ describe('inDecideOrder', () => {
     expect(inDecideOrder([old], [mine]).map((x: { key: string }) => x.key), 'a replaced row whose newer one is not listed still shows').toEqual(['old']);
   });
 });
+
+// R11-01: a found-running service in scope is a Review to-do that declares it (pkg/facts todoReview's review:found row):
+// the only one opens its declare door, several Home's found-running lens, the count the row's own
+describe('the found-running to-do', () => {
+  const base = { agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null } as never as AttInput;
+  const review = (row: string) => attentionOfServed({ ...base, served: { decide: [], fix: [], review: asRows(row) } })!.review;
+  it('names the only service and opens its declare door', async () => {
+    const { declareHref } = await import('./api/entity.ts');
+    const [x] = review('review:found 1 k8s:c1%2Fshop%2FDeployment%2Fcart cart');
+    expect(x).toMatchObject({ key: 'review:found', svc: 'cart', title: 'Declare cart, which Pacto found running with no contract', href: declareHref({ name: 'cart', key: 'k8s:c1%2Fshop%2FDeployment%2Fcart' }) });
+  });
+  it('counts several and opens the found-running lens', () => {
+    const [x] = review('review:found 3');
+    expect(x.title).toBe('Declare the 3 services Pacto found running with no contract');
+    expect(x.href).toContain('lens=inferred');
+  });
+});

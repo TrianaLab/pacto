@@ -14,6 +14,7 @@ import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
 import { decisionKey, decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
 import { previewItem, previewRow } from './previewTodo.ts';
 import { draftHref } from './draftPage.ts';
+import { declareHref } from './api/entity.ts';
 import type { FigId } from './figures.ts';
 import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
@@ -168,6 +169,10 @@ export function rowItem(r: FactRow, group: Group): AttItem {
   // a preview the reader asked for (the server serves one only while it asks something: ready, or ending within the hour)
   if (v.type === 'preview') return previewItem(v.preview);
   if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
+  // R11-01: the services in scope Pacto found running with no contract: the only one opens its declare door, several open
+  // Home's found-running lens (the count is the row's, served)
+  if (v.type === 'found') return v.svcKey ? { key: v.key, group, svc: v.name, title: `Declare ${v.name}, which Pacto found running with no contract`, why: FOUND_WHY, href: declareHref({ name: v.name, key: v.svcKey }), acts: [] }
+    : { key: v.key, group, svc: '', title: v.n != null ? `Declare the ${plural(v.n, 'service')} Pacto found running with no contract` : 'Declare the services Pacto found running with no contract', why: FOUND_WHY, href: hrefFor('/', { show: 'all', lens: 'inferred' }), acts: [] };
   const { kind, name } = draftOfRow(r);
   return { key: todoKeyOfRow('review', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
 }
@@ -202,6 +207,7 @@ export function dressingsOf(i: Omit<AttInput, 'served'>): Map<string, AttItem> {
   return out;
 }
 const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
+const FOUND_WHY = 'A contract says who owns it and what it calls, so Pacto can check it';
 
 // attentionOf is the attention query over what the data layer read. Agents get no count: null. RC02: its lists are its
 // parts' served rows and nothing else, each row in what the reads say of it (dressingsOf) or in its own words (rowItem);
