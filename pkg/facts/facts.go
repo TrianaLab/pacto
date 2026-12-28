@@ -181,6 +181,9 @@ var defs = map[string]Def{
 	// security: the open advisories, the services carrying one and the exceptions in force, over the running revisions
 	"security.advisories": {Unit: "advisory", Scopes: viewScopes, rows: security(0)},
 	"security.carriers":   {Unit: "service", Scopes: viewScopes, rows: security(1)},
+	// the running services whose revision reads unknown (no SBOM, no fresh scan), never clean (the security lens's Unknown,
+	// R17-01: once a client count beside the served services with no SBOM)
+	"security.unknown": {Unit: "service", Scopes: viewScopes, rows: security(4)},
 	// the exceptions in force, the soonest to expire first; service narrows them to one service's (the lens's
 	// filter, so its heading and its list read one answer)
 	"security.exceptions": {Unit: "exception", Scopes: svcScopes, rows: security(2)},
@@ -592,12 +595,12 @@ func security(which int) func(Input, Scope) ([]string, *float64, bool, error) {
 		}
 		// one walk of the running revisions answers the three populations: memoized per snapshot and scope
 		type walk struct {
-			rows   [4][]string
+			rows   [5][]string
 			judged bool
 		}
 		w := in.Q.Memo("security\x00"+s.key(), func() any {
 			adv, car, exc, soon, judged := in.Q.SecurityRows(in.Q.AsOf(), keep)
-			return walk{[4][]string{advisoryRows(adv), car, exceptionRows(exc), exceptionRows(soon)}, judged}
+			return walk{[5][]string{advisoryRows(adv), car, exceptionRows(exc), exceptionRows(soon), in.Q.SecurityUnknown(in.Q.AsOf(), keep)}, judged}
 		}).(walk)
 		return slices.Clone(w.rows[which]), nil, w.judged, nil
 	}

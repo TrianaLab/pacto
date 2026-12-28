@@ -102,6 +102,7 @@ export const REGISTRY = {
   // ── security ──
   'cve.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that consume an affected revision (every one drawn)' },
   'cve.missingSbom': { served: true, scope: 'object', read: 'facts', what: 'services an advisory cannot be judged on for want of an SBOM, each once' },
+  'security.unknown': { served: true, scope: 'view', read: 'facts', what: 'running services whose revision reads unknown (no SBOM or no fresh scan), never clean' },
   'sbom.missing': { served: true, scope: 'view', read: 'facts', what: 'services with no SBOM, whose exposure is unknown' },
   // ── the Audit log: one scope rule for the Audit page, a team, a domain and every Audit section ──
   'audit.registries': { served: true, scope: 'fleet', read: 'facts', what: 'registries the Audit log reads' },

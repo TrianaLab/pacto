@@ -61,6 +61,10 @@ func TestOverviewSecurityCountsUnknownAndRanks(t *testing.T) {
 	if s == nil || s.Unknown == 0 || len(s.Advisories) < 2 {
 		t.Fatalf("security = %+v", s)
 	}
+	// the unknown services as rows (the fact security.unknown) are the overview's Unknown, one each
+	if got := q.SecurityUnknown(fixedNow(), nil); len(got) != s.Unknown {
+		t.Errorf("SecurityUnknown = %v, the overview counts %d", got, s.Unknown)
+	}
 }
 
 // TestOverviewSecurityListsExceptionsAndPackages: the overview names each
