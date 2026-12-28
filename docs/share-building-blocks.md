@@ -60,26 +60,22 @@ blocks:
 
 A publisher is a keyless identity with its issuer, or a PEM public key. An
 optional `kinds` list limits the block kinds it is trusted for. A producer
-package installs controllers in the cluster, so Pacto trusts one only from
-a publisher whose `kinds` lists `producer`; an interface or an adapter
-decides what every portable consumer gets, so the same holds for
-`interface` and `adapter`. A publisher that lists `attests: [adapter]` may
-sign adapter conformance proofs; trust to publish an adapter never lets its
-publisher attest it. A person accepts an unsigned
-package once on a catalog start with `--accept-unsigned <digest>`: the
-publish records that acceptance, signed by the person, and later runs read
-it in place of the flag. An empty list trusts nobody, so
-every import waits for a person. The chart
-renders both lists into the ConfigMap `<release>-blocks`, at most 32
-publishers and 16 catalogs; the
-[Helm reference](integrations/kubernetes/helm-reference.md) list each
-field. Without a cluster, `--trust-file <file>` reads the same shape to judge
-imports, catalogs and sources. Only the lists Pacto reads from the cluster
+installs controllers, so Pacto trusts one only from a publisher whose
+`kinds` lists `producer`; the same holds for `interface`
+and `adapter`, which decide what every portable consumer gets. A publisher
+that lists `attests: [adapter]` may sign adapter conformance proofs; trust
+to publish an adapter never lets its publisher attest it. A person accepts
+an unsigned package once on a catalog start with `--accept-unsigned
+<digest>`: the publish records that signed acceptance, and later runs read
+it in place of the flag. An empty list trusts nobody, so every import waits
+for a person. The chart renders both lists into the ConfigMap
+`<release>-blocks`, at most 32 publishers and 16 catalogs; the
+[Helm reference](integrations/kubernetes/helm-reference.md) lists each
+field. Without a cluster, `--trust-file <file>` reads the same shape. Only the lists Pacto reads from the cluster
 (`--detected k8s:<namespace>/<name>`) make a key they list the
 organization's publishing identity, as does the release identity of a
-`pacto push` or `pacto publish`. A file on your machine, a trust file or a
-detection file, never does: a key that only a file lists drafts its
-publish for a person.
+`pacto push` or `pacto publish`. A key that only a file on your machine
+lists drafts its publish for a person.
 
 A catalog is a list, never an authority. Pacto verifies each catalog against
 its own `identity` and `issuer`, then judges every entry by
