@@ -23,6 +23,9 @@ export function valueSaid(v: unknown): string {
   if (v === undefined || v === null || v === '') return 'none';
   if (typeof v === 'boolean') return v ? 'yes' : 'no';
   if (Array.isArray(v)) return v.length ? v.map(valueSaid).join(', ') : 'none';
+  // R17-17 (RC22): an identity record (who signs in, by issuer and subject pattern) is said by its name, as its chip is,
+  // never by its issuer URL and subject regex
+  if (typeof v === 'object' && typeof (v as { name?: unknown }).name === 'string' && ('subject' in (v as object) || 'issuer' in (v as object))) return String((v as { name: string }).name);
   if (typeof v === 'object') { const e = Object.entries(v as Record<string, unknown>).filter(([, x]) => x !== undefined); return e.length ? e.map(([k, x]) => `${keyWords(k)} ${valueSaid(x)}`).join(', ') : 'none'; }
   return valueWords(String(v));
 }
