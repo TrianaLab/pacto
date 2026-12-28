@@ -315,7 +315,7 @@ func (r *runSession) run(cmd *cobra.Command, args []string) error {
 		<-evalDone
 	}
 	pid := child.Process.Pid
-	r.gate.follow(func() bool { return runtimewatch.Exiting(r.opts.proc, pid) })
+	r.gate.follow(commandEnding(r.opts.proc, pid))
 	sigs := make(chan os.Signal, 4)
 	r.d.notifySignals(sigs, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(sigs)
@@ -336,8 +336,6 @@ func (r *runSession) run(cmd *cobra.Command, args []string) error {
 			}
 		}
 	}
-	// ponytail: a snapshot published between the reap and this freeze (microseconds) passes the gate; the
-	// stabilization window keeps one such round from becoming a finding.
 	last := r.gate.freeze()
 	stopAll()
 	r.ended = true
@@ -551,6 +549,16 @@ func (g *gateSink) Publish(ctx context.Context, s runtimefacts.Snapshot) error {
 	}
 	g.last = s
 	return g.next.Publish(ctx, s)
+}
+
+// commandEnding reports whether the command at pid has begun to exit. A command /proc showed at start also
+// counts once it is gone: a poll taken while it exited (its orphans not yet reparented, so out of the tree)
+// can be published after the reap, and that teardown must not become the final round's view.
+func commandEnding(p runtimewatch.ProcFS, pid int) func() bool {
+	seen := runtimewatch.Running(p, pid)
+	return func() bool {
+		return runtimewatch.Exiting(p, pid) || seen && !runtimewatch.Running(p, pid)
+	}
 }
 
 // follow drops every snapshot published once ending reports true.
