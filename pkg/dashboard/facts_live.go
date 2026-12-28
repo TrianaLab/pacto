@@ -68,12 +68,10 @@ func (s *Server) factsLive(ctx context.Context, q *fleet.Query) *facts.Live {
 	if s.opts.Audit != nil {
 		l.Referrers = memoBy(func(digest string) ([]string, error) { return s.factReferrers(ctx, digest) })
 		l.Registries = func() (map[string]string, error) {
-			page, err := factAudit(s, ctx, &auditInput{Limit: 1})
-			if err != nil {
-				return nil, err
-			}
+			// the registries' states as the page lists them, read without tallying the log (auditlog.Reader.Registries):
+			// how far the log can be trusted is no caller's, so it reads no view and fails on none
 			out := map[string]string{}
-			for _, r := range page.Body.Registries {
+			for _, r := range s.opts.Audit.Registries() {
 				out[r.Registry] = r.State
 			}
 			return out, nil

@@ -142,10 +142,8 @@ func factsEveryPageAndBrokenSources(t *testing.T) {
 		return nil, errors.New("audit down")
 	}
 	b := mapServer(t, Options{Fleet: ownedFleet(t), Audit: auditReader(t)})
-	for _, k := range []string{"audit.registries", "registry.referrers&object=sha256:x"} {
-		if code, _ := call(t, http.MethodGet, b+"/api/facts?keys="+k, nil); code < 400 {
-			t.Errorf("%s over a broken Audit log answered %d", k, code)
-		}
+	if code, _ := call(t, http.MethodGet, b+"/api/facts?keys=registry.referrers&object=sha256:x", nil); code < 400 {
+		t.Errorf("registry.referrers over a broken Audit log answered %d", code)
 	}
 	factAudit = ga
 	// a referrer of a digest is counted from every page of the Audit log that names it as its subject
