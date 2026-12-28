@@ -1,12 +1,12 @@
 {
  "blocked": {
-  "asOf": "2026-12-28T09:58:39Z",
+  "asOf": "2026-12-28T22:02:45Z",
   "completeness": "complete",
   "hiddenClusters": 0,
   "steps": []
  },
  "board": {
-  "asOf": "2026-12-28T09:58:39Z",
+  "asOf": "2026-12-28T22:02:45Z",
   "completeness": "complete",
   "hiddenClusters": 0,
   "environments": [
@@ -48,8 +48,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization audit-log in namespace prod, kustomize-controller labels) applies Deployment audit-log",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -103,8 +103,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization availability-sync in namespace dev, kustomize-controller labels) applies Deployment availability-sync",
-     "since": "2026-12-28T11:40:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T23:44:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -157,8 +157,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-api in namespace dev, kustomize-controller labels) applies Deployment bookings-api",
-     "since": "2026-12-28T09:48:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T21:52:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -211,8 +211,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-api in namespace staging, kustomize-controller labels) applies Deployment bookings-api",
-     "since": "2026-12-28T12:08:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T00:12:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -265,8 +265,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-checkout in namespace dev, kustomize-controller labels) applies Deployment bookings-checkout",
-     "since": "2026-12-28T10:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T23:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -319,8 +319,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-checkout in namespace staging, kustomize-controller labels) applies Deployment bookings-checkout",
-     "since": "2026-12-28T13:18:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T01:22:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -373,8 +373,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-inventory in namespace dev, kustomize-controller labels) applies Deployment bookings-inventory",
-     "since": "2026-12-28T10:16:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T22:20:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -427,8 +427,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-inventory in namespace staging, kustomize-controller labels) applies Deployment bookings-inventory",
-     "since": "2026-12-28T12:36:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T00:40:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -481,8 +481,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-pricing in namespace dev, kustomize-controller labels) applies Deployment bookings-pricing",
-     "since": "2026-12-28T10:02:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T22:06:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -535,8 +535,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-pricing in namespace staging, kustomize-controller labels) applies Deployment bookings-pricing",
-     "since": "2026-12-28T12:22:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T00:26:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -589,8 +589,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-reports in namespace dev, kustomize-controller labels) applies Deployment bookings-reports",
-     "since": "2026-12-28T11:26:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T23:30:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -643,8 +643,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-search in namespace dev, kustomize-controller labels) applies Deployment bookings-search",
-     "since": "2026-12-28T10:44:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T22:48:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -697,8 +697,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization bookings-search in namespace staging, kustomize-controller labels) applies Deployment bookings-search",
-     "since": "2026-12-28T13:04:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T01:08:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -766,8 +766,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization carrier-gateway in namespace prod, kustomize-controller labels) applies Deployment carrier-gateway",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "errorBudget": {
@@ -777,7 +777,7 @@
      "source": "prometheus",
      "sourceType": "prometheus",
      "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
-     "asOf": "2026-12-28T09:55:39Z"
+     "asOf": "2026-12-28T21:59:45Z"
     },
     "runStatus": {
      "delivered": "ok",
@@ -815,12 +815,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -830,7 +830,7 @@
        "result": "Pass",
        "citation": {
         "carrier-gateway.contractStatus": "Compliant",
-        "carrier-gateway.evaluatedAt": "2026-12-28T09:58:39Z",
+        "carrier-gateway.evaluatedAt": "2026-12-28T22:02:45Z",
         "carrier-gateway.target": "test/kubernetes/carrier-gateway",
         "contract": "oci://registry.example/shipping/carrier-gateway@sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
        },
@@ -841,7 +841,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "carrier-gateway.evaluatedAt": "2026-12-28T09:58:39Z",
+        "carrier-gateway.evaluatedAt": "2026-12-28T22:02:45Z",
         "carrier-gateway.evaluatedContract": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
         "carrier-gateway.kernelCoverage": "Complete",
         "contract": "oci://registry.example/shipping/carrier-gateway@sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
@@ -880,8 +880,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization carrier-gateway in namespace test, kustomize-controller labels) applies Deployment carrier-gateway",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -923,12 +923,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -938,7 +938,7 @@
        "result": "Pass",
        "citation": {
         "checkout.contractStatus": "Compliant",
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.target": "prod/kubernetes/checkout",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
        },
@@ -949,7 +949,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
         "checkout.kernelCoverage": "Complete",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -992,8 +992,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization checkout in namespace prod, kustomize-controller labels) applies Deployment checkout",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1035,12 +1035,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -1050,7 +1050,7 @@
        "result": "Pass",
        "citation": {
         "checkout.contractStatus": "Compliant",
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.target": "prod-eu/kubernetes/checkout",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
        },
@@ -1061,7 +1061,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
         "checkout.kernelCoverage": "Complete",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -1104,8 +1104,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization checkout in namespace prod-eu, kustomize-controller labels) applies Deployment checkout",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1148,12 +1148,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T07:00:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T19:04:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-     "at": "2026-12-28T07:00:39Z",
+     "at": "2026-12-28T19:04:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -1163,7 +1163,7 @@
        "result": "Pass",
        "citation": {
         "checkout.contractStatus": "Compliant",
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.target": "prod-us/kubernetes/checkout",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
        },
@@ -1174,7 +1174,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
         "checkout.kernelCoverage": "Complete",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -1222,8 +1222,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization checkout in namespace prod-us, kustomize-controller labels) applies Deployment checkout",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1262,12 +1262,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -1277,7 +1277,7 @@
        "result": "Pass",
        "citation": {
         "checkout.contractStatus": "Compliant",
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.target": "test/kubernetes/checkout",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
        },
@@ -1288,7 +1288,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.evaluatedContract": "sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
         "checkout.kernelCoverage": "Complete",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
@@ -1328,8 +1328,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization checkout in namespace test, kustomize-controller labels) applies Deployment checkout",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1382,8 +1382,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization confirmation-mailer in namespace dev, kustomize-controller labels) applies Deployment confirmation-mailer",
-     "since": "2026-12-28T11:12:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T23:16:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1436,8 +1436,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization confirmation-mailer in namespace staging, kustomize-controller labels) applies Deployment confirmation-mailer",
-     "since": "2026-12-28T13:32:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T01:36:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1490,8 +1490,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization edge-gateway in namespace dev, kustomize-controller labels) applies Deployment edge-gateway",
-     "since": "2026-12-28T09:34:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T21:38:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1544,8 +1544,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization edge-gateway in namespace prod, kustomize-controller labels) applies Deployment edge-gateway",
-     "since": "2026-12-28T14:00:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T02:04:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1598,8 +1598,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization edge-gateway in namespace staging, kustomize-controller labels) applies Deployment edge-gateway",
-     "since": "2026-12-28T11:54:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T23:58:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1652,8 +1652,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization edge-gateway in namespace test, kustomize-controller labels) applies Deployment edge-gateway",
-     "since": "2026-12-28T13:46:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T01:50:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1711,8 +1711,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization fraud in namespace prod, kustomize-controller labels) applies Deployment fraud",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1765,8 +1765,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization fraud in namespace test, kustomize-controller labels) applies Deployment fraud",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1779,8 +1779,8 @@
       "candidate": "sha256:ddf648a6bb4486c46c32561aaefcb271c5c8d7b2a59b1af761d7b4217c6502cf",
       "predicted": "Proceeds",
       "intentDigest": "sha256:46bb462e1150b60bd386b50caf366c20c972eeca38ff0259674ae0ce8f42e69c",
-      "plannedAt": "2026-12-27T21:47:39Z",
-      "observedAt": "2026-12-27T21:47:39Z",
+      "plannedAt": "2026-12-28T09:51:45Z",
+      "observedAt": "2026-12-28T09:51:45Z",
       "verification": "Verified"
      }
     ],
@@ -1829,8 +1829,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization guest-profiles in namespace dev, kustomize-controller labels) applies Deployment guest-profiles",
-     "since": "2026-12-28T10:30:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T22:34:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1883,8 +1883,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization guest-profiles in namespace staging, kustomize-controller labels) applies Deployment guest-profiles",
-     "since": "2026-12-28T12:50:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-29T00:54:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1939,8 +1939,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization notification-worker in namespace prod, kustomize-controller labels) applies Deployment notification-worker",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -1982,12 +1982,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:02bc0a75c2b25aa0ab9de9823b38acbcbbc4346db51467e407133d16d5646941",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -1998,7 +1998,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/orders@sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
         "orders.contractStatus": "Compliant",
-        "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+        "orders.evaluatedAt": "2026-12-28T22:02:45Z",
         "orders.target": "prod/kubernetes/orders"
        },
        "message": "orders: Compliant"
@@ -2009,7 +2009,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/orders@sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
-        "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+        "orders.evaluatedAt": "2026-12-28T22:02:45Z",
         "orders.evaluatedContract": "sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
         "orders.kernelCoverage": "Complete"
        },
@@ -2051,8 +2051,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization orders in namespace prod, kustomize-controller labels) applies Deployment orders",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2090,12 +2090,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -2106,7 +2106,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
         "orders.contractStatus": "Compliant",
-        "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+        "orders.evaluatedAt": "2026-12-28T22:02:45Z",
         "orders.target": "test/kubernetes/orders"
        },
        "message": "orders: Compliant"
@@ -2117,7 +2117,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
-        "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+        "orders.evaluatedAt": "2026-12-28T22:02:45Z",
         "orders.evaluatedContract": "sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
         "orders.kernelCoverage": "Complete"
        },
@@ -2156,8 +2156,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization orders in namespace test, kustomize-controller labels) applies Deployment orders",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2195,12 +2195,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -2211,7 +2211,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
         "pay-agent.contractStatus": "Compliant",
-        "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+        "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
         "pay-agent.target": "prod/kubernetes/pay-agent"
        },
        "message": "pay-agent: Compliant"
@@ -2222,7 +2222,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-        "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+        "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
         "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
         "pay-agent.kernelCoverage": "Complete"
        },
@@ -2263,8 +2263,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization pay-agent in namespace prod, kustomize-controller labels) applies Deployment pay-agent",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2324,8 +2324,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization pay-agent in namespace prod-eu, kustomize-controller labels) applies Deployment pay-agent",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2391,8 +2391,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization pay-agent in namespace prod-us, kustomize-controller labels) applies Deployment pay-agent",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2431,12 +2431,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -2447,7 +2447,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
         "pay-agent.contractStatus": "Compliant",
-        "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+        "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
         "pay-agent.target": "test/kubernetes/pay-agent"
        },
        "message": "pay-agent: Compliant"
@@ -2458,7 +2458,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-        "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+        "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
         "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
         "pay-agent.kernelCoverage": "Complete"
        },
@@ -2479,14 +2479,14 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-        "input": "{\"operationUID\":\"op-18\",\"stage\":{\"name\":\"pay-agent\",\"namespace\":\"test\"},\"service\":{\"name\":\"pay-agent\"},\"facet\":\"pointer\",\"subjects\":[\"sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21\"],\"version\":\"1.0.0\",\"window\":{\"from\":\"2026-12-28T10:27:39.783794+01:00\",\"to\":\"2026-12-28T10:32:39.783794+01:00\"},\"challenge\":\"925c01745b9076d4759a2e83aff189ff\"}",
+        "input": "{\"operationUID\":\"op-18\",\"stage\":{\"name\":\"pay-agent\",\"namespace\":\"test\"},\"service\":{\"name\":\"pay-agent\"},\"facet\":\"pointer\",\"subjects\":[\"sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21\"],\"version\":\"1.0.0\",\"window\":{\"from\":\"2026-12-28T22:31:45.327614+01:00\",\"to\":\"2026-12-28T22:36:45.327614+01:00\"},\"challenge\":\"246e04f5217985e15f5ae4fe809858a1\"}",
         "operation": "op-18",
         "params": "{\"minPassRate\":\"0.95\",\"suite\":\"evals\"}",
         "passed": "2",
         "provider": "evals",
         "run": "story-evals/op-18",
         "runner": "story-evals",
-        "runnerBundle": "{\"dsseEnvelope\":{\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGF5LWFnZW50IiwiZGlnZXN0Ijp7InNoYTI1NiI6ImQ4YTYwZThlYjhlMDFiMzAyYjczYzQ1NDZhYmJhZjZlMGEwMWUyMmRlZjU2OWJmZjdhNGNkNzA3ZGE2NzhhMjEifX1dLCJwcmVkaWNhdGVUeXBlIjoiZGVsaXZlcnkucGFjdG8udHJpYW5hbGFiLmlvL2V2YWwvdjEiLCJwcmVkaWNhdGUiOnsib3BlcmF0aW9uIjoib3AtMTgiLCJjaGFsbGVuZ2UiOiI5MjVjMDE3NDViOTA3NmQ0NzU5YTJlODNhZmYxODlmZiIsInN1aXRlIjoic2hhMjU2Ojg4NjIyNTVmNTYzZjk4NThlNmMzYmVmMDU2ZDA2MDMyNWFkZTY1M2I2NzFkNTQ3YWM1MmFjMTU1OTU3MjY3M2YiLCJydW4iOiJzdG9yeS1ldmFscy9vcC0xOCIsInBhc3NlZCI6MiwidG90YWwiOjIsIm1lc3NhZ2UiOiJjb3VudGVkIGJ5IHRoZSBzdG9yeSdzIHN0YW5kLWluIHJ1bm5lciJ9fQ==\",\"payloadType\":\"application/vnd.in-toto+json\",\"signatures\":[{\"sig\":\"lO9SLJDlhWFnM99+mpU4Nmd27zV41fkOO/S9v0YhGBqpTBTRf1deQVaNTV1XDjpGabGstsNoolieGVgxw8gyDA==\"}]},\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"publicKey\":{\"hint\":\"f491078ef76dfe48b7d11e7da31c782e19d1d2793cc8b9344d9d23e15cd89589\"}}}",
+        "runnerBundle": "{\"dsseEnvelope\":{\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGF5LWFnZW50IiwiZGlnZXN0Ijp7InNoYTI1NiI6ImQ4YTYwZThlYjhlMDFiMzAyYjczYzQ1NDZhYmJhZjZlMGEwMWUyMmRlZjU2OWJmZjdhNGNkNzA3ZGE2NzhhMjEifX1dLCJwcmVkaWNhdGVUeXBlIjoiZGVsaXZlcnkucGFjdG8udHJpYW5hbGFiLmlvL2V2YWwvdjEiLCJwcmVkaWNhdGUiOnsib3BlcmF0aW9uIjoib3AtMTgiLCJjaGFsbGVuZ2UiOiIyNDZlMDRmNTIxNzk4NWUxNWY1YWU0ZmU4MDk4NThhMSIsInN1aXRlIjoic2hhMjU2Ojg4NjIyNTVmNTYzZjk4NThlNmMzYmVmMDU2ZDA2MDMyNWFkZTY1M2I2NzFkNTQ3YWM1MmFjMTU1OTU3MjY3M2YiLCJydW4iOiJzdG9yeS1ldmFscy9vcC0xOCIsInBhc3NlZCI6MiwidG90YWwiOjIsIm1lc3NhZ2UiOiJjb3VudGVkIGJ5IHRoZSBzdG9yeSdzIHN0YW5kLWluIHJ1bm5lciJ9fQ==\",\"payloadType\":\"application/vnd.in-toto+json\",\"signatures\":[{\"sig\":\"1IKcpkB/Xp7sW73+sP6s52ykTvPcnqzOrqz6HlVALC+89U+VuCwbSNcWZDB/I2K35c2IWK6cNap/QfsT5IhsBQ==\"}]},\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"publicKey\":{\"hint\":\"f491078ef76dfe48b7d11e7da31c782e19d1d2793cc8b9344d9d23e15cd89589\"}}}",
         "subject": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
         "suite": "sha256:8862255f563f9858e6c3bef056d060325ade653b671d547ac52ac1559572673f",
         "suiteName": "evals",
@@ -2519,8 +2519,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization pay-agent in namespace test, kustomize-controller labels) applies Deployment pay-agent",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2562,12 +2562,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:6d0350480da3fcd7a486caa64af1c024cc70fe20031e41d3d4254cbd427962ec",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -2578,7 +2578,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/payments@sha256:9604767da4dac9a90535a08ae6ceea2991b9503ea1a3aea2a0fac4876340f67b",
         "payments.contractStatus": "Compliant",
-        "payments.evaluatedAt": "2026-12-28T09:58:39Z",
+        "payments.evaluatedAt": "2026-12-28T22:02:45Z",
         "payments.target": "prod/kubernetes/payments"
        },
        "message": "payments: Compliant"
@@ -2589,7 +2589,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/payments@sha256:9604767da4dac9a90535a08ae6ceea2991b9503ea1a3aea2a0fac4876340f67b",
-        "payments.evaluatedAt": "2026-12-28T09:58:39Z",
+        "payments.evaluatedAt": "2026-12-28T22:02:45Z",
         "payments.evaluatedContract": "sha256:9604767da4dac9a90535a08ae6ceea2991b9503ea1a3aea2a0fac4876340f67b",
         "payments.kernelCoverage": "Complete"
        },
@@ -2631,8 +2631,8 @@
      ],
      "state": "Adopted",
      "message": "Argo CD (Application payments in namespace prod, tracking annotation) applies Deployment payments",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "values": "values-prod.yaml",
      "completeness": "complete"
     },
@@ -2673,12 +2673,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:d08642a39559182a2b9bc69a8f7ad32e87fa058ebd250087dbc071bf3df809a4",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -2689,7 +2689,7 @@
        "citation": {
         "contract": "oci://registry.pacto.demo/story/payments@sha256:23b1ce862142b4910eed8a4342b6467c183cc83609e1b625f49c9fcd6e8b674d",
         "payments.contractStatus": "Compliant",
-        "payments.evaluatedAt": "2026-12-28T09:58:39Z",
+        "payments.evaluatedAt": "2026-12-28T22:02:45Z",
         "payments.target": "test/kubernetes/payments"
        },
        "message": "payments: Compliant"
@@ -2700,7 +2700,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.pacto.demo/story/payments@sha256:23b1ce862142b4910eed8a4342b6467c183cc83609e1b625f49c9fcd6e8b674d",
-        "payments.evaluatedAt": "2026-12-28T09:58:39Z",
+        "payments.evaluatedAt": "2026-12-28T22:02:45Z",
         "payments.evaluatedContract": "sha256:23b1ce862142b4910eed8a4342b6467c183cc83609e1b625f49c9fcd6e8b674d",
         "payments.kernelCoverage": "Complete"
        },
@@ -2739,8 +2739,8 @@
      ],
      "state": "Adopted",
      "message": "Argo CD (Application payments in namespace test, tracking annotation) applies Deployment payments",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "values": "values-test.yaml",
      "completeness": "complete"
     },
@@ -2795,8 +2795,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization payments-api in namespace dev, kustomize-controller labels) applies Deployment payments-api",
-     "since": "2026-12-28T07:35:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T19:39:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2851,8 +2851,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization payments-api in namespace prod, kustomize-controller labels) applies Deployment payments-api",
-     "since": "2026-12-28T07:49:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T19:53:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2907,8 +2907,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization payments-api in namespace staging, kustomize-controller labels) applies Deployment payments-api",
-     "since": "2026-12-28T07:42:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T19:46:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -2963,8 +2963,8 @@
      ],
      "state": "Adopted",
      "message": "Argo CD (Application receipts in namespace prod, tracking annotation) applies Deployment receipts",
-     "since": "2026-12-28T08:31:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T20:35:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "values": "values-prod.yaml",
      "completeness": "complete"
     },
@@ -3020,8 +3020,8 @@
      ],
      "state": "Adopted",
      "message": "Argo CD (Application receipts in namespace test, tracking annotation) applies Deployment receipts",
-     "since": "2026-12-28T08:24:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T20:28:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "values": "values-test.yaml",
      "completeness": "complete"
     },
@@ -3076,8 +3076,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization refunds-worker in namespace dev, kustomize-controller labels) applies Deployment refunds-worker",
-     "since": "2026-12-28T07:56:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T20:00:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3132,8 +3132,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization refunds-worker in namespace prod, kustomize-controller labels) applies Deployment refunds-worker",
-     "since": "2026-12-28T08:10:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T20:14:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3188,8 +3188,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization refunds-worker in namespace staging, kustomize-controller labels) applies Deployment refunds-worker",
-     "since": "2026-12-28T08:03:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T20:07:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3227,12 +3227,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -3243,7 +3243,7 @@
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.contractStatus": "Compliant",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.target": "prod-eu/kubernetes/search-indexer"
        },
        "message": "search-indexer: Compliant"
@@ -3254,7 +3254,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.evaluatedContract": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.kernelCoverage": "Complete"
        },
@@ -3294,8 +3294,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization search-indexer in namespace prod-eu, kustomize-controller labels) applies Deployment search-indexer",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3333,12 +3333,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -3349,7 +3349,7 @@
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.contractStatus": "Compliant",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.target": "prod-us/kubernetes/search-indexer"
        },
        "message": "search-indexer: Compliant"
@@ -3360,7 +3360,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.evaluatedContract": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.kernelCoverage": "Complete"
        },
@@ -3400,8 +3400,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization search-indexer in namespace prod-us, kustomize-controller labels) applies Deployment search-indexer",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3439,12 +3439,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -3455,7 +3455,7 @@
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.contractStatus": "Compliant",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.target": "test/kubernetes/search-indexer"
        },
        "message": "search-indexer: Compliant"
@@ -3466,7 +3466,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.example/search/search-indexer@sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
-        "search-indexer.evaluatedAt": "2026-12-28T09:58:39Z",
+        "search-indexer.evaluatedAt": "2026-12-28T22:02:45Z",
         "search-indexer.evaluatedContract": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
         "search-indexer.kernelCoverage": "Complete"
        },
@@ -3504,8 +3504,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization search-indexer in namespace test, kustomize-controller labels) applies Deployment search-indexer",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3543,12 +3543,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -3559,7 +3559,7 @@
        "citation": {
         "contract": "oci://registry.example/shipping/shipping-rates@sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
         "shipping-rates.contractStatus": "Compliant",
-        "shipping-rates.evaluatedAt": "2026-12-28T09:58:39Z",
+        "shipping-rates.evaluatedAt": "2026-12-28T22:02:45Z",
         "shipping-rates.target": "shipping-eu/kubernetes/shipping-rates"
        },
        "message": "shipping-rates: Compliant"
@@ -3570,7 +3570,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.example/shipping/shipping-rates@sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
-        "shipping-rates.evaluatedAt": "2026-12-28T09:58:39Z",
+        "shipping-rates.evaluatedAt": "2026-12-28T22:02:45Z",
         "shipping-rates.evaluatedContract": "sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
         "shipping-rates.kernelCoverage": "Complete"
        },
@@ -3610,8 +3610,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization shipping-rates in namespace shipping-eu, kustomize-controller labels) applies Deployment shipping-rates",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3679,8 +3679,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization shipping-rates in namespace shipping-us, kustomize-controller labels) applies Deployment shipping-rates",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3718,12 +3718,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
-     "at": "2026-12-28T09:27:39Z",
+     "at": "2026-12-28T21:31:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -3734,7 +3734,7 @@
        "citation": {
         "contract": "oci://registry.example/shipping/shipping-rates@sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
         "shipping-rates.contractStatus": "Compliant",
-        "shipping-rates.evaluatedAt": "2026-12-28T09:58:39Z",
+        "shipping-rates.evaluatedAt": "2026-12-28T22:02:45Z",
         "shipping-rates.target": "test/kubernetes/shipping-rates"
        },
        "message": "shipping-rates: Compliant"
@@ -3745,7 +3745,7 @@
        "result": "Pass",
        "citation": {
         "contract": "oci://registry.example/shipping/shipping-rates@sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
-        "shipping-rates.evaluatedAt": "2026-12-28T09:58:39Z",
+        "shipping-rates.evaluatedAt": "2026-12-28T22:02:45Z",
         "shipping-rates.evaluatedContract": "sha256:bb38fb0d05e6f7239c7bb83ce140ab7f0b00fd671a8c47b50b3524b022ad9ba0",
         "shipping-rates.kernelCoverage": "Complete"
        },
@@ -3783,8 +3783,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization shipping-rates in namespace test, kustomize-controller labels) applies Deployment shipping-rates",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -3955,6 +3955,7 @@
     "reason": "owned by Helm (release fraud, release annotations): Pacto does not add another applier"
    }
   ],
+  "unplacedHidden": 0,
   "gateBlocksRead": false,
   "gateHolds": [
    {
@@ -4567,12 +4568,12 @@
      "watched": {
       "status": "True",
       "reason": "Rechecked",
-      "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-      "since": "2026-12-28T07:00:39Z"
+      "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+      "since": "2026-12-28T19:04:45Z"
      },
      "lastCheck": {
       "digest": "sha256:a4bb1ec84bc8492e3c9751ed850565554597c4fce6e9affe3254dd1b50c2c437",
-      "at": "2026-12-28T09:27:39Z",
+      "at": "2026-12-28T21:31:45Z",
       "result": "Pass",
       "current": true,
       "verdicts": [
@@ -4583,7 +4584,7 @@
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-dashboard@sha256:a4bb1ec84bc8492e3c9751ed850565554597c4fce6e9affe3254dd1b50c2c437",
          "pacto-dashboard.contractStatus": "Compliant",
-         "pacto-dashboard.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-dashboard.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-dashboard.target": "pacto-system/kubernetes/pacto-dashboard"
         },
         "message": "pacto-dashboard: Compliant"
@@ -4594,7 +4595,7 @@
         "result": "Pass",
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-dashboard@sha256:a4bb1ec84bc8492e3c9751ed850565554597c4fce6e9affe3254dd1b50c2c437",
-         "pacto-dashboard.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-dashboard.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-dashboard.evaluatedContract": "sha256:a4bb1ec84bc8492e3c9751ed850565554597c4fce6e9affe3254dd1b50c2c437",
          "pacto-dashboard.kernelCoverage": "Complete"
         },
@@ -4628,8 +4629,8 @@
       ],
       "state": "Adopted",
       "message": "Flux (Kustomization pacto-dashboard in namespace pacto-system, kustomize-controller labels) applies Deployment pacto-dashboard",
-      "since": "2026-12-27T20:58:39Z",
-      "asOf": "2026-12-28T09:58:39Z",
+      "since": "2026-12-28T09:02:45Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "completeness": "complete"
      },
      "runStatus": {
@@ -4661,12 +4662,12 @@
      "watched": {
       "status": "True",
       "reason": "Rechecked",
-      "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-      "since": "2026-12-28T07:00:39Z"
+      "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+      "since": "2026-12-28T19:04:45Z"
      },
      "lastCheck": {
       "digest": "sha256:e153062c568519132a12cc9711667c6ff7eb107bc9dd83873fe6140a1b64add7",
-      "at": "2026-12-28T09:27:39Z",
+      "at": "2026-12-28T21:31:45Z",
       "result": "Pass",
       "current": true,
       "verdicts": [
@@ -4677,7 +4678,7 @@
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-evidence@sha256:e153062c568519132a12cc9711667c6ff7eb107bc9dd83873fe6140a1b64add7",
          "pacto-evidence.contractStatus": "Compliant",
-         "pacto-evidence.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-evidence.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-evidence.target": "pacto-system/kubernetes/pacto-evidence"
         },
         "message": "pacto-evidence: Compliant"
@@ -4688,7 +4689,7 @@
         "result": "Pass",
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-evidence@sha256:e153062c568519132a12cc9711667c6ff7eb107bc9dd83873fe6140a1b64add7",
-         "pacto-evidence.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-evidence.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-evidence.evaluatedContract": "sha256:e153062c568519132a12cc9711667c6ff7eb107bc9dd83873fe6140a1b64add7",
          "pacto-evidence.kernelCoverage": "Complete"
         },
@@ -4722,8 +4723,8 @@
       ],
       "state": "Adopted",
       "message": "Flux (Kustomization pacto-evidence in namespace pacto-system, kustomize-controller labels) applies Deployment pacto-evidence",
-      "since": "2026-12-27T20:58:39Z",
-      "asOf": "2026-12-28T09:58:39Z",
+      "since": "2026-12-28T09:02:45Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "completeness": "complete"
      },
      "runStatus": {
@@ -4755,12 +4756,12 @@
      "watched": {
       "status": "True",
       "reason": "Rechecked",
-      "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-      "since": "2026-12-28T07:00:39Z"
+      "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+      "since": "2026-12-28T19:04:45Z"
      },
      "lastCheck": {
       "digest": "sha256:cc19399e8933afcfd63bc4cf7eb3af6772a799d9ae009661d4c9d859cfaa62b7",
-      "at": "2026-12-28T09:27:39Z",
+      "at": "2026-12-28T21:31:45Z",
       "result": "Pass",
       "current": true,
       "verdicts": [
@@ -4771,7 +4772,7 @@
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-operator@sha256:cc19399e8933afcfd63bc4cf7eb3af6772a799d9ae009661d4c9d859cfaa62b7",
          "pacto-operator.contractStatus": "Compliant",
-         "pacto-operator.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-operator.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-operator.target": "pacto-system/kubernetes/pacto-operator"
         },
         "message": "pacto-operator: Compliant"
@@ -4782,7 +4783,7 @@
         "result": "Pass",
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-operator@sha256:cc19399e8933afcfd63bc4cf7eb3af6772a799d9ae009661d4c9d859cfaa62b7",
-         "pacto-operator.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-operator.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-operator.evaluatedContract": "sha256:cc19399e8933afcfd63bc4cf7eb3af6772a799d9ae009661d4c9d859cfaa62b7",
          "pacto-operator.kernelCoverage": "Complete"
         },
@@ -4816,8 +4817,8 @@
       ],
       "state": "Adopted",
       "message": "Flux (Kustomization pacto-operator in namespace pacto-system, kustomize-controller labels) applies Deployment pacto-operator",
-      "since": "2026-12-27T20:58:39Z",
-      "asOf": "2026-12-28T09:58:39Z",
+      "since": "2026-12-28T09:02:45Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "completeness": "complete"
      },
      "runStatus": {
@@ -4849,12 +4850,12 @@
      "watched": {
       "status": "True",
       "reason": "Rechecked",
-      "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-      "since": "2026-12-28T07:00:39Z"
+      "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+      "since": "2026-12-28T19:04:45Z"
      },
      "lastCheck": {
       "digest": "sha256:1035f4d279f7e4fea8455a39f91a00830e97296443c2f01fda712a93993ebdad",
-      "at": "2026-12-28T09:27:39Z",
+      "at": "2026-12-28T21:31:45Z",
       "result": "Pass",
       "current": true,
       "verdicts": [
@@ -4865,7 +4866,7 @@
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-promoter@sha256:1035f4d279f7e4fea8455a39f91a00830e97296443c2f01fda712a93993ebdad",
          "pacto-promoter.contractStatus": "Compliant",
-         "pacto-promoter.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-promoter.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-promoter.target": "pacto-system/kubernetes/pacto-promoter"
         },
         "message": "pacto-promoter: Compliant"
@@ -4876,7 +4877,7 @@
         "result": "Pass",
         "citation": {
          "contract": "oci://registry.example/pacto/pacto-promoter@sha256:1035f4d279f7e4fea8455a39f91a00830e97296443c2f01fda712a93993ebdad",
-         "pacto-promoter.evaluatedAt": "2026-12-28T09:58:39Z",
+         "pacto-promoter.evaluatedAt": "2026-12-28T22:02:45Z",
          "pacto-promoter.evaluatedContract": "sha256:1035f4d279f7e4fea8455a39f91a00830e97296443c2f01fda712a93993ebdad",
          "pacto-promoter.kernelCoverage": "Complete"
         },
@@ -4910,8 +4911,8 @@
       ],
       "state": "Adopted",
       "message": "Flux (Kustomization pacto-promoter in namespace pacto-system, kustomize-controller labels) applies Deployment pacto-promoter",
-      "since": "2026-12-27T20:58:39Z",
-      "asOf": "2026-12-28T09:58:39Z",
+      "since": "2026-12-28T09:02:45Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "completeness": "complete"
      },
      "runStatus": {
@@ -4925,7 +4926,7 @@
  },
  "byOp": {
   "prod-eu/pay-agent-promote-21": {
-   "asOf": "2026-12-28T09:58:39Z",
+   "asOf": "2026-12-28T22:02:45Z",
    "completeness": "complete",
    "hiddenClusters": 0,
    "steps": [
@@ -5008,7 +5009,7 @@
    ]
   },
   "prod-us/checkout-promote-20": {
-   "asOf": "2026-12-28T09:58:39Z",
+   "asOf": "2026-12-28T22:02:45Z",
    "completeness": "complete",
    "hiddenClusters": 0,
    "steps": [
@@ -5092,12 +5093,12 @@
      "waits": "1.9.0",
      "approve": false,
      "refusal": "StageFrozen",
-     "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it."
+     "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it. Then the change waits for a person to approve it."
     }
    ]
   },
   "prod-us/pay-agent-promote-22": {
-   "asOf": "2026-12-28T09:58:39Z",
+   "asOf": "2026-12-28T22:02:45Z",
    "completeness": "complete",
    "hiddenClusters": 0,
    "steps": [
@@ -5180,12 +5181,12 @@
      "waits": "1.0.0",
      "approve": false,
      "refusal": "StagePaused",
-     "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again; no person decides it."
+     "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again and resumes it on its own. Then the change waits for a person to approve it."
     }
    ]
   },
   "prod/carrier-gateway-promote-93b2fbed75ea": {
-   "asOf": "2026-12-28T09:58:39Z",
+   "asOf": "2026-12-28T22:02:45Z",
    "completeness": "complete",
    "hiddenClusters": 0,
    "steps": [
@@ -5291,7 +5292,7 @@
   }
  },
  "held": {
-  "asOf": "2026-12-28T09:58:39Z",
+  "asOf": "2026-12-28T22:02:45Z",
   "completeness": "complete",
   "hiddenClusters": 0,
   "steps": [
@@ -5375,7 +5376,7 @@
     "waits": "1.9.0",
     "approve": false,
     "refusal": "StageFrozen",
-    "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it."
+    "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it. Then the change waits for a person to approve it."
    },
    {
     "namespace": "prod-us",
@@ -5456,12 +5457,12 @@
     "waits": "1.0.0",
     "approve": false,
     "refusal": "StagePaused",
-    "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again; no person decides it."
+    "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again and resumes it on its own. Then the change waits for a person to approve it."
    }
   ]
  },
  "inbox": {
-  "asOf": "2026-12-28T09:58:39Z",
+  "asOf": "2026-12-28T22:02:45Z",
   "completeness": "partial",
   "unreadable": [
    "pacto-system/: could not check update rights (the Stage  could not be read)"
@@ -5484,7 +5485,7 @@
     "consumers": null,
     "hiddenStages": 0,
     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-    "since": "2026-12-27T21:40:39Z"
+    "since": "2026-12-28T09:44:45Z"
    },
    {
     "namespace": "prod-eu",
@@ -5503,7 +5504,7 @@
     "consumers": null,
     "hiddenStages": 0,
     "actor": "system:serviceaccount:agents:pay-agent",
-    "since": "2026-12-28T07:21:39Z"
+    "since": "2026-12-28T19:25:45Z"
    },
    {
     "namespace": "prod",
@@ -5527,7 +5528,7 @@
     },
     "hiddenStages": 0,
     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-    "since": "2026-12-28T08:17:39Z"
+    "since": "2026-12-28T20:21:45Z"
    }
   ],
   "heldPage": {
@@ -5566,12 +5567,12 @@
     "watched": {
      "status": "True",
      "reason": "Rechecked",
-     "message": "the running version passed its re-check at 2026-12-28T07:00:39Z",
-     "since": "2026-12-28T07:00:39Z"
+     "message": "the running version passed its re-check at 2026-12-28T19:04:45Z",
+     "since": "2026-12-28T19:04:45Z"
     },
     "lastCheck": {
      "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-     "at": "2026-12-28T07:00:39Z",
+     "at": "2026-12-28T19:04:45Z",
      "result": "Pass",
      "current": true,
      "verdicts": [
@@ -5581,7 +5582,7 @@
        "result": "Pass",
        "citation": {
         "checkout.contractStatus": "Compliant",
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.target": "prod-us/kubernetes/checkout",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
        },
@@ -5592,7 +5593,7 @@
        "phase": "verify",
        "result": "Pass",
        "citation": {
-        "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+        "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
         "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
         "checkout.kernelCoverage": "Complete",
         "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -5634,8 +5635,8 @@
      ],
      "state": "Adopted",
      "message": "Flux (Kustomization checkout in namespace prod-us, kustomize-controller labels) applies Deployment checkout",
-     "since": "2026-12-27T20:58:39Z",
-     "asOf": "2026-12-28T09:58:39Z",
+     "since": "2026-12-28T09:02:45Z",
+     "asOf": "2026-12-28T22:02:45Z",
      "completeness": "complete"
     },
     "runStatus": {
@@ -5719,12 +5720,12 @@
    "proposalDigest": "sha256:b3920ced390ea5c9f8e8ff03abee6176ceb46b62200ac3664be43dda98c6d604",
    "canConfirm": true,
    "command": "pacto delivery ladder confirm --proposal sha256:b3920ced390ea5c9f8e8ff03abee6176ceb46b62200ac3664be43dda98c6d604",
-   "asOf": "2026-12-28T09:58:39Z",
+   "asOf": "2026-12-28T22:02:45Z",
    "completeness": "complete"
   }
  },
  "inflight": {
-  "asOf": "2026-12-28T09:58:39Z",
+  "asOf": "2026-12-28T22:02:45Z",
   "completeness": "partial",
   "unreadable": [
    "pacto-system/: could not check update rights (the Stage  could not be read)"
@@ -5741,7 +5742,7 @@
     "toVersion": "1.4.1",
     "phase": "Concluded",
     "outcome": "Succeeded",
-    "at": "2026-12-28T09:20:39Z"
+    "at": "2026-12-28T21:24:45Z"
    },
    {
     "namespace": "prod-us",
@@ -5752,7 +5753,7 @@
     "type": "delivery.pacto.trianalab.io/freeze",
     "phase": "Concluded",
     "outcome": "Succeeded",
-    "at": "2026-12-28T07:07:39Z"
+    "at": "2026-12-28T19:11:45Z"
    },
    {
     "namespace": "test",
@@ -5763,7 +5764,7 @@
     "type": "delivery.pacto.trianalab.io/autonomy",
     "phase": "Concluded",
     "outcome": "Succeeded",
-    "at": "2026-12-28T06:53:39Z"
+    "at": "2026-12-28T18:57:45Z"
    }
   ],
   "decisions": [
@@ -5789,7 +5790,7 @@
     },
     "hiddenStages": 0,
     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-    "since": "2026-12-28T08:17:39Z",
+    "since": "2026-12-28T20:21:45Z",
     "mayDecide": true
    },
    {
@@ -5808,7 +5809,7 @@
     "consumers": null,
     "hiddenStages": 0,
     "actor": "system:serviceaccount:agents:pay-agent",
-    "since": "2026-12-28T07:21:39Z",
+    "since": "2026-12-28T19:25:45Z",
     "mayDecide": true
    },
    {
@@ -5825,7 +5826,7 @@
     "consumers": null,
     "hiddenStages": 0,
     "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-    "since": "2026-12-27T21:40:39Z",
+    "since": "2026-12-28T09:44:45Z",
     "mayDecide": true
    }
   ]
@@ -5845,7 +5846,7 @@
      "scope": {
       "object": "dev → staging → prod/dev\u003estaging"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5865,7 +5866,7 @@
      "scope": {
       "object": "dev → staging → prod/staging\u003eprod"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5884,7 +5885,7 @@
      "scope": {
       "object": "edge-cluster/staging → prod/edge-cluster/staging\u003eprod"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5903,7 +5904,7 @@
      "scope": {
       "object": "test → prod-eu → prod-us/prod-eu\u003eprod-us"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5922,7 +5923,7 @@
      "scope": {
       "object": "test → prod-eu → prod-us/test\u003eprod-eu"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5942,7 +5943,7 @@
      "scope": {
       "object": "test → prod-eu/test\u003eprod-eu"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5962,7 +5963,7 @@
      "scope": {
       "object": "test → prod-us/test\u003eprod-us"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   },
@@ -5983,7 +5984,7 @@
      "scope": {
       "object": "test → prod/test\u003eprod"
      },
-     "asOf": "2026-12-28T10:58:39.78373+01:00"
+     "asOf": "2026-12-28T23:02:45.326099+01:00"
     }
    ]
   }
@@ -6000,7 +6001,7 @@
     ],
     "unit": "change",
     "scope": {},
-    "asOf": "2026-12-28T10:58:39.78373+01:00"
+    "asOf": "2026-12-28T23:02:45.326099+01:00"
    },
    {
     "key": "delivery.moving",
@@ -6011,7 +6012,7 @@
     ],
     "unit": "change",
     "scope": {},
-    "asOf": "2026-12-28T10:58:39.78373+01:00"
+    "asOf": "2026-12-28T23:02:45.326099+01:00"
    },
    {
     "key": "ladders",
@@ -6020,7 +6021,7 @@
     "rows": [],
     "unit": "ladder",
     "scope": {},
-    "asOf": "2026-12-28T10:58:39.78373+01:00"
+    "asOf": "2026-12-28T23:02:45.326099+01:00"
    }
   ]
  },
@@ -6137,7 +6138,7 @@
      "name": "pay-agent-promote-21",
      "namespace": "prod-eu",
      "uid": "op-21",
-     "creationTimestamp": "2026-12-28T07:21:39Z"
+     "creationTimestamp": "2026-12-28T19:25:45Z"
     },
     "spec": {
      "type": "delivery.pacto.trianalab.io/promote",
@@ -6309,8 +6310,8 @@
       }
      ],
      "times": {
-      "admitted": "2026-12-28T07:21:39Z",
-      "held": "2026-12-28T07:21:39Z"
+      "admitted": "2026-12-28T19:25:45Z",
+      "held": "2026-12-28T19:25:45Z"
      }
     }
    },
@@ -6442,7 +6443,7 @@
      "lastCheck": {
       "operation": "op-seed-prod-us-checkout-21615c0e9aac",
       "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-      "at": "2026-12-28T07:00:39Z",
+      "at": "2026-12-28T19:04:45Z",
       "verdicts": [
        {
         "gate": "pacto.contract",
@@ -6450,7 +6451,7 @@
         "result": "Pass",
         "citation": {
          "checkout.contractStatus": "Compliant",
-         "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+         "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
          "checkout.target": "prod-us/kubernetes/checkout",
          "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
         },
@@ -6461,7 +6462,7 @@
         "phase": "verify",
         "result": "Pass",
         "citation": {
-         "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+         "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
          "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
          "checkout.kernelCoverage": "Complete",
          "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -6491,7 +6492,7 @@
      "name": "checkout-promote-20",
      "namespace": "prod-us",
      "uid": "op-20",
-     "creationTimestamp": "2026-12-28T07:14:39Z"
+     "creationTimestamp": "2026-12-28T19:18:45Z"
     },
     "spec": {
      "type": "delivery.pacto.trianalab.io/promote",
@@ -6670,8 +6671,8 @@
       }
      ],
      "times": {
-      "admitted": "2026-12-28T07:14:39Z",
-      "held": "2026-12-28T07:14:39Z"
+      "admitted": "2026-12-28T19:18:45Z",
+      "held": "2026-12-28T19:18:45Z"
      }
     }
    },
@@ -6808,7 +6809,7 @@
      "name": "pay-agent-promote-22",
      "namespace": "prod-us",
      "uid": "op-22",
-     "creationTimestamp": "2026-12-28T07:28:39Z"
+     "creationTimestamp": "2026-12-28T19:32:45Z"
     },
     "spec": {
      "type": "delivery.pacto.trianalab.io/promote",
@@ -6980,8 +6981,8 @@
       }
      ],
      "times": {
-      "admitted": "2026-12-28T07:28:39Z",
-      "held": "2026-12-28T07:28:39Z"
+      "admitted": "2026-12-28T19:32:45Z",
+      "held": "2026-12-28T19:32:45Z"
      }
     }
    },
@@ -7072,8 +7073,8 @@
       "citation": {
        "classification": "NON_BREAKING",
        "completeness": "complete",
-       "impact": "sha256:19467cf4a23bb37451c794d06530370c252e711a1af4446633d974ebeb7d2c18",
-       "snapshot": "sha256:66994863df8e5a0024b176e982794fc1f6d283fa62e3858db84b8b10f2262817"
+       "impact": "sha256:3b9bb3b401fa483fde96c7e9644627d7bec20b0a8fe531e673d03eb0fbf38ea8",
+       "snapshot": "sha256:109de560f40894a52ade33d96b59765d57dcd69c8f1da5cc7713d717883d58b4"
       },
       "message": "no consumer it reaches is incompatible",
       "rerun": "pacto delivery plan computes it again from the same contracts and cluster"
@@ -7095,7 +7096,7 @@
       "phase": "pre",
       "result": "Fail",
       "citation": {
-       "asOf": "2026-12-28T09:55:39Z",
+       "asOf": "2026-12-28T21:59:45Z",
        "code": "ErrorBudgetLow",
        "min": "25",
        "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
@@ -7125,7 +7126,7 @@
      "name": "carrier-gateway-promote-93b2fbed75ea",
      "namespace": "prod",
      "uid": "op-release-prod-93b2fbed75ea",
-     "creationTimestamp": "2026-12-27T21:40:39Z"
+     "creationTimestamp": "2026-12-28T09:44:45Z"
     },
     "spec": {
      "type": "delivery.pacto.trianalab.io/promote",
@@ -7191,8 +7192,8 @@
         "citation": {
          "classification": "NON_BREAKING",
          "completeness": "complete",
-         "impact": "sha256:19467cf4a23bb37451c794d06530370c252e711a1af4446633d974ebeb7d2c18",
-         "snapshot": "sha256:66994863df8e5a0024b176e982794fc1f6d283fa62e3858db84b8b10f2262817"
+         "impact": "sha256:3b9bb3b401fa483fde96c7e9644627d7bec20b0a8fe531e673d03eb0fbf38ea8",
+         "snapshot": "sha256:109de560f40894a52ade33d96b59765d57dcd69c8f1da5cc7713d717883d58b4"
         },
         "message": "no consumer it reaches is incompatible"
        },
@@ -7212,7 +7213,7 @@
         "phase": "pre",
         "result": "Fail",
         "citation": {
-         "asOf": "2026-12-28T09:55:39Z",
+         "asOf": "2026-12-28T21:59:45Z",
          "code": "ErrorBudgetLow",
          "min": "25",
          "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
@@ -7229,7 +7230,7 @@
       },
       "question": "pacto.errorbudget: 12% of the error budget remains, below the 25% the gate needs. Approve 3.2.0? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
       "predicted": "Held",
-      "impactDigest": "sha256:19467cf4a23bb37451c794d06530370c252e711a1af4446633d974ebeb7d2c18",
+      "impactDigest": "sha256:3b9bb3b401fa483fde96c7e9644627d7bec20b0a8fe531e673d03eb0fbf38ea8",
       "errorBudget": {
        "remaining": 12,
        "completeness": "complete",
@@ -7237,7 +7238,7 @@
        "source": "prometheus",
        "sourceType": "prometheus",
        "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
-       "asOf": "2026-12-28T09:55:39Z"
+       "asOf": "2026-12-28T21:59:45Z"
       }
      },
      "verdicts": [
@@ -7279,8 +7280,8 @@
        "citation": {
         "classification": "NON_BREAKING",
         "completeness": "complete",
-        "impact": "sha256:19467cf4a23bb37451c794d06530370c252e711a1af4446633d974ebeb7d2c18",
-        "snapshot": "sha256:66994863df8e5a0024b176e982794fc1f6d283fa62e3858db84b8b10f2262817"
+        "impact": "sha256:3b9bb3b401fa483fde96c7e9644627d7bec20b0a8fe531e673d03eb0fbf38ea8",
+        "snapshot": "sha256:109de560f40894a52ade33d96b59765d57dcd69c8f1da5cc7713d717883d58b4"
        },
        "message": "no consumer it reaches is incompatible"
       },
@@ -7300,7 +7301,7 @@
        "phase": "pre",
        "result": "Fail",
        "citation": {
-        "asOf": "2026-12-28T09:55:39Z",
+        "asOf": "2026-12-28T21:59:45Z",
         "code": "ErrorBudgetLow",
         "min": "25",
         "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
@@ -7312,8 +7313,8 @@
       }
      ],
      "times": {
-      "admitted": "2026-12-27T21:40:39Z",
-      "held": "2026-12-27T21:40:39Z"
+      "admitted": "2026-12-28T09:44:45Z",
+      "held": "2026-12-28T09:44:45Z"
      }
     }
    },
@@ -7340,7 +7341,7 @@
  "services": {
   "carrier-gateway": {
    "environments": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "environments": [
@@ -7408,8 +7409,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization carrier-gateway in namespace prod, kustomize-controller labels) applies Deployment carrier-gateway",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "errorBudget": {
@@ -7419,7 +7420,7 @@
        "source": "prometheus",
        "sourceType": "prometheus",
        "query": "slo:error_budget_remaining:ratio{service=\"carrier-gateway\"}",
-       "asOf": "2026-12-28T09:55:39Z"
+       "asOf": "2026-12-28T21:59:45Z"
       },
       "runStatus": {
        "delivered": "ok",
@@ -7457,12 +7458,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -7472,7 +7473,7 @@
          "result": "Pass",
          "citation": {
           "carrier-gateway.contractStatus": "Compliant",
-          "carrier-gateway.evaluatedAt": "2026-12-28T09:58:39Z",
+          "carrier-gateway.evaluatedAt": "2026-12-28T22:02:45Z",
           "carrier-gateway.target": "test/kubernetes/carrier-gateway",
           "contract": "oci://registry.example/shipping/carrier-gateway@sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
          },
@@ -7483,7 +7484,7 @@
          "phase": "verify",
          "result": "Pass",
          "citation": {
-          "carrier-gateway.evaluatedAt": "2026-12-28T09:58:39Z",
+          "carrier-gateway.evaluatedAt": "2026-12-28T22:02:45Z",
           "carrier-gateway.evaluatedContract": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
           "carrier-gateway.kernelCoverage": "Complete",
           "contract": "oci://registry.example/shipping/carrier-gateway@sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5"
@@ -7534,8 +7535,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization carrier-gateway in namespace test, kustomize-controller labels) applies Deployment carrier-gateway",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -7638,10 +7639,11 @@
      "last": {
       "to": "test/carrier-gateway",
       "digest": "sha256:93b2fbed75eafafeb0a544ee23961dc470fd718d100852267efc329d702448c5",
-      "started": "2026-12-27T20:18:39Z",
-      "finished": "2026-12-27T20:18:39Z"
+      "started": "2026-12-28T08:22:45Z",
+      "finished": "2026-12-28T08:22:45Z"
      }
     },
+    "unplacedHidden": 0,
     "gateBlocksRead": false,
     "gateHolds": [
      {
@@ -7811,12 +7813,12 @@
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service carrier-gateway --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      },
      {
@@ -7844,18 +7846,18 @@
         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
         "name": "eu-prod",
         "state": "no request",
-        "asOf": "2026-12-28T09:54:58Z"
+        "asOf": "2026-12-28T22:00:45Z"
        },
        {
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service carrier-gateway --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      }
     ]
@@ -7874,7 +7876,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -7887,7 +7889,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -7904,7 +7906,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -7915,7 +7917,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -7932,7 +7934,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -7945,7 +7947,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -7958,7 +7960,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -7969,7 +7971,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -7982,7 +7984,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -7993,7 +7995,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -8004,7 +8006,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -8018,7 +8020,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -8031,7 +8033,7 @@
        "scope": {
         "object": "carrier-gateway/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -8048,7 +8050,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -8061,7 +8063,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -8078,7 +8080,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -8089,7 +8091,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -8106,7 +8108,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -8117,7 +8119,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -8128,7 +8130,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -8139,7 +8141,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -8150,7 +8152,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -8161,7 +8163,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -8172,7 +8174,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -8189,7 +8191,7 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -8202,13 +8204,13 @@
        "scope": {
         "object": "carrier-gateway/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     }
    },
    "steps": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "steps": [
@@ -8400,7 +8402,7 @@
   },
   "checkout": {
    "environments": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "environments": [
@@ -8431,12 +8433,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -8446,7 +8448,7 @@
          "result": "Pass",
          "citation": {
           "checkout.contractStatus": "Compliant",
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.target": "prod/kubernetes/checkout",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
          },
@@ -8457,7 +8459,7 @@
          "phase": "verify",
          "result": "Pass",
          "citation": {
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
           "checkout.kernelCoverage": "Complete",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -8511,8 +8513,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization checkout in namespace prod, kustomize-controller labels) applies Deployment checkout",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -8554,12 +8556,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -8569,7 +8571,7 @@
          "result": "Pass",
          "citation": {
           "checkout.contractStatus": "Compliant",
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.target": "prod-eu/kubernetes/checkout",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
          },
@@ -8580,7 +8582,7 @@
          "phase": "verify",
          "result": "Pass",
          "citation": {
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
           "checkout.kernelCoverage": "Complete",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -8634,8 +8636,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization checkout in namespace prod-eu, kustomize-controller labels) applies Deployment checkout",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -8678,12 +8680,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T07:00:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T19:04:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:21615c0e9aacbf60683277cd17a28754f5479a5a78cc711f2d1d0a99ed1c0ce8",
-       "at": "2026-12-28T07:00:39Z",
+       "at": "2026-12-28T19:04:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -8693,7 +8695,7 @@
          "result": "Pass",
          "citation": {
           "checkout.contractStatus": "Compliant",
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.target": "prod-us/kubernetes/checkout",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
          },
@@ -8704,7 +8706,7 @@
          "phase": "verify",
          "result": "Pass",
          "citation": {
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.evaluatedContract": "sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f",
           "checkout.kernelCoverage": "Complete",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:12f6348efe7c8eb43387cbe7f75e77f36f7db947919ee9eab6fabf0fccbf3b3f"
@@ -8758,8 +8760,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization checkout in namespace prod-us, kustomize-controller labels) applies Deployment checkout",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -8798,12 +8800,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -8813,7 +8815,7 @@
          "result": "Pass",
          "citation": {
           "checkout.contractStatus": "Compliant",
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.target": "test/kubernetes/checkout",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
          },
@@ -8824,7 +8826,7 @@
          "phase": "verify",
          "result": "Pass",
          "citation": {
-          "checkout.evaluatedAt": "2026-12-28T09:58:39Z",
+          "checkout.evaluatedAt": "2026-12-28T22:02:45Z",
           "checkout.evaluatedContract": "sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb",
           "checkout.kernelCoverage": "Complete",
           "contract": "oci://registry.pacto.demo/story/checkout@sha256:5a1681a7ea63fef5bb034f0d53bbfa1a8fa6ff9a04b0633120f168eb932ad6bb"
@@ -8876,8 +8878,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization checkout in namespace test, kustomize-controller labels) applies Deployment checkout",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -9050,8 +9052,8 @@
      "last": {
       "to": "test/checkout",
       "digest": "sha256:c044209116b618d9a48f25f9a7956fe354c2e64eb034d91c1d105224fa07e13a",
-      "started": "2026-12-28T02:41:39Z",
-      "finished": "2026-12-28T03:02:39Z"
+      "started": "2026-12-28T14:45:45Z",
+      "finished": "2026-12-28T15:06:45Z"
      }
     },
     "unplaced": [
@@ -9068,6 +9070,7 @@
       "reason": "namespace orders belongs to orders (team-orders)"
      }
     ],
+    "unplacedHidden": 0,
     "gateBlocksRead": false,
     "gateHolds": [
      {
@@ -9358,12 +9361,12 @@
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service checkout --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      },
      {
@@ -9391,18 +9394,18 @@
         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
         "name": "eu-prod",
         "state": "no request",
-        "asOf": "2026-12-28T09:54:58Z"
+        "asOf": "2026-12-28T22:00:45Z"
        },
        {
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service checkout --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      }
     ]
@@ -9421,7 +9424,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -9434,7 +9437,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -9449,7 +9452,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -9460,7 +9463,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -9475,7 +9478,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -9486,7 +9489,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -9497,7 +9500,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -9508,7 +9511,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -9519,7 +9522,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -9530,7 +9533,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -9541,7 +9544,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -9556,7 +9559,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -9569,7 +9572,7 @@
        "scope": {
         "object": "checkout/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -9586,7 +9589,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -9599,7 +9602,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -9614,7 +9617,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -9625,7 +9628,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -9640,7 +9643,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -9651,7 +9654,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -9662,7 +9665,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -9673,7 +9676,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -9684,7 +9687,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -9695,7 +9698,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -9706,7 +9709,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -9721,7 +9724,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -9734,7 +9737,7 @@
        "scope": {
         "object": "checkout/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -9745,13 +9748,13 @@
        "total": 1,
        "known": true,
        "rows": [
-        "accepted=0\u0026approve=false\u0026bad=prod-us%2Fcheckout\u0026candidate=1.9.0\u0026consumersKnown=false\u0026fail=0\u0026found=true\u0026frozen=true\u0026frozenReason=checkout-freeze-1df47cbc5c%3A+frozen+by+alice%40example.com%3A+while+the+prod-us+payment+database+fails+over\u0026gate=check%3Anotrun\u0026gate=impact%3Apass\u0026gate=readiness%3Apass\u0026gate=person%3Awaiting\u0026gates=4\u0026gatesTone=wait\u0026held=1\u0026next=Frozen%3A+checkout-freeze-1df47cbc5c%3A+frozen+by+alice%40example.com%3A+while+the+prod-us+payment+database+fails+over.+checkout+does+not+move+into+prod-us+until+a+person+unfreezes+it.\u0026notHere=0\u0026notRun=1\u0026operation=checkout-promote-20\u0026pass=2\u0026platformGates=0\u0026recorded=false\u0026running=1.8.0\u0026step=frozen\u0026tone=warn\u0026unknown=0\u0026waiting=1"
+        "accepted=0\u0026approve=false\u0026bad=prod-us%2Fcheckout\u0026candidate=1.9.0\u0026consumersKnown=false\u0026fail=0\u0026found=true\u0026frozen=true\u0026frozenReason=checkout-freeze-1df47cbc5c%3A+frozen+by+alice%40example.com%3A+while+the+prod-us+payment+database+fails+over\u0026gate=check%3Anotrun\u0026gate=impact%3Apass\u0026gate=readiness%3Apass\u0026gate=person%3Awaiting\u0026gates=4\u0026gatesTone=wait\u0026held=1\u0026next=Frozen%3A+checkout-freeze-1df47cbc5c%3A+frozen+by+alice%40example.com%3A+while+the+prod-us+payment+database+fails+over.+checkout+does+not+move+into+prod-us+until+a+person+unfreezes+it.+Then+the+change+waits+for+a+person+to+approve+it.\u0026notHere=0\u0026notRun=1\u0026operation=checkout-promote-20\u0026pass=2\u0026platformGates=0\u0026recorded=false\u0026running=1.8.0\u0026step=frozen\u0026tone=warn\u0026unknown=0\u0026waiting=1"
        ],
        "unit": "evaluation",
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -9764,7 +9767,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -9780,7 +9783,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -9791,7 +9794,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -9807,7 +9810,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -9818,7 +9821,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -9831,7 +9834,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -9842,7 +9845,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -9855,7 +9858,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -9866,7 +9869,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -9877,7 +9880,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -9891,7 +9894,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -9904,7 +9907,7 @@
        "scope": {
         "object": "checkout/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -9921,7 +9924,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -9934,7 +9937,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -9951,7 +9954,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -9962,7 +9965,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -9979,7 +9982,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -9990,7 +9993,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -10001,7 +10004,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -10012,7 +10015,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -10023,7 +10026,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -10034,7 +10037,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -10045,7 +10048,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -10062,7 +10065,7 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -10075,13 +10078,13 @@
        "scope": {
         "object": "checkout/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     }
    },
    "steps": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "steps": [
@@ -10397,14 +10400,14 @@
       "waits": "1.9.0",
       "approve": false,
       "refusal": "StageFrozen",
-      "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it."
+      "next": "Frozen: checkout-freeze-1df47cbc5c: frozen by alice@example.com: while the prod-us payment database fails over. checkout does not move into prod-us until a person unfreezes it. Then the change waits for a person to approve it."
      }
     ]
    }
   },
   "orders": {
    "environments": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "environments": [
@@ -10435,12 +10438,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:02bc0a75c2b25aa0ab9de9823b38acbcbbc4346db51467e407133d16d5646941",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -10451,7 +10454,7 @@
          "citation": {
           "contract": "oci://registry.pacto.demo/story/orders@sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
           "orders.contractStatus": "Compliant",
-          "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+          "orders.evaluatedAt": "2026-12-28T22:02:45Z",
           "orders.target": "prod/kubernetes/orders"
          },
          "message": "orders: Compliant"
@@ -10462,7 +10465,7 @@
          "result": "Pass",
          "citation": {
           "contract": "oci://registry.pacto.demo/story/orders@sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
-          "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+          "orders.evaluatedAt": "2026-12-28T22:02:45Z",
           "orders.evaluatedContract": "sha256:7939bf542b2d9128f8a91bafffbbf5758d895975e6e7673bdcf0201251f0620e",
           "orders.kernelCoverage": "Complete"
          },
@@ -10515,8 +10518,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization orders in namespace prod, kustomize-controller labels) applies Deployment orders",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -10554,12 +10557,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -10570,7 +10573,7 @@
          "citation": {
           "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
           "orders.contractStatus": "Compliant",
-          "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+          "orders.evaluatedAt": "2026-12-28T22:02:45Z",
           "orders.target": "test/kubernetes/orders"
          },
          "message": "orders: Compliant"
@@ -10581,7 +10584,7 @@
          "result": "Pass",
          "citation": {
           "contract": "oci://registry.pacto.demo/story/orders@sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
-          "orders.evaluatedAt": "2026-12-28T09:58:39Z",
+          "orders.evaluatedAt": "2026-12-28T22:02:45Z",
           "orders.evaluatedContract": "sha256:8c3c8bec9a3b4e73561fba6c42d58d5062dc54c4cfcffc915094c659d048cdaa",
           "orders.kernelCoverage": "Complete"
          },
@@ -10632,8 +10635,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization orders in namespace test, kustomize-controller labels) applies Deployment orders",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -10736,10 +10739,11 @@
      "last": {
       "to": "test/orders",
       "digest": "sha256:8e8fc3f43aff9ca77755ebb6af246e84175eb3823ccd525e8c57a8e3e31cd3dc",
-      "started": "2026-12-28T08:59:39Z",
-      "finished": "2026-12-28T09:20:39Z"
+      "started": "2026-12-28T21:03:45Z",
+      "finished": "2026-12-28T21:24:45Z"
      }
     },
+    "unplacedHidden": 0,
     "gateBlocksRead": false,
     "gateHolds": [
      {
@@ -10890,12 +10894,12 @@
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service orders --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      },
      {
@@ -10923,18 +10927,18 @@
         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
         "name": "eu-prod",
         "state": "no request",
-        "asOf": "2026-12-28T09:54:58Z"
+        "asOf": "2026-12-28T22:00:45Z"
        },
        {
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service orders --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      }
     ]
@@ -10953,7 +10957,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -10966,7 +10970,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -10981,7 +10985,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -10992,7 +10996,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -11007,7 +11011,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -11018,7 +11022,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -11029,7 +11033,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -11040,7 +11044,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -11051,7 +11055,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -11062,7 +11066,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -11073,7 +11077,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -11088,7 +11092,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -11101,7 +11105,7 @@
        "scope": {
         "object": "orders/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -11118,7 +11122,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -11131,7 +11135,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -11148,7 +11152,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -11159,7 +11163,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -11176,7 +11180,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -11187,7 +11191,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -11198,7 +11202,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -11209,7 +11213,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -11220,7 +11224,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -11231,7 +11235,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -11242,7 +11246,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -11259,7 +11263,7 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -11272,13 +11276,13 @@
        "scope": {
         "object": "orders/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     }
    },
    "steps": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "steps": [
@@ -11450,7 +11454,7 @@
   },
   "pay-agent": {
    "environments": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "environments": [
@@ -11477,12 +11481,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -11493,7 +11497,7 @@
          "citation": {
           "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
           "pay-agent.contractStatus": "Compliant",
-          "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+          "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
           "pay-agent.target": "prod/kubernetes/pay-agent"
          },
          "message": "pay-agent: Compliant"
@@ -11504,7 +11508,7 @@
          "result": "Pass",
          "citation": {
           "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-          "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+          "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
           "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
           "pay-agent.kernelCoverage": "Complete"
          },
@@ -11556,8 +11560,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization pay-agent in namespace prod, kustomize-controller labels) applies Deployment pay-agent",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -11622,8 +11626,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization pay-agent in namespace prod-eu, kustomize-controller labels) applies Deployment pay-agent",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -11694,8 +11698,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization pay-agent in namespace prod-us, kustomize-controller labels) applies Deployment pay-agent",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -11734,12 +11738,12 @@
       "watched": {
        "status": "True",
        "reason": "Rechecked",
-       "message": "the running version passed its re-check at 2026-12-28T09:27:39Z",
-       "since": "2026-12-28T07:00:39Z"
+       "message": "the running version passed its re-check at 2026-12-28T21:31:45Z",
+       "since": "2026-12-28T19:04:45Z"
       },
       "lastCheck": {
        "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
-       "at": "2026-12-28T09:27:39Z",
+       "at": "2026-12-28T21:31:45Z",
        "result": "Pass",
        "current": true,
        "verdicts": [
@@ -11750,7 +11754,7 @@
          "citation": {
           "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
           "pay-agent.contractStatus": "Compliant",
-          "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+          "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
           "pay-agent.target": "test/kubernetes/pay-agent"
          },
          "message": "pay-agent: Compliant"
@@ -11761,7 +11765,7 @@
          "result": "Pass",
          "citation": {
           "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-          "pay-agent.evaluatedAt": "2026-12-28T09:58:39Z",
+          "pay-agent.evaluatedAt": "2026-12-28T22:02:45Z",
           "pay-agent.evaluatedContract": "sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
           "pay-agent.kernelCoverage": "Complete"
          },
@@ -11782,14 +11786,14 @@
          "result": "Pass",
          "citation": {
           "contract": "oci://registry.pacto.demo/story/pay-agent@sha256:3a8f021e964ef56f22390223d4342239b632698a91a09e2e9495711db662f94e",
-          "input": "{\"operationUID\":\"op-18\",\"stage\":{\"name\":\"pay-agent\",\"namespace\":\"test\"},\"service\":{\"name\":\"pay-agent\"},\"facet\":\"pointer\",\"subjects\":[\"sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21\"],\"version\":\"1.0.0\",\"window\":{\"from\":\"2026-12-28T10:27:39.783794+01:00\",\"to\":\"2026-12-28T10:32:39.783794+01:00\"},\"challenge\":\"925c01745b9076d4759a2e83aff189ff\"}",
+          "input": "{\"operationUID\":\"op-18\",\"stage\":{\"name\":\"pay-agent\",\"namespace\":\"test\"},\"service\":{\"name\":\"pay-agent\"},\"facet\":\"pointer\",\"subjects\":[\"sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21\"],\"version\":\"1.0.0\",\"window\":{\"from\":\"2026-12-28T22:31:45.327614+01:00\",\"to\":\"2026-12-28T22:36:45.327614+01:00\"},\"challenge\":\"246e04f5217985e15f5ae4fe809858a1\"}",
           "operation": "op-18",
           "params": "{\"minPassRate\":\"0.95\",\"suite\":\"evals\"}",
           "passed": "2",
           "provider": "evals",
           "run": "story-evals/op-18",
           "runner": "story-evals",
-          "runnerBundle": "{\"dsseEnvelope\":{\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGF5LWFnZW50IiwiZGlnZXN0Ijp7InNoYTI1NiI6ImQ4YTYwZThlYjhlMDFiMzAyYjczYzQ1NDZhYmJhZjZlMGEwMWUyMmRlZjU2OWJmZjdhNGNkNzA3ZGE2NzhhMjEifX1dLCJwcmVkaWNhdGVUeXBlIjoiZGVsaXZlcnkucGFjdG8udHJpYW5hbGFiLmlvL2V2YWwvdjEiLCJwcmVkaWNhdGUiOnsib3BlcmF0aW9uIjoib3AtMTgiLCJjaGFsbGVuZ2UiOiI5MjVjMDE3NDViOTA3NmQ0NzU5YTJlODNhZmYxODlmZiIsInN1aXRlIjoic2hhMjU2Ojg4NjIyNTVmNTYzZjk4NThlNmMzYmVmMDU2ZDA2MDMyNWFkZTY1M2I2NzFkNTQ3YWM1MmFjMTU1OTU3MjY3M2YiLCJydW4iOiJzdG9yeS1ldmFscy9vcC0xOCIsInBhc3NlZCI6MiwidG90YWwiOjIsIm1lc3NhZ2UiOiJjb3VudGVkIGJ5IHRoZSBzdG9yeSdzIHN0YW5kLWluIHJ1bm5lciJ9fQ==\",\"payloadType\":\"application/vnd.in-toto+json\",\"signatures\":[{\"sig\":\"lO9SLJDlhWFnM99+mpU4Nmd27zV41fkOO/S9v0YhGBqpTBTRf1deQVaNTV1XDjpGabGstsNoolieGVgxw8gyDA==\"}]},\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"publicKey\":{\"hint\":\"f491078ef76dfe48b7d11e7da31c782e19d1d2793cc8b9344d9d23e15cd89589\"}}}",
+          "runnerBundle": "{\"dsseEnvelope\":{\"payload\":\"eyJfdHlwZSI6Imh0dHBzOi8vaW4tdG90by5pby9TdGF0ZW1lbnQvdjEiLCJzdWJqZWN0IjpbeyJuYW1lIjoicGF5LWFnZW50IiwiZGlnZXN0Ijp7InNoYTI1NiI6ImQ4YTYwZThlYjhlMDFiMzAyYjczYzQ1NDZhYmJhZjZlMGEwMWUyMmRlZjU2OWJmZjdhNGNkNzA3ZGE2NzhhMjEifX1dLCJwcmVkaWNhdGVUeXBlIjoiZGVsaXZlcnkucGFjdG8udHJpYW5hbGFiLmlvL2V2YWwvdjEiLCJwcmVkaWNhdGUiOnsib3BlcmF0aW9uIjoib3AtMTgiLCJjaGFsbGVuZ2UiOiIyNDZlMDRmNTIxNzk4NWUxNWY1YWU0ZmU4MDk4NThhMSIsInN1aXRlIjoic2hhMjU2Ojg4NjIyNTVmNTYzZjk4NThlNmMzYmVmMDU2ZDA2MDMyNWFkZTY1M2I2NzFkNTQ3YWM1MmFjMTU1OTU3MjY3M2YiLCJydW4iOiJzdG9yeS1ldmFscy9vcC0xOCIsInBhc3NlZCI6MiwidG90YWwiOjIsIm1lc3NhZ2UiOiJjb3VudGVkIGJ5IHRoZSBzdG9yeSdzIHN0YW5kLWluIHJ1bm5lciJ9fQ==\",\"payloadType\":\"application/vnd.in-toto+json\",\"signatures\":[{\"sig\":\"1IKcpkB/Xp7sW73+sP6s52ykTvPcnqzOrqz6HlVALC+89U+VuCwbSNcWZDB/I2K35c2IWK6cNap/QfsT5IhsBQ==\"}]},\"mediaType\":\"application/vnd.dev.sigstore.bundle.v0.3+json\",\"verificationMaterial\":{\"publicKey\":{\"hint\":\"f491078ef76dfe48b7d11e7da31c782e19d1d2793cc8b9344d9d23e15cd89589\"}}}",
           "subject": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
           "suite": "sha256:8862255f563f9858e6c3bef056d060325ade653b671d547ac52ac1559572673f",
           "suiteName": "evals",
@@ -11834,8 +11838,8 @@
        ],
        "state": "Adopted",
        "message": "Flux (Kustomization pay-agent in namespace test, kustomize-controller labels) applies Deployment pay-agent",
-       "since": "2026-12-27T20:58:39Z",
-       "asOf": "2026-12-28T09:58:39Z",
+       "since": "2026-12-28T09:02:45Z",
+       "asOf": "2026-12-28T22:02:45Z",
        "completeness": "complete"
       },
       "runStatus": {
@@ -12009,10 +12013,11 @@
       "to": "prod/pay-agent",
       "from": "test/pay-agent",
       "digest": "sha256:d8a60e8eb8e01b302b73c4546abbaf6e0a01e22def569bff7a4cd707da678a21",
-      "started": "2026-12-28T05:01:39Z",
-      "finished": "2026-12-28T05:22:39Z"
+      "started": "2026-12-28T17:05:45Z",
+      "finished": "2026-12-28T17:26:45Z"
      }
     },
+    "unplacedHidden": 0,
     "gateBlocksRead": false,
     "gateHolds": [
      {
@@ -12312,12 +12317,12 @@
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service pay-agent --environment test --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      },
      {
@@ -12345,18 +12350,18 @@
         "uid": "9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34",
         "name": "eu-prod",
         "state": "no request",
-        "asOf": "2026-12-28T09:54:58Z"
+        "asOf": "2026-12-28T22:00:45Z"
        },
        {
         "uid": "c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95",
         "name": "us-west",
         "state": "no request",
-        "asOf": "2026-12-28T09:47:58Z"
+        "asOf": "2026-12-28T21:53:45Z"
        }
       ],
       "hidden": 0,
       "completeness": "complete",
-      "asOf": "2026-12-28T09:56:58Z",
+      "asOf": "2026-12-28T22:02:45Z",
       "next": "pacto delivery propose --service pay-agent --environment prod --to \u003csha256 digest\u003e --registry demo.pacto.local/pacto-targets --confirm"
      }
     ]
@@ -12375,7 +12380,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -12388,7 +12393,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -12403,7 +12408,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -12414,7 +12419,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -12429,7 +12434,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -12440,7 +12445,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -12451,7 +12456,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -12462,7 +12467,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -12473,7 +12478,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -12484,7 +12489,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -12495,7 +12500,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -12510,7 +12515,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -12523,7 +12528,7 @@
        "scope": {
         "object": "pay-agent/prod"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -12540,7 +12545,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -12553,7 +12558,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -12569,7 +12574,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -12580,7 +12585,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -12596,7 +12601,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -12607,7 +12612,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -12620,7 +12625,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -12631,7 +12636,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -12644,7 +12649,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -12655,7 +12660,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -12666,7 +12671,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -12680,7 +12685,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -12693,7 +12698,7 @@
        "scope": {
         "object": "pay-agent/prod-eu"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -12704,13 +12709,13 @@
        "total": 1,
        "known": true,
        "rows": [
-        "accepted=0\u0026approve=false\u0026bad=prod-us%2Fpay-agent\u0026candidate=1.0.0\u0026consumersKnown=false\u0026fail=0\u0026found=true\u0026frozen=false\u0026gate=check%3Anotrun\u0026gate=impact%3Apass\u0026gate=readiness%3Apass\u0026gate=person%3Awaiting\u0026gates=4\u0026gatesTone=wait\u0026held=1\u0026next=Paused%3A+the+watch+of+the+Stage%27s+applier+keeps+failing%2C+so+what+the+promoter+sees+here+may+be+stale.+pay-agent+does+not+move+into+prod-us+until+Pacto+reads+the+Stage+again%3B+no+person+decides+it.\u0026notHere=0\u0026notRun=1\u0026operation=pay-agent-promote-22\u0026pass=2\u0026paused=the+watch+of+the+Stage%27s+applier+keeps+failing%2C+so+what+the+promoter+sees+here+may+be+stale\u0026platformGates=0\u0026recorded=false\u0026running=\u0026step=paused\u0026tone=warn\u0026unknown=0\u0026waiting=1"
+        "accepted=0\u0026approve=false\u0026bad=prod-us%2Fpay-agent\u0026candidate=1.0.0\u0026consumersKnown=false\u0026fail=0\u0026found=true\u0026frozen=false\u0026gate=check%3Anotrun\u0026gate=impact%3Apass\u0026gate=readiness%3Apass\u0026gate=person%3Awaiting\u0026gates=4\u0026gatesTone=wait\u0026held=1\u0026next=Paused%3A+the+watch+of+the+Stage%27s+applier+keeps+failing%2C+so+what+the+promoter+sees+here+may+be+stale.+pay-agent+does+not+move+into+prod-us+until+Pacto+reads+the+Stage+again+and+resumes+it+on+its+own.+Then+the+change+waits+for+a+person+to+approve+it.\u0026notHere=0\u0026notRun=1\u0026operation=pay-agent-promote-22\u0026pass=2\u0026paused=the+watch+of+the+Stage%27s+applier+keeps+failing%2C+so+what+the+promoter+sees+here+may+be+stale\u0026platformGates=0\u0026recorded=false\u0026running=\u0026step=paused\u0026tone=warn\u0026unknown=0\u0026waiting=1"
        ],
        "unit": "evaluation",
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -12723,7 +12728,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -12739,7 +12744,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -12750,7 +12755,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -12766,7 +12771,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -12777,7 +12782,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -12790,7 +12795,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -12801,7 +12806,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -12814,7 +12819,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -12825,7 +12830,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -12836,7 +12841,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -12850,7 +12855,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -12863,7 +12868,7 @@
        "scope": {
         "object": "pay-agent/prod-us"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     },
@@ -12880,7 +12885,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "stage.targets",
@@ -12893,7 +12898,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checks",
@@ -12909,7 +12914,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPlatform",
@@ -12920,7 +12925,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksServices",
@@ -12936,7 +12941,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksFailing",
@@ -12947,7 +12952,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksWaiting",
@@ -12958,7 +12963,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksUnknown",
@@ -12969,7 +12974,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotRun",
@@ -12980,7 +12985,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksNotHere",
@@ -12991,7 +12996,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksAccepted",
@@ -13002,7 +13007,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.checksPassing",
@@ -13018,7 +13023,7 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       },
       {
        "key": "step.tone",
@@ -13031,13 +13036,13 @@
        "scope": {
         "object": "pay-agent/test"
        },
-       "asOf": "2026-12-28T10:58:39.78373+01:00"
+       "asOf": "2026-12-28T23:02:45.326099+01:00"
       }
      ]
     }
    },
    "steps": {
-    "asOf": "2026-12-28T09:58:39Z",
+    "asOf": "2026-12-28T22:02:45Z",
     "completeness": "complete",
     "hiddenClusters": 0,
     "steps": [
@@ -13350,7 +13355,7 @@
       "waits": "1.0.0",
       "approve": false,
       "refusal": "StagePaused",
-      "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again; no person decides it."
+      "next": "Paused: the watch of the Stage's applier keeps failing, so what the promoter sees here may be stale. pay-agent does not move into prod-us until Pacto reads the Stage again and resumes it on its own. Then the change waits for a person to approve it."
      }
     ]
    }
