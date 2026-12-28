@@ -331,6 +331,9 @@
   "id": "drafts.review=\u003eaddressed",
   "kind": "addressed",
   "key": "drafts.review",
+  "parts": [
+   "drafts.pending"
+  ],
   "on": "person",
   "says": "your own figure is said to you, never drawn as the fleet's",
   "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
@@ -367,6 +370,9 @@
   "id": "stages.waiting=\u003eaddressed",
   "kind": "addressed",
   "key": "stages.waiting",
+  "parts": [
+   "delivery.stages"
+  ],
   "on": "person",
   "says": "your own figure is said to you, never drawn as the fleet's",
   "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
