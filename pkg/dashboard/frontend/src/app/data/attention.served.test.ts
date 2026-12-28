@@ -74,7 +74,7 @@ describe('the To do lists the served To do only (RC02)', () => {
   // sum's "Fix N for their owners" are one served fact, problems.open (fixKey), never a headline over a list of another read
   afterEach(() => { vi.restoreAllMocks(); resetCore(); document.body.innerHTML = ''; });
   it('a view-only reader reads the owners’ Fix list, its figure and its sum from problems.open', async () => {
-    expect(sumSaid({ label: 'all teams', viewOnly: true }, { 'todo.fix': 0, 'problems.open': 2 })).toBe('Fix 2 for their owners: you have view-only access, so nothing waits for you');
+    expect(sumSaid({ label: 'all teams', viewOnly: true }, { 'todo.fix': 0, 'problems.open': 2 })).toBe('2 open problems for their owners to fix: you have view-only access, so nothing waits for you');
     const rows = ['checks:svc-1:readiness', 'checks:svc-2:readiness'];
     serveFacts({ 'problems.open': { total: 2, known: true, rows, unit: 'problem' }, 'todo.fix': { total: 0, known: true, rows: [], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' }, 'todo.view': { total: 0, known: true, rows: [], unit: 'to-do' } });
     const i = read(9);
@@ -84,7 +84,7 @@ describe('the To do lists the served To do only (RC02)', () => {
     const head = document.querySelector('#mq-fix [data-fig]')!;
     expect([head.getAttribute('data-fig'), head.getAttribute('data-fig-value')]).toEqual(['problems.open', '2']);
     expect(document.querySelectorAll('section[aria-labelledby="mq-fix"] li.mq-i').length).toBe(2);
-    expect(document.querySelector('#mq-sum')!.textContent).toContain('Fix 2 for their owners');
+    expect(document.querySelector('#mq-sum')!.textContent).toContain('2 open problems for their owners to fix');
     unmount(app);
   });
 });

@@ -29,7 +29,7 @@ describe('to-do rail: an empty part reads its served fact (R12-02)', () => {
       expect(!!calm, `${verb}: "Nothing to ${verb}" only from a fact known at 0`).toBe(state === 'zero');
       expect(!!document.querySelector(`[data-todo-reading="${verb}"]`), `${verb} reads while loading`).toBe(state === 'loading');
       expect(!!document.querySelector(`[data-todo-unknown="${verb}"]`), `${verb} unknown`).toBe(state === 'unknown');
-      if (state === 'elsewhere') expect(document.querySelector(`[data-todo-filtered="${verb}"]`)?.textContent).toMatch(/^4 things? wait/);
+      if (state === 'elsewhere') expect(document.querySelector(`[data-todo-filtered="${verb}"]`)?.textContent).toMatch(/^4 things?( you can fix)? wait/);
     }
     unmount(app);
   });

@@ -56,7 +56,7 @@
   // findings of no owner (unowned), each one key, its count the summary and its rows the list
   const PK = $derived(lensOf(p) === 'security' ? 'security.carriers' : lensOf(p) === 'unowned' ? 'findings.unowned' : 'services.problem');
   const FP = $derived(fact(PK, homeScope()));
-  const PSAID: Record<string, string> = { 'security.carriers': 'carrying an open advisory in this view', 'findings.unowned': 'of no owner in this view', 'services.problem': 'with a problem in this view' };
+  const PSAID: Record<string, string> = { 'security.carriers': 'carrying an open advisory in this view', 'findings.unowned': 'of no owner in this view', 'services.problem': 'in this view' };
   // a row the attention read holds is drawn with its problem; one it does not hold (past its first page) is named and
   // opened, never drawn with a problem made up for it
   const probOf = (k: FactRow): Problem | undefined => { const { name } = problemOfRow(k); return probs.find((x) => x.v.name === name); };

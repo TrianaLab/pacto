@@ -33,6 +33,7 @@ import { prodEnv } from './states.ts';
 import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
 import { teamSaid } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
+import { saysOf } from './facts.says.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
 type Held = NonNullable<DeliveryInbox['held']>[number];
@@ -257,12 +258,14 @@ export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Rec
   // R4-09 (RC60): a part Pacto could not read (null) is said unknown, and so is the sum; a part still on its way
   // (undefined) reads … as every figure being read does (factSaid), never unknown
   const w = (x: number | null | undefined) => (x === undefined ? '…' : x === null ? 'unknown' : String(x));
-  const d = v['todo.decide'], f = v['todo.fix'], r = v['todo.review'], n = v['todo.view'];
+  // the Fix part is said in its population's words (FactDef.says), never a bare "Fix 15" beside the open problems' count
+  const says = (k: 'todo.fix' | 'problems.open', x: number | null | undefined) => { const [one, many] = saysOf(k)!; return typeof x === 'number' ? plural(x, one, many) : `${w(x)} ${many}`; };
+  const d = v['todo.decide'], f = says('todo.fix', v['todo.fix']), r = v['todo.review'], n = v['todo.view'];
   // RC02: a view-only reader's Fix is the served problems.open (fixKey), the list their rail draws under it
-  if (M.viewOnly) return `Fix ${w(v['problems.open'])} for their owners: you have view-only access, so nothing waits for you`;
-  if (n === undefined) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = … for ${M.label}`;
-  if (n === null) return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)}: the total for ${M.label} is unknown`;
-  return `Decide ${w(d)} + Fix ${w(f)} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
+  if (M.viewOnly) return `${says('problems.open', v['problems.open'])} for their owners to fix: you have view-only access, so nothing waits for you`;
+  if (n === undefined) return `Decide ${w(d)} + ${f} + Review ${w(r)} = … for ${M.label}`;
+  if (n === null) return `Decide ${w(d)} + ${f} + Review ${w(r)}: the total for ${M.label} is unknown`;
+  return `Decide ${w(d)} + ${f} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 // inDecideOrder: the served To decide rows in the model's DECIDE_ORDER, as Fix reads its order: the set and its count stay the

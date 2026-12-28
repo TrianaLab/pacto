@@ -143,7 +143,7 @@ describe('the one attention count', () => {
         expect(t, `seed ${seed}`).not.toBe('');
         // R12: the parts and the sum are the served todo.* (pkg/facts todoAll holds sum == parts); unserved, every part and
         // the total read … while on their way (unknown once Pacto cannot tell), never a sum of what answered
-        const m = t.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/);
+        const m = t.match(/^Decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/);
         expect(m, `seed ${seed}: ${t}`).toBeNull();
         if (!viewOnly) expect(t, `seed ${seed}`).toMatch(/unknown|…/);
       } finally { S.done(); }

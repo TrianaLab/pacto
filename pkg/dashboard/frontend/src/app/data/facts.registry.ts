@@ -24,10 +24,13 @@ import type { ServiceNames } from './api/entity.ts';
 import type { PlatformMap } from './api/arrives.ts';
 // the shell lane's page facts (data/shell/facts.ts), one registry with the fleet's
 import { SHELL_FACTS } from './shell/facts.ts';
+import { SAYS } from './facts.says.ts';
 import { BUILDER_FACTS } from './builder/facts.ts';
 
 export type FactScope = 'person' | 'view' | 'fleet' | 'object';
-export type FactDef = { scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served: true };
+// says: the words a figure of the key counts by, one and many, where the server's unit names a thing several keys count
+// (data/facts.says.ts, a leaf the facts client reads at load): every figure and sentence of the key says them
+export type FactDef = { scope: FactScope; order?: number; what: string; read: string; parts?: readonly string[]; served: true; says?: readonly [one: string, many: string] };
 
 // The registry. read names the server operation (GET path) the fact is computed from; the same path serves the CLI and MCP
 // for the fleet facts. A fact with parts is their sum, served whole by pkg/facts (todo.own, todo.view) and read with fact().
@@ -49,7 +52,7 @@ export const REGISTRY = {
   'todo.own.review': { served: true, scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
   'todo.view': { served: true, scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
   'todo.decide': { served: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for you' },
-  'todo.fix': { served: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix' },
+  'todo.fix': { served: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix', says: SAYS['todo.fix'] },
   'todo.review': { served: true, scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
   'repositories.inScope': { served: true, scope: 'view', read: 'facts', what: 'repositories the services in scope are built from' },
@@ -64,7 +67,7 @@ export const REGISTRY = {
   'services.error': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error' },
   'services.warning': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is a warning' },
   // Group by environment: services per environment, each service once per environment it runs in (never its targets)
-  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning; object: a search, part of a name)', parts: ['services.error', 'services.warning'] },
+  'services.problem': { served: true, scope: 'view', read: 'facts', what: 'services whose worst open finding is an error or a warning (services.error plus services.warning; object: a search, part of a name)', parts: ['services.error', 'services.warning'], says: SAYS['services.problem'] },
   'findings.error': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope whose severity is error (a drill\'s fleet level)' },
   'findings.open': { served: true, scope: 'view', read: 'facts', what: 'open findings in scope, paged (first N of M, never a 500 cap)' },
   match: { served: true, scope: 'view', order: 1, read: 'facts', what: 'of what Pacto can observe matches its contract' },
@@ -137,7 +140,7 @@ export const REGISTRY = {
   // RC02: the decisions waiting for a person, whoever they wait for (the fleet's, never the reader's To do)
   'decisions.waiting': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person' },
   // RC02: the problems in scope their owners fix, whoever reads them (never the reader's To do): a view-only person's Fix list
-  'problems.open': { served: true, scope: 'view', read: 'facts', what: 'problems their owners fix' },
+  'problems.open': { served: true, scope: 'view', read: 'facts', what: 'problems their owners fix', says: SAYS['problems.open'] },
   'status.perEnv': { served: true, scope: 'object', read: 'facts', what: 'one resolved status per environment of one service ("prod: NonCompliant")' },
   'person.actions': { served: true, scope: 'object', read: 'facts', what: 'what the caller may ask for on one Stage (<service>/<environment>)' },
   'person.refused': { served: true, scope: 'object', read: 'facts', what: 'what the caller may not ask for on one Stage, each with why' },
