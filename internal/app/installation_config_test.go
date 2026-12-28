@@ -80,7 +80,8 @@ func TestInstallationConfigNamesK8sRef(t *testing.T) {
 	d, st := svc.InstallationConfig("k8s:pacto-system/pacto-operator-detected")(context.Background())
 	if st.Status != fleet.SourceAvailable || d == nil || d.Source != "the operator's installation block in k8s:pacto-system/pacto-operator-detected" {
 		t.Errorf("declared %+v state %+v", d, st)
-	}	// The operator's ConfigMap is the cluster's own advertisement: its
+	}
+	// The operator's ConfigMap is the cluster's own advertisement: its
 	// trust list raises a key it lists (sec-c SEC-C3-AGENT-04).
 	if f := InstallationFacts(d, st); !f.Read || !f.TrustFromCluster {
 		t.Errorf("a cluster detection's facts %+v", f)

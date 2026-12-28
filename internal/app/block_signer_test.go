@@ -106,7 +106,9 @@ func TestBlockSignerRaisesOnlyTheClusterAdvertisement(t *testing.T) {
 		"data":     map[string]any{detect.ConfigMapKey: string(raw)}}}
 	cm.SetManagedFields([]metav1.ManagedFieldsEntry{{Manager: detect.FieldManager, FieldsV1: metav1.NewFieldsV1(`{"f:data":{"f:` + detect.ConfigMapKey + `":{}}}`)}})
 	svc := detectedService(t)
-	svc.sys.newDynamic = func() (dynamic.Interface, error) { return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), cm), nil }
+	svc.sys.newDynamic = func() (dynamic.Interface, error) {
+		return dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(), cm), nil
+	}
 	for ref, want := range map[string]block.Signer{file: block.SignerKey, "k8s:pacto-system/pacto-operator-detected": block.SignerRelease} {
 		bc := BlockCaller{Facts: InstallationFacts(svc.InstallationConfig(ref)(t.Context())), Declare: DeclareRequest{Signing: declareSigning{Key: key}}}
 		if !bc.Facts.Read {
