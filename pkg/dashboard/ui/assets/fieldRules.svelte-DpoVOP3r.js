@@ -1,1 +1,0 @@
-import{Ay as e,L_ as t,b_ as n,gy as r,jy as i}from"./index-CfZpnLUb.js";var a=i(null),o=null,s=()=>{if(!o){let n=t.fieldRules().then(t=>{o===n&&e(a,t,!0)},()=>{o===n&&(o=null)});o=n}return r(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;n(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
