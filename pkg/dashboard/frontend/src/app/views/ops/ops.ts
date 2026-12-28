@@ -8,6 +8,7 @@ import { SOURCE_MCP } from '../../kit/vocab.ts';
 import { localStamp } from '../../kit/kit.ts';
 import { bucketAgo } from '../../../lib/format.ts';
 import { showTeams } from '../../kit/scope.ts';
+import { PLATFORM } from '../../../lib/session.svelte.ts';
 
 export type { Stats, StatsRecords, RunRecord, AuditPage, AuditEvent } from '../../data/ax/reads.ts';
 
@@ -262,6 +263,9 @@ export function zoomOutKey(e: KeyboardEvent, focused: boolean) {
 export const sourceDel = (id: string, kind = ''): DelItem => ({ key: 'source:' + id, label: 'Disconnect', verb: 'Disconnect', kind: 'data source', name: sourceBlockName(id, kind), usesLabel: 'Impact', sensitive: true, change: { kind: 'source', name: sourceBlockName(id, kind), action: 'delete' },
   uses: [`Pacto stops reading ${id} on its next snapshot`, 'what only it showed becomes unknown, never removed from the record', 'the Audit log keeps every read it made'] });
 export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem => ({ key: `cluster:${name}`, label: 'Remove from the fleet', heading: `Remove ${name} from the fleet`, verb: 'Delete', kind: 'cluster member', name, what: `remove ${name} from the fleet`, uses: envs.map((e) => `environment ${e} is placed on it`), usesLabel: 'What uses it', change: removal('cluster member', name, 'Delete'), ...(cli ? { cli } : {}) });
+// joinDoor (R16, RC02): the one permission of a found cluster's Join, wherever it is offered (Data sources, Clusters, Add a
+// cluster): the platform team operates a join, so a person who may not reads who can and the ask, never an open door
+export const joinDoor = (name: string) => ({ owner: PLATFORM, verb: 'operate' as const, what: `the join of ${name}` });
 // clusterRemoval (R13-22, RC63): the member's removal as its page header offers it under More (PageHeader dels), built by
 // the one member lifecycle (memberDel with its removal command), never a button in the header's lead
 export const clusterRemoval = (name: string, envs: string[], uid: string, repo: string): DelItem => memberDel(name, envs, removeCommand(uid, repo));

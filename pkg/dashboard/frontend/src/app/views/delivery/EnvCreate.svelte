@@ -22,7 +22,7 @@
   import { validation, form, required } from '../../kit/validation.ts';
   import { FieldCheck, ruleCheck, type PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   import { untrack } from 'svelte';
-  import { ownerOfKind, PLATFORM } from '../../data/flows/perm.ts';
+  import { ownerOfKind, PLATFORM, writeDoor } from '../../data/flows/perm.ts';
   import { teamWords } from '../../data/changeFlow.ts';
   import { envModeOptions, type EnvMode } from './envModes.ts';
 
@@ -163,6 +163,6 @@
   <label class="fld"><span>Or every cluster with a label</span><input data-envc-sel="1" data-field="sel" bind:value={sel} placeholder="region=eu" autocomplete="off" spellcheck="false" disabled={!!cluster || !!off.trim()}><small>Every joined cluster whose labels match runs it.</small></label>
   <details class="md"><summary>Or a new cluster per request</summary><label class="fld"><span>Environment offering</span><input data-envc-off="1" data-field="off" bind:value={off} autocomplete="off" spellcheck="false" disabled={!!cluster}><small>An environment offering such as vcluster, by its reference pinned by digest. It replaces the cluster.</small></label>{#each fc.at('off') as x, i (i)}<p class="ferr" role="alert" data-ferr="off" data-code={x.code}>{x.message}</p>{/each}</details>{:else}<p class="more" data-envc-using={using}>{like?.name} joins {where || 'the place you pick above'} as it is: its clusters and namespace stay.</p>{/if}
   {#if prev && next}<div class="fld envc-mv"><p class="more">The checks now on {nm(prev)} → {nm(next)} stay on the step into {nm(next)}.</p><label class="chk"><input type="checkbox" bind:checked={move} data-envc-mv="move"> Move them to the step into {using && like ? like.name : name.trim() || 'the new environment'}</label></div>{/if}
-  <div class="actions">{#if using && like?.id === using}<Act action="local" class="btn primary" data-envc-useadd={using} why={l ? '' : `Pick where on the path ${like.name} joins.`} onclick={() => useIt(using!)}>Add to draft</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action="local" class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
+  <div class="actions">{#if using && like?.id === using}<Act action={writeDoor({ owner: ownerOfKind('ladder') || PLATFORM, verb: 'publish', what: 'the platform map' })} class="btn primary" data-envc-useadd={using} why={l ? '' : `Pick where on the path ${like.name} joins.`} onclick={() => useIt(using!)}>Add to draft</Act> <button type="button" class="btn" onclick={() => (using = null)}>Make a new one instead</button>{:else}<Act action={writeDoor({ owner: ownerOfKind('ladder') || PLATFORM, verb: 'publish', what: 'the platform map' })} class="btn primary" data-envc-add="1" why={v.why} onclick={add}>Add to draft</Act>{/if}</div>
   {/if}
 </div>{/if}

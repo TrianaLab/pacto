@@ -7,6 +7,7 @@
   import { PLATFORM, actor } from '../../../lib/session.svelte.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
+  import { writeDoor } from '../../kit/acting.ts';
   import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   // viewConnect(): one Connect pattern, What → Choices → Review and publish. The kinds and their states are
@@ -194,7 +195,7 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action="local" class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={bad ? `Fix this before you continue: ${bad.msg}` : ''}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A system Pacto reads, never writes, to see what runs and who owns it." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : `Fix this before you continue: ${bad?.msg}`}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>

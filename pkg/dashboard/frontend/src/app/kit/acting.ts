@@ -366,6 +366,11 @@ export function mayNew(verb: Verb, what: string): May {
 // loading person is not refused (every control is still guarded by may(), which reads loading as busy)
 // R14-01 (RC85): only the server's own "view" answer is view-only; an unknown answer (an empty or failed read) is loading
 export const isViewOnly = (): boolean => { const a = served(NOBODY, 'publish'); return a !== null && a !== 'unknown' && a.why === 'view'; };
+// writeDoor (R16, RC02): the action of a way into a Review and publish (a wizard's next step, a draft's Accept, ChangeFlow's
+// Review): a view-only person reads the one permission answer for what it would publish (refused, with who can and the
+// ask, data-may-ask), while anyone else walks through, since what they may not publish goes to its owner as a draft the
+// review itself words. Every control worded as a write renders through Act with an action (acting.controls.arch.test.ts).
+export const writeDoor = (w: Want): Want => (isViewOnly() ? w : 'local');
 // viewOnlyNow: isViewOnly once the served answer has landed, for an async reader that decides once (data/attention): read
 // before it lands, isViewOnly says view-only, and a person who may act read as view-only until the next snapshot
 export const viewOnlyNow = async (): Promise<boolean> => {

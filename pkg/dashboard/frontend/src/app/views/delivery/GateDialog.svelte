@@ -14,6 +14,7 @@
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import Refusal from '../../kit/Refusal.svelte';
   import Act from '../../kit/Act.svelte';
+  import { writeDoor } from '../../data/flows/perm.ts';
   // One gate, and the gates on one step, seen and edited in one place (#600 M15i, M15l, M16 phase 9). A gate on Delivery's
   // map, on a ladder's step, on an environment and Build's diamond all open it. With a step (r, from) and no gate it is that
   // step: each ladder's platform checks with their effective value and Remove, the checks services added as read-only
@@ -161,7 +162,7 @@
   <!-- a gate's form is titled with what it adds where, and says whom it would hold before it is added (U33, RC29) -->
   <h4 class="h4" data-gr-title>{editing.name ? `Change ${gateName(editing.rule.t)}` : `New gate: ${gateName(editing.rule.t)}`} <span class="more">on {on}</span></h4>
   <p class="more" data-gr-holds>{#if !svcsHere || svcsHere.state === 'loading'}…{:else if svcsHere.state !== 'known'}Pacto cannot tell which services have a Stage in {r?.name ?? 'this environment'}: unknown.{:else if svcsHere.total}{`It would hold every promotion into ${r?.name} of ${factSaid(svcsHere)}: ${stages ? stages.join(', ') : first3?.state === 'loading' ? '…' : 'which ones is unknown'}${svcsHere.more && stages ? ` and ${factMore(svcsHere, stages.length)} more` : ''}.`}{:else}{`No service has a Stage in ${r?.name ?? 'this environment'} yet, so it holds nothing until one does.`}{/if}</p>
-  <GateRule bind:r={editing.rule} {id} name={editing.name ?? ''} bind:result={ruleV} /><div class="actions"><Act action="local" class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; }}>Cancel</button></div></div>{/if}{/snippet}
+  <GateRule bind:r={editing.rule} {id} name={editing.name ?? ''} bind:result={ruleV} /><div class="actions"><Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: 'the platform map' })} class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
   {#each stepLads as l (l.id)}{@const sg = gatesOn(l)}{#if sg.state !== 'known'}<svelte:element this={subH} class="h4">{l.name} <span class="more" data-gates-unread={l.id}>{sg.state === 'loading' ? 'Reading the gates of this step…' : 'Pacto cannot tell the gates of this step.'}</span></svelte:element>{:else}{@const gs = sg.gates}{@const key = `${l.id}|${seg}`}{@const sp = byGroup(gs)}{@const kinds = checkKinds(gs)}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}
