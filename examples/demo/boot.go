@@ -246,7 +246,7 @@ func seedAudit(q *fleet.Query, opts *dashboard.Options) (*demoAuditStore, error)
 		for _, e := range set.Entries {
 			recs = append(recs, e.Record)
 		}
-		if err := audit.promotions(recs, []string{story.Alice.User, story.Carol.User}); err != nil {
+		if err := audit.promotions(recs, []string{story.Alice.User, story.Carol.User}, auditDigestVersions(q)); err != nil {
 			return nil, err
 		}
 	}

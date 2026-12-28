@@ -88,7 +88,7 @@ type Event struct {
 
 // recordActions are the actions a record of a version appends to its tag to
 // keep it apart from the artifact's.
-var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today"}
+var recordActions = []string{"refused", "requested", "signed", "approved", "rejected", "today", "promoted"}
 
 // VersionOf is the version an event with tags about object names (R15-fields):
 // its first tag, without the action a record of the same version appends

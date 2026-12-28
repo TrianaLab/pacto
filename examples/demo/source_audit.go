@@ -218,7 +218,7 @@ func auditObjectOf(o *delivery.OperationObject, svc string) string {
 // log shows is a wait Metrics count as held, and none is invented for a
 // promotion nobody approved (R11-02, RC13). The approver is a person of
 // approvers, never an agent.
-func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string) error {
+func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []string, versions map[string]string) error {
 	for i, r := range records {
 		if r.Kind != runrecord.KindOperation || r.Type != "promote" || r.RecordedAt.IsZero() {
 			continue
@@ -232,12 +232,18 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		}
 		p := storyAuditRegistry + "decisions/" + env + "/" + r.Service
 		tag := fmt.Sprintf("run-%04d", i)
+		// R17-24 (RC33): the version it moved to, resolved from the digest the run record names through the fleet's
+		// version/digest map, leads its tags, so History and every section name the version, never the run
+		approvedTag, promotedTag := tag+"-approved", tag+"-promoted"
+		if v := versions[r.To]; v != "" {
+			approvedTag, promotedTag = fmt.Sprintf("%s-approved-%04d", v, i), fmt.Sprintf("%s-promoted-%04d", v, i)
+		}
 		subject := ""
 		if held, err := time.ParseDuration(r.HeldFor); err == nil && held > 0 {
 			ap := auditDemoDesc(p, tag+"/approved", auditDecision, "approved", approvers[i%len(approvers)], r.Service, "", r.RecordedAt.Add(-5*time.Minute))
 			ap.Annotations[ociindex.AnnEnvironment] = env
 			ap.Annotations[ociindex.AnnRun] = r.ID
-			if err := a.append(p, tag+"-approved", ap, auditlog.VerdictVerified); err != nil {
+			if err := a.append(p, approvedTag, ap, auditlog.VerdictVerified); err != nil {
 				return err
 			}
 			subject = ap.Digest
@@ -247,7 +253,7 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		// R14-12 (RC33): the promotion names its run and how it ended, so a failed run opens a record that says failed
 		pr.Annotations[ociindex.AnnRun] = r.ID
 		pr.Annotations[ociindex.AnnOutcome] = r.Outcome
-		if err := a.append(p, tag+"-promoted", pr, auditlog.VerdictVerified); err != nil {
+		if err := a.append(p, promotedTag, pr, auditlog.VerdictVerified); err != nil {
 			return err
 		}
 	}
@@ -507,6 +513,18 @@ func auditVersions(q *fleet.Query) map[string][]string {
 		vs = slices.CompactFunc(vs, func(a, b *semver.Version) bool { return a.Equal(b) })
 		for _, v := range vs {
 			out[svc] = append(out[svc], v.Original())
+		}
+	}
+	return out
+}
+
+// auditDigestVersions is every revision of q by its digest: the version/digest map a promotion record's run digest is
+// resolved through.
+func auditDigestVersions(q *fleet.Query) map[string]string {
+	out := map[string]string{}
+	for _, r := range q.SnapshotForSerialization().Revisions {
+		if r.Digest != "" && r.Version != "" {
+			out[r.Digest] = r.Version
 		}
 	}
 	return out
