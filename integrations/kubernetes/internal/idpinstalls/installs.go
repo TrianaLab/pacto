@@ -24,6 +24,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -259,6 +260,12 @@ func (i *Installer) apply(ctx context.Context, gvr schema.GroupVersionResource, 
 	}
 	_, err := r.Apply(ctx, u.GetName(), u, metav1.ApplyOptions{FieldManager: FieldManager, Force: true})
 	return err
+}
+
+// applyOwn server-side applies one of the component's own typed objects (the member issuers ConfigMap Members writes)
+// under the installer's field manager: every object this component applies goes through this file.
+func applyOwn(ctx context.Context, c client.Client, obj runtime.ApplyConfiguration) error {
+	return c.Apply(ctx, obj, client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
 // remove deletes the installer's own object; one it did not label stays.
