@@ -91,6 +91,18 @@ export const trustedPublisher = (v?: string) => wordOf('signer.verdict', v, 'Unk
 // unsignedBlock: a chain block that reads as a problem: its signature is missing
 export const unsignedBlock = (v?: string) => is('signer.verdict', v, 'unsigned');
 
+// serviceMarks (R16, RC06): each service's one status in a scope: the mark its worst open finding gives it (the served
+// services.error and services.warning, every row: pkg/fleet MarkOf), the rule the map's node, a heading's ✕ ▲ and the
+// Problems list draw by, so a list row never reads Compliant beside its own page's ✕. A service with no open error or
+// warning keeps otherwise (its compliance tone). null while either is read or Pacto cannot tell: a row then reads unknown.
+import { fact, type FactScope } from './fact.svelte.ts';
+import { svcKeyOfRow } from './factRows.ts';
+export function serviceMarks(scope: FactScope): ((name: string, otherwise: string) => string) | null {
+  const e = fact('services.error', { ...scope, rows: -1 }), w = fact('services.warning', { ...scope, rows: -1 });
+  if (e.state !== 'known' || w.state !== 'known') return null;
+  const err = new Set(e.rows.map((r) => svcKeyOfRow(r).name)), warn = new Set(w.rows.map((r) => svcKeyOfRow(r).name));
+  return (name, otherwise) => (err.has(name) ? 'err' : warn.has(name) ? 'warn' : otherwise);
+}
 // sourceTone: a data source's status as its tone, the one rule (rounds 6 and 7 kept two: stale read unknown on the shell
 // pages and warn on the ax pages): available is fine, partial or stale warns, unavailable is unknown
 export const sourceTone = (status?: string) => toneOf('source.status', status) as 'ok' | 'warn' | 'unknown';
