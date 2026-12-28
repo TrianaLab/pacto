@@ -90,10 +90,6 @@
   const bar = $derived(vulnBar(c));
   const segs = $derived(bar.segs);
   const segMax = $derived(bar.max);
-  // R17-01 (rule 7, cve.affected=sum): the legend's buckets are the served parts of the services it affects, every one drawn
-  // (in production, running elsewhere, not running), so they add up to "3 services affected"; with no environment read, the
-  // running ones are one bucket whose environment is unknown
-  const legend = $derived<[string, Fact, string][]>([...(c.prod.state === 'known' || c.prod.state === 'loading' ? [['prod', c.prod, 'in production'], ['stg', c.elsewhere, 'running elsewhere']] as [string, Fact, string][] : [['stg', c.run, 'running, environment unknown']] as [string, Fact, string][]), ['none', c.none, 'not running'], ['vex', c.vex, 'not affected (VEX)'], ['unk', c.unk, 'Unknown']]);
   // R15-fields: the gate into production renders the verdicts the server serves on each running revision (pkg/delivery
   // VulnerabilityVerdict, the promotion gate's own rule) and its production flag; the Code view shows that Stage's declaration
   const strip = $derived(gateStrip(F.running));
@@ -149,7 +145,9 @@
     <FactList k="cve.consumers" at={{ object: id }} per={12} page="vcp" label="who depends on the revisions that carry {id}">{#snippet list(rows)}{@render drawn(consOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
-  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><Legend cls="vl-key" items={legend} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}<FactFig f={x[1]} bare /> {x[2]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> with no SBOM{/if}</span></div>
+  <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><!-- R17-01 (rule 7, cve.affected=sum): the legend's buckets are the served parts of the services it affects, every one
+       drawn (in production, running elsewhere, not running), so they add up to "3 services affected"; with no environment
+       read, the running ones are one bucket whose environment is unknown --><Legend cls="vl-key" items={[...(c.prod.state === 'known' || c.prod.state === 'loading' ? [['prod', c.prod, 'in production'], ['stg', c.elsewhere, 'running elsewhere']] as [string, Fact, string][] : [['stg', c.run, 'running, environment unknown']] as [string, Fact, string][]), ['none', c.none, 'not running'], ['vex', c.vex, 'not affected (VEX)'], ['unk', c.unk, 'Unknown']] as [string, Fact, string][]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}<FactFig f={x[1]} bare /> {x[2]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> with no SBOM{/if}</span></div>
   {/snippet}</TodoRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it <span class="more" data-vheading>{vulnHeading(F)}</span></h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
