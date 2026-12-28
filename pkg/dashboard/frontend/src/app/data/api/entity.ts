@@ -880,19 +880,12 @@ export async function ownerCode(team: string, key: string, ans: TeamAnswer | nul
   const digest = crypto.subtle ? 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map((b) => b.toString(16).padStart(2, '0')).join('') : undefined;
   return { title: team, ref: ans ? "the installation's owner policy and the team's contracts" : 'nothing Pacto could read', digest, cmd: `pacto fleet get owner:${key} -o yaml`, mcp: 'pacto_fleet_get', files: [{ name: 'ownerpolicy.yaml', kind: 'OwnerPolicy', text }] };
 }
-// probs: each team's worst open problem, by owner key, read as the one worst item; a
-// team whose read fails has none
-export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec; probs?: Record<string, Problem> };
+export type PersonModel = { kind: 'person'; id: string; ans: PersonAnswer; code: CodeSpec };
 export async function loadPerson(id: string) {
   try {
     const ans = await cached(`person:${id}`, () => api.fleetPerson(id));
-    const probs: Record<string, Problem> = {};
-    await Promise.all((ans.teams ?? []).slice(0, 7).map(async (t) => {
-      const r = await problemsOf({ ownerKey: t.ownerKey }, t.label, 1).catch(() => null);
-      const w = (r?.list ?? []).filter((x) => isProblem(x.sev)).sort((a, b) => rankOf('tone.rank', a.sev) - rankOf('tone.rank', b.sev))[0];
-      if (w) probs[t.ownerKey] = w;
-    }));
-    return { model: { kind: 'person', id, ans, code: entityCode('person', id, `pacto fleet get person:${id}`, [['kind', 'Person'], ['id', id], ['teams', (ans.teams ?? []).map((t) => t.label)]]), probs } as PersonModel };
+    // R17-20 (RC38): a person page draws its teams with no team's problem mark, so no problems are read for it
+    return { model: { kind: 'person', id, ans, code: entityCode('person', id, `pacto fleet get person:${id}`, [['kind', 'Person'], ['id', id], ['teams', (ans.teams ?? []).map((t) => t.label)]]) } as PersonModel };
   } catch (e) {
     if (e instanceof ApiError && e.status === 404) return { name: id, candidates: [] };
     throw e;

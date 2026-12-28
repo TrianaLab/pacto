@@ -30,7 +30,7 @@
 //                                To do), never as the fleet's ("3 decisions wait at a gate" from todo.decide)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
-import { sameOwner, teamOwnerKey } from '../src/lib/team.ts';
+import { sameOwner, sameTeam, teamOwnerKey } from '../src/lib/team.ts';
 // the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
 export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
 
@@ -238,7 +238,7 @@ export function judge(pages, ctx = {}) {
     // 5 (one identity, R17-20, RC38): one team reads one name on a page: two spellings of one team (commerce-team and
     // commerce, the one name teamKey reads) drawn on one page are two identities for one team
     // (the words a person reads: a team link's own text when it is a spelling of that team, never a tab's or a filter's)
-    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); if (/\s/.test(i.text) || teamOwnerKey(i.text) !== k) continue; (seen.get(k) || seen.set(k, new Set()).get(k)).add(i.text); }
+    { const seen = new Map(); for (const i of obs.idents || []) { const k = teamOwnerKey(i.raw); if (/\s/.test(i.text) || !sameTeam(i.text, i.raw)) continue; (seen.get(k) || seen.set(k, new Set()).get(k)).add(i.text); }
       for (const [k, ws] of seen) if (ws.size > 1) add(5, route, k, `one team drawn as ${[...ws].map((w) => `"${w}"`).join(' and ')}`, 'page'); }
     // 6: scope is honoured
     const show = showOf(route);
