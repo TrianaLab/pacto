@@ -18,8 +18,8 @@
   // one record the Stage page, the decision and the chip read, counted from the start until a step asks a person or is
   // not read; and the next step up to ask for
   const names = $derived(lad?.path ?? []);
-  const onItsOwn = (env: string) => { const f = fact('step.evaluation', { object: `${t.svc}/${env}` }); return f.state === 'known' && f.rows[0] && stepFoundOfRow(f.rows[0]) ? !asksPersonOfRow(f.rows[0]) : false; };
-  const reach = $derived(((i) => { while (i + 1 < names.length && onItsOwn(names[i + 1])) i++; return i; })(-1));
+  const onItsOwn = (env: string) => { const f = fact('step.evaluation', { object: `${t.svc}/${env}` }); return f.state === 'known' && f.rows[0] && stepFoundOfRow(f.rows[0]) ? !asksPersonOfRow(f.rows[0]) : null; };
+  const reach = $derived(((i) => { while (i + 1 < names.length && onItsOwn(names[i + 1]) === true) i++; return i; })(-1));
   // the environment it moves into: its Stage page there
   const env = $derived(X.rungs[t.k]?.id ?? '');
 </script>
