@@ -62,17 +62,7 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		}
 		return planRevisionEdit(ctx, pl.s, c)
 	case accepts(c):
-		p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
-		seen(ctx).AcceptPlan = p
-		if err != nil {
-			return block.Plan{}, err
-		}
-		record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
-		out := block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}
-		if p.Vulnerability != nil {
-			out.Covers = []string{p.Version} // the record is attached to that one revision's bundle (publish.ReadExceptions)
-		}
-		return out, nil
+		return pl.planAccept(ctx, c)
 	case c.Start.Name() == "scratch":
 		return planScratch(ctx, pl.s, c)
 	}
@@ -81,6 +71,21 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{}, err
 	}
 	return planDeclared(ctx, pl.s, req)
+}
+
+// planAccept plans c, an accept edit, as the accept record it attaches.
+func (pl servicePlanner) planAccept(ctx context.Context, c block.Change) (block.Plan, error) {
+	p, err := pl.s.AcceptPlan(ctx, acceptOptions(ctx, c))
+	seen(ctx).AcceptPlan = p
+	if err != nil {
+		return block.Plan{}, err
+	}
+	record, _ := json.Marshal(p.record) // plain data; marshalling cannot fail
+	out := block.Plan{Name: p.Service, Declarations: record, IntentDigest: p.IntentDigest}
+	if p.Vulnerability != nil {
+		out.Covers = []string{p.Version} // the record is attached to that one revision's bundle (publish.ReadExceptions)
+	}
+	return out, nil
 }
 
 // Publish writes p as its engine does, bound to p's intent digest.

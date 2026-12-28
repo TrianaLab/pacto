@@ -206,28 +206,11 @@ func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFi
 	var out []HostFinding
 	unread := map[fleet.ServiceKey]bool{}
 	place, mine := c.Snapshot.ReportPlacer(), c.clusters()
-	family, own := familyOf(r), ownOffering(r)
-	var q *fleet.Query
+	hs := holderSchemas{c: c, doc: doc, family: familyOf(r), own: ownOffering(r)}
 	for _, rep := range c.holderReports() {
-		hdoc := doc
-		if !own(rep.Provider) {
-			// Another offering of the same interface family (a grpc-route
-			// beside an http-route) serves its hosts on the same gateway, so
-			// its own schema's domain fields hold them (sec-c
-			// SEC-C3-SUPPLY-02). ponytail: a holder whose revision or schema
-			// the snapshot does not hold is not judged; the plan reads only
-			// what the graph carries.
-			if family == "" {
-				continue
-			}
-			if q == nil {
-				q = fleet.NewQuery(c.Snapshot)
-			}
-			d, fam, ok := q.ConfigurationOffering(rep.ServiceKey, rep.Digest, rep.Name)
-			if !ok || fam != family {
-				continue
-			}
-			hdoc = d
+		hdoc, ok := hs.of(rep)
+		if !ok {
+			continue
 		}
 		same, known := c.sameCluster(place(rep), mine, rep)
 		if known && !same {
@@ -249,6 +232,39 @@ func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFi
 		out = append(out, unreadFinding(n, r.Offering.Service.Offering, env))
 	}
 	return out
+}
+
+// holderSchemas reads the schema whose domain fields hold a holder's
+// hosts: doc, the claim's own offering's, for a holder of that offering.
+type holderSchemas struct {
+	c      HostClaim
+	doc    map[string]any
+	family string
+	own    func(provider string) bool
+	q      *fleet.Query
+}
+
+// of is the schema rep's holder sets its hosts in, and whether it is judged.
+func (h *holderSchemas) of(rep fleet.ProvisioningRecord) (map[string]any, bool) {
+	if h.own(rep.Provider) {
+		return h.doc, true
+	}
+	// Another offering of the same interface family (a grpc-route beside an
+	// http-route) serves its hosts on the same gateway, so its own schema's
+	// domain fields hold them (sec-c SEC-C3-SUPPLY-02). ponytail: a holder
+	// whose revision or schema the snapshot does not hold is not judged; the
+	// plan reads only what the graph carries.
+	if h.family == "" {
+		return nil, false
+	}
+	if h.q == nil {
+		h.q = fleet.NewQuery(h.c.Snapshot)
+	}
+	d, fam, ok := h.q.ConfigurationOffering(rep.ServiceKey, rep.Digest, rep.Name)
+	if !ok || fam != h.family {
+		return nil, false
+	}
+	return d, true
 }
 
 // heldFindings is a Held finding for each host of taken that rep's holder

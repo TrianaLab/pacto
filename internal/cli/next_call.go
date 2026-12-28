@@ -81,8 +81,7 @@ func carryCall(cmd *cobra.Command, next, skip string) string {
 	sameBlock := target == cmd && len(rest) > 0 && rest[0] == blockRefArg(cmd)
 	var add []string
 	cmd.Flags().Visit(func(f *pflag.Flag) {
-		carry := carried[f.Name] == carryAlways || carried[f.Name] == carrySame && sameBlock || cmd.Root().PersistentFlags().Lookup(f.Name) != nil
-		if !carry || lookupFlag(target, f.Name) == nil || set[f.Name] || f.Name == skip {
+		if !carries(cmd, f.Name, sameBlock) || lookupFlag(target, f.Name) == nil || set[f.Name] || f.Name == skip {
 			return
 		}
 		add = append(add, flagWords(f)...)
@@ -91,6 +90,13 @@ func carryCall(cmd *cobra.Command, next, skip string) string {
 		return next
 	}
 	return next + " " + strings.Join(add, " ")
+}
+
+// carries reports whether the flag name cmd's caller set is carried onto a
+// next step: always, only onto the same block (sameBlock), or as a root
+// flag.
+func carries(cmd *cobra.Command, name string, sameBlock bool) bool {
+	return carried[name] == carryAlways || carried[name] == carrySame && sameBlock || cmd.Root().PersistentFlags().Lookup(name) != nil
 }
 
 // How a flag the caller set is carried onto a next step: onto any command
