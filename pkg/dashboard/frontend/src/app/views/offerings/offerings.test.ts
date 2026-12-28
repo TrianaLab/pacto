@@ -378,6 +378,22 @@ describe('the catalog pages', () => {
     expect(ui.dialog).toMatchObject({ kind: 'custom', label: 'Delete offering postgresql' });
   });
 
+  // R11-29 (RC37): a found offering's consumer page links to where found items are offered, for every reader: a view-only
+  // reader (no publish on the offering's owner) is offered it too, and off team platform the offer is a draft they sign
+  it('links a found offering from its consumer page to Offer it in Build, for a reader who may not publish', async () => {
+    const g = globalThis as { __pactoTestMay?: (owner: string, verb: string, object: string) => string | null | undefined };
+    const prev = g.__pactoTestMay;
+    g.__pactoTestMay = (owner) => `allowed=false&why=view&who=${owner}`;
+    try {
+      const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
+      show('#/offerings/xbucket', { page: page(inf, null, 'service:\n  offering: xbucket\n') });
+      await settle();
+      const a = document.querySelector('[data-edit-build="xbucket"]');
+      expect(a?.textContent).toBe('Offer it in Build');
+      expect(a?.getAttribute('href')).toBe('#/build/offer/xbucket?accept=1');
+    } finally { g.__pactoTestMay = prev; }
+  });
+
   it('accepts an inferred offering through the server: the plan, then a draft where the host has no signing login; a refusal shows its code', async () => {
     const inf = { n: 'xbucket', key: 'k/xbucket', prov: 'inferred' as const, ref: 'ghcr.io/acme/pacto-inferred/x@sha256:1', requestable: false, _muted: true };
     declare.mockResolvedValue({ plan: { intentDigest: 'sha256:i' }, signing: { mode: 'none' }, write: { available: true } });
@@ -493,6 +509,7 @@ describe('the catalog pages', () => {
     await settle();
     expect(document.querySelector('.fig2 .fa')?.textContent).toContain('Created from it: 1 service');
     gsf.mockRestore();
+    expect(document.querySelector('.builtby')?.textContent, 'R11-36: who made it, in the one team wording').toMatch(/^✓ Made by team [a-z-]+ in Build$/);
     expect(document.querySelector('.ph + .builtby + .purpose')?.textContent).toMatch(new RegExp('^' + GP_IS.replace(/[.]/g, '[.]'))); // audit r3 W18: the one definition
   });
 
