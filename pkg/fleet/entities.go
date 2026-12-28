@@ -1640,6 +1640,10 @@ func (q *Query) entityInAudience(r EntityRef, a *Audience, x crossKind) bool {
 		return x.audience[ServiceKey(r.ParentService)]
 	case r.Kind == KindOwner:
 		return slices.ContainsFunc(a.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, r.Key) })
+	case r.Kind == KindRepository:
+		// a repository belongs to the scope that owns one of its services, so a
+		// team's "repositories with no CI" never counts the whole fleet's (R11-01)
+		return q.repositoryOwnedBy(r, func(s *ServiceRecord) bool { return s != nil && x.audience[s.Key] })
 	}
 	return r.Kind == KindDomain && x.audienceDomains[r.Key]
 }
