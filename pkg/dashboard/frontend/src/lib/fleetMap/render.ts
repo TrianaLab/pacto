@@ -714,8 +714,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
   const n = groupCount(gr, s.lens);
   const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : s.of?.[gr.key] != null ? groupCountSaid(gr, n, s.of[gr.key]) : plural(n, wordOf('mapGroup.unit', gr.kind));
-  const pct = gr.match.percent;
-  const third = (special ? null : groupModeLine(gr, m)) ?? (special ? '' : pct == null ? 'no evidence' : `${pct}% match`);
+  const third = groupThird(gr, m);
   const title = gr.label;
   // A name too wide for its bubble wraps after a space or a dash, at most three lines, the dash kept on its line
   // ("partner-integrations", "Orders growth"); "Previews (30)" stays whole.
@@ -757,7 +756,11 @@ export const groupCountSaid = (gr: Pick<MapGroup, 'kind'>, n: number, of?: numbe
   return of != null && of > n ? `${formatCount(n)} of ${formatCount(of)}${unit(of)} shown` : `${formatCount(n)}${unit(n)}`;
 };
 
-/** At the Services level a group keeps a caption over its rim: name, count and attention. */
+/** groupThird: a group's match (or its mode's own line), the one rule its bubble at the Groups level and its caption at the
+ *  Services level both say (R17-21: "30% match" read at Everything's bubbles and nowhere once a team's Showing zoomed in). */
+export const groupThird = (gr: MapGroup, m: Mode | null): string => (isSpecial(gr) ? '' : groupModeLine(gr, m) ?? (gr.match.percent == null ? 'no evidence' : `${gr.match.percent}% match`));
+
+/** At the Services level a group keeps a caption over its rim: name, count, its match and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
   const P = s.palette;
   const [sx, sy] = toScreen(s.view, gr.x, gr.y);
@@ -765,7 +768,8 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
   const errTxt = err ? `${severityGlyph('error')} ${compact(err)}` : '', warnTxt = warn ? `${severityGlyph('warning')} ${compact(warn)}` : '';
-  const txt = captionText(gr, groupCount(gr, s.lens), s.of?.[gr.key]);
+  const third = groupThird(gr, s.mode ?? null);
+  const txt = captionText(gr, groupCount(gr, s.lens), s.of?.[gr.key]) + (third ? ` · ${third}` : '');
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   // over its rim, else (the HUD or a neighbour holds that room) under it
