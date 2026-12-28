@@ -73,7 +73,7 @@ await Promise.all(combos.map((c) => run(async () => {
     await p.goto(url('#/'), { timeout: 60000 }); await p.waitForFunction(DRAWN, null, { timeout: c.slow ? 240000 : 60000, polling: 100 }).catch(() => {}); await settle(p, c.slow ? 120000 : cap);
     // a persona other than Alice is switched to in the tab (the User menu's Switch person): the switch itself changes nothing
     if (c.as !== 'alice') { const err = await p.evaluate((n) => window.__pactoSetPersona(n), c.as); if (err) log.push(`${c.name}: switching to ${c.as} failed: ${err}`); await settle(p, cap); await p.waitForTimeout(1500);
-      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], nones: [], unnamed: [], toasts }, served: {} }); }
+      const toasts = await p.evaluate(() => window.__fdToasts || []); pages.push({ route: `#/ (switching to ${c.as})`, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], nones: [], unnamed: [], stateWords: [], toasts }, served: {} }); }
     for (const h of ROUTES) {
       try {
         await p.evaluate((h) => { window.__fdToasts = []; location.hash = h; }, h);

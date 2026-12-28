@@ -23,7 +23,7 @@
 //                                than its whole, and a share drawn beside a different whole says it "of" that whole; a
 //                                page never says "Nothing to do" over a scope whose open problems it does not name who
 //                                fixes (reason); a figure that opens its rows is drawn as a link to them (opens); and
-//                                no page says "a version Pacto cannot name" for a service and
+//                                one object reads one state word on every page (oneword); and no page says "a version Pacto cannot name" for a service and
 //                                environment whose served versions name what runs there (names)
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
@@ -108,7 +108,9 @@ export const COLLECT = () => {
   const nones = [...document.querySelectorAll('[data-none]')].filter(vis).map((x) => ({ key: x.dataset.none, at: x.dataset.factAt || '', reason: x.hasAttribute('data-none-reason') || !!x.querySelector('[data-none-reason]'), text: T(x).slice(0, 120), where: head(x) }));
   const unnamed = []; const tu = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let nd = tu.nextNode(); nd; nd = tu.nextNode()) { if (!/cannot name/i.test(nd.nodeValue || '') || !/version/i.test(nd.nodeValue || '')) continue; const el = nd.parentElement; if (!el || !vis(el) || el.closest('script, style, code, pre, textarea')) continue; unnamed.push({ text: T(el).slice(0, 120), where: head(el) }); }
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 (oneword): every state word a page draws for one object (data-state-of, data-state-word)
+  const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -242,6 +244,11 @@ export function judge(pages, ctx = {}) {
     const pagesOf = new Map(); for (const x of xs) (pagesOf.get(x.route) || pagesOf.set(x.route, new Set()).get(x.route)).add(x.n);
     if (xs.every((x) => x.held) && [...pagesOf.values()].every((v) => v.size === 1)) continue;
     const [key] = k.split(' '); add(key.startsWith('todo.') ? 5 : 1, xs[0].route, key, `${k.slice(key.length + 1)} reads ${[...vals.keys()].join(' vs ')}`, [...vals.entries()].map(([n, v]) => `${n} on ${[...new Set(v.map((x) => `${x.route} ${x.comp} "${x.where}"`))].slice(0, 3).join(', ')}`).join(' | ')); }
+  // 7 (oneword): an object reads one state word on every page of the fixture (the Requests list, its page, its service's page)
+  if ((ctx.relations || RELATIONS).some((r) => r.kind === 'oneword')) {
+    const byObj = new Map(); for (const { route, obs } of pages) for (const w of obs.stateWords || []) (byObj.get(w.obj) || byObj.set(w.obj, []).get(w.obj)).push({ ...w, route });
+    for (const [obj, xs] of byObj) { const ws = new Set(xs.map((x) => x.word)); if (ws.size > 1) add(7, xs[0].route, obj, `reads ${[...ws].map((w) => `"${w}"`).join(' and ')}`, xs.map((x) => `${x.route} "${x.where}": ${x.word}`).slice(0, 3).join(' | ')); }
+  }
   for (const [ent, xs] of byEnt) { const tones = new Set(xs.map((x) => x.tone)); if (!(tones.has('ok') && (tones.has('err') || tones.has('warn')))) continue;
     add(4, xs[0].route, ent, `reads ${[...tones].join(' and ')}`, [...tones].map((t) => { const x = xs.find((y) => y.tone === t); return `${t} on ${x.route} ${x.comp} "${x.where}" (${x.text})`; }).join(' | ')); }
   return V;

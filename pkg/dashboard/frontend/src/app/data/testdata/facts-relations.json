@@ -223,5 +223,15 @@
   ],
   "on": "service",
   "says": "a preview never changes what runs in a live environment"
+ },
+ {
+  "id": "service.claims=oneword",
+  "kind": "oneword",
+  "key": "service.claims",
+  "parts": [
+   "service.claims"
+  ],
+  "on": "service",
+  "says": "a request reads one state word on the Requests list, its page and its service's page"
  }
 ]

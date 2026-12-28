@@ -33,6 +33,9 @@ import (
 //   - unmoved  Key over every live scope reads the same whether a temporary environment (a preview of a draft) runs or not:
 //     a preview never changes live facts. It compares two moments, so Hold has nothing to hold over one; the demo's
 //     TestPreviewNeverMovesLiveFacts starts a preview and holds every unmoved relation across it
+//   - oneword  each object Key's rows name has one state word, so every page that draws a state for it (the Requests list,
+//     the request page, the service's data) draws that one word; the detector holds every page's data-state-of words
+//     across pages to one per object
 //   - names    every environment service.versionStates names a running version in is one status.perEnv's record of
 //     names that version in: no surface says "a version Pacto cannot name" for a version the ladder names
 type Relation struct {
@@ -56,6 +59,7 @@ const (
 	RelNames   = "names"
 	RelOpens   = "opens"
 	RelUnmoved = "unmoved"
+	RelOneWord = "oneword"
 )
 
 var relations = []Relation{
@@ -86,6 +90,8 @@ var relations = []Relation{
 	{ID: "todo.fix~preview", Kind: RelUnmoved, Key: "todo.fix", Parts: []string{"delivery.temporary"}, On: "view", Says: "a preview never adds a live problem to fix"},
 	{ID: "status.perEnv~preview", Kind: RelUnmoved, Key: "status.perEnv", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes the status of a live environment"},
 	{ID: "service.versionStates~preview", Kind: RelUnmoved, Key: "service.versionStates", Parts: []string{"delivery.temporary"}, On: "service", Says: "a preview never changes what runs in a live environment"},
+	// R17-02: the Requests list said "Creating, step 3 of 4" for a request its service page called "Claimed, not created"
+	{ID: "service.claims=oneword", Kind: RelOneWord, Key: "service.claims", Parts: []string{"service.claims"}, On: "service", Says: "a request reads one state word on the Requests list, its page and its service's page"},
 }
 
 // Relations is every declared relation, in declaration order.
@@ -143,6 +149,8 @@ func (r Relation) Hold(in Input, s Scope) ([]string, error) {
 			}
 		}
 		return out, nil
+	case RelOneWord:
+		return holdOneWord(whole, at), nil
 	case RelReason:
 		return holdReason(in, s, r, at, got[r.Parts[0]])
 	case RelNames:
@@ -189,6 +197,21 @@ func holdNames(versions, status Fact, at string) []string {
 				out = append(out, fmt.Sprintf("%s: version %s runs in %s, its status there names %q", at, parts[0], env, named[env]))
 			}
 		}
+	}
+	return out
+}
+
+// holdOneWord: no object (a row's first tab-separated field) of f reads two words (its last field).
+func holdOneWord(f Fact, at string) []string {
+	said := map[string]string{}
+	var out []string
+	for _, row := range f.Rows {
+		parts := strings.Split(row, "\t")
+		obj, word := parts[0], parts[len(parts)-1]
+		if was, ok := said[obj]; ok && was != word {
+			out = append(out, fmt.Sprintf("%s: %s reads %q and %q", at, obj, was, word))
+		}
+		said[obj] = word
 	}
 	return out
 }
