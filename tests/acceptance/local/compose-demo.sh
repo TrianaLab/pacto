@@ -1533,8 +1533,11 @@ pass "the registry is stopped: the application can no longer be fetched, and no 
 
 # `start`, by project name. It honours the same dependency graph `up` does, which
 # is the whole reason a project created online can be operated offline.
-docker compose -p "$PROJ1" start >/dev/null ||
+docker compose -p "$PROJ1" start >/dev/null || {
+	docker compose -p "$PROJ1" ps -a >&2 || true
+	docker compose -p "$PROJ1" logs --no-color >&2 || true
 	fail "the demo could not be started with no registry and no route out"
+}
 wait_http "$V1_BASE/health" || {
 	docker compose -p "$PROJ1" ps -a >&2 || true
 	docker compose -p "$PROJ1" logs --no-color >&2 || true
