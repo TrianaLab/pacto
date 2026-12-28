@@ -5,6 +5,8 @@
 // read is unknown, never fine.
 import { pack, blocks, nameUnits, ladderStack, kindOfOffering, entOf, marksSaid, type Group, type INode, type IPlat, type IEdge, type Scene, type Rung, type St } from './geo.ts';
 import { detailHref, withQ, complianceTone, plural, domainName, TERMS, andList } from '../kit/kit.ts';
+import { possessive } from '../kit/words.ts';
+import { builderHref } from '../kit/doors.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
 import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
@@ -278,10 +280,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
       // a socket opens one sheet: Create new (the builder adds the slot's offering) or Use <existing>, each of the service's
       // other configurations of that offering (the builder opens the need's field on the configuration that needs it, set to that configuration)
       const fillSheet = (e: NonNullable<NonNullable<typeof S>['empty']>[number]) => {
-        const key = `fill:${e.configuration}/${e.path}`, svc = enc(m.name);
-        more[key] = { title: `Fill ${e.configuration}'s ${e.path}: it needs a ${e.offering}`, items: [
-          { name: 'Create new', href: withQ(`#/services/${svc}`, { edit: '1', add: e.offering }), sub: `a new ${e.offering} for ${e.configuration}`, state: 'unknown' },
-          ...(e.existing ?? []).map((x) => ({ name: `Use ${x}`, href: withQ(`#/services/${svc}`, { edit: '1', focus: e.configuration, field: e.path, set: x }), sub: `${x} is a ${e.offering} of ${m.name}`, state: 'ok' as St })),
+        const key = `fill:${e.configuration}/${e.path}`;
+        more[key] = { title: `Fill ${possessive(e.configuration)} ${e.path}: it needs a ${e.offering}`, items: [
+          { name: 'Create new', href: builderHref({ svc: m.name, add: e.offering }), sub: `a new ${e.offering} for ${e.configuration}`, state: 'unknown' },
+          ...(e.existing ?? []).map((x) => ({ name: `Use ${x}`, href: builderHref({ svc: m.name, focus: e.configuration, field: e.path, set: x }), sub: `${x} is a ${e.offering} of ${m.name}`, state: 'ok' as St })),
         ] };
         return key;
       };

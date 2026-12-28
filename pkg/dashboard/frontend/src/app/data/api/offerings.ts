@@ -307,37 +307,18 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
 }
 
 // What a block needs and serves, and the services created from a golden path, as the rows its card and page read (spec
-// 7.1): "Needs: a postgresql, 2 buckets and a http-route", "Serves: otlp (to services you allow) · ui" and "Stacks:
-// obs-platform 1.0.0 · obs-payments 1.0.0 Behind". Only data names the offerings: a user-made block gets the same rows.
-export type Stack = { n: string; v: string; behind: boolean };
-// A card names at most STACKS_SHOWN stacks and counts the rest (total: every one created, past the ones read).
-export const STACKS_SHOWN = 5;
-export function blockRows(b: Pick<BlockDetail, 'needs' | 'serves'> | null | undefined, stacks: Stack[] = [], total = stacks.length): string[] {
-  const by = new Map<string, number>();
-  for (const x of b?.needs ?? []) if (x.offering) by.set(x.offering, (by.get(x.offering) ?? 0) + 1);
-  const need = [...by].map(([o, n]) => (n === 1 ? `${/^[aeiou]/i.test(o) ? 'an' : 'a'} ${o}` : `${fmt(n)} ${o}s`));
-  // allow absent: the block's own service only, said by nothing extra
-  const serve = (b?.serves ?? []).map((x) => `${x.name}${x.allow === 'any' ? ' (to any service)' : x.allow ? ' (to services you allow)' : ''}`);
-  return [...(need.length ? [`Needs: ${andList(need)}`] : []), ...(serve.length ? [`Serves: ${serve.join(' · ')}`] : []), ...(stacks.length ? [`Stacks: ${stacks.slice(0, STACKS_SHOWN).map((x) => `${x.n}${x.v ? ' ' + x.v : ''}${x.behind ? ' Behind' : ''}`).join(' · ')}${total > Math.min(stacks.length, STACKS_SHOWN) ? ` · and ${fmt(total - Math.min(stacks.length, STACKS_SHOWN))} more` : ''}`] : [])];
-}
-// A golden path's rows from its template: Needs from the offerings it requests, Stacks from the services created from it
-export const templateRows = (t: NonNullable<ServiceEntityDetail['service']['template']>) =>
-  blockRows({ needs: (t.requirements?.items ?? []).map((r) => ({ path: '', offering: r.offering ?? '' })) }, (t.createdServices?.items ?? []).map((v) => ({ n: v.label, v: v.version || t.createdBehind?.[v.key]?.version || '', behind: !!t.createdBehind?.[v.key] })), t.createdServices?.total);
-// A card's rows, read once per snapshot when it scrolls into view: a golden path's from its detail, an offering's from
+// 7.1): the server's words (block get's rows, a golden path's template rows), never worked out here.
+// A card's rows, read once per snapshot: a golden path's from its detail, an offering's from
 // block get's summary of the reference it is consumed by. null: not read, so the card says nothing.
 export const goldenRowsOf = (key: string): Promise<string[] | null> =>
-  cached(`det:service:${key}`, () => Promise.resolve().then(() => api.fleetEntityDetail('service', key))).then((d) => (d?.entity.kind === 'service' && (d as ServiceEntityDetail).service.template ? templateRows((d as ServiceEntityDetail).service.template!) : null)).catch(() => null);
+  cached(`det:service:${key}`, () => Promise.resolve().then(() => api.fleetEntityDetail('service', key))).then((d) => (d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.template?.rows ?? null : null)).catch(() => null);
 // block get takes a pinned reference: the consume reference with its version and the digest its provider publishes
 const refWith = (ref: string, v: string, digest = '') => { if (!ref) return ''; const r = /:[^/]*$/.test(ref.replace(/^oci:\/\//, '')) || !v ? ref : `${ref}:${v}`; return r.includes('@') || !digest ? r : `${r}@${digest}`; };
 export const blockOf = (ref: string): Promise<BlockDetail | null> => (ref ? cached(`offerings:block:${ref}`, () => Promise.resolve().then(() => api.blockGet({ ref }))).catch(() => null) : Promise.resolve(null));
-export const offeringRowsOf = (o: Off): Promise<string[] | null> => blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest)).then((b) => (b ? blockRows(b) : null));
-// A card's action: read its rows once it scrolls into view (at once where the browser cannot tell), then hand them back
-export function rowsWhenSeen(el: HTMLElement, read: () => Promise<string[] | null>, put: (r: string[] | null) => void) {
-  const go = () => void read().then(put);
-  if (typeof IntersectionObserver === 'undefined') { go(); return; }
-  const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); go(); } });
-  io.observe(el);
-  return { destroy: () => io.disconnect() };
+export const offeringRowsOf = (o: Off): Promise<string[] | null> => blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest)).then((b) => (b ? b.rows ?? [] : null));
+// A card's action: read its rows with the page (RC99: no read waits for the card to be scrolled to), then hand them back
+export function rowsRead(_el: HTMLElement, read: () => Promise<string[] | null>, put: (r: string[] | null) => void) {
+  void read().then(put);
 }
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every

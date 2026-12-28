@@ -724,7 +724,7 @@
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });
   }
   // ?combine=1 (the combine flow's Open the service builder): once a service is drawn, say how to select what to combine
-  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one offering on the left.'); }); });
+  $effect(() => { if (qp.get('combine') !== '1' || !me || once.has('combine')) return; untrack(() => { once.add('combine'); say('Shift-click two or more of the blocks this service uses, then choose Combine into one offering in the Add list.'); }); });
   $effect(() => {
     const g = qp.get('gp'); if (!g || me || !cat || once.has('gp:' + g)) return;
     // V02: the start is no draft until the person changes it, so a visit leaves none behind; ?gp= stays in the address
@@ -875,7 +875,7 @@
     const n = node(c, id);
     if (n?.kind !== 'offering') { say('Combine takes the blocks a service uses: Shift-click two or more of them.'); return; }
     multi = multi.includes(id) ? multi.filter((x) => x !== id) : [...multi, id];
-    say(multi.length >= 2 ? `${plural(multi.length, 'block')} selected: Combine into one offering, on the left, makes them one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'Nothing selected to combine.');
+    say(multi.length >= 2 ? `${n.name} selected too: Combine into one offering makes the selected blocks one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'The selection to combine is cleared.');
   }
   function combine() {
     const team = me?.owner || actor().teams[0] || '';
@@ -1282,7 +1282,7 @@
   function selKey(e: KeyboardEvent) {
     const t = e.target as Element | null;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="combobox"], [role="listbox"]') || document.querySelector('[aria-modal="true"], dialog[open]')) return;
-    if (e.key === 'Escape' && (from || sel || choices || multi.length)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else if (multi.length) { multi = []; say('Nothing selected to combine.'); } else sel = ''; return; }
+    if (e.key === 'Escape' && (from || sel || choices || multi.length)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else if (multi.length) { multi = []; say('The selection to combine is cleared.'); } else sel = ''; return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && sel && can) { e.preventDefault(); const n = node(c, sel); if (n) removeBlock(n); else dropEdge(sel); }
   }
   // the one way a block is removed (Remove, Delete): with its connections, all brought back by one Undo, and it says so
@@ -1704,8 +1704,8 @@
     <h2 class="h4 cb-palh">Add to {scope || 'the service'}</h2>
     <!-- W04: the reason the palette takes no click stands beside it, never in a hover title -->
     {#if !can}<p class="more" id="cb-cant" data-cb-cant>{drawMay.why}</p>{/if}
-    {#if multi.length >= 2}<div class="cb-combine" role="group" aria-label="Combine" data-cb-combine-box><p class="more">Combine makes the {plural(multi.length, 'block')} you selected one block teams can request: what you set stays as its defaults, what you left open is what they fill.</p>
-      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('Nothing selected to combine.'); }}>Clear</button></div>
+    {#if multi.length >= 2}<div class="cb-combine" role="group" aria-label="Combine" data-cb-combine-box><p class="more">Combine makes the blocks you selected one block teams can request: what you set stays as its defaults, what you left open is what they fill.</p>
+      <button type="button" class="btn primary sm" data-cb-combine="1" onclick={combine}>Combine into one offering</button> <button type="button" class="linkb more" data-cb-combine-clear="1" onclick={() => { multi = []; say('The selection to combine is cleared.'); }}>Clear</button></div>
     {:else if me}<p class="more" data-cb-combine-hint>Shift-click two or more blocks to combine them into one offering teams can request.</p>{/if}
     <input type="search" class="cb-pq" placeholder={ADD_SEARCH.hint} aria-label={ADD_SEARCH.name} value={pq} bind:this={pqEl} data-cb-pq oninput={(e) => { pq = e.currentTarget.value; requestAnimationFrame(() => { if (plEl) plEl.scrollTop = 0; }); }} />
     {#if pairs === null}<p class="more" data-cb-nopairs="1">What attaches to what is unknown: the kernel still plans and refuses each attachment.</p>{/if}
@@ -1868,7 +1868,7 @@
             {@const iss = certAns[hostAsk(selN)?.key ?? '']?.issuers ?? []}{#if iss.length > 1}<ul class="more cb-issuers" data-cb-issuers aria-label="The issuers you can pick">{#each iss as i (i.name)}<li><span class="mono">{i.name}</span>: {i.hint}</li>{/each}</ul>{/if}
           {/if}
         {/if}
-        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}{@const nx = r.next}{#if r.code === 'UseNotAllowed' && nx?.draft && nx.set}<AskAccess next={nx} />{:else}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{/if}{/each}
+        {#each refusedOf(selN).filter((r) => selN?.kind !== 'service' || !sbField(selN, r.path ?? '')) as r (r.code + r.message)}{@const fld = fieldOf(r)}<p class="callout err" role="alert" data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}{#if fld}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path} onclick={() => sideEl?.querySelector<HTMLElement>(fld)?.focus()}>Change it</button>{/if}</p>{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}
       {:else if tab === 'produces' && renderOf(selN).length}
         <ul class="rows" aria-label="Objects it writes">{#each renderOf(selN) as o, i (i)}<li><span class="t1 mono">{o.kind} {o.name}</span></li>{/each}</ul>
         {@const ch = changeOf(selN)}{#if ch.length}<Cli s="pacto block plan {ch[0].kind}/{ch[0].name} --set '{JSON.stringify(ch[0].edit ?? ch[0].start ?? {})}'" mcp="pacto_block_plan {JSON.stringify(ch[0])}" />{/if}

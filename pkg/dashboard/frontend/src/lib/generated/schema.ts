@@ -3167,6 +3167,8 @@ export interface components {
             rendersOn?: "workload" | "control-plane";
             /** @description What the block needs from elsewhere */
             requires?: components["schemas"]["BlockNeed"][] | null;
+            /** @description In the summary: what it needs and serves, in the words its card and page say (block.SummaryRows) */
+            rows?: string[] | null;
             /** @description With detail schema: the block's closed parameters, tiers included */
             schema?: {
                 [key: string]: unknown;
@@ -14869,6 +14871,8 @@ export interface components {
             /** @enum {string} */
             provenance: "declared";
             requirements: components["schemas"]["ProductOfferingUsesPreview"];
+            /** @description What it needs and the services created from it, in the words its card and page say */
+            rows?: string[] | null;
             signature?: components["schemas"]["Fleet.BundleSignature"];
             signatureNote: string;
             /** @description The languages a service created from the golden path may start from: pacto init --from --language picks one */
@@ -15266,6 +15270,9 @@ export interface components {
         "Refusal.Call": {
             add_configuration_refs?: string;
             draft?: string;
+            edit?: string;
+            entry?: string;
+            service?: string;
             set?: string;
         };
         "Refusal.Person": {

@@ -753,3 +753,22 @@ func TestAllowListReadsTheRecordedDomain(t *testing.T) {
 		t.Fatalf("a consumer with no signed revision: %v", err)
 	}
 }
+
+// TestRecordedDomainReadsTheSignedRevision: a signed revision that records
+// the declared domain admits it; one that does not resolve, or whose
+// contract does not read, refuses the plan rather than trusting the
+// declaration.
+func TestRecordedDomainReadsTheSignedRevision(t *testing.T) {
+	reg := otlpRegistry().
+		add(Block{Ref: Ref{Repo: "reg.io/acme/checkout", Digest: "sha256:same"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(checkoutService("obs-x"))}}).
+		add(Block{Ref: Ref{Repo: "reg.io/acme/checkout", Digest: "sha256:broken"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte("{not")}})
+	k := NewKernel(Options{Registry: reg})
+	u := UseValue{Service: "obs-x"}
+	for digest, ok := range map[string]bool{"sha256:same": true, "sha256:gone": false, "sha256:broken": false} {
+		k.o.SignedHead = func(context.Context, string) (string, bool) { return digest, true }
+		d, r := k.recordedDomain(t.Context(), "reg.io/acme/checkout", "payments", u, "at")
+		if (r == nil) != ok || (ok && d != "payments") {
+			t.Errorf("%s: %q %v", digest, d, r)
+		}
+	}
+}

@@ -367,7 +367,7 @@ describe('the neighbourhood scales', () => {
   // #452 composable blocks: a head and its parts are one box until one more hop unfolds them, every word and tone the
   // server's (fleet ServiceParts)
   type Tone = 'ok' | 'warn' | 'err' | 'unknown';
-  const cfg = (configuration: string, title = configuration, tone: Tone = 'ok', offering = 'o-' + configuration) => ({ configuration, title, offering, phase: tone === 'ok' ? 'ready' : 'unknown', tone, word: tone === 'ok' ? 'OK' : "Can't tell" });
+  const cfg = (configuration: string, title = configuration, tone: Tone = 'ok', offering = 'o-' + configuration) => ({ configuration, title, offering, tone, word: tone === 'ok' ? 'OK' : "Can't tell" });
   const hd = (c: ReturnType<typeof cfg>, parts: ReturnType<typeof cfg>[], worst: Tone = 'ok', said = '') => ({ ...c, parts, worst, said });
   const stack = (o: Partial<NonNullable<ServiceModel['stack']>> = {}): NonNullable<ServiceModel['stack']> => ({ heads: [hd(cfg('obs', 'Telemetry store'), ['db', 'store', 'route', 'cert', 'dns', 'login', 'route2', 'cert2', 'dns2', 'store2'].map((n) => cfg(n)), 'ok', '10 parts, all Ready')], shared: [], empty: [], ...o });
   it('scene folds parts under their head', () => {
@@ -409,7 +409,7 @@ describe('the neighbourhood scales', () => {
     const sock = sc.nodes.find((n) => n.name === 'needs a bucket')!;
     expect(sock.act).toBe('Select to fill it');
     const sheet = sc.more![sock.more!];
-    expect(sheet.title).toBe("Fill obs's storage: it needs a bucket");
+    expect(sheet.title).toBe("Fill obs' storage: it needs a bucket");
     // Create new first, then exactly the bucket configurations the data names: no part of another offering is offered
     expect(sheet.items.map((x) => x.name)).toEqual(['Create new', 'Use telemetry', 'Use archive']);
     expect(sheet.items[0].href).toBe('#/services/obs-platform?edit=1&add=bucket');

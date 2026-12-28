@@ -1,4 +1,4 @@
-// Below the service scene (#452 composable blocks): Sends here from the fleet's sendsHere, bounded with "+N more", and
+// Below the service scene (#452 composable blocks): Sends here from the fleet's sendsHere, bounded with Show all, and
 // Asks for access with Allow, which publishes the draft through the pending drafts' own publish.
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -11,7 +11,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const show = (props: Record<string, unknown>) => { const t = document.body.appendChild(document.createElement('div')); apps.push(mount(SendsHere, { target: t, props: props as never })); flushSync(); return t; };
 
-it('says who sends here, where each runs and its tenant, eight at a time with "+N more"', async () => {
+it('says who sends here, where each runs and its tenant, eight at a time with Show all, never a count of its own', async () => {
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
   vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: q?.name === 'cart' ? [{ key: 'cart', label: 'cart', businessDomain: 'payments' }] : [] }) as never);
   const long = 'a-service-name-that-goes-on-and-on-past-any-column-width';
@@ -19,12 +19,12 @@ it('says who sends here, where each runs and its tenant, eight at a time with "+
     ...Array.from({ length: 2000 }, (_, i) => ({ service: `team-${i}/${long}-${i}`, via: 'observability.backend', admitted: true }))];
   const el = show({ svc: 'obs-platform', sends });
   await settle();
-  expect(el.querySelector('#s-sends-h')!.textContent).toBe('Sends here 2,001');
+  expect(el.querySelector('#s-sends-h')!.textContent).toBe('Sends here');
   expect(el.querySelector('[data-sends="payments/cart"]')!.textContent).toBe('payments/cart (cluster B, tenant payments.cart)');
   expect(el.querySelector<HTMLAnchorElement>('[data-sends="payments/cart"] a')!.getAttribute('href')).toBe('#/services/cart');
   expect(el.querySelectorAll('[data-sends]')).toHaveLength(8);
   const more = el.querySelector<HTMLButtonElement>('[data-sends-more]')!;
-  expect(more.textContent).toBe('+1,993 more');
+  expect(more.textContent).toBe('Show all');
   more.click(); flushSync();
   // the rest pages, fifty at a time
   expect(el.querySelectorAll('[data-sends]')).toHaveLength(50);

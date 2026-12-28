@@ -41,7 +41,7 @@ export class ApiError extends Error {
   configuration = '';
   field = '';
   /** The exact call that clears the refusal, when it names one (a UseNotAllowed's draft on the used service). */
-  next?: { draft?: string; set?: string };
+  next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string };
   /** On a removal refused because the block is in use: each place that uses it. */
   impact: string[] = [];
   /** On a refused block plan: the plan beside its refusals, the draft's declarations and files and its intent digest. */

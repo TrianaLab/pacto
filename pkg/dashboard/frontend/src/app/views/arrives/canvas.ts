@@ -1357,19 +1357,16 @@ export function combinedCanvas(c: Canvas, ids: readonly string[], name: string, 
 }
 // the same draft under another name: the new service and the scope rename, the blocks keep theirs
 export const renamedCanvas = (cc: Canvas, name: string): Canvas => ({ ...cc, scope: name, nodes: cc.nodes.map((n) => (n.id === 'cmb' ? { ...n, name } : n)) });
-// What a combined block is made of, in words a person reads before publishing: each block with its offering, what one
-// block uses of another (a value naming it, or an attachment), how many values are set (the defaults teams start from)
-// and how many fields are left open (what teams fill).
-export function combinedWords(cc: Canvas, offs: readonly Pick<Off, 'n' | 'tune'>[]): { blocks: string[]; uses: string[]; defaults: number; open: number } {
+// What a combined block is made of, in words a person reads before publishing: each block with its offering and what one
+// block uses of another (a value naming it, or an attachment). What its values set and leave open is the plan's to say.
+export function combinedWords(cc: Canvas): { blocks: string[]; uses: string[] } {
   const blocks = cc.nodes.filter((n) => n.kind === 'offering');
   const names = new Set(blocks.map((n) => n.name));
   const uses = [
     ...blocks.flatMap((n) => Object.values(n.values ?? {}).filter((v) => typeof v === 'string' && names.has(v) && v !== n.name).map((v) => `${n.name} uses ${v}`)),
     ...cc.edges.filter((e) => e.kind === 'attach').map((e) => `${node(cc, e.from)?.name} attaches to ${node(cc, e.to)?.name}`),
   ];
-  const set = (n: CNode) => Object.values(n.values ?? {}).filter((v) => v !== '' && v != null).length;
-  const open = (n: CNode) => (offs.find((o) => o.n === n.offering)?.tune ?? []).filter((t) => n.values?.[t.k] == null || n.values[t.k] === '').length;
-  return { blocks: blocks.map((n) => titled(n.name, n.offering)), uses: [...new Set(uses)], defaults: blocks.reduce((a, n) => a + set(n), 0), open: blocks.reduce((a, n) => a + open(n), 0) };
+  return { blocks: blocks.map((n) => titled(n.name, n.offering)), uses: [...new Set(uses)] };
 }
 // the selection kept for the combine flow in this tab (null when none, or one that does not read)
 export function readCombined(): { from: string; canvas: Canvas } | null {

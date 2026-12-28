@@ -28,7 +28,7 @@
   import Pager from '../../kit/Pager.svelte';
   import Fsegs from '../entity/Fsegs.svelte';
   import { fmt, plural, withQ, detailHref, pageParam } from '../../kit/kit.ts';
-  import { facetsOf, groupsOf, famLabel, factsOf, withFacts, offeringRowsOf, goldenRowsOf, rowsWhenSeen, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
+  import { facetsOf, groupsOf, famLabel, factsOf, withFacts, offeringRowsOf, goldenRowsOf, rowsRead, worksInText, requestHref, usedByText, teamOf, LIMIT, type Catalog, type Facts, type Off, fromStarter, STARTER_LABEL } from '../../data/flows/reads.ts';
   import IsoModel from '../../iso/IsoModel.svelte';
   import { kindOfOffering } from '../../iso/geo.ts';
   import { goalHref } from '../../data/goals.ts';
@@ -100,9 +100,9 @@
   // one grid for every card, sorted by kind, each naming its kind (cold test 2, M1: a heading per kind left one card a row)
   // the service Request a resource started from rides along on every card
   const svc = $derived(route.query.get('for') ?? route.query.get('svc') ?? '');
-  // what each card's block needs and serves (a golden path: what it needs and its stacks), read when it scrolls into view
+  // what each card's block needs and serves (a golden path: what it needs and its stacks), read with the page
   let rows = $state<Record<string, string[] | null>>({});
-  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsWhenSeen(el, read, (r) => (rows[k] = r));
+  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsRead(el, read, (r) => (rows[k] = r));
   const why = (o: Off) => (o.prov === 'inferred' ? `found running, not offered yet: ask team ${PLATFORM} to offer it` : `ask ${teamOf(o)} for access`);
 </script>
 

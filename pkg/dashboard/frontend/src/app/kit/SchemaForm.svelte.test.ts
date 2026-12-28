@@ -35,18 +35,19 @@ describe('SchemaForm: a field that names a service by what it serves (#452 compo
     expect(el.querySelector('input[name="p.backend"]')).not.toBeNull();
   });
   it('says the named service has not allowed this one yet, with Ask for access, which asks its owner', async () => {
-    const access = await import('../data/api/access.ts');
+    const access = await import('../data/flows/reads.ts');
     const ask = vi.spyOn(access, 'askForAccess').mockResolvedValue('');
-    const r: Refusal = { code: 'UseNotAllowed', path: 'values.backend', message: 'obs-platform does not allow payments/cart', next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/cart' } };
+    const r: Refusal = { code: 'UseNotAllowed', path: 'values.backend', message: 'obs-platform does not allow payments/cart', next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/cart', service: 'obs-platform', entry: 'payments/cart', edit: '{"remove_configuration_refs":["lgtm"]}' } };
     const el = show({ schema, vals: held({ backend: 'obs-platform' }), check: null, unchecked: '', served: async () => ['obs-platform'], given: [r] });
+    await new Promise((f) => setTimeout(f, 300)); // the one validator answers after CHECK_MS
     for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
     const box = el.querySelector('[data-ask-access="obs-platform"]')!;
-    expect(box.textContent).toContain('obs-platform has not allowed cart yet.');
-    expect(box.getAttribute('data-code')).toBe('UseNotAllowed');
+    // the server's refusal is the field's, said by the one refusal renderer; Ask for access stands beside it
+    expect(el.querySelector('.ferr[data-code="UseNotAllowed"]')).not.toBeNull();
     box.querySelector<HTMLButtonElement>('[data-ask-btn]')!.click();
     for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync();
     expect(ask).toHaveBeenCalledWith(r.next);
-    expect(el.querySelector('[data-ask-sent]')!.textContent).toBe('Asked: the owner of obs-platform reviews it, and cart sends there once they publish it.');
+    expect(el.querySelector('[data-ask-sent]')!.textContent).toBe('Asked: the owner of obs-platform reviews it.');
   });
 });
 

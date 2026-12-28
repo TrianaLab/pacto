@@ -179,6 +179,7 @@ type BlockDetail struct {
 	// catalog card lists for any offering, starter or user-made.
 	Needs  []block.Need              `json:"needs,omitempty" doc:"In the summary: each sibling configuration the block's schema needs, by path and offering"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list"`
+	Rows   []string                  `json:"rows,omitempty" doc:"In the summary: what it needs and serves, in the words its card and page say (block.SummaryRows)"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -900,6 +901,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	case "":
 		out.Setup = idx.Providers
 		out.Needs, out.Serves = k.NeedsAndServes(ctx, b)
+		out.Rows = block.SummaryRows(block.NeedOfferings(out.Needs), out.Serves)
 	}
 	return &blockGetOutput{Body: out}, nil
 }

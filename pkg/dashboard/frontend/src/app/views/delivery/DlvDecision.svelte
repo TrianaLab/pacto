@@ -10,8 +10,8 @@
   // happens after Approve and the machine strings under Details. Approve, Reject and Withdraw go through the kit's
   // confirm and undo window; the apiserver decides, and a person-only refusal opens the prompt that prepares it.
   import Crumb from '../../kit/Crumb.svelte';
-  import { localStamp, decisionHref, andList, plural } from '../../kit/kit.ts';
-  import { provisionGroups, configTitles } from '../../data/api/composed.ts';
+  import { localStamp, decisionHref, andList } from '../../kit/kit.ts';
+  import { provisionGroups, configTitles } from '../../data/flows/reads.ts';
   import { objectAuditHref } from '../../data/ax/events.ts';
   import PageHeader from '../../PageHeader.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -76,11 +76,11 @@
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}
 {#if D.refused?.length}<div class="callout warn" role="note" data-refused={D.refused.length}><b>Refused on this change.</b><ul class="rows">{#each D.refused as x, i (i)}<li><span class="t1"><bdi>{x.who}</bdi> {x.code === 'AgentsMayNotApprove' ? 'tried to approve' : 'was refused'} · <time datetime={x.at}>{localStamp(x.at)}</time></span></li>{/each}</ul></div>{/if}
 {#if D.move}<ChangeSum at={D.move} head="What it brings to {D.env}" />{/if}
-{#if composed}<section class="sec" aria-labelledby="dp-h" data-provision={changes.length}><h2 id="dp-h" class="h4">What it provisions <span class="more">{plural(changes.length, 'change')}</span></h2>
+{#if composed}<section class="sec" aria-labelledby="dp-h" data-provision><h2 id="dp-h" class="h4">What it provisions</h2>
   {#snippet one(c: (typeof changes)[number], tail = '')}<li data-prov={c.configuration}><span class="t1">{c.action[0].toUpperCase()}{c.action.slice(1)} <bdi>{c.configuration}</bdi></span><span class="s">{c.offering}{tail}</span></li>{/snippet}
-  {#each groups.heads as h (h.head)}<h3 class="h4 dp-head" data-prov-head={h.head}><bdi>{h.title}</bdi> <span class="more">{plural(h.changes.length, 'change')}</span></h3><ul class="rows">{#each h.changes as c (c.configuration)}{@render one(c, c.configuration === h.head ? ' · the head' : '')}{/each}</ul>{/each}
-  {#if groups.shared.length}<h3 class="h4 dp-head" data-prov-shared>Shared parts <span class="more">{groups.shared.length}</span></h3><ul class="rows">{#each groups.shared as c (c.configuration)}{@render one(c, ` · shared by ${andList((c.sharedBy ?? []).map((x) => titles[x] || x))}`)}{/each}</ul>{/if}
-  {#if groups.alone.length}<h3 class="h4 dp-head" data-prov-alone>Other changes <span class="more">{groups.alone.length}</span></h3><ul class="rows">{#each groups.alone as c (c.configuration)}{@render one(c)}{/each}</ul>{/if}
+  {#each groups.heads as h (h.head)}<h3 class="h4 dp-head" data-prov-head={h.head}><bdi>{h.title}</bdi></h3><ul class="rows">{#each h.changes as c (c.configuration)}{@render one(c, c.configuration === h.head ? ' · the head' : '')}{/each}</ul>{/each}
+  {#if groups.shared.length}<h3 class="h4 dp-head" data-prov-shared>Shared parts</h3><ul class="rows">{#each groups.shared as c (c.configuration)}{@render one(c, ` · shared by ${andList((c.sharedBy ?? []).map((x) => titles[x] || x))}`)}{/each}</ul>{/if}
+  {#if groups.alone.length}<h3 class="h4 dp-head" data-prov-alone>Other changes</h3><ul class="rows">{#each groups.alone as c (c.configuration)}{@render one(c)}{/each}</ul>{/if}
 </section>{/if}
 {#if D.checks?.length}<section class="sec" aria-labelledby="dg-h"><h2 id="dg-h" class="h4">Gates for this change <span class="more" data-gates-sub>{GATES_SUB(D.st)}</span></h2><Checklist checks={D.checks} step="{D.svc}/{D.env}" /></section>{/if}
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}

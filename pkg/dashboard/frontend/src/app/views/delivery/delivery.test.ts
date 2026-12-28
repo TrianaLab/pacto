@@ -732,9 +732,9 @@ describe('Delivery pages', () => {
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle(); await settle();
     const sec = document.querySelector('[data-provision]')!;
-    expect(sec.querySelector('#dp-h')!.textContent).toBe('What it provisions 5 changes');
+    expect(sec.querySelector('#dp-h')!.textContent).toBe('What it provisions');
     const head = sec.querySelector('[data-prov-head="lgtm"]')!;
-    expect(head.textContent).toBe('Telemetry store 3 changes');
+    expect(head.textContent).toBe('Telemetry store');
     expect([...head.nextElementSibling!.querySelectorAll('[data-prov]')].map((x) => x.getAttribute('data-prov'))).toEqual(['lgtm', 'grafana-db', 'telemetry']);
     expect(sec.querySelector('[data-prov-shared] + ul')!.textContent).toContain('Create backupsbucket · shared by Telemetry store and search');
     expect(sec.querySelector('[data-prov-alone] + ul [data-prov="cache"]')).not.toBeNull();

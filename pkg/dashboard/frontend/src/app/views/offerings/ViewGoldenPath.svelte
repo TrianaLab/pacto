@@ -38,7 +38,7 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import { W } from '../../kit/words.ts';
-  import { sigWord, templateRows, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
+  import { sigWord, type GoldenPathPage, type InferredGoldenPath, cfAcceptHref, followsWords, type PlatformMap } from '../../data/flows/reads.ts';
   import { startHref } from '../../router.ts';
   import { GP_IS } from '../arrives/arrives.ts';
 
@@ -57,7 +57,7 @@
   const acceptHref = $derived(inf?.acceptable && frame.caps?.declareTemplate ? cfAcceptHref('golden-path', inf.n) : '');
   const t = $derived(gp?.d.service.template);
   // what it needs and the stacks created from it, the rows its card reads
-  const rows = $derived(t ? templateRows(t) : []);
+  const rows = $derived(t?.rows ?? []);
   const ver = $derived(gp?.d.service.currentRevision?.version ?? '');
   // one answer for its signature (flow audit B4): the template's own status, else the newest Audit log record of it, which
   // the History tab draws (a page once said "signature Unknown" above a log that showed it signed)

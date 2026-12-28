@@ -184,6 +184,14 @@ type Call struct {
 	Draft                string `json:"draft,omitempty"`
 	Set                  string `json:"set,omitempty"`
 	AddConfigurationRefs string `json:"add_configuration_refs,omitempty"`
+	// Service, Entry and Edit, on an ask for access (UseNotAllowed): the
+	// service whose allow list lacks the entry, the entry, and the whole
+	// block edit that adds it, as JSON (its configuration written again
+	// with the entry appended), so a page proposes it as served, never
+	// parsing Set.
+	Service string `json:"service,omitempty"`
+	Entry   string `json:"entry,omitempty"`
+	Edit    string `json:"edit,omitempty"`
 }
 
 // Error is "path: message", or the message alone when the refusal names no

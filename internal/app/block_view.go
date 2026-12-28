@@ -232,6 +232,16 @@ type BlockView struct {
 	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
 	Needs  []block.Need              `json:"needs,omitempty"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty"`
+	// Rows are what it needs and serves in the words its card says
+	// (block.SummaryRows).
+	Rows []string `json:"rows,omitempty"`
+}
+
+// WithSummary is v with the needs and serves of its block's summary and
+// the rows they read as.
+func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
+	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+	return v
 }
 
 // BlockRow is b as a listing answers it: no parameters, which a get reads.

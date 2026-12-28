@@ -2,6 +2,7 @@ package block
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -64,7 +65,7 @@ func TestEmptySlotNamesTheCallThatFillsIt(t *testing.T) {
 func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	head := "  - {name: lgtm, required: true, ref: 'oci://reg.io/acme/head:1.0.0@sha256:h', values: {x: 1}}\n"
 	p := slotPlan(t, slotRegistry(), head+"  - {name: telemetry, required: true, ref: 'oci://reg.io/acme/bucket:1.0.0@sha256:b'}\n")
-	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Call{Set: "lgtm.storage=telemetry"}) {
+	if len(p.Slots) != 1 || !reflect.DeepEqual(*p.Slots[0].Next, refusal.Call{Set: "lgtm.storage=telemetry"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
 	reg := slotRegistry()
@@ -72,7 +73,7 @@ func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	reg.order = reg.order[:1]
 	reg.add(Block{Ref: Ref{Repo: "reg.io/acme/other", Digest: "sha256:o"}, Kind: KindOffering, Name: "other"})
 	p = slotPlan(t, reg, head+"  - {name: bucket, required: true, ref: 'oci://reg.io/acme/other:1.0.0@sha256:o'}\n")
-	if len(p.Slots) != 1 || *p.Slots[0].Next != (refusal.Call{AddConfigurationRefs: "lgtm-storage=<bucket ref>", Set: "lgtm.storage=lgtm-storage"}) {
+	if len(p.Slots) != 1 || !reflect.DeepEqual(*p.Slots[0].Next, refusal.Call{AddConfigurationRefs: "lgtm-storage=<bucket ref>", Set: "lgtm.storage=lgtm-storage"}) {
 		t.Fatalf("%+v", p.Slots)
 	}
 	off := Plan{Kind: KindOffering}
@@ -120,8 +121,19 @@ func TestUseNotAllowedCarriesTheAllowDraft(t *testing.T) {
 		{"payments/checkout", "obs-x@ops", "[{name: dev}]", "stack.ingest.allow+=payments/checkout@dev"},
 	} {
 		var r *refusal.Refusal
-		if err := allowPlan(t, c.allow, c.backend, c.envs); !errors.As(err, &r) || r.Next == nil || *r.Next != (refusal.Call{Draft: "service/obs-x", Set: c.set}) {
+		if err := allowPlan(t, c.allow, c.backend, c.envs); !errors.As(err, &r) || r.Next == nil || r.Next.Draft != "service/obs-x" || r.Next.Set != c.set || r.Next.Service != "obs-x" || !strings.HasSuffix(c.set, "+="+r.Next.Entry) {
 			t.Fatalf("%s: %v %+v", c.backend, err, r)
+		}
+		// the edit writes the configuration again with the entry appended, the list it held kept
+		var e struct {
+			Add []contract.Configuration `json:"add_configuration_refs"`
+		}
+		_ = json.Unmarshal([]byte(r.Next.Edit), &e)
+		if len(e.Add) != 1 || e.Add[0].Name != "stack" {
+			t.Fatalf("%s: edit %s", c.backend, r.Next.Edit)
+		}
+		if allow, _ := e.Add[0].Values["ingest"].(map[string]any)["allow"].([]any); len(allow) != 2 || allow[1] != r.Next.Entry {
+			t.Fatalf("%s: allow %+v", c.backend, allow)
 		}
 	}
 	decl := strings.Replace(checkoutService("obs-x"), ", domain: payments", "", 1)

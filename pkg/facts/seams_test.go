@@ -12,7 +12,6 @@ import (
 
 	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/schemax"
 
 	"github.com/trianalab/pacto/v5/internal/fleetgen"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -129,7 +128,9 @@ func TestDataShapes(t *testing.T) {
 	}
 	ra, rb := newest(a), newest(b)
 	ra.Contract.Configurations = append(ra.Contract.Configurations, contract.Configuration{Name: "gw", Values: map[string]any{"listeners": []any{"http"}}})
-	rb.Contract.Configurations = append(rb.Contract.Configurations, contract.Configuration{Name: "route-1", Values: map[string]any{schemax.GatewayProperty: a.Name}})
+	rb.Contract.Configurations = append(rb.Contract.Configurations, contract.Configuration{Name: "route-1", Values: map[string]any{"gateway": a.Name}})
+	// the route's use of the gateway, as the fleet reads a use (a service reference at the slot it sets)
+	snap.Relationships = append(snap.Relationships, fleet.Relationship{Type: fleet.RelationshipServiceRef, FromService: b.Key, FromRevision: rb.Key, ToService: a.Key, Via: "route-1.gateway"})
 	q := fleet.NewQuery(snap)
 	if r := q.ProviderCurrentRevision(a.Key); r != nil {
 		r.SBOM = &fleet.SBOMSummary{Licenses: []fleet.LicenseCount{{License: "MIT", Count: 2}}}

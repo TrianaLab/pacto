@@ -208,7 +208,7 @@ func TestCoreFilledFieldNeedsNoDefault(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 	delete(core["properties"].(map[string]any)["backend"].(map[string]any), "x-pacto-fills")
-	if got := coreFindings(core); len(got) != 1 || !strings.HasSuffix(got[0], ": endpoint") {
+	if got := coreFindings(core); len(got) != 1 || !strings.HasSuffix(got[0].msg, ": endpoint") {
 		t.Fatalf("got %v", got)
 	}
 }

@@ -1,19 +1,10 @@
 // The composed-service reads only the pages that act on a stack use (#452 composable blocks): the decision page groups a
-// provision's changes under their heads, and Ask for access edits the contract the fleet holds. Apart from entity.ts so
+// provision's changes under their heads. Apart from entity.ts so
 // the first load of the dashboard never carries them.
 import { api, isServiceDetail } from '../../../lib/api.ts';
 import { ask, cached } from '../core.ts';
 import { detail, pageRevision, offeringOfRef } from './entity.ts';
 
-// The contract text of service name's published (else current) revision, as the fleet read it; '' when Pacto could not
-// read it. What Ask for access edits when the registry lists no block of the service (the browser demo).
-export async function contractOf(name: string): Promise<string> {
-  const l = await cached(`svc-key:${name}`, () => api.fleetEntities({ kinds: ['service'], name, limit: 5 })).catch(() => null);
-  const key = l?.entities?.find((e) => e.label === name)?.key;
-  const d = key ? await detail('service', key).catch(() => null) : null;
-  const rev = d && isServiceDetail(d) ? pageRevision(d.service)?.key : undefined;
-  return rev ? (await ask('fleetRevisionDocument', rev, 'pacto.yaml').catch(() => null))?.document?.content ?? '' : '';
-}
 // The title of each configuration of a service, by name: the offering's schema title, else the offering its ref names;
 // {} when Pacto could not read the service. What a provision's changes are grouped under (provisionGroups).
 export async function configTitles(name: string): Promise<Record<string, string>> {

@@ -7,12 +7,10 @@ vi.mock('./offerings.ts', () => ({
   catalog: vi.fn(async () => ({ offerings: [{ n: 'telemetry', key: 'off:telemetry', prov: 'declared', ref: 'oci://r/telemetry:1.0.0@sha256:t' }, { n: 'bucket', key: 'off:bucket', prov: 'declared', ref: 'oci://r/bucket:1.0.0@sha256:b' }, { n: 'found', key: 'off:found', prov: 'inferred' }] })),
   usersOf: vi.fn(async (k: string) => (k === 'off:telemetry' ? [{ n: 'obs-platform', st: 'ok' }, { n: 'obs-payments', st: 'ok' }] : [{ n: 'shop', st: 'ok' }])),
 }));
-const published = vi.hoisted(() => ({ text: '' }));
-vi.mock('./composed.ts', async (orig) => ({ ...(await orig<typeof import('./composed.ts')>()), contractOf: vi.fn(async () => published.text) }));
 const proposed = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock('../../kit/propose.ts', () => ({ propose: vi.fn(async (cs: unknown[]) => { proposed.calls.push(...cs); return ''; }) }));
 
-const { servingServices, accessOf, askForAccess, accessAsks, keyLabel } = await import('./access.ts');
+const { servingServices, askForAccess, accessAsks, keyLabel } = await import('./access.ts');
 const { provisionGroups } = await import('./composed.ts');
 
 afterEach(() => { vi.restoreAllMocks(); forget(); proposed.calls = []; });
@@ -23,14 +21,11 @@ it('lists the services that serve a name: the users of each offering whose block
   expect(await servingServices('nothing')).toEqual([]);
 });
 
-it('reads a UseNotAllowed next step and asks for access with the whole configuration and the entry added', async () => {
-  const next = { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/cart@dev' };
-  expect(accessOf(next)).toEqual({ named: 'obs-platform', cfg: 'lgtm', path: 'ingest.allow', entry: 'payments/cart@dev', who: 'cart' });
-  expect(accessOf({ draft: 'service/x' })).toBeNull();
-  published.text = 'service:\n  name: obs-platform\nconfigurations:\n  - name: lgtm\n    ref: oci://r/lgtm:1.0.0@sha256:l\n    configuration: provisioning\n    required: true\n    values:\n      database: grafana-db\n      ingest:\n        route: ingest-route\n        allow:\n          - payments/refunds\n';
-  await askForAccess(next);
-  expect(proposed.calls).toEqual([{ kind: 'service', name: 'obs-platform', edit: { remove_configuration_refs: ['lgtm'], add_configuration_refs: [{ name: 'lgtm', ref: 'oci://r/lgtm:1.0.0@sha256:l', configuration: 'provisioning', required: true, values: { database: 'grafana-db', ingest: { route: 'ingest-route', allow: ['payments/refunds', 'payments/cart@dev'] } } }] } }]);
-  await expect(askForAccess({ draft: 'service/obs-platform', set: 'other.allow+=payments/cart' })).rejects.toThrow(/could not read the configuration other/);
+it('asks for access with the edit the refusal serves, and asks nothing for a next step that names none', async () => {
+  const edit = { remove_configuration_refs: ['lgtm'], add_configuration_refs: [{ name: 'lgtm', values: { ingest: { allow: ['payments/refunds', 'payments/cart@dev'] } } }] };
+  await askForAccess({ service: 'obs-platform', edit: JSON.stringify(edit) });
+  expect(proposed.calls).toEqual([{ kind: 'service', name: 'obs-platform', edit }]);
+  await expect(askForAccess({ service: 'obs-platform' })).rejects.toThrow(/names no allow entry/);
 });
 
 it('finds the asks for access on a service: a pending draft adding an entry for a service that sends here and is not admitted', async () => {

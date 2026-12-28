@@ -356,9 +356,7 @@ func registerBlockTools(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) 
 	addTool(server, &mcpsdk.Tool{
 		Name:        "pacto_block_get",
 		Annotations: readOnly(true),
-		Description: "Read one published block: its kind, parameters and their input schema, outputs, requirements, setup providers, needs (each sibling " +
-			"configuration its schema needs, by path and offering) and serves (each name its interface serves, with protocol, port, the need " +
-			"that routes it and the path of its allow list). " +
+		Description: "Read one published block: its kind, parameters and their input schema, outputs, requirements, setup providers, needs and serves. " +
 			"The bare name of a whole-document kind (" + block.WholeDocumentKindList() + ") reads that kind's schema, with no registry. ref is its pinned reference (the ref field " +
 			"pacto_block_list answers) or <kind>/<name>, such as offering/postgresql, looked up in registry's organization index as pacto block get does. " +
 			"detail answers one view instead: schema (its fields, one page at a time in the schema's order, each with its type, bounds, default, " +
@@ -818,9 +816,7 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	case "suite":
 		return map[string]any{"ref": ref, "suite": b.Suite}, nil
 	}
-	v := app.BlockDetail(b, idx.Providers)
-	v.Needs, v.Serves = bm.Kernel.NeedsAndServes(ctx, b)
-	return v, nil
+	return app.BlockDetail(b, idx.Providers).WithSummary(bm.Kernel.NeedsAndServes(ctx, b)), nil
 }
 
 // pagedDetail says detail d pages with cursor and page_size.

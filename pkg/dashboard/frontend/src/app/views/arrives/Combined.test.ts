@@ -2,7 +2,7 @@
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 
-vi.mock('../../data/api/offerings.ts', async (orig) => ({
+vi.mock('../../data/builder/reads.ts', async (orig) => ({
   ...(await orig<object>()),
   catalogWithFacts: vi.fn(async () => ({ offerings: [{ n: 'postgresql', tune: [{ k: 'size', kind: 'any' }, { k: 'backupBucket', kind: 'any' }] }, { n: 'bucket', tune: [{ k: 'class', kind: 'any' }] }] })),
   withEntries: vi.fn(async (o: unknown) => o),
@@ -19,7 +19,7 @@ it('says how to select blocks and opens the builder when nothing was combined ye
   await settle();
   const empty = document.querySelector('[data-cmb-empty]')!;
   expect(empty.textContent).toContain('Shift-click two or more of the blocks it uses');
-  expect(empty.querySelector('[data-cmb-open]')!.getAttribute('href')).toBe('#/build/service?combine=1');
+  expect(empty.querySelector('[data-cmb-open]')!.getAttribute('href')).toBe('#/build/service?combine=1&from=catalog');
   expect(document.body.textContent).not.toMatch(/\b(composite|slot|part)\b/i);
 });
 
@@ -35,8 +35,8 @@ it('lists the blocks combined, what one uses of another, the defaults and what t
   expect(document.querySelector('[data-cmb-from="shop"] h2')!.textContent).toBe('From blocks you combined');
   expect(document.querySelector('[data-cmb-blocks]')!.textContent).toBe('From shop: shop-db · postgresql and shop-store · bucket.');
   expect(document.querySelector('[data-cmb-use]')!.textContent).toContain('shop-db uses shop-store');
-  expect(document.querySelector('[data-cmb-defaults]')!.textContent).toContain('2 values you set');
-  expect(document.querySelector('[data-cmb-open]')!.textContent).toContain('1 field left open');
+  expect(document.querySelector('[data-cmb-defaults]')!.textContent).toContain('The values you set');
+  expect(document.querySelector('[data-cmb-open]')!.textContent).toContain('The fields you left open');
   expect(document.querySelector<HTMLInputElement>('[data-cmb="name"]')!.value).toBe('shop-blocks');
   expect(document.querySelector<HTMLInputElement>('[data-cmb-offer="1"]')!.checked).toBe(true);
 });

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -480,5 +481,23 @@ func TestServiceStackSaysEachPart(t *testing.T) {
 	}
 	if tone, word := ClaimWords(PhaseBucketRequested); tone != "warn" || word != "Claimed, not created" {
 		t.Fatalf("%s %s", tone, word)
+	}
+}
+
+// TestTemplateRowsNameStacks: a golden path's rows say what it needs and
+// the first five services created from it, Behind and the rest counted.
+func TestTemplateRowsNameStacks(t *testing.T) {
+	d := &TemplateDetail{Requirements: OfferingUsesPreview{Items: []OfferingUse{{Offering: "bucket"}, {Offering: "bucket"}}}}
+	if got := templateRows(d); !slices.Equal(got, []string{"Needs: 2 buckets"}) {
+		t.Fatalf("%q", got)
+	}
+	for i := range 6 {
+		d.CreatedServices.Items = append(d.CreatedServices.Items, EntityRef{Key: strconv.Itoa(i), Label: "s" + strconv.Itoa(i), Version: "1.0.0"})
+	}
+	d.CreatedServices.Items[1].Version = ""
+	d.CreatedServices.Total = 9
+	d.CreatedBehind = map[string]*OriginBehind{"1": {Version: "0.9.0"}}
+	if got := templateRows(d); got[1] != "Stacks: s0 1.0.0 · s1 0.9.0 Behind · s2 1.0.0 · s3 1.0.0 · s4 1.0.0 · and 4 more" {
+		t.Fatalf("%q", got)
 	}
 }

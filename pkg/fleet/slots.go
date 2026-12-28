@@ -226,7 +226,10 @@ type StackPart struct {
 	Configuration string `json:"configuration"`
 	Title         string `json:"title"`
 	Offering      string `json:"offering,omitempty"`
-	Phase         string `json:"phase" doc:"The phase bucket its provider reports for it, unknown when none does"`
+	// Phase is the phase bucket its provider reports for it (unknown when
+	// none does): what Tone, Word and a head's Said read, never served
+	// beside them.
+	Phase string `json:"-"`
 	Tone          string `json:"tone" enum:"ok,warn,err,unknown"`
 	Word          string `json:"word"`
 }

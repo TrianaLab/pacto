@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"path"
@@ -389,7 +390,39 @@ func allowNext(got servedConfig, u UseValue, domain, service, env string) *refus
 	if u.Environment != "" && u.Environment != env {
 		entry += "@" + env
 	}
-	return &refusal.Call{Draft: string(KindService) + "/" + u.Service, Set: got.cfg.Name + "." + got.serve.Allow + "+=" + entry}
+	return &refusal.Call{Draft: string(KindService) + "/" + u.Service, Set: got.cfg.Name + "." + got.serve.Allow + "+=" + entry,
+		Service: u.Service, Entry: entry, Edit: allowEdit(got.cfg, got.serve.Allow, entry)}
+}
+
+// allowEdit is the block edit, as JSON, that writes cfg again with entry
+// appended to the list at the dotted path allow (an entry it holds is not
+// added twice).
+func allowEdit(cfg contract.Configuration, allow, entry string) string {
+	// a deep copy: values read from a contract always marshal
+	var values map[string]any
+	b, _ := json.Marshal(cfg.Values)
+	_ = json.Unmarshal(b, &values)
+	if values == nil {
+		values = map[string]any{}
+	}
+	at, steps := values, strings.Split(allow, ".")
+	for _, k := range steps[:len(steps)-1] {
+		next, ok := at[k].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			at[k] = next
+		}
+		at = next
+	}
+	last := steps[len(steps)-1]
+	list, _ := at[last].([]any)
+	if !slices.Contains(list, any(entry)) {
+		list = append(list, entry)
+	}
+	at[last] = list
+	cfg.Values = values
+	out, _ := json.Marshal(map[string]any{"remove_configuration_refs": []string{cfg.Name}, "add_configuration_refs": []contract.Configuration{cfg}})
+	return string(out)
 }
 
 // admitted reports whether the serving configuration got admits the

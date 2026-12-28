@@ -275,8 +275,8 @@ describe('the catalog pages', () => {
   });
 
   it('needs and serves rows come from block get data', async () => {
-    // a user-made offering with two slots: the rows read its block, never its name
-    const block = { needs: [{ path: 'db', offering: 'postgresql', required: true }, { path: 'store', offering: 'bucket', required: true }], serves: [{ name: 'otlp', protocol: 'grpc', port: 4317, allow: 'allowed' }, { name: 'ui', protocol: 'http', port: 80 }] };
+    // a user-made offering with two slots: the rows are block get's own (block.SummaryRows), never worked out here
+    const block = { rows: ['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui'] };
     show('#/offerings/acme-telemetry', { page: { ...page({ n: 'acme-telemetry', key: 'acme-telemetry' }), block } });
     expect([...document.querySelectorAll('[data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -290,7 +290,7 @@ describe('the catalog pages', () => {
   });
 
   it('golden path card lists stacks with Behind', async () => {
-    const t = { requirements: { items: [{ offering: 'postgresql' }, { offering: 'bucket' }] }, createdServices: { total: 2, items: [{ key: 'svc:obs-platform', label: 'obs-platform', version: '1.0.0' }, { key: 'svc:obs-payments', label: 'obs-payments', version: '1.0.0' }] }, createdBehind: { 'svc:obs-payments': { version: '1.0.0', newest: '1.1.0', upgrade: 'pacto upgrade' } } };
+    const t = { requirements: { items: [] }, createdServices: { total: 2, items: [] }, rows: ['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind'] };
     detailRead.mockResolvedValue({ entity: { kind: 'service', key: 'gp:acme-stack', label: 'acme-stack', template: true }, service: { template: t } });
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ n: 'acme-stack', key: 'gp:acme-stack', v: '1.1.0', prov: 'declared', pub: 'platform', sig: 'signed', created: 2 }] } });
     await settle();

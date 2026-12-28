@@ -13,7 +13,7 @@
     items?: JsonSchema; minItems?: number; maxItems?: number; 'x-pacto-owner'?: string; 'x-pacto-tier'?: string; 'x-pacto-allowed'?: string; 'x-pacto-domains'?: string[]; 'x-pacto-dependency'?: string; 'x-pacto-service'?: string; 'x-pacto-recommended'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number; deprecated?: boolean;
   };
   // next: the change that clears it, when the refusal names one (a UseNotAllowed's draft on the named service)
-  export type Refusal = { code: string; path: string; message: string; next?: { draft?: string; set?: string } };
+  export type Refusal = { code: string; path: string; message: string; next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string } };
   export type Leaf = { k: string; s: JsonSchema; required: boolean };
 
   // Every field a value is set on, by dotted name, in the schema's order; a field the schema deprecates is left out, as
@@ -237,10 +237,10 @@
     // Fill in …: the server's ParameterRequired, R15-fields) is the same answer the fields show, never a rule of its own
     checked?: (refusals: readonly Refusal[]) => void;
     // #452 composable blocks: a field that names a service by what it serves (x-pacto-service) offers the services that
-    // serve it; served lists them (null: not read), the catalog's by default (data/api/access.ts servingServices)
+    // serve it; served lists them (null: not read), the catalog's by default (data/flows/reads.ts servingServices)
     served?: (name: string) => Promise<string[] | null>;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep, checked, served = (n) => import('../data/api/access.ts').then((m) => m.servingServices(n)) }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep, checked, served = (n) => import('../data/flows/reads.ts').then((m) => m.servingServices(n)) }: Props = $props();
   // the services that serve each name a field asks for, read once per name; absent while reading, null when not read
   let serving = $state<Record<string, string[] | null>>({});
   $effect(() => { for (const n of new Set(all.map((l) => l.s['x-pacto-service']).filter((x): x is string => !!x))) if (!(n in untrack(() => serving))) { const look = served; void look(n).catch(() => null).then((xs) => { serving = { ...serving, [n]: xs }; }); } });
@@ -314,7 +314,7 @@
 
 <fieldset class="fld ci-envv" data-cienv={env || undefined} data-schemaform="1"><legend>{env ? `Values in ${env}` : 'Values'}</legend>
   {#if !check && unchecked}<p class="more" role="status" data-sfstate="unchecked">{unchecked}</p>{:else if failed}<p class="more" role="status" data-sfstate="failed">Pacto could not check these values ({failed}), so they are not checked.</p>{/if}
-  {#each loose as r, i (i)}{#if r.code === 'UseNotAllowed' && r.next?.draft && r.next.set}<AskAccess next={r.next} />{:else}<p class="ferr" role="alert" data-err="" data-code={r.code}>{plainRefusal(r, titled)}</p>{/if}{/each}
+  {#each loose as r, i (i)}<p class="ferr" role="alert" data-err="" data-code={r.code}>{plainRefusal(r, titled)}</p>{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}
   {#snippet field(l: Leaf)}{@const s = l.s}{@const t = typeOf(s)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = atPath != null ? '' : once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
     <div class="sf-f">
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {titled(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
@@ -329,7 +329,7 @@
       <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
       {#if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
-    {#each er as r, i (i)}{@const raw = rawOf(r, titled)}{#if r.code === 'UseNotAllowed' && r.next?.draft && r.next.set}<AskAccess next={r.next} />{:else}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{/if}{/each}{@render after?.(l.k, s)}
+    {#each er as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}{@render after?.(l.k, s)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}

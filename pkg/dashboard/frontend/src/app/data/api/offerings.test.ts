@@ -9,7 +9,7 @@ const doc = vi.fn();
 let served: Record<string, { total: number; rows?: string[]; known?: boolean }> = {};
 const facts = async (q: { keys?: string; object?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => { const f = served[`${key}|${q.object ?? ''}`] ?? served[key]; return { key, total: f?.total ?? 0, known: f ? f.known ?? true : false, rows: f?.rows ?? [], unit: '', scope: {}, asOf: '' }; }) });
 vi.mock('../../../lib/api.ts', () => ({ api: { fleetEntities: (p: unknown) => entities(p), fleetEntityDetail: (k: string, key: string) => detail(k, key), audit: (q: unknown) => audit(q), fleetProviders: () => providers(), fleetRevisionDocument: (k: string, path: string) => doc(k, path), fleetCost: () => Promise.resolve({ by: 'offering', window: '30d', items: [], sources: [], meta: {} }), facts: (q: never) => facts(q) } }));
-const { shapeOf, sigWord, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf, blockRows, templateRows } = await import('./offerings.ts');
+const { shapeOf, sigWord, offOf, teamOf, catalog, offeringPage, auditOf, withEntries, factsOf, withFacts, catalogWithFacts, requestablePage, worksIn, worksInText, familyOf } = await import('./offerings.ts');
 const { resetCore, forget } = await import('../core.ts');
 
 const meta = (completeness = 'complete') => ({ asOf: '2026-11-30T09:40:00Z', completeness, limitations: [] });
@@ -245,22 +245,6 @@ describe('the request steps', () => {
   it('lists no connection Secret for a kind that produces none', async () => {
     const { producesSecret } = await import('./offerings.ts');
     expect([producesSecret('backup'), producesSecret('route'), producesSecret('relational')]).toEqual([false, false, true]);
-  });
-});
-
-describe('what a block needs and serves', () => {
-  it('reads the rows from the block, counting each offering once and naming who may send', () => {
-    const needs = ['postgresql', 'bucket', 'http-route', 'http-route', 'oidc-login'].map((offering, i) => ({ path: 'p' + i, offering, required: offering !== 'oidc-login' }));
-    const serves = [{ name: 'otlp', protocol: 'grpc', port: 4317, allow: 'allowed' }, { name: 'ui', protocol: 'http', port: 80 }, { name: 'metrics', protocol: 'http', port: 9090, allow: 'any' }];
-    expect(blockRows({ needs, serves })).toEqual(['Needs: a postgresql, a bucket, 2 http-routes and an oidc-login', 'Serves: otlp (to services you allow) · ui · metrics (to any service)']);
-    expect(blockRows(null)).toEqual([]);
-    expect(blockRows({}, [{ n: 'a', v: '1.0.0', behind: false }, { n: 'b', v: '', behind: true }])).toEqual(['Stacks: a 1.0.0 · b Behind']);
-    // thousands of stacks: five named, the rest counted
-    expect(blockRows({}, Array.from({ length: 7 }, (_, i) => ({ n: 's' + i, v: '', behind: false })), 2400)).toEqual(['Stacks: s0 · s1 · s2 · s3 · s4 · and 2,395 more']);
-  });
-  it('reads a golden path\'s rows from its template: the offerings it requests and the services created from it', () => {
-    const t = { requirements: { items: [{ offering: 'postgresql' }] }, createdServices: { total: 2, items: [{ key: 'k1', label: 'obs-platform', version: '1.0.0' }, { key: 'k2', label: 'obs-payments' }] }, createdBehind: { k2: { version: '1.0.0', newest: '1.1.0', upgrade: '' } } };
-    expect(templateRows(t as never)).toEqual(['Needs: a postgresql', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
   });
 });
 

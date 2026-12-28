@@ -363,6 +363,16 @@
     "message": "an OCI reference of the adapter names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not \"acme/postgres\""
   },
   {
+    "name": "a combined block named with a space",
+    "form": "combine",
+    "input": {
+      "name": "shop blocks"
+    },
+    "code": "NameInvalid",
+    "path": "name",
+    "message": "\"shop blocks\" is no service name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+  },
+  {
     "name": "a block renamed to a name the drawing holds",
     "form": "rename",
     "input": {

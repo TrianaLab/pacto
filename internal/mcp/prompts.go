@@ -308,7 +308,7 @@ func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	if !s("pacto_edit") && s("pacto_block_plan") {
 		steps = append(steps, s.do("Add the offerings to the published contract of "+svc+" as a draft: call "+planEdit+". "+tunableOnly+several+
 			"The plan checks the edit, names who it affects and stores a draft a person publishes in the dashboard or with pacto block publish; "+
-			"accepting it publishes the revision, so no pacto publish follows. Fill each slot the plan returns, with the call in its next field. Skip this step when the contract already uses the offerings. "+deliver,
+			"accepting it publishes the revision, so no pacto publish follows. Fill each slot the plan returns by its next call. Skip this step when the contract already uses the offerings. "+deliver,
 			"pacto_block_plan").onlyWhen(notDeclared))
 		for _, f := range append([]flowStep{promoteStep(s)}, provisionSteps(s)...) {
 			steps = append(steps, f.onlyWhen(running))

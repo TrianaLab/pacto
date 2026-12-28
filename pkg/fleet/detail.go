@@ -503,6 +503,9 @@ type TemplateDetail struct {
 	// CreatedBehind is, by the key of each CreatedServices item, how far
 	// that service is behind the newest revision: only items that are
 	// behind, so it is bounded by the preview.
+	// Rows are what the golden path needs and the services created from it,
+	// in the words its card and page say (templateRows).
+	Rows          []string                 `json:"rows,omitempty" doc:"What it needs and the services created from it, in the words its card and page say"`
 	CreatedBehind map[string]*OriginBehind `json:"createdBehind,omitempty" doc:"Behind: the created services of this preview that came from an older golden path revision than the newest in the view, by service key, each with the version it came from and the upgrade command"`
 	// Signature is the newest revision's signature check, nil when no source
 	// that read it checks signatures (not checked). SignatureNote says what a

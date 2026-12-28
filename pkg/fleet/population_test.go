@@ -5,7 +5,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -112,16 +111,11 @@ func TestAffectedDependents(t *testing.T) {
 	}
 }
 
+// TestQueryRoutesBehind: a gateway's routes are the uses that name it
+// (routesBehind over the service references), read by key.
 func TestQueryRoutesBehind(t *testing.T) {
-	gw, api := NewServiceKey("gw"), NewServiceKey("api")
-	snap := &FleetSnapshot{
-		Services: map[ServiceKey]*ServiceRecord{gw: {Key: gw, Name: "gw", Revisions: []RevisionKey{"g"}}, api: {Key: api, Name: "api", Revisions: []RevisionKey{"a"}}},
-		Revisions: map[RevisionKey]*ContractRevision{
-			"g": {Key: "g", ServiceKey: gw, Version: "1.0.0", Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "gateway", Values: map[string]any{"listeners": []any{}}}}}},
-			"a": {Key: "a", ServiceKey: api, Version: "1.0.0", Contract: &contract.Contract{Configurations: []contract.Configuration{{Name: "http-route-gw-api", Values: map[string]any{"gateway": "gw"}}}}},
-		}}
-	q := NewQuery(snap)
-	if got := q.RoutesBehind(gw); len(got) != 1 || got[0].Service != "api" {
+	q := NewQuery(routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`))
+	if got := q.RoutesBehind(NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(got) != 2 || got[0].Service != "shop" {
 		t.Errorf("RoutesBehind(gw) = %+v", got)
 	}
 	if got := q.RoutesBehind("nope"); got != nil {

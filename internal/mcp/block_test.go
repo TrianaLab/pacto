@@ -1459,10 +1459,10 @@ func TestUseNotAllowedCarriesNext(t *testing.T) {
 		"  - {name: telemetry, ref: 'oci://reg.io/acme/collector:1.1.0@sha256:col', values: {backend: obs-platform}}\n"
 	res := blockCall(t, stackServer(t, checkout), "pacto_block_plan", map[string]any{"kind": "service", "name": "checkout"})
 	r := structuredRefusal(t, res)
-	if r == nil || r.Code != refusal.UseNotAllowed || r.Next == nil || *r.Next != (refusal.Call{Draft: "service/obs-platform", Set: "lgtm.ingest.allow+=payments/checkout"}) {
+	if r == nil || r.Code != refusal.UseNotAllowed || r.Next == nil || r.Next.Draft != "service/obs-platform" || r.Next.Set != "lgtm.ingest.allow+=payments/checkout" || r.Next.Entry != "payments/checkout" {
 		t.Fatalf("%+v: %s", r, contentText(res))
 	}
-	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"next":{"draft":"service/obs-platform","set":"lgtm.ingest.allow+=payments/checkout"}`) {
+	if data, _ := json.Marshal(res.StructuredContent); !strings.Contains(string(data), `"service":"obs-platform","set":"lgtm.ingest.allow+=payments/checkout"}`) {
 		t.Fatalf("the answer carries no next: %s", data)
 	}
 }

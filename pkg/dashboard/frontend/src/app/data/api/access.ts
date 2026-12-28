@@ -1,18 +1,17 @@
 // Access between services (#452 composable blocks): who may send to a service through a use (x-pacto-service), read from
 // data only. servingServices lists the services that serve a name: the catalog offerings whose block get names it among
 // what they serve, then the services that use one of them. askForAccess stores a person's draft on the named service
-// that adds the allow entry a UseNotAllowed refusal names (its next step), which that service's owner reviews and
-// publishes; accessAsks finds those drafts on a service and who each one admits.
+// with the edit a UseNotAllowed refusal's next step serves, which that service's owner reviews and publishes; accessAsks finds those drafts on a service and who each one admits.
 import { api, type BlockDraftList } from '../../../lib/api.ts';
 import { cached } from '../core.ts';
 import { catalog, usersOf } from './offerings.ts';
 import { planDeltas } from '../changeFlow.ts';
-import { parseYaml } from '../../yaml.ts';
 import { propose } from '../../kit/propose.ts';
 import type { SendsHere } from './entity.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
-export type AccessNext = { draft?: string; set?: string };
+// a UseNotAllowed refusal's next step as the server serves it (refusal.Call): the service, the entry and the edit
+export type AccessNext = { service?: string; edit?: string };
 
 // A service key as a person reads it: <domain>/<name>, or the name alone in the default domain
 export const keyLabel = (key: string) => key.split('/').map(decodeURIComponent).join('/');
@@ -41,34 +40,12 @@ export async function servingServices(name: string): Promise<string[] | null> {
   return [...new Set(users.flatMap((u) => (u ?? []).map((x) => x.n)))].sort();
 }
 
-// What a UseNotAllowed refusal's next step says: the service whose allow list is missing the entry, the configuration
-// and path of that list and the entry; null when next names no such change.
-export function accessOf(next: AccessNext | undefined): { named: string; cfg: string; path: string; entry: string; who: string } | null {
-  const m = /^([^.]+)\.(.+)\+=(.+)$/.exec(next?.set ?? '');
-  const named = (next?.draft ?? '').replace(/^service\//, '');
-  if (!m || !named) return null;
-  // the entry is <domain>/<service>, with @<environment> when it reaches another one: the service is what a person names
-  return { named, cfg: m[1], path: m[2], entry: m[3], who: m[3].split('@')[0].split('/').pop() ?? m[3] };
-}
-
 // Ask for access: a draft on the named service that adds the entry to its allow list, kept for its owner to review
-// (POST /api/block/drafts/ask). The configuration is written again whole (remove, then add), with its published values
-// and the entry added; an entry the list already holds is not added twice. Throws when Pacto cannot read the published
-// service or the configuration.
+// (POST /api/block/drafts/ask). The edit is the server's (the refusal's next step, as JSON: its configuration written
+// again with the entry appended), proposed as served; a next step that names no such edit asks nothing.
 export async function askForAccess(next: AccessNext): Promise<string> {
-  const a = accessOf(next);
-  if (!a) throw new Error('the refusal names no allow entry to ask for');
-  const text = await (await import('./composed.ts')).contractOf(a.named);
-  const doc = text ? (parseYaml(text) as { configurations?: { name: string; ref?: string; configuration?: string; required?: boolean; values?: Record<string, unknown> }[] }) : null;
-  const cfg = doc?.configurations?.find((c) => c.name === a.cfg);
-  if (!cfg) throw new Error(`Pacto could not read the configuration ${a.cfg} of ${a.named}`);
-  const values = structuredClone(cfg.values ?? {});
-  const keys = a.path.split('.');
-  let at: Record<string, unknown> = values;
-  for (const k of keys.slice(0, -1)) at = (at[k] && typeof at[k] === 'object' ? at[k] : (at[k] = {})) as Record<string, unknown>;
-  const list = Array.isArray(at[keys.at(-1)!]) ? (at[keys.at(-1)!] as unknown[]) : [];
-  at[keys.at(-1)!] = list.includes(a.entry) ? list : [...list, a.entry];
-  return propose([{ kind: 'service', name: a.named, edit: { remove_configuration_refs: [cfg.name], add_configuration_refs: [{ name: cfg.name, ...(cfg.ref ? { ref: cfg.ref } : {}), ...(cfg.configuration ? { configuration: cfg.configuration } : {}), ...(cfg.required != null ? { required: cfg.required } : {}), values }] } }]);
+  if (!next.service || !next.edit) throw new Error('the refusal names no allow entry to ask for');
+  return propose([{ kind: 'service', name: next.service, edit: JSON.parse(next.edit) }]);
 }
 
 // The asks for access waiting on service svc: each pending draft on it whose changes add an entry naming a service that

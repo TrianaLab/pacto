@@ -65,7 +65,7 @@ func TestPlanPrerequisites(t *testing.T) {
 		t.Errorf("no port: %+v", p.Prerequisites)
 	}
 	// a removal judges nothing
-	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, gatewayRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
+	if (&Kernel{}).prerequisites(t.Context(), &Plan{Kind: KindOffering}, useRead{}); serviceName(Plan{Name: "x"}, declaredContract(Plan{})) != "x" {
 		t.Error("serviceName")
 	}
 }

@@ -27,7 +27,7 @@
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import Empty from '../../kit/Empty.svelte';
   import type { Component } from 'svelte';
-  import { offeringFacts, offeringRowsOf, goldenRowsOf, rowsWhenSeen, type Catalog } from '../../data/builder/reads.ts';
+  import { offeringFacts, offeringRowsOf, goldenRowsOf, rowsRead, type Catalog } from '../../data/builder/reads.ts';
   import OfferingCount from '../../kit/OfferingCount.svelte';
   import type { Iface } from '../../data/builder/reads.ts';
   import { hrefFor, type Route } from '../../router.ts';
@@ -78,9 +78,9 @@
   $effect(() => { if (imp && imp !== opened) { opened = imp; requestAnimationFrame(() => { const el = document.querySelector<HTMLElement>(`[data-bk-import="${imp}"] button, [data-bk-import="${imp}"] a`); if (el?.tagName === 'BUTTON') el.click(); else { el?.closest('li')?.scrollIntoView?.({ block: 'center' }); el?.focus({ preventScroll: true }); } }); } });
   // ?open=<section> (an old Golden paths address, an anchor) scrolls to that part of the page
   $effect(() => { const o = route.query.get('open'); if (o && cat) requestAnimationFrame(() => document.getElementById(o)?.scrollIntoView?.({ block: 'start' })); });
-  // what each card's block needs and serves (a golden path: what it needs and its stacks), read when it scrolls into view
+  // what each card's block needs and serves (a golden path: what it needs and its stacks), read with the page
   let rows = $state<Record<string, string[] | null>>({});
-  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsWhenSeen(el, read, (r) => (rows[k] = r));
+  const rowsOn = (el: HTMLElement, [k, read]: [string, () => Promise<string[] | null>]) => rowsRead(el, read, (r) => (rows[k] = r));
   let map = $state<PlatformMap>(null);
   void readMap().then((m) => (map = m));
 </script>

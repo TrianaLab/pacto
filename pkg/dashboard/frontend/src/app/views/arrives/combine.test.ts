@@ -52,13 +52,11 @@ describe('combine blocks into one offering', () => {
     expect(add[0].values).toMatchObject({ size: 'm', backupBucket: 'shop-store' });
   });
 
-  it('says what the block is made of: each block, what one uses of another, its defaults and what teams fill', () => {
+  it('says what the block is made of: each block and what one uses of another', () => {
     const { c, ids } = shop();
-    const w = combinedWords(combinedCanvas(c, ids, 'shop-blocks', 'payments'), OFFS);
+    const w = combinedWords(combinedCanvas(c, ids, 'shop-blocks', 'payments'));
     expect(w.blocks).toEqual(['shop-db · postgresql', 'shop-store · bucket', 'nightly · backup']);
     expect(w.uses).toEqual(['shop-db uses shop-store', 'nightly attaches to shop-db']);
-    expect(w.defaults).toBe(3);
-    expect(w.open).toBe(1); // the bucket's class
   });
 
   it('renames the new block alone, and keeps the selection for the flow in this tab', () => {
