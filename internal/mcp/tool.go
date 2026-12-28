@@ -429,31 +429,38 @@ func argumentRefusals(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		call, isCall := req.(*mcpsdk.CallToolRequest)
 		out, isResult := res.(*mcpsdk.CallToolResult)
 		if isCall && isResult && out != nil && out.IsError && !hasRefusal(out) && strings.HasPrefix(call.Params.Name, "pacto_") {
-			path := call.Params.Name
-			if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
-				path = m[1] // the argument the schema requires, as a handler would name it
-			}
-			msg := contentText(out)
-			if arg, home := nestedHome(ctx, next, call, msg); home != "" {
-				path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
-			}
-			r := refusal.New(refusal.ArgumentInvalid, path, msg).
-				WithClosest(acceptedArguments(ctx, next, call))
-			args := callArgs(call)
-			next := forTool(r, call.Params.Name, args)
-			if _, given := args[path]; !given && path != call.Params.Name {
-				// a required argument left out: the call with it, at the
-				// placeholder the person fills (unified audit R16-13), never
-				// the bare tool, which is the refused call again
-				next.MCP = callWith(call.Params.Name, args, path, "")
-			}
-			return refusalResult(forward(next, call.Params.Name, args), nil), err
+			return argumentRefusal(ctx, next, call, out), err
 		}
 		if isCall && isResult && out != nil && out.IsError && hasRefusal(out) {
 			servedNext(ctx, next, call, out)
 		}
 		return res, err
 	}
+}
+
+// argumentRefusal is the ArgumentInvalid result for out, the SDK's own
+// error answer to call: at the argument the schema requires or the one
+// that belongs inside another, with the arguments the tool accepts.
+func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, out *mcpsdk.CallToolResult) mcpsdk.Result {
+	path := call.Params.Name
+	if m := missingArgument.FindStringSubmatch(contentText(out)); m != nil {
+		path = m[1] // the argument the schema requires, as a handler would name it
+	}
+	msg := contentText(out)
+	if arg, home := nestedHome(ctx, next, call, msg); home != "" {
+		path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+	}
+	r := refusal.New(refusal.ArgumentInvalid, path, msg).
+		WithClosest(acceptedArguments(ctx, next, call))
+	args := callArgs(call)
+	step := forTool(r, call.Params.Name, args)
+	if _, given := args[path]; !given && path != call.Params.Name {
+		// a required argument left out: the call with it, at the
+		// placeholder the person fills (unified audit R16-13), never
+		// the bare tool, which is the refused call again
+		step.MCP = callWith(call.Params.Name, args, path, "")
+	}
+	return refusalResult(forward(step, call.Params.Name, args), nil)
 }
 
 // missingArgument finds the first argument a tool's input schema requires
