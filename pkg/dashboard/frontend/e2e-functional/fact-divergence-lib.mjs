@@ -110,7 +110,9 @@ export const COLLECT = () => {
   for (let nd = tu.nextNode(); nd; nd = tu.nextNode()) { if (!/cannot name/i.test(nd.nodeValue || '') || !/version/i.test(nd.nodeValue || '')) continue; const el = nd.parentElement; if (!el || !vis(el) || el.closest('script, style, code, pre, textarea')) continue; unnamed.push({ text: T(el).slice(0, 120), where: head(el) }); }
   // rule 7 (oneword): every state word a page draws for one object (data-state-of, data-state-word)
   const stateWords = [...document.querySelectorAll('[data-state-of]')].filter(vis).map((x) => ({ obj: x.dataset.stateOf, word: x.dataset.stateWord || T(x).slice(0, 60), where: head(x) }));
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, toasts: [...(window.__fdToasts || [])] };
+  // rule 7 (R17-21): a lens banner states its count (a figure of a served fact) in every mode
+  const lenses = [...document.querySelectorAll('[data-lens]')].filter(vis).map((x) => ({ lens: x.dataset.lens, fig: [...x.querySelectorAll('[data-fact]')].some(vis), text: T(x).slice(0, 100) }));
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, stateWords, lenses, toasts: [...(window.__fdToasts || [])] };
 };
 
 // SERVED: the served answers for the facts the page drew, read through the page's own fetch (so a fixture that empties or
@@ -235,6 +237,8 @@ export function judge(pages, ctx = {}) {
       if (o.team && !sameOwner(o.team, show)) { add(6, route, f.key, `draws the figure over ${o.team}, the page shows ${show}`, `${f.comp} "${f.where}"`); continue; }
       if (!o.team) { const s = served[f.key + '|' + JSON.stringify({ team: show })]; if (s?.noTeam) continue; add(6, route, f.key, `draws the unscoped figure ${f.n ?? f.text} on a page that shows ${show}${s?.known ? ` (the fact over ${show} is ${s.total})` : ''}`, `${f.comp} "${f.where}"`); }
     }
+    // 7 (R17-21): a lens banner states its count from a served fact, whatever the mode
+    for (const l of obs.lenses || []) if (!l.fig) add(7, route, 'lens:' + l.lens, `the ${l.lens} lens banner states no count ("${l.text}")`, 'banner');
     // 7: related facts agree (pkg/facts Relations)
     related(obs, route, served, add, ctx.relations || RELATIONS);
   }
