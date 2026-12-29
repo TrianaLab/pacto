@@ -81,13 +81,14 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | '
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
 // blocking: the record's own observed value meets the gate's blocking threshold (cold test 17 B1); sealed() makes such a
 // check fail unless a person accepted it, so no surface can draw it OK
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
+// na: Not applicable here (a gate this Stage does not run); own: a person's gate the Stage's level let pass with nobody
+// asked (R18-03: the served gate result's flags, data/api/steps.ts checksOf)
+export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
 // R18-03 (RC10): the gates a person ticks to accept before Approve are the ones the served evaluation says did not pass
 // and could be decided past: a gate that failed or Pacto could not tell. Not applicable here (none), not run yet, a pass,
 // one already accepted and a person's own wait are never asked: Approve asked to "accept the risk" of a vulnerability
 // check that was Not applicable.
-export const toAccept = (c: Pick<Check, 'wait' | 'tri' | 'state' | 'notRun'>): boolean =>
-  !c.wait && !c.notRun && c.state !== 'none' && c.state !== 'pass' && c.state !== 'accepted' && c.state !== 'waiting' && c.tri !== 'OK';
+export const toAccept = (c: Pick<Check, 'wait' | 'tri' | 'notRun' | 'na'>): boolean => !c.wait && !c.notRun && !c.na && c.tri !== 'OK';
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 // (convergence round 2, item 13) a gate's evaluation (its result, measured value, threshold, whether it blocks) is the
 // server's one evaluation per step and candidate (GET /api/delivery/steps, pkg/facts step.*); this module words it only.
@@ -166,7 +167,7 @@ export const keyWords = (t: string) => t.replace(/\b[a-z][a-z0-9]*[A-Z][A-Za-z0-
 export function whoApprovesSaid(cs: readonly Check[], env: string): string {
   // R18-03 (RC10): the one rule the served Next line reads too (pkg/dashboard asksNext): a person's gate this Stage runs
   // (never Not applicable here) that its level does not let pass on its own (a pass nobody gave)
-  const person = cs.filter((c) => c.gate === 'person' && c.state !== 'none' && !(c.state === 'pass' && !c.by));
+  const person = cs.filter((c) => c.gate === 'person' && !c.na && !c.own);
   return person.length ? `The ${person.map((c) => c.label).join(' and ')} gate on the way into ${env} still asks a person: Who approves decides what moves on its own past the gates, never past that one.` : '';
 }
 // The gates of a change in words, from the served step facts (cold test 9 B1, convergence round 2 item 13): a gate that

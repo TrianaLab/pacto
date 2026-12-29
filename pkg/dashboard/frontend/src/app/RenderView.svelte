@@ -83,7 +83,7 @@
       for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       // R7-10 (RC52): a focus token of a kind the page does not open is said, never read as an object of another kind
       if (badFocus(r.route.path, r.route.query)) refuseParam('focus', 'it names nothing this page opens, so the page shows its map');
-      else { const why = await unknownFocus(r.route.path, r.route.query, focusNames); if (why) refuseParam('focus', why); }
+      else if (r.route.query.get('focus')) { const why = await unknownFocus(r.route.path, r.route.query, focusNames); if (why) refuseParam('focus', why); }
       // R6-09 (RC52): an object the address names that the fleet does not hold is the one NotFound before the page reads
       const named = await missingNamed(r.route.path, r.route.query);
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};

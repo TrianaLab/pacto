@@ -9,6 +9,7 @@
   // says it the same way. bare: the control beside it already says why (kit/Act): only the ask is drawn.
   import { teamHref, accessNow } from '../data/facts.ts';
   import { session } from '../../lib/session.svelte.ts';
+  import { samePerson } from '../../lib/format.ts';
   import { when } from './acting.ts';
   import { readOnce } from '../data/delivery.ts';
 
@@ -29,7 +30,7 @@
   // (no-remount-on-live-tick: the Settings group shrank a line and grew back on an unchanged tick)
   // R18-04 (RC02): the person who may not act is never asked themselves: a contract that names them as a contact makes them
   // no member who may change it ("Owned by team messaging. Only they change it. Ask Alice", said to Alice)
-  const isMe = (x: { identity: string; email?: string }) => { const me = (session.data?.user ?? '').toLowerCase(); return !!me && [x.identity, x.email ?? ''].some((v) => v.toLowerCase() === me || v.toLowerCase().split('@')[0] === me); };
+  const isMe = (x: { identity: string; email?: string }) => samePerson(x.identity, session.data?.user) || samePerson(x.email, session.data?.user);
   const askFor = $derived(mode !== 'change' && !reading ? a.who : '');
   $effect(() => {
     const team = askFor;

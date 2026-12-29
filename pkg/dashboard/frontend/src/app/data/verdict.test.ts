@@ -111,15 +111,15 @@ import { toAccept, whoApprovesSaid } from './verdict.ts';
 describe('the served evaluation decides the accept ticks and the Who approves line (R18-03)', () => {
   const c = (o: Record<string, unknown>) => ({ gate: 'vuln', label: 'Vulnerability check', tri: "Can't tell", text: '', ...o }) as never;
   it('Not applicable, not run, a pass and a wait are never accepted', () => {
-    expect(toAccept(c({ state: 'none' })), 'Not applicable here').toBe(false);
+    expect(toAccept(c({ state: 'none', na: true })), 'Not applicable here').toBe(false);
     expect(toAccept(c({ state: 'notrun', notRun: true }))).toBe(false);
     expect(toAccept(c({ state: 'waiting', wait: true }))).toBe(false);
     expect(toAccept(c({ state: 'unknown' }))).toBe(true);
     expect(toAccept(c({ state: 'fail', tri: 'Problem' }))).toBe(true);
   });
   it('a person gate the Stage does not run, or one its level let pass, asks nobody', () => {
-    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'none' })], 'prod')).toBe('');
-    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'pass', tri: 'OK' })], 'prod')).toBe('');
+    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'none', na: true })], 'prod')).toBe('');
+    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'pass', tri: 'OK', own: true })], 'prod')).toBe('');
     expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'notrun', notRun: true })], 'prod')).toMatch(/still asks a person/);
   });
 });

@@ -699,7 +699,8 @@
     untrack(() => {
       once.add('add:' + a); drop('add');
       // R4-03: a door that adds to a service with an open draft says so: the earlier changes stay in Your changes, never merged silently
-      const was = sentences.length ? JSON.stringify(sentences) : '';
+      // (a new service's own start is no earlier change: only a published service's open draft is said, R18-10)
+      const was = sentences.length && me.pub ? JSON.stringify(sentences) : '';
       const it = palette.find((p) => p.offering === a);
       // R7-12 (RC02): a door's add= is checked per person and object before anything is drawn: who may not change the
       // service, or an offering not offered here, gets the reason and no block on the drawing

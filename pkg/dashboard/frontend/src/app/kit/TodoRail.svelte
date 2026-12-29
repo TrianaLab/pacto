@@ -37,6 +37,7 @@
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, fixKey, DECIDE_ORDER, inDecideOrder, rowItem, type Attention, type AttItem } from '../data/attention.svelte.ts';
   import { todoKeyOfRow, rowText } from '../data/factRows.ts';
+  import { teamSaid } from '../data/shell/identity.ts';
   import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
   import { fact, factSaid, factsSettled, type Fact, type FactRow, type ViewScope as FactAt } from '../data/fact.svelte.ts';
@@ -76,7 +77,7 @@
   // owner line reads), never the reader's own team: orders-service, owned by commerce, said "3 open problems wait for team
   // payments" to Alice of payments. A slice that names no service, or an owner Pacto cannot tell, says "their owners".
   const OWNER = $derived(of?.scope?.service ? fact('object.owner', { object: 'service:' + of.scope.service }) : null);
-  const fixers = $derived(OWNER?.state === 'known' && OWNER.rows[0] ? `team ${rowText(OWNER.rows[0])}` : of?.on ?? 'their owners');
+  const fixers = $derived(OWNER?.state === 'known' && OWNER.rows[0] ? teamSaid(rowText(OWNER.rows[0])) : of?.on ?? 'their owners');
   const atJ = $derived(JSON.stringify(sc));
   // RC12 (lane factunion): each list is a page of its part's served rows (offset and rows, as kit/FactList reads them), its
   // first three until Show all opens it, then PER a page under its Pager: never the server's default page drawn whole under
