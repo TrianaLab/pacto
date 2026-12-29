@@ -148,8 +148,8 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 		switch r, ok := asRefusal(err); {
 		case ok && !catalogued(r.Code):
 			// A code a newer writer kept as written is outside the output
-			// schema's enum: CallFailed, the code at the start of its message.
-			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil // refusal: words (failed reads the code off and keeps the message)
+			// schema's enum: CallFailed, whose message names the code.
+			return refusalResult(failed(t.Name, "the tool answered the code "+string(r.Code)+", which this catalog does not hold: "+r.Message), nil), nil, nil
 		case ok:
 			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name, callArgs(req)), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
@@ -405,9 +405,9 @@ func argumentInvalid(path string, err error) *refusal.Refusal {
 // ponytail: the "Code: why" prefix is how pkg/delivery words a refusal
 // until it returns a *refusal.Refusal; drop the prefix read then.
 func failed(tool, why string) *refusal.Refusal {
-	if prefix, rest, ok := strings.Cut(why, ": "); ok {
+	if prefix, words, ok := strings.Cut(why, ": "); ok { // why's words after its code
 		if code, known := refusal.Parse(prefix); known && code != refusal.CallFailed {
-			return refusal.New(code, tool, rest) // refusal: words (rest is the coded message after its code)
+			return refusal.New(code, tool, words)
 		}
 	}
 	back, writes := writeTools[tool]

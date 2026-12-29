@@ -271,12 +271,12 @@ func TestAttachUnusableNamesTheProblem(t *testing.T) {
 		"nightly": "which is no oci:// reference: give it ref oci://ghcr.io/acme/backup:1.0.0",
 		"db":      "did not resolve to an offering: manifest unknown",
 	} {
-		if got := sc.unusable(name); !strings.Contains(got, want) {
+		if got := sc.unusable(name).String(); !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
 	sc.res = validation.ValidationResult{}
-	if got := sc.unusable("db"); !strings.HasSuffix(got, "did not resolve to an offering") {
+	if got := sc.unusable("db").String(); !strings.HasSuffix(got, "did not resolve to an offering.") {
 		t.Error(got)
 	}
 }

@@ -351,8 +351,8 @@ func (k *kit) outputs() {
 // Secret, which only outputs.keys gives.
 func (k *kit) creates() {
 	for i, c := range k.doc.Creates {
-		if why := producer.Denied(c); why != "" {
-			k.refuse(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why) // refusal: words (Denied answers why in words)
+		if why := producer.Denied(c); why.String() != "" {
+			k.refuse(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why.String())
 			continue
 		}
 		if !slices.ContainsFunc(k.ci.Creates, func(r contract.InterfaceResource) bool {

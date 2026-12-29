@@ -175,7 +175,7 @@ func (r *Refusal) Type() string { return r.typ }
 func (r *Refusal) WithCause(err error) *Refusal {
 	if err != nil {
 		r.bare, r.caused = r.Message, true
-		r.Message = Sentence(Clause(r.Message) + ": " + Redact(err.Error()))
+		r.Message = sentence(Clause(r.Message) + ": " + Redact(err.Error()))
 	}
 	return r
 }
@@ -270,7 +270,7 @@ func New(code Code, path, message string) *Refusal {
 	if !ok || e.Family == FamilyInfo {
 		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
-	return &Refusal{Code: code, Path: Redact(path), Message: Sentence(Redact(message)), CLI: e.Next, MCP: e.MCP, Agent: e.Agent}
+	return &Refusal{Code: code, Path: Redact(path), Message: sentence(Redact(message)), CLI: e.Next, MCP: e.MCP, Agent: e.Agent}
 }
 
 // plainWord is a message's first word when it is an English word in lower
@@ -279,13 +279,26 @@ func New(code Code, path, message string) *Refusal {
 // quoted name, a number) is never one.
 var plainWord = regexp.MustCompile(`^[a-z]+(?:['’][a-z]+)?(?:[ ,;]|:(?:\s|$)|$)`)
 
+// Text is words a refusal says, built only by Sentence: a helper that
+// answers why something is refused returns a Text, so its words are judged
+// once where Sentence builds them (TestRefusalsAreSentences reads every
+// Sentence argument as a refusal message) and every refusal that carries
+// them is a sentence by construction. The zero Text is no words.
+type Text struct{ s string }
+
+// String is t's words.
+func (t Text) String() string { return t.s }
+
 // Sentence is message as every refusal says it, on every surface (the
 // dashboard, the CLI and MCP; approved spec C6, maintainer decision 2): a
 // capital letter first and a full stop last. Only an English word is
 // capitalised: a message that opens with a value ("values.x is ...") keeps
 // it as written and is reworded where it is built to open with words, which
 // TestRefusalsAreSentences enforces. New builds every refusal through it.
-func Sentence(message string) string {
+func Sentence(message string) Text { return Text{sentence(message)} }
+
+// sentence is Sentence's words.
+func sentence(message string) string {
 	m := strings.TrimSpace(message)
 	if m == "" {
 		return m
@@ -308,7 +321,7 @@ func Clause(message string) string {
 // WithMessage sets r's message, as New words it (Sentence): the one way a
 // refusal's words change after it is built.
 func (r *Refusal) WithMessage(message string) *Refusal {
-	r.Message = Sentence(Redact(message))
+	r.Message = sentence(Redact(message))
 	return r
 }
 
@@ -518,9 +531,9 @@ var transportCodes = []Code{RegistryUnreadable, ClusterUnreachable, ExportCluste
 func (r Refusal) Served() Refusal {
 	if slices.Contains(transportCodes, r.Code) {
 		e, _ := Lookup(r.Code) // every transport code is in the catalog
-		r.Message = Sentence(e.Meaning + "; run the same request with the CLI on your machine to see why")
+		r.Message = sentence(e.Meaning + "; run the same request with the CLI on your machine to see why")
 	} else if r.caused {
-		r.Message = Sentence(Clause(r.bare) + ": " + CauseHidden)
+		r.Message = sentence(Clause(r.bare) + ": " + CauseHidden)
 	}
 	r.bare, r.caused = "", false
 	return r

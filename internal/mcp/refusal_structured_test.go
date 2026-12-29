@@ -686,7 +686,7 @@ func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
 		return nil, nil, r
 	})(context.Background(), &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{}}, nil)
 	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
-	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: M") {
+	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "The tool answered the code FutureCode, which this catalog does not hold: M") {
 		t.Fatalf("%+v", got)
 	}
 }

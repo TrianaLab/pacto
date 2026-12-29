@@ -181,8 +181,8 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	}
 	for _, f := range found {
 		at := f.File + ":" + f.Path
-		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, Binding{Outputs: outputs}) {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why)) // refusal: words (Denied answers why in words)
+		if why := Denied(f.GVK); why.String() != "" && !ConnectionSecret(f, Binding{Outputs: outputs}) {
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why.String()))
 		}
 		if f.Object == nil || !strings.HasSuffix(f.Path, ".base") {
 			continue

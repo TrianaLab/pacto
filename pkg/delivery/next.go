@@ -61,7 +61,7 @@ func PlanRefusals(p Plan) []refusal.Refusal {
 		if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
 			out = append(out, servedRefusal(code, message))
 		} else {
-			out = append(out, servedRefusal("", c)) // refusal: words (a conflict is words)
+			out = append(out, servedRefusal("", c))
 		}
 	}
 	for _, v := range p.Verdicts {

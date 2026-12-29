@@ -276,7 +276,7 @@ func ComposedOutsideAllowlist(obj *unstructured.Unstructured, creates []string, 
 		if g.Group == "" && kind == "Secret" && producer.ComposedSecretAllowed(name, connection) {
 			continue
 		}
-		if name := producer.KindName(g); !slices.Contains(creates, name) || producer.Denied(g) != "" {
+		if name := producer.KindName(g); !slices.Contains(creates, name) || producer.Denied(g).String() != "" {
 			extra = append(extra, cleanPath("resources."+strings.ReplaceAll(name, "/", ".")))
 		}
 	}

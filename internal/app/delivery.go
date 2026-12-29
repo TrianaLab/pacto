@@ -1190,7 +1190,7 @@ func (d *Delivery) Propose(ctx context.Context, req delivery.Request) (*delivery
 		return nil, plan, err
 	}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
-		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+		return nil, plan, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why.String()), Agent: caller.User}
 	}
 	// Admission refuses an agent's type it may not raise; say so before
 	// creating an Operation the plan already predicts Rejected.
@@ -1219,7 +1219,7 @@ func (d *Delivery) ProposeEnvironment(ctx context.Context, spec delivery.Operati
 	}
 	spec.Actor = delivery.Actor{User: caller.User, Groups: caller.Groups}
 	if code, why := delivery.AdmitPrincipal(spec, caller.Class, caller.Policy); code != "" {
-		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why), Agent: caller.User}
+		return nil, &PrincipalError{Refusal: refusal.New(code, "--on-behalf-of", why.String()), Agent: caller.User}
 	}
 	if envs, ok := block.AgentEnvironmentsFrom(ctx); ok && !slices.Contains(envs, spec.Environment) {
 		return nil, refusal.New(refusal.NotPermitted, "environment", "the agent-access grant that names "+caller.User+" does not reach the environment "+spec.Environment+": ask a person to propose it, or to widen the grant's environments")

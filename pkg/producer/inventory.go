@@ -279,12 +279,12 @@ func Allowed(inv []Found, b Binding) []refusal.Refusal {
 					"in its namespace, holding exactly outputs.keys " + fmt.Sprint(b.Outputs.Keys) +
 					`, and declare it in outputs.keys and outputs.secret ("{name}") of the offering's producers file`))
 			continue
-		case why == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
+		case why.String() == "" && slices.ContainsFunc(b.Creates, func(c GVK) bool { return c.Group == f.Group && c.Kind == f.Kind }):
 			continue
-		case why == "":
-			why = "The kind " + KindName(f.GVK) + " is not in the offering's creates list"
+		case why.String() == "":
+			why = refusal.Sentence("The kind " + KindName(f.GVK) + " is not in the offering's creates list")
 		}
-		out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path, why)) // refusal: words (Denied answers why in words)
+		out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, f.File+":"+f.Path, why.String()))
 	}
 	return out
 }

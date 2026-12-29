@@ -389,7 +389,7 @@ func (d *Dashboard) bearer(w http.ResponseWriter, r *http.Request) (st State, ok
 	if err != nil || rv.Person.User == "" {
 		// The same cause token sign-in names (a missing tokenreviews grant
 		// included), never the token itself.
-		ref := refusal.New(refusal.BearerRefused, "Authorization", refuseReviewed(rv, err, false)) // refusal: words (refuseReviewed answers in words)
+		ref := refusal.New(refusal.BearerRefused, "Authorization", refuseReviewed(rv, err, false).String())
 		var tr *TokenRefusal
 		if errors.As(err, &tr) {
 			ref = refusal.New(tr.Code, "Authorization", tr.Message).WithCLI(tr.CLI)

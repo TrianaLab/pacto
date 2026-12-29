@@ -387,7 +387,7 @@ func (d *drafting) classes() {
 // adapter may create: what the live leg holds the composed resources to.
 func (d *drafting) creates() {
 	for _, r := range d.ci.Creates {
-		if r.Kind != "" && producer.Denied(producer.GVK{Group: r.Group, Kind: r.Kind}) == "" {
+		if r.Kind != "" && producer.Denied(producer.GVK{Group: r.Group, Kind: r.Kind}).String() == "" {
 			d.doc.Creates = append(d.doc.Creates, producer.GVK{Group: r.Group, Kind: r.Kind})
 		}
 	}

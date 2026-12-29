@@ -191,7 +191,7 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	// The API server's text is a cause kept apart: served, it reads fixed
 	// words (sec-c p12 fixF item 2).
 	served := err.(*dashboard.DeliveryError).Served()
-	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "Forbidden: "),
+	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "The cluster answered Forbidden: "),
 		"the API server's text is the cause: %q served %q", err, served.Message)
 	// Delivery's own words reach a remote caller; an error it wraps (a
 	// registry, cluster or signing call) is a cause kept apart (sec-c p12 fixG).
@@ -433,17 +433,17 @@ func TestDashboardDeliveryFollowsTheServedVersion(t *testing.T) {
 }
 
 // TestAPIServerRefusalIsClusterRefused: an apiserver refusal relays as
-// ClusterRefused, its reason at the start of the detail.
+// ClusterRefused, its reason at the start of the detail (the cluster answered Forbidden).
 func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
 	err := deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
 	d, ok := err.(*dashboard.DeliveryError)
-	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
+	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "The cluster answered Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
 		t.Fatalf("got %#v", err)
 	}
 	// A timeout leaves open whether the write landed: CallFailed, read back
 	// before a retry, never a definite refusal.
 	err = deliveryRefusalOf(apierrors.NewTimeoutError("the operation was stored, the answer timed out", 1))
-	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "Timeout: ") {
+	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "The cluster answered Timeout: ") {
 		t.Fatalf("timeout: %#v", err)
 	}
 }

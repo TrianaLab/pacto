@@ -630,7 +630,7 @@ func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSp
 	}
 	class, _ := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
 	if code, why := delivery.AdmitPrincipal(spec, class, story.Policy); code != "" {
-		return nil, fmt.Errorf("%s: %s", code, why)
+		return nil, fmt.Errorf("%s: %s", code, why.String())
 	}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	in.Spec, in.Stage, in.Status, in.Namespace, in.Class = spec, st.Spec, st.Status, st.Metadata.Namespace, class

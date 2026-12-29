@@ -57,7 +57,7 @@ func TestResultRefusalsPolicyRule(t *testing.T) {
 		}
 		got := res.Refusals("pacto impact a b")
 		if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
-			got[0].Message != refusal.Sentence(res.GateReason) || got[0].CLI != "pacto impact a b" {
+			got[0].Message != refusal.Sentence(res.GateReason).String() || got[0].CLI != "pacto impact a b" {
 			t.Errorf("%s: refusals = %+v", code, got)
 		}
 	}

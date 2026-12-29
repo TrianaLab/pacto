@@ -147,7 +147,7 @@ func TestCreateServicePathRefusedOutsideView(t *testing.T) {
 		if code != http.StatusNotFound || out["code"] != want || len(f.paths) != 0 {
 			t.Errorf("%s: %d %v", name, code, out)
 		}
-		if (name == "hidden" || name == "hidden draft") && (out["detail"] != missing["detail"] || out["detail"] != refusal.Sentence(fleet.UnconfirmedCreatablePath)) {
+		if (name == "hidden" || name == "hidden draft") && (out["detail"] != missing["detail"] || out["detail"] != refusal.Sentence(fleet.UnconfirmedCreatablePath).String()) {
 			t.Errorf("%s: a hidden path answers %v, a missing one %v", name, out["detail"], missing["detail"])
 		}
 	}

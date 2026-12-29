@@ -390,7 +390,7 @@ func TestBlockPublishPlanFile(t *testing.T) {
 	}
 	// a coded refusal whose next step points a context at a cluster, never retry (unified audit R5-35)
 	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); !isCode(err, refusal.ClusterUnreachable) ||
-		!strings.Contains(err.Error(), "Planning a workload reads the cluster, and no kubeconfig context reaches one: no kubeconfig") {
+		!strings.Contains(err.Error(), "This plan reads the cluster (planning a workload), and no kubeconfig context reaches one: no kubeconfig") {
 		t.Fatal(err)
 	} else if r, _ := refusal.As(err); r.CLI != ClusterContextNext {
 		t.Fatal(r.CLI)
@@ -434,7 +434,7 @@ func TestBlockCaller(t *testing.T) {
 	svc := app.NewService(nil, nil)
 	a := &blockArgs{req: app.DeclareRequest{Registry: "r", Detected: "k8s:pacto-system/detected"}}
 	inferred := block.Change{Kind: block.KindOffering, Start: &block.Start{Inferred: &block.Ref{Repo: "r/x"}}}
-	if _, err := a.caller(cmd, svc, defaultDeps(), inferred); err == nil || !strings.Contains(err.Error(), "Reading the detection k8s:pacto-system/detected reads the cluster") {
+	if _, err := a.caller(cmd, svc, defaultDeps(), inferred); err == nil || !strings.Contains(err.Error(), "This plan reads the cluster (reading the detection k8s:pacto-system/detected)") {
 		t.Fatal(err)
 	}
 	a.req.Detected = "detected.json"

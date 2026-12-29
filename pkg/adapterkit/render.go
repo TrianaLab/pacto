@@ -606,7 +606,7 @@ func composedKinds(doc producer.Binding, connection string, composed []map[strin
 			if !producer.ComposedSecretAllowed(name, connection) {
 				refs = append(refs, *refusal.New(refusal.ProducerResourceNotAllowed, "creates",
 					"the render composes the Secret "+name+", which is not the connection Secret the adapter's outputs declare: "+
-						producer.Denied(g)).
+						refusal.Clause(producer.Denied(g).String())).
 					WithCLI("compose a Secret only as the connection Secret: declare outputs.keys and outputs.secret " +
 						"({name} for the composite's name) in the adapter's producers file"))
 			}

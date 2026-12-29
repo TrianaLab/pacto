@@ -119,7 +119,7 @@ func TestRangePolicyIsRangePolicyFailed(t *testing.T) {
 		Consumers: []impact.AffectedConsumer{{Service: "10.0.0.7", Uncontracted: true, Evidence: []impact.Evidence{{Kind: impact.EvidenceObservedCall}}}}}
 	got := rowRefusals(blockedRow, res)
 	if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
-		got[0].Message != refusal.Sentence(res.GateReason) || got[0].MCP != "pacto_impact" {
+		got[0].Message != refusal.Sentence(res.GateReason).String() || got[0].MCP != "pacto_impact" {
 		t.Fatalf("refusals = %+v", got)
 	}
 }

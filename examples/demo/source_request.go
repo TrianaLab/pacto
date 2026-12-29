@@ -113,31 +113,31 @@ type requestDependency struct {
 // entry names. The minor version is raised past every version taken already, and a 2.x pactoVersion below
 // 2.4 to 2.4, where configuration values arrived.
 func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair, taken []string) (block.Plan, error) {
-	bad := func(why string) (block.Plan, error) {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why) // refusal: words (why is a sentence each caller words)
+	bad := func(why refusal.Text) (block.Plan, error) {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why.String())
 	}
 	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
 	var a requestArgs
 	if err := json.Unmarshal(raw, &a); err != nil {
-		return bad("the request's arguments do not read as pacto_edit's: " + err.Error())
+		return bad(refusal.Sentence("the request's arguments do not read as pacto_edit's: " + err.Error()))
 	}
 	var doc yaml.Node
 	if err := yaml.Unmarshal(files[contractFile], &doc); err != nil || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
-		return bad("the published contract of " + c.Name + " does not parse")
+		return bad(refusal.Sentence("the published contract of " + c.Name + " does not parse"))
 	}
 	root := doc.Content[0]
 	if err := raiseVersion(root, c.Name, taken); err != nil {
 		return block.Plan{}, err
 	}
-	if why := applyEntries(root, c.Name, a); why != "" {
-		return bad(why) // refusal: words (why is a sentence the check words)
+	if why := applyEntries(root, c.Name, a); why.String() != "" {
+		return bad(why)
 	}
 	if err := applyAttach(seqOf(root, "configurations"), a, pairs); err != nil {
 		return block.Plan{}, err
 	}
 	out, why := environmentValues(root, files, c.Name, a)
-	if why != "" {
-		return bad(why) // refusal: words (why is a sentence the check words)
+	if why.String() != "" {
+		return bad(why)
 	}
 	floor := applyOwn(root, a, out)
 	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
@@ -155,10 +155,10 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 
 // applyEntries adds a's dependencies, configurations and environments to
 // the contract root of service name, or says why it cannot.
-func applyEntries(root *yaml.Node, name string, a requestArgs) string {
+func applyEntries(root *yaml.Node, name string, a requestArgs) refusal.Text {
 	for _, d := range a.AddDependencies {
 		if named(seqOf(root, "dependencies"), d.Name) != nil {
-			return name + " already declares a dependency named " + d.Name + ": change its settings instead"
+			return refusal.Sentence("the service " + name + " already declares a dependency named " + d.Name + ": change its settings instead")
 		}
 		appendNode(seqOf(root, "dependencies"), d)
 	}
@@ -168,7 +168,7 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 	}
 	for _, cf := range a.AddConfigurationRefs {
 		if named(cfgs, cf.Name) != nil {
-			return name + " already declares a configuration named " + cf.Name
+			return refusal.Sentence("the service " + name + " already declares a configuration named " + cf.Name)
 		}
 		appendNode(cfgs, cf)
 	}
@@ -177,7 +177,7 @@ func applyEntries(root *yaml.Node, name string, a requestArgs) string {
 			appendNode(seqOf(root, "environments"), e)
 		}
 	}
-	return ""
+	return refusal.Text{}
 }
 
 // applyOwn sets a's owner, domain and interfaces on the contract root, as
@@ -287,7 +287,7 @@ func setValue(m *yaml.Node, segs []string, v string) {
 
 // environmentValues is files with each environment's values a sets written
 // to the file its entry in root names, or why one cannot be.
-func environmentValues(root *yaml.Node, files map[string][]byte, name string, a requestArgs) (map[string][]byte, string) {
+func environmentValues(root *yaml.Node, files map[string][]byte, name string, a requestArgs) (map[string][]byte, refusal.Text) {
 	out := maps.Clone(files)
 	// a configuration the change removes leaves every environment's values
 	// file too: values for a configuration the contract no longer declares
@@ -309,7 +309,7 @@ func environmentValues(root *yaml.Node, files map[string][]byte, name string, a 
 	for _, v := range a.SetEnvironmentValues {
 		file := valueOf(named(seqOf(root, "environments"), v.Environment), "file")
 		if file == "" {
-			return nil, name + " declares no environment " + v.Environment + " with a values file"
+			return nil, refusal.Sentence("the service " + name + " declares no environment " + v.Environment + " with a values file")
 		}
 		vals := map[string]any{}
 		_ = yaml.Unmarshal(out[file], &vals) // a file that does not parse is written over
@@ -319,7 +319,7 @@ func environmentValues(root *yaml.Node, files map[string][]byte, name string, a 
 		vals[v.Configuration] = v.Values
 		out[file], _ = yaml.Marshal(vals) // decoded values always encode
 	}
-	return out, ""
+	return out, refusal.Text{}
 }
 
 // raiseVersion raises service.version's minor.

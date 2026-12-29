@@ -766,7 +766,7 @@ func (w *wrap) producers(files map[string][]byte) []byte {
 	b := producer.Binding{Adopts: true}        // a wrap adopts what already runs
 	for _, f := range found {
 		g := producer.GVK{Group: f.Group, Kind: f.Kind}
-		if producer.Denied(g) == "" && !slices.Contains(b.Creates, g) {
+		if producer.Denied(g).String() == "" && !slices.Contains(b.Creates, g) {
 			b.Creates = append(b.Creates, g)
 		}
 	}

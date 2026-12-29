@@ -226,7 +226,7 @@ func TestLGTMAdapterCreatesStayInsideInterface(t *testing.T) {
 		t.Fatal("no composed kind read")
 	}
 	for _, g := range b.Creates {
-		if why := producer.Denied(g); why != "" {
+		if why := producer.Denied(g).String(); why != "" {
 			t.Errorf("creates lists %s: %s", producer.KindName(g), why)
 		}
 		if !in(g, ceiling) {

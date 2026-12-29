@@ -118,6 +118,9 @@ type Beat struct {
 	Version string
 	// Actor raises the operation.
 	Actor Persona
+	// Reason is what the person says for an operation whose record keeps
+	// one (an unfreeze says why it is unfrozen).
+	Reason string
 	// From and To are versions of Service; From empty is an empty Stage, To
 	// empty means the beat plans nothing (its outcome is a verify verdict).
 	From, To string
@@ -340,6 +343,7 @@ var Beats = []Beat{
 		Says:    "A missing record freezes payments in prod until alice unfreezes it.",
 		Why:     "A frozen Stage ships nothing automatically, and only a person may unfreeze it.",
 		Service: "payments", Environment: Prod, Type: delivery.TypeUnfreeze, Actor: Alice, Frozen: true,
+		Reason: "the missing record was found in the registry and verifies again",
 		Expect: Outcome{Concluded: "Succeeded/Unverified"},
 	},
 	// agent: pay-agent is a service like any other. Its contract declares its
@@ -541,7 +545,7 @@ func (b Beat) PlanInput(ctx context.Context) (delivery.PlanInput, error) {
 	}
 	in := delivery.PlanInput{
 		Spec: delivery.OperationSpec{Type: b.Type, Stage: b.Service, Facet: delivery.FacetPointer,
-			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}},
+			Params: delivery.Params{From: from.Digest, To: to.Digest}, Actor: delivery.Actor{User: b.Actor.User}, Reason: b.Reason},
 		Stage: stage(b.Service, b.Environment), From: from, To: to, Class: b.Actor.Class(),
 		// The story's prod canonicalizes to production; readiness expiry is
 		// judged on the story clock.

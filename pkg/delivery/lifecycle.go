@@ -191,18 +191,18 @@ func approvalAnswers(spec OperationSpec, st OperationStatus, uid string, a Appro
 // itself, a service account, a system user or the promoter. The name is asserted, never
 // verified; requiring it stops that person approving the change (OwnChange).
 // Only proposals are checked: a plan is a preview and names nobody.
-func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusal.Code, string) {
+func AdmitPrincipal(spec OperationSpec, class ActorClass, p ClassPolicy) (refusal.Code, refusal.Text) {
 	switch {
 	case class != ClassAgent:
-		return "", ""
+		return "", refusal.Text{}
 	case !named(spec):
-		return refusal.NoPrincipal, "an agent must name the person it acts for (onBehalfOf); that person may not approve this change"
+		return refusal.NoPrincipal, refusal.Sentence("an agent must name the person it acts for (onBehalfOf); that person may not approve this change")
 	case samePerson(spec.OnBehalfOf.User, spec.Actor.User):
-		return refusal.SelfPrincipal, "an agent cannot act on behalf of itself; name the person who asked for this change"
+		return refusal.SelfPrincipal, refusal.Sentence("an agent cannot act on behalf of itself; name the person who asked for this change")
 	case strings.HasPrefix(strings.TrimSpace(spec.OnBehalfOf.User), "system:") || samePerson(spec.OnBehalfOf.User, p.ControllerUser):
-		return refusal.NotAPerson, "onBehalfOf names a service account, a system user or the promoter; name the person who asked for this change"
+		return refusal.NotAPerson, refusal.Sentence("the onBehalfOf field names a service account, a system user or the promoter; name the person who asked for this change")
 	}
-	return "", ""
+	return "", refusal.Text{}
 }
 
 // named says whether spec names a principal.
@@ -349,26 +349,26 @@ type CitedOp struct {
 // with one: for anyone else that is a promote. An agent rolling back a frozen
 // Stage must cite a Fail verdict.
 // It returns the refusal reason, or "" when the rollback is admissible.
-func AdmitRollback(spec OperationSpec, status StageStatus, cited *CitedOp, class ActorClass) string {
+func AdmitRollback(spec OperationSpec, status StageStatus, cited *CitedOp, class ActorClass) (refusal.Code, refusal.Text) {
 	switch {
 	case cited == nil:
-		return "UnboundRollback: params.undoes names no operation on this Stage"
+		return refusal.UnboundRollback, refusal.Sentence("the field params.undoes names no operation on this Stage")
 	case !cited.Applied:
-		return "UnboundRollback: the cited operation never moved the pointer"
+		return refusal.UnboundRollback, refusal.Sentence("the cited operation never moved the pointer")
 	case spec.Params.From != cited.Pointer.After || spec.Params.From != status.Pointer:
-		return "UnboundRollback: from must be the cited operation's after and the Stage's pointer"
+		return refusal.UnboundRollback, refusal.Sentence("the field from must be the cited operation's after and the Stage's pointer")
 	case spec.Params.To != cited.Pointer.Before:
-		return "UnboundRollback: to must be the cited operation's before; anything else is a promote"
+		return refusal.UnboundRollback, refusal.Sentence("the field to must be the cited operation's before; anything else is a promote")
 	case spec.Params.To == "":
-		return "UnboundRollback: the cited operation started from an empty Stage, so there is nothing to roll back to"
+		return refusal.UnboundRollback, refusal.Sentence("the cited operation started from an empty Stage, so there is nothing to roll back to")
 	case !mayUndo(cited.Type, class):
-		return "UnboundRollback: undoing a rollback or override is a promote; propose it"
+		return refusal.UnboundRollback, refusal.Sentence("undoing a rollback or override is a promote; propose it")
 	case slices.Contains(status.FailedDigests, spec.Params.To):
-		return "FailedDigest: a rollback may never target a failed digest"
+		return refusal.FailedDigest, refusal.Sentence("a rollback may never target a failed digest")
 	case status.Frozen && class == ClassAgent && (spec.Cause == nil || spec.Cause.Verdict == nil || spec.Cause.Verdict.Result != Fail):
-		return "Frozen: an agent rollback on a frozen Stage needs a Fail verdict as its cause"
+		return refusal.StageFrozen, refusal.Sentence("an agent rollback on a frozen Stage needs a Fail verdict as its cause")
 	}
-	return ""
+	return "", refusal.Text{}
 }
 
 // mayUndo reports whether class may roll back an operation of type typ. A

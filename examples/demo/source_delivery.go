@@ -1244,7 +1244,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		return nil, p, err
 	}
 	if code, why := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); code != "" {
-		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why) // as the cluster dashboard answers it; refusal: words (AdmitPrincipal answers why in words)
+		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why.String()) // as the cluster dashboard answers it
 	}
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
 		e := dashboard.Refuse(http.StatusConflict, refusal.PlanStale, "the Stage moved since you planned; review the fresh plan and propose again")
@@ -1258,10 +1258,9 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	st := d.stage(req.Namespace, req.Stage)
 	if spec.Type == delivery.TypeRollback {
 		cited := d.op(req.Namespace, req.Undoes)
-		why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
-			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class())
-		if why != "" {
-			return nil, p, dashboard.Refuse(http.StatusForbidden, refusal.Refused, why) // refusal: words (AdmitRollback answers why in words)
+		if code, why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
+			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class()); code != "" {
+			return nil, p, dashboard.Refuse(http.StatusForbidden, code, why.String())
 		}
 	}
 	d.n++

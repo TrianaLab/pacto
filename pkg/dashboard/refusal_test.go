@@ -126,7 +126,7 @@ func TestMemberRefused(t *testing.T) {
 	o := delivery.RequestOutcome{State: delivery.RequestConcluded, Outcome: delivery.Rejected,
 		Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "billing-prod-req-1"}}
 	r := MemberRefused(o, "eu-1", "no signature")
-	if r.Code != refusal.Refused || r.Message != "Rejected: no signature." || !strings.Contains(r.CLI, "on eu-1, read why: pacto delivery explain billing-prod-req-1 --namespace billing") {
+	if r.Code != refusal.Refused || r.Message != "The member's Operation ended Rejected: no signature." || !strings.Contains(r.CLI, "on eu-1, read why: pacto delivery explain billing-prod-req-1 --namespace billing") {
 		t.Errorf("concluded %+v", r)
 	}
 	o.Operation = nil

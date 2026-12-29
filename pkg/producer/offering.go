@@ -518,8 +518,8 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 		}
 	}
 	for i, g := range b.Creates {
-		if why := Denied(g); why != "" {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why)) // refusal: words (Denied answers why in words)
+		if why := Denied(g); why.String() != "" {
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why.String()))
 		}
 	}
 	if b.RendersOn == RendersOnControlPlane && len(b.Outputs.Keys) > 0 && b.Outputs.SecretStore == "" {
@@ -637,16 +637,16 @@ func CheckAdapters(b Binding, adapters map[string]BoundAdapter) []refusal.Refusa
 // accessGroups are the API groups whose kinds grant access to a cluster.
 var accessGroups = []string{"rbac.authorization.k8s.io", "admissionregistration.k8s.io", "apiextensions.k8s.io", "certificates.k8s.io"}
 
-// Denied is why an offering may never create g, "" when it may: a kind
-// that grants access, or a Secret, which only outputs.keys gives.
-func Denied(g GVK) string {
+// Denied is why an offering may never create g, no words when it may: a
+// kind that grants access, or a Secret, which only outputs.keys gives.
+func Denied(g GVK) refusal.Text {
 	switch {
 	case slices.Contains(accessGroups, g.Group) || g.Group == "" && (g.Kind == "Namespace" || g.Kind == "ServiceAccount"):
-		return "The kind " + KindName(g) + " grants access, and Pacto never lets an offering create access"
+		return refusal.Sentence("The kind " + KindName(g) + " grants access, and Pacto never lets an offering create access")
 	case g.Group == "" && g.Kind == "Secret":
-		return "a Secret comes only through outputs.keys, never through creates"
+		return refusal.Sentence("a Secret comes only through outputs.keys, never through creates")
 	}
-	return ""
+	return refusal.Text{}
 }
 
 // KindName is g as group/kind, the kind alone for the core group.

@@ -29,7 +29,7 @@ func TestSentenceProperty(t *testing.T) {
 	if got := New(NotFound, "p", "x").WithMessage(Clause("the host is held.") + "; ask its team").Message; got != "The host is held; ask its team." {
 		t.Errorf("WithMessage: %q", got)
 	}
-	if Sentence("") != "" {
+	if Sentence("").String() != "" {
 		t.Error("an empty message stays empty")
 	}
 }
@@ -37,12 +37,12 @@ func TestSentenceProperty(t *testing.T) {
 // checkSentence holds Sentence's properties for one message in.
 func checkSentence(t *testing.T, in string) {
 	t.Helper()
-	got := Sentence(in)
+	got := Sentence(in).String()
 	if !strings.HasSuffix(got, ".") && !strings.HasSuffix(got, "?") {
 		t.Errorf("%q: %q ends without a full stop", in, got)
 	}
-	if Sentence(got) != got {
-		t.Errorf("%q: not idempotent: %q then %q", in, got, Sentence(got))
+	if Sentence(got).String() != got {
+		t.Errorf("%q: not idempotent: %q then %q", in, got, Sentence(got).String())
 	}
 	first, _ := utf8.DecodeRuneInString(got)
 	orig, _ := utf8.DecodeRuneInString(strings.TrimSpace(in))

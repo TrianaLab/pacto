@@ -291,7 +291,7 @@ func applierName(kind string) string {
 
 // refuse appends the refusal of code to p.
 func refuse(p *AdoptionPlan, code refusal.Code, path, format string, args ...any) *refusal.Refusal {
-	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(p.Object.Words()) // refusal: words (every caller passes a format that opens with words)
+	r := refusal.New(code, path, fmt.Sprintf(format, args...)).WithSubject(p.Object.Words()) // each caller's format is judged where it is written
 	p.Refusals = append(p.Refusals, r)
 	return r
 }
@@ -405,7 +405,7 @@ var argoOverrides = [][]string{{"kustomize", "images"}, {"kustomize", "patches"}
 
 func checkMediated(in AdoptionInput, p *AdoptionPlan) {
 	if in.Values.Problem != "" {
-		_ = refuse(p, refusal.SourceNotMediated, "spec.source", "%s", in.Values.Problem) // refusal: words (Problem is a sentence)
+		_ = refuse(p, refusal.SourceNotMediated, "spec.source", "Pacto cannot move this source to the signed bundle: %s", in.Values.Problem)
 		return
 	}
 	if in.Object.Kind != KindApplication {

@@ -27,11 +27,6 @@ var phraseName = regexp.MustCompile(`(?i)(^|\.)(msg|msgs|message|messages|why|wh
 // offering") or a helper this codebase names for its words.
 var phraseCall = regexp.MustCompile(`(^|\.)(Error|Sentence|Clause|Cause|A|An|ClassPhrase|Sprint)$|(Why|Text|Words|Phrase|Problem|Error)$`)
 
-// exempt marks a line, or the line before it, whose message is words the
-// scan cannot see (a value passed through a helper): a reviewer reads the
-// comment's reason.
-const exempt = "refusal: words"
-
 // TestRefusalsAreSentences (maintainer decision 2, spec C6): refusal.New
 // words every refusal as a sentence (refusal.Sentence), so a message must
 // open with words for that to hold: a capital letter or a lower-case English
@@ -41,15 +36,20 @@ const exempt = "refusal: words"
 // path: the message's first operand (through + chains, a fmt.Sprintf
 // format, a constant, and the variable's own assignments in its function)
 // must open with words. A variable it cannot follow passes only when its
-// name says it holds words (phraseName). An AST scan reads every
-// construction site, reached by a test or not.
+// name says it holds words (phraseName). Words a helper answers are a
+// refusal.Text, which only refusal.Sentence builds: the scan judges every
+// Sentence argument as a message, so a call to a function that returns a
+// Text (and its String) opens with words by construction. No line is
+// exempt. An AST scan reads every construction site, reached by a test or
+// not.
 func TestRefusalsAreSentences(t *testing.T) {
 	fset := token.NewFileSet()
 	files, consts := parseRepo(t, fset, filepath.Join("..", ".."))
 	helpers := helpersOf(fset, files)
+	texts := textFuncsOf(fset, files)
 	found := 0
 	for _, f := range files {
-		found += checkFile(t, fset, f, consts, helpers)
+		found += checkFile(t, fset, f, consts, helpers, texts)
 	}
 	if found > 0 {
 		t.Logf("%d refusal messages open with a value", found)
@@ -116,21 +116,20 @@ func addValues(f *ast.File, dir string, into map[string]ast.Expr) {
 
 // checkFile reports each refusal construction in f whose message opens
 // with a value, and how many it found.
-func checkFile(t *testing.T, fset *token.FileSet, f *ast.File, consts map[string]ast.Expr, helpers helperSet) int {
+func checkFile(t *testing.T, fset *token.FileSet, f *ast.File, consts map[string]ast.Expr, helpers helperSet, texts textFuncs) int {
 	dir := filepath.Dir(fset.Position(f.Pos()).Filename)
-	exempted := map[int]bool{}
-	for _, cg := range f.Comments {
-		if strings.Contains(cg.Text(), exempt) {
-			exempted[fset.Position(cg.End()).Line] = true
-		}
-	}
 	found := 0
 	for _, decl := range f.Decls {
 		fn, ok := decl.(*ast.FuncDecl)
 		if !ok || fn.Body == nil {
 			continue
 		}
-		s := scope{assigned: assignments(fn.Body), consts: consts, pkgs: importNames(f), dir: dir}
+		s := scope{assigned: assignments(fn.Body), consts: consts, pkgs: importNames(f), dir: dir, texts: texts}
+		// a helper's own message parameter is judged at each of its calls, never in its body
+		own := ""
+		if i, ok := helpers[dir+"\x00"+fn.Name.Name]; ok {
+			own = paramName(fn.Type, i)
+		}
 		local := localHelpers(fn.Body, func(c *ast.CallExpr) ast.Expr { return helpers.arg(c, dir, nil) })
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
@@ -138,7 +137,7 @@ func checkFile(t *testing.T, fset *token.FileSet, f *ast.File, consts map[string
 				return true
 			}
 			msg := helpers.arg(call, dir, local)
-			if line := fset.Position(call.Pos()).Line; msg != nil && !exempted[line] && !exempted[line-1] {
+			if msg != nil && !forwards(msg, own) {
 				if start, ok := s.opens(msg, 0); !ok || opensWithPath(call, start) {
 					found++
 					t.Errorf("%s: the refusal's message opens with %q, a value: open it with words (The field ..., The repository ...)", fset.Position(call.Pos()), clip(start))
@@ -148,6 +147,29 @@ func checkFile(t *testing.T, fset *token.FileSet, f *ast.File, consts map[string
 		})
 	}
 	return found
+}
+
+// paramName is the name of typ's i-th parameter.
+func paramName(typ *ast.FuncType, i int) string {
+	for _, f := range typ.Params.List {
+		for _, n := range f.Names {
+			if i == 0 {
+				return n.Name
+			}
+			i--
+		}
+	}
+	return ""
+}
+
+// forwards reports a message that is the helper parameter own, or the
+// format fmt.Sprintf reads from it.
+func forwards(msg ast.Expr, own string) bool {
+	if c, ok := msg.(*ast.CallExpr); ok && exprName(c.Fun) == "fmt.Sprintf" && len(c.Args) > 0 {
+		msg = c.Args[0]
+	}
+	id, ok := msg.(*ast.Ident)
+	return ok && own != "" && id.Name == own
 }
 
 // opensWithPath reports a refusal.New whose message opens with its own
@@ -166,6 +188,10 @@ func opensWithPath(call *ast.CallExpr, start string) bool {
 	return path != "" && strings.TrimRight(word, ":,;") == path
 }
 
+// constructors is each refusal constructor's arity and message index;
+// Sentence's argument is the words of a refusal.Text.
+var constructors = map[string][2]int{"refusal.New": {3, 2}, "refusal.Recorded": {4, 3}, "refusal.Uncatalogued": {4, 3}, "refusal.Sentence": {1, 0}}
+
 // messageArg is the message argument of a refusal construction, nil for any
 // other call.
 func messageArg(call *ast.CallExpr) ast.Expr {
@@ -173,13 +199,10 @@ func messageArg(call *ast.CallExpr) ast.Expr {
 	if !ok {
 		return nil
 	}
-	x, isPkg := s.X.(*ast.Ident)
-	switch {
-	case isPkg && x.Name == "refusal" && s.Sel.Name == "New" && len(call.Args) == 3:
-		return call.Args[2]
-	case isPkg && x.Name == "refusal" && (s.Sel.Name == "Recorded" || s.Sel.Name == "Uncatalogued") && len(call.Args) == 4:
-		return call.Args[3]
-	case s.Sel.Name == "WithMessage" && len(call.Args) == 1:
+	if c, ok := constructors[exprName(s)]; ok && len(call.Args) == c[0] {
+		return call.Args[c[1]]
+	}
+	if s.Sel.Name == "WithMessage" && len(call.Args) == 1 {
 		return call.Args[0]
 	}
 	return nil
@@ -302,6 +325,14 @@ func messageParam(typ *ast.FuncType, body *ast.BlockStmt, msgOf func(*ast.CallEx
 func assignments(body *ast.BlockStmt) map[string][]ast.Expr {
 	out := map[string][]ast.Expr{}
 	ast.Inspect(body, func(n ast.Node) bool {
+		if r, ok := n.(*ast.RangeStmt); ok {
+			// an element of a named list opens as the list's name says (strings.Join reads a list so too)
+			_, call := r.X.(*ast.CallExpr)
+			if id, ok := r.Value.(*ast.Ident); ok && r.Tok == token.DEFINE && !call {
+				out[id.Name] = append(out[id.Name], r.X)
+			}
+			return true
+		}
 		a, ok := n.(*ast.AssignStmt)
 		if !ok || len(a.Lhs) != len(a.Rhs) {
 			return true
@@ -325,6 +356,52 @@ type scope struct {
 	consts   map[string]ast.Expr
 	pkgs     map[string]bool // the names f imports packages by
 	dir      string          // the package directory, where an unqualified constant lives
+	texts    textFuncs
+}
+
+// textFuncs is every function and method that returns a refusal.Text,
+// keyed as helperSet is, and "meth:<Name>" for a method of any package.
+type textFuncs map[string]bool
+
+// textFuncsOf finds the functions of files whose first result is a
+// refusal.Text (Text inside package refusal).
+func textFuncsOf(fset *token.FileSet, files []*ast.File) textFuncs {
+	out := textFuncs{}
+	for _, f := range files {
+		dir := filepath.Dir(fset.Position(f.Pos()).Filename)
+		for _, d := range f.Decls {
+			fn, ok := d.(*ast.FuncDecl)
+			if !ok || fn.Type.Results == nil || len(fn.Type.Results.List) == 0 {
+				continue
+			}
+			switch r := exprName(fn.Type.Results.List[0].Type); {
+			case r == "refusal.Text", r == "Text" && f.Name.Name == "refusal":
+			default:
+				continue
+			}
+			out[dir+"\x00"+fn.Name.Name] = true
+			if fn.Recv != nil {
+				out["meth:"+fn.Name.Name] = true
+			} else if ast.IsExported(fn.Name.Name) {
+				out["pkg:"+f.Name.Name+"."+fn.Name.Name] = true
+			}
+		}
+	}
+	return out
+}
+
+// returnsText reports a call to a function that returns a refusal.Text.
+func (s scope) returnsText(call *ast.CallExpr) bool {
+	switch f := call.Fun.(type) {
+	case *ast.Ident:
+		return s.texts[s.dir+"\x00"+f.Name]
+	case *ast.SelectorExpr:
+		if x, isID := f.X.(*ast.Ident); isID && s.pkgs[x.Name] {
+			return s.texts["pkg:"+x.Name+"."+f.Sel.Name] || x.Name == "refusal" && f.Sel.Name == "Sentence"
+		}
+		return s.texts["meth:"+f.Sel.Name]
+	}
+	return false
 }
 
 // importNames is the name each import of f is called by.
@@ -384,14 +461,21 @@ func literalOpens(x *ast.BasicLit) (string, bool) {
 }
 
 // passThrough are the calls whose result opens as their first argument.
-var passThrough = map[string]bool{"fmt.Sprintf": true, "fmt.Errorf": true, "string": true, "cmp.Or": true,
+var passThrough = map[string]bool{"refusal.Clause": true, "fmt.Sprintf": true, "fmt.Errorf": true, "string": true, "cmp.Or": true,
 	"strings.TrimSuffix": true, "strings.TrimPrefix": true, "strings.Replace": true, "strings.ReplaceAll": true, "strings.TrimSpace": true}
 
 // callOpens judges a call: a pass-through by its first argument, a list
 // of messages joined by its name, a call named for words by its name.
 func (s scope) callOpens(x *ast.CallExpr, depth int) (string, bool) {
 	name := exprName(x.Fun)
+	if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "String" && len(x.Args) == 0 {
+		if start, ok := s.opens(sel.X, depth+1); ok {
+			return start, true // a refusal.Text's words
+		}
+	}
 	switch {
+	case s.returnsText(x):
+		return name + "()", true // judged where refusal.Sentence built it
 	case passThrough[name] && len(x.Args) > 0:
 		return s.opens(x.Args[0], depth+1)
 	case name == "strings.Join" && len(x.Args) > 0:

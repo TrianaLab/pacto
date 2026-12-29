@@ -351,7 +351,8 @@ func demoMemberState(st delivery.MemberState, o delivery.RequestOutcome) deliver
 func demoMemberRefusal() dashboard.PublishRefusal {
 	r := demoMemberRequests()[1]
 	o := r.outcome
-	return dashboard.PublishRefusal{Service: r.request.Request.Service.Name, Version: r.request.Request.Version, Check: "member", Cluster: r.member,
+	row := dashboard.PublishRefusal{Service: r.request.Request.Service.Name, Version: r.request.Request.Version, Check: "member", Cluster: r.member,
 		Namespace: o.Operation.Namespace, Stage: o.Operation.Stage, Digest: o.Digest, Reason: o.Published,
-		Actor: r.request.Request.Requester, At: o.At}.Next(dashboard.MemberRefused(o, r.member, o.Published)) // refusal: words (the member's reason)
+		Actor: r.request.Request.Requester, At: o.At}
+	return row.Next(dashboard.MemberRefused(o, r.member, row.Reason)) // as the hub lists it (delivery_member_reads.go)
 }

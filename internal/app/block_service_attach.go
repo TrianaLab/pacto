@@ -73,11 +73,11 @@ func (s *Service) attachInto(ctx context.Context, repo string, files map[string]
 		at := fmt.Sprintf("edit.%s[%d]", block.AttachPath, i)
 		a, ok := sc.side(e.Attachable)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", sc.unusable(e.Attachable)) // refusal: words (unusable answers in words)
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", sc.unusable(e.Attachable).String())
 		}
 		t, ok := sc.side(e.Target)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", sc.unusable(e.Target)+"; or leave target empty to attach to the service itself") // refusal: words (unusable answers in words)
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", refusal.Clause(sc.unusable(e.Target).String())+"; or leave target empty to attach to the service itself")
 		}
 		out, r := block.Attach(a, t, sc.envs)
 		if r != nil {
@@ -129,15 +129,15 @@ func (s *Service) attachConfigs(ctx context.Context, repo string, c *contract.Co
 // problem rather than a guess (cold test r11 C25): the service declares
 // none of that name (naming the closest), its ref is no oci:// reference,
 // or the ref did not resolve to an offering (with the resolver's reason).
-func (sc attachConfigs) unusable(name string) string {
+func (sc attachConfigs) unusable(name string) refusal.Text {
 	cfg, ok := sc.cfgs[name]
 	switch {
 	case !ok:
-		return "the service declares no configuration " + name + contract.DidYouMean(name, slices.Sorted(maps.Keys(sc.cfgs))) +
-			": attach names configurations, the names of configurations or add_configuration_refs, never a block ref"
+		return refusal.Sentence("the service declares no configuration " + name + contract.DidYouMean(name, slices.Sorted(maps.Keys(sc.cfgs))) +
+			": attach names configurations, the names of configurations or add_configuration_refs, never a block ref")
 	case !strings.HasPrefix(cfg.Ref, contract.OCIScheme):
-		return "configuration " + name + " names its offering as " + cmp.Or(cfg.Ref, "no ref") + ", which is no oci:// reference: give it ref " +
-			contract.OCIScheme + strings.TrimPrefix(cfg.Ref, "/") + ", as pacto_block_list answers it"
+		return refusal.Sentence("configuration " + name + " names its offering as " + cmp.Or(cfg.Ref, "no ref") + ", which is no oci:// reference: give it ref " +
+			contract.OCIScheme + strings.TrimPrefix(cfg.Ref, "/") + ", as pacto_block_list answers it")
 	}
 	why := ""
 	for _, e := range sc.res.Errors {
@@ -146,7 +146,7 @@ func (sc attachConfigs) unusable(name string) string {
 			break
 		}
 	}
-	return "configuration " + name + " names " + cfg.Ref + ", which did not resolve to an offering" + why
+	return refusal.Sentence("configuration " + name + " names " + cfg.Ref + ", which did not resolve to an offering" + why)
 }
 
 // side is the configuration name as the attach rule reads it, the service

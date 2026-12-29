@@ -243,8 +243,8 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 		return out, nil
 	}
 	for _, r := range block.RemovedOfferings(*bc.Map, next) {
-		if why := p.offeringUsed(ctx, c.Registry, r); why != "" {
-			out.Refusals = append(out.Refusals, *refusal.New(refusal.OfferingInUse, "environments."+r.Environment+".offerings."+r.Offering, why)) // refusal: words (offeringUsed answers why in words)
+		if why := p.offeringUsed(ctx, c.Registry, r); why.String() != "" {
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.OfferingInUse, "environments."+r.Environment+".offerings."+r.Offering, why.String()))
 		}
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
@@ -361,8 +361,8 @@ func (p ladderPlanner) environmentsUsed(ctx context.Context, registry string, wa
 		}
 		var why []string
 		for _, o := range e.Offerings {
-			if w := p.offeringUsed(ctx, registry, block.RemovedOffering{Environment: e.Name, Offering: o}); w != "" {
-				why = append(why, w)
+			if w := p.offeringUsed(ctx, registry, block.RemovedOffering{Environment: e.Name, Offering: o}); w.String() != "" {
+				why = append(why, refusal.Clause(w.String()))
 			}
 		}
 		if len(why) > 0 {
@@ -567,13 +567,13 @@ func stepGates(m block.PlatformMap, types map[string]string) []refusal.Refusal {
 	return out
 }
 
-// offeringUsed is why r's offering is still used in r's environment, ""
-// when nothing there uses it. A use that names no environment may be
+// offeringUsed is why r's offering is still used in r's environment, no
+// words when nothing there uses it. A use that names no environment may be
 // there, so it counts.
-func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r block.RemovedOffering) string {
+func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r block.RemovedOffering) refusal.Text {
 	uses, err := p.uses(ctx, block.KindOffering, block.Ref{Repo: path.Join(registry, r.Offering)})
 	if err != nil {
-		return "what uses " + r.Offering + " in " + r.Environment + " could not be read (" + refusal.Cause(ctx, err) + "), so it stays listed"
+		return refusal.Sentence("what uses " + r.Offering + " in " + r.Environment + " could not be read (" + refusal.Cause(ctx, err) + "), so it stays listed")
 	}
 	var names []string
 	hidden := 0
@@ -590,9 +590,9 @@ func (p ladderPlanner) offeringUsed(ctx context.Context, registry string, r bloc
 		names = append(names, strconv.Itoa(hidden)+" you cannot see")
 	}
 	if len(names) == 0 {
-		return ""
+		return refusal.Text{}
 	}
-	return r.Offering + " is used in " + r.Environment + " by " + strings.Join(names, ", ") + ": move them first"
+	return refusal.Sentence("the offering " + r.Offering + " is used in " + r.Environment + " by " + strings.Join(names, ", ") + ": move them first")
 }
 
 // settingsPlanner plans and publishes the installation's settings: the

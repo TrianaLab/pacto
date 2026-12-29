@@ -145,7 +145,7 @@ func (m *TokenMCP) reviewOnce(ctx context.Context, r *http.Request, token string
 		return tokenVerdict{}, ErrReviewBusy
 	}
 	rv, err := m.review(ctx, token)
-	if why := refuseReviewed(rv, err, false); why != "" {
+	if why := refuseReviewed(rv, err, false).String(); why != "" {
 		Refused(ctx, r, "remote MCP refused a token", "reason", why)
 		if reviewFailed(err) {
 			return tokenVerdict{}, errors.New(why) // a 500: the token may be fine
