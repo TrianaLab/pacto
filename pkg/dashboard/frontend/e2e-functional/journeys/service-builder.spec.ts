@@ -613,7 +613,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-how]')).toContainText('environment variable');
     // B5: it leads with what the app gets; renaming is a secondary action with no placeholder that reads as a value, its
     // bulk button one short line
-    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app reads \d+ environment variables, named exactly as the container sees them/);
+    // every figure is served (509eff5d59): the line counts none of its own, the variables are listed below it
+    await expect(view(page).locator('[data-cb-conn-gets]')).toHaveText(/^Your app reads the environment variables below, named exactly as the container sees them/);
     // cold test 11 C3: NAME=example as the container sees it, prefixed by its block from the start
     await expect(view(page).locator('[data-cb-conn-vars] li code').first(), 'r4 C4: each variable in code').toHaveText(/^POSTGRESQL_[A-Z_]+=.+$/);
     // Pacto names each variable by its configuration already (POSTGRESQL_URI), so renaming stays folded until asked for
