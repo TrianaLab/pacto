@@ -31,7 +31,8 @@ const READ = ({ budget, kinds, history }) => {
   const vis = (x) => !!x && x.checkVisibility?.({ checkOpacity: true, visibilityProperty: true }) && !x.closest('[aria-hidden=true], [inert], .visually-hidden, [hidden]');
   const T = (x) => (x?.textContent || '').replace(/\s+/g, ' ').trim();
   const main = document.querySelector('main') || document.querySelector('#app') || document.body;
-  const NOTWORDS = 'button, .btn, [role=button], select, input, textarea, code, pre, .cm-editor, svg, canvas, .visually-hidden, [aria-hidden=true], [hidden]';
+  // a control's own words (its label, a field's hint, a disabled control's why, a pager) are the control's, not prose
+  const NOTWORDS = 'button, .btn, [role=button], select, input, textarea, label, .pager, [data-pager], [data-act-why], .who-can, code, pre, .cm-editor, svg, canvas, .visually-hidden, [aria-hidden=true], [hidden]';
   // the words an element shows by default: its visible text less its controls, code and nested rows
   const shown = (el, skip) => { let s = ''; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || p.closest(NOTWORDS) || (skip && p.closest(skip) && p.closest(skip) !== el) || !vis(p)) continue; s += ' ' + n.nodeValue; }
@@ -54,9 +55,9 @@ const READ = ({ budget, kinds, history }) => {
   // the name said as itself in the page's own prose: never inside a longer identifier or path (golden-path/http-service,
   // "hub-eu-west / prod / orders-service"), never in a row (a row's budget is its own), a crumb, a chip or a station, and never
   // in the words the server wrote that the page quotes ([data-served-text]: a finding, a refusal)
-  if (names.length) { const re = new RegExp(`(?<![\\w./-])(?<!/ )(?:${names.map(esc).join('|')})(?![\\w/-])(?! /)`, 'i');
+  if (names.length) { const re = new RegExp(`(?<![\\w./#-])(?<!/ )(?:${names.map(esc).join('|')})(?![\\w/-])(?! /)`, 'i');
     const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
-    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, nav, label, select, option, input, code, pre, .mono, .crumb, .iso-crumb, [role=tab], [role=dialog], table, .cm-editor, svg, li, tr, .tag, .chip, .pill, .stn, [data-served-text]') || !vis(p)) continue;
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, .ph, nav, label, select, option, input, code, pre, .mono, .crumb, .iso-crumb, .pager, [data-pager], [role=tab], [role=dialog], table, .cm-editor, svg, li, tr, .tag, .chip, .pill, .stn, [data-served-text]') || !vis(p)) continue;
       const blk = p.closest('p, li, dd, td, summary, h2, h3, h4, span, div') || p; if (seen.has(blk)) continue; seen.add(blk);
       out.push({ rule: 'restates', el: label(blk), msg: `repeats the page's "${names.join('", "')}": "${T(blk).slice(0, 110)}"` }); } }
   if (!history) { const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

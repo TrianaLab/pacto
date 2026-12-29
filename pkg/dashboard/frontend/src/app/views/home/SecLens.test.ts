@@ -39,7 +39,7 @@ describe('the Security lens lists (M15l)', () => {
     expect(b.querySelector('[data-secexc="pay"] a')!.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-3?do=exception&exc=update%3Apay');
     // the expiry reads relative, its stamp in the tooltip (text diet)
     expect(b.querySelector('[data-secexc="pay"] time')?.getAttribute('datetime')).toContain('2026-12-03');
-    expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('signed by ana · not reachable');
+    expect(b.querySelector('[data-secexc="pay"]')!.getAttribute('title')).toContain('signed by ana · not reachable');
     unmount(app!); app = undefined; b = draw('soon');
     await settle();
     expect([...b.querySelectorAll('[data-secexc]')].map((x) => x.getAttribute('data-secexc'))).toEqual(['pay']);

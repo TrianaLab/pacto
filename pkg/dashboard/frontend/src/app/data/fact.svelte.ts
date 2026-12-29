@@ -104,7 +104,13 @@ const askedAt = new Map<string, number>();
 const chased = new Set<string>();
 const popOf = (id: string) => id.replace(/,("[^"]*"|-?\d+),("[^"]*"|-?\d+)\]$/, ',"",""]');
 const pops = new Map<string, Set<string>>();
-const land = (id: string, f: FactAnswered, seat = reader) => {
+// landedAt (rule 5, the slow-read toast): the ask an id's stored answer came from. An answer asked BEFORE the one already
+// stored is an older moment of the clock landing late (a slow read overtaken by its refresh): it replaces nothing and moves
+// nothing, so the To do never says "1 new thing" for a read that is already out of date.
+const landedAt = new Map<string, number>();
+const land = (id: string, f: FactAnswered, seat = reader, at = askedAt.get(id) ?? 0) => {
+  if (at < (landedAt.get(id) ?? 0)) return;
+  landedAt.set(id, at);
   const was = store[id];
   store[id] = f.state !== 'known' && was?.state === 'known' ? { ...was, stale: true } : f; fresh.add(id);
   if (was?.state === 'known' && f.state === 'known' && was.total !== f.total && readerOf.get(id) === seat) for (const m of movers) m(f.key, scopeOfId(id), was.total, f.total);
@@ -163,11 +169,13 @@ const answered = (f: Wire, s: FactScope): FactAnswered => fromWire({ ...f, scope
 // is asked again key by key, so one key's refusal leaves only that key unknown, never every figure it was batched with
 function ask(ks: string[], scope: FactScope, g: number, seat = reader) {
   inflight++;
+  // the moment each key was asked, so an answer that lands after a newer one replaces nothing (land's order guard)
+  const at = new Map(ks.map((k) => [k, askedAt.get(idOf(k, scope)) ?? 0]));
   // a read that throws (a test's mock that lacks it) is a failed read: unknown, never 0
   Promise.resolve().then(() => api.facts({ keys: ks.join(','), ...scope })).finally(() => { inflight--; }).then(
     // a key the answer leaves out is unknown, never left waiting (a reader that awaits it settles)
-    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), answered(f, scope), seat); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k, scope), seat); },
-    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g, seat); else land(idOf(ks[0], scope), failed(ks[0], scope), seat); },
+    (a) => { if (g !== gen) return; const got = new Set<string>(); for (const f of a?.facts ?? []) { got.add(f.key); land(idOf(f.key, scope), answered(f, scope), seat, at.get(f.key)); } for (const k of ks) if (!got.has(k)) land(idOf(k, scope), failed(k, scope), seat, at.get(k)); },
+    () => { if (g !== gen) return; if (ks.length > 1) for (const k of ks) ask([k], scope, g, seat); else land(idOf(ks[0], scope), failed(ks[0], scope), seat, at.get(ks[0])); },
   );
 }
 

@@ -72,8 +72,9 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations } as never), landed });
     const lim = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     const shown = [...lim.querySelectorAll('.rows > li')].map((li) => [...li.childNodes].filter((n) => !(n instanceof HTMLElement && n.tagName === 'DETAILS')).map((n) => n.textContent).join(''));
-    expect(shown[0]).toBe('External catalog does not match: the record of an unnamed revision does not match the catalog');
-    expect(lim.querySelector('.rows > li details')!.textContent).toContain(h);
+    // text diet: the row names what is incomplete; the server's words and the code open under Why
+    expect(shown[0]).toBe('External catalog does not match');
+    expect(lim.querySelector('.rows > li details')!.textContent).toContain('the record of an unnamed revision does not match the catalog');
     expect(lim.querySelector('.rows > li details')!.textContent).toContain('EXTERNAL_CATALOG_MISMATCH');
     const strip = body.querySelector('[data-live="landed"]')!;
     expect(strip.textContent).toContain('billing 2.0.0');
@@ -177,7 +178,7 @@ describe('a service\'s Changes', () => {
   it('flow audit B6: a limitation names its keys in words outside its Details fold', () => {
     const items = [{ code: 'EVIDENCE_STALE', message: 'evidence older than 24h before asOf' }];
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations: { total: 1, count: 1, truncated: false, items } }) });
-    const s = body.querySelector('[aria-labelledby="chg-lim-h"] li > .s')!;
+    const s = body.querySelector('[aria-labelledby="chg-lim-h"] li details .s')!;
     expect(s.textContent).toContain('before as of');
     expect(s.textContent).not.toContain('asOf');
   });

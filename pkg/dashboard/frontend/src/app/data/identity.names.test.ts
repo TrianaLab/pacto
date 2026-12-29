@@ -26,7 +26,6 @@ const TEAM_BY_HAND: Record<string, number> = {
   'kit/ChangeFlow.svelte': 2,
   'kit/Declare.svelte': 2,
   'kit/OwnerLine.svelte': 1,
-  'kit/PendingDrafts.svelte': 1,
   'kit/WhoCan.svelte': 11,
   'kit/acting.ts': 6,
   'kit/kit.ts': 1,
