@@ -1244,9 +1244,14 @@ func (q *Query) matchOrganization(r EntityRef, f EntityFilter, x crossKind) bool
 	return (!f.HasNonCompliant || (r.Kind == KindOwner || r.Kind == KindDomain) && r.NonCompliant > 0) &&
 		(f.BusinessDomain == "" || q.matchBusinessDomain(r, f.BusinessDomain, x)) &&
 		(f.Offering == "" || (r.Kind == KindService || r.Kind == KindOffering) && r.Offering == f.Offering) &&
-		(f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
-		(f.Serves == "" || r.Kind == KindService && q.servesName(q.snap.Services[ServiceKey(r.Key)], f.Serves)) &&
+		q.matchServiceUse(r, f) &&
 		q.matchLifecycleFacts(r, f)
+}
+
+// matchServiceUse applies the capability and serves filters.
+func (q *Query) matchServiceUse(r EntityRef, f EntityFilter) bool {
+	return (f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
+		(f.Serves == "" || r.Kind == KindService && q.servesName(q.snap.Services[ServiceKey(r.Key)], f.Serves))
 }
 
 // matchLifecycleFacts applies the lifecycle and failed filters.
