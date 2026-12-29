@@ -11,7 +11,8 @@
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
-  import Copyable from '../../kit/Copyable.svelte';
+  import Identifier from '../../kit/Identifier.svelte';
+  import { humanText } from '../../kit/human.ts';
   import Pmk from './Pmk.svelte';
   import { detailHref, asOfText, complianceTone as TT, complianceWord } from '../../kit/kit.ts';
   import { fact, factSaid } from '../../data/fact.svelte.ts';
@@ -47,18 +48,18 @@
 
 <Crumb parts={m.service ? [[m.service, detailHref('svc', m.service)], [`${m.cluster} / ${m.name}`]] : [[`${m.cluster} / ${m.name}`]]} />
 <PageHeader title={m.name.length > 48 ? m.name.slice(0, 46) + '…' : m.name} bdi asOf={m.meta.asOf}>{#snippet status()}<span data-ent={m.service && m.comp !== 'Compliant' ? 'svc:' + m.service : undefined}><Sw status={TT(m.comp)} word={complianceWord(m.comp)} /></span>{/snippet}{#snippet sub()}{m.tkind} in {m.cluster}/{m.ns}{/snippet}</PageHeader>
-<div class="hchips"><Copyable full={m.key} shown={m.key.length > 70 ? m.key.slice(0, 68) + '…' : m.key} /></div>
+<div class="hchips"><Identifier full={m.key} shown={m.key.length > 70 ? m.key.slice(0, 68) + '…' : m.key} /></div>
 {#if m.stale}<div class="banner"><Sw status="unknown" word="stale" /> Cluster {m.cluster} has not answered since {asOfText(m.evidenceAt)}; what follows is the last snapshot.</div>{/if}
 {#if m.quarantined}<div class="banner err"><Sw status="err" word="quarantined" /> Pacto stopped evaluating this target after repeated contradictory evidence.</div>{/if}
 <Fig question="Does what runs match what the contract declares?" {answer}><Focus {spec} /></Fig>
 <div class="folds">
-  <Fold id="t-find" title="Conformance findings" summary={m.findings.length ? `${factSaid(NF)} of ${factSaid(NK)}` : 'none'} open>
+  <Fold id="t-find" title="Conformance findings" summary={!m.findings.length ? 'none' : NF.state === 'loading' || NK.state === 'loading' ? 'reading…' : `${factSaid(NF)} of ${factSaid(NK)}`} open>
     <!-- RC12: the kinds and the findings are pages of the served target.findingKinds and target.findings rows (kit/FactList) -->
     <FactList k="target.findingKinds" at={o} page="tkp" label="the kinds of finding of {m.name}" tag="div" cls="chips">{#snippet row(r)}{@const c = rowText(r)}<span class="chipl" data-code={c}>{said(c)} <FactFig f={fact('target.findingsCode', { object: `${m.key}|${c}` })} bare /></span>{/snippet}</FactList>
-    <FactList k="target.findings" at={o} per={10} page="tfp" label="findings">{#snippet row(r)}{@const c = checkedRow(r)}{@const f = m.findings.find((y) => y.severity === c.severity && y.code === c.code && y.message === c.message)}<li data-code={c.code}><span class="k"><Sw status={c.severity} word={c.severity} /> {said(c.code)}</span><span>{f ? f.path : 'field not listed here'}</span><span style="grid-column:span 2" title={c.message}>{c.message}</span>{#if m.service}{@const st = checkStepOf({ code: c.code, env: m.ns, ...(f ? { subject: f.subject } : {}) }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</FactList>
+    <FactList k="target.findings" at={o} per={10} page="tfp" label="findings">{#snippet row(r)}{@const c = checkedRow(r)}{@const f = m.findings.find((y) => y.severity === c.severity && y.code === c.code && y.message === c.message)}<li data-code={c.code}><span class="k"><Sw status={c.severity} word={c.severity} /> {said(c.code)}</span><span>{f ? humanText(f.path) : 'field not listed here'}</span><span style="grid-column:span 2" title={c.message}>{c.message}</span>{#if m.service}{@const st = checkStepOf({ code: c.code, env: m.ns, ...(f ? { subject: f.subject } : {}) }, m.service)}<a style="grid-column:span 2" href={st.href} data-fix={st.flow}>{st.label}</a>{/if}</li>{/snippet}</FactList>
   </Fold>
   {#if m.coverage}<Fold id="t-cov" title="Coverage" summary="{m.coverage.evaluated} of {m.coverage.required} checks evaluated"><div class="meter" role="img" aria-label="{m.coverage.evaluated} of {m.coverage.required} evaluated"><i class={m.coverage.evaluated < m.coverage.required ? 'low' : ''} style="inline-size:{(m.coverage.evaluated / Math.max(1, m.coverage.required)) * 100}%"></i></div><p class="more">Some checks could not run: no source reports them. Unknown never counts as compliant.</p></Fold>{/if}
-  <Fold id="t-rt" title="Observed runtime" summary="{m.tkind} · {replicas != null ? `${replicas} replicas · ` : ''}as of {asOfText(m.evidenceAt)}"><dl class="kvg">{#each m.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'}{' '}<Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Copyable full={r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.evidenceAt)}{m.source ? ` by ${m.source}` : ''}</dd></dl></Fold>
-  <Fold id="t-lab" title="Workload labels" summary={String(m.labels.length)}><dl class="kvg">{#each m.labels as l (l.key)}<dt title={l.key}>{l.key.length > 40 ? l.key.slice(0, 38) + '…' : l.key}</dt><dd><Copyable full={l.value} shown={l.value.length > 60 ? l.value.slice(0, 58) + '…' : l.value} /></dd>{/each}</dl></Fold>
+  <Fold id="t-rt" title="Observed runtime" summary="{m.tkind} · {replicas != null ? `${replicas} replicas · ` : ''}as of {asOfText(m.evidenceAt)}"><dl class="kvg">{#each m.runtime as r (r.key)}<dt>{r.key}{#if r.key === 'image'}{' '}<Pmk prov="observed" />{/if}</dt><dd>{#if r.key === 'image'}<Identifier full={r.value} />{:else}{r.value}{/if}</dd>{/each}<dt>observed</dt><dd>{asOfText(m.evidenceAt)}{m.source ? ` by ${m.source}` : ''}</dd></dl></Fold>
+  <Fold id="t-lab" title="Workload labels" summary={String(m.labels.length)}><dl class="kvg">{#each m.labels as l (l.key)}<dt title={l.key}>{l.key.length > 40 ? l.key.slice(0, 38) + '…' : l.key}</dt><dd><Identifier full={l.value} shown={l.value.length > 60 ? l.value.slice(0, 58) + '…' : l.value} /></dd>{/each}</dl></Fold>
   <Fold id="t-lim" title="What Pacto cannot see" summary={factSaid(NL)}><FactList k="target.limitations" at={o} page="tlp" label="what Pacto cannot see of {m.name}">{#snippet row(r)}{@const l = keyedRow(r)}<li data-code={l.key}><span class="t1">{said(l.key)}</span><span class="s">{l.rest}</span></li>{/snippet}</FactList></Fold>
 </div>

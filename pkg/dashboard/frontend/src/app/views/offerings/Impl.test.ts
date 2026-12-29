@@ -46,7 +46,7 @@ it('How it is built: one node per adapter with where it serves and what it write
   expect(cs[1]).toContain('tied to cloudnativepg');
   expect(t.querySelector('[data-portability] li:nth-child(2) .stw')!.getAttribute('title')).toContain('EXTENSION_NOT_PORTABLE');
   // the Offerings page draws it read only: no editor, and its owner changes it in Build (#600 M16 phase 13b-2)
-  expect(t.querySelectorAll('button, [data-canon], [data-bind-edit]')).toHaveLength(0);
+  expect(t.querySelectorAll('button:not(.cpb), [data-canon], [data-bind-edit]')).toHaveLength(0);
   expect(t.querySelector('#impl-h')!.textContent).toContain('its owner changes it in Build');
 });
 

@@ -541,3 +541,17 @@ func TestWhoIsOneRowPerIdentity(t *testing.T) {
 		t.Fatalf("a Who filter in another spelling selects %d events, want 2", q.Total)
 	}
 }
+
+// Every event carries the label a person reads (maintainer finding 2026-12-29: the chain view titled an untagged
+// revision by its digest): its version, or the words revision not named, never a digest.
+func TestEventLabelIsVersionOrWords(t *testing.T) {
+	for _, c := range []struct {
+		tags []string
+		want string
+	}{{nil, RevisionNotNamed}, {[]string{"run-0012-promoted"}, RevisionNotNamed}, {[]string{"1.2.0"}, "1.2.0"}, {[]string{"check-4"}, "revision 4"}} {
+		e := event(&ociindex.Entry{Digest: "sha256:" + strings.Repeat("a", 64), Object: "check", Tags: c.tags}, false)
+		if e.Label != c.want || strings.Contains(e.Label, "sha256:") {
+			t.Errorf("tags %v: label %q, want %q", c.tags, e.Label, c.want)
+		}
+	}
+}

@@ -7,7 +7,9 @@
 export type RawForm = { name: string; re: RegExp; sample: string };
 export const RAW_FORMS: RawForm[] = [
   { name: 'query string', re: /(?<![\w/?#=&%.-])[a-z][\w.]*=[^\s&,;]*&[a-z][\w.]*=/, sample: 'The map sets block=check&group=platform&type=check' },
-  { name: 'full digest', re: /\bsha256:[0-9a-f]{20,}/, sample: `Approve sha256:${'b'.repeat(64)}` },
+  // a digest whole or cut short (sha256:a4877853cf5a…): a person reads the revision's name; the digest is the one id
+  // component's (kit/Identifier.svelte), which the browser detector reads apart (vqa-detect.js raw-id)
+  { name: 'digest', re: /\bsha256:[0-9a-f]{6,}/, sample: `Approve sha256:${'b'.repeat(64)} and mfa-service@sha256:2ba7ad2a13ac…` },
   { name: 'k8s principal', re: /\bsystem:serviceaccount:/, sample: 'Run as system:serviceaccount:agents:pay-agent' },
   { name: 'prefixed identity', re: /\b(?:oidc|email|user):[^\s]/, sample: 'Signed by oidc:bob@example.com' },
   { name: 'freeze object name', re: /\b[a-z][\w-]*-(?:freeze|pause)-[0-9a-f]+:\s/, sample: 'payments-freeze-61: frozen by bob@example.com: it fails over' },

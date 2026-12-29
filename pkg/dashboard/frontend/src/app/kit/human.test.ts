@@ -21,7 +21,10 @@ describe('human', () => {
     nameClusters([{ uid: 'c2d8a6f0-5e1b-4a73-9c4d-8b2f6e0a1d95', name: 'us-west' }]);
     expect(operationName(src)).toBe('cluster us-west');
   });
-  it('shortens a digest', () => expect(digest(`sha256:${'a'.repeat(64)}`)).toBe('sha256:aaaaaaaaaaaa…'));
+  it('names the revision a digest stands for in words, never the digest', () => {
+    expect(digest(`Approve sha256:${'a'.repeat(64)}`)).toBe('Approve a revision not named');
+    expect(digest('Promoted mfa-service@sha256:2ba7ad2a13ac… into prod')).toBe('Promoted mfa-service (revision not named) into prod');
+  });
 });
 
 describe('humanText (the cause renderer, U23)', () => {

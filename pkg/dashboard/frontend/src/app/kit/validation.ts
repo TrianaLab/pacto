@@ -1,7 +1,7 @@
 import { guarded } from './keep.ts';
 import { CHECKING } from './words.ts';
 // One validation result per form (unified audit round 1, U05, RC05): the same result drives the inline message under each
-// field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Copyable given
+// field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Identifier given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
 // reason beside it (kit/Act.svelte).
 export type Rule = [field: string, failing: unknown, why: string];

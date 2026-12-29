@@ -10,6 +10,8 @@ routes:
   - { id: x-home-scope, uc: UC-HOME, dashboard: '#/?show=payments' }
   - { id: x-home-scope-team, uc: UC-HOME, dashboard: '#/?show=payments&group=team' }
   - { id: x-home-inferred, uc: UC-HOME, dashboard: '#/?show=all&lens=unowned' }
+  # the Audit log's chain view over every team (maintainer finding 2026-12-29: its digests ran out of their cards)
+  - { id: x-audit-chain-all, uc: UC-AUDIT, dashboard: '#/audit?view=chain&show=all' }
   # Build: the inspector on an environment, a ladder and a gate, and the list view
   - { id: x-build-env, uc: UC-ENVIRONMENTS, dashboard: '#/build/path?focus=env:prod' }
   - { id: x-build-ladder, uc: UC-ENVIRONMENTS, dashboard: '#/build/path?focus=ladder:test%3Eprod' }

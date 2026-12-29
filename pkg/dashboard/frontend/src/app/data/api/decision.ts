@@ -11,7 +11,7 @@ import { actorWord } from '../../../lib/format.ts';
 import { teamSaid, teamsSaid } from './identity.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
-import { dayTwo } from '../../kit/human.ts';
+import { dayTwo, REV_UNNAMED } from '../../kit/human.ts';
 import { fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
@@ -26,7 +26,7 @@ import { factNow, type Fact } from '../fact.svelte.ts';
 import { prereqsAt, waitingIn, waitingSaid } from './databox.ts';
 import { openSaid } from '../prereq.ts';
 import { actor } from '../../../lib/session.svelte.ts';
-import { localStamp, plural, decisionHref, short } from '../../kit/kit.ts';
+import { localStamp, plural, decisionHref } from '../../kit/kit.ts';
 import { T, LEVELS, nsOf, envOfHeld, signerOf, ladderId, digestOf, remember, callerNow, heldNow, budgetText, consumerWords, readCaller, readModel, isRaise, outcomeOf, dlvDone, sendingSaid, stageFile, toYaml, type DecisionM, type DlvModel, type Promo, type Refused, type StageM, type StageTarget, type Station } from './delivery.ts';
 
 type Env = DeliveryEnvironments;
@@ -133,7 +133,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
   // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
   const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
-  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || short(blame.digest) || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
+  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? `a ${REV_UNNAMED}` : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
   if (waiting) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));
@@ -241,10 +241,10 @@ export function ladderDecision(l: NonNullable<DeliveryInbox['ladder']>, c: Deliv
     where: [...new Set(P.map((r) => r.upstream).filter((u): u is string => !!u))].map((u) => ({ name: u, sub: 'it promotes from here', state: 'ok' })).concat(P.map((r) => ({ name: r.name, sub: `proposed from ${r.source}: confirm it`, state: 'unknown' }))),
     plan: [...P.map((r) => `Add ${r.name}${r.upstream ? ` after ${r.upstream}` : ' beside the ladder'}, from ${r.source}`), 'Services can promote into it through the gates its Stages declare'],
     impact: `No service moves now; ${names} becomes an environment that Stages can promote to.`,
-    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ['Proposal', short(l.proposalDigest)], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
+    facts: [['Consumers', 'none: nothing promotes until a service opts in'], ...(l.unread ? [['Ladder records', `read in part: ${l.unread}`] as [string, string]] : []), signerOf(c)],
     whyYou: may ? 'You may approve the installation ladder; the apiserver checks the signed confirmation when it is applied.' : l.unread ? `Nothing can be confirmed until the ladder records are read: ${l.unread}.` : 'The apiserver does not allow you to approve the installation ladder.',
     refusal: '', acts: may ? [[`ladder:${l.proposalDigest}`, 'Approve']] : [], withdraw: '', withdrawn: false, op: null, breaks: '',
-    code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${short(l.proposalDigest)}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
+    code: { title: `Ladder proposal ${names}`, ref: `environmentladder/${l.proposalDigest}`, cmd: l.command, mcp: 'pacto_delivery_inbox', files: [{ name: 'ladder-proposal.yaml', kind: 'Ladder proposal', text: toYaml({ proposal: P, proposalDigest: l.proposalDigest, asOf: l.asOf, completeness: l.completeness }).trimStart(), nodiff: true }] },
     cmd: 'pacto delivery inbox',
   };
 }
@@ -302,7 +302,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
   const arrived = st.events?.find((e) => e.role === 'arrived');
   const at = (t?: string) => localStamp(t);
   const out = [arrived ? `arrived ${at(arrived.finished || arrived.applied || arrived.since)}` : '', st.verified ? `verification ${st.verified.toLowerCase()}` : '', st.lastCheck ? 're-checked since' : '', st.offered ? 'offered downstream' : '', L.signature ? L.signature : ''].filter(Boolean);
-  return `${L.version || short(L.digest)}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
+  return `${L.version || REV_UNNAMED}: ${out.join(', ')}${st.completeness && st.completeness !== 'complete' ? ' (Pacto read only part of its history)' : ''}`;
 }
 // The Stage's served evaluation (pkg/facts step.evaluation and stage.targets, object <service>/<environment>): whether a
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
@@ -330,7 +330,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
   const hist: Promo[] = [];
   for (const sh of H?.histories ?? []) for (const e of sh.entries ?? []) {
     if (e.type && !/promote|rollback|override/.test(e.type)) continue;
-    hist.push({ op: e.operation || '', ver: (e.to && H?.versions?.[e.to]) || short(e.to || ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10) });
+    hist.push({ op: e.operation || '', ver: (e.to && H?.versions?.[e.to]) || (e.to ? REV_UNNAMED : ''), rollback: /rollback/.test(e.type || ''), outcome: outcomeOf(e), by: e.actorClass === 'controller' ? 'automatic' : e.actor || 'unknown', date: (e.finished || e.applied || e.since || '').slice(0, 10) });
   }
   hist.sort((a, b) => b.date.localeCompare(a.date));
   return {
