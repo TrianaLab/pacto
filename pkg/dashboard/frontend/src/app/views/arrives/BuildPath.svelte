@@ -34,7 +34,7 @@
   import { promptOf } from '../../kit/prompts.ts';
   import { LEXICON, doorOf, BUILD_GOALS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
-  import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap, type Catalog, ladderHrefOf, type Ladder, type MapLadder, type Rung, type DeliveryInbox } from '../../data/flows/reads.ts';
+  import { edLoad, edSave, edGraph, edNewLadder, edAskedDraft, edDiff, availIn as availOf, edAvail, type EdDraft, type PlatformMap, type Catalog, ladderHrefOf, type Ladder, type MapLadder, type Rung, type DeliveryInbox } from '../../data/flows/reads.ts';
   import type { Route } from '../../router.ts';
 
   let { route, map = null, cat = null, ladder = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ladder?: DeliveryInbox['ladder'] | null } = $props();
@@ -43,6 +43,8 @@
   const F = $derived(mFocus(route.query.get('focus') || ''));
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
+  // the open draft holds an ask still in review: the changes it draws are proposed, not published (R18-05)
+  const askedOpen = $derived(!!d && !!map && !!edAskedDraft() && edDiff(map, d).length > 0);
   const M = $derived(map ? edGraph(map, d) : null);
   const onedit = (x: EdDraft) => { d = x; };
   const offered = $derived((cat?.offerings ?? []).filter((o) => o.prov === 'declared'));
@@ -105,7 +107,7 @@
 <PageHeader title="Path to production" code={map ? ladderCode(map) : null} ask={spec}>
   {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
-{#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
+<!-- R18-05 (RC46): a map drawn with a proposal still in review says so: what it draws beyond the published path is proposed -->{#if askedOpen}<p class="callout info" data-bk-asked="1">What the map draws beyond the published path is your proposal, waiting in team platform's Review: nothing of it is published yet.</p>{/if}{#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: false, refused: true })}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
