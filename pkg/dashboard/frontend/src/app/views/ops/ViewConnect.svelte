@@ -113,8 +113,7 @@
   const bad = $derived(v && !v.ok ? { code: first?.code ?? '', msg: v.why, field: v.reasons[0].field } : null);
   // R18-15 (RC106): what the check answered so far, without one still running: the next step waits on a running check as
   // busy (it keeps the person's click and follows it once the check answers), never as a reason that drops the click
-  const vr = $derived(k ? validation(fc.refused) : null);
-  const badR = $derived(vr && !vr.ok ? { code: first?.code ?? '', msg: vr.why, field: vr.reasons[0].field } : null);
+  const badR = $derived(bad && bad.msg !== CHECKING ? bad : null);
   const codeOf = (f: string) => fc.at(f)[0]?.code;
   let left = $state<Record<string, boolean>>({});
   // R17-07 (RC05): before the person typed in or left the field, an empty required field is the next step to take, never
@@ -215,7 +214,7 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={stop} busy={fc.pending && !stop}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={stop} busy={!stop && fc.pending}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A system Pacto reads, never writes, to see what runs and who owns it." />
 <ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
