@@ -15537,26 +15537,23 @@ export interface components {
             value: string;
         };
         "Schemax.Slot": {
-            /** @description The adapter key, when read from an adapter's extensions schema */
             adapter?: string;
-            /** @description The field's description in its schema */
             description?: string;
-            /** @description A use: each sibling field the planner fills, with the status path of the used configuration's report it reads */
+            /** @description A use: sibling field to report status path */
             fills?: {
                 [key: string]: string;
             };
             /**
-             * @description need: the value names another configuration of the same service; use: the value names another service by what it serves
+             * @description need: a sibling configuration; use: a service
              * @enum {string}
              */
             kind: "need" | "use";
-            /** @description A need: the offering the named configuration provides */
+            /** @description A need's offering */
             offering?: string;
-            /** @description The field's dotted path in the schema, such as storage or ui.route */
+            /** @description Dotted field path */
             path: string;
-            /** @description The parent object requires the field */
             required?: boolean;
-            /** @description A use: the name the named service serves */
+            /** @description A use's served name */
             serves?: string;
         };
         SegmentGate: {

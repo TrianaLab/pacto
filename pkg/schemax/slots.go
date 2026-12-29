@@ -24,14 +24,14 @@ const (
 // It is served beside every schema a surface draws, so no reader names
 // the keywords.
 type Slot struct {
-	Path        string            `json:"path" doc:"The field's dotted path in the schema, such as storage or ui.route"`
-	Kind        string            `json:"kind" enum:"need,use" doc:"need: the value names another configuration of the same service; use: the value names another service by what it serves"`
-	Offering    string            `json:"offering,omitempty" doc:"A need: the offering the named configuration provides"`
-	Serves      string            `json:"serves,omitempty" doc:"A use: the name the named service serves"`
-	Required    bool              `json:"required,omitempty" doc:"The parent object requires the field"`
-	Adapter     string            `json:"adapter,omitempty" doc:"The adapter key, when read from an adapter's extensions schema"`
-	Fills       map[string]string `json:"fills,omitempty" doc:"A use: each sibling field the planner fills, with the status path of the used configuration's report it reads"`
-	Description string            `json:"description,omitempty" doc:"The field's description in its schema"`
+	Path        string            `json:"path" doc:"Dotted field path"`
+	Kind        string            `json:"kind" enum:"need,use" doc:"need: a sibling configuration; use: a service"`
+	Offering    string            `json:"offering,omitempty" doc:"A need's offering"`
+	Serves      string            `json:"serves,omitempty" doc:"A use's served name"`
+	Required    bool              `json:"required,omitempty"`
+	Adapter     string            `json:"adapter,omitempty"`
+	Fills       map[string]string `json:"fills,omitempty" doc:"A use: sibling field to report status path"`
+	Description string            `json:"description,omitempty"`
 }
 
 // Value is the value values (a configuration's values) set at s, nil when
