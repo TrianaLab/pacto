@@ -504,3 +504,15 @@ func TestEditSetLeavesThePreviewsEnvironmentOut(t *testing.T) {
 		t.Errorf("a preview's environment is its own, never the edit's, and the change keeps it: got %v, set %v", got, set)
 	}
 }
+
+// Repository is the repository a change's block lives at: the kernel's answer when it read one, else the registry's own.
+func TestChangeRepository(t *testing.T) {
+	c := Change{Kind: KindService, Registry: "ghcr.io/acme", Name: "pay"}
+	if got := c.Repository(); got != repoOf(KindService, "ghcr.io/acme", "pay") {
+		t.Errorf("no kernel answer: %q", got)
+	}
+	c.repo = "ghcr.io/acme/teams/pay"
+	if got := c.Repository(); got != "ghcr.io/acme/teams/pay" {
+		t.Errorf("the kernel's answer: %q", got)
+	}
+}
