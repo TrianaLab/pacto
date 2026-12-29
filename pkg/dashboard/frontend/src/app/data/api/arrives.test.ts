@@ -375,7 +375,7 @@ describe('the arrives-with routes (M10)', () => {
     const hist = b.querySelector('details[data-sg="history"]')!;
     expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
-    expect(hist.querySelector('button')).toBeNull();
+    expect(hist.querySelector('button:not(.cpb)'), 'no write control: only the revision reference\'s copy').toBeNull();
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();

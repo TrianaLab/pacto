@@ -135,15 +135,6 @@ describe('the kit renders the recorded builders, character for character', () =>
   }
 });
 
-describe('short (D4, pkg/digest.Short)', async () => {
-  const { short } = await import('./kit.ts');
-  it('cuts a digest to its algorithm and 12 hex characters, and leaves anything else', () => {
-    expect(short('sha256:0123456789abcdef0123')).toBe('sha256:0123456789ab…');
-    expect(short('sha512:0123456789abcdef')).toBe('sha512:0123456789ab…');
-    expect(short('sha256:0123456789ab')).toBe('sha256:0123456789ab');
-    expect(short('not-a-digest-at-all-long-text')).toBe('not-a-digest-at-all-long-text');
-  });
-});
 
 // one term per concept (#600 M15l D9, D14): the installed package is a producer, a provider the service a dependency
 // resolves to, a binding says which one it is, and the owner is a team apart from who signed it

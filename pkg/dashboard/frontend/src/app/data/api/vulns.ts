@@ -9,6 +9,7 @@ import { cached, soft } from '../core.ts';
 import { is, wordOf } from '../states.ts';
 import { readEnvironments } from './fleet.ts';
 import { durText, durSecs } from '../../kit/kit.ts';
+import { REV_UNNAMED } from '../../kit/human.ts';
 import { fact, factSaid, type Fact } from '../fact.svelte.ts';
 
 // Why an advisory's status is unknown, in words: the API's reason identifier read as a phrase (noSbom is "no SBOM"); a
@@ -58,7 +59,8 @@ export function vGatesOf(env: DeliveryEnvironments): VGate[] {
 const vex = (it: AffectedItem, flag: string) => is('affected.status', it.status, flag);
 export const vexOf = (it: AffectedItem) => ({ found: !vex(it, 'notfound'), unknown: vex(it, 'unknown'), vex: vex(it, 'vex'), investigating: vex(it, 'investigating'), open: vex(it, 'open'), affected: vex(it, 'affected') });
 export const pkgOf = (it: AffectedItem) => (it.packages ?? []).map((p) => `${p.name}${p.version ? ' ' + p.version : ''}`).join(', ');
-export const revOf = (it: AffectedItem) => it.revision.version || it.revision.key.split('@').pop() || '';
+// the revision a person reads: its version, else its key's tail when that names one; a digest is never a label (maintainer finding 2026-12-29)
+export const revOf = (it: AffectedItem) => { const t = it.revision.version || it.revision.key.split('@').pop() || ''; return !t || /^sha256:/.test(t) ? REV_UNNAMED : t; };
 // whereOf: where a revision runs, by environment, else by the namespace in the target key (cluster/namespace/kind/name);
 // a revision no target runs is published, not deployed
 export function whereOf(it: AffectedItem): string {

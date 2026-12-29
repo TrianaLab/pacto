@@ -30,7 +30,7 @@ import type { components } from '../../../lib/generated/schema';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
+import { localStamp, localTime, plural, decisionHref, complianceWord } from '../../kit/kit.ts';
 import { actorWord } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';

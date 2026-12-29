@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { identity } from '../../kit/human.ts';
   import { toneOf } from '../../data/states.ts';
   import LoadError from '../../kit/LoadError.svelte';
 import { seenTone } from '../../data/facts.ts';
@@ -87,7 +88,7 @@ import { seenTone } from '../../data/facts.ts';
   {:else}<LoadError f={{ kind: 'failed', text: `Pacto has no declaration plan for ${m.name}: the plan reads the running workload, which did not answer.`, act: 'Try again' }} retry={() => location.reload()} />{/if}
 </Fold>{/if}
 <Fold title="Drafts" summary={draftsSum} open={!!q().get('drafts')}>
-  {#if m.declare?.drafts?.length}<ul class="cards">{#each m.declare.drafts as d (d.tag)}<li class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}{#if !d.signed}{' '}<span class="chip muted" title="Asserted by the proposer, unsigned">unsigned</span>{/if}</h3><p class="more">{d.asker.subject || d.onBehalfOf || 'an unnamed proposer'}{d.requested?.length ? ` · ${d.requested.join(', ')}` : ''}</p><div class="actions"><Act action={writeDoor({ ref, verb: 'publish', what: `${d.tag} of ${m.name}` })} class="btn" type="button" aria-pressed={loaded?.tag === d.tag} why={d.digest ? '' : 'Pacto has not read this draft\'s digest, so it cannot open it.'} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })}>Accept</Act><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></li>{/each}</ul>
+  {#if m.declare?.drafts?.length}<ul class="cards">{#each m.declare.drafts as d (d.tag)}<li class="dcard {d.signed ? '' : 'muted'}"><h3>{d.tag}{#if !d.signed}{' '}<span class="chip muted" title="Asserted by the proposer, unsigned">unsigned</span>{/if}</h3><p class="more">{identity(d.asker.subject || d.onBehalfOf || '') || 'an unnamed proposer'}{d.requested?.length ? ` · ${d.requested.join(', ')}` : ''}</p><div class="actions"><Act action={writeDoor({ ref, verb: 'publish', what: `${d.tag} of ${m.name}` })} class="btn" type="button" aria-pressed={loaded?.tag === d.tag} why={d.digest ? '' : 'Pacto has not read this draft\'s digest, so it cannot open it.'} onclick={() => acceptDraft({ tag: d.tag, digest: d.digest ?? '' })}>Accept</Act><button class="btn" type="button" data-draftedit={d.tag} aria-pressed={editing?.tag === d.tag} onclick={() => editDraft({ tag: d.tag, digest: d.digest ?? '' })} disabled={!d.digest}>Edit</button></div></li>{/each}</ul>
   {:else}<Calm>{m.declare?.noDraft || 'No draft waits for this service.'}</Calm>{/if}
 </Fold>
 <SecSection name={m.name} sbom={null} inferred />

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount } from 'svelte';
 import { validation, shellArg } from './validation.ts';
-import Copyable from './Copyable.svelte';
+import Identifier from './Identifier.svelte';
 
 // U05 (RC05): one validation result drives the message, every dependent action and the Review
 describe('validation', () => {
@@ -19,7 +19,7 @@ describe('validation', () => {
     expect(shellArg(`it's`)).toBe(`'it'\\''s'`);
   });
   it('Copy is disabled with its reason beside it while the input does not hold', () => {
-    app = mount(Copyable, { target: document.body, props: { full: 'helm install x', why: 'give the cluster a name' } });
+    app = mount(Identifier, { target: document.body, props: { full: 'helm install x', why: 'give the cluster a name' } });
     const b = document.querySelector<HTMLButtonElement>('[data-copy]')!;
     expect(b.disabled).toBe(true);
     expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toBe('give the cluster a name');

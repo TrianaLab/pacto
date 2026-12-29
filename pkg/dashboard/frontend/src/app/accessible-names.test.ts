@@ -170,7 +170,7 @@ export function hiddenCopies(src: string): string[] {
 }
 export function nestedControls(src: string): string[] {
   const s = markup(src), out: string[] = [];
-  for (const m of s.matchAll(/<(button|a)\b(?:[^>{]|\{[^}]*\})*>([\s\S]*?)<\/\1>/g)) if (/<(?:a|button)\b|<Act\b|<Copyable\b/.test(m[2])) out.push(m[0].replace(/\s+/g, ' ').slice(0, 120));
+  for (const m of s.matchAll(/<(button|a)\b(?:[^>{]|\{[^}]*\})*>([\s\S]*?)<\/\1>/g)) if (/<(?:a|button)\b|<Act\b|<Identifier\b/.test(m[2])) out.push(m[0].replace(/\s+/g, ' ').slice(0, 120));
   return out;
 }
 const WORDS = (t: string) => (t.toLowerCase().match(/\p{L}{3,}/gu) ?? []);

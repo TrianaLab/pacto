@@ -40,4 +40,4 @@
   const label = $derived(f.state === 'loading' ? 'reading…' : f.state !== 'known' ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
 </script>
 
-<span class="fact {cls}" {...factAttrs(f)} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare && !f.says ? fmt(f.total) : unit}{#if !bare && orgWide(f)}<span class="fact-org"> {ORG_WIDE}</span>{/if}</span>
+<span class="fact {cls}" {...factAttrs(f)} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare && !f.says ? fmt(f.total) : unit}{#if !bare && orgWide(f)}<span class="fact-org">{' '}{ORG_WIDE}</span>{/if}</span>

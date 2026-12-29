@@ -23,17 +23,17 @@
   const verb = (k?: string) => actionPast(k) || (k ?? '').replace(/-/g, ' ');
   // the identity only where it says more than the id
   const ident = $derived(m.ans.identity && m.ans.identity !== m.id ? m.ans.identity : '');
-  const acts = $derived((m.ans.decisions ?? []).map((d) => ({ what: verb(d.kind), subject: d.subject?.label ?? d.stage ?? '', at: d.at, stage: d.stage, href: appHref(d.subject?.href) })));
+  const acts = $derived((m.ans.decisions ?? []).map((d) => ({ what: verb(d.kind), about: d.subject?.label ?? d.stage ?? '', at: d.at, stage: d.stage, href: appHref(d.subject?.href) })));
   const spec = $derived({
     center: { label: m.id, sub: ident, tone: 'accent' },
     lt: 'Member of',
     left: [...teams.map((t) => ({ label: t.label, sub: `${role(t.role)} · ${t.provenance}`, tone: 'none', ent: teamOwnerKey(t.label), href: detailHref('team', t.label), edge: { label: role(t.role) } })), ...(m.ans.teamsMore ? [{ label: plural(m.ans.teamsMore, 'more team'), sub: 'not drawn here', tone: 'none' }] : [])],
     // with no decision lately the right side is not drawn: an empty side once read as a "?" (flow audit M6)
-    ...(acts.length ? { rt: 'Recent decisions', right: acts.map((a) => ({ label: a.subject || a.what, sub: `${a.what} · ${asOfText(a.at)}`, tone: 'none', href: a.href ?? undefined, edge: { label: a.what } })) } : {}),
+    ...(acts.length ? { rt: 'Recent decisions', right: acts.map((a) => ({ label: a.about || a.what, sub: `${a.what} · ${asOfText(a.at)}`, tone: 'none', href: a.href ?? undefined, edge: { label: a.what } })) } : {}),
   });
 </script>
 
 <Crumb parts={[[m.id]]} />
 <PageHeader title={m.id} asOf={m.ans.meta?.asOf} code={m.code} verdict={m.ans.said}>{#snippet lead()}<Avatar id={m.id} big />{/snippet}{#snippet sub()}{ident}{/snippet}</PageHeader>
 <!-- R17-20 (RC38): the question asks only what the page can answer: no decisions are asked for when none are recorded --><Fig question={acts.length ? 'Which teams do they belong to, and what did they decide lately?' : 'Which teams do they belong to?'} answer="{m.ans.said} Roles come from the owner policy, the identity provider's groups and the contracts that name them.{acts.length ? '' : ' Pacto records no decision of theirs lately.'}"><Focus {spec} /></Fig>
-{#if acts.length}<ul class="cards">{#each acts as a, i (i)}{#snippet body()}<h3>{a.subject || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p>{/snippet}{#if a.href}<li><a class="dcard" href={a.href}>{@render body()}</a></li>{:else}<li class="dcard">{@render body()}</li>{/if}{/each}</ul>{/if}
+{#if acts.length}<ul class="cards">{#each acts as a, i (i)}{#snippet body()}<h3>{a.about || a.what}</h3><p>{a.what}{a.stage ? ` · ${a.stage}` : ''}</p><p class="more">{asOfText(a.at)} · signed record</p>{/snippet}{#if a.href}<li><a class="dcard" href={a.href}>{@render body()}</a></li>{:else}<li class="dcard">{@render body()}</li>{/if}{/each}</ul>{/if}

@@ -25,13 +25,13 @@ export async function browser() {
   const { memServe } = await import('./serve-mem.mjs');
   const b = await chromium.launch();
   // page({live, w}) gives a page with p.open(hash, {early}) and p.findings(): the raw-code and dead-end findings now
-  async function page({ live = false, w = 1440, h = 900 } = {}) {
+  async function page({ live = false, w = 1440, h = 900, q = '' } = {}) {
     const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
     await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET); await c.addInitScript(WRITES);
     const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
     // a control that opens a new tab (Open app, a docs link) acted: the tab is counted and closed
     p.popups = 0; c.on('page', (np) => { if (np !== p) { p.popups++; np.close().catch(() => {}); } });
-    p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
+    p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}${q ? q + '&' : ''}n=${Math.random().toString(36).slice(2, 7)}${hash}`;
     // a fresh document every time (the n= query): the flows keep their draft in sessionStorage and a remembered pick in
     // localStorage, both cleared first
     p.open = async (hash, { early = false } = {}) => {
@@ -94,18 +94,24 @@ export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number)
 // defect seen at three widths is one line.
 // the stand-in pages outside the app's hash routes (R11-11, RC60): the route scans read them too, so a page a flow opens in
 // a new tab (Open app's preview-app.html) is never a dead end nobody scans
+// a menu or popover trigger (popover-layout.mjs reads the same): a dialog's opener opens a dialog, the open-states job's
+const MENU = '[aria-haspopup]:not([aria-haspopup=dialog]):not([aria-haspopup=false]):not([aria-disabled=true]):not([disabled])';
 export const STANDINS = [{ id: 'preview-app', page: 'preview-app.html' }];
-export async function scanRoutes(cat, { layout = false, sizes: at, folds = true } = {}) {
-  const [SH, SN] = shardOf(); const R = [...routes(), ...(layout ? [] : STANDINS.map((x) => ({ ...x, hash: '' })))].filter((_, i) => i % SN === SH);
+// fixtures: [[name, query]] the scan repeats every route and size under (a finding names its fixture); menus: every menu
+// and popover trigger (aria-haspopup other than dialog) is opened one at a time and read open, then closed with Escape
+export const FIXTURES = [['default', ''], ['scale1000', 'scale=1000'], ['long', 'state=long'], ['empty', 'empty=1']];
+export async function scanRoutes(cat, { layout = false, sizes: at, folds = true, fixtures = [['default', '']], menus = false } = {}) {
+  const [SH, SN] = shardOf(); const R = [...routes(), ...(layout ? [] : STANDINS.map((x) => ({ ...x, hash: '' })))].filter((_, i) => i % SN === SH).filter((r) => !process.env.RID || new RegExp(process.env.RID).test(r.id)); // RID=<regex>: those route ids only, by hand
   const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
   const sizes = at || (layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]]);
-  await Promise.all(R.flatMap((r) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h });
+  await Promise.all(R.flatMap((r) => fixtures.flatMap(([fx, q]) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h, q }); const tag = fixtures.length > 1 ? `[${fx}] ` : '';
     try { if (r.page) { await p.goto(ENV.PAGE.replace(/[^/]*$/, r.page), { timeout: 30000 }); await p.waitForLoadState('networkidle').catch(() => {}); } else await p.open(r.hash);
       const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
-      const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
+      const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${tag}${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${tag}${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
       await read(); const n = !folds ? 0 : await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
+      if (menus) { const T = p.locator(MENU); for (let i = 0, m = await T.count(); i < m && i < 40; i++) { const t = T.nth(i); if (!(await t.isVisible().catch(() => false))) continue; if (await t.click({ timeout: 2000 }).then(() => true, () => false)) { await p.quick(); await read(); await p.keyboard.press('Escape').catch(() => {}); await p.quick(); } } }
       for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);
-    } catch (e) { errs.push(`${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); }))));
+    } catch (e) { errs.push(`${tag}${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); })))));
   await B.close();
   return { findings: [...out.values()].sort(), errs: [...new Set(errs)], routes: R.length };
 }

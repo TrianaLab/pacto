@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { subjectOf, sectionSubject, about, eventsAbout, recordHref, scopeChip, evidenceAbout } from './events.ts';
 import type { AuditEvent } from '../api/audit.ts';
 
-const ev = (o: Partial<AuditEvent>): AuditEvent => ({ digest: 'sha256:' + Math.random().toString(16).slice(2).padEnd(64, '0'), kind: 'application/vnd.pacto.bundle', registry: 'r', repository: 'acme/x', time: '2026-12-01T00:00:00Z', verdict: 'verified', words: 'stored', ...o });
+const ev = (o: Partial<AuditEvent>): AuditEvent => ({ digest: 'sha256:' + Math.random().toString(16).slice(2).padEnd(64, '0'), kind: 'application/vnd.pacto.bundle', label: 'revision not named', registry: 'r', repository: 'acme/x', time: '2026-12-01T00:00:00Z', verdict: 'verified', words: 'stored', ...o });
 const EVENTS = [
   ev({ object: 'payments-api', tags: ['1.2.0'], version: '1.2.0', environment: 'prod' }),
   ev({ object: 'payments-api', tags: ['1.1.0'], version: '1.1.0', environment: 'staging' }),
