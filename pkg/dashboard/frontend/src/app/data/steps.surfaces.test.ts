@@ -89,6 +89,11 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       const byOp = FX.byOp[k].steps[0];
       expect(byOp.counts).toEqual(step.counts);
       const D = decisionOf(FX.operations[k], modelOf(envRead, FX.inbox), envRead, null, { step: byOp });
+      // R18-04 (RC02): the reader decides by the step's one answer: a step that offers no Approve says no "Waiting for you"
+      // (ladder-perf: "Waiting for you" beside an Approve disabled because no owner is known)
+      const D2 = decisionOf(FX.operations[k], modelOf(envRead, FX.inbox), envRead, null, { step: { ...byOp, approve: false } });
+      expect(D2.acts.some(([, l]) => l === 'Approve'), 'no Approve where the step offers none').toBe(false);
+      if (D2.status === 'Waiting for you.') expect(D2.acts.some(([, l]) => l === 'Accept the unknown'), 'Waiting for you names a decision you can take').toBe(true);
       const page = put(DlvDecision, { D, id: step.operation });
       await settle();
       expect(rows(page), 'the decision lists the gates the Stage lists').toEqual(rows(stage));

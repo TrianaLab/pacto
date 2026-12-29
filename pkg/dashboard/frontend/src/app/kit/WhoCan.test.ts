@@ -32,6 +32,17 @@ describe('WhoCan', () => {
     expect(t.querySelector('a[href="#/teams/platform"]')).not.toBeNull();
     unmount(c);
   });
+  // R18-04 (RC02): the reader is never the one asked: a contract naming Alice as a contact made "Ask Alice" to Alice
+  it('never asks the reader themselves', async () => {
+    session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never;
+    session.loaded = true;
+    vi.spyOn(api, 'fleetTeam').mockResolvedValue({ members: [{ identity: 'alice@example.com', email: 'alice@example.com', role: 'member' }, { identity: 'mo@example.com', email: 'mo@example.com', role: 'member' }] } as never);
+    const t = document.body.appendChild(document.createElement('div'));
+    const c = mount(WhoCan, { target: t, props: { owner: 'team-messaging', what: 'change sms-gateway' } });
+    for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+    expect(t.querySelector('[data-who-can-ask]')?.getAttribute('href')).toMatch(/^mailto:mo@example\.com/);
+    unmount(c);
+  });
   // a part that lands with a late read says it is busy until then: the ask's email link arrives with the team read, so the
   // who-can line is aria-busy meanwhile (a crawl that listed the controls before the read missed the link on a loaded runner)
   it('says it is busy while the team read for its ask is on its way, and stops once it answers', async () => {

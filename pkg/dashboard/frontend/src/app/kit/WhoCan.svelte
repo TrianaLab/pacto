@@ -8,6 +8,7 @@
   // The reason comes from the one permission check (kit/acting.ts may, over lib/session.svelte.ts access), so every page
   // says it the same way. bare: the control beside it already says why (kit/Act): only the ask is drawn.
   import { teamHref, accessNow } from '../data/facts.ts';
+  import { session } from '../../lib/session.svelte.ts';
   import { when } from './acting.ts';
   import { readOnce } from '../data/delivery.ts';
 
@@ -26,6 +27,9 @@
   let askRead = $state('');
   // keyed by the team alone: a live tick that answers the same access keeps the ask on screen, never drops it for a frame
   // (no-remount-on-live-tick: the Settings group shrank a line and grew back on an unchanged tick)
+  // R18-04 (RC02): the person who may not act is never asked themselves: a contract that names them as a contact makes them
+  // no member who may change it ("Owned by team messaging. Only they change it. Ask Alice", said to Alice)
+  const isMe = (x: { identity: string; email?: string }) => { const me = (session.data?.user ?? '').toLowerCase(); return !!me && [x.identity, x.email ?? ''].some((v) => v.toLowerCase() === me || v.toLowerCase().split('@')[0] === me); };
   const askFor = $derived(mode !== 'change' && !reading ? a.who : '');
   $effect(() => {
     const team = askFor;
@@ -34,7 +38,7 @@
     if (!team) return;
     let live = true;
     // a host that cannot read teams (a test's api, a static export) keeps the team page alone
-    void Promise.resolve().then(() => readOnce('fleetTeam', teamOwnerKey(team))).then((t) => { const m = (t?.members ?? []).find((x) => x.email); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {}).finally(() => { if (live) askRead = ''; });
+    void Promise.resolve().then(() => readOnce('fleetTeam', teamOwnerKey(team))).then((t) => { const m = (t?.members ?? []).find((x) => x.email && !isMe(x)); if (live && m) ask = { name: m.identity, email: m.email! }; }, () => {}).finally(() => { if (live) askRead = ''; });
     return () => { live = false; };
   });
   const subject = $derived(what ? `Please ${what}` : `A change to something team ${a.who} owns`);

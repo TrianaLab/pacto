@@ -34,3 +34,18 @@ describe('to-do rail: an empty part reads its served fact (R12-02)', () => {
     unmount(app);
   });
 });
+
+// R18-04 (RC02): an entity page's problems wait for the object's owner, the served object.owner record, never the reader's
+// own team: orders-service (owned by commerce) said "3 open problems wait for team payments" to Alice of payments
+describe('to-do rail: the problems of an object wait for its owner (R18-04)', () => {
+  it('names the owner record, never the reader\'s team', async () => {
+    const totals: Record<string, [number, string[]]> = { 'problems.open': [3, []], 'todo.fix': [0, []], 'todo.decide': [0, []], 'todo.review': [0, []], 'todo.view': [0, []], 'object.owner': [1, ['commerce']] };
+    vi.spyOn(api, 'facts').mockImplementation(({ keys }) => Promise.resolve({ facts: String(keys).split(',').map((key) => ({ key, unit: 'thing', scope: {}, asOf: '', known: true, total: totals[key]?.[0] ?? 0, rows: totals[key]?.[1] ?? [] })) }) as never);
+    const app = mount(TodoRail, { target: document.body, props: { model: attentionOf(input), of: { name: 'orders-service in prod', scope: { service: 'orders-service', env: 'prod' }, keep: () => true } } });
+    await settle();
+    const said = document.body.textContent ?? '';
+    expect(said).toMatch(/wait for team commerce/);
+    expect(said).not.toMatch(/the payments team, who/);
+    unmount(app);
+  });
+});
