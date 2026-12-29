@@ -18,7 +18,7 @@ describe('fleet map modes', () => {
     const [payments, checkout] = mapAnswer().groups!;
     expect(groupEmphasis(payments, m)).toBe(true);
     expect(groupEmphasis(checkout, m)).toBe(false);
-    expect(groupModeLine(payments, m)).toBe('5 flagged');
+    expect(groupModeLine(payments, m)).toBe('has problems'); // text diet: a state in words, never a count
     expect(ribbonEmphasis({ from: 0, to: 1, total: 4, problems: 2 }, m)).toBe(2);
   });
 
@@ -71,7 +71,7 @@ describe('fleet map modes', () => {
     expect(nodeEmphasis(partial, readiness)).toBe(true);
     expect(nodeEmphasis(node({ percentComplete: 80, missing: ['owner'] }), readiness)).toBe(false);
     const g = { ...mapAnswer().groups![0], percentComplete: 72 } as MapGroup;
-    expect(groupModeLine(g, any)).toBe('72% complete');
+    expect(groupModeLine(g, any)).toBe('parts missing'); // text diet: a state in words, never a percent
     expect(groupModeLine({ ...g, percentComplete: undefined }, any)).toBe('not judged');
     expect(groupEmphasis({ ...g, percentComplete: 100 }, any)).toBe(false);
     // A group is emphasised for the chosen section only, and never when nothing in it is judged.

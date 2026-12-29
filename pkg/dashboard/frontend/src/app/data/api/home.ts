@@ -85,7 +85,7 @@ export type HomeExtra = {
   inflight: { decisions: Decision[] } | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[] } | null;
   teams: string[];
-  clusters: { hub: string; members: number; pending: string } | null;
+  clusters: { hub: string; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
@@ -159,7 +159,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     inflight: inf && { decisions: (inf.decisions ?? []).map(decisionOf) },
     externals: ext && { rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
-    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
+    clusters: cl ? { hub: cl.hub?.name ?? '', pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
     done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? null }),
     sec: ov?.security ?? null,
@@ -173,7 +173,8 @@ type MapGrp = NonNullable<MapAns['groups']>[number];
 const SPECIAL_KINDS = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
 // a team row; errors and warnings are null (unknown) when the map nests teams in their domain and tallies only the domain
 export type TeamRow = { _muted?: boolean; key: string; k: string; n: number; err: number | null; warn: number | null; dom: string; worst: string };
-export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? `${label(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '');
+// one figure, one place (2026-12-29): a group's worst problem is named, never counted (its page counts it)
+export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? label(g.attention.worst[0].category) : '');
 export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
   const gs = (map.groups ?? []).filter((g) => !SPECIAL_KINDS.has(g.kind));
   const rows = map.nested

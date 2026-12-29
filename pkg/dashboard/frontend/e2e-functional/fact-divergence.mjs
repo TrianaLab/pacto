@@ -10,14 +10,15 @@
 //   settled  #app not busy, no fact read on its way or queued (window.__pactoFactsBusy, data/fact.svelte.ts) and the DOM
 //            quiet; then the page is read (COLLECT) and held to the served answers the page itself read (ANSWERS), and to
 //            a fresh server read (SERVED) for a fact it drew without ever reading it
-// No allowlist and no baseline: every violation fails the job. PROBE=1 runs the probes only; every run runs them first.
+// No allowlist and no baseline: every violation of rules 1 to 7 fails the job. Rule 8 (one figure, one place, 2026-12-29)
+// ratchets: its known-defects.yaml jobs: entry (fact-divergence-rule8) holds the count still red, one more fails the job. PROBE=1 runs the probes only; every run runs them first.
 // SHARD=i/n takes every n-th combo from the i-th; COMBOS=a,b picks combos by name; ROUTES=<regex> narrows the routes.
 // Output: ART/fact-divergence-<shard>.txt (every violation: rule, route, fixture, persona, key, values seen, where).
 import fs from 'fs';
 import path from 'path';
 import { execFileSync } from 'child_process';
 import * as ENV from './env.mjs';
-import { browser, routes, pool } from './paths-lib.mjs';
+import { browser, routes, pool, KD } from './paths-lib.mjs';
 import { COLLECT, SERVED, ANSWERS, LANDED, queries, held, judge } from './fact-divergence-lib.mjs';
 
 // the probes first: a rule that cannot fire on a constructed page proves nothing on a real one
@@ -112,13 +113,18 @@ await Promise.all(combos.map((c) => run(async () => {
 await B.close();
 all.push(...undrawn);
 
-const RULE = { 1: 'equal fact, equal number', 2: 'a figure equals its rows', 3: 'settled means known', 4: 'one status per object', 5: 'one answer per person', 6: 'scope is honoured', 7: 'related facts agree' };
+const RULE = { 1: 'equal fact, equal number', 2: 'a figure equals its rows', 3: 'settled means known', 4: 'one status per object', 5: 'one answer per person', 6: 'scope is honoured', 7: 'related facts agree', 8: 'one figure, one place' };
 const line = (v) => `rule ${v.a} · ${v.route} · ${v.fixture} · ${v.persona} · ${v.key || '-'} · ${v.seen} · at ${v.where}`;
 const counts = Object.fromEntries(Object.keys(RULE).map((k) => [k, all.filter((v) => v.a === +k).length]));
 const out = path.join(ENV.ART, `fact-divergence-${SH}.txt`);
 fs.writeFileSync(out, [`# fact-divergence ${new Date().toISOString()} · combos ${combos.map((c) => c.name).join(', ')} · ${ROUTES.length} routes`, '',
   '## per rule', ...Object.entries(RULE).map(([k, t]) => `rule ${k} (${t}): ${counts[k]}`), '', '## violations', ...all.map(line), '', '## pages read', ...log].join('\n') + '\n');
-for (const v of all) console.log('FAIL ' + line(v));
+// rule 8 ratchets (its jobs: entry, one cap per combo shard as the walk splits them); rules 1 to 7 never do
+const kd8 = (KD.jobs || []).find((j) => j.job === 'fact-divergence-rule8'); const cap8 = kd8 ? (Array.isArray(kd8.findings) ? kd8.findings[SH] ?? 0 : kd8.findings) : 0;
+const r8 = all.filter((v) => v.a === 8); const held8 = r8.length <= cap8; const fails = all.filter((v) => v.a !== 8 || !held8);
+for (const v of all) console.log((v.a === 8 && held8 ? 'red  ' : 'FAIL ') + line(v));
+if (kd8 && r8.length < cap8) console.log(`note fact-divergence-rule8: ${r8.length} findings, fewer than the baseline ${cap8}: lower findings: in its known-defects.yaml jobs: entry`);
+if (!held8 && kd8) console.log(`FAIL fact-divergence-rule8: ${r8.length} findings, more than the baseline ${cap8} of ${kd8.baseline}`);
 console.log(`per rule: ${Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(' ')} · ${out}`);
-console.log(all.length ? `FACT-DIVERGENCE FAILS ${all.length}` : `fact-divergence: ALL PASS (${combos.length} combos, ${ROUTES.length} routes)`);
-process.exit(all.length ? 1 : 0);
+console.log(fails.length ? `FACT-DIVERGENCE FAILS ${fails.length}` : `fact-divergence: ALL PASS (${combos.length} combos, ${ROUTES.length} routes${r8.length ? `, rule 8 red ${r8.length} of its baseline ${cap8}` : ''})`);
+process.exit(fails.length ? 1 : 0);

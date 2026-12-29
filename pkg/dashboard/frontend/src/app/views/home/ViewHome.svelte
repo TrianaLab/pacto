@@ -1,7 +1,7 @@
 <script lang="ts">
   import { wordOf } from '../../data/states.ts';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact, homeOf } from '../../data/facts.registry.ts';
   import { advisoryOfRow } from '../../data/factRows.ts';
   import { factNow } from '../../data/fact.svelte.ts';
   import { coverageSaid } from '../../data/figures.ts';
@@ -36,7 +36,7 @@
   import { matchOfCoverage } from '../../../lib/fleetHeadline.ts';
   import { groupOf } from '../../data/shell/home.ts';
   import { fmt, plural, withQ, TAGLINE } from '../../kit/kit.ts';
-  import { frame, srcTally } from '../../data/frame.svelte.ts';
+  import { frame } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
   // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
@@ -98,7 +98,8 @@
   const cPts = $derived(series(B.map((b) => (b.coverage?.contracts?.judged ? Math.round((100 * (b.coverage.contracts.fullyDescribed ?? 0)) / b.coverage.contracts.judged) : null))));
   // afterHeadline: contract completeness from fleet-map's knowledge tally; none judged reads unknown
   const C = $derived(map.knowledge?.contractCompleteness);
-  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => `${wordOf('completeness.name', m.section, m.section)} ${fmt(m.count)}`).join(' · '));
+  // one figure, one place (2026-12-29): the sections most missing are named; their counts are Metrics' (the complete figure's home)
+  const miss = $derived((C?.mostMissing ?? []).slice(0, 3).map((m) => wordOf('completeness.name', m.section, m.section)).join(', '));
   const items = $derived(attention.items ?? []);
   // R17-01 (rule 7, services.problem=sum): the answer counts the services with an error and with a warning, the served parts
   // of the services with a problem every other surface counts, never the attention list's findings (35 errors and 28
@@ -138,14 +139,14 @@
     <div class="kf-r" role="group" aria-label={fM.label}>
       <div class="kf-h"><a class="kf-f" id="kpi" href={drill(figSection('match'), HOME)} aria-describedby="kpi-sub"><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view">{fM.value}</b> <span class="kf-l">{fM.label}</span></a>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>
       <span class="segbar" id="kpi-bar" aria-hidden="true">{#each KSEG as [k, c] (k)}{#if c}<span style="--bg:{c};flex:{f[k]}"></span>{:else}<span class="h" style="flex:{f[k]}"></span>{/if}{/each}</span>
-      <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}{x[2]} <b>{fmt(f[x[0]])}</b>{/snippet}</Legend>
+      <Legend cls="keys" items={KSEG} key={(x) => x[0]}>{#snippet sample(x)}{#if x[1]}<i style="--bg:{x[1]}"></i>{:else}<i class="h"></i>{/if}{/snippet}{#snippet label(x)}<span title={fmt(f[x[0]])}>{x[2]}</span>{/snippet}</Legend>
       <!-- a figure over partial sources says so (U13, RC12): never 100% observed beside sources that did not answer, never 0 for unknown -->
       <span class="kf-sub" id="kpi-sub" data-kpi-partial={(M?.completeness === 'partial' && f.matched + f.eno + f.one + f.ins > 0) || !!sources?.down ? '1' : undefined}>{coverageSaid(M?.coverage, M?.completeness === 'partial', sources, M ? f.matched + f.eno + f.one + f.ins : undefined)} · unknown never counts as matched</span>
     </div>
     <div class="kf-r" id="cmp-tile">
       <div class="kf-h"><a class="kf-f" href={drill(figSection('complete'), HOME)} data-fig="complete"><b class="kf-n" data-fig="complete" data-fig-scope="view" data-fig-value={fC.value}>{fC.value}</b> <span class="kf-l">{fC.label}</span></a>{#if cPts}<a class="kf-spark" href={drill(figSection('complete'), HOME)} aria-label="Contract completeness over the last 90 days, in Metrics"><Spark pts={cPts} tone="var(--c-flow-1)" /></a>{/if}</div>
       <span class="segbar" aria-hidden="true"><span style="--bg:var(--c-ok);flex:{C?.fullyDescribed ?? 0}"></span><span style="--bg:var(--c-info);flex:{(C?.judged ?? 0) - (C?.fullyDescribed ?? 0)}"></span></span>
-      <span class="kf-sub">{fmt(C?.fullyDescribed ?? 0)} of {fmt(C?.judged ?? 0)} judged services{#if miss}. Most missing: {miss}{/if}</span>
+      {#if miss}<span class="kf-sub">Most missing: {miss}</span>{/if}
     </div>
   </section>
 {/snippet}
@@ -154,7 +155,7 @@
   <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE}>
     <!-- the header stays one line, so the first thing to do sits above the fold at 1280x800: the tally links to Data sources,
          which names the sources that did not answer and what Pacto may miss because of them -->
-    {#snippet tail()}{#if sources}{' · '}<a href="#/sources" data-src-tally>{srcTally({ total: sources.total, down: sources.down })}</a>{/if}{/snippet}
+    {#snippet tail()}{#if sources?.down}{' · '}<a href={homeOf('sources.down')} data-src-tally>Some data sources did not answer</a>{/if}{/snippet}
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}
@@ -169,15 +170,15 @@
 <div class="home-grid">
 <FleetMap scope={sq} items={fs ? null : items} done={extra.done} {fs} gaps={gaps ? gapKinds : null} rail={fs ? undefined : keyFigures} canGaps>{#snippet head()}
   <OvChip {hash} />
-  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l} {fmt(f[k])}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const FW = fact('security.advisories', { ...homeScope(), rows: 1 })}{#if V}{@const SM = fact('sbom.missing', homeScope())}<span data-fact="security.advisories"><FactFig f={fact('security.advisories', homeScope())} many={'advisories'} /></span> open in the running revisions{#if FW.state === 'known' && FW.rows.length}{@const w0 = advisoryOfRow(FW.rows[0])}, the worst <a href="#/vulnerabilities/{encodeURIComponent(w0.id)}">{w0.id}</a> ({w0.severity}){/if}; {@const SU = fact('security.unknown', homeScope())}{#if SU.state !== 'known' || SU.total}<span data-fact="security.unknown"><FactFig f={SU} /></span> running with no SBOM or no fresh scan (Unknown, never clean); {/if}{#if SM.state !== 'known' || SM.total}<span data-fact="sbom.missing"><FactFig f={SM} /></span> with a contract ship no SBOM at all, so what they carry is unknown. {/if}The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
+  {#if gaps}<div class="modebar" id="modebar" role="status"><b>Gaps only.</b> Everything that matches is dimmed. {#each GAPCHIP as [k, g, ln, col, l] (k)}<button type="button" class="chip" data-gap={k} aria-pressed={gapKinds.has(g)} onclick={() => (gapKinds = toggleGap(gapKinds, g))}><span class="ln {ln}" style="--bd:{col}"></span>{l}</button>{/each} <button type="button" class="btn" data-clear onclick={() => ovGo({ gap: '' })}>Leave Gaps only</button> <span class="more">Esc</span></div>{:else}<!-- R5-18 (RC32): every lens draws the one banner, with its one exit --><LensBanner lens={lensOf(p)}>{#snippet detail()}{#if sec}{@const V = extra.sec}{@const FW = fact('security.advisories', { ...homeScope(), rows: 1 })}{#if V}{@const SM = fact('sbom.missing', homeScope())}<span data-fact="security.advisories"><FactFig f={fact('security.advisories', homeScope())} many={'advisories'} /></span> open in the running revisions{#if FW.state === 'known' && FW.rows.length}{@const w0 = advisoryOfRow(FW.rows[0])}, the worst <a href="#/vulnerabilities/{encodeURIComponent(w0.id)}">{w0.id}</a> ({w0.severity}){/if}; {@const SU = fact('security.unknown', homeScope())}{#if SU.state !== 'known' || SU.total}<span data-fact="security.unknown"><FactFig f={SU} /></span> running with no SBOM or no fresh scan (Unknown, never clean); {/if}{#if SM.state !== 'known' || SM.total}<span data-fact="sbom.missing"><FactFig f={SM} /></span> with a contract ship no SBOM at all, so what they carry is unknown. {/if}The drawing shows the <span data-fact="security.carriers"><FactFig f={fact('security.carriers', homeScope())} /></span> that carry one in red, the rest as grey context; the lists below name the open advisories and the exceptions in force, and each service's Security section reads its evidence.{:else}Pacto reads no vulnerability evidence for a running revision, so every service is unknown, never clean.{/if}{/if}{/snippet}</LensBanner>{/if}
   {#if sec && extra.sec}<SecLens base={hash} asOf={map.meta?.asOf} exc={p.get('exc') ?? ''} />{/if}
 {/snippet}</FleetMap>
 </div>
   {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
-  {#if !fs}<MapList {map} {group} clusters={extra.clusters} {hash} />{/if}
+  {#if !fs}<MapList {map} {group} {hash} />{/if}
   {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} services={attention.services} total={attention.total} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
-  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}Last 24 h: {FBK.total ? `${factSaid(FBK)} stopped before prod.` : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
+  {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}<!-- one figure, one place: how many is Metrics' -->Last 24 h: {FBK.total ? 'Pacto stopped breaking changes before prod.' : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>
 <RenderDrill {items} />

@@ -24,7 +24,7 @@ const dlvMod = () => import('./delivery.ts');
 import { api, ApiError, isServiceDetail, isRevisionDetail, isTargetDetail, isOwnerDetail, isDomainDetail, type ServiceEntityDetail, type RevisionEntityDetail, type TargetEntityDetail, type OwnerEntityDetail, type DomainEntityDetail, type NarrowedEntityDetail, type ProductEntityRef, type EntityKind, type ProductAttentionList, type HistoryWindow, type TeamAnswer, type PersonAnswer, type ProductMeta, type AuditPage, type FeedEvent, type ServiceErrorBudgets, type DeliveryEnvironments, type FleetMapFocusAnswer } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { ask, cached } from '../core.ts';
-import { fact, factNow, type Fact } from '../fact.svelte.ts';
+import { fact, factNow } from '../fact.svelte.ts';
 // The revision a service page builds every section from: the newest published (fleet ServiceDetailData.PublishedRevision),
 // whether or not anything runs it yet; what runs is read from its targets beside it. A server that predates it answers the
 // current revision.
@@ -37,7 +37,6 @@ import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
-import { agree } from '../../../lib/format.ts';
 // the offering a configuration reference names: its repository's last segment
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
@@ -358,14 +357,6 @@ export async function serviceNames(): Promise<ServiceNames | null> {
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
     more: (r.total ?? ents.length) > ents.length };
-}
-// serviceWords (builder round 10 C18): the one count of services every door reads, saying what it counts, in words over
-// served facts (convergence round 2, item 17): the services the person's teams own (services.declared over their teams,
-// what they can change) of the fleet's (services.declared); a person on no team (a local dashboard) changes them all
-export function serviceWords(fleet: Fact, yours: Fact | null): string {
-  const n = (f: Fact) => (f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : f.total.toLocaleString('en-US'));
-  if (!yours) return `${n(fleet)} ${agree(fleet.state === 'known' ? fleet.total : null, 'service', 'services')} to change`;
-  return `${n(yours)} your team can change · ${n(fleet)} in the fleet`;
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one, undefined while it is read or when Pacto cannot tell (never '')

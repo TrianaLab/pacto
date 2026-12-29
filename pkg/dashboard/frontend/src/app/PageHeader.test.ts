@@ -3,6 +3,7 @@ import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
 import { live, resetLive } from '../lib/live.svelte.ts';
 import { asOfText, tzLabel } from './kit/kit.ts';
+import { sinceText } from '../lib/format.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
 import { AGENTS_PROPOSE } from './kit/agentGuard.ts';
@@ -99,7 +100,8 @@ describe('PageHeader', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
       flushSync();
-      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()} (demo data)`);
+      // text diet (2026-12-29): the as-of reads relative; its stamp and zone stay in its title and its accessible text
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${sinceText('2026-11-09T12:00:00Z')} (${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()}) (demo data)`);
     } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
   });
   it('leaves the title unfocusable and draws no empty action group by default', () => {

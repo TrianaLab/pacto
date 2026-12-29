@@ -13,14 +13,14 @@ describe('MapList teams', () => {
   it('names each owner dispute under the teams, as text', () => {
     location.hash = '#/?group=team';
     const map = mapAnswer('s', { groupBy: 'team', meta: { ...mapAnswer().meta, limitations: [{ code: 'OWNER_CONFLICT', source: 'fleet', message: conflict }, { code: 'OTHER', message: '<b>x</b>' }] } });
-    app = mount(MapList, { target: document.body, props: { map, group: 'team', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map, group: 'team' } });
     flushSync();
     const lines = [...document.querySelectorAll('.ov-conflict')].map((p) => p.textContent?.trim());
     expect(lines).toEqual([`▲ ${conflict.replace(/^t/, 'T')}`]);
   });
   it('draws no line when nothing is disputed', () => {
     location.hash = '#/?group=team';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team' }), group: 'team', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team' }), group: 'team' } });
     flushSync();
     expect(document.querySelector('.ov-conflict')).toBeNull();
   });
@@ -29,7 +29,7 @@ describe('MapList teams', () => {
 describe('MapList environments (M15l services P19)', () => {
   it('links each environment to its panel on the Delivery map, as every other grouping links its rows', () => {
     location.hash = '#/?group=env';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'environment' }), group: 'env', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'environment' }), group: 'env' } });
     flushSync();
     const as = [...document.querySelectorAll<HTMLAnchorElement>('#map-list ol.rows a.t1')];
     expect(as.length).toBeGreaterThan(0);

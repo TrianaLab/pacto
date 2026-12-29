@@ -33,11 +33,25 @@
 //                                and a figure of a key registered person-scoped (addressed: pkg/facts Def.PersonScoped,
 //                                a fleet fact never reads its viewer) stands in words addressed to its reader (you, your,
 //                                To do), never as the fleet's ("3 decisions wait at a gate" from todo.decide)
+//   8 one figure, one place      (maintainer decision 2026-12-29) every number a page draws is a figure of a registered key
+//                                (FactFig, factAttrs, figAttrs, or a fact said in words): a bare number in visible text
+//                                (a chip, a legend, a plate, a path chip, a tab, a fold summary, a map label) is a
+//                                violation. A version, a date, a clock time, a duration, a name holding digits, a score
+//                                or threshold, a step of a wizard and a pager are values, never counts. And a figure drawn
+//                                away from its key's home (pkg/facts homes.go, testdata/facts-homes.json) is the identical
+//                                fact its home draws: the same key over the same scope, else it is a link with no number
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
 import { sameOwner, sameTeam, teamOwnerKey } from '../src/lib/team.ts';
 // the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
 export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
+// rule 8: every key's home, written by pkg/facts TestHomesGolden
+export const HOMES = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-homes.json', import.meta.url), 'utf8'));
+// homeRx: a home route as a regex over a route's path (":name" one segment, a trailing "*" any rest); the query is the
+// page's filter, never its place
+export const homeRx = (h) => new RegExp('^' + h.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-z]+/g, '[^/?#]+').replace(/\/\*$/, '/.*') + '$');
+const pathOfRoute = (route) => route.split('?')[0].replace(/\/$/, '') || '#';
+export const atHome = (key, route) => { const h = HOMES[key]; return !!h && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route)); };
 
 // ---- in the page ----
 // COLLECT: the page's figures, lists, words, statuses and controls, read once the facts settled. Self-contained: it runs in
@@ -160,7 +174,24 @@ export const COLLECT = () => {
   const pageText = T(root);
   // rule 7 (R17-03): every readiness minimum a page says is one served minimum ("raise readiness … to 80", "meets 80")
   const minScores = [...new Set([...pageText.matchAll(/raise readiness(?: from \d+)? to (\d+)|readiness \d+ meets (?:min score )?(\d+)/g)].map((m) => m[1] ?? m[2]))]; const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // rule 8: every number drawn in visible text outside a figure (said facts taken out). Values are never counts: versions and
+  // ranges, dates, clock times and zones, names holding digits, durations, a readiness score or minimum, a wizard's step
+  const VALUES = [/\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
+    /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
+    /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
+    /\b(?:readiness|minimum|min score|scores?|reaches|now)\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g];
+  const strays = []; const tws8 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  const said8 = (saidAll || []).map((sd) => String(sd.text));
+  for (let nd = tws8.nextNode(); nd; nd = tws8.nextNode()) {
+    let t = nd.nodeValue || ''; if (!/\d/.test(t)) continue; const el = nd.parentElement;
+    if (!el || el.closest('[data-fact], [data-fig], script, style, code, pre, textarea, input, select, option, .mono, time, kbd, .cm-editor, #dlg-root .code, .pager, [data-pager], title') || !vis(el)) continue;
+    for (const x of said8) t = t.split(x).join(' ');
+    for (const re of VALUES) t = t.replace(re, ' ');
+    const m = t.match(/(?<![\w./-])\d[\d,]*(?:\.\d+)?%?(?![\w/-])/g); if (!m) continue;
+    const blk = el.closest('li, tr, p, h1, h2, h3, h4, summary, button, a, label, td, dd, .chip, text, div') || el;
+    strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk) });
+  }
+  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, strays, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -351,6 +382,22 @@ export function judge(pages, ctx = {}) {
   if ((ctx.relations || RELATIONS).some((r) => r.kind === 'oneword')) {
     const byObj = new Map(); for (const { route, obs } of pages) for (const w of obs.stateWords || []) (byObj.get(w.obj) || byObj.set(w.obj, []).get(w.obj)).push({ ...w, route });
     for (const [obj, xs] of byObj) { const ws = new Set(xs.map((x) => x.word)); if (ws.size > 1) add(7, xs[0].route, obj, `reads ${[...ws].map((w) => `"${w}"`).join(' and ')}`, xs.map((x) => `${x.route} "${x.where}": ${x.word}`).slice(0, 3).join(' | ')); }
+  }
+  // 8 one figure, one place: a bare number is no figure; a figure away from its home is the fact its home draws
+  const homeAt = new Set(); const homeWalked = new Map();
+  for (const { route, obs } of pages) for (const f of obs.figs) if (atHome(f.key, route)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); }
+  for (const { route, obs } of pages) {
+    for (const x of obs.strays || []) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);
+    const off = new Set();
+    for (const f of obs.figs) {
+      if (atHome(f.key, route) || homeAt.has(f.key + '|' + norm(f.at))) continue;
+      // ponytail: an object's home (a service's page) is compared only when the walk read that object's home; the route
+      // map names one object per kind, so an object never walked is not judged here (the walk would need its address)
+      const h = HOMES[f.key] || ''; const vals = Object.values(JSON.parse(norm(f.at) || '{}')).map(String).filter(Boolean);
+      if (/:[a-z]/.test(h) && ![...(homeWalked.get(f.key) || [])].some((r) => vals.some((v) => r.includes(v.split('|')[0])))) continue;
+      const k = f.key + '|' + norm(f.at); if (off.has(k)) continue; off.add(k);
+      add(8, route, f.key, `draws ${f.n ?? f.text} away from its home ${h || '(none)'}, over a scope its home never draws (${norm(f.at) || 'none'})`, `${f.comp} "${f.where}"`);
+    }
   }
   for (const [ent, xs] of byEnt) { const tones = new Set(xs.map((x) => x.tone)); if (!(tones.has('ok') && (tones.has('err') || tones.has('warn')))) continue;
     add(4, xs[0].route, ent, `reads ${[...tones].join(' and ')}`, [...tones].map((t) => { const x = xs.find((y) => y.tone === t); return `${t} on ${x.route} ${x.comp} "${x.where}" (${x.text})`; }).join(' | ')); }

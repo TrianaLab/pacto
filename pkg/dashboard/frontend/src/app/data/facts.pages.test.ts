@@ -44,7 +44,7 @@ describe('one key, one number on every page (R11-01)', () => {
   it.each(teams.filter(([, n]) => n > 0).slice(0, 6))('team %s: Home\'s teams list and the team page show the same services.error', async (team, n) => {
     serveFacts(served);
     location.hash = '#/?group=team';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team' } });
     await settle();
     await pagedTo(team, 'olp', '#/?group=team');
     const onHome = homeRow(team);
@@ -52,7 +52,8 @@ describe('one key, one number on every page (R11-01)', () => {
     const d = { meta, entityStatus: es, entity: { kind: 'owner', key: team, label: ownerName(team) }, owner: { services: { total: 0, items: [] } } };
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
-    const onPage = document.querySelector('.ph')?.textContent?.match(/(\d+) (?:services? (?:has|have) an error|errors?)/)?.[1] ?? document.querySelector('.ph')?.textContent;
+    // text diet (2026-12-29): the header no longer repeats its figures in a verdict sentence; its ✕ figure is the services.error
+    const onPage = document.querySelector('.ph [data-fact="services.error"]')?.textContent?.match(/(\d+)/)?.[1] ?? document.querySelector('.ph')?.textContent;
     expect([onHome, onPage]).toEqual([String(n), String(n)]);
   });
   // RC12: Home's teams card draws ✕ in two places, a row's served span and the Most errors chips; on the real map answer
@@ -60,7 +61,7 @@ describe('one key, one number on every page (R11-01)', () => {
   it('every ✕ on Home\'s teams card, the Most errors chips included, is its team\'s services.error', async () => {
     serveFacts(served);
     location.hash = '#/?group=team';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: realGroups('team') as never }), group: 'team', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: realGroups('team') as never }), group: 'team' } });
     await settle();
     const want = Object.fromEntries(teams);
     const chips = [...document.querySelectorAll<HTMLAnchorElement>('#map-list .ofoot a.chipl')].map((a) => [a.dataset.ent!.slice(a.dataset.ent!.indexOf(':') + 1), a.textContent!.match(/✕\s*(\d+)/)?.[1]] as const);
@@ -71,7 +72,7 @@ describe('one key, one number on every page (R11-01)', () => {
   it.each(domains.filter(([, n]) => n > 0).slice(0, 6))('domain %s: Home\'s domains list and the domain page show the same services.error', async (dom, n) => {
     serveFacts(served);
     location.hash = '#/?group=domain';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'domain',  groups: around('domain', dom) as never }), group: 'domain', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'domain',  groups: around('domain', dom) as never }), group: 'domain' } });
     await settle();
     // the ranked list is a page of the served domains.attention rows (RC12): a domain past the seventh is on a later page
     await pagedTo(dom, 'mlp', '#/?group=domain');
@@ -95,7 +96,7 @@ describe('services.warning: one number on Home and the team page', () => {
   it.each(warn.filter(([, n]) => n > 0).slice(0, 6))('team %s: the ▲ on Home is the team page\'s', async (team, n) => {
     serveFacts(served);
     location.hash = '#/?group=team';
-    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team', clusters: null } });
+    app = mount(MapList, { target: document.body, props: { map: mapAnswer('s', { groupBy: 'team', groups: around('team', team) as never }), group: 'team' } });
     await settle();
     await pagedTo(team, 'olp', '#/?group=team');
     const a = document.querySelector(`#map-list li a[data-ent$=":${realGroups('team').find((g) => g.key === team)?.label || team}"]`) as HTMLElement | null;

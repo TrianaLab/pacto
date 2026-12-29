@@ -88,6 +88,11 @@ const CASES = [
   [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
   [7, 'a person-scoped figure addressed to its reader', [{ route: '#/', html: `<article class="card"><h3>Delivery</h3><p>${fig('todo.own.decide', 3)} for you</p></article>` }], {}, false],
   [7, 'a fleet figure on a fleet card', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('decisions.waiting', 3)} wait at a gate.</p></article>` }], {}, false],
+  // rule 8 (one figure, one place, 2026-12-29): a bare count on a chip, and a figure away from its home over another scope
+  [8, 'a chip draws a bare count', [{ route: '#/delivery', html: '<p><span class="chip">dev → staging → prod 12 services</span></p>' }], {}, true],
+  [8, 'a version, a date, a duration and a score are no counts', [{ route: '#/delivery', html: '<p>payments 1.3.0 since 2026-11-09 12:35 GMT+1, 7 weeks, raise readiness from 50 to 80 in eu-west-1</p>' }], {}, false],
+  [8, 'a figure away from its home over a scope its home never draws', [{ route: '#/', html: `<p>${fig('services', 32)}</p>` }, { route: '#/teams/payments', html: `<p>${fig('services', 31, '{"team":"payments"}')}</p>` }], {}, true],
+  [8, 'a figure away from its home is the identical fact its home draws', [{ route: '#/', html: `<p>${fig('services', 32, '{"team":"payments"}')}</p>` }, { route: '#/teams/payments', html: `<p>${fig('services', 32, '{"team":"payments"}')}</p>` }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

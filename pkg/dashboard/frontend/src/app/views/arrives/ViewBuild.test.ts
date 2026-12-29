@@ -20,7 +20,7 @@ it('stays on the hub once the platform map is published', async () => {
 });
 
 // cold test 5 C6: Build a service counts services, each once, never the environments
-it('counts the services there are to change on Build a service', async () => {
+it('draws no count on a door: each is counted on the page it opens', async () => {
   const { api } = await import('../../../lib/api.ts');
   const { vi } = await import('vitest');
   // the platform map's environments and ladders: the served facts (pkg/facts over the published platform map)
@@ -33,15 +33,14 @@ it('counts the services there are to change on Build a service', async () => {
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [{}, {}], ladders: [{ path: [], gates: {} }] } as never } });
   flushSync(); await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync();
   for (let i = 0; i < 4; i++) { await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync(); }
-  expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('2 services to change');
-  expect(document.querySelector('[data-bk-count="platform"]')?.textContent).toBe('2 environments · 1 ladder · 0 gates');
-  // each figure is the platform map's fact, drawn under its key with the value it counts (platform.environments, ladders, platform.gates)
-  expect(['platform.environments', 'ladders', 'platform.gates'].map((k) => document.querySelector(`[data-bk-count="platform"] [data-fact="${k}"]`)?.getAttribute('data-fig-value'))).toEqual(['2', '1', '0']);
+  // one figure, one place (2026-12-29): a door names what it opens; the services, environments, ladders and gates are
+  // counted on the pages it opens, never on the door
+  expect(document.querySelectorAll('[data-bk-count]')).toHaveLength(0);
   spy.mockRestore();
 });
 
 // a fleet larger than one read states the total the read answers, so no count stops at the page size
-it('states the fleet\'s total services when the read stopped before the end', async () => {
+it('draws no service count on the service door, whatever the fleet\'s size', async () => {
   const { api } = await import('../../../lib/api.ts');
   const { vi } = await import('vitest');
   const spy = vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'a' }, { label: 'b' }], total: 11061 } as never);
@@ -53,7 +52,7 @@ it('states the fleet\'s total services when the read stopped before the end', as
   if (r.kind !== 'area') throw new Error('no area');
   app = mount(ViewBuild, { target: document.body, props: { route: r.route as Route, map: { doc: { x: 1 }, rungs: [], ladders: [] } as never } });
   for (let i = 0; i < 4; i++) { await tick(); await new Promise((f) => setTimeout(f, 0)); flushSync(); }
-  expect(document.querySelector('[data-bk-count="service"]')?.textContent).toBe('11,061 services to change');
+  expect(document.querySelector('[data-bk-count="service"]')).toBeNull(); // one figure, one place: counted on the page it opens
   spy.mockRestore();
 });
 
@@ -81,7 +80,9 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   // cold test 16 C15: New service leads, and the levels sit behind How Build is organised
   expect(document.querySelector('[data-bk-new="service"]')?.getAttribute('href')).toBe(BUILD_GOALS.service[1]);
   expect(intro.closest('details[data-bk-howorg]')?.querySelector('summary')?.textContent).toBe('How Build is organised');
-  expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lv]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  // text diet (2026-12-29): the levels are listed once, under How Build is organised, never repeated on the doors
+  expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lvs]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(document.querySelector('[data-bk-lv]')).toBeNull();
   expect([...document.querySelectorAll('[data-bk-go]')].every((b) => !b.closest('[aria-hidden="true"]'))).toBe(true);
   expect(document.querySelector('[data-bk-door="platform"]')?.textContent).toContain('It sits apart from the levels');
   // cold test 15 M5: the intro says what the deepest level changes, in words, and never says door or ladders

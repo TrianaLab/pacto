@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi, onTestFinished } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, serviceWords, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -274,13 +274,16 @@ describe('the entity pages', () => {
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
-    expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
+    // text diet (2026-12-29): the order is the heading's tooltip, never a second line of words
+    expect(text('#s-lad')).toBe('Where it runs 2 environments');
+    expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('In the order a new version moves through them');
     expect(text('.lad-gate')).toBe('✓ 7 gates pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
-    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
+    expect(text('#s-lad')).toBe('Where it runs 2 environments');
+    expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('Pacto reads no order for them'); // text diet: on hover
     spy.mockRestore();
   });
 
@@ -311,13 +314,14 @@ describe('the entity pages', () => {
     expect(text('.teamcard')).toContain('membership is unknown');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
-    expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
+    // one figure, one place (2026-12-29): a fold names what it holds; its count is its list's
+    expect(repos()?.querySelector('summary')?.textContent).toBe('Repositoriesthat publish its contracts');
     unmount(app!);
     // the team's repositories are the served repositories.inScope of its scope (pkg/facts: the repositories its services build from)
     serveFacts({ 'services|team:payments-team||||': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'repositories.inScope|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
-    expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
+    expect(repos()?.querySelector('summary')?.textContent).toBe('Repositoriesthat publish its contracts'); // one figure, one place: its list counts them
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
 
@@ -768,7 +772,7 @@ describe('the frame on every entity page', () => {
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ env: 'production' }]) } });
     await settle();
     // Delivery counts the team's Stages beside what is held, and opens each Stage
-    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 decisions waiting');
+    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Deliveryits Stages and the decisions waiting on them'); // a fold names what it holds (one figure, one place)
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
     expect(heads()).toContain('Audit log events about payments-team');
   });
@@ -918,17 +922,6 @@ describe('teamDomain', () => {
     expect(teamDomain('ops'), 'known: none of its services names a domain').toBe('');
     expect(teamDomain('nobody'), 'an answer Pacto cannot tell is unknown, never none').toBeUndefined();
     expect(teamDomain('')).toBeUndefined();
-  });
-});
-
-describe('serviceWords (builder round 10 C18)', () => {
-  // the counts are served (services.declared over the fleet and over the person's teams); this only words them
-  const F = (total: number) => fromWire({ key: 'services.declared', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
-  it('says what the person\'s teams can change of the fleet', () => {
-    expect(serviceWords(F(3), F(2))).toBe('2 your team can change · 3 in the fleet');
-    expect(serviceWords(F(3), null)).toBe('3 services to change');
-    expect(serviceWords(F(11061), null)).toBe('11,061 services to change');
-    expect(serviceWords({ state: 'loading', key: 'services.declared' }, null)).toBe('… services to change');
   });
 });
 

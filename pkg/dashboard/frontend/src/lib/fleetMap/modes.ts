@@ -79,14 +79,15 @@ export function groupEmphasis(g: MapGroup, m: Mode): boolean {
   return m.section === 'any' ? missing.length > 0 : missing.some((c) => c.section === m.section && c.count > 0);
 }
 
-/** groupModeLine is the line a group bubble shows under its count in a mode, or null. */
+/** groupModeLine is the line a group bubble shows under its name in a mode, or null. Text diet (2026-12-29): a state in
+ *  words, never a count (a group's figures are its page's: one figure, one place). */
 export function groupModeLine(g: MapGroup, m: Mode): string | null {
   if (!m || m.kind === 'blast') return null;
   if (m.kind === 'security') return m.carriers ? 'open it: carriers draw red' : 'vulnerabilities unknown';
-  if (m.kind === 'problems') return `${formatCount(g.attention.errors + g.attention.warnings)} flagged`; // services whose worst finding is an error or a warning (services.problem over the group)
+  if (m.kind === 'problems') return g.attention.errors + g.attention.warnings > 0 ? 'has problems' : 'no problems'; // a service whose worst finding is an error or a warning (services.problem over the group)
   // the served tallies are per gap kind; the line names that the group holds one, never a client sum of them
   if (m.kind === 'gaps') return gapCount(g.match, m.gaps) > 0 ? 'holds gaps' : 'no gaps';
-  return g.percentComplete == null ? 'not judged' : `${g.percentComplete}% complete`;
+  return g.percentComplete == null ? 'not judged' : g.percentComplete >= 100 ? 'fully described' : 'parts missing';
 }
 
 /** ribbonEmphasis is how many of a ribbon's dependencies the mode emphasises. */

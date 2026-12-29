@@ -419,12 +419,6 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
     expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
   });
-  it('r4 M1: Home\'s tally says what the sources that did not answer leave out', async () => {
-    const { srcTally } = await import('../../data/frame.svelte.ts');
-    expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
-    expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
-    expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
-  });
 });
 
 // round 3 W09 (RC13): one set per figure. Promotions, the change failure rate and time to prod count the window's run
