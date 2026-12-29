@@ -198,9 +198,9 @@ func (sc *scanner) line(line string) {
 			tag := strings.TrimSpace(m[2])
 			switch {
 			case tag != "bash" && tag != "bash no-run":
-				sc.fail(s, fmt.Sprintf("step %d holds a %q fence: a step runs only a bash fence, or shows a bash no-run one", s.N, tag))
+				sc.fail(s, fmt.Sprintf("step %d has a %q fence: a step runs only a bash fence, or shows a bash no-run one", s.N, tag))
 			case sc.fenced:
-				sc.fail(s, fmt.Sprintf("step %d holds a second fence: a step holds one bash fence", s.N))
+				sc.fail(s, fmt.Sprintf("step %d has a second fence: a step holds one bash fence", s.N))
 			}
 			sc.fenced = true
 			s.NoRun = tag == "bash no-run"
