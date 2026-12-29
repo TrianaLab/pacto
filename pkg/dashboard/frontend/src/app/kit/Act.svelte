@@ -73,9 +73,10 @@
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
   // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
   let kept: { e: MouseEvent; at: number } | null = null;
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; if (!why && Date.now() - k.at < 4000) onclick?.(k.e); });
+  // R18-15 (RC106): a link keeps its first click too, and follows it once the action is free (the form's check answered)
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; if (why || Date.now() - k.at >= 4000) return; if (href) { onclick?.(k.e); location.assign(new URL(href, location.href).href); } else onclick?.(k.e); });
   const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 
-{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
+{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why) e.preventDefault(); else if (busy) { e.preventDefault(); kept = { e, at: Date.now() }; } else onclick?.(e); }}>{@render children()}</a>
 {:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}
