@@ -1090,7 +1090,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"no_ci":             {Type: "boolean", Description: "Repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository when kind is empty)"},
 			"category":          {Type: "string", Description: "Interfaces, adapters and implementing offerings of this interface category (lists those three kinds when kind is empty)", Enum: taxonomyCategories()},
 			"family":            {Type: "string", Description: "Interfaces, adapters and implementing offerings of this interface family: " + fleet.TaxonomyText()},
-			"origin":            {Type: "string", Description: "Offerings from the starter catalog or your own", Enum: []string{fleet.OriginStarter, fleet.OriginOwn}},
+			"origin":            {Type: "string", Description: "Offering source", Enum: []string{fleet.OriginStarter, fleet.OriginOwn}},
 			"limit":             {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
 			"offset":            {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
 		}), nil),
