@@ -1,1 +1,0 @@
-import{Al as e,Gs as t,Jl as n,Kl as r,Ts as i}from"./index-D06NCQg4.js";var a=n(null),o=null,s=()=>{if(!o){let e=t.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};

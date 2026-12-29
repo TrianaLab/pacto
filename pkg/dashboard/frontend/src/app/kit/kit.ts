@@ -9,7 +9,7 @@ import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
 import { builderHref } from './doors.ts';
 import { when as answer, type May } from './acting.ts';
-import { personName, zoneName, samePerson } from '../../lib/format.ts';
+import { personName, zoneName, samePerson, sinceText } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
 
 export { pathOf };
@@ -116,7 +116,10 @@ export const durText = (d: string | number): string => {
 export const durDays = (v: unknown): number | null => { const d = typeof v === 'string' && v ? durSecs(v) : null; return d == null ? null : Math.round(d / 86400); };
 export const daysDur = (n: string): string => (n ? `${Math.max(1, Math.round(+n)) * 24}h` : '');
 // asOfText for a server asOf: the same format; no asOf, no text.
-export const asOfText = (iso?: string) => (iso ? stampOf(iso) : '');
+// a time read as a person reads it at a glance ("7 weeks ago", text diet 2026-12-29); its stamp is kit/Ago's tooltip and
+// stampText's, for a title or a history table
+export const asOfText = (iso?: string) => (iso ? sinceText(iso) : '');
+export const stampText = (iso?: string) => (iso ? stampOf(iso) : '');
 // money is an amount in its currency code, cents only under 10 (the reader's locale)
 export const money = (v: number, cur: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, currencyDisplay: 'code', maximumFractionDigits: v < 10 ? 2 : 0 }).format(v);
 export const compact = (n: number) => (n > 999 ? (n / 1000).toFixed(1).replace(/\.0$/, '') + 'K' : String(n));

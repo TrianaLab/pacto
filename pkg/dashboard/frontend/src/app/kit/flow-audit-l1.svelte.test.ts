@@ -15,7 +15,7 @@ import { figHref, drill } from './drill.ts';
 import { recordHref } from '../data/ax/events.ts';
 import { whyText } from '../data/errors.ts';
 import { refusalSaid } from '../data/refusal.ts';
-import { asOfText, localStamp, when } from './kit.ts';
+import { stampText, localStamp, when } from './kit.ts';
 import { themeOf, nav } from '../ui.svelte.ts';
 import type { AuditEvent } from '../data/api/audit.ts';
 
@@ -125,9 +125,9 @@ describe('the refusal renderer (B6)', () => {
 describe('one time format (C5)', () => {
   it('writes the header as-of, the Timeline and every other time the same way', () => {
     const t = new Date(2026, 10, 9, 12, 0).toISOString();
-    expect(asOfText(t)).toBe('2026-11-09 12:00');
+    expect(stampText(t)).toBe('2026-11-09 12:00');
     expect(when(t)).toBe(localStamp(t));
-    expect(asOfText('')).toBe('');
+    expect(stampText('')).toBe('');
   });
   it('a Timeline filtered by object shows only that object\'s events', () => {
     const ev = (i: number, object: string): AuditEvent => ({ digest: `sha256:${i}`, time: '2026-11-09T12:00:00Z', actor: 'alice', action: 'promoted', object, kind: 'k', registry: 'r', repository: 'pacto/' + object, verdict: 'verified', tags: [] } as unknown as AuditEvent);

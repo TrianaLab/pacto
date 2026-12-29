@@ -44,7 +44,7 @@
 //                                fact its home draws: the same key over the same scope, else it is a link with no number
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
 import fs from 'fs';
-import { sameOwner, sameTeam, teamOwnerKey } from '../src/lib/team.ts';
+import { sameOwner, sameTeam, teamKey, teamOwnerKey } from '../src/lib/team.ts';
 // the relations the server declares, written by examples/demo TestRelationsGolden: rule 7 holds every page to each
 export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-relations.json', import.meta.url), 'utf8'));
 // rule 8: every key's home, written by pkg/facts TestHomesGolden
@@ -53,7 +53,23 @@ export const HOMES = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdat
 // page's filter, never its place
 export const homeRx = (h) => new RegExp('^' + h.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-z]+/g, '[^/?#]+').replace(/\/\*$/, '/.*') + '$');
 const pathOfRoute = (route) => route.split('?')[0].replace(/\/$/, '') || '#';
-export const atHome = (key, route) => { const h = HOMES[key]; return !!h && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route)); };
+// SCOPE_HOMES: a population taken over ONE object's scope is counted on that object's page (pkg/facts scopeHomes, written
+// to testdata/facts-scope-homes.json by TestScopeHomesGolden): its dimensions joined by "+", each ":name" its value
+export const SCOPE_HOMES = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-scope-homes.json', import.meta.url), 'utf8'));
+const scopeHome = (at, route) => {
+  let sc; try { sc = JSON.parse(at || '{}'); } catch { return false; }
+  const dims = Object.keys(sc).filter((k) => sc[k]).sort();
+  const h = SCOPE_HOMES[dims.join('+')]; if (!h) return false;
+  // the object's own segment: its value as the page's address writes it (a team key "team:media" is the team media)
+  const seg = (k) => encodeURIComponent((k === 'team' ? teamKey(String(sc[k])) : String(sc[k]))).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rx = new RegExp('^' + h.replace(/:([a-z]+)/g, (_, k) => seg(k)).replace(/\/\*$/, '(?:/.*)?').replace(/\*/g, '[^/?#]+') + '$');
+  return rx.test(pathOfRoute(route));
+};
+// atHome: route is key's home, or (at: the figure's scope) the page of the one object the figure is taken over; the drill
+// is one overlay on every page, so a drill figure is at home wherever the drill is open
+export const atHome = (key, route, at = '') => { const h = HOMES[key];
+  if (key.startsWith('drill.') && /[?&]drill=/.test(route)) return true;
+  return (!!h && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route))) || (!!at && scopeHome(at, route)); };
 
 // ---- in the page ----
 // COLLECT: the page's figures, lists, words, statuses and controls, read once the facts settled. Self-contained: it runs in
@@ -186,9 +202,9 @@ export const COLLECT = () => {
     /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
     /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
     /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
-    // a version series ("1.x"), a line of a file, a document's own version number, a range of scores ("80–100") and an
+    // a version series ("1.x"), a line of a file, a workload's replicas, a document's own version number, a range of scores ("80–100") and an
     // observed error budget are values of one object, never a count of a population
-    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b/g, /\berror budget \d+%/gi,
+    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?: to \d+)? replicas?\b|\breplicas \d+\b|\b\d+ now\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b/g, /\berror budget \d+%/gi,
     // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
     // a number with no fact anywhere else
     ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? [/\b[A-Z]{3}[\s\u00a0]?[\d,.]+\b|\b[\d.,]+[\s\u00a0]?[A-Z]{3}\b/g] : [])];
@@ -399,12 +415,14 @@ export function judge(pages, ctx = {}) {
   }
   // 8 one figure, one place: a bare number is no figure; a figure away from its home is the fact its home draws
   const homeAt = new Set(); const homeWalked = new Map();
-  for (const { route, obs } of pages) for (const f of obs.figs) if (atHome(f.key, route)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); }
+  for (const { route, obs } of pages) for (const f of obs.figs) if (atHome(f.key, route, f.at)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); }
   for (const { route, obs } of pages) {
-    for (const x of obs.strays || []) if (!(x.home && x.home.split(' ').some((k) => atHome(k, route)))) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);
+    // a declared family ("impact") is at home where any key of it is, as pkg/facts Home falls back to a key's prefix
+    const famHome = (k) => atHome(k, route) || Object.entries(HOMES).some(([kk, h]) => kk.startsWith(k + '.') && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route)));
+    for (const x of obs.strays || []) if (!(x.home && x.home.split(' ').some(famHome))) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);
     const off = new Set();
     for (const f of obs.figs) {
-      if (atHome(f.key, route) || homeAt.has(f.key + '|' + norm(f.at))) continue;
+      if (atHome(f.key, route, f.at) || homeAt.has(f.key + '|' + norm(f.at))) continue;
       // ponytail: an object's home (a service's page) is compared only when the walk read that object's home; the route
       // map names one object per kind, so an object never walked is not judged here (the walk would need its address)
       const h = HOMES[f.key] || ''; const vals = Object.values(JSON.parse(norm(f.at) || '{}')).map(String).filter(Boolean);

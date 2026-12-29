@@ -1,0 +1,8 @@
+{
+ "cluster": "#/clusters/*",
+ "domain": "#/domains/:domain",
+ "env+service": "#/stages/:service/:env",
+ "object": "#/*/:object/*",
+ "service": "#/services/:service/*",
+ "team": "#/teams/:team"
+}

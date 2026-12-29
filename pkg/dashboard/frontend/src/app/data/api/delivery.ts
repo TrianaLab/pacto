@@ -31,7 +31,7 @@ import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
 import { localStamp, localTime, plural, decisionHref, complianceWord } from '../../kit/kit.ts';
-import { actorWord } from '../../../lib/format.ts';
+import { actorWord, sinceText } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { WHO_APPROVES, LEXICON } from '../../kit/vocab.ts';
@@ -737,7 +737,7 @@ type PlanWaves = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['waves
 type Budget = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['errorBudget']>;
 export const wavesText = (w: PlanWaves) => `wave ${w.current} of ${(w.waves ?? []).length}: ` + (w.waves ?? []).map((x) => `${x.number} ${wordOf('wave.state', x.state)} (${plural((x.stages ?? []).length, 'Stage')})`).join(', ');
 export const budgetText = (b: Budget) => b.completeness === 'complete' && b.remaining != null
-  ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} at ${localStamp(b.asOf)}`
+  ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} ${sinceText(b.asOf)}`
   : `Unknown: ${b.why || 'no source answered'}`;
 export const waveFacts = (pl: { waves?: PlanWaves; errorBudget?: Budget }): [string, string][] => [
   ...(pl.waves?.waves?.length ? [['Waves', wavesText(pl.waves)] as [string, string]] : []),

@@ -34,7 +34,7 @@
   import PubChip from './PubChip.svelte';
   import Sw from '../../kit/Sw.svelte';
   import CostSection from '../entity/CostSection.svelte';
-  import { figAttrs } from '../../data/figures.ts';
+  import FactFig from '../../kit/FactFig.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import KdHist from './KdHist.svelte';
@@ -104,8 +104,8 @@
 
 </script>
 
-<!-- Used by is this page's own figure (offering.consumers' home): drawn as that fact, said in words -->
-{#snippet usedVerdict()}<span {...figAttrs('offering.consumers', name)} data-fig-value={o?.consumers}>{usedByText(o!, mine)}.</span>{/snippet}
+<!-- Used by is this page's own figure (offering.consumers' home), drawn through FactFig -->
+{#snippet usedVerdict()}{@const F = fact('offering.consumers', { object: name })}{#if F.state === 'known' && !F.total}Nobody uses it yet.{:else}Used by <FactFig f={F} />.{/if}{/snippet}
 
 <!-- V17 (RC49): each service's request of this offering has one lasting page, linked from every row -->
 {#snippet reqCell(c: (typeof cs)[number])}<a href={requestResultHref(c.consumer.label, name)} data-req-result={c.consumer.label}>Is it ready?</a>{/snippet}

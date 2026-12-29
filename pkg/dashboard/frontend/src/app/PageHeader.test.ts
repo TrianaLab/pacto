@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
 import PageHeader from './PageHeader.svelte';
 import { live, resetLive } from '../lib/live.svelte.ts';
-import { asOfText, tzLabel } from './kit/kit.ts';
+import { stampText, tzLabel } from './kit/kit.ts';
 import { sinceText } from '../lib/format.ts';
 import HeaderWithDel from './testdata/HeaderWithDel.svelte';
 import { gpDel } from './kit/del.ts';
@@ -86,7 +86,7 @@ describe('PageHeader', () => {
     try {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-12-08T10:00:00Z' } });
       flushSync();
-      expect(document.querySelector('.asof-t')?.textContent).toBe(asOfText('2026-12-08T12:30:00Z'));
+      expect(document.querySelector('.asof-t')?.textContent).toBe(stampText('2026-12-08T12:30:00Z'));
     } finally { live.asOf = ''; }
   });
   // cold test 16 C7: the browser demo's fixed clock is said to be demo data, and a real host says nothing more
@@ -101,7 +101,7 @@ describe('PageHeader', () => {
       app = mount(PageHeader, { target: document.body, props: { title: 'payments', asOf: '2026-11-09T12:00:00Z' } });
       flushSync();
       // text diet (2026-12-29): the as-of reads relative; its stamp and zone stay in its title and its accessible text
-      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${sinceText('2026-11-09T12:00:00Z')} (${asOfText('2026-11-09T12:00:00Z')} ${tzLabel()}) (demo data)`);
+      expect(document.querySelector('.asoflbl')?.textContent).toBe(`as of ${sinceText('2026-11-09T12:00:00Z')} (${stampText('2026-11-09T12:00:00Z')} ${tzLabel()}) (demo data)`);
     } finally { delete (window as unknown as { __pactoReady?: unknown }).__pactoReady; }
   });
   it('leaves the title unfocusable and draws no empty action group by default', () => {

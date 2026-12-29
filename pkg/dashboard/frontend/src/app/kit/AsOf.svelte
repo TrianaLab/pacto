@@ -3,7 +3,7 @@
   // What renderView appends to every page header's .asof: when the answer was read, from the one as-of clock (R4-14):
   // the newest of the fleet snapshot's last poll, every page's read and every record shown this session, so two pages
   // read at the same moment say the same time and it never moves back; nothing read, no text.
-  import { asOfText, tzLabel } from './kit.ts';
+  import { stampText, tzLabel } from './kit.ts';
   import { sinceText } from '../../lib/format.ts';
   import { asOfClock, noteAsOf, live } from '../../lib/live.svelte.ts';
   // sep: the header wrote words before it (a version, an owner, signed), so a separator keeps them apart (R7-35: "signed
@@ -16,7 +16,7 @@
   $effect(() => noteAsOf(asOf));
   const newest = $derived([asOf, asOfClock()].filter(Boolean).sort((a, b) => Date.parse(b!) - Date.parse(a!))[0]);
   // a page that read nothing with a time, before the first poll, says no time
-  const t = $derived(newest && (asOf || live.asOf) ? asOfText(newest) : '');
+  const t = $derived(newest && (asOf || live.asOf) ? stampText(newest) : '');
   // R8-36: the separator shows only after words the header really drew; a sub snippet that drew nothing left "·  as of"
   let sepEl = $state<HTMLElement>();
   let after = $state(true);
