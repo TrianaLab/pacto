@@ -43,7 +43,8 @@
   // fields) reads each key as it is typed, not on blur (round 3 W04); a field still writes the address on change
   let live = $state<Record<string, string>>({});
   // R5-12 (RC05): every link the form draws (Continue, the step pills, Back) carries the live input, so the step it opens
-  // reads what was typed, never the address as it was before the typing (an enabled Continue that lost the endpoint)
+  // reads what was typed, never the address as it was before the typing (an enabled Continue that lost the endpoint).
+  // Each is marked data-keeps-input: stepping back or on loses nothing, so the unsaved-input guard never asks (kit/keep.ts)
   const wq = $derived.by(() => { void route; const l = { ...live }; return (b: string, o: Record<string, string | number>) => withQ(b, { ...l, ...o }); });
   let liveAt = '';
   $effect.pre(() => { const h = route.query.toString(); if (h !== liveAt) { liveAt = h; live = {}; } });
@@ -211,10 +212,10 @@
   }
 </script>
 
-{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" href={wq(pathOf(), { step: step + 1 })} why={stop}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
+{#snippet nav(lbl: string | null)}<div class="actions flow-nav"><a class="btn" href={step === 1 ? '#/sources' : wq(pathOf(), { step: step - 1 })} data-keeps-input={step === 1 ? undefined : ''}>Back</a>{#if lbl}<Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: `source ${name}` })} class="btn primary" data-next="1" data-keeps-input href={wq(pathOf(), { step: step + 1 })} why={stop}>{lbl}</Act>{/if}<AgentPrompt {spec} /></div>{/snippet}
 
 <Crumb parts={[['Data sources', '#/sources'], [p.get('edit') ? `Edit ${name}` : 'Connect a data source']]} /><PageHeader title={p.get('edit') && k ? `Edit ${name}` : `Connect ${k ? k.t : 'a data source'}`} focusable {code} purpose="A system Pacto reads, never writes, to see what runs and who owns it." />
-<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
+<ol class="pipe" aria-label="Steps">{#each STEPS as l, i (l)}<li class={i + 1 < step ? 'done' : i + 1 === step ? 'cur' : ''}>{#if i + 1 > step && (!k || bad)}<span aria-disabled="true" title={!k ? 'Pick a kind first' : stop}><span class="pn">{i + 1}</span>{l}</span>{:else}<a href={wq(pathOf(), { step: i + 1 })} data-keeps-input aria-current={i + 1 === step ? 'step' : undefined}><span class="pn">{i + 1 < step ? '✓' : i + 1}</span>{l}</a>{/if}</li>{/each}</ol>
 {#if done && k}
   {@const to = p.get('to')}{@const ref = p.get('ref') || ''}{@const at = scopeOf(values)}
   <section class="peak" role="status" data-cf-result={to ? 'Proposed' : p.get('draft') ? 'Needs a second signature' : 'Published'}><h2><span class="g g-ok" aria-hidden="true">✓</span> {to ? `Source ${name} waits in team ${possessive(to)} Review` : p.get('draft') ? `Source ${name} waits for a person to accept it` : `Source ${name} is connected`}</h2>
@@ -239,6 +240,6 @@
   <p class="more" data-src-path>Review and publish below connects it.</p><details class="md" data-src-cli><summary>Or from a terminal</summary><Cli s="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" mcp="pacto_block_plan" /></details><SrcSetup kind={k?.id ?? ''} {ep} onpick={onProv} cluster={CL?.hub.name ?? ''} point="pacto block plan source/{name} --values-json '{JSON.stringify(values)}'" />{@render nav('Review and publish')}
 {:else if k}
   {#if checking}<p class="more" role="status" data-src-checking>{CHECKING}</p>
-  {:else if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })}>Back to the choices</a></p>
+  {:else if bad}<Refusal r={{ code: bad.code, message: bad.msg }} /><p><a href={wq(pathOf(), { step: 2 })} data-keeps-input>Back to the choices</a></p>
   {:else}<ChangeFlow {flow} kind="source" owner={PLATFORM} {name} home="#/sources" {sentences} steps={false} drawer what="source {name}" keep={wq(pathOf(), { step: 2 })} notes={[`Pacto starts reading ${k.g}. Read only: Pacto never writes to ${k.t}, and no service changes state until Pacto reads it.`, `Pacto checks ${andList(['the document', 'the allowed hosts', ...(doc?.scope === 'ns' ? ['the other appliers'] : [])])}. Publishing signs the source declaration and addresses it by its digest. No Git commit.`]} done={`${k.t} is connected: Pacto reads it on its next snapshot.`} after={{ text: 'Every connected source is listed in Data sources.', href: '#/sources', act: 'Back to Data sources' }}>{#snippet edit()}{/snippet}</ChangeFlow>{/if}
 {/if}
