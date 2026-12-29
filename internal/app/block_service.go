@@ -259,7 +259,7 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 // published, as one change with its configurations, attachments and
 // template, so its one plan says what it holds and what uses what.
 func blankEdit(c block.Change) bool {
-	return c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && c.Edit != nil && len(c.Edit.Set) > 0 && !accepts(c)
+	return c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && len(block.EditSet(c)) > 0 && !accepts(c)
 }
 
 // editBlank is plan p of c's blank contract with c's edit applied by
@@ -273,7 +273,7 @@ func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (
 	if caller.EditContract == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no contract: plan the new service with no edit, then edit it once it is published")
 	}
-	set := c.Edit.Set
+	set := block.EditSet(c) // the preview adds its own environment once (planScratch)
 	if caller.Declare.Fleet != nil {
 		// each block that sends through a gateway answers at the new service's address in each environment it declares
 		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
