@@ -1,1 +1,0 @@
-import{Al as e,Es as t,Jl as n,Kl as r,Ks as i}from"./index-CI4hedTP.js";var a=n(null),o=null,s=()=>{if(!o){let e=i.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return e(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;t(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};
