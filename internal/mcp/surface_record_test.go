@@ -4,12 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // doubled is the first word text repeats back to back ("then then"),
@@ -25,9 +26,9 @@ func doubled(text string) string {
 }
 
 // TestEverySurfaceReadsTheOneTaskRecord (unified audit R5-38, RC19): on
-// every server shape, the instructions, the agent context and
-// pacto_capabilities read the one task record the same way: the tasks the
-// instructions and the agent context mark not served here are exactly
+// every server shape, the agent context and pacto_capabilities read the
+// one task record the same way: the builder tasks the agent context marks
+// not served here are exactly
 // those capabilities answers servedHere false, which are exactly those
 // whose tool tools/list lacks; every tool a surface names is listed or
 // marked with where it runs; no surface repeats a word back to back, and
@@ -40,7 +41,7 @@ func TestEverySurfaceReadsTheOneTaskRecord(t *testing.T) {
 	for name, m := range map[string]Modes{"default": defaultModes(), "fleet": fleetOnly, "full": full} {
 		checkSurfacesReadOneRecord(t, name, m)
 	}
-	if d := doubled(block.TaskIndexCLI() + "\n" + ToolFamilyModes()); d != "" {
+	if d := doubled(tasks.TaskIndexCLI() + "\n" + tasks.FamilyModes()); d != "" {
 		t.Errorf("pacto --help repeats a word: %q", d)
 	}
 	checkCaveatsKeepTheirSurface(t)
@@ -83,8 +84,9 @@ func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
 		if c.Served != listed[c.Tool] {
 			t.Errorf("%s: capabilities says %q servedHere=%v, tools/list lists %s: %v", name, c.Task, c.Served, c.Tool, listed[c.Tool])
 		}
-		if marked := strings.Contains(instr, c.Task+notServedHere+": "); marked == c.Served {
-			t.Errorf("%s: the instructions mark %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
+		// the agent context lists the builder tasks with a tool (tasks.Build); the instructions only served Start tasks
+		if c.Tool == "" || !slices.ContainsFunc(tasks.Build(), func(b tasks.Task) bool { return b.Name == c.Task }) {
+			continue
 		}
 		if marked := strings.Contains(ac, "- "+c.Task+notServedHere+" ("); marked == c.Served {
 			t.Errorf("%s: the agent context marks %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
@@ -105,7 +107,7 @@ func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
 func checkCaveatsKeepTheirSurface(t *testing.T) {
 	t.Helper()
 	flag, arg := regexp.MustCompile(`--[a-z]`), regexp.MustCompile(`\b[a-z]+_[a-z_]+\b`)
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Tasks() {
 		if c := task.CaveatFor(true); flag.MatchString(c) {
 			t.Errorf("%q: its MCP caveat names a CLI flag: %s", task.Name, c)
 		}

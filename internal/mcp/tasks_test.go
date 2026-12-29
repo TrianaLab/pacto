@@ -12,21 +12,23 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // TestEveryBuilderTaskIsReachable (cold test 9, B7): every builder task
-// names a tool a documented pacto mcp mode serves, and the instructions,
-// the agent context and pacto_capabilities name the task and its call, so
-// an agent that reads any one of them finds a route, a certificate and a
-// temporary environment.
+// names a tool a documented pacto mcp mode serves, and the agent context
+// names the task with its call, its CLI and its caveat, so an agent finds
+// a route, a certificate and a temporary environment.
 func TestEveryBuilderTaskIsReachable(t *testing.T) {
 	full := composedModes(t, true)
 	full.Bundle, full.Transport = nil, "stdio"
 	servers := map[string]*mcpsdk.Server{"": mustNew("test", Authoring{}, defaultModes()), "--delivery": mustNew("test", Authoring{}, full),
 		"--fleet": mustNew("test", Authoring{}, fleetExportModes(t))}
 	ctxText := AgentContext(func(string) bool { return true })
-	instr := catalogSession(t, servers[""]).InitializeResult().Instructions
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Build() {
+		if task.Tool == "" {
+			continue // a hole pkg/tasks/testdata/gaps.yaml names, held by internal/cli TestCapabilityBySurface
+		}
 		srv, ok := servers[task.Mode]
 		if !ok {
 			t.Fatalf("%s: mode %q is no documented pacto mcp mode", task.Name, task.Mode)
@@ -34,61 +36,46 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 		if !servedNames(context.Background(), srv)(task.Tool) {
 			t.Errorf("%s: pacto mcp %s does not serve %s", task.Name, task.Mode, task.Tool)
 		}
-		for _, why := range taskSurfaceDefects(task, instr, ctxText) {
+		for _, why := range taskSurfaceDefects(task, ctxText) {
 			t.Error(why)
 		}
 	}
 	for _, want := range []string{"route", "certificate", "temporary environment"} {
-		if !strings.Contains(strings.ToLower(block.TaskIndexMCP()), want) {
-			t.Errorf("the task index names no %s", want)
+		if !strings.Contains(strings.ToLower(ctxText), want) {
+			t.Errorf("the agent context names no %s", want)
 		}
 	}
 }
 
 // taskSurfaceDefects lists how the surfaces fail to name builder task task.
-func taskSurfaceDefects(task block.Task, instr, ctxText string) []string {
+func taskSurfaceDefects(task tasks.Task, ctxText string) []string {
 	var out []string
-	if !inAnyFamily(task.Tool) {
+	if !tasks.IsTool(task.Tool) {
 		out = append(out, fmt.Sprintf("%s: %s is in no tool family", task.Name, task.Tool))
 	}
 	if !strings.Contains(task.MCP, task.Tool) {
 		out = append(out, fmt.Sprintf("%s: its call %q does not name %s", task.Name, task.MCP, task.Tool))
 	}
-	if !strings.Contains(instr, task.Name+": ") && !strings.Contains(instr, task.Name+notServedHere+": ") {
-		out = append(out, fmt.Sprintf("the default instructions do not name %q", task.Name))
-	}
 	if !strings.Contains(ctxText, "- "+task.Name+" (") || !strings.Contains(ctxText, task.CLI) {
 		out = append(out, fmt.Sprintf("the agent context does not name %q with its CLI", task.Name))
 	}
 	// a task's caveat is read on every surface that names it (cold test r18 R18-2)
-	if task.Caveat != "" && (!strings.Contains(instr, task.CaveatFor(true)) || !strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(block.TaskIndexCLI(), task.Caveat)) {
+	if task.Caveat != "" && (!strings.Contains(ctxText, task.CaveatFor(true)) || !strings.Contains(tasks.TaskIndexCLI(), task.Caveat)) {
 		out = append(out, fmt.Sprintf("%s: its caveat is missing from a surface", task.Name))
 	}
 	return out
 }
 
-// inAnyFamily reports whether a tool family lists tool.
-func inAnyFamily(tool string) bool {
-	for _, f := range toolFamilies {
-		for _, name := range f.tools {
-			if name == tool {
-				return true
-			}
-		}
-	}
-	return false
-}
-
 // TestToolFamilyModesNameEveryFamily: pacto --help and pacto_capabilities
 // say which pacto mcp flag serves each family, and the one restart command.
 func TestToolFamilyModesNameEveryFamily(t *testing.T) {
-	text := ToolFamilyModes()
-	for _, f := range toolFamilies {
-		if !strings.Contains(text, f.name+" (") {
-			t.Errorf("ToolFamilyModes names no %s:\n%s", f.name, text)
+	text := tasks.FamilyModes()
+	for _, f := range tasks.Families {
+		if !strings.Contains(text, f.Name+" (") {
+			t.Errorf("ToolFamilyModes names no %s:\n%s", f.Name, text)
 		}
 	}
-	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + clustersMode + "; pacto_fleet_audit: pacto mcp " + auditMode + ")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", RestartCommand("<registry>")} {
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + tasks.ClustersMode + "; pacto_fleet_audit: pacto mcp " + tasks.AuditMode + ")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
 		}
@@ -114,14 +101,14 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true, Pending: unreachableDrafts(t)}}),
 	}
 	servers["--delivery"] = servers["--fleet"]
-	servers[auditMode], servers[clustersMode] = servers["--fleet"], servers["--fleet"] // composedModes reads both sources
-	if modeOf("pacto_nope") != "" || callWith("t", nil, "x", "") != `t {"x":"<ask the person>"}` {
+	servers[tasks.AuditMode], servers[tasks.ClustersMode] = servers["--fleet"], servers["--fleet"] // composedModes reads both sources
+	if tasks.ModeOf("pacto_nope") != "" || callWith("t", nil, "x", "") != `t {"x":"<ask the person>"}` {
 		t.Error("a tool no family lists has no mode, and a call with no arguments names only the one asked for")
 	}
-	text := ToolFamilyModes()
-	for _, f := range toolFamilies {
-		for _, tool := range f.tools {
-			mode := modeOf(tool)
+	text := tasks.FamilyModes()
+	for _, f := range tasks.Families {
+		for _, tool := range f.Tools {
+			mode := tasks.ModeOf(tool)
 			srv, ok := servers[mode]
 			if !ok {
 				t.Fatalf("%s: %q is no documented pacto mcp mode", tool, mode)
@@ -129,7 +116,7 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			if !servedNames(context.Background(), srv)(tool) {
 				t.Errorf("%s: pacto mcp %s does not serve it", tool, mode)
 			}
-			if _, own := toolModes[tool]; own && !strings.Contains(text, tool+": pacto mcp "+mode) {
+			if mode != tasks.FamilyMode(f.Name) && !strings.Contains(text, tool+": pacto mcp "+mode) {
 				t.Errorf("pacto --help does not name the mode of %s:\n%s", tool, text)
 			}
 		}
@@ -142,14 +129,14 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 func TestOwnServersServeWhatHelpSays(t *testing.T) {
 	cat, _ := platformCatalog(t)
 	servers := map[string]*mcpsdk.Server{"--publish": NewPublishServer("test", nil, Authoring{}), "--root <ref>": NewCatalogServer("test", cat)}
-	text := ToolFamilyModes()
-	for _, o := range ownServers {
-		got := slices.Sorted(maps.Keys(listTools(t, servers[o.mode])))
-		if want := slices.Sorted(slices.Values(o.tools)); !slices.Equal(got, want) {
-			t.Errorf("pacto mcp %s serves %v, help says %v", o.mode, got, want)
+	text := tasks.FamilyModes()
+	for _, o := range tasks.OwnServers {
+		got := slices.Sorted(maps.Keys(listTools(t, servers[o.Mode])))
+		if want := slices.Sorted(slices.Values(o.Tools)); !slices.Equal(got, want) {
+			t.Errorf("pacto mcp %s serves %v, help says %v", o.Mode, got, want)
 		}
-		if !strings.Contains(text, "pacto mcp "+o.mode+" serves "+o.serves) {
-			t.Errorf("help does not say what pacto mcp %s serves:\n%s", o.mode, text)
+		if !strings.Contains(text, "pacto mcp "+o.Mode+" serves "+o.Serves) {
+			t.Errorf("help does not say what pacto mcp %s serves:\n%s", o.Mode, text)
 		}
 	}
 	if strings.Contains(text, "(every pacto mcp over stdio)") || strings.Contains(text, "(every pacto mcp over stdio;") {
@@ -157,17 +144,18 @@ func TestOwnServersServeWhatHelpSays(t *testing.T) {
 	}
 }
 
-// TestCapabilitiesAnswersTasks: pacto_capabilities lists every builder
-// task with whether this server serves its tool, and the tool families.
+// TestCapabilitiesAnswersTasks: pacto_capabilities lists every task of
+// the registry with whether this server serves its tool, and the tool families.
 func TestCapabilitiesAnswersTasks(t *testing.T) {
 	got := capabilitiesOf(t, Authoring{}, defaultModes())
-	tasks, _ := got["tasks"].([]any)
-	if len(tasks) != len(block.Tasks()) || got["toolFamilies"] != ToolFamilyModes() {
-		t.Fatalf("capabilities tasks %d, families %v", len(tasks), got["toolFamilies"])
+	answered, _ := got["tasks"].([]any)
+	if len(answered) != len(tasks.Tasks()) || got["toolFamilies"] != tasks.FamilyModes() {
+		t.Fatalf("capabilities tasks %d, families %v", len(answered), got["toolFamilies"])
 	}
-	for _, raw := range tasks {
+	for _, raw := range answered {
 		task, _ := raw.(map[string]any)
-		want := task["mode"] == nil || task["mode"] == "" // a delivery or fleet task is served by a server of that mode only
+		// a delivery or fleet task is served by a server of that mode only, a task with no tool by none
+		want := task["tool"] != "" && (task["mode"] == nil || task["mode"] == "")
 		if task["servedHere"] != want {
 			t.Errorf("%v (%v): servedHere %v, want %v", task["task"], task["tool"], task["servedHere"], want)
 		}

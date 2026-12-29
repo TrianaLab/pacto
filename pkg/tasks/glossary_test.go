@@ -1,4 +1,4 @@
-package block
+package tasks
 
 import (
 	"encoding/json"

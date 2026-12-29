@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/mdsafe"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // refusalReferencePath is the generated refusal reference page.
@@ -46,7 +47,32 @@ func writeRefusalPage(defaultRun bool) error {
 		return err
 	}
 	fmt.Printf("Generated %s\n", refusalReferencePath)
+	if err := writeToolTable(); err != nil {
+		return err
+	}
 	return writeRefusalMessagesFile()
+}
+
+// mcpReferencePath is the docs page whose tool table the task registry
+// renders.
+const mcpReferencePath = "docs/mcp-reference.md"
+
+// writeToolTable writes the MCP reference's "Which server serves each
+// tool" table from pkg/tasks.
+func writeToolTable() error {
+	raw, err := os.ReadFile(mcpReferencePath)
+	if err != nil {
+		return err
+	}
+	doc, ok := tasks.WithToolTable(string(raw))
+	if !ok {
+		return fmt.Errorf("%s holds no pacto:tools markers", mcpReferencePath)
+	}
+	if err := os.WriteFile(mcpReferencePath, []byte(doc), 0o644); err != nil { //nolint:gosec // a docs page in the repository
+		return err
+	}
+	fmt.Printf("Generated the tool table in %s\n", mcpReferencePath)
+	return nil
 }
 
 // writeRefusalReference writes the refusal reference page from the catalog:

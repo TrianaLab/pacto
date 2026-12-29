@@ -1,0 +1,257 @@
+package tasks
+
+import (
+	"fmt"
+	"os"
+	"reflect"
+	"regexp"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/block"
+)
+
+// TestTaskIndexes (cold test 9, B7): the build index names every builder
+// task the CLI does with its command and level, every level says what the
+// next one changes, and a task's MCP call names its tool.
+func TestTaskIndexes(t *testing.T) {
+	cli := TaskIndexCLI()
+	if !strings.HasPrefix(cli, TaskIndexIntro) {
+		t.Errorf("the CLI index does not open with the intro:\n%s", cli)
+	}
+	for _, task := range Build() {
+		if task.CLI != "" && !strings.Contains(cli, task.Name+" ("+block.LevelName(task.Level)+"):\n    "+task.CLI) {
+			t.Errorf("the CLI index lacks %q", task.Name)
+		}
+		if (task.Tool == "") != (task.MCP == "") || task.Tool != "" && !strings.Contains(task.MCP, task.Tool) {
+			t.Errorf("%s: its MCP call %q and its tool %q disagree", task.Name, task.MCP, task.Tool)
+		}
+	}
+	for i := range block.BuildLevels[:len(block.BuildLevels)-1] {
+		if !strings.Contains(TaskIndexIntro, fmt.Sprintf("level %d, the %s: %s", i+2, block.BuildLevels[i+1].Name, block.BuildLevels[i+1].Changes)) {
+			t.Errorf("level %d does not say what the next level changes", i+1)
+		}
+	}
+}
+
+// TestPreviewTaskIsATask (cold test 10, B8): the preview step an edit
+// chains is the preview task the indexes list.
+func TestPreviewTaskIsATask(t *testing.T) {
+	p := PreviewTask()
+	found := false
+	for _, task := range Tasks() {
+		found = found || reflect.DeepEqual(task, p)
+	}
+	if !found || p.Tool != "pacto_block_publish" {
+		t.Fatalf("preview task %+v", p)
+	}
+}
+
+// TestEveryLevelHasAnAgentPath (unified audit U21): every abstraction level
+// and the platform plane has a task, and the paths a level needs are in the
+// record: an offering's defaults and availability, an interface field with
+// its default, the cloud accounts of level 5 linked to the producer's
+// identity, and reading a platform document's schema first.
+func TestEveryLevelHasAnAgentPath(t *testing.T) {
+	byLevel := map[int]string{}
+	for _, task := range Build() {
+		byLevel[task.Level] += task.Name + " " + task.MCP + " " + task.CaveatMCP + "\n"
+	}
+	for level, wants := range map[int][]string{
+		0: {"kind: stage", "detail: input_schema"},
+		1: {"kind: service"},
+		2: {"adapterValues.<field>", "adapters.<env>.values.<field>", "environments.<env>.offerings", "default"},
+		3: {"core.properties.<field>", "default"},
+		4: {"adapters.<env>.ref", "kind: adapter"},
+		5: {"kind: producer", "allowedAccounts", "cloud identity"},
+	} {
+		for _, w := range wants {
+			if !strings.Contains(byLevel[level], w) {
+				t.Errorf("%s has no agent path naming %q:\n%s", block.LevelName(level), w, byLevel[level])
+			}
+		}
+	}
+}
+
+// TestEveryLevelAndGoalHasATask (unified audit V22, RC19): every level the
+// builder names, the platform plane included, and every goal of the
+// abstraction-level amendment (composition among them) has a task, so no
+// level or goal is missing from the help, the capabilities and the MCP
+// instructions that render the task record.
+func TestEveryLevelAndGoalHasATask(t *testing.T) {
+	levels := map[int]bool{}
+	for _, task := range Build() {
+		levels[task.Level] = true
+	}
+	for level := range len(block.BuildLevels) + 1 {
+		if !levels[level] {
+			t.Errorf("no task at %s", block.LevelName(level))
+		}
+	}
+	for _, goal := range []string{"Create a service", "Offer to teams", "Compose several offerings", "Define an interface", "Switch an offering's adapter",
+		"Install a producer", "Limit the cloud accounts", "Change a Stage", "Make an offering available"} {
+		if !strings.Contains(TaskIndexCLI(), goal) {
+			t.Errorf("no task for the goal %q", goal)
+		}
+	}
+}
+
+// TestEveryOfferingPathIsInHelp (R10-31, RC19): every path an offering's
+// binding takes (OfferingEditPaths, the MCP schema's list) is named by a task
+// recipe on both surfaces, so the help, the schema and the capabilities read
+// one record: adapters.<env>.values was in the schema and in no help.
+func TestEveryOfferingPathIsInHelp(t *testing.T) {
+	var cli, mcp strings.Builder
+	for _, task := range Tasks() {
+		cli.WriteString(task.CLI + task.Caveat + "\n")
+		mcp.WriteString(task.MCP + task.CaveatMCP + "\n")
+	}
+	for _, p := range block.OfferingEditPaths {
+		stem, _, _ := strings.Cut(p, ".<field>")
+		stem, _, _ = strings.Cut(stem, ".<class>")
+		if !strings.Contains(cli.String(), stem) || !strings.Contains(mcp.String(), stem) {
+			t.Errorf("%s: no task recipe names it on the CLI and over MCP", p)
+		}
+	}
+}
+
+// TestLevelFourSwitchesTheBinding (unified audit R12-33): the level 4 task
+// switches the adapter an offering's binding names (adapters.<env>.ref) on
+// both surfaces; writing a new adapter is its caveat, never the task.
+func TestLevelFourSwitchesTheBinding(t *testing.T) {
+	for _, task := range Tasks() {
+		if task.Level != 4 {
+			continue
+		}
+		if !strings.Contains(task.CLI, "offering/<name> --set adapters.<env>.ref=") || !strings.Contains(task.MCP, `"adapters.<env>.ref"`) ||
+			strings.Contains(task.CLI, "--start scratch") {
+			t.Errorf("%s: %s | %s", task.Name, task.CLI, task.MCP)
+		}
+	}
+}
+
+// TestTaskMCPRenderingNamesNoCommand (unified audit R13-36, RC19): for
+// every task record, what an MCP surface renders of it (its call and its
+// caveat in MCP words) names tools, never a CLI command; only pacto mcp,
+// the server a person starts, may be named.
+func TestTaskMCPRenderingNamesNoCommand(t *testing.T) {
+	cli := regexp.MustCompile(`\bpacto [a-z][a-z-]*`)
+	for _, task := range Tasks() {
+		for _, m := range cli.FindAllString(task.MCP+" "+task.CaveatFor(true), -1) {
+			if m != "pacto mcp" {
+				t.Errorf("%s: its MCP rendering names the CLI command %q: %s (%s)", task.Name, m, task.MCP, task.CaveatFor(true))
+			}
+		}
+	}
+	// the rules MCP text and the agent context render (their CLI twins,
+	// RulePreviewCLI and RuleOfferingsCLI, are CLI help's)
+	for name, rule := range map[string]string{"RuleDeliver": block.RuleDeliver, "RulePreview": block.RulePreview, "RuleOfferings": block.RuleOfferings,
+		"RuleTwoPeople": block.RuleTwoPeople, "RuleReads": block.RuleReads, "RulePreviewValues": block.RulePreviewValues, "RuleImpact": block.RuleImpact,
+		"RuleNeverApprove": block.RuleNeverApprove, "RuleUnknown": block.RuleUnknown} {
+		for _, m := range cli.FindAllString(rule, -1) {
+			if m != "pacto mcp" {
+				t.Errorf("%s, rendered over MCP, names the CLI command %q", name, m)
+			}
+		}
+	}
+}
+
+// TestEveryTaskIsGroupedOnce: every task has a unique name and is part of
+// See, Gate or Deliver; the six Start tasks are product review #706's
+// (section 4.4), in its order; a door is one of the three Build doors.
+func TestEveryTaskIsGroupedOnce(t *testing.T) {
+	seen := map[string]bool{}
+	for _, task := range Tasks() {
+		if seen[task.Name] {
+			t.Errorf("%q is listed twice", task.Name)
+		}
+		seen[task.Name] = true
+		if !slices.Contains([]string{"see", "gate", "deliver"}, task.Group) {
+			t.Errorf("%q: group %q is none of see, gate and deliver", task.Name, task.Group)
+		}
+		if task.Door != "" && !slices.ContainsFunc(Doors, func(d Door) bool { return d.ID == task.Door }) {
+			t.Errorf("%q: door %q is no Build door", task.Name, task.Door)
+		}
+	}
+	var start []string
+	for _, task := range Start() {
+		start = append(start, task.Command)
+	}
+	if want := []string{"init", "validate", "diff", "impact", "ci init", "mcp"}; !slices.Equal(start, want) {
+		t.Errorf("Start here lists %v, want %v", start, want)
+	}
+}
+
+// TestCommandOf: a task's command is the cobra path its CLI runs.
+func TestCommandOf(t *testing.T) {
+	for cli, want := range map[string]string{"pacto block plan service/<name> --set x": "block plan", "pacto init <name>": "init",
+		"pacto block get stage --detail input_schema": "block get", "pacto ci init": "ci init", "": ""} {
+		if got := commandOf(cli); got != want {
+			t.Errorf("commandOf(%q) = %q, want %q", cli, got, want)
+		}
+	}
+}
+
+// TestInstructionsNameOnlyServedTools: for any set of served tools, the
+// instructions name only tools in it, hold the three rules and point at
+// the agent context, and fit 20 lines of text.
+func TestInstructionsNameOnlyServedTools(t *testing.T) {
+	var all []string
+	for _, f := range Families {
+		all = append(all, f.Tools...)
+	}
+	name := regexp.MustCompile(`pacto_[a-z_]*[a-z]`)
+	for seed := range 64 {
+		served := map[string]bool{}
+		for i, tool := range all {
+			served[tool] = (i*7+seed*13)%(seed%5+2) == 0
+		}
+		text := Instructions(func(n string) bool { return served[n] })
+		for _, n := range name.FindAllString(text, -1) {
+			if !served[n] {
+				t.Fatalf("seed %d: the instructions name %s, which is not served:\n%s", seed, n, text)
+			}
+		}
+		for _, want := range append(slices.Clone(Rules), AgentContextURI) {
+			if !strings.Contains(text, want) {
+				t.Fatalf("seed %d: the instructions lack %q", seed, want)
+			}
+		}
+		if n := nonBlankLines(text); n > 20 {
+			t.Fatalf("seed %d: the instructions are %d lines, over 20:\n%s", seed, n, text)
+		}
+	}
+}
+
+// nonBlankLines counts the lines of text that hold any.
+func nonBlankLines(text string) int {
+	n := 0
+	for _, l := range strings.Split(text, "\n") {
+		if strings.TrimSpace(l) != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// TestToolTableInDocs: the MCP reference's "Which server serves each
+// tool" table is the one Families renders, between its pacto:tools
+// markers; make gen-cli-docs writes it.
+func TestToolTableInDocs(t *testing.T) {
+	const path = "../../docs/mcp-reference.md"
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, ok := WithToolTable(string(raw))
+	if !ok {
+		t.Fatalf("%s holds no pacto:tools markers", path)
+	}
+	if string(raw) != want {
+		t.Errorf("%s's tool table drifted from tasks.Families; run make gen-cli-docs", path)
+	}
+	if _, ok := WithToolTable("no markers"); ok {
+		t.Error("a page with no markers took the table")
+	}
+}

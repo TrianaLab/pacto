@@ -65,10 +65,10 @@ func TestStatsToolRegisteredOnlyWithProvider(t *testing.T) {
 
 func TestStatsInstructionsOnlyWhenRegistered(t *testing.T) {
 	p, _ := stubStats(&stats.Stats{}, nil)
-	if !strings.Contains(instructionsFor(Authoring{}, statsModes(t, p, nil)), statsInstructions) {
+	if !strings.Contains(contextOf(t, Authoring{}, statsModes(t, p, nil)), statsInstructions) {
 		t.Error("no stats instructions with a provider")
 	}
-	if strings.Contains(instructionsFor(Authoring{}, statsModes(t, nil, nil)), "pacto_stats") {
+	if strings.Contains(contextOf(t, Authoring{}, statsModes(t, nil, nil)), "pacto_stats") {
 		t.Error("stats instructions without a provider")
 	}
 }

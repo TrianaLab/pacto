@@ -11,6 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // unhinted is every tool text names that served lacks and hinted does not
@@ -18,7 +19,7 @@ import (
 func unhinted(text, hinted string, served map[string]bool) []string {
 	var out []string
 	for _, n := range toolNameRE.FindAllString(text, -1) {
-		if isPactoTool(n) && !served[n] && !strings.Contains(hinted, n+unservedMark(n)) && !slices.Contains(out, n) {
+		if tasks.IsTool(n) && !served[n] && !strings.Contains(hinted, n+unservedMark(n)) && !slices.Contains(out, n) {
 			out = append(out, n)
 		}
 	}

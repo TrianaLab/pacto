@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 const capabilitiesInstructions = "Call pacto_capabilities to learn which modes this server serves, " +
@@ -66,7 +67,7 @@ type capabilitiesAnswer struct {
 
 // capabilityTask is one builder task as pacto_capabilities answers it.
 type capabilityTask struct {
-	block.Task
+	tasks.Task
 	Served bool `json:"servedHere"`
 }
 
@@ -183,7 +184,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	out.Installation = q.Installation(in)
 	unreachable := settleWrites(ctx, m, &out, writes)
 	whatToAsk(&out, m, unreachable)
-	out.ToolFamilies = ToolFamilyModes()
+	out.ToolFamilies = tasks.FamilyModes()
 	return out, nil
 }
 
@@ -272,13 +273,13 @@ func whatToAsk(out *capabilitiesAnswer, m Modes, unreachable string) {
 	}
 	out.WritesSummary = writesSummary(m, *out, unreachable)
 	if m.Fleet == nil || m.Delivery == nil {
-		out.RestartAs = RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))
+		out.RestartAs = tasks.RestartCommand(cmp.Or(deref(out.Registry), "<registry>"))
 	}
 }
 
 // tasksServed is every builder task with whether s serves its tool.
 func tasksServed(s func(string) bool) []capabilityTask {
-	tasks := block.Tasks()
+	tasks := tasks.Tasks()
 	out := make([]capabilityTask, len(tasks))
 	for i, t := range tasks {
 		out[i] = capabilityTask{Task: t, Served: s(t.Tool)}

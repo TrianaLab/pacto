@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // newFleetCommand builds the `pacto fleet` command group: a fleet-scoped,
@@ -248,7 +249,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	snapshots, _ := cmd.Flags().GetStringArray("target-snapshot")
 	index, _ := cmd.Flags().GetString("index")
 	if f := cmd.Flags().Lookup("registry"); index == "" && f != nil && f.Annotations[fleetRegistryIndex] != nil && f.Value.String() != "" {
-		index = pactomcp.IndexOf(f.Value.String())
+		index = tasks.IndexOf(f.Value.String())
 	}
 	discover, _ := cmd.Flags().GetStringArray("discover")
 	prov := app.NewProvenanceChecker()

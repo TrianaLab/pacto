@@ -24,10 +24,10 @@
 - {rule: claim/data-box, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: claim/data-box, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: claim/data-box, path: internal/mcp/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
-- {rule: claim/data-box, path: pkg/block/, count: 1, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/data-box, path: pkg/dashboard/, count: 5, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/data-box, path: pkg/dashboard/frontend/, count: 55, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/data-box, path: pkg/facts/, count: 2, owner: W3, why: "the builder and Offerings rename it (section 3)"}
+- {rule: claim/data-box, path: pkg/tasks/, count: 1, owner: W3, why: "the builder and Offerings rename it (section 3); the task registry moved it from pkg/block in W0c"}
 - {rule: claim/data-box, path: pkg/fleet/, count: 9, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/your-requests-label, path: pkg/dashboard/frontend/, count: 10, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/create-infrastructure, path: docs/, count: 6, owner: W7, why: "the claim prompt takes the verb Add with the pacto_ prefix (section 3, 4.5)"}
@@ -89,12 +89,13 @@
 - {rule: path-to-production/platform-map, path: internal/app/, count: 15, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: internal/cli/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: internal/mcp/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
-- {rule: path-to-production/platform-map, path: pkg/block/, count: 21, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
+- {rule: path-to-production/platform-map, path: pkg/block/, count: 20, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/dashboard/, count: 14, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/dashboard/frontend/, count: 204, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/delivery/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/facts/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/fleet/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
+- {rule: path-to-production/platform-map, path: pkg/tasks/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias; the task registry moved it from pkg/block in W0c"}
 - {rule: path-to-production/platform-map, path: pkg/refusal/, count: 9, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: proposal/held-operation, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: proposal/held-operation, path: integrations/kubernetes/docs/, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
@@ -113,9 +114,10 @@
 - {rule: provisioning-reporter/provider-adapter, path: internal/mcp/, count: 3, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: provisioning-reporter/provider-adapter, path: pkg/detect/, count: 1, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: skills/pacto-skill, path: cmd/gendocs/, count: 1, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
-- {rule: skills/pacto-skill, path: docs/, count: 9, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
+- {rule: skills/pacto-skill, path: docs/, count: 11, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
 - {rule: skills/pacto-skill, path: internal/cli/, count: 1, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
-- {rule: skills/pacto-skill, path: internal/mcp/, count: 7, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
+- {rule: skills/pacto-skill, path: internal/mcp/, count: 5, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
+- {rule: skills/pacto-skill, path: pkg/tasks/, count: 2, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; the tool families moved from internal/mcp to the task registry in W0c"}
 - {rule: slo-source/mira, path: cmd/gendocs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: slo-source/mira, path: docs/, count: 27, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/charts/, count: 6, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}

@@ -12,6 +12,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // recordSamples are the caller's own arguments every code is rendered for:
@@ -97,7 +98,7 @@ func checkRunnable(t *testing.T, tools map[string]*mcpsdk.Tool, code, tool, call
 	t.Helper()
 	tl := tools[tool]
 	if tl == nil {
-		if !isPactoTool(tool) {
+		if !tasks.IsTool(tool) {
 			t.Errorf("%s: the next step calls %s, which no server registers", code, tool)
 		}
 		return

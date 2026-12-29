@@ -39,6 +39,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"k8s.io/client-go/dynamic"
 )
 
@@ -91,8 +92,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"kind service and edit set to pacto_edit's fields, a draft a person publishes with pacto block publish --pending. pacto_edit, pacto_check and a " +
 			"start that reads the server's folders or another registry run beside the agent over stdio.\n\n" +
 			"A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. " +
-			"Call pacto_capabilities to learn what a server serves.\n\n" +
-			"One server does a whole change (fleet reads, delivery and block writes): " + pactomcp.RestartCommand("<registry>") + ", where <registry> is " +
+			"Call pacto_capabilities to learn what a server serves.\n\n" + tasks.FamilyModes() + " There <registry> is " +
 			"the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, " +
 			"with the registry filled in when the server knows it, as restartAs from pacto_capabilities.",
 		Example: `  # Start MCP server over stdio (default)
@@ -677,7 +677,7 @@ func impliedFleet(cmd *cobra.Command, publishMode bool) {
 		cmd.Annotations[fleetTurnedOnBy] = by
 	}
 	if on, _ := f.GetBool("fleet"); on && r != "" && !f.Changed("index") {
-		_ = f.Set("index", pactomcp.IndexOf(r)) // a bad registry fails where the block tools read it
+		_ = f.Set("index", tasks.IndexOf(r)) // a bad registry fails where the block tools read it
 	}
 }
 

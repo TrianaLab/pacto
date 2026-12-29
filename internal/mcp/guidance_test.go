@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // defaultModes is the server pacto mcp builds with no flag: the contract
@@ -93,12 +94,12 @@ func TestUnservedToolsNamedOnceWithOneRestartLine(t *testing.T) {
 		}
 	}
 	instr := s.InitializeResult().Instructions
-	if n := strings.Count(instr, RestartCommand("<registry>")); n != 1 {
+	if n := strings.Count(instr, tasks.RestartCommand("<registry>")); n != 1 {
 		t.Errorf("the instructions name the restart command %d times:\n%s", n, instr)
 	}
-	// cold test 6, B5: the restart comes right after the promise, before the agent calls any tool
-	if !strings.HasPrefix(instr, positioning.Text()+"\n\nThis server does not serve ") {
-		t.Errorf("the restart line does not follow the promise:\n%s", instr)
+	// cold test 6, B5: the restart comes right after the promise and what this server serves, before the rules
+	if !strings.HasPrefix(instr, positioning.Text()+"\n\nThis server serves ") || !strings.Contains(instr, ").\n"+tasks.RestartLine(servedNames(context.Background(), mustNew("test", Authoring{}, defaultModes())))+"\n\n- ") {
+		t.Errorf("the restart line does not follow the promise and the served families:\n%s", instr)
 	}
 }
 
@@ -121,8 +122,8 @@ func TestServedOverIsWhatServersServe(t *testing.T) {
 			t.Fatal(err)
 		}
 		real := servedNames(context.Background(), mustNew("test", Authoring{}, c.m))
-		for _, f := range toolFamilies {
-			for _, tool := range f.tools {
+		for _, f := range tasks.Families {
+			for _, tool := range f.Tools {
 				if s(tool) != real(tool) {
 					t.Errorf("%s: %s served %v, pacto skills says %v", name, tool, real(tool), s(tool))
 				}
@@ -131,7 +132,7 @@ func TestServedOverIsWhatServersServe(t *testing.T) {
 	}
 	def, _ := ServedOver("stdio", false, false)
 	text := AgentContext(def)
-	if strings.Contains(text, "pacto_fleet_search") || !strings.Contains(text, RestartCommand("<registry>")) {
+	if strings.Contains(text, "pacto_fleet_search") || !strings.Contains(text, tasks.RestartCommand("<registry>")) {
 		t.Errorf("the default agent context:\n%s", text)
 	}
 }

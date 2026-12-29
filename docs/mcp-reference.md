@@ -3,6 +3,28 @@
 This page lists the tools, inputs and limits of `pacto mcp`. For a
 walkthrough, start with [Drive Pacto from an agent](mcp-integration.md).
 
+## Which server serves each tool
+
+Every Pacto tool, by family, with the `pacto mcp` flags that serve it. The
+table is generated from the task registry (`pkg/tasks`); a server lists only
+the tools its flags serve, and its instructions name only those.
+
+<!-- pacto:tools -->
+| Family | Tools | Served by |
+|---|---|---|
+| Contract files | `pacto_edit`, `pacto_check`, `pacto_schema` | `pacto mcp` |
+| Registry writes | `pacto_publish_plan`, `pacto_publish` | `pacto mcp --publish` |
+| Building blocks | `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish`, `pacto_block_test` | `pacto mcp` |
+| Building blocks | `pacto_block_drafts`, `pacto_block_withdraw` | `pacto mcp --registry <registry>` |
+| Fleet reads | `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_explain`, `pacto_fleet_attention`, `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_status`, `pacto_fleet_facts`, `pacto_fleet_overview`, `pacto_fleet_map`, `pacto_fleet_neighborhood`, `pacto_fleet_graph`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_impact`, `pacto_stats`, `pacto_export` | `pacto mcp --fleet` |
+| Fleet reads | `pacto_fleet_clusters` | `pacto mcp --fleet --k8s --detected k8s:<namespace>/<release>` |
+| Fleet reads | `pacto_fleet_audit` | `pacto mcp --fleet --oci <repository>` |
+| Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
+| Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
+| This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
+| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+<!-- /pacto:tools -->
+
 ## Three tool families and their boundaries
 
 | Family | Tools | What they do | Safety boundary |

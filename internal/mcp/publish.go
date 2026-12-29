@@ -53,8 +53,10 @@ func publishChecksAt(checks []publish.Check, args map[string]any) []publish.Chec
 // tools and pacto_capabilities. It serves stdio only.
 func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Server {
 	m := Modes{Transport: "stdio", publish: true}
-	server := newServer(version, baseFor(a)+"\n\n"+publishInstructions+"\n\n"+capabilitiesInstructions, a, editOptions(a, m))
+	server := newBareServer(version, mcpsdk.ServerOptions{})
+	registerTools(server, a, editOptions(a, m))
 	registerCapabilitiesTool(server, a, m)
+	registerAgentContext(server, "")
 	schema := inputSchema(map[string]property{
 		"path":                {Type: "string", Description: "Contract directory (default: the server's working directory)"},
 		"revision":            {Type: "string", Description: "Source revision to stamp (default: the git commit of path, whose checkout must have no uncommitted changes)"},
@@ -109,5 +111,6 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 		}
 		return resultOrError(res, err)
 	})
+	server.AddReceivingMiddleware(sessionInstructions)
 	return server
 }

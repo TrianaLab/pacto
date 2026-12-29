@@ -59,7 +59,7 @@ func TestFleetAuditToolOnlyWithAReader(t *testing.T) {
 	}
 	m := auditModes(t, testAuditReader(t), src, nil)
 	tool := listTools(t, mustNew("test", Authoring{}, m))["pacto_fleet_audit"]
-	if tool == nil || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !strings.Contains(instructionsFor(Authoring{}, m), auditInstructions) {
+	if tool == nil || tool.Annotations == nil || !tool.Annotations.ReadOnlyHint || !strings.Contains(contextOf(t, Authoring{}, m), auditInstructions) {
 		t.Fatalf("tool = %+v", tool)
 	}
 }

@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -1200,15 +1201,12 @@ func TestBlockKindsInInstructionsAndAgentContext(t *testing.T) {
 	pl := &echoPlanner{}
 	k := block.NewKernel(block.Options{Planners: map[block.Kind]block.Planner{block.KindService: pl, block.KindPolicy: pl, block.KindProducer: pl}})
 	for name, b := range map[string]*BlockMode{"writes": {Kernel: k, Writes: true}, "drafts": {Kernel: k, Plans: true, Drafts: true}} {
-		got := instructionsFor(Authoring{}, Modes{Blocks: b})
-		for _, want := range []string{"The kinds it plans: service (", "policy (a delivery gate", "a recurring hold by day and hour in a timezone", "producer (", "a Crossplane provider"} {
+		got := contextOf(t, Authoring{}, Modes{Blocks: b})
+		for _, want := range []string{"- service: ", "- policy: a delivery gate", "a recurring hold by day and hour in a timezone", "- producer: ", "a Crossplane provider"} {
 			if !strings.Contains(got, want) {
-				t.Errorf("%s instructions lack %q:\n%s", name, want, got)
+				t.Errorf("%s agent context lacks %q:\n%s", name, want, got)
 			}
 		}
-	}
-	if got := instructionsFor(Authoring{}, Modes{Blocks: &BlockMode{Kernel: k, Plans: true}}); strings.Contains(got, "The kinds it plans") {
-		t.Errorf("a server that plans only services lists kinds:\n%s", got)
 	}
 	ctx := AgentContext(func(string) bool { return true })
 	for _, s := range block.Kinds() {
@@ -1747,8 +1745,8 @@ func TestFieldOwnersRuleOnEveryAgentSurface(t *testing.T) {
 	if p := tools["pacto_block_plan"]; p == nil || !strings.Contains(p.Description, block.RuleFieldOwners) {
 		t.Fatal("pacto_block_plan does not state the field-owner rule")
 	}
-	i := slices.IndexFunc(block.Tasks(), func(tk block.Task) bool { return strings.Contains(tk.CLI, "adapterValues.") })
-	if i < 0 || !strings.Contains(block.Tasks()[i].CaveatFor(true), "platform-") || !strings.Contains(block.Tasks()[i].CaveatFor(false), "platform-owned") {
+	i := slices.IndexFunc(tasks.Tasks(), func(tk tasks.Task) bool { return strings.Contains(tk.CLI, "adapterValues.") })
+	if i < 0 || !strings.Contains(tasks.Tasks()[i].CaveatFor(true), "platform-") || !strings.Contains(tasks.Tasks()[i].CaveatFor(false), "platform-owned") {
 		t.Fatal("the offering values task does not say who owns its fields")
 	}
 	if e, _ := refusal.Lookup(refusal.ExtensionOwnerMismatch); !strings.Contains(e.MCP, block.RuleFieldOwners) {

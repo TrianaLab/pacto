@@ -274,7 +274,7 @@ func assertResourcesAreSelfDescribing(t *testing.T, s *mcpsdk.ClientSession) {
 		t.Fatalf("ListResources: %v", err)
 	}
 	for _, r := range res.Resources {
-		if r.MIMEType != "application/json" {
+		if r.MIMEType != "application/json" && r.URI != agentContextURI { // the agent context is Markdown on every server
 			t.Errorf("resource %s MIME type = %q, want application/json", r.URI, r.MIMEType)
 		}
 		if r.Name == "" || r.Description == "" {
@@ -303,7 +303,7 @@ func TestCatalogServerExposesTheWholeDiscoverySurfaceAndNothingElse(t *testing.T
 
 	uris := resourceURIs(t, s)
 	slices.Sort(uris)
-	want := []string{"pacto://catalog", "pacto://catalog/closure", refusalsURI}
+	want := []string{agentContextURI, "pacto://catalog", "pacto://catalog/closure", refusalsURI}
 	if !slices.Equal(uris, want) {
 		t.Errorf("resources = %v, want %v", uris, want)
 	}
@@ -862,10 +862,15 @@ func TestCatalogInstructionsSeparateDiscoveryFromTheFleet(t *testing.T) {
 	cat, _ := platformCatalog(t)
 	s := catalogSession(t, NewCatalogServer("v-test", cat))
 	got := s.InitializeResult().Instructions
+	// the catalog guidance is the agent context's; the instructions name the one tool and point at it
+	ctx := readAgentContext(t, s)
 	for _, want := range []string{"pacto://catalog", "pacto_catalog_revision", "authorization", "partial"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("instructions must mention %q, got:\n%s", want, got)
+		if !strings.Contains(ctx, want) {
+			t.Errorf("the agent context must mention %q, got:\n%s", want, ctx)
 		}
+	}
+	if !strings.Contains(got, "pacto_catalog_revision") || !strings.Contains(got, agentContextURI) {
+		t.Errorf("the instructions name no catalog tool or agent context:\n%s", got)
 	}
 	// Instructions must not send a client at a tool this server does not have:
 	// catalog mode registers none of the authoring tools.

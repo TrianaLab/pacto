@@ -1,0 +1,198 @@
+# The holes of the capability-by-surface matrix (product review #706, finding B4):
+# internal/cli TestCapabilityBySurface and TestRootHelpIsOneScreen and the dashboard's
+# app/kit/tasks.test.ts fail on a hole this file does not name and on an entry no
+# hole needs, so it only shrinks. owner is the workstream (W1-W13) that fills the
+# hole, or rule for one a product rule keeps; PACTO_WAVE_FINAL=1 allows only rule.
+
+- task: "Approve or reject a decision"
+  surface: mcp
+  owner: rule
+  why: "an agent never approves: a person decides (refusal AgentsMayNotApprove)"
+- task: "Combine blocks into one offering"
+  surface: cli
+  owner: W3
+  why: "a composed offering (decision D3) needs core planner support; the CLI refuses it today (block.ComposeCaveat)"
+- task: "Combine blocks into one offering"
+  surface: mcp
+  owner: W3
+  why: "a composed offering (decision D3) needs core planner support; pacto_block_plan refuses it today (block.ComposeCaveat)"
+- task: "Add Pacto to CI"
+  surface: mcp
+  owner: W7
+  why: "no tool writes the CI step yet; the agent context names pacto ci init for the person"
+- task: "Deprecate a service or remove a claim"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: a lifecycle section on Describe a service"
+- task: "Make an offering available in an environment, or take it away"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Read a Stage's, a policy's or the platform map's schema first"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Run a day-2 operation, such as a restart"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: a day-2 operations section on the Approve a change job page"
+- task: "Add an environment from an offering"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Change a Stage, its gates or its approvals"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Add a gate to a promotion step"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Reinstall from an exported Helm chart"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: an install page section on pacto export helm"
+- task: "Approve or reject a decision"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Approve a change job page"
+- task: "Emergency access: elevate on a Stage, time-boxed"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Approve a change job page, with emergency access renamed in the docs"
+- command: "agent"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: renamed node-agent in W13, grouped in W6"
+- command: "cluster"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: cluster join and mapping, grouped in W6"
+- command: "dashboard"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: opens the dashboard; See in W6"
+- command: "doc"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a docs generator"
+- command: "evidence"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: keygen merges into key in W6"
+- command: "explain"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a refusal reader"
+- command: "generate"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a code generator"
+- command: "graph"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: merges into fleet map in W6"
+- command: "key"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: absorbs evidence keygen in W6"
+- command: "lock"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the lockfile utility"
+- command: "login"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a utility"
+- command: "logout"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a utility"
+- command: "migrate"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a contract migration utility"
+- command: "otel"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: an exporter utility"
+- command: "pack"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: hidden behind publish in W6"
+- command: "publish"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the publisher in W6, with a Publish a contract version task"
+- command: "pull"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a registry utility"
+- command: "push"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: hidden behind publish in W6"
+- command: "run"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a runtime utility"
+- command: "skills"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the agent context on the CLI"
+- command: "stats"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the stats reader"
+- command: "update"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a utility"
+- command: "version"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a utility"
+- task: "Install a producer and limit its scope"
+  surface: dashboard-label
+  owner: W5
+  why: "Build says Install a producer: the platform door names the task once its content moves there"
+- task: "Add an environment from an offering"
+  surface: dashboard-label
+  owner: W5
+  why: "Build says New environment: the platform door names the task once its content moves there"
+- task: "Add a gate to a promotion step"
+  surface: dashboard-label
+  owner: W5
+  why: "Build says Control promotions: the platform door names the task once its content moves there"
+- goal: "ladder"
+  surface: dashboard
+  owner: W5
+  why: "no task of the registry adds a ladder yet; the platform door's content (D13) brings its CLI and MCP path"
+- goal: "source"
+  surface: dashboard
+  owner: W5
+  why: "no task of the registry connects a data source yet; Data sources moves into Build > The platform (D13)"
+- goal: "cluster"
+  surface: dashboard
+  owner: W5
+  why: "no task of the registry adds a cluster yet; Clusters moves into Build > The platform (D13)"
+- goal: "agent"
+  surface: dashboard
+  owner: W5
+  why: "no task of the registry grants agent access yet; Agents moves into Build > The platform (D13)"
+- goal: "golden-path"
+  surface: dashboard
+  owner: W3
+  why: "no task of the registry saves a golden path from the catalog door yet"
+- goal: "interface"
+  surface: dashboard
+  owner: W3
+  why: "no task of the registry imports an interface as published yet (Define an interface writes a new one)"
+- goal: "adapter"
+  surface: dashboard
+  owner: W3
+  why: "no task of the registry imports an adapter as published yet"
+- goal: "catalog"
+  surface: dashboard
+  owner: W3
+  why: "no task of the registry imports another installation's catalog yet"

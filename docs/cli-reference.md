@@ -227,7 +227,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Accept a Backstage template as a golden path (level 1, service):
     pacto block plan golden-path/&lt;name&gt; --start inferred:&lt;template&gt; --backstage-url &lt;url&gt; --registry &lt;registry&gt;
 
-  Offer infrastructure to teams as an offering (level 2, offering):
+  Offer to teams (level 2, offering):
     pacto block plan offering/&lt;name&gt; --implements <interface ref> --set adapter=<adapter ref> --owner &lt;team&gt; --registry &lt;registry&gt;
 
   Set an offering's platform values (level 2, offering):
@@ -3889,7 +3889,7 @@ Every block an agent writes goes through the building-block tools (pacto_block_l
 
 A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. Call pacto_capabilities to learn what a server serves.
 
-One server does a whole change (fleet reads, delivery and block writes): pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;, where &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
+Agent tool families and the server that serves them: Contract files (every pacto mcp over stdio but --publish and --root), Registry writes (pacto mcp --publish), Building blocks (every pacto mcp over stdio but --publish and --root; pacto_block_drafts: pacto mcp --registry &lt;registry&gt;; pacto_block_withdraw: pacto mcp --registry &lt;registry&gt;), Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp --fleet --k8s --detected k8s:&lt;namespace&gt;/&lt;release&gt;; pacto_fleet_audit: pacto mcp --fleet --oci &lt;repository&gt;), Delivery (pacto mcp --delivery), Catalog (pacto mcp --root &lt;ref&gt;), This server (every pacto mcp over stdio but --publish and --root; pacto_skill: pacto mcp &lt;bundle-ref&gt;). pacto mcp --publish serves Registry writes, Contract files and pacto_capabilities; pacto mcp --root &lt;ref&gt; serves Catalog alone. --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;. There &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
 
 ```
 pacto mcp [bundle-ref] [flags]
