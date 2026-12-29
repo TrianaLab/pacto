@@ -110,7 +110,7 @@ func signed(tr *testRunner) *testRunner {
 
 func TestAdoptPublish(t *testing.T) {
 	const step = "      - adopt:\n          publish: {kind: Kustomization, namespace: flux-system, name: payments, step: gate, registry: 'reg:5000/acme', want: impact/}\n        save: OUT\n      - pass: ${OUT}\n"
-	f := (&fake{}).on("block plan", ok(`{"intentDigest":"sha256:i"}`)).on("block publish", ok(`{"ref":"reg/pacto-adoptions@sha256:p"}`)).
+	f := (&fake{}).on("block plan", ok(`{"intentDigest":"sha256:i"}`)).on("block publish", Result{Stdout: `{"ref":"reg/pacto-adoptions@sha256:p"}`, Stderr: "open http://idp/auth?x to log in\n"}).
 		on("get kustomizations.kustomize.toolkit.fluxcd.io payments", ok(`{"metadata":{}}`), ok(`{"metadata":{"annotations":{"pacto.trianalab.io/gate":"impact"}}}`))
 	tr := signed(adoptRunner(t, step, f, nil, true))
 	if fl := tr.failure(t); fl != nil {

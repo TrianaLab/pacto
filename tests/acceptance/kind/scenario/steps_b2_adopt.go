@@ -253,18 +253,17 @@ func (d *adoptStep) publish(ctx context.Context, r *Runner, s *scope, a Action) 
 	out := Result{Stdout: plan.Stdout}
 	if pl.Intent != "" && len(pl.Refusals)+len(pl.Detail.Refusals) == 0 {
 		args[1] = "publish"
-		res, err := r.adoptSign(ctx, s, append(args[:len(args)-2], "--intent", pl.Intent, "-o", "json")...)
-		if err != nil {
+		// The answer is stdout; stderr carries her login's prompt.
+		if out, err = r.adoptSign(ctx, s, append(args[:len(args)-2], "--intent", pl.Intent, "-o", "json")...); err != nil {
 			return err
 		}
-		out = Result{Stdout: res.combined()}
 	}
 	if want != "" {
 		var ans struct {
 			Ref string `json:"ref"`
 		}
 		if json.Unmarshal([]byte(out.Stdout), &ans) != nil || ans.Ref == "" {
-			return fail("alice publishes the %s step of %s %s/%s", out.Stdout, step, kind, ns, name)
+			return fail("alice publishes the %s step of %s %s/%s", out.combined(), step, kind, ns, name)
 		}
 		err := r.poll(ctx, 6*time.Minute, 3*time.Second, fmt.Sprintf("the operator applies the %s step of %s %s/%s: its annotations read %s", step, kind, ns, name, want),
 			func() (bool, string, error) {

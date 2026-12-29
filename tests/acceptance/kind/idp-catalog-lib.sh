@@ -545,10 +545,13 @@ YAML
   local bg=()
   [ -z "${IDP_BREAK_GLASS:-}" ] || bg=(--set delivery.breakGlass.enabled=true --set "delivery.breakGlass.namespaces[0]=$APP_NS" --set delivery.breakGlass.windowMinutes=10)
   # IDP_PERSON set: the install takes the person's identity provider as an
-  # approver signer, so the person's own login may sign (idp_person_up).
-  local person=()
+  # approver signer and the person as a default approver of a service's
+  # first owner, so the person's own login may sign (idp_person_up).
+  local person=() who="${IDP_PERSON%%:*}"
   [ -z "${IDP_PERSON:-}" ] || person=(--set-json "delivery.identities.signers=$(jq -nc --arg i "$OIDC_ISSUER" --rawfile r "$KEYS/person-root.json" \
-    '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')")
+    '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
+    --set-json "declare.defaultApprovers.bootstrap=$(jq -nc --arg i "$OIDC_ISSUER" --arg w "$who" \
+      '[{name: ($w | split("@")[0]), issuer: $i, subject: ("^" + ($w | gsub("\\."; "\\.")) + "$")}]')")
   idp_sets
   helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" -f "$WORK/values.yaml" "${IDP_SETS[@]}" "${push[@]}" "${bg[@]}" "${person[@]}" \
     --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"

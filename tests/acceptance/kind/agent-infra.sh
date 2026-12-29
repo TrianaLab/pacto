@@ -500,12 +500,29 @@ applied() {
   eventually 300 waits_or_concluded "$1" || fail "$1 was never applied: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
 }
 
+# targets_trust — $WORK/targets-trust.yaml, the trust config that verifies
+# the operator's signed target snapshots (the key the detected ConfigMap
+# advertises, scoped to this cluster), so a person's publish reads the
+# verified owner policy that names PERSON_B a default approver.
+targets_trust() {
+  [ ! -s "$WORK/targets-trust.yaml" ] || return 0
+  local key uid
+  key="$(kubectl -n "$NS" get configmap pacto-operator-detected -o 'jsonpath={.data.detected\.json}' | jq -r '.installation.snapshotKey // empty')"
+  uid="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
+  [ -n "$key" ] && [ -n "$uid" ] || fail "the detected ConfigMap advertises no installation.snapshotKey"
+  jq -n --arg k "$key" --arg u "$uid" \
+    '{keys: [{name: ("installation-" + $u[0:8]), publicKey: ("-----BEGIN PUBLIC KEY-----\n" + ([$k | scan(".{1,64}")] | join("\n")) + "\n-----END PUBLIC KEY-----\n"), streams: [$u + "/pacto-targets/snapshot"]}]}' \
+    > "$WORK/targets-trust.yaml"
+}
+
 # person_publish ARGS... — pacto block publish ARGS under the organization's
 # registry as PERSON_B, signed keyless after PERSON_B's own login
-# (keylesssign -as, idp_person_up); prints its JSON.
+# (keylesssign -as, idp_person_up); prints its JSON (the login prompt and
+# any error go to $WORK/person-publish.log).
 person_publish() {
+  targets_trust
   (cd "$WORK" && reg "$SIGN_BIN" -as "$IDP_PERSON" -login "$WORK/person-sigstore.env" "$PACTO" block publish "$@" --registry "$REG_HOST/acme" --oidc-issuer-url "$OIDC_ISSUER" \
-    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$KEYS/person-root.json" -o json 2>&1)
+    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$KEYS/person-root.json" --delivery-trust "$WORK/targets-trust.yaml" -o json 2>>"$WORK/person-publish.log")
 }
 
 # person_publishes_pending ID — PERSON_B finds the agent's pending draft ID
