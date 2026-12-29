@@ -1,1 +1,1 @@
-`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](plugins.md) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.
+`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](contract-reference/index.md#plugins) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.

@@ -28,7 +28,7 @@ const ON_FILL: [string, string][] = [
   ...['--iso-label-bg', '--iso-top', '--iso-plat-top', '--iso-note-bg', '--c-av-a', '--c-av-b'].map((f) => ['--c-text', f] as [string, string]),
   ...CODE.map((c) => [c, '--c-code-bg'] as [string, string]),
   // the demo switcher, dark in both themes
-  ['--c-raw-hc7d2fe', '--c-raw-h1e1b4b'], ['--c-raw-hfff', '--c-raw-h4f46e5'],
+  ['--c-raw-hf3c9b0', '--c-raw-h15130f'], ['--c-raw-hfff', '--c-raw-h9e4a24'],
 ];
 // marks that carry meaning without text: fields, the main button, focus, edges, flow dots, status dots, lines, series
 const MARK = ['--c-field-line', '--c-primary-line', '--c-accent', '--c-edge', '--c-flow-1', '--c-flow-2', '--c-ok', '--c-warn', '--c-err', '--c-info', '--iso-edge',
@@ -41,7 +41,7 @@ const DECORATION = [
   '--iso-grid', '--iso-chan', '--iso-l', '--iso-r', '--iso-plat-l', '--iso-plat-r', '--iso-plate', '--iso-plate-line', '--iso-label-line',
   ...KINDS.flatMap((k) => [`--k-${k}-l`, `--k-${k}-r`]), ...STATES.flatMap((s) => [`--s-${s}-l`, `--s-${s}-r`]),
   '--chart-grid', '--chart-axis', '--c-av-a-line', '--c-av-b-line',
-  '--c-raw-h000', '--c-raw-h111827', '--c-raw-h334155', '--c-raw-h4338ca', '--c-raw-he0e7ff', '--c-raw-rgba-0-0-0-45',
+  '--c-raw-h000', '--c-raw-h111827', '--c-raw-h334155', '--c-raw-h6e3015', '--c-raw-hf6e2d6', '--c-raw-rgba-0-0-0-45',
   '--iso-lamp-edge', '--iso-flat',
   '--iso-plat-top-7', '--iso-plat-top-14', '--iso-plat-top-20', '--iso-plat-top-30', '--iso-plat-top-36',
   '--iso-plat-l-14', '--iso-plat-l-20', '--iso-plat-r-10', '--iso-plat-r-14',

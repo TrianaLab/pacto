@@ -1,4 +1,4 @@
-# CLI Reference
+# CLI
 
 Every command accepts `-v` / `--verbose` for debug-level logging and `--help` for detailed usage. `--output-format` is a global flag taking `text` (the default), `json` or `markdown`.
 

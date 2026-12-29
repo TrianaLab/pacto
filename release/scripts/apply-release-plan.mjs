@@ -163,8 +163,7 @@ assert(pathMajor >= 2 ? majorOf(pin.version) === pathMajor : majorOf(pin.version
     .flatMap((g) => g.artifacts)
     .filter((a) => a.kind === 'oci-image' && a.coordinate);
   const pages = [
-    'docs/examples/compose-demo.md',
-    'docs/dashboard-docker.md',
+    'docs/examples/dashboard-demo.md',
     // A transcript of the operator's own startup log, which names the dashboard
     // image it deploys. Sample output ages exactly like a command does.
     'integrations/kubernetes/docs/installation.md',

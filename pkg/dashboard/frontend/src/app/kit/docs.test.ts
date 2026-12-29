@@ -1,6 +1,6 @@
 // "Learn more" links never break (release C backlog, maintainer 2026-12-17 12:15): every docs section a screen links to
-// exists in docs/ (a heading's slug or an explicit {#id}), or is one the docs cut (#652) still has to create, listed in
-// PENDING_652; and every level section of "Offer to teams" has a screen linking to it.
+// exists in docs/ (a heading's slug or an explicit {#id}); and every level section of "Offer to teams" has a screen
+// linking to it.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -34,15 +34,15 @@ describe('docs links', () => {
   it('picks the section by the address and the installed release', () => {
     expect(docsFor('#/offerings/postgresql?x=1')).toBe(LEVELS.offering);
     expect(docsFor('#/build/offer/postgresql')).toBe(LEVELS.offering);
-    expect(docsFor('#/nowhere').page).toBe('fleet-map.md');
+    expect(docsFor('#/nowhere').page).toBe('impact-what-if.md');
     // R5-30: a create flow's Learn more is the docs of what it creates
-    expect(docsFor('#/build/new?goal=agent&step=3')).toMatchObject({ page: 'mcp-integration.md', anchor: 'pick-what-the-agent-may-do' });
+    expect(docsFor('#/build/new?goal=agent&step=3')).toMatchObject({ page: 'mcp-integration.md', anchor: 'agents-propose-people-decide' });
     expect(docsFor('#/settings/agents').page).toBe('mcp-integration.md');
     expect(docsFor('#/build/new?goal=golden-path&step=1')).toBe(GOLDEN_PATH);
     expect(docsFor('#/build/new?goal=offer&step=1')).toBe(LEVELS.offering);
-    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/interfaces-and-adapters/#how-a-provision-picks-the-adapter');
-    expect(docsHref(LEVELS.offering, 'latest')).toBe('https://pacto.run/latest/platform-offerings/');
-    expect(docsHref(LEVELS.offering, ''), 'before the server answers').toBe('https://pacto.run/latest/platform-offerings/');
+    expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/offer-to-teams/#adapter');
+    expect(docsHref(LEVELS.offering, 'latest')).toBe('https://pacto.run/latest/offer-to-teams/#offering');
+    expect(docsHref(LEVELS.offering, ''), 'before the server answers').toBe('https://pacto.run/latest/offer-to-teams/#offering');
   });
 });
 

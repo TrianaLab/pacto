@@ -239,11 +239,12 @@ const docsURL = "https://pacto.run/latest/"
 
 // agentGuidance is how to describe an AI agent, inline because an agent
 // reads the tool's answer and rarely the page it links.
+// The link is written out in full so docs_check (r) resolves it against the site.
 const agentGuidance = "An AI agent is a service and uses the same sections. The tools it exposes are an interface " +
 	"of type mcp whose ref is a tools/list result; removing a tool is breaking, adding one is non-breaking. " +
 	"The model it calls is a dependency: one with a contract is compared by its range, one without is " +
 	"external: true with its version, so swapping it is potentially breaking. Its eval suite is a checks entry, " +
-	"run by an eval runner that signs its result. See " + docsURL + "contract-reference/checks/#an-agent-is-a-service"
+	"run by an eval runner that signs its result. See https://pacto.run/latest/contract-reference/#an-agent-is-a-service"
 
 // schemaResult is pacto_schema's answer: the parts of the schema by path
 // when the call names none, else the part at path.

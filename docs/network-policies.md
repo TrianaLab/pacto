@@ -54,6 +54,8 @@ writes it, or the workload controllers create the pods from that template:
 | A data offering | `<service>-to-<configuration>` | Egress to the adapter's `outputs.endpoint` |
 | An external dependency | `<service>-to-<dependency>` | Egress to the dependency's `cidrs` |
 
+### Pod labels
+
 A consumer's pods carry `pacto.trianalab.io/service` and one
 `to.pacto.trianalab.io/<provider>-<interface>` label per interface they
 require; a label name past 63 characters keeps its first 54 and adds an

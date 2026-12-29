@@ -48,7 +48,7 @@ func TestEveryWriteGoalHasAnAgentPath(t *testing.T) {
 	// the tools every server serves, as the MCP reference lists them: a
 	// publish, drafts or catalog server registers tools a composed one does not
 	var docs string
-	for _, f := range []string{"mcp-reference.md", "mcp-integration.md", "mcp-delivery-tools.md", "fleet-tools.md"} {
+	for _, f := range []string{"mcp-reference.md", "mcp-integration.md"} {
 		b, _ := os.ReadFile("../../docs/" + f)
 		docs += string(b)
 	}
@@ -198,7 +198,7 @@ func TestEveryUseCaseHasBothAgentPaths(t *testing.T) {
 		t.Fatal(err)
 	}
 	var docs string
-	for _, f := range []string{"mcp-reference.md", "mcp-integration.md", "mcp-delivery-tools.md", "fleet-tools.md"} {
+	for _, f := range []string{"mcp-reference.md", "mcp-integration.md"} {
 		b, _ := os.ReadFile("../../docs/" + f)
 		docs += string(b)
 	}

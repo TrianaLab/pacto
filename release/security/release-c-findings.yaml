@@ -129,7 +129,7 @@
   actor: A10
   scenario: With HTTPS_PROXY set, the guarded gate transport dialed the proxy as it was and the proxy reached whatever address the provider URL named -> a provider without allowPrivate got the promoter's gate input on an internal address, past the dial check.
   owner: 511-S9
-  files: [pkg/delivery/gate.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/docs/delivery-health.md]
+  files: [pkg/delivery/gate.go, integrations/kubernetes/charts/pacto-operator/values.yaml, integrations/kubernetes/docs/delivery-setup.md]
   status: fixed
   fix: "#646"
   tests:
@@ -142,7 +142,7 @@
   actor: A2
   scenario: An offering exposed a field that grants access through a path the classes missed (hostPID, hostIPC, automountServiceAccountToken, labels, annotations such as eks.amazonaws.com/role-arn, a wrapped manifest's kind or namespace) or through a free object or list parameter set on a parent of one -> a team that may request the offering set any of them with a schema-valid value.
   owner: 512-S7
-  files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/building-blocks.md]
+  files: [pkg/schemax/privileged.go:8, pkg/block/bindings.go:59, pkg/block/bindings.go:78, docs/contract-reference/index.md]
   status: fixed
   fix: "#646"
   tests:
@@ -1270,7 +1270,7 @@
   actor: A11
   scenario: pacto cluster install (and the dashboard's Get ApplicationSet) generated a member chart source that followed the chart version tag with no digest and no signature check, while docs said no generated object follows a tag -> whoever could move that tag in the chart registry changed what every member cluster runs.
   owner: 515-S14
-  files: [pkg/delivery/memberinstall.go, internal/cli/cluster_install.go, docs/install-members.md]
+  files: [pkg/delivery/memberinstall.go, internal/cli/cluster_install.go, docs/multi-cluster.md]
   status: fixed
   fix: "#646"
   tests:
@@ -1324,7 +1324,7 @@
   actor: A11
   scenario: The release signed the dashboard, operator and delivery image indexes and attested their provenance but attached no SBOM, while goal item 2 requires image SBOMs -> a consumer could not check what an image ships from a signed record of this release.
   owner: 515-S13
-  files: [.github/workflows/release.yml, docs/installation.md, integrations/kubernetes/README.md]
+  files: [.github/workflows/release.yml, docs/quickstart.md, integrations/kubernetes/README.md]
   status: fixed
   fix: "#646"
   tests:
@@ -1337,7 +1337,7 @@
   # consumer needs arm64). TestAttestPinsAreCommitShasAndIdentical and the
   # provenance list are unchanged; TestImageSubjectsAreEveryReleasedImage now
   # fails when a new image job is not in that list. Live proof is the next
-  # release run (cosign verify-attestation --type spdxjson, docs/installation.md).
+  # release run (cosign verify-attestation --type spdxjson, docs/quickstart.md).
 - id: SEC-C-045
   source: threat-model:A4
   severity: high
@@ -1531,7 +1531,7 @@
     - pkg/delivery.TestJudgeSourceMismatchRefused
     - pkg/delivery.TestSignedRecordBindsSubjectAndEnvironment
   mutation: the issuer comparison dropped from the pin match (pkg/delivery/publisher.go, p.Issuer != id.Issuer); TestStageRefusesUntrustedCIIdentity went red (another issuer accepted by the pin).
-  refuter: JudgePublisher matches a pin on issuer, repository and the exact subject and the derived rule on issuer, an anchored owner/repository pattern and the default-branch ref; each foreign identity reads NewSigner or Refused. The derived rule covers every workflow of the repository on its default branch, as docs/github-actions.md states. Replay onto another subject or environment is pinned by SEC-C-042.
+  refuter: JudgePublisher matches a pin on issuer, repository and the exact subject and the derived rule on issuer, an anchored owner/repository pattern and the default-branch ref; each foreign identity reads NewSigner or Refused. The derived rule covers every workflow of the repository on its default branch, as docs/ci.md states. Replay onto another subject or environment is pinned by SEC-C-042.
 - id: SEC-C-057
   source: threat-model:A3
   severity: medium
@@ -2000,12 +2000,12 @@
   actor: A5
   scenario: A golden path shipped files a tool runs on clone, open or commit (.devcontainer/, .vscode/tasks.json, .husky/, .envrc, .pre-commit-config.yaml, .gitmodules, .npmrc, .yarnrc.yml) -> pacto init --from wrote them without a confirmation and a golden-path plan did not hold for a person, so a dev container command ran with the repository's codespace secrets or a registry redirect reached every install.
   owner: 515-S8
-  files: [pkg/block/template.go, docs/golden-path-templates.md]
+  files: [pkg/block/template.go, docs/contract-reference/index.md]
   status: fixed
   fix: "#646"
   tests:
     - pkg/block.TestSensitiveTemplateFile
-  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). In P11b .yarnrc (the Yarn 1 registry file) became a case of its own, named in docs/golden-path-templates.md; ".yarnrc" removed from ciFiles turned it red (.yarnrc false).
+  mutation: the new ciFiles, ciDirs and .envrc entries removed; TestSensitiveTemplateFile went red (.devcontainer.json, .npmrc and the rest read false). In P11b .yarnrc (the Yarn 1 registry file) became a case of its own, named in docs/contract-reference/index.md; ".yarnrc" removed from ciFiles turned it red (.yarnrc false).
 - id: SEC-C-082
   source: red-team
   severity: medium
@@ -2249,7 +2249,7 @@
   owner: '#600'
   files: [internal/authn/authn.go, pkg/memberlink/member.go, integrations/kubernetes/cmd/main.go]
   status: refuted
-  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/post-quantum.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client, and a real handshake with the operator's metrics server (served from its own options by controller-runtime), the member link and the registry client checks it on each (P13b); the operator runs no webhook server.
+  refuter: Go 1.27 negotiates the hybrid X25519MLKEM768 by default and no Pacto TLS config sets CurvePreferences or a GODEBUG that disables ML-KEM; the dashboard, Evidence Server and HTTP MCP serve plain HTTP behind the operator's ingress, whose hybrid setting docs/support-policy.md documents. TestTLSKeepsHybridPostQuantumKeyExchange fails any override and checks the negotiated group; TestIssuerClientTrustsTheCABundle checks it on the OIDC client, and a real handshake with the operator's metrics server (served from its own options by controller-runtime), the member link and the registry client checks it on each (P13b); the operator runs no webhook server.
   tests:
     - tests/architecture.TestTLSKeepsHybridPostQuantumKeyExchange
     - internal/authn.TestIssuerClientTrustsTheCABundle
@@ -2263,7 +2263,7 @@
   actor: n/a
   scenario: No page said which Pacto surfaces resist a quantum computer, which wait on Sigstore and Flux, or how to turn on the hybrid group at a bring-your-own ingress -> an operator could not tell harvest-now exposure from forgery-only exposure or plan the rotation.
   owner: 512-S7
-  files: [docs/post-quantum.md, integrations/kubernetes/docs/delivery-record-keys.md]
+  files: [docs/support-policy.md, integrations/kubernetes/docs/delivery-setup.md]
   status: fixed
   fix: "#646"
   tests:
@@ -2533,7 +2533,7 @@
   actor: A8
   scenario: 'Unauthenticated Evidence Server reads ran a full uncached registry scan per request and a POST probed the store before verifying the body -> anyone reaching the server could exhaust the registry''s rate limit (p12 F26).'
   owner: 452-R1
-  files: [internal/evidenceoci/store.go, pkg/evidenceingest/ingest.go, docs/evidence.md]
+  files: [internal/evidenceoci/store.go, pkg/evidenceingest/ingest.go, docs/how-pacto-works.md]
   status: fixed
   fix: "#648"
   tests:
@@ -2642,7 +2642,7 @@
   actor: A8
   scenario: 'Evidence records read back were used without judging the producer''s trust scope and a target was keyed without its contract repository -> a writer to one repository under a subject prefix could forge another repository''s target, poison a producer''s sequence fleet-wide, or halt every commit with one malformed referrer (p12 F25).'
   owner: 452-R1
-  files: [pkg/evidenceingest/ingest.go, internal/evidenceoci/store.go, internal/evidenceoci/artifact.go, internal/app/evidence.go, docs/evidence.md]
+  files: [pkg/evidenceingest/ingest.go, internal/evidenceoci/store.go, internal/evidenceoci/artifact.go, internal/app/evidence.go, docs/how-pacto-works.md]
   status: fixed
   fix: "#648"
   tests:
@@ -2655,7 +2655,7 @@
   actor: A7
   scenario: 'A member recorder key could make the hub''s adapter update or delete any adapter-managed claim, compared seq across streams and applied past a gap -> a compromised member changed the hub''s own or another member''s claims and locked out later legitimate updates (p12 F14).'
   owner: 515-S5
-  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/render.go, pkg/refusal/catalog.go, docs/producers.md]
+  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/render.go, pkg/refusal/catalog.go, docs/contract-reference/index.md]
   status: fixed
   fix: "#648"
   tests:
@@ -2744,7 +2744,7 @@
   actor: A5
   scenario: The sensitive list left out Gitea and Forgejo Actions, Semaphore, AppVeyor, Cirrus and Bitrise -> a golden path's .forgejo/workflows/release.yml was written with no confirmation and no hold for a person (F11).
   owner: 515-S8
-  files: [pkg/block/template.go, docs/golden-path-templates.md]
+  files: [pkg/block/template.go, docs/contract-reference/index.md]
   status: fixed
   fix: "#648"
   tests:
@@ -2768,7 +2768,7 @@
   actor: A3
   scenario: The environment owner cap counted only temporary entries, bucketed by the owner each entry names -> an accepted CI-published contract created unlimited persistent or undeclared-lifetime environment clusters with no person (F13).
   owner: 511-S9
-  files: [pkg/delivery/environment_plan.go, docs/environment-compositions.md, integrations/kubernetes/charts/pacto-operator/values.yaml]
+  files: [pkg/delivery/environment_plan.go, integrations/kubernetes/docs/delivery-setup.md, integrations/kubernetes/charts/pacto-operator/values.yaml]
   status: fixed
   fix: "#648"
   tests:
@@ -2890,7 +2890,7 @@
   actor: A7
   scenario: 'The hub''s adapter created any claim a member''s hand-off stream asked for, in any namespace, for any service, from any offering or adapter repository -> a compromised member recorder key created claims in the hub''s other teams'' namespaces and made the hub pull and render artifacts from a registry the installation never trusted (p12 F14 follow-up).'
   owner: 515-S5
-  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/crossplane-adapter/main.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/cmd/delivery/main.go, pkg/delivery/placement.go, pkg/refusal/catalog.go, docs/producers.md]
+  files: [integrations/kubernetes/internal/crossplaneadapter/runner.go, integrations/kubernetes/internal/crossplaneadapter/keys.go, integrations/kubernetes/cmd/crossplane-adapter/main.go, integrations/kubernetes/internal/adapterworkload/adapter.go, integrations/kubernetes/internal/delivery/hubmembers.go, integrations/kubernetes/internal/delivery/signer.go, integrations/kubernetes/cmd/delivery/main.go, pkg/delivery/placement.go, pkg/refusal/catalog.go, docs/contract-reference/index.md]
   status: fixed
   fix: "#648"
   tests:
@@ -3191,7 +3191,7 @@
   actor: A12
   scenario: 'The fail-closed behaviour of the composition installer policies (an object created ahead of a composition keeps it unready with InstallerAccountRefused until it is removed) was in no user doc -> a platform team met an unready composite with no way out documented.'
   owner: 515-S13
-  files: [docs/environment-compositions.md, integrations/kubernetes/docs/troubleshooting.md]
+  files: [integrations/kubernetes/docs/delivery-setup.md, integrations/kubernetes/docs/troubleshooting.md]
   status: fixed
   fix: "#648"
   tests:
@@ -3229,7 +3229,7 @@
   actor: A12
   scenario: 'fixG to fixI guarded the composition installer one reference at a time (composed sources, valuesFrom, one kubeconfig, a paramKind policy per HelmRelease), and each round found the next path: an object a person created in pacto-env-<environment> before the HelmRelease that names it, Kustomization kubeConfig and substituteFrom, chart.spec.sourceRef HelmCharts, ExternalArtifact sources -> a person who could write in an environment namespace made a release that runs as the installer read their chart, values or kubeconfig.'
   owner: 515-S13
-  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/refusal/catalog.go, docs/environment-compositions.md, integrations/kubernetes/docs/troubleshooting.md]
+  files: [integrations/kubernetes/charts/pacto-operator/templates/idp/composition-installer-admission.yaml, integrations/kubernetes/charts/pacto-operator/values.yaml, pkg/refusal/catalog.go, integrations/kubernetes/docs/delivery-setup.md, integrations/kubernetes/docs/troubleshooting.md]
   status: fixed
   fix: "#648"
   tests:
@@ -3960,7 +3960,7 @@
   actor: A1
   scenario: 'SEC-C3-AGENT-04 (left open by SEC-C-296): app.InstallationFacts marked every advertisement it read TrustInstalled, and --detected reads a file on the caller''s machine as readily as the operator''s ConfigMap -> an agent wrote a detection file listing its own key in blocks.publishers and published a release instead of a draft.'
   owner: '#452'
-  files: [pkg/detect/detect.go, pkg/detect/installation.go, pkg/fleet/installation.go, internal/fleetsrc/detection.go, internal/app/block.go, pkg/block/block.go, pkg/block/testdata/conformance.yaml, internal/cli/block_source_e2e_test.go, docs/share-building-blocks.md, tests/acceptance/kind/scenarios/idp-share-blocks.yaml, tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml]
+  files: [pkg/detect/detect.go, pkg/detect/installation.go, pkg/fleet/installation.go, internal/fleetsrc/detection.go, internal/app/block.go, pkg/block/block.go, pkg/block/testdata/conformance.yaml, internal/cli/block_source_e2e_test.go, docs/contract-reference/index.md, tests/acceptance/kind/scenarios/idp-share-blocks.yaml, tests/acceptance/kind/scenarios/idp-share-blocks-federation.yaml]
   status: fixed
   fix: ab01ae6af6
   tests:

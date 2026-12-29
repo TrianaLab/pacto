@@ -21,7 +21,7 @@ import (
 // policy, its least-privilege role and the released image.
 
 const (
-	kargoPage            = "gitops-kargo.md"
+	kargoPage            = "delivery-operations.md"
 	kargoTemplateFixture = "kargo-cluster-analysis-template.yaml"
 	kargoRBACFixture     = "kargo-impact-rbac.yaml"
 )
@@ -112,9 +112,6 @@ func TestKargoPageIncludesTheTestedFixtures(t *testing.T) {
 		if !strings.Contains(page, include) {
 			t.Errorf("%s does not include %s verbatim; expected the line %s", kargoPage, fixture, include)
 		}
-	}
-	if !strings.Contains(readRepoFile(t, "integrations", "kubernetes", "docs", gitopsPage), "("+kargoPage) {
-		t.Errorf("%s does not link to %s", gitopsPage, kargoPage)
 	}
 }
 

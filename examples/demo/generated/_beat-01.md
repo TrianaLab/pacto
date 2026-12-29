@@ -21,12 +21,12 @@ pacto fleet search --local examples/demo/bundles
   fraud-service                NotEvaluated owner=payments       domain=payments     offering=-            revs=3 targets=0
   frontend                     NotEvaluated owner=frontend-team  domain=commerce     offering=-            revs=2 targets=0
   fulfillment-service          NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=3 targets=0
-  gift-cards                   NotEvaluated owner=checkout       domain=commerce     offering=-            revs=1 target=0
+  gift-cards                   NotEvaluated owner=checkout       domain=commerce     offering=-            revs=1 targets=0
   http-service                 NotEvaluated owner=platform       domain=-            offering=-            revs=3 targets=0 golden path
   inventory-service            NotEvaluated owner=catalog-team   domain=fulfillment  offering=-            revs=4 targets=0
-  ledger-sync                  NotEvaluated owner=ledger-team    domain=-            offering=-            revs=1 target=0
+  ledger-sync                  NotEvaluated owner=ledger-team    domain=-            offering=-            revs=1 targets=0
   loyalty-service              NotEvaluated owner=growth-team    domain=loyalty      offering=-            revs=3 targets=0
-  newsletter-service           NotEvaluated owner=-              domain=-            offering=-            revs=1 target=0 (name inferred from chart/Chart.yaml:2)
+  newsletter-service           NotEvaluated owner=-              domain=-            offering=-            revs=1 targets=0 (name inferred from chart/Chart.yaml:2)
   notification-worker          NotEvaluated owner=commerce-team  domain=messaging    offering=-            revs=2 targets=0
   orders-service               NotEvaluated owner=commerce-team  domain=commerce     offering=-            revs=4 targets=0
   pacto-demo                   NotEvaluated owner=platform-foundations domain=platform     offering=-            revs=2 targets=0
@@ -41,14 +41,14 @@ pacto fleet search --local examples/demo/bundles
   pricing-service              NotEvaluated owner=catalog-team   domain=pricing      offering=-            revs=3 targets=0
   recommendations              NotEvaluated owner=growth-team    domain=search       offering=-            revs=3 targets=0
   redis                        NotEvaluated owner=infra-data     domain=platform     offering=redis        revs=3 targets=0
-  refunds-worker               NotEvaluated owner=payments-ops   domain=payments     offering=-            revs=1 target=0
+  refunds-worker               NotEvaluated owner=payments-ops   domain=payments     offering=-            revs=1 targets=0
   reporting-api                NotEvaluated owner=data-platform  domain=analytics    offering=-            revs=2 targets=0
   returns-service              Invalid      owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   search-indexer               NotEvaluated owner=catalog-team   domain=search       offering=-            revs=2 targets=0
   shipping-rates               NotEvaluated owner=logistics-team domain=fulfillment  offering=-            revs=4 targets=0
   storefront-web               Invalid      owner=frontend-team  domain=commerce     offering=-            revs=7 targets=0
   support-assistant            NotEvaluated owner=support-team   domain=support      offering=-            revs=2 targets=0
-  support-portal               NotEvaluated owner=support-team   domain=-            offering=-            revs=1 target=0
+  support-portal               NotEvaluated owner=support-team   domain=-            offering=-            revs=1 targets=0
   ticketing-service            NotEvaluated owner=support-team   domain=support      offering=-            revs=4 targets=0
   warehouse-scanner            Invalid      owner=logistics-team domain=inventory    offering=-            revs=3 targets=0
 ```
