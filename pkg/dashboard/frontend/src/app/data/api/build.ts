@@ -4,9 +4,12 @@
 // plus its exceptions). Every edit goes into the shared ladder draft that the sticky bar's Review and publish plans.
 import { isTeamKey, ownerName, teamSaid } from '../../../lib/team.ts';
 import { edGraph, edLadderPath, edDropGate, blockFor, slugName, madeGateName, type EdDraft, type EdRule, type EditRule, type PlatformMap } from './arrives.ts';
-import { gateName, drawnAs, isDrafted, GATE_ASKED } from '../../kit/vocab.ts';
+import { gateName, drawnAs, isDrafted } from '../../kit/vocab.ts';
+import type { components } from '../../../lib/generated/schema';
+export type MapStepGate = components['schemas']['MapStepGate'];
 import type { Gate } from './delivery.ts';
 import { findByName } from '../names.ts';
+import { wordOf } from '../states.ts';
 
 // The environment a new name exactly duplicates (RC68, data/names.ts), offered as Use it here, with the ladders it is on;
 // none for an empty or a new name. Whether the name is taken, or a name at all, is the server's name rule (POST
@@ -39,11 +42,15 @@ export function edInsertStep(m: NonNullable<PlatformMap>, x: EdDraft, lid: strin
 // says why in words: one of each kind per step, and the vulnerability check and the contract check are no gate block.
 export const CHECK_KINDS = ['approval', 'readiness', 'impact', 'window', 'progressive', 'runtime', 'policy', 'external'];
 export type CheckKind = { kind: string; type: string; label: string; why: string };
-export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[]): CheckKind[] {
-  const mapSet = (t: string) => onStep.some((g) => g.type === t && (!!g.block || isDrafted(g.state)));
+// served: the platform map plan's step gates for this step (BlockPlan stepGates: published, added by this draft, or held by
+// the reader's open ask), null while it is planned
+export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state'>[], served: readonly MapStepGate[] | null = null): CheckKind[] {
+  // ponytail: while the plan is read (served null) a kind a gate block sets on the step keeps Add off as already there
+  const published = (t: string) => served == null && onStep.some((g) => g.type === t && !!g.block);
   return [
-    // R6-02 (RC03): a kind only the reader's draft adds is proposed, said so, never "already on this step"
-    ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const mine = onStep.filter((g) => g.type === t), proposed = mine.length > 0 && mine.every((g) => isDrafted(g.state)); return { kind: k, type: t, label: gateName(k), why: proposed ? (mine.some((g) => g.state === GATE_ASKED) ? 'Already sent for review: it waits for team platform, not published yet.' : 'Already in your draft: not sent yet.') : mapSet(t) ? 'Already on this step: one of each kind per step.' : '' }; }),
+    // R6-02 (RC03), root review 18 item 14: a kind only the reader's draft adds is proposed, and one their open ask holds is
+    // sent for review, as the plan serves it per step and kind; never "already on this step", never worked out here
+    ...CHECK_KINDS.map((k) => { const t = drawnAs(k); const st = served?.find((x) => x.kind === t)?.state ?? (published(t) ? 'published' : ''); return { kind: k, type: t, label: gateName(k), why: wordOf('mapStepGate.state', st) }; }),
     { kind: 'vulnerability', type: 'vuln', label: gateName('vuln'), why: 'Each Stage turns it on itself: change the threshold in Settings.' },
     { kind: 'check', type: 'check', label: gateName('check'), why: 'Every promotion runs it already.' },
   ];

@@ -36,7 +36,7 @@
   import { vulnWords, sevWords, scanAgeWords, ruleSaid } from '../../data/delivery.ts';
   import { mapPlan, mapCount } from '../../data/builder/mapReview.ts';
   import { readMap, edLoad, edSave, gateEdit, gateLift, slugName, type EditRule } from '../../data/delivery.ts';
-  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE } from '../../data/delivery.ts';
+  import { checkKinds, effectiveOf, approversOf, edCheck, NEW_RULE, type MapStepGate } from '../../data/delivery.ts';
   import { CHECKING, FieldCheck } from '../../kit/fieldCheck.svelte.ts';
   import type { Validation } from '../../kit/validation.ts';
   import { ladderChecks } from '../../data/verdict.ts';
@@ -77,7 +77,10 @@
   // R15-forms (RC05): the platform map plan's refusals of the draft on this step (a second gate of one kind there,
   // GateAlreadyOnStep at ladders.<ladder>.gates.<from>><to>), shown under that ladder's gates: the server's, never a copy
   const docSeg = $derived(`${slugName(nm(from))}>${slugName(r?.name ?? '')}`);
-  const fc = new FieldCheck(() => (full && D && r && from ? mapRefusals(full, D) : null), (p) => stepLads.find((l) => p === `ladders.${slugName(l.name)}.gates.${docSeg}`)?.id ?? '');
+  // the plan's step gates (BlockPlan stepGates): where each gate kind on each step stands, published, added by this draft or
+  // held by the reader's open ask; what Add a gate says of a kind already there (checkKinds)
+  let planGates = $state<MapStepGate[] | null>(null);
+  const fc = new FieldCheck(() => (full && D && r && from ? mapRefusals(full, D, (p) => (planGates = p.stepGates ?? [])) : null), (p) => stepLads.find((l) => p === `ladders.${slugName(l.name)}.gates.${docSeg}`)?.id ?? '');
   // (round 3, item 9) a ladder's gates on this step: the served ladder.checks (data/delivery.ts stepGates); a draft of the map
   // draws its own, which nobody has published yet
   const gatesOn = (l: Ladder | MapLadder): StepGatesRead => gatesAt(l, from, r?.id ?? '');
@@ -165,7 +168,7 @@
   <GateRule bind:r={editing.rule} {id} name={editing.name ?? ''} bind:result={ruleV} /><div class="actions"><Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: 'the platform map' })} class="btn primary" data-gr-save={id} why={lacks} onclick={save}>Add to draft</Act><button type="button" class="btn" onclick={() => { editing = null; }}>Cancel</button></div></div>{/if}{/snippet}
 {#if place === 'card'}<h3 class="h4 mt-ch lm-dh" id="mtc-h" tabindex="-1">{@render head()}</h3>{:else}<h2 tabindex="-1" class="lm-dh">{@render head()}</h2>{/if}
 {#if !G && r}
-  {#each stepLads as l (l.id)}{@const sg = gatesOn(l)}{#if sg.state !== 'known'}<svelte:element this={subH} class="h4">{l.name} <span class="more" data-gates-unread={l.id}>{sg.state === 'loading' ? 'Reading the gates of this step…' : 'Pacto cannot tell the gates of this step.'}</span></svelte:element>{:else}{@const gs = sg.gates}{@const key = `${l.id}|${seg}`}{@const sp = byGroup(gs)}{@const kinds = checkKinds(gs)}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}
+  {#each stepLads as l (l.id)}{@const sg = gatesOn(l)}{#if sg.state !== 'known'}<svelte:element this={subH} class="h4">{l.name} <span class="more" data-gates-unread={l.id}>{sg.state === 'loading' ? 'Reading the gates of this step…' : 'Pacto cannot tell the gates of this step.'}</span></svelte:element>{:else}{@const gs = sg.gates}{@const key = `${l.id}|${seg}`}{@const sp = byGroup(gs)}{@const kinds = checkKinds(gs, planGates && planGates.filter((x) => x.ladder === slugName(l.name) && x.step === docSeg))}{@const cc = ladderChecks(l.name, from, r.id, sp.proposed.map((g) => g.label || g.type))}
     <svelte:element this={subH} class="h4">{l.name} <span class="more" data-checks={cc.text}>{cc.said}{sp.after.length ? ', and more after release' : ''}. {G ? '' : 'Owned by team platform.'}</span></svelte:element>
     <svelte:element this={subH2} class="h4 more">Platform gates</svelte:element>
     {#each fc.at(l.id) as x, i (i)}<div class="ed-bad" data-ferr="step:{l.id}"><Refusal r={x} /></div>{/each}

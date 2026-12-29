@@ -1186,6 +1186,19 @@
       "word": "external system"
     }
   },
+  "mapStepGate.state": {
+    "added": {
+      "tone": "wait",
+      "word": "Already in your draft: not sent yet."
+    },
+    "asked": {
+      "tone": "wait",
+      "word": "Already sent for review: it waits for team platform, not published yet."
+    },
+    "published": {
+      "word": "Already on this step: one of each kind per step."
+    }
+  },
   "member.state": {
     "": {
       "tone": "unknown",

@@ -25,3 +25,13 @@ func TestGateLabel(t *testing.T) {
 		}
 	}
 }
+
+// TestGateKindOf: a name a form made reads as the kind it was made from,
+// drawn as the step draws it; any other name is its own kind.
+func TestGateKindOf(t *testing.T) {
+	for name, want := range map[string]string{"readiness-into-prod": "readiness", "approval-into-prod": "person", "window": "window", "freeze": "freeze"} {
+		if got := facts.GateKindOf(name); got != want {
+			t.Errorf("GateKindOf(%q) = %q, want %q", name, got, want)
+		}
+	}
+}

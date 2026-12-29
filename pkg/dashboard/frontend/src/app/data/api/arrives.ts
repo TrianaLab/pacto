@@ -9,7 +9,7 @@ import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
 import { sigOf, drawnAs, NEW_LADDER, gateName, gateLabel, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
-import { api, isServiceDetail } from '../../../lib/api.ts';
+import { api, isServiceDetail, ApiError, type BlockPlan } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
@@ -510,7 +510,8 @@ export function mapChanges(G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel
 // what only the whole map judges (a ladder that passes through an environment twice, two of one name, a step into an
 // environment the draft deleted, a gate twice on a step, a ladder services still follow). A panel shows the ones at its
 // fields through the one field validator (kit/fieldCheck.svelte.ts FieldCheck), never a judgement of its own.
-export const mapRefusals = (m: NonNullable<PlatformMap>, d: EdDraft) => { const G = edGraph(m, d); const values = mapDoc(G, d); return () => api.blockPlan({ kind: 'ladder', name: 'platform-map', values }).then((p) => p.refusals ?? []); };
+// seen: the plan as answered, refused or not (its stepGates: where each gate kind on each step stands)
+export const mapRefusals = (m: NonNullable<PlatformMap>, d: EdDraft, seen?: (p: BlockPlan) => void) => { const G = edGraph(m, d); const values = mapDoc(G, d); return () => api.blockPlan({ kind: 'ladder', name: 'platform-map', values }).then((p) => { seen?.(p); return p.refusals ?? []; }, (e: unknown) => { if (e instanceof ApiError && e.blockPlan) seen?.(e.blockPlan); throw e; }); };
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
 export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };
