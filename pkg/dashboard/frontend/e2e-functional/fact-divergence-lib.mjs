@@ -54,6 +54,9 @@ export const COLLECT = () => {
   // visually hidden landmark heading, "What the contracts give you", addresses nobody on the screen)
   const said = (x) => { const hs = []; for (let s = x.parentElement?.closest('section, article, aside, .card, details, [role=region]'); s; s = s.parentElement?.closest('section, article, aside, .card, details, [role=region]')) { const h = [...s.querySelectorAll(':scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > summary, :scope > .h4, :scope > header h1, :scope > header h2, :scope > header h3, :scope > div > h2, :scope > div > h3')].find(vis); if (h) hs.push(T(h).slice(0, 60)); }
     return { sent: T(x.closest('p, li, h1, h2, h3, h4, summary, td, dd, label, [role=status]') || x).slice(0, 160), sec: hs.join(' / ') }; };
+  // a heading's figure opens its rows when the heading heads that fact's own list and every row there is a link to one of
+  // them (EnvPanel "To look at 13 Stages" over the Stages it counts): the rows are the way to open them
+  const opensBelow = (e) => { const h = e.closest('h1, h2, h3, h4, .h4'); if (!h) return false; for (let s = h.nextElementSibling; s && !/^H[1-4]$/.test(s.tagName) && !s.matches('.h4'); s = s.nextElementSibling) { const l = s.matches(`[data-fact-list="${e.dataset.fact}"]`) ? s : s.querySelector(`[data-fact-list="${e.dataset.fact}"]`); if (l) { const rs = [...l.children].filter(vis); return rs.length > 0 && rs.every((r) => r.querySelector('a[href]')); } } return false; };
   const figs = [];
   for (const e of document.querySelectorAll('[data-fact]')) {
     if (!vis(e) || e.querySelector('[data-fact]')) continue; // a wrapper names the figure inside it
@@ -61,7 +64,7 @@ export const COLLECT = () => {
     if (e.tagName === 'CANVAS') continue; // the map's canvas carries its fact for its label only
     const n = loading || unknown ? null : e.dataset.factValue != null && e.dataset.factValue !== '' && num(t) == null ? Number(e.dataset.factValue) : num(t);
     const blk = T(e.closest('p, li, h1, h2, h3, h4, summary, td, .tile, .card, .lg, [role=status], div') || e.parentElement).slice(0, 200);
-    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]'), ...said(e) });
+    figs.push({ key: e.dataset.fact, at: e.dataset.factAt || '', of: e.dataset.factOf || '', val: e.dataset.factValue ?? '', text: t.slice(0, 50), n, unknown, loading, comp: comp(e), where: head(e), blk, link: !!e.closest('a[href]') || opensBelow(e), ...said(e) });
   }
   // a fact said in words (data/fact.svelte.ts factSaid notes each one, __pactoFactsSaid): every visible text outside a figure
   // that holds those words is that fact over its scope, held like any figure
