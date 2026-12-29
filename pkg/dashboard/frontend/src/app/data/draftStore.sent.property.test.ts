@@ -41,3 +41,14 @@ it('withdrawing the proposal a kept draft was asked as drops that draft', () => 
   store.heard('blockDraftWithdraw', { kind: 'draft', name: 'p1' });
   expect(store.all().filter((x) => x.kind === 'platform-map'), 'its own withdrawal drops it').toEqual([]);
 });
+
+// the write names the object the withdrawn draft edits (write.ts prep: ladder/platform-map) and answers the draft's id
+it('a withdrawal answered with the draft id drops the kept draft of the object it names', () => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('pacto.draft:') || k.startsWith('pacto.sent')) localStorage.removeItem(k);
+  const r = store.save('platform-map', 'platform-map', { gates: ['a'] }, { base: { rev: 'r1', value: null }, source: 'a' });
+  store.heard('blockDraftAsk', r.target, 'p1');
+  store.heard('blockDraftWithdraw', r.target, 'p2');
+  expect(store.all().filter((x) => x.kind === 'platform-map'), 'another id leaves it').toHaveLength(1);
+  store.heard('blockDraftWithdraw', r.target, 'p1');
+  expect(store.all().filter((x) => x.kind === 'platform-map'), 'its own id drops it').toEqual([]);
+});

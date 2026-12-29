@@ -31,6 +31,7 @@ import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
 import { send } from '../write.ts';
 import * as drafts from '../draftStore.ts';
+import { createSubscriber } from 'svelte/reactivity';
 import { patchDoc } from '../flows/mapPatch.ts';
 import { same } from '../plain.ts';
 
@@ -587,8 +588,10 @@ export function edPending(m: NonNullable<PlatformMap>, d: EdDraft, a: EdDraft | 
   const held = new Set(edDiff(m, a));
   return edDiff(m, d).filter((t) => !held.has(t));
 }
-// the state of the draft an ask already holds, null when nothing was asked
-export const edAskedDraft = (): EdDraft | null => edRead()?.asked ?? null;
+// the state of the draft an ask already holds, null when nothing was asked. R18-05 (RC46): read inside a derivation it
+// follows the one draft store, so a Send or a Withdraw redraws what is proposed at once, never only after a reload
+const subAsked = createSubscriber((u) => drafts.watch(u));
+export const edAskedDraft = (): EdDraft | null => { subAsked(); return edRead()?.asked ?? null; };
 // R10-07 (RC46): what the draft writes outside the platform map document (where an environment runs, its placements and
 // the gate checks it sets), each with the object it changes, so the one review counts and says them beside docChanges
 export function edExtras(m: NonNullable<PlatformMap>, d: EdDraft): { text: string; of: string }[] {
