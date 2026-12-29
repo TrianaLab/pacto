@@ -292,7 +292,7 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 	if err != nil {
 		return deliveryFacts{}, err
 	}
-	stages, ops, l, _, err := s.listsAll(ctx, api, true)
+	stages, ops, l, f, err := s.listsAll(ctx, api, true)
 	if err != nil {
 		return deliveryFacts{}, err
 	}
@@ -312,6 +312,14 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 			Verified: r.Verified, Cluster: r.Cluster, Candidate: r.Candidate, CandidateVersion: r.CandidateVersion, Pointer: r.Pointer, Tier: envTier(r.Environment)})
 	}
 	byStage := delivery.StagesByName(stages)
+	// the changes asked of the caller are the inbox's own (GET /api/delivery/inbox held: inboxQueues, then decidable),
+	// one answer rule for a person, a role and a team, never a team match of its own
+	mine, _, _ := inboxQueues(ctx, ops, "", nil, caller, f.access(stages))
+	mine = decidable(ctx, api, &l, mine, byStage)
+	asks := map[string]bool{}
+	for _, it := range mine {
+		asks[it.Namespace+"/"+it.Name] = true
+	}
 	for _, m := range allMovingChanges(ops, byStage, nil, nil) {
 		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type, State: m.State})
 	}
@@ -326,7 +334,8 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 		if o.Status.Phase != delivery.PhaseHeld || st == nil || o.Metadata.Cluster != "" { // another cluster's change is read-only here
 			continue
 		}
-		d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type)}
+		d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type),
+			AsksCaller: asks[o.Metadata.Namespace+"/"+o.Metadata.Name]}
 		if p := o.Status.Plan; p != nil {
 			d.Version, d.Asked = p.ToVersion, p.Floor.Owners // the teams the inbox asks (inboxItem), never the service's owner alone
 		}
