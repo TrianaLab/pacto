@@ -28,7 +28,7 @@
   import { drill } from '../../kit/drill.ts';
   import { figSection } from '../../kit/homeFigs.ts';
   import { groupOf } from '../../data/shell/home.ts';
-  import { fmt, plural, withQ, TAGLINE } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, TAGLINE, DOORS } from '../../kit/kit.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
@@ -106,7 +106,7 @@
 {/snippet}
 
 <div class="page">
-  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE}>
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE} links={fs ? undefined : DOORS}>
     <!-- the header stays one line, so the first thing to do sits above the fold at 1280x800: the tally links to Data sources,
          which names the sources that did not answer and what Pacto may miss because of them -->
     {#snippet tail()}{#if sources?.down}{' · '}<a href={homeOf('sources.down')} data-src-tally>Some data sources did not answer</a>{/if}{/snippet}

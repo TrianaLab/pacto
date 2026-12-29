@@ -1,6 +1,6 @@
 apiVersion: v2
 name: pacto-operator
-description: Pacto tells you which services a change breaks before it ships, and checks what is actually running. This chart installs the operator that checks running workloads, with an opt-in delivery component.
+description: Let agents change your platform safely. Pacto is the control plane for what agents and people change in your platform. Every change goes through a contract and is planned and checked against who it affects before it applies. This chart installs the operator that checks running workloads, with an opt-in delivery component.
 type: application
 version: 6.6.0
 appVersion: "6.6.0"

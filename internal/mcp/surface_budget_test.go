@@ -10,7 +10,10 @@ import (
 // serves every family. A ratchet: lower them as guidance moves into the
 // task record, never raise them.
 const (
-	maxInstructionsBytes = 22 << 10  // 21.3 KB with fleet and delivery
+	// 21.3 KB with fleet and delivery, plus 512 bytes for the promise block
+	// that opens every server (W0a); W0c cuts the instructions to about 15
+	// lines and lowers this well under 22 KB.
+	maxInstructionsBytes = 22<<10 + 512
 	maxToolsListBytes    = 210 << 10 // 208 KB for 54 tools, from 510 KB with the code enum on each
 )
 

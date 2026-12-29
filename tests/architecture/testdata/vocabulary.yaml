@@ -1,5 +1,10 @@
 # One name per concept across every surface (release C coherence, C3).
 #
+# The names of Pacto's concepts and their retired words live once, in
+# pkg/glossary/names.yaml, which tests/architecture/names_test.go lints over
+# the same surfaces. This file keeps the style rules and the words that
+# name no concept.
+#
 # TestVocabulary reads the text a person or an agent sees: the string
 # literals of the Go sources of both modules (CLI help, MCP descriptions and
 # instructions, the OpenAPI doc tags, refusal and error messages), the tracked
@@ -53,63 +58,12 @@ rules:
     catches: ["Pacto gives agents organizational context", "organisational context"]
     spares: ["operational context", "an organization's context"]
 
-  - id: platform-not-idp
-    word: platform
-    forbid: '\bIDPs?\b'
-    why: "amendment 2026-11-28: say platform; IdP (an identity provider) stays"
-    catches: ["IDP mode", "any IDP", "IDPs"]
-    spares: ["map IdP groups", "cognito-idp", "IDPVendor"]
-
-  - id: platform-map
-    word: platform map
-    forbid: '(?i)\bladder (block|document)s?\b'
-    why: "domain model D6: a ladder is one path; the document holding environments, ladders, availability and assignment is the platform map"
-    catches: ["the ladder block", "a ladder document"]
-    spares: ["the platform map", "one ladder", "the ladder's path"]
-
-  - id: gate
-    word: gate
-    forbid: '(?i)\b(gate or policy|policy gates?)\b'
-    why: "the user-facing word is gate (KB-S9-1); its type says what it checks"
-    catches: ["add a gate or policy", "a policy gate"]
-    spares: ["a gate", "the approval gate type pacto.approval"]
-
-  - id: golden-path
-    word: golden path
-    # goldenPath and goldenPaths are JSON keys; only the lower-case run is prose.
-    forbid: '\b((?i:paved (road|path)s?|golden roads?|golden-path templates?)|goldenpaths?)\b'
-    why: "one word for a template accepted as a starting point: golden path"
-    catches: ["a paved road", "the goldenpath", "a golden-path template"]
-    spares: ["a golden path", "kind golden-path", "summary.goldenPaths"]
-
-  - id: stage
-    word: Stage
-    forbid: '(?i)\b(promotion|deployment|environment) stages?\b'
-    why: "a Stage is the one name of a promotion target; environments and ladders are other concepts"
-    catches: ["each promotion stage", "deployment stages"]
-    spares: ["each Stage", "the staging environment"]
-
-  - id: offering
-    word: offering
-    forbid: '(?i)\b(catalog items?|service catalog entr(y|ies)|platform products?)\b'
-    why: "what a platform team offers and teams request is an offering"
-    catches: ["a catalog item", "platform products"]
-    spares: ["an offering", "the starter catalog", "a platform offering"]
-
-  - id: producer
-    word: producer
-    forbid: '(?i)\b(offering (backend|implementation)s?)\b'
-    why: "what makes an offering is its producer (Code and CLI) and 'what makes it' in the dashboard; the offering provider is the service that declares it"
-    catches: ["the offering backend", "offering implementations"]
-    spares: ["the producer", "the offering's producer", "the offering provider's service name"]
-
-  - id: block-word
-    word: the kind's own word (offering, golden path, environment, ladder, gate, agent access, data source, settings)
-    forbid: '(?i)\bbuilding[- ]blocks?\b'
-    surfaces: [dashboard]
-    why: "#600 vocabulary 2026-11-27: dashboard copy never says building block; it names the kind"
-    catches: ["Create a building block", "building-block tools"]
-    spares: ["Create an offering", "block"]
+  - id: one-promise
+    word: the promise in pkg/positioning
+    forbid: '(?i)tells you which services a change breaks before it ships'
+    why: "product review #706 B1: one promise opens every entry point; who-breaks is the Gate example (positioning.WhoBreaks), never the headline"
+    catches: ["Pacto tells you which services a change breaks before it ships"]
+    spares: ["pacto impact tells you which services a change breaks, with no account"]
 
   - id: oxford-comma
     word: "a list with no comma before its last and or or: A, B and C"

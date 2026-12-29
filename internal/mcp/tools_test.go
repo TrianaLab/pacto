@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -255,7 +255,7 @@ func TestSchemaTool(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
 		t.Fatalf("expected valid JSON: %v", err)
 	}
-	if !strings.Contains(parsed.Description, "tells you which services a change breaks before it ships") || !strings.Contains(parsed.Description, "a bare team name") {
+	if !strings.HasPrefix(parsed.Description, positioning.Tagline) || !strings.Contains(parsed.Description, "a bare team name") {
 		t.Errorf("expected description to mention Pacto, got: %s", parsed.Description)
 	}
 	if !strings.Contains(parsed.Agents, "An AI agent is a service") || !strings.HasSuffix(parsed.Agents, "contract-reference/#an-agent-is-a-service") {
@@ -381,10 +381,10 @@ func TestInputSchemaNoRequired(t *testing.T) {
 	}
 }
 
-// TestServerInstructionsPosition: the instructions every server starts
-// from say what Pacto is and steer a documentation request to describe_only.
+// TestServerInstructionsPosition: the instructions every stdio server
+// starts from name the file tools and how to describe an AI agent.
 func TestServerInstructionsPosition(t *testing.T) {
-	for _, want := range []string{app.Tagline, "pacto_edit", "AI agent"} {
+	for _, want := range []string{"pacto_edit", "AI agent"} {
 		if !strings.Contains(stdioInstructions, want) {
 			t.Errorf("stdioInstructions lacks %q", want)
 		}

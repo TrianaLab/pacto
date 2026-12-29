@@ -2,7 +2,13 @@
 
 ![Version: 6.6.0](https://img.shields.io/badge/Version-6.6.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 6.6.0](https://img.shields.io/badge/AppVersion-6.6.0-informational?style=flat-square)  [![Artifact Hub](https://img.shields.io/endpoint?url=https://artifacthub.io/badge/repository/pacto-operator)](https://artifacthub.io/packages/search?repo=pacto-operator)
 
-Pacto tells you which services a change breaks before it ships, and checks what is actually running. This chart installs the operator that checks running workloads, with an opt-in delivery component.
+Let agents change your platform safely. Pacto is the control plane for what agents and people change in your platform. Every change goes through a contract and is planned and checked against who it affects before it applies. This chart installs the operator that checks running workloads, with an opt-in delivery component.
+
+<!-- pacto:promise-next -->
+Start on your laptop: `pacto impact` tells you which services a change breaks, with no account.
+
+**[Try it on your laptop (no account)](https://pacto.run/latest/quickstart/#step-5-of-5-find-the-affected-consumers)** · **[Start as a small team](https://pacto.run/latest/run-alone-or-small-team/)**
+<!-- /pacto:promise-next -->
 
 ## Documentation
 

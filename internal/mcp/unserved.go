@@ -10,6 +10,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -117,9 +118,11 @@ func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 		}
 		if l, ok := sessionTools(ctx, next, req); ok {
 			*instr = markUnserved(markUnservedTasks(*instr, l), l)
-			// the restart line opens the instructions (cold test 6, B5): the agent reads it before it calls any tool
+			// the restart line follows the promise (cold test 6, B5; product review #706, section 2): the agent reads it
+			// before it calls any tool
 			if line := restartLine(l); line != "" {
-				*instr = line + "\n\n" + *instr
+				promise := positioning.Text() + "\n\n"
+				*instr = promise + line + "\n\n" + strings.TrimPrefix(*instr, promise)
 			}
 		}
 		return res, err

@@ -1,9 +1,8 @@
 site_name: Pacto
 # With no social-cards plugin and no og:image, this string is the whole of the
-# shared-link preview. It is the lead sentence: tests/architecture/positioning_test.go
-# holds README.md, the hero, `pacto --help`, the MCP instructions and the
-# operator Chart.yaml to it. Change it in all six at once.
-site_description: "Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies."
+# shared-link preview. It is positioning.Lead (pkg/positioning), which
+# tests/architecture/positioning_test.go writes here (UPDATE_POSITIONING=1).
+site_description: "Pacto is the control plane for what agents and people change in your platform. Every change goes through a contract and is planned and checked against who it affects before it applies."
 site_url: https://pacto.run/
 repo_url: https://github.com/TrianaLab/pacto
 repo_name: TrianaLab/pacto
@@ -351,6 +350,7 @@ nav:
   - Get started:
       - Try the demo: examples/dashboard-demo.md
       - Quickstart: quickstart.md
+      - Run alone or as a small team: run-alone-or-small-team.md
       - Connect an agent: mcp-integration.md
   - Use Pacto:
       - Describe a service: developers.md
