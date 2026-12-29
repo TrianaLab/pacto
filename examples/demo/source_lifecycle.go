@@ -48,15 +48,7 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		return p.planPreview(ctx, c)
 	}
 	if isRequest(c) {
-		b := p.bundle(c)
-		if b == nil {
-			return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
-		}
-		pl, err := requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
-		if err == nil {
-			err = p.heldHost(ctx, pl)
-		}
-		return pl, err
+		return p.planRequest(ctx, c)
 	}
 	if pl, ok, err := demoNewService(c, p.q(), func(ref string) *contract.Bundle { return p.byRef[ref] }); ok {
 		if err != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
@@ -70,6 +62,26 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 	if c.Start != nil || !block.LifecycleChange(c) {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start", "the tab plans the lifecycle of a published service, or a request from Offerings; declare an inferred service from its page")
 	}
+	return p.planLifecycle(c)
+}
+
+// planRequest is the plan of a request from Offerings: the request drafted
+// over the published bundle of the service c names, held as a live host holds it.
+func (p demoServicePlanner) planRequest(ctx context.Context, c block.Change) (block.Plan, error) {
+	b := p.bundle(c)
+	if b == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to request for")
+	}
+	pl, err := requestDraft(adapterkit.FilesOf(b.FS), c, p.q().Attachments(), p.tab.takenBy(c.Name))
+	if err == nil {
+		err = p.heldHost(ctx, pl)
+	}
+	return pl, err
+}
+
+// planLifecycle is the lifecycle draft of the published service c names, at
+// a version no release took (untaken).
+func (p demoServicePlanner) planLifecycle(c block.Change) (block.Plan, error) {
 	raw := p.current(c)
 	if raw == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "the fleet shows no published revision of "+c.Name+" to change")

@@ -53,23 +53,7 @@ func TestRelatedFactsAgree(t *testing.T) {
 						t.Fatal(err)
 					}
 					in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q), Records: facts.RecordsOver(q, read, now)}
-					for _, r := range facts.Relations() {
-						if r.IsFlow() {
-							continue // a flow relation computes no figure: its Guard holds it (TestRelationsAreEnforced)
-						}
-						for _, s := range relationScopes(t, in, r) {
-							bad, judged, err := r.Hold(in, s)
-							if err != nil {
-								t.Fatalf("%s as %s: %v", r.ID, twin, err)
-							}
-							if judged { // a scope where r does not apply (unknown, refused, out of scope) checked nothing
-								held[r.ID]++
-							}
-							for _, b := range bad {
-								t.Errorf("as %s: %s", twin, b)
-							}
-						}
-					}
+					holdRelations(t, in, twin, held)
 				}
 			}
 			for _, r := range facts.Relations() {
@@ -80,6 +64,30 @@ func TestRelatedFactsAgree(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// holdRelations holds every relation that computes a figure over each of its
+// scopes in, as persona twin reads it, reporting each broken one and
+// counting in held the scopes it judged.
+func holdRelations(t *testing.T, in facts.Input, twin string, held map[string]int) {
+	t.Helper()
+	for _, r := range facts.Relations() {
+		if r.IsFlow() {
+			continue // a flow relation computes no figure: its Guard holds it (TestRelationsAreEnforced)
+		}
+		for _, s := range relationScopes(t, in, r) {
+			bad, judged, err := r.Hold(in, s)
+			if err != nil {
+				t.Fatalf("%s as %s: %v", r.ID, twin, err)
+			}
+			if judged { // a scope where r does not apply (unknown, refused, out of scope) checked nothing
+				held[r.ID]++
+			}
+			for _, b := range bad {
+				t.Errorf("as %s: %s", twin, b)
+			}
+		}
 	}
 }
 

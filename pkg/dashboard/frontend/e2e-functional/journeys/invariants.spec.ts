@@ -208,14 +208,22 @@ test.describe('UC-OFFER-AUTHOR', () => {
 });
 
 test.describe('UC-MAP', () => {
-  test('[UC-MAP] edge: the map groups services without a domain in one group (home-14)', async ({ page }) => {
+  // home-14, as amended by relation services.error=domains (R18 integration, an intended product change): services of no
+  // domain are one group and services whose domain Pacto cannot tell another, each group the population its domain filter
+  // counts on its page, so a group's figure is its page's
+  test('[UC-MAP] edge: the map groups services without a domain in one group, and those of an unknown domain in another (home-14)', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'GET', '/api/fleet/map?groupBy=domain');
     const groups: { key: string; label: string; services: number }[] = r.body?.groups ?? [];
     expect(groups.length, 'the map answers groups').toBeGreaterThan(0);
     expect(groups.reduce((a, g) => a + g.services, 0), 'the groups hold every service').toBe(r.body?.totals?.services);
-    const catchAll = groups.filter((g) => /^\(/.test(g.key) && g.key !== '(external)' && g.services > 0).map((g) => g.label);
-    expect(catchAll.length, `catch-all domain groups (${catchAll.join(', ')})`).toBeLessThanOrEqual(1);
+    const catchAll = groups.filter((g) => /^\(/.test(g.key) && g.key !== '(external)' && g.services > 0);
+    expect(catchAll.map((g) => g.key).every((k) => k === '(none)' || k === '(unknown)'), `catch-all domain groups (${catchAll.map((g) => g.label).join(', ')})`).toBe(true);
+    expect(new Set(catchAll.map((g) => g.key)).size, 'each catch-all once').toBe(catchAll.length);
+    for (const g of catchAll as { key: string; label: string; attention?: { errors: number } }[]) {
+      const a = await api(page, 'GET', `/api/fleet/attention?limit=1&businessDomain=${encodeURIComponent(g.key)}`);
+      expect(g.attention?.errors ?? 0, `${g.label}: its erring services are the ones its page counts`).toBe(a.body?.services?.errors ?? 0);
+    }
   });
 });
 

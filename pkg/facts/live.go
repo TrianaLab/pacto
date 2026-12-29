@@ -138,6 +138,9 @@ type Decision struct {
 	// Asked is the teams a held change is asked of (plan.floor.owners, as GET /api/delivery/inbox reads them):
 	// the change waits on them, whoever owns its service; none: its Stage's owner is asked.
 	Asked []string
+	// AsksCaller: the inbox's answer rule counts the caller's decision on it (GET /api/delivery/inbox held: a person,
+	// a role or a team a declared gate names, an owner team), the one rule todo.own.decide reads.
+	AsksCaller bool
 }
 
 // Draft is one pending draft.
@@ -192,10 +195,10 @@ func init() {
 		"todo.fix":        {Unit: "problem", Scopes: todoScopes, asks: todoFix, fleet: "problems.open"},
 		"todo.review":     {Unit: "review", Scopes: todoScopes, asks: todoReview, fleet: OwnFigure},
 		"todo.view":       {Unit: "to-do", Scopes: todoScopes, asks: todoAll, fleet: OwnFigure},
-		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: own(todoDecide), fleet: "decisions.waiting"},
+		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: ownDecide, fleet: "decisions.waiting"},
 		"todo.own.fix":    {Unit: "problem", Scopes: nil, asks: own(todoFix), fleet: "problems.open"},
 		"todo.own.review": {Unit: "review", Scopes: nil, asks: own(todoReview), fleet: OwnFigure},
-		"todo.own":        {Unit: "to-do", Scopes: nil, asks: own(todoAll), fleet: OwnFigure},
+		"todo.own":        {Unit: "to-do", Scopes: nil, asks: ownAll, fleet: OwnFigure},
 		// the decisions waiting for a person, whoever they wait for (an observation of the fleet, never the reader's To
 		// do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
 		// waiting promotion a newer version replaces
@@ -424,22 +427,38 @@ func touched(in Input, s Scope) ([]string, bool, error) {
 // a promotion an newer version of the same service replaces left out (it is
 // listed, marked replaced, and counts nothing).
 func todoDecide(in Input, s Scope) ([]Asked, bool, error) {
-	all, known, err := decisionsOf(in)
-	if !known {
-		return nil, false, err
-	}
 	names, err := stageServices(in.Q, s)
 	if err != nil {
+		return nil, false, err
+	}
+	return decideWhere(in, func(d Decision) bool {
+		return (names == nil || names[d.Service] || askedOf(d, s.Team)) && (s.Env == "" || d.Environment == s.Env)
+	})
+}
+
+// ownDecide is the caller's To decide: the decisions the inbox's answer rule
+// asks of them (Decision.AsksCaller: a person, a role or a team a gate
+// names, an owner team), never a match on their teams alone.
+func ownDecide(in Input, _ Scope) ([]Asked, bool, error) {
+	if in.Live == nil || in.Live.Caller == nil {
+		return nil, false, nil
+	}
+	return decideWhere(in, func(d Decision) bool { return d.AsksCaller })
+}
+
+// decideWhere is the decisions keep keeps that wait for a person now: a
+// promotion a newer version replaces, or one on a paused Stage, waits on
+// nobody.
+func decideWhere(in Input, keep func(Decision) bool) ([]Asked, bool, error) {
+	all, known, err := decisionsOf(in)
+	if !known {
 		return nil, false, err
 	}
 	newest := newestPromotions(all)
 	paused := stageCandidates(in, newest)
 	var rows []Asked
 	for _, d := range all {
-		if (names != nil && !names[d.Service] && !askedOf(d, s.Team)) || (s.Env != "" && d.Environment != s.Env) {
-			continue
-		}
-		if promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
+		if !keep(d) || promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
 			continue
 		}
 		rows = append(rows, decisionAsk(in, d))
@@ -684,6 +703,24 @@ func todoAll(in Input, s Scope) ([]Asked, bool, error) {
 		return nil, false, err
 	}
 	r, rk, err := todoReview(in, s)
+	if err != nil {
+		return nil, false, err
+	}
+	return slices.Concat(d, f, r), dk && rk, nil
+}
+
+// ownAll is the caller's To do: their Decide (the inbox's answer rule), Fix
+// and Review, the parts todo.own=sum adds up.
+func ownAll(in Input, s Scope) ([]Asked, bool, error) {
+	d, dk, err := ownDecide(in, s)
+	if err != nil {
+		return nil, false, err
+	}
+	f, _, err := own(todoFix)(in, s)
+	if err != nil {
+		return nil, false, err
+	}
+	r, rk, err := own(todoReview)(in, s)
 	if err != nil {
 		return nil, false, err
 	}

@@ -96,20 +96,25 @@ func TestTodoViewOnlyReviewsNothing(t *testing.T) {
 }
 
 // TestTodoDecideAskedTeam (delivery-demo B7): a held change asked of team orders on a service team payments owns waits
-// on orders: it is in orders' scoped To decide and in an orders person's own, and in no payments person's.
+// on orders: it is in orders' scoped To decide. A person's own To decide is the inbox's answer rule
+// (Decision.AsksCaller), never a match on their teams: carol is asked it, and a payments person, or an orders person
+// the rule does not ask (a gate naming another approver), is not.
 func TestTodoDecideAskedTeam(t *testing.T) {
 	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
-	dec := []Decision{{Namespace: "prod", Name: "payments-auto", Service: "payments", Version: "3.0.0", Environment: "prod", Type: "promote", Asked: []string{"orders"}}}
+	dec := []Decision{{Namespace: "prod", Name: "payments-auto", Service: "payments", Version: "3.0.0", Environment: "prod", Type: "promote", Asked: []string{"orders"}, AsksCaller: true}}
 	carol := &Caller{Mode: "shared", User: "carol@example.com", Teams: []string{"orders"}}
 	in := Input{Q: fleet.NewQuery(snap), Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: carol}}
 	if f, _ := Compute(in, "todo.decide", Scope{Team: "orders"}); !f.Known || f.Total != 1 {
 		t.Errorf("orders' To decide = %v known %v, want the change asked of orders", f.Rows, f.Known)
 	}
 	if f, _ := Compute(in, "todo.own.decide", Scope{}); !f.Known || f.Total != 1 {
-		t.Errorf("carol's own To decide = %v known %v, want the change asked of her team", f.Rows, f.Known)
+		t.Errorf("carol's own To decide = %v known %v, want the change the inbox asks of her", f.Rows, f.Known)
 	}
-	in.Live.Caller = &Caller{Mode: "shared", User: "pat@example.com", Teams: []string{"payments"}}
-	if f, _ := Compute(in, "todo.own.decide", Scope{}); f.Total != 0 {
-		t.Errorf("a payments person is asked a change asked of orders: %v", f.Rows)
+	dec[0].AsksCaller = false
+	for _, who := range []*Caller{{Mode: "shared", User: "pat@example.com", Teams: []string{"payments"}}, carol} {
+		in.Live.Caller = who
+		if f, _ := Compute(in, "todo.own.decide", Scope{}); f.Total != 0 {
+			t.Errorf("%s is asked a change the inbox does not ask of them: %v", who.User, f.Rows)
+		}
 	}
 }

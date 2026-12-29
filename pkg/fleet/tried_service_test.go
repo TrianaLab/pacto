@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"testing"
@@ -59,13 +60,7 @@ func TestATryIsNoLiveService(t *testing.T) {
 		return map[string]any{"services": keys, "attention": att, "summary": q.Overview().Summary, "evidence": q.Overview().Evidence, "shop": s.Key, "shop revisions": len(s.Revisions)}
 	}
 	want := read(build(live))
-	names := slices.Sorted(func(yield func(string) bool) {
-		for k := range tries {
-			if !yield(k) {
-				return
-			}
-		}
-	})
+	names := slices.Sorted(maps.Keys(tries))
 	for mask := 1; mask < 1<<len(names); mask++ {
 		revs, picked := slices.Clone(live), []string{}
 		for i, n := range names {

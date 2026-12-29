@@ -89,6 +89,9 @@ if (typeof window !== 'undefined') {
   (window as { __pactoUnsaved?: () => string }).__pactoUnsaved = unsavedWhy;
   // a write went through the one write path (data/write.ts): what the forms held is saved
   window.addEventListener('pacto:written', () => { for (const h of held) h.saved?.(); });
+  // a link that carries every value typed on the page in its address (data-keeps-input: a wizard's Back, Continue and
+  // step pills) loses nothing: the step it opens reads them back, so no guard asks whether to discard them
+  window.addEventListener('click', (e) => { if ((e.target as Element | null)?.closest?.('[data-keeps-input]')) for (const h of held) h.saved?.(); }, true);
   // the draft store kept what the person is typing (data/draftStore.ts KEPT): the form they type in holds nothing a close
   // drops; any other form keeps its hold
   window.addEventListener('pacto:kept', () => { const at = document.activeElement; for (const h of held) if (at && h.node?.contains(at)) h.saved?.(); });

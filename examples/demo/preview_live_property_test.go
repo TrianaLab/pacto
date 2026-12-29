@@ -29,12 +29,7 @@ func TestPreviewNeverMovesLiveFacts(t *testing.T) {
 	if err := w.delivery.SetPersona("alice", false); err != nil {
 		t.Fatal(err)
 	}
-	var unmoved []facts.Relation
-	for _, r := range facts.Relations() {
-		if r.Kind == facts.RelUnmoved {
-			unmoved = append(unmoved, r)
-		}
-	}
+	unmoved := slices.DeleteFunc(slices.Clone(facts.Relations()), func(r facts.Relation) bool { return r.Kind != facts.RelUnmoved })
 	if len(unmoved) == 0 {
 		t.Fatal("the registry declares no unmoved relation")
 	}
@@ -53,68 +48,13 @@ func TestPreviewNeverMovesLiveFacts(t *testing.T) {
 			}
 		}
 	}
-	read := func() map[string]string {
-		q := w.fold.cur.Load()
-		in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}
-		tmp := temporaryNames(t, in, unmoved[0].Parts[0])
-		out := map[string]string{}
-		for _, r := range unmoved {
-			for _, s := range scopes[r.ID] {
-				f, err := facts.Compute(in, r.Key, s)
-				var refused *facts.Error
-				if errors.As(err, &refused) {
-					out[fmt.Sprintf("%s over %+v", r.Key, s)] = "refused: " + refused.Error()
-					continue
-				}
-				if err != nil {
-					t.Fatalf("%s over %+v: %v", r.Key, s, err)
-				}
-				live := slices.DeleteFunc(slices.Clone(f.Rows), func(row string) bool { return namesAny(row, tmp) })
-				out[fmt.Sprintf("%s over %+v", r.Key, s)] = fmt.Sprintf("known=%t total=%d rows=%q", f.Known, f.Total-(len(f.Rows)-len(live)), live)
-			}
-		}
-		return out
-	}
+	read := func() map[string]string { return readUnmoved(t, srv, w, unmoved, scopes) }
 	before := read()
 	started, t0 := 0, time.Now()
 	for _, s := range services {
-		// a service the registry holds a published revision of (registry.held, what the builder's Add list reads) is one
-		// a draft can be made of and previewed
-		if held, err := facts.Compute(in0, "registry.held", s); err != nil || !held.Known {
-			t.Fatalf("registry.held of %s: %v (known %t)", s.Object, err, held.Known)
-		} else if len(held.Rows) == 0 {
-			continue
+		if startTrialPreview(t, h, w, in0, s) {
+			started++
 		}
-		change := offeringChange(t, w.fold.cur.Load(), s.Object, "cache")
-		for _, c := range change.Edit["add_configuration_refs"].([]any) {
-			c.(map[string]any)["name"] = "trial-cache" // a configuration no service declares, so every service's plan adds it
-		}
-		var plan struct {
-			IntentDigest string `json:"intentDigest"`
-			Code         string `json:"code"`
-		}
-		status := postAnswer(t, h, "/api/block/plan", change, &plan)
-		switch {
-		case status == http.StatusUnprocessableEntity && plan.Code != "":
-			// the server's own answer that no draft of this service can be planned (its published contract does not
-			// parse): no preview of it can run, said here, never skipped unsaid
-			t.Logf("%s: no preview, the plan refuses it (%s)", s.Object, plan.Code)
-			continue
-		case status != http.StatusOK || plan.IntentDigest == "":
-			t.Fatalf("%s: %d %+v", s.Object, status, plan)
-		}
-		var pv struct {
-			block.Preview
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		}
-		if code := postAnswer(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv); code == http.StatusUnprocessableEntity && pv.Code != "" {
-			t.Logf("%s: no preview, the preview refuses it (%s: %s)", s.Object, pv.Code, pv.Message)
-			continue
-		} else if code != http.StatusOK || len(pv.Steps) == 0 {
-			t.Fatalf("%s: no preview started: %d %+v", s.Object, code, pv)
-		}
-		started++
 	}
 	t.Logf("previews of %d of %d services started in %s", started, len(services), time.Since(t0))
 	if started < 2 {
@@ -132,6 +72,78 @@ func TestPreviewNeverMovesLiveFacts(t *testing.T) {
 			t.Errorf("%s moved with previews running: %s, was %s", k, after[k], was)
 		}
 	}
+}
+
+// readUnmoved is every unmoved relation's fact over each of its scopes, as
+// the live fleet answers it now, with the rows naming a temporary
+// environment left out (and out of the total).
+func readUnmoved(t *testing.T, srv *dashboard.Server, w *storyWorld, unmoved []facts.Relation, scopes map[string][]facts.Scope) map[string]string {
+	t.Helper()
+	q := w.fold.cur.Load()
+	in := facts.Input{Q: q, Live: srv.FactsLive(context.Background(), q)}
+	tmp := temporaryNames(t, in, unmoved[0].Parts[0])
+	out := map[string]string{}
+	for _, r := range unmoved {
+		for _, s := range scopes[r.ID] {
+			f, err := facts.Compute(in, r.Key, s)
+			var refused *facts.Error
+			if errors.As(err, &refused) {
+				out[fmt.Sprintf("%s over %+v", r.Key, s)] = "refused: " + refused.Error()
+				continue
+			}
+			if err != nil {
+				t.Fatalf("%s over %+v: %v", r.Key, s, err)
+			}
+			live := slices.DeleteFunc(slices.Clone(f.Rows), func(row string) bool { return namesAny(row, tmp) })
+			out[fmt.Sprintf("%s over %+v", r.Key, s)] = fmt.Sprintf("known=%t total=%d rows=%q", f.Known, f.Total-(len(f.Rows)-len(live)), live)
+		}
+	}
+	return out
+}
+
+// startTrialPreview plans and previews a draft of service s that adds a cache
+// configuration no service declares, reporting whether a preview started; a
+// service with no published revision, or whose plan or preview the server
+// refuses with a code, starts none.
+func startTrialPreview(t *testing.T, h http.Handler, w *storyWorld, in0 facts.Input, s facts.Scope) bool {
+	t.Helper()
+	// a service the registry holds a published revision of (registry.held, what the builder's Add list reads) is one
+	// a draft can be made of and previewed
+	if held, err := facts.Compute(in0, "registry.held", s); err != nil || !held.Known {
+		t.Fatalf("registry.held of %s: %v (known %t)", s.Object, err, held.Known)
+	} else if len(held.Rows) == 0 {
+		return false
+	}
+	change := offeringChange(t, w.fold.cur.Load(), s.Object, "cache")
+	for _, c := range change.Edit["add_configuration_refs"].([]any) {
+		c.(map[string]any)["name"] = "trial-cache" // a configuration no service declares, so every service's plan adds it
+	}
+	var plan struct {
+		IntentDigest string `json:"intentDigest"`
+		Code         string `json:"code"`
+	}
+	status := postAnswer(t, h, "/api/block/plan", change, &plan)
+	switch {
+	case status == http.StatusUnprocessableEntity && plan.Code != "":
+		// the server's own answer that no draft of this service can be planned (its published contract does not
+		// parse): no preview of it can run, said here, never skipped unsaid
+		t.Logf("%s: no preview, the plan refuses it (%s)", s.Object, plan.Code)
+		return false
+	case status != http.StatusOK || plan.IntentDigest == "":
+		t.Fatalf("%s: %d %+v", s.Object, status, plan)
+	}
+	var pv struct {
+		block.Preview
+		Code    string `json:"code"`
+		Message string `json:"message"`
+	}
+	if code := postAnswer(t, h, "/api/block/preview", dashboard.BlockPreviewInput{Changes: []dashboard.BlockPublishInput{{BlockChangeInput: change, IntentDigest: plan.IntentDigest}}}, &pv); code == http.StatusUnprocessableEntity && pv.Code != "" {
+		t.Logf("%s: no preview, the preview refuses it (%s: %s)", s.Object, pv.Code, pv.Message)
+		return false
+	} else if code != http.StatusOK || len(pv.Steps) == 0 {
+		t.Fatalf("%s: no preview started: %d %+v", s.Object, code, pv)
+	}
+	return true
 }
 
 // postAnswer is one JSON POST through h decoded into out, answering its status: a refusal decodes too (its code).

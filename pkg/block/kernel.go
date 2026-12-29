@@ -806,11 +806,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 			return secretRefused(planned, refused), &refused[0]
 		}
 	}
-	planned.Destroys = p.Destroys
-	if removes(c) && c.Kind == KindService && len(planned.Destroys) == 0 && len(planned.Declarations) > 0 {
-		// a removal named under no registry reads no head: the contract its planner answers is the one it removes
-		planned.Destroys = k.destroysOf(ctx, declaredContract(planned), planFS(planned))
-	}
+	planned.Destroys = k.plannedDestroys(ctx, planned, p.Destroys)
 	k.producerImpact(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	k.adaptersFollow(ctx, &planned)
@@ -820,6 +816,16 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// plannedDestroys is what the planned change deletes: the precheck's
+// destroys, or for a service removal named under no registry (which reads
+// no head) what the contract its planner answers deletes.
+func (k *Kernel) plannedDestroys(ctx context.Context, planned Plan, destroys []Destroyed) []Destroyed {
+	if removes(planned.Change) && planned.Change.Kind == KindService && len(destroys) == 0 && len(planned.Declarations) > 0 {
+		return k.destroysOf(ctx, declaredContract(planned), planFS(planned))
+	}
+	return destroys
 }
 
 // precheck is the plan of c before its planner runs: what a removal still in
