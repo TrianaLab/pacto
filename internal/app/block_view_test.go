@@ -95,11 +95,11 @@ func TestFillNext(t *testing.T) {
 	}
 }
 
-// TestBlockViewWithSummary: a get's summary carries the block's needs and
-// serves and the rows its card says them in (block.SummaryRows).
+// TestBlockViewWithSummary: a get's summary carries the block's summary as
+// the kernel composed it (block.Kernel.Summary).
 func TestBlockViewWithSummary(t *testing.T) {
-	v := BlockView{Kind: block.KindService, Name: "api"}.WithSummary([]block.Need{{Path: "db", Offering: "postgresql", Required: true}},
-		[]contract.InterfaceServe{{Name: "http", Protocol: "http", Port: 8080}})
+	v := BlockView{Kind: block.KindService, Name: "api"}.WithSummary(block.Summary{Needs: []block.Need{{Path: "db", Offering: "postgresql", Required: true}},
+		Serves: []contract.InterfaceServe{{Name: "http", Protocol: "http", Port: 8080}}, Rows: []string{"Needs: a postgresql", "Serves: http"}})
 	if len(v.Needs) != 1 || len(v.Serves) != 1 || strings.Join(v.Rows, " | ") != "Needs: a postgresql | Serves: http" {
 		t.Fatalf("summary = %+v", v)
 	}

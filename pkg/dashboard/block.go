@@ -905,8 +905,8 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Suite = b.Suite
 	case "":
 		out.Setup = idx.Providers
-		out.Needs, out.Serves = k.NeedsAndServes(ctx, b)
-		out.Rows = block.SummaryRows(block.NeedOfferings(out.Needs), out.Serves)
+		sum := k.Summary(ctx, b)
+		out.Needs, out.Serves, out.Rows = sum.Needs, sum.Serves, sum.Rows
 	}
 	return &blockGetOutput{Body: out}, nil
 }

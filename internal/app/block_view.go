@@ -234,18 +234,17 @@ type BlockView struct {
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
-	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
+	// schema and the names its interface serves (block.Kernel.Summary).
 	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"The names its interface serves (its own, or the interface the offering implements) that a consumer reaches"`
 	// Rows are what it needs and serves in the words its card says
-	// (block.SummaryRows).
+	// (block.Kernel.Summary).
 	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
 }
 
-// WithSummary is v with the needs and serves of its block's summary and
-// the rows they read as.
-func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
-	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+// WithSummary is v with its block's summary (block.Kernel.Summary).
+func (v BlockView) WithSummary(s block.Summary) BlockView {
+	v.Needs, v.Serves, v.Rows = s.Needs, s.Serves, s.Rows
 	return v
 }
 
