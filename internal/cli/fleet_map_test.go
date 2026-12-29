@@ -53,7 +53,7 @@ Contract completeness: 92% · 18 of 36 judged services fully described · most m
 Grouped by domain: 3 groups · services 40 (4 inferred) · external systems 1
 GROUP       KIND      SERVICES  INFERRED  EXTERNAL  MATCH  COMPLETE  IN ERROR  IN WARNING  WORST
 platform    domain    36        0         0         76%    92%       6         12          non-compliant 9, cross-environment 3, health 7
-(none)      none      4         4         0         0%     -         0         0           -
+(unknown)   unknown   4         4         0         0%     -         0         0           -
 (external)  external  0         0         1         -      -         0         0           -
 `
 
@@ -106,7 +106,7 @@ func TestFleetMapGroupText(t *testing.T) {
 	if err != nil || out != groupText {
 		t.Errorf("err %v, text:\n%s", err, out)
 	}
-	out, _, _ = runMap(t, q, mapRequest{group: "(none)"}, "text")
+	out, _, _ = runMap(t, q, mapRequest{group: fleet.UnknownBusinessDomain}, "text") // an inferred service is of a domain Pacto cannot tell
 	if !strings.Contains(out, " (inferred)  observed-only") || strings.Contains(out, "truncated") {
 		t.Errorf("inferred group text:\n%s", out)
 	}

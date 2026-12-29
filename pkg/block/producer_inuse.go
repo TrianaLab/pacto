@@ -90,6 +90,11 @@ func repoOf(kind Kind, registry, name string) string {
 	return path.Join(registry, name)
 }
 
+// Repository is the repository c's block lives at and publishes to: the one the kernel read through
+// Options.Repository when it planned c, else repoOf. A writer publishes a plan's revision there, so a revision never
+// lands beside the service it was drafted from as a second service of the same name.
+func (c Change) Repository() string { return c.repository() }
+
 // repository is the repository c's block lives at: the one the kernel
 // read through Options.Repository when it planned c, else repoOf.
 func (c Change) repository() string {

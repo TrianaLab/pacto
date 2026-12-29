@@ -200,12 +200,14 @@ func uiSlots(doc map[string]any, slots []schemax.Slot) []schemax.Slot {
 // partsFold is how the configurations of a service's newest revision
 // fold: each part reached from one head (Head: part -> head), each part
 // two or more heads reach (Shared: part -> heads, sorted, folding under
-// neither) and each required need left unset (Empty). A head is in
-// neither map.
+// neither), each required need left unset (Empty) and, sorted, each
+// configuration whose needs could not be read with why (Unread): with any,
+// the fold is partial. A head is in neither map.
 type partsFold struct {
 	Head   map[string]string
 	Shared map[string][]string
 	Empty  []ServiceSlot
+	Unread []string
 }
 
 // ServiceParts is a composed service as every drawing of it says it
@@ -216,6 +218,10 @@ type ServiceParts struct {
 	Heads  []StackHead   `json:"heads,omitempty" doc:"Each head configuration, with the parts that fold under it, in name order"`
 	Shared []StackShared `json:"shared,omitempty" doc:"Each part two or more heads reach, folding under none of them, in name order"`
 	Empty  []StackEmpty  `json:"empty,omitempty" doc:"Each required need a configuration leaves unset"`
+	// Unread names each configuration whose needs could not be read:
+	// with any, Heads, Shared and Empty are partial and what that
+	// configuration needs is unknown.
+	Unread string `json:"unread,omitempty" doc:"Why the needs of some configurations could not be read; when set, heads, shared parts and empty needs are partial and what those configurations need is unknown"`
 }
 
 // StackPart is one configuration of a composed service: the title of the
@@ -273,6 +279,9 @@ func serviceStack(f *partsFold, consumed []OfferingUse, cfgs []ConfigurationSumm
 		sp.byName[c.Name] = c
 	}
 	out := &ServiceParts{}
+	if len(f.Unread) > 0 {
+		out.Unread = "the needs of " + strings.Join(f.Unread, ", ") + " were not read, so what they need is unknown"
+	}
 	empty := map[string]bool{}
 	for _, e := range f.Empty {
 		empty[e.Configuration] = true
@@ -404,8 +413,9 @@ type ServiceSlot struct {
 
 // servicePartsOf folds the configurations of rev (block.PartsOf over the
 // needs each sets, read through ConfigurationSlots); nil when nothing
-// folds and no need is empty. A configuration whose slots do not read
-// needs nothing here.
+// folds, no need is empty and every configuration's slots read. A
+// configuration whose slots do not read is Unread: what it needs is
+// unknown, so the fold is partial.
 func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *partsFold {
 	if rev == nil || rev.Contract == nil {
 		return nil
@@ -414,7 +424,10 @@ func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *partsFold {
 	out := &partsFold{}
 	for _, cfg := range rev.Contract.Configurations {
 		needs[cfg.Name] = nil
-		slots, _ := ConfigurationSlots(snap, rev, cfg.Name)
+		slots, why := ConfigurationSlots(snap, rev, cfg.Name)
+		if why != "" {
+			out.Unread = append(out.Unread, cfg.Name+" ("+why+")")
+		}
 		for _, s := range slots {
 			if s.Kind != schemax.SlotNeed {
 				continue
@@ -433,7 +446,7 @@ func servicePartsOf(snap *FleetSnapshot, rev *ContractRevision) *partsFold {
 	if len(idx.Shared) > 0 {
 		out.Shared = idx.Shared
 	}
-	if out.Head == nil && out.Shared == nil && out.Empty == nil {
+	if out.Head == nil && out.Shared == nil && out.Empty == nil && out.Unread == nil {
 		return nil
 	}
 	return out

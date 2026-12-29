@@ -1073,6 +1073,22 @@ func (q *Query) Precompute() {
 	q.ContentID()
 }
 
+// tallyRevisions counts the live revisions of the fleet's services, the
+// invalid ones and their readiness; a revision of a service left apart
+// (a golden path, interface or adapter) and a preview's try count for none.
+func (q *Query) tallyRevisions(sum *OverviewSummary) {
+	for _, r := range q.snap.Revisions {
+		if q.apart(r.ServiceKey) || r.Tried() { // a preview's try is no live revision (TriedVersion)
+			continue
+		}
+		sum.Revisions++
+		if r.validated && !r.Valid {
+			sum.InvalidRevisions++
+		}
+		sum.Readiness.add(r.Readiness)
+	}
+}
+
 // buildOverview computes the product landing summary in a single pass over
 // the immutable snapshot. The golden paths and their revisions are counted
 // apart.
@@ -1101,16 +1117,7 @@ func (q *Query) buildOverview() *Overview {
 	sum.UnownedExternals = len(q.unownedExternalAttention())
 
 	var recent []EvidenceItem
-	for _, r := range q.snap.Revisions {
-		if q.apart(r.ServiceKey) {
-			continue
-		}
-		sum.Revisions++
-		if r.validated && !r.Valid {
-			sum.InvalidRevisions++
-		}
-		sum.Readiness.add(r.Readiness)
-	}
+	q.tallyRevisions(sum)
 	sum.Targets = len(q.snap.Targets)
 	var link LinkTally
 	var comp ComplianceTally
@@ -1829,6 +1836,9 @@ func (q *Query) gatherAttention() []AttentionItem {
 		items = append(items, q.targetAttention(t)...)
 	}
 	for _, r := range q.snap.Revisions {
+		if r.Tried() {
+			continue // a preview's try is no live revision: its findings are the trial's (R17-02)
+		}
 		items = append(items, q.revisionAttention(r)...)
 	}
 	items = append(items, q.healthAttention()...)

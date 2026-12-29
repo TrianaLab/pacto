@@ -13,10 +13,10 @@ import (
 
 func TestBannerStatic(t *testing.T) {
 	full := bannerStatic(true)
-	if !strings.Contains(full, ansiIndigo) || !strings.Contains(full, "service contracts") {
+	if !strings.Contains(full, ansiAccent) || !strings.Contains(full, "service contracts") {
 		t.Fatal("colored full banner missing parts")
 	}
-	if strings.Contains(bannerStatic(false), ansiIndigo) {
+	if strings.Contains(bannerStatic(false), ansiAccent) {
 		t.Fatal("plain banner must not contain color codes")
 	}
 }

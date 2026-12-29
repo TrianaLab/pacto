@@ -13,6 +13,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
@@ -77,10 +78,15 @@ func demoCheckException(v block.AcceptVulnerability, now time.Time) error {
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
 		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %s ahead: %s is outside that", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
 	}
-	if field == "" && (strings.TrimSpace(v.Reason) == "" || len([]rune(v.Reason)) > 500) {
-		field, msg = "--reason", "say why the vulnerability is accepted, in 1 to 500 characters"
-	}
 	if field == "" {
+		// the one reason rule the app's plan applies (validation.ReasonRefusal), never a copy of its words
+		ask := "why the vulnerability is accepted"
+		if v.Withdraw {
+			ask = "why you withdraw it"
+		}
+		if r := validation.ReasonRefusal("--reason", ask, v.Reason); r != nil {
+			return r
+		}
 		return nil
 	}
 	return refusal.New(refusal.ArgumentInvalid, field, msg)

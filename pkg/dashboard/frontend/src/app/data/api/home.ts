@@ -202,7 +202,8 @@ export async function listPage(text: string, page: number, lens = ''): Promise<L
 
 // The Repositories fold: the repositories of the address's scope with the CI that
 // calls Pacto in each and its last plan, filtered by a segment (?rf) and a search (?rq), and the tally the segments count.
-export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number; owners: string[] };
+// n: the services the repository holds, null when Pacto read no facts of it (unknown, never 0)
+export type RepoRow = { _muted?: boolean; k: string; caller: string; plan: string; n: number | null; owners: string[] };
 export type ReposAnswer = { rows: RepoRow[]; total: number; tally: components['schemas']['Fleet.RepositoryTally'] | null; all: number; partial: boolean };
 const RF: Record<string, { caller?: 'workflow' | 'old'; noCi?: boolean; plan?: 'blocked' | 'unverified' }> = { workflow: { caller: 'workflow' }, old: { caller: 'old' }, gap: { noCi: true }, blocked: { plan: 'blocked' }, unverified: { plan: 'unverified' } };
 // ponytail: one read of at most 200 repositories, paged in the page; a larger fleet says it shows the first 200
@@ -215,7 +216,7 @@ export async function reposOf(text: string, rf: string): Promise<ReposAnswer> {
   ]);
   const l = r ?? all;
   return {
-    rows: (l.entities ?? []).map((e) => ({ k: e.label || e.key, caller: e.repositoryFacts?.caller ?? 'unknown', plan: e.repositoryFacts?.plan.state ?? 'unknown', n: e.repositoryFacts?.servicesTotal ?? 0, owners: e.repositoryFacts?.owners ?? [] })),
+    rows: (l.entities ?? []).map((e) => ({ k: e.label || e.key, caller: e.repositoryFacts?.caller ?? 'unknown', plan: e.repositoryFacts?.plan.state ?? 'unknown', n: e.repositoryFacts ? e.repositoryFacts.servicesTotal : null, owners: e.repositoryFacts?.owners ?? [] })),
     total: l.total, tally: all.aggregate?.repositories ?? null, all: all.total,
     partial: [all, l].some((x) => x.truncated || x.meta?.completeness === 'partial'),
   };

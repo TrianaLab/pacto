@@ -382,7 +382,7 @@ func (q *Query) unreportedStatus(hint provisioningHint, use OfferingUse, env str
 // The suggestions a status nothing reported on may carry.
 const (
 	suggestCrossplane    = "Crossplane detected in %s: accept its inferred offerings"
-	suggestNoProvisioner = "no provisioner found: see Write an adapter (https://pacto.run/latest/provision-infrastructure/#write-an-adapter)"
+	suggestNoProvisioner = "no provisioner found: see Write an adapter (https://pacto.run/latest/offer-to-teams/#write-an-adapter)"
 )
 
 // provisioningHint is what the caller's own view knows of provisioners: the

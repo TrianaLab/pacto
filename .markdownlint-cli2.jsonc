@@ -34,9 +34,10 @@
     // builds with --strict, which checks them with the site's own slugger.
     "MD051": false,
 
-    // The only two elements with no Markdown equivalent in this theme: Material's
-    // button class, and the hidden H1 that docs/index.md documents in its front matter.
-    "MD033": { "allowed_elements": ["a", "h1"] },
+    // The only elements with no Markdown equivalent in this theme: Material's
+    // button class, the hidden H1 that docs/index.md documents in its front matter,
+    // and the details of an interactive diagram (a `div` of `section`s, CONTRIBUTING.md).
+    "MD033": { "allowed_elements": ["a", "h1", "div", "section"] },
 
     // One bullet character across the site.
     "MD004": { "style": "dash" }

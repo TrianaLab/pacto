@@ -144,7 +144,7 @@ func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comma
 			"and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, " +
 			"generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, " +
 			"a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. " +
-			"The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.\n\n" +
+			"The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them; only app.kubernetes.io/managed-by is left to Helm, which sets it on everything it installs.\n\n" +
 			"The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. " +
 			"It also reads the hub's approved members, through the operator detection the hub holds or the registry --registry or --detected names, " +
 			"and reaches each through the kubeconfig context that reaches it. " +

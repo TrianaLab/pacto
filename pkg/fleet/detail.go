@@ -1771,6 +1771,7 @@ func (q *Query) ownerRevisions(key string, sum *OwnerSummary) (map[ServiceKey]bo
 	paths := 0
 	for _, r := range q.snap.Revisions {
 		switch {
+		case r.Tried(): // a preview's try claims nothing live (TriedVersion)
 		case !revisionClaim(q.snap, r).IsKey(key):
 		case q.goldenPath(r.ServiceKey):
 			paths++
@@ -2254,7 +2255,7 @@ func (q *Query) dependencyRefs(deps []Relationship) []EntityRef {
 func (q *Query) siblingRevisions(rev *ContractRevision) (prev, next *EntityRef) {
 	var revs []*ContractRevision
 	for _, r := range q.snap.Revisions {
-		if r.ServiceKey == rev.ServiceKey {
+		if r.ServiceKey == rev.ServiceKey && (r.Tried() == rev.Tried() || !r.Tried()) { // a try is no sibling of a version
 			revs = append(revs, r)
 		}
 	}
@@ -2781,12 +2782,22 @@ func publishedRevisionRef(revs []*ContractRevision) *EntityRef {
 
 // withoutPreviews is rs without the revisions a preview published.
 func withoutPreviews(rs []*ContractRevision) []*ContractRevision {
-	return slices.DeleteFunc(slices.Clone(rs), isPreview)
+	return slices.DeleteFunc(slices.Clone(rs), (*ContractRevision).Tried)
 }
 
-// isPreview says a preview published r: a try in its own environment, never
-// one of the service's versions.
-func isPreview(r *ContractRevision) bool { _, ok := block.PreviewOf(r.Version); return ok }
+// TriedVersion is the one rule that tells a preview's try from a version (R17-02, rule 7 unmoved): v is a prerelease a
+// preview published (block.PreviewOf), which runs only in its temporary environment and is never one of the service's
+// versions, never what it runs live. Every reader (the fleet, pkg/facts, the dashboard) asks it through Tried, a
+// service's Tried or this.
+func TriedVersion(v string) bool { _, ok := block.PreviewOf(v); return ok }
+
+// Tried says a preview published r (TriedVersion): a try in its own environment, never one of the service's versions.
+func (r *ContractRevision) Tried() bool { return TriedVersion(r.Version) }
+
+// Tried says every revision of s is a preview's try (a new service previewed before its first publish): s is no live
+// service, so it lists as no row, tally, count or attention of the fleet (listed), and a name resolves to the live
+// service of that name before it.
+func (s *ServiceRecord) Tried() bool { return s.tried }
 
 // currentRevisionContent projects the policies and configurations of cur, the
 // revision a caller chose as current. It reads the SNAPSHOT record: cur may be a

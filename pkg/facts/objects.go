@@ -39,7 +39,9 @@ func init() {
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
 		// RC10: the platform map's ladders, environments and gates (a ladder step's gates are ladder.checks)
-		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv}, rows: live(laddersAll)},
+		// R17-03: one service's ladders (service): the ones whose path holds an environment a Stage of it runs in, the set its page,
+		// its Stage page and Delivery draw
+		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv, sService}, rows: live(laddersAll)},
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
@@ -584,22 +586,9 @@ func laddersAll(in Input, s Scope) ([]string, bool, error) {
 	if pm == nil {
 		return nil, known, err
 	}
-	var on map[string]bool
-	if s.Team != "" || s.Domain != "" || s.Env != "" {
-		all, known, err := stagesOf(in)
-		if !known {
-			return nil, false, err
-		}
-		names, err := stageServices(in.Q, s)
-		if err != nil {
-			return nil, false, err
-		}
-		on = map[string]bool{}
-		for _, st := range all {
-			if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) {
-				on[st.Environment] = true
-			}
-		}
+	on, known, err := scopeStageEnvironments(in, s)
+	if !known || err != nil {
+		return nil, known, err
 	}
 	var rows []string
 	for _, l := range pm.Ladders {
@@ -608,6 +597,30 @@ func laddersAll(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return rows, true, nil
+}
+
+// scopeStageEnvironments is the environments a Stage of a service in the
+// team, domain, environment or service scope s runs in; nil (known) when s
+// names no scope, so every ladder is followed.
+func scopeStageEnvironments(in Input, s Scope) (map[string]bool, bool, error) {
+	if s.Team == "" && s.Domain == "" && s.Env == "" && s.Service == "" {
+		return nil, true, nil
+	}
+	all, known, err := stagesOf(in)
+	if !known {
+		return nil, false, err
+	}
+	names, err := stageServices(in.Q, s)
+	if err != nil {
+		return nil, false, err
+	}
+	on := map[string]bool{}
+	for _, st := range all {
+		if (names == nil || names[st.Service]) && (s.Env == "" || st.Environment == s.Env) {
+			on[st.Environment] = true
+		}
+	}
+	return on, true, nil
 }
 
 func platformEnvironments(in Input, _ Scope) ([]string, bool, error) {

@@ -15,8 +15,9 @@
   import { createSignFlow } from '../../data/flows/signFlow.svelte.ts';
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
+  import { clusterJoinHref } from '../../kit/doors.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { teamSaid } from '../../../lib/team.ts';
+  import { teamSaid } from '../../data/shell/identity.ts';
   import { canAct } from '../../data/facts.ts';
   import { objRef, when } from '../../data/flows/perm.ts';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };
@@ -37,7 +38,7 @@
   const flow = createSignFlow({ kind: 'cluster', name: () => name, intent: () => `cluster:${uid}:sha256:${keyID}`, record: () => `# ${verb.toLowerCase()} the member cluster ${name}\n${approveCommand(uid, name, keyID, repo)}`,
     op: 'fleetClusterApprove', args: () => [uid, 'sha256:' + keyID, name], done: () => { forget(); if (!pending) window.dispatchEvent(new Event('pacto:refresh')); } });
   // a pending member goes on to its join, which ends at Joined; a joined one reads again in place
-  const after = $derived(pending ? { text: `${name} joins next: Pacto reads the record on its next snapshot.`, href: '#/sources/add-cluster?cl=' + encodeURIComponent(name), act: 'Continue the join' } : null);
+  const after = $derived(pending ? { text: `${name} joins next: Pacto reads the record on its next snapshot.`, href: clusterJoinHref(name), act: 'Continue the join' } : null);
   const ask = () => { flow.reset(); openDialog({ kind: 'custom', label: `${verb} ${name}`, body: confirm }); };
 </script>
 

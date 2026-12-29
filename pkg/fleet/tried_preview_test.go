@@ -27,7 +27,7 @@ func triedFleet(t *testing.T, versions ...string) (*Query, map[string]ServiceKey
 	}
 	for _, v := range versions {
 		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: v}}
-		if isPreview(&ContractRevision{Version: v}) {
+		if TriedVersion(v) {
 			c.Configurations = []contract.Configuration{{Name: "cache", Ref: "oci://" + acme + "/cache@" + digest("cache7.0.0")}}
 			c.Dependencies = []contract.Dependency{{Name: "ledger", Ref: "oci://" + acme + "/ledger:1.0.0", Compatibility: "^1.0.0", Required: true}}
 		}
@@ -105,5 +105,20 @@ func TestPreviewTryIsNotTheServicesState(t *testing.T) {
 	q, svcs, _ = triedFleet(t, "1.1.0-preview.ab12")
 	if got := triedUses(t, q, svcs); len(got) < 6 {
 		t.Errorf("a service only a preview published keeps what it declares: %v", got)
+	}
+}
+
+// TestPreviewTryRaisesNoAttention (R17-02, rule 7 unmoved): what only a preview tried is no live revision, so its findings
+// (no readiness assessment) are never the service's open problems while the service has a version of its own.
+func TestPreviewTryRaisesNoAttention(t *testing.T) {
+	q, _, rks := triedFleet(t, "1.0.0", "1.1.0-preview.ab12")
+	about := map[RevisionKey]bool{}
+	for _, it := range q.collectAttention() {
+		if it.Entity.Kind == KindRevision {
+			about[RevisionKey(it.Entity.Key)] = true
+		}
+	}
+	if about[rks["1.1.0-preview.ab12"]] || !about[rks["1.0.0"]] {
+		t.Errorf("attention is about the published revision only: %v", about)
 	}
 }

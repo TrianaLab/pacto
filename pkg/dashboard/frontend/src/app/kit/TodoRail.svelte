@@ -36,7 +36,8 @@
   import { live } from '../../lib/live.svelte.ts';
   import Waiting from './Waiting.svelte';
   import { attention, att, badge, refreshAttention, replacedSaid, sumSaid, fixKey, DECIDE_ORDER, inDecideOrder, rowItem, type Attention, type AttItem } from '../data/attention.svelte.ts';
-  import { todoKeyOfRow } from '../data/factRows.ts';
+  import { todoKeyOfRow, rowText } from '../data/factRows.ts';
+  import { teamSaid } from '../data/shell/identity.ts';
   import { figAttrs, type FigId } from '../data/figures.ts';
   import FactFig from './FactFig.svelte';
   import { fact, factSaid, factsSettled, type Fact, type FactRow, type ViewScope as FactAt } from '../data/fact.svelte.ts';
@@ -72,6 +73,11 @@
   const PO = $derived(fact('problems.open', sc));
   const theirs = $derived(PO.state === 'known' && PO.total > 0 && (FIX !== 'todo.fix' || (FF.state === 'known' && FF.total === 0)));
   const oneOf = $derived(PO.state === 'known' && PO.total === 1);
+  // R18-04 (RC02): who fixes the problems of a service is its owner (the served object.owner fact, the one owner record every
+  // owner line reads), never the reader's own team: orders-service, owned by commerce, said "3 open problems wait for team
+  // payments" to Alice of payments. A slice that names no service, or an owner Pacto cannot tell, says "their owners".
+  const OWNER = $derived(of?.scope?.service ? fact('object.owner', { object: 'service:' + of.scope.service }) : null);
+  const fixers = $derived(OWNER?.state === 'known' && OWNER.rows[0] ? teamSaid(rowText(OWNER.rows[0])) : of?.on ?? 'their owners');
   const atJ = $derived(JSON.stringify(sc));
   // RC12 (lane factunion): each list is a page of its part's served rows (offset and rows, as kit/FactList reads them), its
   // first three until Show all opens it, then PER a page under its Pager: never the server's default page drawn whole under
@@ -165,7 +171,7 @@
 {#snippet title(x: AttItem)}{@const [b, rest] = head(x)}<span class="mq-t" title="{b ? b + ': ' : ''}{rest}" {...(x.repos == null ? {} : { ...figAttrs('todo.repositories'), 'data-fig-value': x.repos })}>{#if b}<b><bdi>{b}</bdi></b>: {/if}{rest}</span>{/snippet}
 <!-- R12-02 (RC12): an empty part says "Nothing to …" only from its served fact known at 0; while the fact loads it says it
      reads, an unknown fact says so, and rows a selection or lens filtered out say how many wait elsewhere -->
-{#snippet none(F: Fact, verb: string, what: string)}{#if F.state === 'known' && F.total === 0 && verb === 'fix' && theirs}<p class="more" data-todo-calm={verb} data-none="todo.fix" data-fact-at={atJ} data-none-reason="">None of them yours: <FactFig f={PO} /> {oneOf ? 'waits' : 'wait'} for {of ? M?.label ?? 'their owners' : 'their owners'} to fix.</p>{:else if F.state === 'known' && F.total === 0}<Calm data-todo-calm={verb} {...(verb === 'fix' ? { 'data-none': 'todo.fix', 'data-fact-at': atJ } : {})}>Nothing to {verb}.</Calm>{:else if F.state === 'loading'}<Waiting say="Reading {what}…" data-todo-reading={verb} />{:else if F.state !== 'known'}<p class="more" data-todo-unknown={verb}>How many wait is unknown: Pacto could not read {what}.</p>{:else}<p class="more" data-todo-filtered={verb}><FactFig f={F} /> wait, none of them on this selection.</p>{/if}{/snippet}
+{#snippet none(F: Fact, verb: string, what: string)}{#if F.state === 'known' && F.total === 0 && verb === 'fix' && theirs}<p class="more" data-todo-calm={verb} data-none="todo.fix" data-fact-at={atJ} data-none-reason="">None of them yours: <FactFig f={PO} /> {oneOf ? 'waits' : 'wait'} for {of ? fixers : 'their owners'} to fix.</p>{:else if F.state === 'known' && F.total === 0}<Calm data-todo-calm={verb} {...(verb === 'fix' ? { 'data-none': 'todo.fix', 'data-fact-at': atJ } : {})}>Nothing to {verb}.</Calm>{:else if F.state === 'loading'}<Waiting say="Reading {what}…" data-todo-reading={verb} />{:else if F.state !== 'known'}<p class="more" data-todo-unknown={verb}>How many wait is unknown: Pacto could not read {what}.</p>{:else}<p class="more" data-todo-filtered={verb}><FactFig f={F} /> wait, none of them on this selection.</p>{/if}{/snippet}
 {#snippet rail()}
 <!-- still reading: busy, and no count, since an unread list is unknown rather than empty -->
 <aside id={of || decide ? 'todo-rail' : 'me-queue'} class="mq" class:mq-of={!!of || !!decide} aria-labelledby="mq-h" data-todo-rail={of?.name ?? (decide ? 'decide' : '')} aria-busy={!M && !decide && !att.input?.agent} onpointerover={(e) => hiAt(e, false)} onfocusin={(e) => hiAt(e, true)}>
@@ -174,7 +180,7 @@
   {#if acts}<div class="mq-page" data-rail-acts>{@render acts()}</div>{/if}
   {#if picked}<div class="mq-pick" role="status" data-mq-pick={picked.name}><span class="mq-pick-t"><b><bdi>{picked.name}</bdi></b>{#if M} · {n} of the {num(FV) === undefined ? '…' : num(FV) ?? 'unknown total'}{/if}</span><a class="btn sm primary" href={picked.href} data-open>Open {picked.name}</a><button type="button" class="icon-btn" aria-label="Show the whole fleet" data-back onclick={picked.clear}>✕</button></div>{/if}
   {#if !M && !decide && att.input?.agent}<p class="more">Agents propose; a person decides, so an agent has no list here.</p>{/if}
-  {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}{#if theirs}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ} data-none-reason="">Nothing for you to do on <bdi>{of.name}</bdi>: <FactFig f={PO} /> {oneOf ? 'waits' : 'wait'} for {M.label}, who {oneOf ? 'fixes it' : 'fix them'}.</Calm>{:else}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ}>Nothing to do on <bdi>{of.name}</bdi> for you.</Calm>{/if}{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
+  {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing on <bdi>{of.name}</bdi>.</p>{:else if of && M && !n}{#if theirs}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ} data-none-reason="">Nothing for you to do on <bdi>{of.name}</bdi>: <FactFig f={PO} /> {oneOf ? 'waits' : 'wait'} for {fixers}, who {oneOf ? 'fixes it' : 'fix them'}.</Calm>{:else}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ}>Nothing to do on <bdi>{of.name}</bdi> for you.</Calm>{/if}{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />
   {:else if !of || M}
   <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>To decide {#if (M || decide) && (!of || dec.length)}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare />{of?.on ? '' : ' waiting for you'}</span>{/if}</h3>

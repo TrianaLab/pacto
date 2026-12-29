@@ -130,7 +130,7 @@ func TestActionMetadataIsMarketplaceReady(t *testing.T) {
 		"long description": mutate(t, b, "description: Plan every", "description: "+strings.Repeat("x", 120)+" Plan every"),
 		"renamed":          mutate(t, b, "name: Pacto Contract CI\n", "name: Pacto\n"),
 		"unknown icon":     mutate(t, b, "icon: shield", "icon: rocket-ship"),
-		"unknown colour":   mutate(t, b, "color: purple", "color: pink"),
+		"unknown colour":   mutate(t, b, "color: orange", "color: pink"),
 		"undescribed":      mutate(t, b, "    description: Name of the artifact that holds the plan JSON\n", ""),
 	} {
 		if len(marketplaceProblems(parseAction(t, m))) == 0 {

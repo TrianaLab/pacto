@@ -78,7 +78,12 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // R10-12 (RC82): the kind's one record (data/flows/decisionKind.ts) titles the page and its confirm step alike
   const rec = decisionRecord({ type, svc, ver, env: where0, signer: op.spec.params?.publisher });
   const title = rec.title;
-  const mayDecide = may.has('approve') || may.has('accept-unknown');
+  // R18-04 (RC02): whether the reader decides is the served step evaluation's one answer (approve: a person's decision is
+  // asked, nothing holds the step and this reader's decision would count), read by the status line and the Approve offer
+  // alike: ladder-perf said "Waiting for you" beside an Approve disabled because no owner is known. With no step read
+  // (a decision that moves no version), the operation's own may.
+  const approves = more.step ? !!more.step.approve : may.has('approve');
+  const mayDecide = approves || may.has('accept-unknown');
   // cold test 16 C3: the ONE delivery-state record the headline, the attribution and the main action read: who approved it
   // (the person, never the promoter that proposed it), and while it moves "Moving test to 1.9.0, approved by Alice"
   // who approved, as the server's step evaluation records it (its person gate passed or accepted, by whom); the change's own
@@ -162,7 +167,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, fromVersion: (plan?.from && A.versions?.[plan.from]) || undefined, to: plan?.to || op.spec.params?.to, from: plan?.from || op.spec.params?.from, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
   const acts: [string, string][] = [];
   // home: decide (R17-12: Approve and Reject are offered on the decision page only; every other place links here)
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
+  if (waiting && approves) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   // R11-16 (RC02): Reject is offered with the decision it answers, never alone to a person who may not approve or accept it
   if (waiting && may.has('reject') && acts.length) acts.push([`hold:${key}`, 'Reject']);
@@ -303,7 +308,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
 type Served = Fact | null | undefined;
-const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', running: v.get('running') ?? '' }; };
+const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', running: v.get('running') }; };
 // null when Pacto cannot tell the Stage's targets (the read failed or is unknown): never no target
 const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
 // more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words;
@@ -311,9 +316,9 @@ const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const ev = evalOf(more.ev);
-  // what runs here: the step's own versions, else the served status record's (status.perEnv version=, the one read
-  // service.versionStates names), so the header never says "a version Pacto cannot name" beside a ladder naming it (R17-02)
-  const running = ev?.running || more.status?.running || '';
+  // what runs here: step.evaluation's running, which the server takes from the steps, else from the read status.perEnv
+  // names (R17-02); absent is unknown, drawn as such, never a second fact picked here
+  const running = ev?.running ?? null;
   const targets = targetRows(more.tg)?.map((r): StageTarget => {
     const i = LEVELS.indexOf(r.level ?? '');
     return { label: `${r.cluster || r.ns} · ${r.stage}`, sub: r.why || (more.status ? statusSaid(more.status, r.version || '') : `${r.version || 'a version Pacto cannot name'}: its status is still read`), tone: r.tone, ns: r.ns, stage: r.stage, level: i >= 0 ? r.level : '' };
@@ -334,7 +339,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     tone: ev?.tone ?? 'unknown', from, targets, hist, status: more.status ?? null,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
     code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
-    headline: !found ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
+    headline: !found ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running ?? 'a version Pacto cannot name'}, verified in every placed target`,
   };
 }
 export async function readStage(svc: string, envName: string): Promise<StageM> {

@@ -271,6 +271,34 @@ func TestStepState(t *testing.T) {
 	}
 }
 
+// TestCompletedChecksReadTheirVerdict is R18-03 (RC10): a check that passed only in that it ran (delivery.CiteHolds: a
+// breaking diff, an impact that breaks consumers) is never drawn pass: "✓ Impact: ok, breaks checkout, orders". It waits
+// with a change that asks a person and reads accepted once a person approved past it; and the Next sentence asks a person
+// only for a person's gate this Stage runs and its level does not let go on its own.
+func TestCompletedChecksReadTheirVerdict(t *testing.T) {
+	breaks := delivery.Verdict{Gate: delivery.GateImpact, Result: delivery.Pass, Message: "breaks checkout, orders", Citation: map[string]string{delivery.CiteHolds: "breaks checkout, orders"}}
+	held := &delivery.OperationObject{Status: delivery.OperationStatus{Phase: delivery.PhaseHeld, Verdicts: []delivery.Verdict{breaks},
+		Plan: &delivery.Plan{Floor: delivery.Floor{Human: true, Owners: []string{"checkout"}}}}}
+	got := judgeGates([]SegmentGate{gate(GateTypeImpact)}, judgementOf(held, "prod", "3.0.0"))
+	expect(t, got[0].Result == StepWaiting && strings.Contains(got[0].Reason, "breaks checkout, orders"), "a breaking impact waits with the change: %+v", got[0])
+	held.Status.Approvals = []delivery.ApprovalRecord{{By: "carol", Decision: delivery.Approve}}
+	got = judgeGates([]SegmentGate{gate(GateTypeImpact)}, judgementOf(held, "prod", "3.0.0"))
+	expect(t, got[0].Result == StepAccepted && got[0].By == "carol", "approved past it: accepted, never pass: %+v", got[0])
+	expect(t, (delivery.Verdict{Result: delivery.Pass}).Holds() == "", "a plain pass holds nothing")
+	for _, c := range []struct {
+		g     StepGateResult
+		words string
+	}{
+		{StepGateResult{Type: GateTypePerson, Result: StepNotHere}, "goes on its own"},
+		{StepGateResult{Type: GateTypePerson, Result: StepPass, Reason: "No person was asked: the Stage's level let it go on its own"}, "goes on its own"},
+		{StepGateResult{Type: GateTypePerson, Result: StepPass, By: "alice"}, "waits for a person's approval"},
+		{StepGateResult{Type: GateTypePerson, Result: StepNotRun}, "waits for a person's approval"},
+	} {
+		_, words := stepState(StepEvaluation{Environment: "prod", Condition: "verified", Running: "1", Gates: []StepGateResult{c.g}}, false)
+		expect(t, strings.Contains(words, c.words), "%+v: %q", c.g, words)
+	}
+}
+
 // TestStepPieces: where a step sits on its ladder, what it judges and names.
 func TestStepPieces(t *testing.T) {
 	ladders := []DeliveryLadder{

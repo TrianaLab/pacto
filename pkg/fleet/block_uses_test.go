@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -422,8 +423,21 @@ func TestServicePartsFoldUnderTheirHead(t *testing.T) {
 	if servicePartsOf(snap, nil) != nil || servicePartsOf(snap, snap.Revisions["b1"]) != nil {
 		t.Fatal("no revision folds")
 	}
-	if servicePartsOf(routesFleet(t, ""), rev) != nil {
-		t.Fatal("unread slots fold")
+}
+
+// TestServicePartsUnreadSlotsArePartial: a configuration whose slots do not
+// read leaves what it needs unknown, so the fold and the served stack say
+// it is partial, never complete with no part and no empty need.
+func TestServicePartsUnreadSlotsArePartial(t *testing.T) {
+	snap := routesFleet(t, "")
+	rev := NewestRevision(snap, snap.Services[NewServiceKeyDomain("reg.io/acme", "shop")], func(r *ContractRevision) bool { return r.Contract != nil })
+	got := servicePartsOf(snap, rev)
+	if got == nil {
+		t.Fatal("unread slots served as complete: no fold")
+	}
+	b, err := json.Marshal(serviceStack(got, nil, nil))
+	if err != nil || !strings.Contains(string(b), `"unread":"the needs of route-a (`) || !strings.Contains(string(b), "unknown") {
+		t.Fatalf("stack %s %v", b, err)
 	}
 }
 

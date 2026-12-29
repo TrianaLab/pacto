@@ -106,17 +106,17 @@ func TestNoAlphaInDeliveryCopy(t *testing.T) {
 	}
 }
 
-// TestDeliveryExitPageKeepsVerification: the exit page tells a team leaving
+// TestDeliveryExitPageKeepsVerification: Deliver a change tells a team leaving
 // delivery how to keep Flux verifying Pacto's signatures, including a private
-// Sigstore root, and the docs nav lists it.
+// Sigstore root, and the old exit page's address still lands on that section.
 func TestDeliveryExitPageKeepsVerification(t *testing.T) {
-	page := readRepoFile(t, "integrations", "kubernetes", "docs", "delivery-exit.md")
-	for _, want := range []string{"trustedRootSecretRef", "spec.verify", "provider: cosign", "deleteNamespaces"} {
+	page := readRepoFile(t, "integrations", "kubernetes", "docs", "delivery-operations.md")
+	for _, want := range []string{"trustedRootSecretRef", "spec.verify", "provider: cosign", "deleteNamespaces", "## Leave Pacto delivery"} {
 		if !strings.Contains(page, want) {
-			t.Errorf("delivery-exit.md does not mention %s", want)
+			t.Errorf("delivery-operations.md does not mention %s", want)
 		}
 	}
-	if !strings.Contains(readRepoFile(t, "mkdocs.yml"), "integrations/kubernetes/delivery-exit.md") {
-		t.Error("mkdocs.yml does not list delivery-exit.md")
+	if !strings.Contains(readRepoFile(t, "mkdocs.yml"), "integrations/kubernetes/delivery-exit.md: integrations/kubernetes/delivery-operations.md#leave-pacto-delivery") {
+		t.Error("mkdocs.yml does not redirect delivery-exit.md to its section")
 	}
 }

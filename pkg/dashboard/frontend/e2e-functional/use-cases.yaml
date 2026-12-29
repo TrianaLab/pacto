@@ -8,7 +8,7 @@
 #   sections         every section of sections.yaml (the dashboard's components and dialogs)
 #   ops              every operation of src/lib/generated/openapi.json the UI calls (src/lib/api.ts, src/app/data)
 #   cli, mcp         every user-facing command of docs/cli-reference.md and MCP tool of docs/mcp-reference.md,
-#                    docs/mcp-delivery-tools.md and docs/fleet-tools.md (the human/agent parity journeys)
+#                    docs/mcp-reference.md and docs/mcp-reference.md (the human/agent parity journeys)
 #   stories          the #452 user stories (adoption 508-517 and the P1/P2 issue plans in docs/superpowers/plans, which
 #                    is gitignored: the list is pinned in sources.stories and re-derived when the folder is present)
 #   docs             the docs' "Use Pacto" and "Run Pacto" jobs (docs cut #494; pinned in sources.docs)
@@ -384,7 +384,7 @@ usecases:
     kind: parity
     routes: [settings, sources]
     ops: [health]
-    cli: [pacto export helm, pacto block plan]
+    cli: [pacto export helm, pacto block plan, pacto bootstrap]
     mcp: [pacto_export, pacto_block_plan]
     stories: [510-S1, 510-S7, 512-S4, 512-S5, 512-S6, 511-S4]
     docs: [Install and upgrade, Troubleshooting and limits]

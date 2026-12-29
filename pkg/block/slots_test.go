@@ -86,27 +86,28 @@ func TestEmptySlotUsesAnUnneededSibling(t *testing.T) {
 	}
 }
 
-// TestNeedsAndServes: an offering answers its needs and the serves of the
-// interface it implements; an interface its own; an unparsed bundle and a
-// service with neither serve nothing.
-func TestNeedsAndServes(t *testing.T) {
+// TestSummary: an offering's summary is its needs, the serves of the
+// interface it implements and the rows they read as; an interface serves
+// its own; an unparsed bundle and a service with neither serve nothing.
+func TestSummary(t *testing.T) {
 	reg := slotRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/telemetry-store", Digest: "sha256:obs"}, Kind: KindInterface, Files: map[string][]byte{"pacto.yaml": []byte(obsIface)}})
 	k := NewKernel(Options{Registry: reg})
 	serves := []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Allow: "ingest.allow"}}
 	off := reg.blocks["reg.io/acme/head@sha256:h"]
 	off.Files = map[string][]byte{"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: head, version: 1.0.0, implements: {ref: 'oci://reg.io/acme/telemetry-store:1.0.0@sha256:obs'}}\n")}
-	needs, got := k.NeedsAndServes(t.Context(), off)
-	if !reflect.DeepEqual(needs, []Need{{Path: "database", Offering: "postgresql"}, {Path: "storage", Offering: "bucket", Required: true}}) || !reflect.DeepEqual(got, serves) {
-		t.Fatalf("%+v %+v", needs, got)
+	sum := k.Summary(t.Context(), off)
+	if !reflect.DeepEqual(sum.Needs, []Need{{Path: "database", Offering: "postgresql"}, {Path: "storage", Offering: "bucket", Required: true}}) || !reflect.DeepEqual(sum.Serves, serves) ||
+		!reflect.DeepEqual(sum.Rows, []string{"Needs: a postgresql and a bucket", "Serves: otlp (to services you allow)"}) {
+		t.Fatalf("%+v", sum)
 	}
-	if _, got := k.NeedsAndServes(t.Context(), reg.blocks["reg.io/acme/telemetry-store@sha256:obs"]); !reflect.DeepEqual(got, serves) {
+	if _, got := k.needsAndServes(t.Context(), reg.blocks["reg.io/acme/telemetry-store@sha256:obs"]); !reflect.DeepEqual(got, serves) {
 		t.Fatalf("interface: %+v", got)
 	}
 	plain := Block{Files: map[string][]byte{"pacto.yaml": []byte("pactoVersion: \"2.6\"\nservice: {name: p, version: 1.0.0}\n")}}
-	if n, s := k.NeedsAndServes(t.Context(), plain); n != nil || s != nil {
+	if n, s := k.needsAndServes(t.Context(), plain); n != nil || s != nil {
 		t.Fatalf("plain: %+v %+v", n, s)
 	}
-	if _, s := k.NeedsAndServes(t.Context(), Block{Files: map[string][]byte{"pacto.yaml": []byte(": [")}}); s != nil {
+	if _, s := k.needsAndServes(t.Context(), Block{Files: map[string][]byte{"pacto.yaml": []byte(": [")}}); s != nil {
 		t.Fatalf("unparsed: %+v", s)
 	}
 }

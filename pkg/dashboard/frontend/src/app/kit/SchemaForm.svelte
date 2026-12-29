@@ -10,11 +10,19 @@
   export type JsonSchema = {
     title?: string; type?: string | string[]; properties?: Record<string, JsonSchema>; required?: string[]; enum?: unknown[]; default?: unknown;
     minimum?: number; maximum?: number; exclusiveMinimum?: number; exclusiveMaximum?: number; writeOnly?: boolean; additionalProperties?: unknown;
-    items?: JsonSchema; minItems?: number; maxItems?: number; 'x-pacto-owner'?: string; 'x-pacto-tier'?: string; 'x-pacto-allowed'?: string; 'x-pacto-domains'?: string[]; 'x-pacto-dependency'?: string; 'x-pacto-service'?: string; 'x-pacto-recommended'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number; deprecated?: boolean;
+    items?: JsonSchema; minItems?: number; maxItems?: number; 'x-pacto-owner'?: string; 'x-pacto-tier'?: string; 'x-pacto-allowed'?: string; 'x-pacto-domains'?: string[]; 'x-pacto-recommended'?: string; description?: string; examples?: unknown[]; format?: string; pattern?: string; minLength?: number; maxLength?: number; deprecated?: boolean;
   };
   // next: the change that clears it, when the refusal names one (a UseNotAllowed's draft on the named service)
   export type Refusal = { code: string; path: string; message: string; next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string } };
-  export type Leaf = { k: string; s: JsonSchema; required: boolean };
+  // A field that names another block, as the server serves it beside the schema (schemax.Slots: a block's inputSlots, an
+  // offering parameter's dependency or service): a need names a configuration of the offering it gives, a use a service
+  // by what it serves. The form reads these, never a schema keyword, so a block a person makes draws like a starter one.
+  export type FormSlot = { path: string; kind: 'need' | 'use'; offering?: string; serves?: string };
+  export type Leaf = { k: string; s: JsonSchema; required: boolean; slot?: FormSlot };
+  // the offering a need field names; '' for any other field
+  export const needOf = (slot: FormSlot | undefined) => (slot?.kind === 'need' ? slot.offering ?? '' : '');
+  // the name a use field's service serves; '' for any other field
+  export const servesOf = (slot: FormSlot | undefined) => (slot?.kind === 'use' ? slot.serves ?? '' : '');
 
   // Every field a value is set on, by dotted name, in the schema's order; a field the schema deprecates is left out, as
   // the offering keeps it only for older values (cold test 2, C10)
@@ -78,14 +86,14 @@
   // the placeholder: the schema's example, its default, else an example for its format or its name
   // R12-09 (RC05): a placeholder reads as an example, never as a value already filled in (sg-0123abcd looked set)
   export const exampleSaid = (x: string) => (x ? `e.g. ${x}` : '');
-  export function exampleOf(k: string, s: JsonSchema): string {
+  export function exampleOf(k: string, s: JsonSchema, need = ''): string {
     const x = s.examples?.[0] ?? s.default;
     if (x != null && x !== '') return typeof x === 'string' ? x : JSON.stringify(x);
     const t = Array.isArray(s.type) ? s.type.find((y) => y !== 'null') : s.type;
     if (t === 'integer' || t === 'number') { const lo = s.minimum ?? s.exclusiveMinimum, hi = s.maximum ?? s.exclusiveMaximum; return String(lo != null && hi != null ? Math.round((lo + hi) / 2) : lo ?? hi ?? 1); }
     // a field naming another block reads with that block's kind as its example (a backup, a bucket); an object field
     // shows the empty one; never the words "a value" (cold test 5 C16)
-    if (s['x-pacto-dependency']) return s['x-pacto-dependency'];
+    if (need) return need;
     if (t === 'object') return '{}';
     if (t === 'array') return '[]';
     const leaf = k.split('.').pop() ?? k, such = /such as (\S+?)(,|$| )/.exec(s.pattern ? ruleOf(s.pattern) : '')?.[1];
@@ -180,7 +188,7 @@
     const desc = FIELD_HELP[l.k.split('.').pop() ?? ''] ?? plainKeys((s.description ?? '').replace(/,? set once(?=[.;]|$)/i, ''), labelOf, keys).trim();
     // cold test 14 M11: a cron field whose description already gives its example says no second one
     // cold test 15 C6: a field that names another block is picked from a list, so it says no typing rule
-    const allows = s.enum?.length || s['x-pacto-dependency'] || t === 'boolean' || (isCron(l.k, s) && /cron/i.test(desc)) ? '' : allowsOf(s);
+    const allows = s.enum?.length || needOf(l.slot) || t === 'boolean' || (isCron(l.k, s) && /cron/i.test(desc)) ? '' : allowsOf(s);
     const own = desc ? (/[.!?]$/.test(desc) ? desc : desc + '.')
       : t === 'boolean' ? 'Turn it on, or leave it off.'
       : s.enum?.length ? 'Pick one of the choices in the list.'
@@ -212,9 +220,11 @@
     // a value the person set, on change
     onset?: (k: string, v: string) => void;
     unchecked?: string;
-    // what follows each field (Request's 'Different value in prod?')
-    after?: Snippet<[string, JsonSchema]>;
-    // cold test 13 C13: a field that names another block (x-pacto-dependency) offers "Add a <kind>" in its own list when
+    // what follows each field (Request's 'Different value in prod?'), with the field's served slot
+    after?: Snippet<[string, JsonSchema, FormSlot | undefined]>;
+    // the fields that name another block, as the server serves them beside the schema (FormSlot)
+    slots?: readonly FormSlot[];
+    // cold test 13 C13: a field that names another block (a need) offers "Add a <kind>" in its own list when
     // addable says the kind can be added here; adddep adds one and selects it (one rule for every reference field)
     addable?: (dep: string) => boolean;
     adddep?: (k: string, dep: string) => void;
@@ -236,25 +246,25 @@
     // checked: hands the page every answer of this form's check, so what the page says about the values (the builder's
     // Fill in …: the server's ParameterRequired, R15-fields) is the same answer the fields show, never a rule of its own
     checked?: (refusals: readonly Refusal[]) => void;
-    // #452 composable blocks: a field that names a service by what it serves (x-pacto-service) offers the services that
+    // #452 composable blocks: a field that names a service by what it serves (a use) offers the services that
     // serve it; served lists them (null: not read), the catalog's by default (data/flows/reads.ts servingServices)
     served?: (name: string) => Promise<string[] | null>;
   };
-  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, addable, adddep, checked, served = (n) => import('../data/flows/reads.ts').then((m) => m.servingServices(n)) }: Props = $props();
+  let { schema, vals = $bindable(), env = '', check, name = (k) => 'p.' + k, onset, unchecked = 'Pacto cannot check these values here, so they are not checked.', after, eager = false, quiet = false, proposed = false, published, at: atPath, given = null, slots = [], addable, adddep, checked, served = (n) => import('../data/flows/reads.ts').then((m) => m.servingServices(n)) }: Props = $props();
   // the services that serve each name a field asks for, read once per name; absent while reading, null when not read
   let serving = $state<Record<string, string[] | null>>({});
-  $effect(() => { for (const n of new Set(all.map((l) => l.s['x-pacto-service']).filter((x): x is string => !!x))) if (!(n in untrack(() => serving))) { const look = served; void look(n).catch(() => null).then((xs) => { serving = { ...serving, [n]: xs }; }); } });
+  $effect(() => { for (const n of new Set(all.map((l) => servesOf(l.slot)).filter(Boolean))) if (!(n in untrack(() => serving))) { const look = served; void look(n).catch(() => null).then((xs) => { serving = { ...serving, [n]: xs }; }); } });
   const changedFrom = (k: string) => (published && k in published && String(vals[k] ?? '') !== published[k] ? published[k] : null);
   const helpWith = (k: string, h: string) => { const was = changedFrom(k); return was == null ? h : `Changed from ${was === '' ? 'no value' : valueWords(was)}. ${h}`; };
   const ADD = ':add'; // the "Add a <kind>" option's value: a colon is never in a block name
-  const all = $derived(leaves(schema));
+  const all = $derived(leaves(schema).map((l) => ({ ...l, slot: slots.find((x) => x.path === l.k) })));
   const keyNames = $derived(all.map((l) => l.k));
   // the issuer set beside field k (a sibling closed against the installation's issuers), which the host rule reads
   // required fields first, then the fields naming another block and the optional ones that hold a value of their own;
   // the other optional fields fold away under More settings (cold test 5 M15). Split once per schema, so a field never
   // jumps out of the fold as it is typed: the values are copied untracked, since reading a key of the untracked proxy
   // would track it and fold a field the person just emptied.
-  const own = (l: Leaf, v: Record<string, string>) => !!l.s['x-pacto-dependency'] || (v[l.k] != null && v[l.k] !== '' && v[l.k] !== String(l.s.default ?? ''));
+  const own = (l: Leaf, v: Record<string, string>) => !!l.slot || (v[l.k] != null && v[l.k] !== '' && v[l.k] !== String(l.s.default ?? ''));
   // keyed by the fields' names and required marks, never the schema object: a parent that builds its schema again as a
   // value changes would otherwise split again
   const fieldSet = $derived(all.map((l) => l.k + (l.required ? '*' : '')).join('|'));
@@ -315,21 +325,21 @@
 <fieldset class="fld ci-envv" data-cienv={env || undefined} data-schemaform="1"><legend>{env ? `Values in ${env}` : 'Values'}</legend>
   {#if !check && unchecked}<p class="more" role="status" data-sfstate="unchecked">{unchecked}</p>{:else if failed}<p class="more" role="status" data-sfstate="failed">Pacto could not check these values ({failed}), so they are not checked.</p>{/if}
   {#each loose as r, i (i)}<p class="ferr" role="alert" data-err="" data-code={r.code}>{plainRefusal(r, titled)}</p>{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}
-  {#snippet field(l: Leaf)}{@const s = l.s}{@const t = typeOf(s)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = atPath != null ? '' : once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
+  {#snippet field(l: Leaf)}{@const s = l.s}{@const t = typeOf(s)}{@const dep = needOf(l.slot)}{@const use = servesOf(l.slot)}{@const er = at(l.k)}{@const once = !!env && !tunable(s)}{@const tier = atPath != null ? '' : once ? 'set once in the contract' : !env && !tunable(s) ? 'set once, the same in every environment' : ''}
     <div class="sf-f">
     {#if s.writeOnly}<label class="fld"><span>🔒︎ {titled(l.k)}</span><input name={name(l.k)} value="" placeholder="set by the platform" disabled aria-describedby={eid(l.k)}><small id={eid(l.k)}>Locked: sensitive: its value comes from a secret the platform supplies, never from the request</small></label>
-    {:else if s.enum?.length || t === 'boolean' || s['x-pacto-dependency'] || (s['x-pacto-service'] && serving[s['x-pacto-service']]?.length)}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : s['x-pacto-service'] && !s.enum?.length ? serving[s['x-pacto-service']] ?? [] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
-      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement, dep = s['x-pacto-dependency']; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if s['x-pacto-dependency'] && adddep && addable?.(s['x-pacto-dependency'])}<option value={ADD} data-sf-adddep={s['x-pacto-dependency']}>Add a {s['x-pacto-dependency']}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
+    {:else if s.enum?.length || t === 'boolean' || dep || (use && serving[use]?.length)}{@const opts = t === 'boolean' && !s.enum?.length ? ['true', 'false'] : use && !s.enum?.length ? serving[use] ?? [] : choicesOf(s)}{@const rec = s['x-pacto-recommended']}{@const v = vals[l.k] ?? ''}
+      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{l.required && s.default === undefined ? ' *' : ''}</span><select name={name(l.k)} aria-required={l.required ? 'true' : undefined} value={v} disabled={once} aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} onchange={(e) => { const el = e.target as HTMLSelectElement; if (el.value === ADD && dep) { el.value = v; adddep?.(l.k, dep); } else set(l.k, el.value); }}>{#if s.default === undefined && (!l.required || !v || !opts.length)}<option value="">{l.required ? 'Choose one' : 'Not set'}</option>{/if}{#if v && !opts.includes(v)}<option value={v}>{valueWords(v)}</option>{/if}{#each opts as x (x)}<option value={x}>{choiceLabel(s, x)}{x === rec ? ' (recommended)' : ''}</option>{/each}{#if dep && adddep && addable?.(dep)}<option value={ADD} data-sf-adddep={dep}>Add a {dep}…</option>{/if}</select><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
     {:else if isList(s)}{@const items = itemsOf(vals[l.k])}{@const rows = items.length ? items : Array.from({ length: Math.max(s.minItems ?? 1, 1) }, () => '')}{@const put = (xs: string[]) => set(l.k, JSON.stringify(xs))}
       <fieldset class="fld sf-list" data-changed={changedFrom(l.k) != null || undefined} name={name(l.k)} data-sf-list={l.k} aria-describedby={eid(l.k)}><legend>{titled(l.k)}{l.required ? ' *' : ''}</legend>
         {#each rows as x, i (i)}<div class="sf-li"><input data-sf-item={l.k} aria-label="{titled(l.k)} {i + 1}" value={x} placeholder={exampleSaid(exampleOf(l.k, s.items ?? {}))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} oninput={(e) => put(rows.map((y, j) => (j === i ? (e.target as HTMLInputElement).value : y)))}><button type="button" class="btn sm" data-sf-remove={l.k} aria-label="Remove {inSentence(titled(l.k))} {i + 1}" disabled={rows.length <= 1} onclick={() => put(rows.filter((_, j) => j !== i))}>Remove</button></div>{/each}
         <button type="button" class="btn sm" data-sf-add={l.k} disabled={s.maxItems != null && rows.length >= s.maxItems} onclick={() => put([...rows, ''])}>Add one</button>
         <small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></fieldset>
     {:else}{@const num = t === 'integer' || t === 'number'}{@const unit = unitOf(l.k)}
-      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
+      <label class="fld" title={once ? 'set once in the contract' : undefined} data-changed={changedFrom(l.k) != null || undefined}><span>{titled(l.k)}{unit ? ` (${unit})` : ''}{l.required && s.default === undefined ? ' *' : ''}</span><input name={name(l.k)} aria-required={l.required ? 'true' : undefined} type={num ? 'number' : 'text'} min={num ? lo(s) : undefined} max={num ? hi(s) : undefined} step={t === 'integer' ? 1 : undefined} value={vals[l.k] ?? ''} disabled={once} placeholder={exampleSaid(exampleOf(l.k, s, dep))} autocomplete="off" spellcheck="false" aria-invalid={fv(l.k).invalid(l.k)} aria-describedby={eid(l.k)} oninput={(e) => { touched = true; vals[l.k] = (e.target as HTMLInputElement).value; }} onchange={(e) => set(l.k, (e.target as HTMLInputElement).value)}><small id={eid(l.k)} data-sf-help={l.k}>{helpWith(l.k, helpOf(l, tier, keyNames))}</small></label>
       {#if isCron(l.k, s) && cronWords(vals[l.k] ?? '')}<p class="more" data-sf-cron={l.k}>{cronWords(vals[l.k] ?? '')}</p>{/if}
     {/if}
-    {#each er as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}{@render after?.(l.k, s)}
+    {#each er as r, i (i)}{@const raw = rawOf(r, titled)}<p class="ferr" role="alert" data-err={l.k} data-code={r.code}>{plainRefusal(r, titled)}</p>{#if raw}<details class="sf-raw" data-sf-raw={l.k}><summary>Code</summary><code class="mono">{raw}</code></details>{/if}{#if r.next?.edit}<AskAccess next={r.next} />{/if}{/each}{@render after?.(l.k, s, l.slot)}
     </div>
   {/snippet}
   {#each split.shown as l (l.k)}{@render field(l)}{/each}

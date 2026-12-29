@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
 
@@ -40,6 +41,8 @@ type BlockPlanDoc struct {
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
+	// Estimate is the monthly estimate the budget rule judged the plan by.
+	Estimate *block.Estimate `json:"estimate,omitempty"`
 	// Grade is how the declarations grade against the block's head, and
 	// GradeWhy the changes that give it.
 	Grade    string   `json:"grade,omitempty"`
@@ -142,7 +145,7 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Estimate: p.Estimate, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		RemoveParts: p.RemoveParts, Parts: p.Parts, Slots: p.Slots, Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment
@@ -233,19 +236,20 @@ type BlockView struct {
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	// InputSlots are the fields of InputSchema that name another block.
+	InputSlots []schemax.Slot `json:"inputSlots,omitempty" doc:"Input schema fields that name another block"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
-	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
+	// schema and the names its interface serves (block.Kernel.Summary).
 	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"The names its interface serves (its own, or the interface the offering implements) that a consumer reaches"`
 	// Rows are what it needs and serves in the words its card says
-	// (block.SummaryRows).
+	// (block.Kernel.Summary).
 	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
 }
 
-// WithSummary is v with the needs and serves of its block's summary and
-// the rows they read as.
-func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
-	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+// WithSummary is v with its block's summary (block.Kernel.Summary).
+func (v BlockView) WithSummary(s block.Summary) BlockView {
+	v.Needs, v.Serves, v.Rows = s.Needs, s.Serves, s.Rows
 	return v
 }
 
@@ -265,6 +269,9 @@ func BlockDetail(b block.Block, setup []string) BlockView {
 	v.Params, v.Setup = b.Params, setup
 	if len(b.Params) > 0 {
 		v.InputSchema = block.InputSchema(b)
+		var doc map[string]any
+		_ = json.Unmarshal(v.InputSchema, &doc) // InputSchema is a JSON object
+		v.InputSlots = schemax.Slots(doc)
 	}
 	return v
 }

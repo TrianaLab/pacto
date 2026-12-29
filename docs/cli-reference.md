@@ -1,4 +1,4 @@
-# CLI Reference
+# CLI
 
 Every command accepts `-v` / `--verbose` for debug-level logging and `--help` for detailed usage. `--output-format` is a global flag taking `text` (the default), `json` or `markdown`.
 
@@ -415,7 +415,7 @@ pacto block get <oci://repo:version@digest | kind/name> [flags]
   -o, --output string       output: text or json; with --detail schema or install also yaml (default "text")
       --path string         with --detail schema, the field to explain and the fields under it
       --registry string     the registry whose organization index a kind/name is looked up in, as host/path
-      --setup string        print the block's setup steps for this provider (aws, azure, gcp, generic)
+      --setup string        print the block's setup steps for this provider (aws, azure, cloudflare, gcp, generic, hetzner, oracle)
 ```
 
 ### `pacto block list`
@@ -1324,6 +1324,71 @@ pacto block test <oci://repo:version@digest> | <kind>/<name> | <kind>[/<name>] -
 
 ---
 
+## `pacto bootstrap`
+
+Takes you from nothing to a Pacto installation. A target is where the
+installation runs (generic is a Linux host you already have, or your current
+kube context). The steps come from a signed recipe block in the catalog,
+which runs each provider's own command line tool: Pacto holds no provider
+code.
+
+With no target, answers "I have nothing yet": for each place to run (laptop,
+free-cloud or credits, or the one --where names) under a monthly --budget in
+USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+and the one command to start with. An unknown cost is a cost, so a target
+whose estimate passes the budget, or is unknown, is left out. With a target and
+--plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
+prints the plan, verifies the recipe again, and asks "Create these resources?
+[y/N]" at a terminal before it runs a step; with no terminal it is refused
+(ExecuteNeedsStdio), so only a person creates resources. A step that fails
+stops the run, names the steps already done and the --from that resumes it.
+
+Secrets are never inputs: a recipe reads them from the environment when it
+runs.
+
+```
+pacto bootstrap [target] [flags]
+```
+
+**Examples:**
+
+```
+  # Where can Pacto run for 0 USD a month, and what are the risks?
+  pacto bootstrap
+
+  # The ways in on cloud credits, up to 50 USD a month
+  pacto bootstrap --where credits --budget 50
+
+  # Plan an installation on a Linux host you already have
+  pacto bootstrap generic --input domain=pacto.example.com --plan plan.json
+
+  # Review the plan and run it
+  pacto bootstrap --apply plan.json
+
+  # Resume a run that stopped at step 4
+  pacto bootstrap --apply plan.json --from 4
+```
+
+**Flags:**
+
+```
+      --apply string             run the plan in this file, once you confirm at a terminal
+      --budget float             with no target, the monthly budget in USD the ways in must fit
+      --from int                 with --apply, the step to start from, to resume a run that stopped (default 1)
+  -h, --help[=true|false]        help for bootstrap
+      --input stringArray        a recipe input, as name=value (repeatable)
+  -o, --output string            output: text or json (default "text")
+      --plan string              write the plan to this file (JSON) and exit; nothing runs
+      --recipe string            the recipe block, as <repository>:<version>@sha256:... (default: the starter catalog's pacto-k3s adapter at this version)
+      --trust-issuer string      the OIDC issuer of --trust-publisher (default GitHub Actions)
+      --trust-key string         a PEM public key or trust config the recipe is signed with, in place of the Pacto release workflow
+      --trust-publisher string   a keyless identity the recipe is signed by (default the Pacto release workflow)
+      --trusted-root string      Sigstore trusted root JSON the recipe's keyless signature is verified with (default: public-good Sigstore)
+      --where string             with no target, where you want to run: laptop, free-cloud or credits (default: each one)
+```
+
+---
+
 ## `pacto ci`
 
 Walks root (default .) for pacto.yaml, skipping the folders the root .pactoignore names, and prints one plan: the CI platform, the registry and the base, each with its source, then one row per service: whether it changed against its published baseline, the version it would publish, the classification of the change and its impact on the consumers the fleet source flags name.
@@ -1783,7 +1848,7 @@ pacto dashboard [sources...] [flags]
 
 It auto-detects sources: pass OCI repositories as arguments, or run it next to the operator (with a kubeconfig) and it discovers OCI repositories from each Pacto resource's `status.contract.resolvedRef`. Use `--no-cache` for a cold start (it skips scanning pre-existing cached bundles; bundles fetched during the session are still cached).
 
-For a tour of what the dashboard surfaces, see [For platform engineers](platform-engineers.md); to run it as a container, see [Dashboard container](dashboard-docker.md).
+For a tour of what the dashboard surfaces, see [Run it on a cluster](quickstart.md#run-it-on-a-cluster); to run it as a container, see [Dashboard container](integrations/kubernetes/installation.md#run-the-dashboard-as-a-container).
 
 ---
 
@@ -2449,7 +2514,7 @@ When both bundles include an `sbom/` directory with recognized SBOM files (`.spd
 
 When dependencies change between the old and new contracts (version upgrades, additions or removals), a dependency graph diff section is displayed showing the tree of affected nodes.
 
-See [Change Classification](contract-reference/diff.md#change-classification-rules) for the full rules.
+See [Change Classification](contract-reference/index.md#diff) for the full rules.
 
 ---
 
@@ -2503,7 +2568,7 @@ pacto doc [dir | oci://ref] [flags]
   -f, --values stringArray   values file to merge into the contract (can be repeated; last wins)
 ```
 
-The header line reports the contract's own state. `pacto doc` reads a bundle and observes no cluster. A contract that has never been runtime-evaluated therefore reads `status NotEvaluated`, and one that declares no workload reads `compliance REFERENCE`. Both are the expected result for a freshly scaffolded contract. See [Compliance states](model.md#compliance-model).
+The header line reports the contract's own state. `pacto doc` reads a bundle and observes no cluster. A contract that has never been runtime-evaluated therefore reads `status NotEvaluated`, and one that declares no workload reads `compliance REFERENCE`. Both are the expected result for a freshly scaffolded contract. See [Compliance states](how-pacto-works.md#compliance-model).
 
 Markdown prints to stdout by default. `-o DIR` writes `DIR/<service>.md`. `-o NAME.html` writes a self-contained static documentation site (a directory) that reuses the dashboard UI offline.
 
@@ -2784,7 +2849,7 @@ pacto export backstage [flags]
 
 ### `pacto export helm`
 
-Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them.
+Read what Pacto installed and governs on the hub (the current kubeconfig context) and on each member named with --context, and write it as one umbrella Helm chart with one subchart per cluster. Pacto lists objects only through its ownership labels: app.kubernetes.io/managed-by pacto, pacto-operator or pacto-delivery-recorder, the pacto-operator chart's own labels, app.kubernetes.io/part-of pacto and delivery.pacto.trianalab.io/managed-by pacto. It leaves out runtime state its controllers write again and objects a controller owns, and strips status, uid, resourceVersion, managedFields, generation, creationTimestamp, generateName and owner references. Secret values are never exported: where the cluster holds an External Secrets store of Pacto's, a Secret becomes an ExternalSecret reading a store path; otherwise each key becomes a required value the installer supplies. The objects keep their ownership labels, so a Pacto that comes up against a cluster installed from the chart adopts them; only app.kubernetes.io/managed-by is left to Helm, which sets it on everything it installs.
 
 The chart is versioned by the installation revision, a digest of what it holds, unless --version names one. It also reads the hub's approved members, through the operator detection the hub holds or the registry --registry or --detected names, and reaches each through the kubeconfig context that reaches it. Without --push it writes a folder; --push pushes it as an OCI Helm chart, signs it with --sign-key, or keyless with a fresh login in your browser under the hub's approver signer when no key is named, and attaches one audit record per chart digest naming everyone who exported it. A kind Pacto writes that you may not list and get in a namespace where Pacto's objects live refuses with ExportNeedsPerson; a person whose namespaced Roles cover those namespaces is not refused. A cluster-scoped kind Pacto writes that you may not list also refuses with ExportNeedsPerson, since the chart could not reinstall it, unless --allow-partial, which names it in NOTES.txt. A cluster that cannot be read, or an approved member no context reaches, refuses with ExportClusterUnreachable unless --allow-partial, which lists it in the chart's NOTES.txt.
 
@@ -3026,6 +3091,7 @@ pacto fleet entities [text] [flags]
       --readiness string                 revisions by declared readiness (passing, below-threshold, expired, not-declared)
       --repository string                a repository URL or key: that repository and the services and revisions it publishes or that name it
       --scope string                     targets in this scope, such as a namespace
+      --serves string                    services whose newest revision has a configuration whose interface serves this name to the services that use it
       --service string                   this service and its revisions and targets, by service key
       --sort string                      order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)
       --source string                    entities read from this fleet source, by source key
@@ -3416,7 +3482,7 @@ pacto generate <plugin> [dir | oci://ref] [flags]
   -f, --values stringArray   values file to merge into the contract (can be repeated; last wins)
 ```
 
-`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](plugins.md) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.
+`pacto generate <plugin>` invokes the `pacto-plugin-<plugin>` binary. See [Plugins](contract-reference/index.md#plugins) for plugin discovery, the plugin registry and the official plugins bundled with Pacto.
 
 ---
 
@@ -3610,7 +3676,7 @@ Review and publish) the promoter applies from OCI.
 the workload. --domain is the business domain, such as payments. An AI agent
 is a service too: its tools are an mcp interface, the model it calls is a
 dependency and its eval suite is a checks entry; see
-https://pacto.run/latest/contract-reference/checks/#an-agent-is-a-service.
+https://pacto.run/latest/contract-reference/#an-agent-is-a-service.
 
 Several folders are each pactified, with a summary at the end. --cluster
 drafts a contract for every workload in the namespaces that no Pacto
@@ -3626,8 +3692,10 @@ it stopped while listing workloads prints the command that resumes with
 --continue. Drafts are only
 written, never published, and a draft that is not valid fails the command.
 
-With --from the service is created from a golden path: an oci:// reference or
-a directory whose contract declares service.template. The path's contract is
+With --from the service is created from a golden path: an oci:// reference,
+a directory whose contract declares service.template, or the name of a
+starter catalog golden path (http-postgres) that names no folder here, read
+from the starter catalog at this version. The path's contract is
 copied with its identity reset: the name, version 0.1.0, --owner (required)
 and --domain, with --values and --set applied over any field and
 service.origin recording the path it came from. A path read from a registry
@@ -3690,7 +3758,7 @@ pacto init [dir...] [flags]
       --domain string                      business domain, such as payments
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_EXTERNAL_CATALOG)
       --fleet strings                      folders of other services' contracts to find the services that use this one
-      --from string                        a golden path to create the service from: an oci:// reference or a directory
+      --from string                        a golden path to create the service from: an oci:// reference, a directory or a starter catalog golden path's name, such as http-postgres
   -h, --help[=true|false]                  help for init
       --insecure-registry[=true|false]     with --delivery: the registry speaks plain HTTP, so the next steps say how the Pacto resource reads its contract over plain HTTP (a local registry only)
       --language string                    with --from: the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists (default: its only one)
@@ -3715,11 +3783,11 @@ In an empty folder it scaffolds three files: a valid `pacto.yaml`, a placeholder
 
 The folder's last part becomes `service.name`, which must match `^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`, so `pacto init fleet/checkout-web` writes a contract for `checkout-web` in `fleet/checkout-web`. Pass `--name` to choose another name.
 
-`--owner` becomes `service.owner.team`; without it the owner is a commented placeholder and Unknown names it. `--domain` becomes `service.domain`. The contract gets no `publish` section and no `service.version`: [`pacto ci --publish`](publish-from-ci.md) derives both and publishes to the registry its own `--registry` names.
+`--owner` becomes `service.owner.team`; without it the owner is a commented placeholder and Unknown names it. `--domain` becomes `service.domain`. The contract gets no `publish` section and no `service.version`: [`pacto ci --publish`](integrations/kubernetes/delivery-setup.md#publish-from-ci) derives both and publishes to the registry its own `--registry` names.
 
 All three files are required **by the scaffolded contract**, because its `interfaces:` and `configurations:` sections point at the other two files. If you delete a directory, also delete the section that references it, or validation fails with `FILE_NOT_FOUND`. A contract that declares neither section needs only `pacto.yaml`, so drop the section and the directory together.
 
-`--from` creates one service from a [golden path](golden-paths.md), in a folder that holds no `pacto.yaml` yet, so it refuses `--cluster` and several folders. `--values`, `--set`, `--trust` and `--run-plugins` go with `--from`. `--values` files apply first, then `--set`; a `null` removes a field. `--trust` takes a trust config file or a bare PEM public key, which then verifies golden paths in every repository; a bare key in `$PACTO_DELIVERY_TRUST` verifies records only. Only `role: template` keys verify a golden path; see [Trust](golden-paths.md#trust). The path's `pacto.lock` is not copied: run `pacto lock` in the new folder to pin its references. `--delivery`, with `--env`, `--registry-secret` and `--insecure-registry`, plans the cluster pieces from the new contract when the path publishes manifests under `publish.deploy`; otherwise the delivery step says why none were planned.
+`--from` creates one service from a [golden path](developers.md#golden-paths), in a folder that holds no `pacto.yaml` yet, so it refuses `--cluster` and several folders. `--values`, `--set`, `--trust` and `--run-plugins` go with `--from`. `--values` files apply first, then `--set`; a `null` removes a field. `--trust` takes a trust config file or a bare PEM public key, which then verifies golden paths in every repository; a bare key in `$PACTO_DELIVERY_TRUST` verifies records only. Only `role: template` keys verify a golden path; see [Trust](developers.md#trust). The path's `pacto.lock` is not copied: run `pacto lock` in the new folder to pin its references. `--delivery`, with `--env`, `--registry-secret` and `--insecure-registry`, plans the cluster pieces from the new contract when the path publishes manifests under `publish.deploy`; otherwise the delivery step says why none were planned.
 
 ---
 
@@ -3790,7 +3858,7 @@ pacto lock [dir] [flags]
   -f, --values stringArray        values file to merge into the contract (can be repeated; last wins)
 ```
 
-See [Lockfile](lockfile.md) for the lock model and how `.pactoignore` keeps a `pacto.lock` out of a pushed bundle.
+See [Lockfile](contract-reference/index.md#lockfile) for the lock model and how `.pactoignore` keeps a `pacto.lock` out of a pushed bundle.
 
 ---
 
@@ -3996,7 +4064,7 @@ The default server exposes the authoring tools above. A bundle reference, `--fle
 |------------|--------|
 | `pacto mcp` | Authoring tools. |
 | `pacto mcp <bundle-ref>` | Authoring tools plus the bundle's OpenAPI operations as executable agent tools, alongside a `pacto_skill` tool for any bundled skills. |
-| `pacto mcp --fleet` | Authoring tools plus read-only [operational-graph](operational-graph.md) query tools. |
+| `pacto mcp --fleet` | Authoring tools plus read-only [operational-graph](how-pacto-works.md#three-identities) query tools. |
 | `pacto mcp --publish` | Authoring tools plus `pacto_publish_plan` and `pacto_publish`, which publish a version to your registry, and `pacto_capabilities`. Stdio only. |
 | `pacto mcp --delivery` | Authoring tools plus the delivery tools over the cluster your kubeconfig points at: read delivery state and the dashboard's delivery views and, for an agent, ask for or cancel a change. There is no approve tool. |
 | `pacto mcp --fleet --delivery [<bundle-ref>]` | Authoring tools plus the tools of every mode named, in one session. |
@@ -4156,7 +4224,7 @@ pacto pack [dir] [flags]
 
 The contract is validated before packing. If validation fails, no archive is created.
 
-Files matched by `.pactoignore` are excluded from the archive. See [Packaging ignore](pactoignore.md).
+Files matched by `.pactoignore` are excluded from the archive. See [Packaging ignore](contract-reference/index.md#pactoignore).
 
 ---
 
@@ -4359,7 +4427,7 @@ pacto skills [flags]
 
 ## `pacto stats`
 
-Pacto can record what it catches as unsigned statistics in a registry you name; pacto stats and the dashboard Metrics page total them, and nothing leaves your registry. Total the run records in a stats repository for a time window, as text or JSON. Run records are unsigned statistics about Pacto runs: nothing that decides ever reads them, and this command only reads. Every answer says how many records were read, how many could not be read and which bound cut the read; a rate with nothing to take it over is marked unknown. With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. See https://pacto.run/latest/measure-what-pacto-does/.
+Pacto can record what it catches as unsigned statistics in a registry you name; pacto stats and the dashboard Metrics page total them, and nothing leaves your registry. Total the run records in a stats repository for a time window, as text or JSON. Run records are unsigned statistics about Pacto runs: nothing that decides ever reads them, and this command only reads. Every answer says how many records were read, how many could not be read and which bound cut the read; a rate with nothing to take it over is marked unknown. With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. See https://pacto.run/latest/investigate-a-problem/#measure-what-pacto-does.
 
 ```
 pacto stats [flags]
@@ -4519,7 +4587,7 @@ pacto validate [dir | oci://ref] [flags]
   -f, --values stringArray          values file to merge into the contract (can be repeated; last wins)
 ```
 
-The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/readiness.md#readiness) for the score and gate semantics.
+The `--readiness` gate is **opt-in** because it is time-dependent: it compares the assessment's single `readiness.expires` date against the run time, which would make plain `validate` non-deterministic. Expiry is declared once for the whole assessment. Individual claims carry no `expires` field, and adding one fails to load with `PARSE_ERROR`. Without the flag, validation checks the contract's structure and rules. It still checks the shape of readiness claims and skips the freshness gate. See the [readiness reference](contract-reference/index.md#readiness) for the score and gate semantics.
 
 A contract with a mistyped value fails like this:
 
@@ -4586,13 +4654,13 @@ reads as *on*.
 | `PACTO_REGISTRY_PASSWORD` | Registry password for authentication |
 | `PACTO_REGISTRY_TOKEN` | Registry token for authentication |
 | `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto push`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
-| `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](operational-graph.md) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
+| `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](how-pacto-works.md#three-identities) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
 | `XDG_CONFIG_HOME` | Override config directory (default: `~/.config`). Affects `pacto login` credentials and update check cache |
 | `XDG_CACHE_HOME` | Override cache directory (default: `~/.cache`). Affects OCI bundle cache location |
 
 ### Dashboard environment variables
 
-The following variables configure the dashboard when set (see also [Dashboard Container](dashboard-docker.md)). Each mirrors the flag named beside it: an explicitly passed flag wins, and otherwise the variable overrides that flag's default.
+The following variables configure the dashboard when set (see also [Dashboard Container](integrations/kubernetes/installation.md#run-the-dashboard-as-a-container)). Each mirrors the flag named beside it: an explicitly passed flag wins, and otherwise the variable overrides that flag's default.
 
 | Variable | Flag | Description |
 |----------|------|-------------|

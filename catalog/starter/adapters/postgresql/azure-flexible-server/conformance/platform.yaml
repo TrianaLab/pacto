@@ -1,0 +1,6 @@
+# The platform values the render leg renders with, as an offering's binding
+# sets them (adapterValues or adapters.<environment>.values).
+location: westeurope
+resourceGroup: conformance-data
+delegatedSubnetId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/conformance-data/providers/Microsoft.Network/virtualNetworks/data/subnets/postgresql
+privateDnsZoneId: /subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/conformance-data/providers/Microsoft.Network/privateDnsZones/conformance.postgres.database.azure.com

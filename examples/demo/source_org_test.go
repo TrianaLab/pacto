@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,7 +129,32 @@ func checkInflight(t *testing.T, h http.Handler, w *orgWorld) {
 				t.Fatalf("tick %d: %s = %d (known %v), want at least %d", i, f.Key, f.Total, f.Known, want[f.Key])
 			}
 		}
+		checkOwnDecideIsTheInbox(t, h, i)
 		w.tick(time.Now())
+	}
+}
+
+// checkOwnDecideIsTheInbox: who is asked to decide has one answer rule, the inbox's (a person, a role or a team a gate
+// names, an owner team): every change in the caller's own To decide (todo.own.decide) is one the inbox holds for them.
+func checkOwnDecideIsTheInbox(t *testing.T, h http.Handler, tick int) {
+	t.Helper()
+	var a facts.Answer
+	if code := call(t, h, "GET", "/api/facts?keys=todo.own.decide&rows=-1", "", &a); code != 200 {
+		t.Fatalf("facts: %d", code)
+	}
+	var inbox struct {
+		Held []dashboard.InboxItem `json:"held"`
+	}
+	if code := call(t, h, "GET", "/api/delivery/inbox?limit=200", "", &inbox); code != 200 {
+		t.Fatalf("inbox: %d", code)
+	}
+	for _, f := range a.Facts {
+		for _, r := range f.Rows {
+			op, _, _ := strings.Cut(r, " ")
+			if !slices.ContainsFunc(inbox.Held, func(it dashboard.InboxItem) bool { return it.Namespace+"/"+it.Name == op }) {
+				t.Errorf("tick %d: todo.own.decide asks %s of the caller, and the inbox holds no such change for them", tick, op)
+			}
+		}
 	}
 }
 

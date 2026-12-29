@@ -1,0 +1,108 @@
+---
+apiVersion: catalog.pacto.trianalab.io/v1
+kind: Bucket
+metadata:
+    name: fixture
+    namespace: fixture
+spec:
+    crossplane:
+        resourceRefs:
+            - apiVersion: tf.m.upbound.io/v1beta1
+              kind: Workspace
+              name: fixture
+status:
+    conditions:
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: WatchCircuitClosed
+          status: "True"
+          type: Responsive
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          reason: ReconcileSuccess
+          status: "True"
+          type: Synced
+        - lastTransitionTime: "2024-01-01T00:00:00Z"
+          message: 'Unready resources: workspace'
+          reason: Creating
+          status: "False"
+          type: Ready
+    secretName: fixture-s3
+---
+apiVersion: tf.m.upbound.io/v1beta1
+kind: Workspace
+metadata:
+    annotations:
+        crossplane.io/composition-resource-name: workspace
+    labels:
+        crossplane.io/composite: fixture
+        pacto.trianalab.io/service: fixture
+    name: fixture
+    namespace: fixture
+    ownerReferences:
+        - apiVersion: catalog.pacto.trianalab.io/v1
+          blockOwnerDeletion: true
+          controller: true
+          kind: Bucket
+          name: fixture
+          uid: 5053e0ec-7ec6-543a-ad2a-6ac288c9f6d0
+spec:
+    forProvider:
+        module: |
+            terraform {
+              required_providers {
+                cloudflare = {
+                  source  = "cloudflare/cloudflare"
+                  version = "4.52.12"
+                }
+              }
+            }
+            provider "cloudflare" {
+              api_token = trimspace(file("cloudflare-api-token"))
+            }
+            variable "account_id" {
+              type = string
+            }
+            variable "bucket" {
+              type = string
+            }
+            variable "location" {
+              type    = string
+              default = null
+            }
+            resource "cloudflare_r2_bucket" "this" {
+              account_id = var.account_id
+              name       = var.bucket
+              location   = var.location
+            }
+            data "cloudflare_api_token_permission_groups" "all" {}
+            resource "cloudflare_api_token" "this" {
+              name = "pacto-r2-${var.bucket}"
+              policy {
+                permission_groups = [data.cloudflare_api_token_permission_groups.all.r2["Workers R2 Storage Bucket Item Write"]]
+                resources = {
+                  "com.cloudflare.edge.r2.bucket.${var.account_id}_default_${cloudflare_r2_bucket.this.name}" = "*"
+                }
+              }
+            }
+            output "AWS_ENDPOINT_URL" {
+              value = "https://${var.account_id}.r2.cloudflarestorage.com"
+            }
+            output "BUCKET" {
+              value = cloudflare_r2_bucket.this.name
+            }
+            output "AWS_ACCESS_KEY_ID" {
+              value = cloudflare_api_token.this.id
+            }
+            output "AWS_SECRET_ACCESS_KEY" {
+              value     = sha256(cloudflare_api_token.this.value)
+              sensitive = true
+            }
+        source: Inline
+        vars:
+            - key: account_id
+              value: 0123456789abcdef0123456789abcdef
+            - key: bucket
+              value: fixture-fixture
+            - key: location
+              value: WEUR
+    writeConnectionSecretToRef:
+        name: fixture-s3

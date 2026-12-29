@@ -365,6 +365,26 @@ func (q *Query) revisionsOf(s *ServiceRecord) []*ContractRevision {
 	return revs
 }
 
+// triesOf is the revisions a preview published of s while s has a version of
+// its own (ServiceRecord.tries): what a preview's own readers read beside
+// revisionsOf, which never holds them.
+func (q *Query) triesOf(s *ServiceRecord) []*ContractRevision {
+	revs := make([]*ContractRevision, 0, len(s.tries))
+	for _, rk := range s.tries {
+		if r := q.snap.Revisions[rk]; r != nil {
+			revs = append(revs, r)
+		}
+	}
+	return revs
+}
+
+// revisionsAndTriesOf is every revision of s its environments read, the
+// tries a preview published of it included: what an environment's own
+// readers (a preview's state, its provisioning) read, never a live reader.
+func (q *Query) revisionsAndTriesOf(s *ServiceRecord) []*ContractRevision {
+	return append(q.revisionsOf(s), q.triesOf(s)...)
+}
+
 // maxFailedOfferings bounds EntityAggregate.FailedByOffering.
 const maxFailedOfferings = 3
 

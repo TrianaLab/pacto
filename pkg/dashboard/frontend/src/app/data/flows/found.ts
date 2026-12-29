@@ -3,11 +3,12 @@
 // catalog, an unclaimed external system owned from its page. Every door that offers to bring one in says FOUND_VERB and
 // opens foundHome, so no kind is offered under two verbs (Offer it, Declare, accept) or approved from two pages.
 import { detailHref } from '../../kit/kit.ts';
+import { clusterJoinHref } from '../../kit/doors.ts';
 export type FoundKind = 'cluster' | 'source' | 'offering' | 'golden path' | 'external system';
 export const FOUND_VERB: Record<FoundKind, string> = { cluster: 'Join', source: 'Connect', offering: 'Offer it', 'golden path': 'Save as a golden path' /* R12-30: a portal's template starts services, never offered as an offering */, 'external system': 'Take ownership' };
 export function foundHome(kind: FoundKind, name: string): string {
   const n = encodeURIComponent(name);
-  return kind === 'cluster' ? `#/sources/add-cluster?cl=${n}` : kind === 'source' ? `#/sources/connect?kind=${n}&step=2` : kind === 'offering' ? `#/build/new?goal=offer&step=1&use=${encodeURIComponent('found:' + name)}` : kind === 'golden path' ? `#/build/new?goal=golden-path&step=1&use=${n}` : detailHref('ext', name);
+  return kind === 'cluster' ? clusterJoinHref(name) : kind === 'source' ? `#/sources/connect?kind=${n}&step=2` : kind === 'offering' ? `#/build/new?goal=offer&step=1&use=${encodeURIComponent('found:' + name)}` : kind === 'golden path' ? `#/build/new?goal=golden-path&step=1&use=${n}` : detailHref('ext', name);
 }
 
 // R8-20 (RC37): what Pacto found is listed once. The create flow's Found lists the releases that run; every other offering
@@ -15,7 +16,7 @@ export function foundHome(kind: FoundKind, name: string): string {
 // pending draft proposes yet; convergence round 4, item 9), the very figure The catalog's Bring in draws, never counted here.
 
 // R9-24 (RC37): one status of a found offering, said alike wherever it is listed (The catalog, Advanced, the service
-// builder's Add list): proposed and waiting, else where it was found (a kind a producer defines, or a release that runs),
+// builder's Add list): proposed and waiting, else where it was found (a resource type Crossplane defines, or a release that runs),
 // not offered yet. Never two words for one state.
 export const PROPOSED = 'proposed, not published';
 export function foundSaid(o: { n: string; xrd: boolean; producer?: string; summary?: string }, waiting: ReadonlyMap<string, string> = new Map()): string {

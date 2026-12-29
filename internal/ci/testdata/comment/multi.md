@@ -26,7 +26,7 @@ flowchart LR
   C1 -- "✕" --> P
   C2["ledger-sync"]:::unknown
   C2 -- "?" --> P
-  classDef changed fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b
+  classDef changed fill:#f6e2d6,stroke:#9e4a24,color:#2b2722
   classDef broken fill:#fee2e2,stroke:#b91c1c,color:#450a0a
   classDef unknown fill:#fef9c3,stroke:#a16207,color:#422006
   classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16
@@ -82,7 +82,7 @@ flowchart LR
   P["ledger 0.1.0"]:::changed
   C0["reports"]:::ok
   C0 -- "✓" --> P
-  classDef changed fill:#ede9fe,stroke:#6d28d9,color:#1e1b4b
+  classDef changed fill:#f6e2d6,stroke:#9e4a24,color:#2b2722
   classDef broken fill:#fee2e2,stroke:#b91c1c,color:#450a0a
   classDef unknown fill:#fef9c3,stroke:#a16207,color:#422006
   classDef ok fill:#dcfce7,stroke:#15803d,color:#052e16

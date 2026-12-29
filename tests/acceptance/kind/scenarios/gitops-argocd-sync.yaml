@@ -2,7 +2,7 @@
 # argocd-repo-server judges every render with `pacto impact --running`
 # before Argo CD applies anything.
 #
-# The plugin files integrations/kubernetes/docs/gitops.md publishes are the
+# The plugin files integrations/kubernetes/docs/delivery-operations.md publishes are the
 # thing under test: they are applied verbatim from fixtures/gitops/ and the
 # repo server overrides exactly three things: the init container image (the
 # locally built Pacto image), PACTO_TARGET_SNAPSHOT (this cluster's tag) with

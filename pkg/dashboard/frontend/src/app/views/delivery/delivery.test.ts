@@ -730,14 +730,19 @@ describe('Delivery pages', () => {
     expect(document.querySelector('[data-refused]')).toBeNull();
   });
 
-  // #452 composable blocks: a stack's provision lists its changes under the head's offering title, the shared parts apart
-  it('groups a provision\'s changes by the head each is a part of, titled from the service\'s configurations', async () => {
+  // #452 composable blocks: a stack's provision lists its changes under the heads the server folds the service into
+  // (fleet ServiceParts, served on the service detail), titled as it titles them; the shared parts apart
+  it('draws a provision\'s changes under the served parts of its service, and says unknown when the parts are partial or unread', async () => {
     const D0 = decisionOf(OP, modelOf(ENV, INBOX), ENV, null)!;
-    const ch = (configuration: string, offering: string, partOf = '', sharedBy?: string[]) => ({ configuration, offering, partOf, sharedBy, action: 'create', name: configuration, namespace: 'prod', deletionPolicy: 'Delete' });
-    const changes = [ch('lgtm', 'lgtm'), ch('grafana-db', 'postgresql', 'lgtm'), ch('telemetry', 'bucket', 'lgtm'), ch('backups', 'bucket', '', ['lgtm', 'search']), ch('cache', 'cache')];
+    const ch = (configuration: string, offering: string) => ({ configuration, offering, action: 'create', name: configuration, namespace: 'prod', deletionPolicy: 'Delete' });
+    const changes = [ch('lgtm', 'lgtm'), ch('grafana-db', 'postgresql'), ch('telemetry', 'bucket'), ch('backups', 'bucket'), ch('cache', 'cache')];
     const D = { ...D0, op: { ...D0.op!, status: { ...D0.op!.status, plan: { ...D0.op!.status.plan, provision: { environment: 'prod', changes } } } } } as unknown as typeof D0;
+    const part = (configuration: string, title: string) => ({ configuration, title, tone: 'ok', word: 'Ready' });
+    const parts = { heads: [{ ...part('lgtm', 'Telemetry store'), worst: 'ok', parts: [part('grafana-db', 'postgresql'), part('telemetry', 'bucket')] }, { ...part('search', 'Search'), worst: 'ok' }],
+      shared: [{ ...part('backups', 'bucket'), heads: ['lgtm', 'search'] }] };
+    const served = (p: unknown) => vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'service', key: 'svc:payments-service', label: D.svc }, service: { parts: p } } as never);
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'svc:payments-service', label: D.svc }] } as never);
-    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'service', key: 'svc:payments-service', label: D.svc }, service: { configurations: { items: [{ name: 'lgtm', ref: 'oci://r/catalog/offerings/lgtm:1.0.0@sha256:a', content: { title: 'Telemetry store' } }] } } } as never);
+    served(parts);
     app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } });
     await settle(); await settle();
     const sec = document.querySelector('[data-provision]')!;
@@ -745,8 +750,22 @@ describe('Delivery pages', () => {
     const head = sec.querySelector('[data-prov-head="lgtm"]')!;
     expect(head.textContent).toBe('Telemetry store');
     expect([...head.nextElementSibling!.querySelectorAll('[data-prov]')].map((x) => x.getAttribute('data-prov'))).toEqual(['lgtm', 'grafana-db', 'telemetry']);
-    expect(sec.querySelector('[data-prov-shared] + ul')!.textContent).toContain('Create backupsbucket · shared by Telemetry store and search');
+    expect(sec.querySelector('[data-prov-head="search"]'), 'a head this change does not touch is not drawn').toBeNull();
+    expect(sec.querySelector('[data-prov-shared] + ul')!.textContent).toContain('Create backupsbucket · shared by Telemetry store and Search');
     expect(sec.querySelector('[data-prov-alone] + ul [data-prov="cache"]')).not.toBeNull();
+    expect(sec.querySelector('[data-prov-unknown]')).toBeNull();
+    // a configuration whose needs were not read: the served groups are partial, said so
+    unmount(app); forget(); vi.restoreAllMocks();
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ key: 'svc:payments-service', label: D.svc }] } as never);
+    served({ ...parts, unread: 'the needs of cache (no schema) were not read, so what they need is unknown' });
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } }); await settle(); await settle();
+    expect(document.querySelector('[data-prov-unknown]')!.textContent).toContain('partial: the needs of cache (no schema) were not read');
+    // the service read failed: how the changes fold is unknown, every change listed apart
+    unmount(app); forget(); vi.restoreAllMocks();
+    vi.spyOn(api, 'fleetEntities').mockRejectedValue(new Error('the fleet did not answer'));
+    app = mount(DlvDecision, { target: document.body, props: { D, id: 'payments-promote-2' } }); await settle(); await settle();
+    expect(document.querySelector('[data-prov-unknown]')!.textContent).toContain('could not read how');
+    expect(document.querySelectorAll('[data-prov-alone] + ul [data-prov]')).toHaveLength(5);
     unmount(app); app = mount(DlvDecision, { target: document.body, props: { D: D0, id: 'payments-promote-2' } }); await settle();
     expect(document.querySelector('[data-provision]')).toBeNull();
     vi.restoreAllMocks();

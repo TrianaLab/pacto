@@ -155,8 +155,8 @@ func TestBlockGetRoute(t *testing.T) {
 	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
-	if d := get("&detail=input_schema"); !jsonEqual(d.InputSchema, want) {
-		t.Errorf("input schema = %v, want %v", d.InputSchema, want)
+	if d := get("&detail=input_schema"); !jsonEqual(d.InputSchema, want) || !reflect.DeepEqual(d.InputSlots, schemax.Slots(want)) {
+		t.Errorf("input schema = %v, slots %v, want %v", d.InputSchema, d.InputSlots, want)
 	}
 	if d := get("&detail=setup&provider=aws"); d.Steps != "steps" || d.Provider != "aws" {
 		t.Errorf("setup = %+v", d)
@@ -938,9 +938,10 @@ func TestBlockGetNamesNeedsAndServes(t *testing.T) {
 	if code.Needs != nil {
 		t.Fatalf("a detail view names needs: %+v", code.Needs)
 	}
-	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}}}
-	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" {
-		t.Fatalf("%+v %+v", v.Parts, v.Slots)
+	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}},
+		Admits: []block.Admit{{Entry: "payments/cart@dev", Admits: "payments/cart"}}, Says: []string{"lgtm uses backups"}}
+	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" || len(v.Admits) != 1 || len(v.Says) != 1 {
+		t.Fatalf("%+v %+v %+v", v.Parts, v.Slots, v.Admits)
 	}
 }
 

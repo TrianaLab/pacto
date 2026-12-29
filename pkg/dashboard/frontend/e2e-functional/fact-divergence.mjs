@@ -102,7 +102,7 @@ await Promise.all(combos.map((c) => run(async () => {
       try {
         const focus = new URLSearchParams(n.href.split('?')[1] || '').get('focus') || '';
         await p.evaluate((h) => { location.hash = h; }, n.href); await p.waitForTimeout(50); await p.waitForFunction(DRAWN, null, { timeout: cap, polling: 100 }).catch(() => {}); await settle(p, cap); await p.waitForTimeout(1600);
-        const l = await p.evaluate(LANDED, focus); pages.push({ route: n.href, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], sums: [], toasts: [], landing: { ...l, text: n.text, from: n.from, focus } }, served: {} });
+        const l = await p.evaluate(LANDED, focus); pages.push({ route: n.href, obs: { figs: [], lists: [], factLists: [], words: [], waiting: [], status: [], acts: [], writes: [], sums: [], toasts: [], landing: { ...l, text: n.text, role: n.role, from: n.from, focus } }, served: {} });
       } catch (e) { log.push(`${c.name} next step ${n.href}: not followed (${e.message.split('\n')[0].slice(0, 100)})`); }
     }
     if (p.errs.length) log.push(`${c.name}: page errors ${[...new Set(p.errs)].slice(0, 3).join(' | ')}`);

@@ -115,3 +115,33 @@ func TestCacheNeverReplicatesWithoutPersistence(t *testing.T) {
 		}
 	}
 }
+
+// TestUpstashCache: the upstash adapter composes one Terraform workspace
+// that creates the database in the binding's primary region, with eviction
+// on unless evictionPolicy is noeviction, writes the <name>-valkey-auth Secret
+// and carries the host and port the workspace reports in the status.
+func TestUpstashCache(t *testing.T) {
+	t.Parallel()
+	const pkg, comp = "adapters/cache/upstash/crossplane", "cache-upstash"
+	xr := func(policy string) string {
+		return "apiVersion: catalog.pacto.trianalab.io/v1\nkind: Cache\nmetadata: {name: orders-cache-prod, namespace: team-a}\n" +
+			"spec: {memoryMiB: 256, evictionPolicy: " + policy + ", extensions: {upstash: {primaryRegion: eu-west-1}}, crossplane: {compositionRef: {name: " + comp + "}}}"
+	}
+	observed := "apiVersion: tf.m.upbound.io/v1beta1\nkind: Workspace\nmetadata: {name: orders-cache-prod, namespace: team-a, annotations: {crossplane.io/composition-resource-name: workspace}}\n" +
+		"status: {atProvider: {outputs: {host: eu1-fine-cat-1.upstash.io, port: \"6379\"}}}"
+	for policy, eviction := range map[string]string{"allkeys-lru": "true", "noeviction": "false"} {
+		r := render(t, renderCase{pkg: pkg, composition: comp, xr: xr(policy), observed: observed})
+		ws := r.composed["Workspace"]["spec"].(map[string]any)
+		vars := map[string]any{}
+		for _, v := range ws["forProvider"].(map[string]any)["vars"].([]any) {
+			vars[v.(map[string]any)["key"].(string)] = v.(map[string]any)["value"]
+		}
+		if vars["database"] != "team-a-orders-cache-prod" || vars["primary_region"] != "eu-west-1" || vars["eviction"] != eviction ||
+			ws["writeConnectionSecretToRef"].(map[string]any)["name"] != "orders-cache-prod-valkey-auth" {
+			t.Errorf("%s: workspace %v", policy, ws)
+		}
+		if st, _ := r.xr["status"].(map[string]any); st["host"] != "eu1-fine-cat-1.upstash.io" || st["port"] != 6379 || st["passwordSecretName"] != "orders-cache-prod-valkey-auth" {
+			t.Errorf("%s: status %v", policy, st)
+		}
+	}
+}

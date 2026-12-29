@@ -7,7 +7,7 @@
   import { session, loginUrl } from '../lib/session.svelte.ts';
   import { docsAt } from './kit/docs.ts';
   // the docs of token sign-in, of the installed release (kit/docs.ts docsAt, the one docs-version source)
-  const tokenDocs = () => docsAt('integrations/kubernetes/dashboard-authentication.md', 'token-sign-in');
+  const tokenDocs = () => docsAt('integrations/kubernetes/access-and-security.md', 'token-sign-in');
   import { consumeSignInLink } from '../lib/signInLink.ts';
   import { form, formResult, required } from './kit/validation.ts';
 

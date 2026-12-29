@@ -270,7 +270,10 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     const heads = (S?.heads ?? []).map((h) => add({ kind: kindOfOffering(h.offering ?? ''), name: h.title, state: toneSt(h.worst), sub: `configuration ${h.configuration} · ${h.word}${h.said ? ` · ${h.said}` : ''}`, href: h.offering ? detailHref('off', h.offering) : null, kl: h.said ? `${unfold ? '▾' : '▸'} ${h.said}` : 'offering' }));
     const shared = (S?.shared ?? []).map((x) => add({ kind: kindOfOffering(x.offering ?? ''), name: x.configuration, state: toneSt(x.tone), sub: `${x.title} · shared by ${andList(x.heads ?? [])} · ${x.word}`, href: x.offering ? detailHref('off', x.offering) : null, kl: 'shared part' }));
     const claimed = offNames.map((o) => { const c = m.claims.find((x) => x.offering === o)!; return add({ kind: kindOfOffering(o), name: o, state: toneSt(c.tone), sub: `offering · claim ${c.phase}`, href: detailHref('off', o), kl: 'offering' }); });
-    const offs = [...heads, ...shared, ...claimed];
+    // a configuration whose needs the server could not read leaves the stack partial (S.unread): one unknown box says so,
+    // never a stack drawn as complete
+    const unread = S?.unread ? [add({ kind: 'service', name: 'Parts unknown', state: 'unknown', stw: "Can't tell: some needs were not read", sub: S.unread, href: null, kl: 'unknown parts' })] : [];
+    const offs = [...heads, ...shared, ...claimed, ...unread];
     const po = pack(offs, C1, 0, offs.length); po.y = yBus1 - 1.4 - po.d; offs.forEach((n) => (n.y = po.y + PAD)); const poW = po.w - PAD + 0.5 + nameUnits('Offerings it consumes'); plats.push({ ...po, w: poW, label: 'Offerings it consumes' });
     [...heads, ...claimed].forEach((n) => edges.push({ path: [[me.x!, me.y!], [me.x!, yBus1], [n.x!, yBus1], [n.x!, n.y!]], cls: 'consumes', label: 'consumes', ids: `${me.id} ${n.id}` }));
     // a conduit from a head to what it needs runs along the lane behind the row, so it never crosses a model of the row

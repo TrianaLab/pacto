@@ -1,0 +1,11 @@
+extends: existence
+message: "Drop the serial comma before '%s' ('scores, checks and gaps')."
+level: error
+ignorecase: false
+# House style: no serial comma. The pattern catches a short list of one- or
+# two-word items whose last item follows ", and" or ", or". A compound sentence
+# with a single comma ("it runs, and then it stops") is out of reach on purpose:
+# telling the two apart takes a parser, and a noisy rule is a rule someone
+# weakens.
+raw:
+  - '\b\w+, (?:\w+ )?\w+, (?:and|or)\b'

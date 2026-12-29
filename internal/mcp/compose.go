@@ -28,6 +28,10 @@ type Modes struct {
 	Bundle   *BundleMode
 	// Blocks serves the building-block tools over the kernel.
 	Blocks *BlockMode
+	// Door, when set, reads the signed recipe blocks pacto bootstrap runs:
+	// a server that reaches no installation (no fleet, no delivery) answers
+	// the door from them in pacto_capabilities.
+	Door func(ctx context.Context) ([]block.Block, error)
 	// Transport is how the server answers (stdio or http), as
 	// pacto_capabilities reports it.
 	Transport string

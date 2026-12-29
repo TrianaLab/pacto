@@ -4,7 +4,7 @@ author: TrianaLab
 
 branding:
   icon: shield
-  color: purple
+  color: orange
 
 # The caller pacto ci init writes runs this action in two jobs: plan on pull
 # requests (contents: read, packages: read, pull-requests: write,

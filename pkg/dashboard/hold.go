@@ -59,9 +59,12 @@ type heldWrite struct {
 // HoldWindow, unless DELETE /api/holds/{id} cancels it first; GET
 // /api/holds/{id} reads its state and, once sent, its answer. Nothing waits on
 // the page: the server keeps the write, so leaving needs no flush. The id is
-// random and unguessable: it is the only handle on the write.
+// random and unguessable: it is the only handle on the write. Like every
+// host's handler (withRequest), next's operations read their request
+// (requestFrom), so a host that serves them through Holding (the demo) never
+// hands a step a nil request.
 func Holding(next http.Handler) http.Handler {
-	return holding(next, nil, nil)
+	return holding(withRequest(next), nil, nil)
 }
 
 // holding is Holding that holds only a write of a caller who (who) names

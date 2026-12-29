@@ -71,34 +71,6 @@
   --md-footer-fg-color--light: var(--c-text-2);
   --md-footer-fg-color--lighter: var(--c-text-3);
 
-  /* Diagrams: Material renders Mermaid into a closed shadow root, so its own
-     variables are the only way in. One set for both schemes. */
-  --md-mermaid-font-family: var(--font-mono);
-  --md-mermaid-node-bg-color: var(--c-surface-raised);
-  --md-mermaid-node-fg-color: var(--c-text);
-  --md-mermaid-edge-color: var(--c-edge);
-  --md-mermaid-label-bg-color: var(--iso-label-bg);
-  --md-mermaid-label-fg-color: var(--c-text);
-  --md-mermaid-sequence-actor-bg-color: var(--k-svc-t);
-  --md-mermaid-sequence-actor-fg-color: var(--c-text);
-  --md-mermaid-sequence-actor-border-color: var(--c-edge);
-  --md-mermaid-sequence-actor-line-color: var(--c-edge);
-  --md-mermaid-sequence-actorman-bg-color: var(--k-svc-t);
-  --md-mermaid-sequence-actorman-line-color: var(--c-edge);
-  --md-mermaid-sequence-box-bg-color: var(--c-surface);
-  --md-mermaid-sequence-box-fg-color: var(--c-text);
-  --md-mermaid-sequence-label-bg-color: var(--iso-label-bg);
-  --md-mermaid-sequence-label-fg-color: var(--c-text);
-  --md-mermaid-sequence-loop-bg-color: var(--c-surface);
-  --md-mermaid-sequence-loop-fg-color: var(--c-text);
-  --md-mermaid-sequence-loop-border-color: var(--c-border-strong);
-  --md-mermaid-sequence-message-fg-color: var(--c-text);
-  --md-mermaid-sequence-message-line-color: var(--c-edge);
-  --md-mermaid-sequence-note-bg-color: var(--c-warn-bg);
-  --md-mermaid-sequence-note-fg-color: var(--c-text);
-  --md-mermaid-sequence-note-border-color: var(--c-warn-border);
-  --md-mermaid-sequence-number-bg-color: var(--c-accent);
-  --md-mermaid-sequence-number-fg-color: var(--c-on-accent);
 }
 
 ::selection {
@@ -552,6 +524,14 @@
   font: var(--weight-medium) var(--text-sm) / 1.55 var(--font-mono);
   animation: pacto-fade-up var(--motion-reveal) both;
   animation-delay: calc(var(--dur-1) * 2);
+}
+/* Material's code-copy button (md-clipboard), placed in the line instead of
+   absolutely over a code block's corner. */
+.pacto-install .pacto-install__copy {
+  position: static;
+  flex: none;
+  align-self: center;
+  margin-left: var(--sp-2);
 }
 .pacto-install b {
   margin-right: var(--sp-2);
@@ -1139,16 +1119,6 @@
   to {
     transform: rotate(360deg);
   }
-}
-
-/* ---- Diagrams --------------------------------------------------------------
-   The colours come from the --md-mermaid-* mapping above. The diagram sits in a
-   card on the drawing ground, the same iso grid as the dashboard scene. */
-.md-typeset .mermaid {
-  padding: var(--sp-4);
-  border: 1px solid var(--c-border);
-  border-radius: var(--radius-lg);
-  background: var(--iso-ground) var(--c-canvas);
 }
 
 /* ---- Page-navigation motion ------------------------------------------------

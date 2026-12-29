@@ -231,7 +231,7 @@ async function iface(c: Case, answer: Case | null): Promise<Seen> {
   typeIn(g.querySelector<HTMLInputElement>('[data-iff="name"]')!, String(c.input.name));
   typeIn(g.querySelector<HTMLInputElement>('[data-iff="default"]')!, String(c.input.default));
   await checked();
-  const at = answer?.message.startsWith('the default') || c.message.startsWith('the default') ? 'default' : 'name';
+  const at = answer?.message.startsWith('The default') || c.message.startsWith('The default') ? 'default' : 'name';
   const f = g.querySelector<HTMLInputElement>(`[data-iff="${at}"]`)!;
   return { said: shownText(g.querySelector(at === 'name' ? '#iff-bad' : '#iff-bad-d')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: g.querySelector<HTMLButtonElement>('[data-cf-review]')!.disabled };
 }
@@ -362,7 +362,7 @@ async function importref(c: Case, answer: Case | null): Promise<Seen> {
 async function combine(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer); (sessionStorage.clear(), localStorage.clear());
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
-  keepCombined('shop', { env: 'dev', scope: 'shop-blocks', nodes: [{ id: 'cmb', kind: 'service', name: 'shop-blocks', owner: 'payments', start: { k: 'scratch' } }], edges: [] });
+  keepCombined({ from: 'shop', name: 'shop-blocks', owner: 'payments', domain: '', blocks: [], edit: {} });
   const g = host();
   apps.push(mount(Combined, { target: g }));
   await settle();

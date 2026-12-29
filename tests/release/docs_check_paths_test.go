@@ -74,10 +74,10 @@ func TestDocsCheckPathsCoverDemoTranscripts(t *testing.T) {
 //     them and only prose carries them here.
 func TestTheDemoTourTeachesEveryRecordedCommand(t *testing.T) {
 	root := repoRoot(t)
-	// The tour is one page covering all six stories.
-	page, err := os.ReadFile(filepath.Join(root, "docs", "examples", "demo-tour.md"))
+	// The tour is one section of the Try the demo page, covering all six stories.
+	page, err := os.ReadFile(filepath.Join(root, "docs", "examples", "dashboard-demo.md"))
 	if err != nil {
-		t.Fatalf("read demo-tour.md: %v", err)
+		t.Fatalf("read dashboard-demo.md: %v", err)
 	}
 	doc := string(page)
 
@@ -114,9 +114,9 @@ func TestTheDemoTourTeachesEveryRecordedCommand(t *testing.T) {
 		}
 	}
 
-	// Must link to compose-demo.md rather than restating the run command
-	if !strings.Contains(doc, "compose-demo.md") {
-		t.Errorf("the tour never links compose-demo.md; it should point there for the real-stack journey")
+	// The same page carries the real-stack journey: the Docker Compose demo.
+	if !strings.Contains(doc, "## Docker Compose") {
+		t.Errorf("the demo page has no Docker Compose section for the real-stack journey")
 	}
 }
 
@@ -142,7 +142,7 @@ cases = {
 out = {k: m.comparison_review(v, today) for k, v in cases.items()}
 out["page"] = m.comparison_review(open(sys.argv[2]).read(), datetime.date.today())
 print(json.dumps(out))
-`, filepath.Join(root, "release", "scripts", "docs_check.py"), filepath.Join(root, "docs", "comparison.md"))
+`, filepath.Join(root, "release", "scripts", "docs_check.py"), filepath.Join(root, "docs", "why-pacto.md"))
 	cmd.Dir = root
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -164,7 +164,7 @@ print(json.dumps(out))
 		}
 	}
 	if got["page"][0] != "" {
-		t.Errorf("docs/comparison.md: %s", got["page"][0])
+		t.Errorf("docs/why-pacto.md: %s", got["page"][0])
 	}
 }
 

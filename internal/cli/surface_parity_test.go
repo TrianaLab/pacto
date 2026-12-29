@@ -131,7 +131,7 @@ func detailRows() []surfaceRow {
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
-		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
+		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "serves", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
 			"repository", "caller", "plan", "no-ci", "category", "family"),
@@ -558,6 +558,9 @@ func authoringRows() []surfaceRow {
 			{"", "pacto_schema.path", "", "the CLI has no schema command; the JSON Schema is published with the docs, whole"},
 			{"", "pacto_capabilities", "GET /api/capabilities", "the CLI is the local user with every command; MCP and the dashboard report what they serve"},
 			{"", "", "GET /api/agent-tools", "covered by pacto_capabilities: the dashboard reads which tools this version registers, an agent reads them from tools/list and pacto_capabilities"},
+			{"", "", "GET /api/door", "covered by pacto_capabilities: its door, on a server that reaches no installation, and pacto bootstrap with no target give the same door.Answers"},
+			{"", "", "GET /api/door?where", "covered by pacto_capabilities: it takes no input and answers every Where; pacto bootstrap --where picks one"},
+			{"", "", "GET /api/door?budget", "covered by pacto_capabilities: it takes no input and answers a fresh installation's 0 USD budget; pacto bootstrap --budget sets another"},
 		},
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
 		alike("validate", "", "", whyProfile, "profile"),
@@ -682,6 +685,7 @@ func declareRows() []surfaceRow {
 			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
 			{"", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
 			{"", "", accept + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
+			{"", "", plan + " body.supersedes", "person only: the draft a person's re-declare replaces, so the plan's after names who accepts it; MCP callers are agents and never accept a draft"},
 			{"", "", accept + " body.mode", "covered by pacto_block_publish: an MCP caller writes a draft, the CLI publishes after a person's login unless --draft; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 		},
 		alike("block plan", "", "", whyWorkload, "max-items", "call-window"),
@@ -1094,6 +1098,7 @@ const whyInstall = "person only: a person installs members; an agent reads candi
 // the reason. Every other command has rows in surfaceRows, so a new command
 // forces a choice: map it, or add it here with a reason.
 var excludedFromSurfaces = map[string]string{
+	"bootstrap":                "runs a signed recipe's commands on this machine, which only a person confirms at a terminal; an agent writes the plan with --plan and hands it over",
 	"block starter":            "the operator's own install-time Job, signed with the installation key; people and agents copy a catalog with pacto block plan --start catalog, which every surface maps",
 	"agent":                    "a long-running host daemon that reports what runs on its node; the other surfaces read what it reports",
 	"delivery targets publish": "signs with a local key and pushes a target snapshot, a pipeline step the other surfaces never take",
@@ -1665,13 +1670,13 @@ func TestEveryDashboardCapabilityHasAnAgentPath(t *testing.T) {
 }
 
 // TestFleetToolsDocListsSurfaceRows: the "One question, three surfaces" table
-// in docs/fleet-tools.md names every MCP tool and dashboard route a row of
+// in docs/mcp-reference.md names every MCP tool and dashboard route a row of
 // surfaceRows names, so the hand-written table follows the harness.
 func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "fleet-tools.md"))
+	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", "mcp-reference.md"))
 	expect(t, err == nil, "read: %v", err)
 	_, table, ok := strings.Cut(string(raw), "## One question, three surfaces")
-	expect(t, ok, "docs/fleet-tools.md has no One question, three surfaces section")
+	expect(t, ok, "docs/mcp-reference.md has no One question, three surfaces section")
 	table, _, _ = strings.Cut(table, "\n## ")
 	for _, r := range surfaceRows {
 		tool, _, _ := strings.Cut(strings.TrimPrefix(strings.TrimPrefix(r.MCP, "resource "), "prompt "), ".")
@@ -1679,7 +1684,7 @@ func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {
 			if name != "" && !strings.Contains(table, "`"+name+"`") {
-				t.Errorf("the surfaces table in docs/fleet-tools.md does not name `%s`", name)
+				t.Errorf("the surfaces table in docs/mcp-reference.md does not name `%s`", name)
 			}
 		}
 	}

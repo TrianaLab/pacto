@@ -162,6 +162,11 @@ var States = map[string]map[string]Meaning{
 	// who reads: how the dashboard identifies people, and how a declaration is signed
 	"session.mode": {"shared": m("", "", "shared")},
 	"signing.mode": {"fresh-login": m("", "", "signs")},
+	// a gate kind on a step of a planned platform map (pkg/dashboard MapStepGate): what Add a gate says of a kind already there
+	"mapStepGate.state": {
+		"asked": m("wait", "Already sent for review: it waits for team platform, not published yet."), "added": m("wait", "Already in your draft: not sent yet."),
+		"published": m("", "Already on this step: one of each kind per step."),
+	},
 	// a vulnerability scan: one that answered is fine, any other state (too old, failed, none) warns
 	"scan.status": {"scanned": m("ok", ""), "*": m("warn", ""), "": m("warn", "")},
 	// a data source as the inferred view reads it: one that answered observed it, any other inferred it

@@ -207,7 +207,7 @@ func (c *valueCheck) check(prefix string, set map[string]any, perEnv bool) {
 // hiddenKeywords are the constraints a field set from a Secret reference
 // hides: Pacto never reads the value behind it.
 var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum",
-	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword, schemax.DependencyKeyword}
+	"minLength", "maxLength", "multipleOf", schemax.AllowedKeyword}
 
 // hiddenConstraint notes the field at, set from a Secret reference, when
 // its schema node constrains its value: the value behind the reference is
@@ -216,15 +216,22 @@ var hiddenKeywords = []string{"enum", "const", "pattern", "format", "minimum", "
 // this field is not looked for.
 func (c *valueCheck) hiddenConstraint(prefix string, at []string, set map[string]any) {
 	node := schemax.NodeAt(c.doc, at)
-	for _, kw := range hiddenKeywords {
-		if _, ok := node[kw]; ok {
-			ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
-			name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
-			c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
-				Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
-			return
+	kw := ""
+	for _, k := range hiddenKeywords {
+		if _, ok := node[k]; ok && kw == "" {
+			kw = k
 		}
 	}
+	if offering, ok := schemax.Dependency(node); ok && kw == "" {
+		kw = "need of a " + offering // a need is read through schemax, never by its keyword
+	}
+	if kw == "" {
+		return
+	}
+	ref, _ := valueAt(set, at).(map[string]any)["secretKeyRef"].(map[string]any)
+	name, _ := ref["name"].(string) // a Secret reference names one (isSecretRef)
+	c.out = append(c.out, OfferingValueRefusal{Code: finding.CodeSecretValueUnchecked, Field: fieldAt(prefix, at),
+		Message: fieldAt(prefix, at) + " is set from Secret " + name + ", whose value Pacto never reads: it is not checked against the field's " + kw})
 }
 
 // sensitive refuses every sensitive literal leaf of set and returns the

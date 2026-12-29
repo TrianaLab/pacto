@@ -249,7 +249,7 @@ func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
 		isNew   bool
 		want    string
 	}{
-		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit`},
+		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name The name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit.`},
 		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name a source named argocd is already connected: name this one differently, or edit argocd from Data sources"},
 		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL"},
 		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry: use a registry and path, such as ghcr.io/acme"},

@@ -285,6 +285,15 @@ type Plan struct {
 	// unset, each with the call that fills it.
 	Parts map[string][]string
 	Slots []EmptySlot
+	// Admits are, on a service plan, the allow-list entries it adds to
+	// what its published head admits (planAdmits), sorted.
+	Admits []Admit
+	// Says are, on a service plan, what it does in plain sentences
+	// (planSays): what a Review states, from the plan alone.
+	Says []string
+	// Estimate is the monthly estimate the budget rule judged an edit by,
+	// nil with no budget: every surface shows the same numbers.
+	Estimate *Estimate `json:"estimate,omitempty"`
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -787,8 +796,12 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
+	if err == nil && c.Preview != "" {
+		err = previewsCatalog(planned, "name")
+	}
 	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
+	planned.Estimate = p.Estimate
 	if err != nil {
 		return planned, err
 	}
@@ -797,11 +810,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 			return secretRefused(planned, refused), &refused[0]
 		}
 	}
-	planned.Destroys = p.Destroys
-	if removes(c) && c.Kind == KindService && len(planned.Destroys) == 0 && len(planned.Declarations) > 0 {
-		// a removal named under no registry reads no head: the contract its planner answers is the one it removes
-		planned.Destroys = k.destroysOf(ctx, declaredContract(planned), planFS(planned))
-	}
+	planned.Destroys = k.plannedDestroys(ctx, planned, p.Destroys)
 	k.producerImpact(ctx, &planned)
 	k.consumersMoved(ctx, &planned)
 	k.adaptersFollow(ctx, &planned)
@@ -811,6 +820,16 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 		}
 	}
 	return planned, k.seal(ctx, spec, &planned)
+}
+
+// plannedDestroys is what the planned change deletes: the precheck's
+// destroys, or for a service removal named under no registry (which reads
+// no head) what the contract its planner answers deletes.
+func (k *Kernel) plannedDestroys(ctx context.Context, planned Plan, destroys []Destroyed) []Destroyed {
+	if removes(planned.Change) && planned.Change.Kind == KindService && len(destroys) == 0 && len(planned.Declarations) > 0 {
+		return k.destroysOf(ctx, declaredContract(planned), planFS(planned))
+	}
+	return destroys
 }
 
 // precheck is the plan of c before its planner runs: what a removal still in
@@ -828,7 +847,8 @@ func (k *Kernel) precheck(ctx context.Context, spec KindSpec, c Change) Plan {
 	case c.Start != nil && c.Name != "" && validation.NameRefusal("name", string(c.Kind), c.Name) != nil:
 		p.Refusals = []refusal.Refusal{*validation.NameRefusal("name", string(c.Kind), c.Name)}
 	default:
-		edit, notes := k.checkEdit(ctx, c)
+		edit, notes, est := k.checkEdit(ctx, c)
+		p.Estimate = est
 		// A rule the check could not judge is unknown, never a pass: a
 		// person decides it.
 		p.Notes = notes
@@ -926,6 +946,8 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	planned.Refusals = append(planned.Refusals, used.refusals...)
 	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
 	k.planSlots(ctx, planned)
+	k.planAdmits(ctx, planned)
+	k.planSays(ctx, planned)
 	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
 	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
 	planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, planned)...)
@@ -1431,27 +1453,31 @@ func (k *Kernel) touched(ctx context.Context, spec KindSpec, p Plan, draft Block
 // checkEdit is [Checked] over the values c's edit gives the block they
 // fill, nil when the edit fills none. A block named by no digest is
 // OfferingRefNotPinned: the values would fill whatever it resolves to next.
-func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []Note) {
+func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []Note, *Estimate) {
 	if c.Edit == nil || c.Edit.Block == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if r := *c.Edit.Block; r.Digest == "" {
 		// the one unpinned-ref next step resolve answers for the same ref (unified audit R9-32)
 		cli, mcp := UnpinnedNext(r)
-		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
-		return []refusal.Refusal{*err}, nil
+		return []refusal.Refusal{*err}, nil, nil
 	}
-	return Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: k.facts(ctx)})
+	f := k.facts(ctx)
+	refused, notes := Checked(ctx, Input{Block: b, Values: c.Edit.Values, Environments: c.Edit.Environments, Facts: f})
+	over, held, est := budgetRule(ctx, f, b, c.Edit)
+	return append(refused, over...), append(notes, held...), est
 }
 
 // CheckValues is [Checked] over the values given the block r pins, with
 // the kernel's installation facts: what pacto_block_check and POST
 // /api/block/check answer, with a note for each field it could not judge.
 func (k *Kernel) CheckValues(ctx context.Context, r Ref, values map[string]any, envs map[string]map[string]any) ([]refusal.Refusal, []Note) {
-	return k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}})
+	refused, notes, _ := k.checkEdit(ctx, Change{Edit: &Edit{Block: &r, Values: values, Environments: envs}})
+	return refused, notes
 }
 
 // facts are the installation facts, none when the kernel reads none.

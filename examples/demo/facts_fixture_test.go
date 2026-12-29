@@ -119,12 +119,16 @@ func domainTallies(t *testing.T, get func(string, any) json.RawMessage, fleetAtt
 		domains[d.Key] = map[string]any{"total": a.Total, "severities": a.Severities, "services": a.Services}
 		sum += a.Services.Errors
 	}
-	var none fleet.AttentionList
-	get("/api/fleet/attention?limit=1&businessDomain=(none)", &none)
-	if sum+none.Services.Errors != fleetAtt.Services.Errors || fleetAtt.Services.Errors == 0 {
-		t.Fatalf("the domains' erring services sum to %d (+%d with none), the fleet's are %d", sum, none.Services.Errors, fleetAtt.Services.Errors)
+	// relation services.error=domains (pkg/facts): every service is of one domain, of none or of one Pacto cannot tell
+	// (an Invalid contract is no evidence of its domain), so the three together are the fleet
+	var none, unknown fleet.AttentionList
+	get("/api/fleet/attention?limit=1&businessDomain="+fleet.NoBusinessDomain, &none)
+	get("/api/fleet/attention?limit=1&businessDomain="+fleet.UnknownBusinessDomain, &unknown)
+	if sum+none.Services.Errors+unknown.Services.Errors != fleetAtt.Services.Errors || fleetAtt.Services.Errors == 0 {
+		t.Fatalf("the domains' erring services sum to %d (+%d with none, +%d of an unknown domain), the fleet's are %d", sum, none.Services.Errors, unknown.Services.Errors, fleetAtt.Services.Errors)
 	}
-	domains["(none)"] = map[string]any{"total": none.Total, "severities": none.Severities, "services": none.Services}
+	domains[fleet.NoBusinessDomain] = map[string]any{"total": none.Total, "severities": none.Severities, "services": none.Services}
+	domains[fleet.UnknownBusinessDomain] = map[string]any{"total": unknown.Total, "severities": unknown.Severities, "services": unknown.Services}
 	return domains
 }
 

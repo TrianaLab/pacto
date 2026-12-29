@@ -144,3 +144,21 @@ tests:
         - {url: 'http://charts.internal.acme.io', allowPrivate: true}
     asserts:
       - failedTemplate: {errorPattern: "helmRepositories"}
+  - it: budget renders into the settings the operator reads, a 0 ceiling included
+    template: templates/blocks-configmap.yaml
+    set:
+      budget: {monthly: 0, currency: USD, mode: warn}
+    asserts:
+      - matchRegex: {path: 'data["blocks.yaml"]', pattern: 'budget:\n  currency: USD\n  mode: warn\n  monthly: 0'}
+  - it: the schema refuses a budget mode other than warn or refuse
+    template: templates/blocks-configmap.yaml
+    set:
+      budget: {monthly: 5, mode: block}
+    asserts:
+      - failedTemplate: {errorPattern: "budget"}
+  - it: the schema refuses a negative budget and a lowercase currency
+    template: templates/blocks-configmap.yaml
+    set:
+      budget: {monthly: -1, currency: usd}
+    asserts:
+      - failedTemplate: {errorPattern: "budget"}

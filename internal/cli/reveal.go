@@ -21,7 +21,7 @@ import (
 const revealStagger = 60 * time.Millisecond
 
 // bannerLines returns the solid-block PACTO wordmark plus a tagline led by the
-// brackets mark, colored brand indigo when color (wrapped in ansiIndigo…ansiReset).
+// brackets mark, colored the brand accent when color (wrapped in ansiAccent…ansiReset).
 // Pure.
 func bannerLines(color bool) []string {
 	rows := []string{
@@ -33,12 +33,12 @@ func bannerLines(color bool) []string {
 	}
 	if color {
 		for i, row := range rows {
-			rows[i] = ansiIndigo + row + ansiReset
+			rows[i] = ansiAccent + row + ansiReset
 		}
 	}
 	mark := "‹•›"
 	if color {
-		mark = ansiIndigo + mark + ansiReset
+		mark = ansiAccent + mark + ansiReset
 	}
 	return append(rows, "  "+mark+" service contracts for cloud-native")
 }

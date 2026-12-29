@@ -1,0 +1,475 @@
+# The solo fit check (C.1 phase A0): does the solo profile
+# (values-solo.yaml), with one governed service and its PostgreSQL, run
+# inside a small VM? The kind node is capped to the VM's shape right after it
+# exists, before any image is loaded, so everything the VM would hold counts:
+# FIT_MEMORY and FIT_CPUS (4g and 2, the 4 GB / 2 vCPU shape; 12g and 2 on
+# an arm64 runner, the A1 shape). .github/workflows/solo-fit.yml runs the
+# legs; no pull request runs it.
+#
+#   1. the cluster is capped, then metrics-server and the CloudNativePG
+#      operator go in (the cloudnativepg adapter's setup steps, as
+#      installPlatform installs it for idp-starter);
+#   2. one helm install with values-solo.yaml rolls out, and every
+#      Deployment and StatefulSet, the ones the operator creates too, reads
+#      ready;
+#   3. the organization: the bundled zot is its registry, the installation
+#      trusts the upstream publisher and runs the Evidence Server and the
+#      Crossplane adapter, and the starter catalog is copied in, its
+#      Configurations Healthy (idp-starter's catalog copy);
+#   4. orders is created from the http-postgres golden path (Go), its
+#      skeleton built and loaded, and delivered to staging through its Stage
+#      the way idp-starter and crossplane-provisioning deliver: the
+#      organization's CI signs, a gated provision Operation has the adapter
+#      create orders' PostgreSQL through the cloudnativepg Composition, and
+#      the running skeleton answers /healthz from it. The golden path's
+#      backups bucket is left out: a solo install keeps it off the VM;
+#   5. a 15-minute soak: pacto fleet status and a signed-in dashboard GET
+#      every 30s;
+#   6. memoryPeak writes FIT_OUT (fit.json) and fails when the node's
+#      memory peak goes past FIT_MAX (85% of the limit), a container was
+#      OOMKilled or a pod restarted during the soak.
+#
+# The pollers and the Pacto check interval keep the chart's defaults: the
+# load measured is a solo install's, not a test's. A kind node runs a
+# kubeadm control plane, heavier than k3s: kind is the conservative case.
+# memory.peak counts the page cache too; the working set beside it in
+# fit.json is what the kubelet counts.
+name: solo-fit
+summary: the solo profile with one governed service and its PostgreSQL runs inside a capped node, and its memory peak stays under the ceiling through a 15-minute soak
+budget: 60m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-solo-fit}
+  NS: pacto-operator-system
+  DNS: pacto-delivery
+  APP_NS: team-a
+  MEMORY: ${FIT_MEMORY:-4g}
+  CPUS: ${FIT_CPUS:-2}
+  CEILING: ${FIT_MAX:-3400Mi}
+  OUT: ${FIT_OUT:-/tmp/solo-fit/fit.json}
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  ORDERS_IMG: localhost:5001/e2e-orders:0.1.0
+  FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+  STARTER: ${ROOT}/catalog/starter
+  GROUP: catalog.pacto.trianalab.io
+  ADAPTER: pacto-operator-crossplane-adapter
+  CATALOG_ORG: acme
+  PACK_VERSION: 1.0.0
+  SOURCE: https://github.com/acme/platform
+  CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
+  ZOT: pacto-zot.${NS}.svc:5000
+  LOCAL_REG_PORT: "5652"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  SVC_DIR: ${WORK}/orders-0.1.0/orders
+  METRICS_SERVER: https://github.com/kubernetes-sigs/metrics-server/releases/download/v0.7.2/components.yaml
+  CNPG_OPERATOR: https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
+  LOCAL_DASH_PORT: "5651"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+templates:
+  # The kinds the cloudnativepg Compositions compose, as a platform team
+  # grants them (platform-starter's compose-rbac, cut to them).
+  compose-rbac: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata:
+      name: solo-fit-crossplane-compose
+      labels: {rbac.crossplane.io/aggregate-to-crossplane: "true"}
+    rules:
+    - apiGroups: [""]
+      resources: [secrets, configmaps, services, persistentvolumeclaims]
+      verbs: [get, list, watch, create, update, patch, delete]
+    - apiGroups: [postgresql.cnpg.io]
+      resources: [clusters, scheduledbackups]
+      verbs: [get, list, watch, create, update, patch, delete]
+  # orders keeps the golden path's database, on the cloudnativepg adapter
+  # the postgresql offering binds; its backups bucket stays off the VM.
+  orders-values: |
+    configurations:
+      - {name: database, ref: "${ref:postgresql}", configuration: provisioning, required: true, values: {class: small, version: "17"}}
+    environments:
+      - {name: staging}
+      - {name: production}
+  # The rest is idp-starter's: carol may approve in APP_NS, the delivery
+  # pointer, the deployer, the Kustomization and the Stage orders-staging.
+  planner: |
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRole
+    metadata: {name: delivery-planner}
+    rules:
+    - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: [list]}
+    - {apiGroups: [kustomize.toolkit.fluxcd.io], resources: [kustomizations], verbs: [list]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: ClusterRoleBinding
+    metadata: {name: delivery-planner-carol}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: delivery-planner}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: carol-edit, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+    subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: carol}]
+  pointer: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: OCIRepository
+    metadata:
+      name: orders
+      namespace: ${APP_NS}
+      labels: {delivery.pacto.trianalab.io/apply-ref: orders-staging}
+    spec:
+      interval: 1m
+      url: oci://${REG_HOST}/acme/apps/orders
+      insecure: true
+      ref: {tag: unreleased}
+  stage: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata: {name: orders-deployer, namespace: ${APP_NS}}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: {name: orders-deployer, namespace: ${APP_NS}}
+    rules:
+      - {apiGroups: [apps], resources: [deployments], verbs: ["*"]}
+      - {apiGroups: [""], resources: [services], verbs: ["*"]}
+      - {apiGroups: [pacto.trianalab.io], resources: [pactos], verbs: ["*"]}
+      - {apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch]}
+      - {apiGroups: [""], resources: [pods], verbs: [get, list, watch]}
+      - {apiGroups: [${GROUP}], resources: [postgresqls], verbs: ["*"]}
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: {name: orders-deployer, namespace: ${APP_NS}}
+    roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: orders-deployer}
+    subjects: [{kind: ServiceAccount, name: orders-deployer}]
+    ---
+    apiVersion: kustomize.toolkit.fluxcd.io/v1
+    kind: Kustomization
+    metadata: {name: orders, namespace: ${APP_NS}}
+    spec:
+      interval: 10m
+      sourceRef: {kind: OCIRepository, name: orders}
+      path: ./
+      prune: true
+      targetNamespace: ${APP_NS}
+      serviceAccountName: orders-deployer
+      wait: true
+      timeout: 2m
+    ---
+    apiVersion: delivery.pacto.trianalab.io/v1
+    kind: Stage
+    metadata: {name: orders-staging, namespace: ${APP_NS}}
+    spec:
+      service: {name: orders}
+      environment: staging
+      applyRef: {kind: OCIRepository, name: orders}
+      workload: {kind: Deployment, name: orders}
+      candidates: {registry: {repository: "${REG_HOST}/acme/apps/orders"}}
+      startLevel: auto-nonbreaking
+      gates: {impact: {declaredConsumersOnly: true}, verify: {window: 20s}}
+  # The skeleton reads its database as DATABASE_URI, the name Pacto's
+  # connection patch gives (starter-catalog-fullstack-lib.sh fs_manifests):
+  # the Kustomization is the run's, so the Deployment names it itself.
+  deployment: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata: {name: orders}
+    spec:
+      replicas: 1
+      selector: {matchLabels: {app: orders}}
+      template:
+        metadata: {labels: {app: orders}, annotations: {version: "0.1.0"}}
+        spec:
+          containers:
+            - name: orders
+              image: ${ORDERS_IMG}
+              imagePullPolicy: IfNotPresent
+              ports: [{containerPort: 8080}]
+              env:
+                - {name: DATABASE_URI, valueFrom: {secretKeyRef: {name: orders-database-staging-app, key: uri, optional: true}}}
+    ---
+    apiVersion: v1
+    kind: Service
+    metadata: {name: orders}
+    spec:
+      selector: {app: orders}
+      ports: [{name: http, port: 8080, targetPort: 8080}]
+  pacto-cr: |
+    apiVersion: pacto.trianalab.io/v1
+    kind: Pacto
+    metadata: {name: orders, labels: {delivery.pacto.trianalab.io/environment: staging}}
+    spec:
+      contractRef: {oci: "${C_orders}"}
+      target: {workloadRef: {name: orders, kind: Deployment}}
+
+setup:
+  - name: cluster
+    title: the cluster capped to ${MEMORY} and ${CPUS} CPUs, then this build's images loaded
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      # The cluster is created while the images build and pull.
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: keylesssign builds
+      - kindCluster: {name: "${CLUSTER}", noReuse: true}
+      - nodeLimits: {memory: "${MEMORY}", cpus: "${CPUS}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+  - name: prerequisites
+    title: metrics-server and the CloudNativePG operator
+    do:
+      - run: [kubectl, apply, -f, "${METRICS_SERVER}"]
+        infra: install metrics-server
+      # A kind kubelet serves a self-signed certificate.
+      - run: [kubectl, -n, kube-system, patch, deploy, metrics-server, --type, json, -p, '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--kubelet-insecure-tls"}]']
+        because: metrics-server reads the kubelets without verifying their certificate
+      - run: [kubectl, -n, kube-system, rollout, status, deploy/metrics-server, --timeout=300s]
+        infra: roll out metrics-server
+      # The cloudnativepg adapter's setup steps install the operator before
+      # its Configuration, the manifest installPlatform applies.
+      - run: [kubectl, apply, --server-side, -f, "${CNPG_OPERATOR}"]
+        infra: install CloudNativePG
+      - run: [kubectl, -n, cnpg-system, rollout, status, deploy/cnpg-controller-manager, --timeout=300s]
+        infra: roll out CloudNativePG
+  - name: install
+    title: one helm install with values-solo.yaml, and everything it runs ready
+    do:
+      - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
+          -f, "${PACTO_CHART}/values-solo.yaml",
+          --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
+          --set, fullnameOverride=pacto-operator,
+          --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
+          --wait, --timeout, 600s]
+        timeout: 12m
+        because: helm install with the solo profile rolls out
+      # The operator creates the dashboard and Flux after it starts.
+      - wait:
+          timeout: 600s
+          check:
+            all:
+              - get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+              - get: {kind: deploy, name: kustomize-controller, namespace: flux-system}
+            because: the operator creates the dashboard and Flux
+      - run: [kubectl, wait, --for=condition=Available, deployment, --all, -A, --timeout=600s]
+        timeout: 11m
+        because: every Deployment reads Available
+      - run: [kubectl, -n, "${NS}", rollout, status, statefulset/pacto-zot, --timeout=300s]
+        because: the zot StatefulSet reads ready
+      - pass: the solo profile runs inside ${MEMORY} and ${CPUS} CPUs
+
+steps:
+  - name: organization
+    title: the bundled zot as the organization's registry, the upstream publisher trusted, the Evidence Server and the Crossplane adapter
+    do:
+      # Crossplane pulls a Configuration over plain HTTP from a private
+      # address only, so the registry is named by its ClusterIP, as the
+      # registry step names pacto-registry.
+      - run: [kubectl, -n, "${NS}", get, svc, pacto-zot, -o, "jsonpath={.spec.clusterIP}:5000"]
+        save: REG_HOST
+        because: the bundled zot has a ClusterIP
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: \"${APP_NS}\"}}"}
+      - keys: {dir: "${KEYS}", ed25519: [upstream, org]}
+      - pacto: [evidence, keygen, --out, "${KEYS}/evidence", --key-id, runtime]
+        because: pacto evidence keygen writes the runtime key
+      - run: [kubectl, -n, "${NS}", create, secret, generic, pacto-operator-evidence-trust, "--from-file=${KEYS}/evidence/runtime.pub"]
+        because: the Evidence Server's trust Secret is created
+      # platform-starter's organization settings on top of the solo values:
+      # the registry, the upstream key trusted for interfaces and adapters
+      # and as their attester, and the publisher rule.
+      - run: [helm, upgrade, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --reuse-values,
+          --set, "registry=${REG_HOST}/acme",
+          --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
+          --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
+          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
+          --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
+          --wait, --timeout, 600s]
+        timeout: 12m
+        because: helm upgrade with the organization's registry and publishers rolls out
+      - portForward: {namespace: "${NS}", target: svc/pacto-zot, local: "${LOCAL_REG_PORT}", remote: "5000"}
+      - apply: {template: compose-rbac}
+      # The operator decides the Evidence Server and the adapter at start:
+      # a restart decides now, with the registry set and Crossplane served.
+      - run: [kubectl, -n, "${NS}", rollout, restart, deploy/pacto-operator]
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-operator, --timeout=300s]
+        because: the restarted operator is Ready
+      - wait:
+          timeout: 660s
+          check:
+            all:
+              - get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+              - get: {kind: deploy, name: "${ADAPTER}", namespace: "${NS}"}
+            because: the operator runs pacto-evidence and ${ADAPTER}
+      - run: [kubectl, -n, "${NS}", rollout, status, "deployment/${ADAPTER}", --timeout=300s]
+        because: ${ADAPTER} is Ready
+      # Recreate: the Evidence Server answers nothing while it rolls.
+      - wait:
+          timeout: 180s
+          check:
+            get: {kind: deploy, name: pacto-evidence, namespace: "${NS}"}
+            expect: {json: [{path: '{.spec.template.metadata.annotations.pacto\.trianalab\.io/checksum-trust-managed}', empty: false}]}
+            because: pacto-evidence mounts the adapter's managed trust
+      - run: [kubectl, -n, "${NS}", rollout, status, deployment/pacto-evidence, --timeout=300s]
+        because: pacto-evidence is Ready on the adapter's managed trust
+      - pass: the organization's registry is ${REG_HOST}; pacto-evidence and ${ADAPTER} run
+
+  - name: catalog
+    title: the starter catalog copied into the organization's registry, its Configurations Healthy
+    do:
+      - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
+        save: PACK
+      # The awsRds, gcpCloudSql and azureFlexibleServer adapters' packages
+      # install a cloud provider no solo VM runs.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
+      - run: [kubectl, wait, --for=condition=Established, "compositeresourcedefinitions.apiextensions.crossplane.io/postgresqls.${GROUP}", --timeout=180s]
+        because: the XRD postgresqls.${GROUP} reads Established
+      - pass: the starter catalog ${PACK} is in ${REG_HOST}/acme and its Configurations are Healthy
+
+  - name: service
+    title: orders from the http-postgres golden path, delivered to staging, its PostgreSQL provisioned through the cloudnativepg adapter
+    do:
+      # idp-starter's create: the golden path's signature checked with the
+      # upstream publisher's key.
+      - keys:
+          dir: ${KEYS}
+          trust:
+            path: ${WORK}/paths-trust.yaml
+            keys: [{name: starter-catalog, role: template, key: upstream}, {name: acme-paths, role: template, key: org}]
+      - write: {path: "${WORK}/orders-values.yaml", template: orders-values}
+      - pacto: [init, orders, --from, "${ref:http-postgres}", --language, go, --owner, "${APP_NS}", --registry, "${REG_HOST}/acme",
+          --trust, "${WORK}/paths-trust.yaml", --values, "${WORK}/orders-values.yaml", --set, service.version=0.1.0]
+        dir: ${WORK}/orders-0.1.0
+        because: pacto init orders --from http-postgres succeeds
+      - pacto: [push, "oci://${REG_HOST}/acme/orders:0.1.0", -p, "${SVC_DIR}"]
+        save: {var: C_orders, regex: 'sha256:[0-9a-f]{64}', format: "oci://${REG_HOST}/acme/orders@{}"}
+        because: pushing orders:0.1.0 resolves a digest
+      # The skeleton, built for the node's architecture into an empty image
+      # (starter-catalog-fullstack-lib.sh fs_image), so nothing is pulled.
+      - run: [docker, version, -f, "{{.Server.Arch}}"]
+        save: ARCH
+        because: docker reports the node's architecture
+      - run: [go, build, -trimpath, -o, orders.bin, .]
+        dir: ${SVC_DIR}
+        env: {GOWORK: "off", GOFLAGS: -mod=readonly, CGO_ENABLED: "0", GOOS: linux, GOARCH: "${ARCH}"}
+        because: the Go skeleton builds
+      - write: {path: "${SVC_DIR}/Dockerfile.e2e", content: "FROM scratch\nCOPY orders.bin /orders\nUSER 65532\nENTRYPOINT [\"/orders\"]\n"}
+      - run: [docker, build, -q, -f, "${SVC_DIR}/Dockerfile.e2e", -t, "${ORDERS_IMG}", "${SVC_DIR}"]
+        infra: build ${ORDERS_IMG}
+      - images: {cluster: "${CLUSTER}", load: ["${ORDERS_IMG}"]}
+      # The deploy artifact, held until deliver tags it.
+      - write: {path: "${WORK}/manifests/deployment.yaml", template: deployment}
+      - write: {path: "${WORK}/manifests/pacto.yaml", template: pacto-cr}
+      - run: [cat, "${WORK}/manifests/deployment.yaml"]
+        save: DEPLOYMENT
+      - run: [cat, "${WORK}/manifests/pacto.yaml"]
+        save: PACTO_CR
+      - artifact:
+          ref: ${LREG}/acme/apps/orders:held-0.1.0
+          mediaType: ${FLUX_LAYER_TYPE}
+          files:
+            deployment.yaml: ${DEPLOYMENT}
+            pacto.yaml: ${PACTO_CR}
+          annotations:
+            delivery.pacto.trianalab.io/contract: ${C_orders}
+            org.opencontainers.image.source: ${SOURCE}
+        save: D_orders
+      # The organization's CI accepts the postgresql offering (with its
+      # interface and adapters) and signs the deploy artifact.
+      - sign: {offerings: [postgresql], refs: ["acme/apps/orders@${D_orders}"]}
+      - apply: {template: planner}
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, auth, can-i, create, approvals.delivery.pacto.trianalab.io, -n, "${APP_NS}", --as=carol]
+            expect: {equals: "yes"}
+            because: edit lets carol create an Approval in ${APP_NS}
+      - apply: {template: pointer}
+        as: break-glass
+        because: creating the delivery pointer OCIRepository ${APP_NS}/orders under break-glass is allowed
+      - apply: {template: stage}
+        as: hand
+      - deliver: {service: orders, environment: staging, namespace: "${APP_NS}", version: 0.1.0, artifact: "${D_orders}",
+          repository: acme/apps/orders, noProvision: true}
+      - provisioned: {namespace: "${APP_NS}", stage: orders-staging, contract: "${C_orders}"}
+        save: P1
+      - platformJQ:
+          run: [kubectl, -n, "${APP_NS}", get, "postgresqls.${GROUP}", orders-database-staging, -o, json]
+          filter: any(.status.conditions[]?; .type == "Ready" and .status == "True")
+          wait: 600s
+        because: the postgresqls XR orders-database-staging reads Ready
+      - get: {kind: "postgresqls.${GROUP}", name: orders-database-staging, namespace: "${APP_NS}"}
+        expect: {json: [{path: "{.spec.crossplane.compositionRef.name}", equals: postgresql-cloudnativepg-small}]}
+        because: the XR names the cloudnativepg adapter's Composition postgresql-cloudnativepg-small
+      # The pod started before its database existed: a new pod reads it
+      # (fs_promoted's restart), and the skeleton's /healthz pings it.
+      - run: [kubectl, -n, "${APP_NS}", delete, pod, -l, app=orders]
+        because: the orders pod restarts
+      - run: [kubectl, -n, "${APP_NS}", rollout, status, deploy/orders, --timeout=180s]
+        because: orders runs
+      - wait:
+          timeout: 180s
+          check:
+            run: [kubectl, get, --raw, "/api/v1/namespaces/${APP_NS}/services/orders:8080/proxy/healthz"]
+            expect: {contains: [ok]}
+            because: orders answers /healthz from its PostgreSQL
+      - pass: "${P1} provisioned orders-database-staging through postgresql-cloudnativepg-small, and orders answers /healthz from it"
+
+  - name: soak
+    title: 15 minutes of fleet reads and dashboard GETs, then the memory peak
+    do:
+      - memoryPeak: {out: "${WORK}/fit-start.json"}
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - run: [kubectl, -n, "${NS}", create, token, pacto-viewer, --audience, pacto-dashboard, --duration, 1h]
+        save: LINK_TOKEN
+        because: the NOTES create-token command mints a token
+      - run: [curl, -s, -D, -, -X, POST, -H, "Origin: ${DASH}", -H, "Content-Type: application/json", -d, '{"token":"${LINK_TOKEN}","link":true}', "${DASH}/auth/token"]
+        save: {var: SESSION, regex: '(?i)set-cookie: __Host-pacto-session=([^;\s]+)'}
+        because: the NOTES link signs in
+      - always:
+          for: 15m
+          interval: 30s
+          check:
+            all:
+              # Load, not a claim: the fleet read works on whatever the cluster holds.
+              - run: ["${PACTO}", fleet, status, --local, "", --k8s, --output-format, json]
+                expect: {exit: any}
+              - http: {url: "${DASH}/api/fleet/status", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
+                because: the dashboard answers GET /api/fleet/status
+            because: the dashboard keeps answering through the soak
+      - memoryPeak: {max: "${CEILING}", out: "${OUT}", since: "${WORK}/fit-start.json"}
+
+diagnostics:
+  - run: [kubectl, get, pods, -A, -o, wide]
+    expect: {exit: any}
+  - run: [kubectl, top, pods, -A]
+    expect: {exit: any}
+  - run: [kubectl, -n, "${APP_NS}", get, "stages.delivery.pacto.trianalab.io,operations.delivery.pacto.trianalab.io,postgresqls.${GROUP},clusters.postgresql.cnpg.io", -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, configurations.pkg.crossplane.io, -o, wide]
+    expect: {exit: any}
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

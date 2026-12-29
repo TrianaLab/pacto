@@ -598,7 +598,11 @@ func logged[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolH
 		start := time.Now()
 		note := &callNote{}
 		kind, client, clientVersion, classifiedBy := actorKindOf(ctx, req)
-		res, out, err := h(WithActorKind(context.WithValue(ctx, callNoteKey{}, note), kind), req, a)
+		ctx = WithActorKind(context.WithValue(ctx, callNoteKey{}, note), kind)
+		if kind != ActorHuman {
+			ctx = block.WithAgent(ctx) // only a person confirms a plan past the budget
+		}
+		res, out, err := h(ctx, req, a)
 		outcome, code := outcomeOf(res, err)
 		caller, source := callerOf(ctx, req)
 		attrs := []any{"tool", t.Name, "caller", logging.Identity(caller), "callerSource", source,

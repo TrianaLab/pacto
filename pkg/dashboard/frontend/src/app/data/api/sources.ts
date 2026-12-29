@@ -5,13 +5,14 @@
 import { foundClusters, clusterMembers } from './ops.ts';
 import { cfAcceptHref } from './arrives.ts';
 import { withQ } from '../../kit/kit.ts';
+import { clusterJoinHref } from '../../kit/doors.ts';
 
 type Clusters = Parameters<typeof foundClusters>[0];
 export type Found = { kind: 'cluster' | 'offering'; name: string; where: string; home: string };
 export function foundOf(CL: Clusters, offerings: readonly { n: string; src?: string; prov?: string }[] | null = null): Found[] {
   const seen = new Set<string>(), out: Found[] = [];
   const add = (f: Found) => { const k = `${f.kind}:${f.name}`; if (!seen.has(k)) { seen.add(k); out.push(f); } };
-  for (const c of foundClusters(CL)) { const name = c.displayName || c.name; add({ kind: 'cluster', name, where: c.source, home: withQ('#/sources/add-cluster', { cl: name }) }); }
+  for (const c of foundClusters(CL)) { const name = c.displayName || c.name; add({ kind: 'cluster', name, where: c.source, home: clusterJoinHref(name) }); }
   for (const o of offerings ?? []) if (o.prov !== 'declared') add({ kind: 'offering', name: o.n, where: o.src ?? '', home: cfAcceptHref('offer', o.n) });
   return out;
 }

@@ -53,7 +53,8 @@ describe('a per-object section lists its own object only (R6-16, RC33)', () => {
     expect(h.get('focus')).toBe(EVENTS[0].digest);
     expect(h.get('from')).toBe('#/services/payments-api?tab=history');
     expect(h.get('fl')).toBe('payments-api');
-    expect(h.get('show')).toBe('all');
+    // R18-10 (RC52): opening a record keeps the reader's Showing (the record is read by its id whatever the Showing)
+    expect(h.get('show')).toBeNull();
   });
   it('a group scope is one chip', () => {
     expect(scopeChip(subjectOf('domain/payments'), 'payments')).toBe('domain payments');

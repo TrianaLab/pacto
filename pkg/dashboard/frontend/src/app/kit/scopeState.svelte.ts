@@ -5,6 +5,8 @@
 export type MyTeam = { label: string; key: string };
 class ScopeState {
   mine = $state<MyTeam[]>([]);
+  // owner: the team a change of the reader's names until they pick another, as /api/me serves it (MeAnswer.owner); '' on none
+  owner = $state('');
   get teams(): string[] { return this.mine.map((t) => t.label); }
 }
 export const scope = new ScopeState();

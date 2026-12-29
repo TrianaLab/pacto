@@ -141,7 +141,7 @@ export async function problemsOf(q: { service?: string; ownerKey?: string; busin
   const ans = await cached(`att:${JSON.stringify(q)}:${limit}`, () => api.fleetAttention({ ...q, limit }));
   const list = (ans.items ?? []).filter((i) => i.severity !== 'info').map((i) => toProblem(i, team));
   // the count is the rows shown; past one page it is the server's total, which may include notes
-  return { list, total: ans.truncated ? (ans.total ?? list.length) : list.length };
+  return { list, total: ans.truncated ? ans.total : list.length };
 }
 
 // ── the Code view: the server's own pacto.yaml ───────────────────────────────
@@ -282,8 +282,8 @@ export type ServiceModel = {
   // the environments each neighbour runs in, from the fleet view's focus read (#600 M15r): the focus groups by environment
   runsIn?: Record<string, string[]>;
   // env: the environment the target reports ('' unknown); version, match, findings and first: what it runs (version '' when no
-  // revision you can see is linked to it, match '' when none is)
-  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number; first: string })[];
+  // revision you can see is linked to it, match '' when none is, findings null when it runs nothing Pacto can name)
+  targets: (Row & { key: string; name: string; cluster: string; ns: string; state: string; comp: string; env: string; version: string; match: string; findings: number | null; first: string })[];
   completeness: [string, string][]; sources: { key: string; label: string; status: string }[]; capabilities: string[];
   limitations: { code: string; source: string; message: string }[]; origin?: { path: string; revision: string; digest: string; behind?: { newest: string; upgrade: string } };
   offering?: string; problems: Problem[]; code: CodeSpec;
@@ -328,7 +328,7 @@ export function securityOf(s: ServiceEntityDetail['service']): Security | null {
   const r = s.security?.running?.[0] ?? s.security?.newest;
   if (!r) return null;
   const x = r.security;
-  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [wordOf('sbom.format', x.sbomFormat), x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex?.notAffected ?? 0, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '', sbomRef: x.sbomRef ?? '',
+  return { version: r.revision.version ?? '', status: x.status, reason: x.reason ?? '', packages: x.packages, format: [wordOf('sbom.format', x.sbomFormat), x.sbomFormat ? x.sbomVersion : ''].filter(Boolean).join(' '), open: x.open, notAffected: x.vex.notAffected, exceptions: x.exceptions, lastScan: x.lastScan ?? '', scanner: x.scanner ?? '', sbomRef: x.sbomRef ?? '',
     findings: (x.findings ?? []).map((f) => ({ id: f.id, pkg: f.package, version: f.version ?? '', sev: f.severity, fix: f.fixedIn ?? '' })) };
 }
 
@@ -356,7 +356,7 @@ export async function serviceNames(): Promise<ServiceNames | null> {
   if (!r) return null;
   const ents = r.entities ?? [];
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
-    more: (r.total ?? ents.length) > ents.length };
+    more: r.total > ents.length };
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one, undefined while it is read or when Pacto cannot tell (never '')
@@ -406,7 +406,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
     callers: { key: 'service.callers', object: name },
     // a restricted answer counts the callers it hides (pkg/fleet HiddenDependents, always served: 0 when it hides none)
     hiddenConsumers: s.hiddenDependents, deps,
-    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running?.findings ?? 0, first: t.running?.firstFinding ?? '' }; }),
+    targets: (s.deployments?.items ?? []).map((t) => { const p = targetParts(t.key, t.label); return { key: t.key, name: p.name, cluster: p.clusterName, ns: p.ns, state: complianceTone(t.status), comp: t.status ?? 'Unknown', env: envName(t.environment ?? ''), version: t.running?.version ?? '', match: t.running?.match ?? '', findings: t.running ? t.running.findings : null, first: t.running?.firstFinding ?? '' }; }),
     completeness: (s.contractCompleteness?.sections ?? []).map((x) => [x.section, x.state]),
     sources: (s.sources?.items ?? []).map((x) => ({ key: x.key, label: x.label || x.key, status: x.status ?? 'unknown' })), capabilities: (s.capabilities?.items ?? []) as string[],
     limitations: (s.limitations?.items ?? []).map((l) => { const x = l as { code?: string; source?: string; message?: string }; return { code: x.code ?? '', source: x.source ?? '', message: x.message ?? '' }; }),
@@ -503,6 +503,13 @@ export async function loadService(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('service', r.key);
   if (!d || !isServiceDetail(d)) return { name, candidates: [] };
+  // R18-10 (RC52): an address that names a service by its key (a registry path, registry.pacto.demo%2Fstory/checkout) is
+  // read as the service's own name wherever its name names it alone: its Stages, Audit and Code are asked of checkout,
+  // never of the path, and the page answers on #/services/checkout (entity.ts canonical)
+  if (d.entity.label && d.entity.label !== name) { const own = await resolve('service', d.entity.label).catch(() => null); if (own && 'key' in own && own.key === r.key) name = d.entity.label; }
+  return { name, ...(await serviceAt(name, r, d)) };
+}
+async function serviceAt(name: string, r: { key: string; ref?: ProductEntityRef }, d: ServiceEntityDetail) {
   if (d.entity.declaration === 'inferred' && d.service.contribution) return { model: contributedModel(d, name, arrivesCode(name, `pacto fleet get service:${d.entity.key}`)) };
   if (d.entity.declaration === 'inferred') {
     // the declaration plan writes nothing: it is what a contract would say, and the Code view shows its YAML
@@ -708,7 +715,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
   const r = d.revision, revKey = d.entity.key;
   const deps: Dep[] = (r.dependencies?.items ?? []).map((x) => { const c = x.declaredClaims?.items?.[0]; return { name: refName(x.to), ext: x.to?.kind === 'external', required: c?.required ?? true, compatibility: c?.compatibility ?? '', rangeStatus: rangeOf(c?.rangeStatus), recon: x.expected && x.observed ? 'both' : x.expected ? 'declared' : 'observed', status: x.to?.status, offering: x.to?.offering, claim: c ?? undefined }; });
   const acc = r.provenance?.bundle?.acceptances;
-  const rd = r.readiness as { score?: number; minScore?: number; expires?: string; expired?: boolean; checks?: { items?: { id?: string; status?: string; evidence?: string; description?: string }[] } } | undefined;
+  const rd = r.readiness;
   return {
     kind: 'contract', name, version: r.version ?? '', revKey, current: !!r.current, valid: !!r.valid, meta: metaOf(d.meta), status: statusOf(d.entityStatus),
     team: r.ownership?.owner ?? '', digest: r.identity?.digest ?? '', pactoVersion: r.pactoVersion ?? '',
@@ -720,7 +727,7 @@ export function contractModel(d: RevisionDetail, name: string, history: HistoryW
     configs: (r.configurations?.items ?? []).map((c) => { const x = c as { name?: string; ref?: string; schema?: string; required?: boolean }; return { name: x.name ?? '', ref: x.ref ?? '', schema: x.schema ?? '', required: !!x.required }; }),
     findings: (r.validation?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '' }; }),
     stages: ((r.stages ?? []) as { name?: string; status?: string }[]).map((s) => ({ name: s.name ?? '', status: s.status ?? '' })),
-    readiness: rd && rd.score != null ? { score: rd.score, minScore: rd.minScore ?? 0, expires: rd.expires ?? '', expired: !!rd.expired, checks: (rd.checks?.items ?? []).map((c) => ({ id: c.id ?? '', status: c.status ?? '', evidence: c.evidence ?? '', description: c.description ?? '' })) } : null,
+    readiness: rd ? { score: rd.score, minScore: rd.minScore, expires: rd.expires ?? '', expired: rd.expired, checks: (rd.checks.items ?? []).map((c) => ({ id: c.id ?? '', status: c.status ?? '', evidence: c.evidence ?? '', description: c.description ?? '' })) } : null,
     metadata: ((r.metadata?.items ?? []) as { key?: string; value?: string }[]).map((m) => ({ key: m.key ?? '', value: m.value ?? '' })), history, code,
     envs: envsOf(r),
     props: cfgProps(r as never),
@@ -795,7 +802,7 @@ export function targetModel(d: TargetDetail): TargetModel {
     kind: 'target', key: d.entity.key, name: p.name, tkind: t.kind ?? p.kind, cluster: t.cluster?.name ?? p.clusterName, ns: t.scope ?? p.ns, comp: t.compliance ?? 'Unknown', meta: metaOf(d.meta),
     service: refName(t.service), version: t.revision?.version ?? '', revisionMatch: t.linkState ?? t.identity?.identityClass ?? 'unknown', stale: !!t.stale, quarantined: !!t.quarantined,
     findings: (t.findings?.items ?? []).map((f) => { const x = f as { severity?: string; code?: string; contractPath?: string; message?: string; subject?: { kind?: string; name?: string } }; return { severity: x.severity ?? 'unknown', code: x.code ?? '', path: x.contractPath ?? '', message: x.message ?? '', subject: x.subject }; }),
-    coverage: t.coverage ? { evaluated: t.coverage.evaluated ?? 0, required: t.coverage.required ?? 0 } : null,
+    coverage: t.coverage ? { evaluated: t.coverage.evaluated, required: t.coverage.required } : null,
     runtime: kv(t.observedRuntime), labels: kv(t.labels),
     limitations: ((t.limitations?.items ?? []) as { code?: string; message?: string }[]).map((l) => ({ code: l.code ?? '', message: l.message ?? '' })),
     evidenceAt: t.evidenceAt ?? '', source: t.source ?? '',
@@ -812,7 +819,12 @@ export async function loadTarget(seg: string[]) {
 // ExternalOwner: the object.owner fact of the system as the page reads it: known with a team, known with nobody (team null:
 // the one state that offers Take ownership) or unknown (the read failed or Pacto cannot tell), never collapsed into ''
 export type ExternalOwner = { state: 'known'; team: string | null } | { state: 'unknown' };
-export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
+export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec; objs: string[] };
+// R18-12 (RC84): the one record of an outside system names every object it is known by: its identity (stripe), the
+// declared contract that claims it (stripe-api, after Take ownership) and its vendor's contract. Its Audit log, timeline
+// and counts read these names, so a signed claim is an event of the system's own page, never only of #/audit.
+export const externalObjects = (name: string, e: { claim?: { service?: string }; vendor?: { service?: string } }): string[] =>
+  [...new Set([name, e.claim?.service ?? '', e.vendor?.service ?? ''].filter(Boolean))];
 // an entity's findings by kind and key (an external system, a source), read for the page's Why? and its drill
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 // R16-11 (RC52): an external system's address is its key (stripe); its label (Stripe) resolves to that key like every
@@ -824,7 +836,7 @@ export async function loadExternal(seg: string) {
   // owner line and permission reads, never a field of the detail read beside it
   const [d, own] = await Promise.all([detail('external', name).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), factNow('object.owner', { object: `external:${name}` }).catch(() => null), drillEntAttention('external', name).catch(() => null)]);
   if (!d || d.entity.kind !== 'external') return { name, candidates: [] };
-  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
+  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; claim?: { service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
   const e = x.external ?? {};
   const ch = e.provider?.change;
   const owner: ExternalOwner = own?.state === 'known' ? { state: 'known', team: own.rows[0] ? rowText(own.rows[0]) : null } : { state: 'unknown' };
@@ -835,6 +847,7 @@ export async function loadExternal(seg: string) {
     owner, vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
     change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', owner.state === 'known' ? owner.team ?? 'nobody' : 'unknown'], ...(e.vendor?.owner ? [['vendor', e.vendor.owner] as [string, string]] : []), ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
+    objs: externalObjects(name, e),
   };
   return { model };
 }
@@ -898,13 +911,13 @@ export type DomSide = { name: string; key: string; n: number; bad: number };
 export type DomainModel = { kind: 'domain'; name: string; meta: Meta; status: Status | null; services: { name: string; state: string }[]; calledBy: DomSide[]; calls: DomSide[]; teams: { name: string; key: string; n: number }[]; code: CodeSpec; aud: Aud };
 export function domainModel(d: DomainDetail, aud: Aud = { page: null, objs: [], label: d.entity.label }): DomainModel {
   const dm = d.domain;
-  type Link = { domain?: string; label?: string; dependencies?: number; problems?: number };
+  type Link = { domain?: string; label?: string; dependencies: number; problems?: number };
   const rel = dm.relations as { callers?: Link[]; callees?: Link[]; teams?: { owner?: string; label?: string; services?: number }[] } | undefined;
-  const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies ?? 0, bad: x.problems ?? 0 }));
+  const side = (a?: Link[]) => (a ?? []).map((x) => ({ name: x.label || x.domain || '', key: x.domain ?? '', n: x.dependencies, bad: x.problems ?? 0 }));
   const sv = (dm.services?.items ?? []).map((s) => ({ name: refName(s), state: complianceTone(s.status) }));
   return {
     kind: 'domain', name: d.entity.label, meta: metaOf(d.meta), status: statusOf(d.entityStatus), services: sv,
-    calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services?.total ?? sv.length], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
+    calledBy: side(rel?.callers), calls: side(rel?.callees), teams: (rel?.teams ?? []).map((t) => ({ name: t.owner ? t.label ?? '' : t.label === 'Owner unknown' ? 'Owner unknown' : 'No owner declared', key: t.owner ?? '', n: t.services ?? 0 })), code: entityCode('domain', d.entity.label, `pacto fleet get domain:${d.entity.key}`, [['kind', 'Domain'], ['name', d.entity.label], ['services', dm.services ? dm.services.total : 'unknown'], ['teams', (dm.owners?.items ?? []).map(refName)]]), aud,
   };
 }
 export async function loadDomain(name: string) {
@@ -930,7 +943,8 @@ export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: 
 // a found workload's label (k8s:<cluster>/<namespace>/<Kind>/<name>) reads as its name and what it is, where
 export const foundOf = (es: readonly { label: string; secondary?: string; scope?: string }[]) => es.map((e) => { const p = e.label.split('/'); return { name: p.at(-1) ?? e.label, what: [e.secondary || p.at(-2), e.scope || p.at(-3)].filter(Boolean).join(' in ') }; });
 export async function loadCluster(name: string) {
-  const joins = await readClusters().catch(() => null);
+  // R18-11 (RC60): a failed read of the joins rejects (the failed state), never a cluster that is not there
+  const joins = await readClusters();
   name ||= joins?.hub?.name ?? ''; // no name: the hub
   const hub = joins?.hub?.name === name || joins?.hub?.uid === name;
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);

@@ -146,8 +146,8 @@ so the dashboard reads a signature as pacto fleet --trusted-root does.
 
 {{/*
 The building-block trust list as YAML (blocks.publishers, blocks.catalogs)
-with the data source settings (sources.allowedHosts), empty when every list
-is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
+with the data source settings (sources.allowedHosts) and the budget, empty
+when every list is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 --blocks-file.
 */}}
 {{- define "pacto-operator.blocks" -}}
@@ -157,6 +157,7 @@ is: the ConfigMap <fullname>-blocks holds it and the operator reads it with
 {{- with $b.catalogs }}{{ $_ := set $out "catalogs" . }}{{ end }}
 {{- with $b.requirePostQuantum }}{{ $_ := set $out "requirePostQuantum" . }}{{ end }}
 {{- with $b.helmRepositories }}{{ $_ := set $out "helmRepositories" . }}{{ end }}
+{{- with .Values.budget }}{{ $_ := set $out "budget" . }}{{ end }}
 {{- with (.Values.sources | default dict).allowedHosts }}{{ $_ := set $out "sources" (dict "allowedHosts" .) }}{{ end }}
 {{- with $out }}{{ toYaml . }}{{ end }}
 {{- end }}

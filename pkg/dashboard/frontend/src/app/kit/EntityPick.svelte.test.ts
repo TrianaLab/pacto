@@ -11,7 +11,7 @@ import { scope } from './scope.ts';
 import { api } from '../../lib/api.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
-afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); scope.mine = []; });
+afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); scope.mine = []; scope.owner = ''; });
 const settle = async () => { for (let i = 0; i < 6; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 // the field check (POST /api/field-check, the server's entity rule) answers as the server would for what Pacto reads
 const reads = (known: string[]) => vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.rule === 'entity' && !known.includes(b.value.trim()) ? [{ code: 'NotFound', path: b.path ?? 'value', message: `no ${b.what} is called ${b.value.trim()}: pick one Pacto reads` }] : [] }) as never);
@@ -20,13 +20,13 @@ const meta = { asOf: '2026-12-21T00:00:00Z', completeness: 'complete' };
 
 it('lists the teams Pacto reads, starts at your team, refuses one that does not exist and offers no create path for a team', async () => {
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [{ label: 'payments', key: 'team:payments', services: 2 }, { label: 'growth', key: 'team:growth', services: 1 }], count: 2, total: 2, ...meta } as never);
-  scope.mine = [{ label: 'data', key: 'team:data' }];
+  scope.mine = [{ label: 'data', key: 'team:data' }]; scope.owner = 'data'; // the one owner default /api/me serves
   const check = reads(['data', 'growth', 'payments']);
   const host = document.createElement('div'); document.body.append(host);
   const props = $state({ value: '' });
   apps.push(mount(EntityPick, { target: host, props: { kind: 'team', label: 'Owner', get value() { return props.value; }, set value(v) { props.value = v; } } }));
   await settle();
-  expect(props.value, 'your own team first').toBe('data');
+  expect(props.value, 'the served owner default first').toBe('data');
   expect([...host.querySelectorAll('datalist option')].map((o) => (o as HTMLOptionElement).value)).toEqual(['data', 'growth', 'payments']);
   const inp = host.querySelector<HTMLInputElement>('[data-entity-pick="team"]')!;
   inp.value = 'nope'; inp.dispatchEvent(new Event('input', { bubbles: true })); await settle();

@@ -99,7 +99,7 @@ func (q *Query) environmentIndex() envIndex {
 		}
 		// a preview runs until it is discarded or ends, whatever the service publishes after it (cold test 6, B4 and C10):
 		// the newest revision of each preview id still declares its environment
-		for _, pr := range newestPreviews(revs) {
+		for _, pr := range newestPreviews(q.revisionsAndTriesOf(s)) {
 			if pr == rev {
 				continue
 			}
@@ -263,7 +263,7 @@ func (q *Query) declarationView(dc envDeclaration) (EnvironmentDeclarationView, 
 func (q *Query) environmentProvisioning(name string, decls []envDeclaration) *ProvisioningStatus {
 	revs := map[string]*ContractRevision{}
 	for _, dc := range decls {
-		for _, r := range q.revisionsOf(q.snap.Services[dc.rev.ServiceKey]) {
+		for _, r := range q.revisionsAndTriesOf(q.snap.Services[dc.rev.ServiceKey]) {
 			revs[string(r.ServiceKey)+"@"+r.Digest] = r
 		}
 	}

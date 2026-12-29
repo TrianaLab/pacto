@@ -67,6 +67,10 @@ type EntityFilter struct {
 	// Consumes keeps the SERVICES with a declared, resolved use of a provider of
 	// this platform offering: a dependency or a configuration or policy reference.
 	Consumes string
+	// Serves keeps the SERVICES whose newest revision has a configuration
+	// whose interface serves this name to the services that use it
+	// (interface serves[].name, the name an x-pacto-service field asks for).
+	Serves string
 	// Phase narrows Consumes to the consumers with a provisioning status of
 	// the offering in this phase, bucketed as [PhaseTally] counts it
 	// (requested, provisioning, ready, failed, deleting, unknown). It needs
@@ -827,6 +831,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"businessDomain", f.BusinessDomain, []EntityKind{KindService, KindRevision, KindTarget, KindDomain, KindOwner}},
 		{"offering", f.Offering, []EntityKind{KindService, KindOffering}},
 		{"consumes", f.Consumes, []EntityKind{KindService}},
+		{"serves", f.Serves, []EntityKind{KindService}},
 		{"service", f.Service, []EntityKind{KindService, KindRevision, KindTarget}},
 		// Ownership is declared per revision but classified per SERVICE (the whole
 		// question is whether a service's revisions agree), and readiness is declared
@@ -909,7 +914,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 // preview's left out: a try in its own environment is no version.
 func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
 	for _, r := range q.snap.Revisions {
-		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !isPreview(r) {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !r.Tried() {
 			refs = append(refs, revisionEntityRef(r))
 		}
 	}
@@ -1175,7 +1180,7 @@ func (q *Query) owners() []string {
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if o := revisionClaim(q.snap, r).KeyString(); o != "" && q.populationService(r.ServiceKey) {
+		if o := revisionClaim(q.snap, r).KeyString(); o != "" && !r.Tried() && q.populationService(r.ServiceKey) {
 			seen[o] = true
 		}
 	}
@@ -1231,16 +1236,22 @@ func (q *Query) matchGoldenPath(r EntityRef, f EntityFilter) bool {
 		(f.CreatedFrom == "" || r.Kind == KindService && q.createdFrom(ServiceKey(r.Key), f.CreatedFrom))
 }
 
-// matchOrganization applies the business-domain, offering, capability and
-// has-non-compliant filters.
+// matchOrganization applies the business-domain, offering, capability,
+// serves and has-non-compliant filters.
 func (q *Query) matchOrganization(r EntityRef, f EntityFilter, x crossKind) bool {
 	// HasNonCompliant is about owners and domains: a golden path's NonCompliant
 	// counts the services created from it, and never lets it through.
 	return (!f.HasNonCompliant || (r.Kind == KindOwner || r.Kind == KindDomain) && r.NonCompliant > 0) &&
 		(f.BusinessDomain == "" || q.matchBusinessDomain(r, f.BusinessDomain, x)) &&
 		(f.Offering == "" || (r.Kind == KindService || r.Kind == KindOffering) && r.Offering == f.Offering) &&
-		(f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
+		q.matchServiceUse(r, f) &&
 		q.matchLifecycleFacts(r, f)
+}
+
+// matchServiceUse applies the capability and serves filters.
+func (q *Query) matchServiceUse(r EntityRef, f EntityFilter) bool {
+	return (f.Capability == "" || (r.Kind == KindService && slices.Contains(q.serviceCapabilities(q.snap.Services[ServiceKey(r.Key)]), f.Capability))) &&
+		(f.Serves == "" || r.Kind == KindService && q.servesName(q.snap.Services[ServiceKey(r.Key)], f.Serves))
 }
 
 // matchLifecycleFacts applies the lifecycle and failed filters.

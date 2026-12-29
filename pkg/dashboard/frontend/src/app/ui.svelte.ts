@@ -223,6 +223,9 @@ export function routeTitle(path: string): { title: string; parts: [string, strin
   const [a, b, ...rest] = seg, sec = SECTION_LABEL[navKey(path)];
   const sub = a && b ? ROUTE_SUB_NOUN[`${a}/${b}`] : undefined;
   if (sub && rest.length) { const n = rest.at(-1)!; return { title: `${sub} ${n}`, parts: sec ? [[sec, `/${a}`], [n]] : [[n]] }; }
+  // R18-11 (RC60): a failed data box page is titled by the box and its service, the trail leads back to that service
+  // (never "Service subscriptions data database")
+  if (a === 'services' && b && rest[0] === 'data' && rest[1]) return { title: `${rest[1]} of ${b}`, parts: [[b, `/services/${encodeURIComponent(b)}`], [rest[1]]] };
   if (a && b && ROUTE_NOUN[a]) { const n = [b, ...rest].join(' '); return { title: `${ROUTE_NOUN[a]} ${n}`, parts: [[n]] }; }
   return { title: sec ?? 'This page', parts: [] };
 }

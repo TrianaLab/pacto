@@ -43,9 +43,6 @@ export const identity = (who: string): string => actorWord(who);
 const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const clusterNames = new Map<string, string>();
 export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
-export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
-// any other source a member cluster reports through (<kind>-<uid>: its workloads, mesh, traces, catalog)
-export const isMemberSource = (name: string) => /^[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name);
 // the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
 // inside prose, only the day-2 operations' (a promotion's name stays as written there)
 const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
@@ -180,9 +177,9 @@ const roundSixteen = (s: string) => schemaWords(roundSixteenMore(s).replace(TICK
   .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));
 export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(s))
   .replace(QUERY_ROW, (r) => rowWord(r))
-  // R17-06 (RC46), R11-21 (RC22): a draft's registry tag reads as the draft it is ("draft 1", "a saved draft", "0.1.0, asked
+  // R17-06 (RC46), R11-21 (RC22): a draft's registry tag reads as the draft it is ("draft 1", "0.1.0, asked
   // for"), never the tag; one rule, so no later rewrite is shadowed by it
-  .replace(/\bdraft-(\d+)-([a-z]+)-\d+\b/g, (_, n: string, w: string) => (w === 'saved' ? 'a saved draft' : `draft ${n}`)).replace(/\b(\d+\.\d+\.\d+)-(asked|saved|accepted|requested)-\d+\b/g, (_, v: string, w: string) => `${v}, ${w === 'asked' || w === 'requested' ? 'asked for' : w}`)
+  .replace(/\bdraft-(\d+)-[a-z]+-\d+\b/g, 'draft $1').replace(/\b(\d+\.\d+\.\d+)-(asked|saved|accepted|requested)-\d+\b/g, (_, v: string, w: string) => `${v}, ${w === 'asked' || w === 'requested' ? 'asked for' : w}`)
   .replace(FREEZE_NAME, freezeWords)
   .replace(DOUBLED, '$1')
   .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
@@ -206,7 +203,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
-  // R11-21 (RC22): a kebab code (no-record-store) reads as words
+  // R11-21 (RC22): a kebab code (no-record-store) reads as words (a draft id reads by the R17-06 rule above)
   .replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))

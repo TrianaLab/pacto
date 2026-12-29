@@ -133,8 +133,8 @@ func TestCoreFieldError(t *testing.T) {
 		want string
 	}{
 		{"retentionDays", map[string]any{"type": "integer", "default": 7.0}, ""},
-		{"retention-days", map[string]any{"type": "integer"}, `"retention-days" is no field name`},
-		{"1st", map[string]any{"type": "string"}, `"1st" is no field name`},
+		{"retention-days", map[string]any{"type": "integer"}, `the name "retention-days" is no field name`},
+		{"1st", map[string]any{"type": "string"}, `the name "1st" is no field name`},
 		{"days", map[string]any{"type": "integer", "default": "seven"}, "the default of days is no integer"},
 		{"days", map[string]any{"type": "integer", "default": 1.5}, "the default of days is no integer"},
 		{"days", map[string]any{"type": "integer", "default": json.Number("7")}, ""},

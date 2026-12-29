@@ -123,3 +123,17 @@ it('R11-30: the kubeconfig context is its own field, defaulting to the name and 
   expect(location.hash).not.toContain('kind-eu');
   vi.restoreAllMocks();
 });
+
+// rule 7 pristine (R18 facts combo empty): the name the page fills in from the cluster it waits on is checked as that
+// cluster's own, never refused as taken by its own join before anything was typed
+it('the cluster the page waits on fills the name without refusing it as taken', async () => {
+  session.loaded = true;
+  const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'ap-dev' && b.new ? [{ code: 'NameTaken', path: b.path ?? 'value', message: 'Another cluster is called ap-dev already: pick a new name.' }] : [] }) as never);
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  flushSync(); await new Promise((r) => setTimeout(r, 300)); flushSync();
+  expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ value: 'ap-dev' }));
+  expect(check.mock.lastCall?.[0]).not.toHaveProperty('new');
+  expect(document.querySelector('[data-f="nm"][aria-invalid="true"]')).toBeNull();
+  expect(document.body.textContent).not.toContain('Another cluster is called ap-dev');
+  check.mockRestore();
+});

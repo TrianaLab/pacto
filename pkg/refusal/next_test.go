@@ -106,23 +106,35 @@ func TestFlagValueReadsOnlyACommand(t *testing.T) {
 }
 
 // TestForCommandKeepsARunnableNext (unified audit R11-32, RC18): a check
-// that named its own runnable next step (a whole-document plan's schema
-// read) keeps it, never the generic --values '<ask the person>'; a generic
-// values next names --values-json, since --values reads a file; and a
-// caller who passed --values is answered as it is.
+// that named its own next step (WithCLI, a whole-document plan's schema
+// read, placeholders included) keeps it, never the generic corrected
+// flag; a flag the command takes inline through a twin (inline answers
+// values-json for values) is corrected at that twin; and a caller who
+// passed either is answered as it is.
 func TestForCommandKeepsARunnableNext(t *testing.T) {
-	takes := func(string) bool { return true }
-	argv := []string{"block", "plan", "policy/newgate", "--registry", "r/acme"}
-	own := "pacto block get policy --detail schema --registry r/acme"
-	if r := New(ArgumentInvalid, "values", "x").WithCLI(own).ForCommand(argv, takes); r.CLI != own {
-		t.Errorf("a runnable next was replaced: %q", r.CLI)
+	inline := func(f string) string {
+		if f == "values" {
+			return "values-json"
+		}
+		return f
 	}
-	r := New(ArgumentInvalid, "values", "x").ForCommand(argv, takes)
+	argv := []string{"block", "plan", "policy/newgate", "--registry", "r/acme"}
+	for _, own := range []string{"pacto block get policy --detail schema --registry r/acme", "pacto block get <kind> --detail schema"} {
+		if r := New(ArgumentInvalid, "values", "x").WithCLI(own).ForCommand(argv, inline); r.CLI != own {
+			t.Errorf("a next step the check named was replaced: %q", r.CLI)
+		}
+	}
+	r := New(ArgumentInvalid, "values", "x").ForCommand(argv, inline)
 	if !strings.Contains(r.CLI, "--values-json") || strings.Contains(r.CLI, "--values ") {
 		t.Errorf("generic values next: %q", r.CLI)
 	}
-	if r := New(ArgumentInvalid, "values", "x").ForCommand(append(argv, "--values", "f.yaml"), takes); strings.Contains(r.CLI, "--values-json") {
-		t.Errorf("the caller passed --values: %q", r.CLI)
+	for _, passed := range []string{"--values", "--values-json"} {
+		if r := New(ArgumentInvalid, "values", "x").ForCommand(append(argv, passed, "v"), inline); r.CLI != New(ArgumentInvalid, "values", "x").CLI {
+			t.Errorf("the caller passed %s: %q", passed, r.CLI)
+		}
+	}
+	if r := New(ArgumentInvalid, "values", "x").ForCommand(argv, func(string) string { return "" }); r.CLI != New(ArgumentInvalid, "values", "x").CLI {
+		t.Errorf("a flag the command does not take: %q", r.CLI)
 	}
 }
 

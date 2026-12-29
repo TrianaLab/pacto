@@ -557,6 +557,13 @@ const (
 	// string or on a secret-named field). The refusal names the file, line,
 	// detector and a fingerprint, never the value.
 	SecretInBlock Code = "SecretInBlock"
+	// BudgetExceeded: a plan's monthly estimate, with every claim the
+	// installation holds, is over the installation's budget, or part of it
+	// has an unknown cost. AllowanceExceeded: a plan draws more of a
+	// provider's free allowance than its limit. A person confirms either;
+	// an agent never does.
+	BudgetExceeded    Code = "BudgetExceeded"
+	AllowanceExceeded Code = "AllowanceExceeded"
 )
 
 // Plan notes of cold test r18 and unified audit round 2.
@@ -842,7 +849,7 @@ var catalog = []Entry{
 	{Code: ReplicasNeedPersistence, Family: FamilyParameters, Meaning: "Pacto checked the cache against the offering's rule for replicas and it asks for more than one replica without persistence, which would run one server", Next: "set persistence: true, so each replica keeps a volume, or keep replicas at 1", MCP: "pacto_check"},
 	{Code: PublicGatewayWithoutTLS, Family: FamilyParameters, Meaning: "Pacto checked the gateway against the offering's rule for public gateways and it is public without TLS", Next: "name a certificate configuration in tls.certificate, or make the gateway's class internal", MCP: "pacto_check"},
 	{Code: RoutePortNotAnInterface, Family: FamilyParameters, Meaning: "Pacto checked the interface the route names against the service's interfaces[] and it is none of them, or it declares no port to send requests to", Next: "name one of the service's interfaces in interface, and give that interface a port", MCP: "pacto_check"},
-	{Code: UseNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the service the value names and its allow list does not admit this service in this environment", Next: "ask the owner of the named service to add the entry, or use \"Ask for access\"", MCP: "pacto_block_plan"},
+	{Code: UseNotAllowed, Family: FamilyParameters, Meaning: "Pacto checked the service the value names and its allow list does not admit this service in this environment", Next: "ask the owner of the named service to add the entry, or plan the edit its next call names on that service with pacto block plan, which its owner reviews and publishes", MCP: "pacto_block_plan"},
 	{Code: HostsDisagree, Family: FamilyParameters, Meaning: "Pacto checked a route, the certificate it names and the DNS record beside it and their hosts differ", Next: "set the same host on the route, its certificate and its DNS record", MCP: "pacto_check"},
 	{Code: AttachmentNotAccepted, Family: FamilyParameters, Meaning: "Pacto checked the attachment against what the attachable's interface attaches to and the inputs of the target's interface and adapters, and the target does not accept it", Next: "attach it to a target that accepts it, or choose an adapter that consumes it in every environment", MCP: "pacto_block_plan"},
 	{Code: GatewayUnknown, Family: FamilyParameters, Meaning: "Pacto checked the registry for the gateway service a route names and it holds no such service, or one that owns no gateway", Next: "name a service that owns a gateway, or publish one from the shared-gateway golden path", MCP: "pacto_block_list"},
@@ -948,6 +955,8 @@ var catalog = []Entry{
 	{Code: ErrorBudgetUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the service's remaining error budget and could not read it: no SLO source or Mira is configured, or none answered, so the promote holds for a person", Next: "configure an SLO source in delivery.gates.providers, or a person accepts the unknown", MCP: status, Person: true},
 	{Code: ForeignWriter, Family: FamilyDelivery, Meaning: "Pacto checked that the applier's version field still holds the version the promote moves from, and someone else wrote another value there, so Pacto leaves it as found and freezes the Stage", Next: "hand the field to Pacto: lower the Stage to observe; with the apply-ref label off, pin the field to the digest that runs, take it out of Git and label it again; then pacto delivery propose --stage <stage> --type delivery.pacto.trianalab.io/autonomy --to advise adopts that digest, and pacto delivery propose --stage <stage> --type unfreeze lets automation move it", MCP: status, Person: true},
 	{Code: GateRemoved, Family: FamilyDelivery, Meaning: "Pacto checked a declared Application, Kustomization or HelmRelease it gated and the pacto.trianalab.io/gate annotation was removed, so the object no longer waits on the impact gate; the removal is recorded, attributed to the manager that last wrote the annotations", Next: "set pacto.trianalab.io/gate: impact again in Git if the removal was not intended", MCP: "pacto_block_plan"},
+	{Code: BudgetExceeded, Family: FamilyDelivery, Meaning: "Pacto checked the plan's monthly estimate, with every claim the installation holds, against the installation's budget: it is over the budget, or part of it has an unknown cost", Next: "a person reviews the estimate and confirms, or picks a cheaper adapter or class: pacto block plan service/<service>", MCP: "pacto_block_plan", Person: true},
+	{Code: AllowanceExceeded, Family: FamilyDelivery, Meaning: "Pacto checked what the plan draws from each provider's free allowance: it draws more than the limit, so that use is billed", Next: "pick a class or adapter inside the allowance, or a person confirms", MCP: "pacto_block_plan", Person: true},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

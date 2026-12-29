@@ -1019,7 +1019,7 @@ func TestBlockRegistryListRefusesWhatItCannotRead(t *testing.T) {
 		t.Fatalf("no registry: %v", err)
 	}
 	// the next command keeps the caller's filters and the one registry placeholder (unified audit U20)
-	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "postgres"}); refusalOf(t, err).CLI != "pacto block list --registry <host/path> --kind offering --q postgres" {
+	if _, err := k.List(t.Context(), block.ListQuery{Kind: block.KindOffering, Q: "postgres"}); refusalOf(t, err).CLI != "pacto block list --registry '<host/path>' --kind offering --q postgres" {
 		t.Fatalf("no registry: %+v", refusalOf(t, err))
 	}
 	if _, err := k.List(t.Context(), block.ListQuery{Registry: "127.0.0.1:1/acme"}); refusalOf(t, err).Code != refusal.RegistryUnreadable {

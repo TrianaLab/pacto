@@ -27,6 +27,17 @@ func init() {
 	}
 }
 
+// auditGroupKeys are the legend's parts, one key per auditlog.Groups: the
+// relation audit.events=sum reads the same list the keys are made from, so a
+// group added to the log is a part of the sum at once.
+func auditGroupKeys() []string {
+	out := make([]string, 0, len(auditlog.Groups))
+	for _, g := range auditlog.Groups {
+		out = append(out, "audit.events."+g)
+	}
+	return out
+}
+
 // auditRows is the ids of the events filters select whose group keep admits;
 // unknown when Pacto reads no Audit log or no registry it reads answered.
 func auditRows(in Input, filters string, keep func(string) bool) ([]string, bool, error) {

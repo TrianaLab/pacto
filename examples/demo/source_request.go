@@ -394,13 +394,16 @@ func requestRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 	if err != nil {
 		return fleet.RawRevision{}, err
 	}
-	registry := demoRegistry
-	if _, org := orgByName(p.Name); org { // an organization service publishes to its own registry, as every version before
-		registry = orgRegistry
+	// the repository the plan's block lives at, as the kernel resolved it (block.Change.Repository through
+	// demoRepository): every version of a service, a story one or an organization one, publishes where the one before
+	// it did; a new one under the dashboard's registry
+	repo := strings.TrimPrefix(demoRegistry, contract.OCIScheme) + p.Name
+	if r := p.Change.Repository(); strings.Contains(r, "/") && path.Base(r) == p.Name {
+		repo = r
 	}
 	return fleet.RawRevision{
 		Bundle: &contract.Bundle{Contract: ct, RawYAML: p.Files[contractFile], FS: fsys}, Document: doc,
-		RequestedRef: requestedRef(registry, p.Name, ct.Service.Version), ResolvedRef: registry + p.Name + "@" + h, Digest: h,
+		RequestedRef: requestedRef(contract.OCIScheme+path.Dir(repo)+"/", p.Name, ct.Service.Version), ResolvedRef: contract.OCIScheme + repo + "@" + h, Digest: h,
 		Provenance: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified},
 			Signers: []fleet.VerifiedSigner{{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}},
 			Source:  "local", CheckedAt: demoNow()},

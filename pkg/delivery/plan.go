@@ -1359,8 +1359,21 @@ func diffGate(ctx context.Context, in PlanInput) Verdict {
 		v.Citation["owner"] = strings.Join(owner, ", ")
 	}
 	v.Message = classWords(d.Classification.String()) + ": " + words.Count(len(d.Changes), "contract change", "contract changes")
+	if d.Classification == diff.Breaking || d.Classification == diff.PotentialBreaking {
+		v.Citation[CiteHolds] = v.Message
+	}
 	return v
 }
+
+// CiteHolds is the citation of a verdict that passed only in that it ran: its finding is one a person looks at (a breaking
+// contract diff; an impact that breaks consumers, which asks their owners). Unified audit R18-03 (RC10): "✓ Diff: ok,
+// Breaking: 10 contract changes" and "✓ Impact: ok, breaks checkout, orders" drew a tick over what holds the change, so
+// every surface that draws a verdict (the step evaluation's gate result, the operation dialogs' checks) reads this one key
+// and never draws such a verdict as ok. Its value is the finding, in words.
+const CiteHolds = "holds"
+
+// Holds is what v's finding holds the change on, in words; "" for a verdict that holds nothing (see CiteHolds).
+func (v Verdict) Holds() string { return v.Citation[CiteHolds] }
 
 // impactGate projects the change onto the graph. The floor follows the design:
 // an incompatible consumer asks that consumer's owners; anything Pacto cannot
@@ -1402,6 +1415,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 			owners = serviceTeam(in)
 		}
 		v.Message = "breaks " + strings.Join(names, ", ")
+		v.Citation[CiteHolds] = v.Message
 		p.Floor = Floor{Human: true, Decision: Approve, Owners: owners, Consumers: names}
 		p.Question = breaksQuestion(in.Stage.Service.Name+" "+res.NewVersion, incompatible, unmet) +
 			" Approve shipping it anyway? Asked of: " + ownersOrAnyone(owners, in.RequireOwnerTeam)

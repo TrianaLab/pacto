@@ -301,7 +301,7 @@ func phaseBox(phase, why string) (string, string) {
 // configuration name of dc's service in dc's environment.
 func (q *Query) configurationProvisioning(dc envDeclaration, name string) ProvisioningStatus {
 	byDigest := map[string]*ContractRevision{}
-	for _, r := range q.revisionsOf(q.snap.Services[dc.rev.ServiceKey]) {
+	for _, r := range q.revisionsAndTriesOf(q.snap.Services[dc.rev.ServiceKey]) {
 		byDigest[r.Digest] = r
 	}
 	var recs []*ProvisioningRecord

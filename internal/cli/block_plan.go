@@ -98,6 +98,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.action, "action", "", "what the change does to the block: edit (the default), create (a new block: a data source whose name another holds is refused), delete or retire")
 	f.StringVar(&a.values, "values", "", "a YAML or JSON file of the values the change sets (with golden-path: offering -> values)")
 	f.StringVar(&a.valuesJSON, "values-json", "", "the values the change sets, as one JSON object")
+	_ = f.SetAnnotation("values", inlineTwin, []string{"values-json"}) // --values reads a file: a corrected call gives values inline
 	f.StringArrayVar(&a.envValues, "environment-values", nil, "an environment's values as <environment>=<file>; repeat it for more")
 	f.StringVarP(&a.output, "output", "o", "text", "output: text, yaml (the declarations alone) or json")
 	f.StringVar(&a.req.Registry, "registry", "", "the registry the block is published to, as host/path")
@@ -985,6 +986,7 @@ func printSeenPlan(w io.Writer, p block.Plan, seen *app.BlockSeen) bool {
 		// only a declare plan the engine finished: one refused half way names
 		// no repository, and a half header reads as a plan (unified audit R12-34)
 		printDeclarePlan(w, seen.DeclarePlan)
+		printNotes(w, p.Notes) // the kernel's own notes (a budget held for a person) are not the engine's
 	case seen.AcceptPlan != nil:
 		printAcceptPlan(w, seen.AcceptPlan)
 	case seen.Environment != nil:

@@ -27,6 +27,8 @@ interface:
   creates:
     - {group: postgresql.cnpg.io}
     - {group: rds.aws.m.upbound.io}
+    - {group: sql.gcp.m.upbound.io}
+    - {group: dbforpostgresql.azure.m.upbound.io}
 state:
   type: stateful
   persistence:

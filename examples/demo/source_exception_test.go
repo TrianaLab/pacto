@@ -73,7 +73,7 @@ func TestDemoException(t *testing.T) {
 	}{
 		"nothing to withdraw": {block.AcceptVulnerability{ID: "CVE-2026-48213", Reason: "r", Withdraw: true}, refusal.ExceptionNotFound},
 		"past the cap":        {block.AcceptVulnerability{ID: "CVE-2026-39120", Until: demoNow().AddDate(0, 0, 31).Format("2006-01-02"), Reason: "r"}, refusal.ArgumentInvalid},
-		"no reason":           {block.AcceptVulnerability{ID: "CVE-2026-39120", Until: until}, refusal.ArgumentInvalid},
+		"no reason":           {block.AcceptVulnerability{ID: "CVE-2026-39120", Until: until}, refusal.ReasonRequired}, // the app's one reason rule
 	} {
 		if _, err := plan(tc.v); err == nil {
 			t.Errorf("%s: planned", name)
@@ -97,7 +97,7 @@ func TestDemoExceptionEmptyReasonIsThePlansWords(t *testing.T) {
 	req.Header.Set("X-CSRF-Token", "browser-demo")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if got := rec.Body.String(); strings.Contains(got, "expected length") || !strings.Contains(got, "say why the vulnerability is accepted") || !strings.Contains(got, `"--reason"`) {
+	if got := rec.Body.String(); strings.Contains(got, "expected length") || !strings.Contains(got, "Say why the vulnerability is accepted") || !strings.Contains(got, `"--reason"`) {
 		t.Fatalf("an empty reason answers %d %s", rec.Code, got)
 	}
 }

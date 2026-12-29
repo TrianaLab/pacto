@@ -1,0 +1,13 @@
+extends: existence
+message: "'%s' defines a thing by what it is not. Say what it is and does."
+level: error
+ignorecase: true
+# Rhetorical negatives. The Kubernetes docs voice states what a thing is and
+# does; "What X is not" sections and "not just A, but B" framing are marketing
+# register. A negative that states a real limit or a safety rule stays.
+tokens:
+  - What (?:\w+ ){1,3}is not
+  - (?:is|are)n't just
+  - (?:is|are) not just
+  - not just [^.]{1,40}, but
+  - not only [^.]{1,60} but also

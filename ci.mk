@@ -13,7 +13,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind test-acceptance-kind-dashboard test-acceptance-kind-upgrade test-acceptance-kind-reconcile \
        test-acceptance-kind-evidence test-acceptance-kind-operational-graph test-acceptance-kind-observation \
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
-       test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent \
+       test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent test-acceptance-kind-solo-fit test-acceptance-kind-bootstrap-generic test-acceptance-kind-solo-graduate \
        test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux test-acceptance-kind-composable-blocks test-acceptance-kind-composable-blocks-retire test-acceptance-kind-composable-blocks-members ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run docs-tokens \
        verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
@@ -183,7 +183,8 @@ test-acceptance-kind: test-acceptance-kind-dashboard test-acceptance-kind-upgrad
 	test-acceptance-kind-brownfield-crossplane \
 	test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals \
 	test-acceptance-kind-environment-offerings \
-	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux \
+	test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux test-acceptance-kind-bootstrap-generic \
+	test-acceptance-kind-solo-graduate \
 	test-acceptance-kind-composable-blocks \
 	test-acceptance-kind-composable-blocks-retire \
 	test-acceptance-kind-composable-blocks-members
@@ -535,7 +536,7 @@ test-acceptance-kind-evidence:
 	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/evidence.yaml
 
 # The contract verdict as a DEPLOYMENT GATE: real Flux, real OCIRepository, the
-# two Kustomizations exactly as integrations/kubernetes/docs/gitops.md publishes
+# two Kustomizations exactly as integrations/kubernetes/docs/delivery-operations.md publishes
 # them. Proves the promotion does not run while the contract is violated and does
 # run once it is satisfied — the claim the docs make, on the surface that makes it.
 test-acceptance-kind-gitops-flux:
@@ -724,6 +725,24 @@ test-acceptance-kind-delivery-registrytags:
 test-acceptance-kind-delivery-demo:
 	bash tests/acceptance/kind/delivery-demo.sh all
 
+# The solo fit check (C.1 phase A0): the draft solo profile on a node capped
+# to FIT_MEMORY and FIT_CPUS. .github/workflows/solo-fit.yml runs it, never a
+# pull request.
+test-acceptance-kind-solo-fit:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/solo-fit.yaml
+
+# pacto bootstrap generic (C.1 phase C2): a signed recipe is planned without
+# running, refused without a terminal, and on a confirmed run installs the
+# solo profile and adopts its own settings.
+test-acceptance-kind-bootstrap-generic:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/bootstrap-generic.yaml
+
+# Graduating a solo installation (C.1 phase A2): the exported chart reinstalls
+# on a second cluster with an empty diff, and switching production's adapter
+# binding plans a data move for production only.
+test-acceptance-kind-solo-graduate:
+	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/solo-graduate.yaml
+
 # KIND_VERSION is the one kind pin; the kind jobs in ci.yml and delivery-demo.yml
 # install it through this target.
 KIND_VERSION = v0.30.0
@@ -744,7 +763,7 @@ ci-oci:
 ci-release-version:
 	bash release/orchestrator/test-release-version.sh
 
-# The guided tour's terminal transcripts (docs/examples/demo-tour.md). Generated
+# The guided tour's terminal transcripts (docs/examples/dashboard-demo.md). Generated
 # rather than transcribed, so docs-check's drift gate holds them to what the CLI
 # actually prints. Offline: it reads the committed demo fixture and nothing else.
 gen-demo-transcripts:
@@ -761,17 +780,19 @@ docs-tokens: $(MERMAID_RUNTIME)
 # Regenerate every generated doc across the workspace. Core CLI reference first,
 # then the demo transcripts, then every discovered integration's own generator
 # (via its integration.yaml documentation.generateCommand) so a future
-# integration is picked up with no change here.
+# integration is picked up with no change here, then llms-full.txt.
 docs-generate: docs-tokens gen-cli-docs gen-agent-context gen-demo-transcripts
 	@for m in integrations/*/integration.yaml; do \
 		[ -f "$$m" ] || continue; \
 		cmd=$$(python3 -c "import yaml,sys; d=yaml.safe_load(open('$$m')) or {}; print((d.get('documentation') or {}).get('generateCommand',''))"); \
 		[ -n "$$cmd" ] && { echo "==> $$cmd"; eval "$$cmd"; }; \
 	done
+	@# Last: llms-full.txt reads the agent context and the generated pages.
+	python3 release/scripts/gen_llms.py
 
 # Preview the assembled site locally (the hook assembles integration docs at build time).
 # Every mkdocs/mike entry point in this repository carries $(MERMAID_RUNTIME): the
-# site serves its own diagram runtime and the hook fails closed without it, so a
+# site draws its diagrams at build time and the hook fails closed without it, so a
 # target that reaches mkdocs without the prerequisite is a clean-checkout failure.
 docs-serve: $(MERMAID_RUNTIME)
 	mkdocs serve
@@ -863,7 +884,7 @@ artifact-drift:
 		integrations/kubernetes/charts/pacto-operator/Chart.yaml \
 		integrations/kubernetes/charts/pacto-operator/values.yaml \
 		integrations/kubernetes/charts/pacto-operator/README.md \
-		docs/examples/compose-demo.md docs/dashboard-docker.md \
+		docs/examples/dashboard-demo.md \
 		integrations/kubernetes/docs/installation.md \
 		tests/acceptance/kind/fixtures/gitops/argocd-repo-server-pacto-patch.yaml \
 		tests/acceptance/kind/fixtures/gitops/argocd-presync-pacto-impact.yaml \
@@ -984,7 +1005,8 @@ ci-docs:
 	@$(MAKE) gen-cli-docs
 	@git diff --exit-code docs/cli-reference.md docs/refusal-reference.md integrations/kubernetes/charts/pacto-operator/templates/delivery/_refusal-messages.tpl || (echo "CLI docs are out of date. Run 'make gen-cli-docs' and commit." && exit 1)
 	@$(MAKE) gen-agent-context
-	@git diff --exit-code docs/llms.txt || (echo "docs/llms.txt is out of date. Run 'make gen-agent-context' and commit." && exit 1)
+	@$(MAKE) gen-llms
+	@git diff --exit-code docs/llms.txt docs/llms-full.txt || (echo "docs/llms.txt or docs/llms-full.txt is out of date. Run 'make gen-llms' and commit." && exit 1)
 
 # Rebuild the committed dashboard UI from frontend source. Single source of truth
 # for the build incantation — reused by ci-ui-drift and the ui-rebuild workflow.
