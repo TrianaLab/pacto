@@ -127,7 +127,7 @@ func TestActionMetadataIsMarketplaceReady(t *testing.T) {
 		t.Errorf("action.yml: %v", p)
 	}
 	for name, m := range map[string][]byte{
-		"long description": mutate(t, b, "description: Plan every", "description: "+strings.Repeat("x", 120)+" Plan every"),
+		"long description": mutate(t, b, "show who a change breaks", strings.Repeat("x", 120)+" show who a change breaks"),
 		"renamed":          mutate(t, b, "name: Pacto Contract CI\n", "name: Pacto\n"),
 		"unknown icon":     mutate(t, b, "icon: shield", "icon: rocket-ship"),
 		"unknown colour":   mutate(t, b, "color: orange", "color: pink"),
