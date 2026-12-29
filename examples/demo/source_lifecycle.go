@@ -59,7 +59,10 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		return pl, err
 	}
 	if pl, ok, err := demoNewService(c, p.q(), func(ref string) *contract.Bundle { return p.byRef[ref] }); ok {
-		return pl, err
+		if err != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
+			return pl, err
+		}
+		return p.newWithEdit(pl, c)
 	}
 	if c.Start == nil && envChange(c) {
 		return p.planEnvironments(c)
@@ -76,6 +79,24 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		return pl, err
 	}
 	return p.untaken(pl, c)
+}
+
+// newWithEdit is new service pl with c's edit applied as a request is
+// (requestDraft): one change that creates the service with its blocks,
+// attachments and golden path, as a live host plans a blank start with an
+// edit, at the version the new service starts at.
+func (p demoServicePlanner) newWithEdit(pl block.Plan, c block.Change) (block.Plan, error) {
+	ct, _, err := contract.ParseDocument(pl.Declarations)
+	if err != nil {
+		return pl, err
+	}
+	d, err := requestDraft(pl.Files, c, p.q().Attachments(), nil)
+	if err != nil {
+		return d, err
+	}
+	d.Files[contractFile], _ = producer.SetYAML(d.Files[contractFile], []string{"service", "version"}, ct.Service.Version) // the draft parsed: its service is a mapping
+	d.Declarations, d.IntentDigest = d.Files[contractFile], filesDigest(d.Files)
+	return d, nil
 }
 
 // untaken is the lifecycle draft pl of the service c names as the tab

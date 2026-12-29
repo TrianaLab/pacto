@@ -391,6 +391,7 @@ type BlockPlan struct {
 	Parts          map[string][]string `json:"parts,omitempty" doc:"For a service: each head configuration with the parts its needs name, sorted"`
 	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
 	Admits         []block.Admit       `json:"admits,omitempty" doc:"For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks"`
+	Says           []string            `json:"says,omitempty" doc:"For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone"`
 	Covers         []string            `json:"covers,omitempty" doc:"For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records"`
 	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
@@ -682,7 +683,7 @@ func planChecks(p block.Plan) []block.Note {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots, Admits: p.Admits}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots, Admits: p.Admits, Says: p.Says}
 	documentDetail(p.Detail, &out)
 	var why []string
 	for _, code := range p.NeedsPerson {

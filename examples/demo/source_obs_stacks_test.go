@@ -149,3 +149,32 @@ func TestDemoObsEmptyNeed(t *testing.T) {
 		t.Fatalf("empty %+v", e)
 	}
 }
+
+// TestDemoCombineIsOneChange (root review 18, item 3): blocks a person
+// combines are planned as one change (a blank start with the blocks set on
+// it), and that plan says what the new service holds and what uses what,
+// the sentences its Review states.
+func TestDemoCombineIsOneChange(t *testing.T) {
+	w := testStoryWorld(t)
+	f := w.fold
+	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
+	k := demoTabKernel(f.byRef, f.cur.Load, tab)
+	db, bucket := obsPin(f.byRef, "postgresql", "17.2.0"), obsPin(f.byRef, "bucket", "2.1.0")
+	if db == "" || bucket == "" {
+		t.Fatal("the demo pins no postgresql or bucket")
+	}
+	c := block.Change{Kind: block.KindService, Name: "shop-blocks", Owner: "payments", Registry: demoDeclareRegistry, Start: &block.Start{Scratch: &block.Scratch{}}, Origin: block.OriginCanvas,
+		Edit: &block.Edit{Set: map[string]any{"template": map[string]any{}, "add_configuration_refs": []any{
+			map[string]any{"name": "shop-db", "ref": db, "configuration": "provisioning", "required": true, "values": map[string]any{"class": "small", "version": "17", "backupBucket": "shop-store"}},
+			map[string]any{"name": "shop-store", "ref": bucket, "configuration": "provisioning", "required": true},
+		}}}}
+	p, err := k.PlanChange(context.Background(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Create shop-blocks, owned by payments, a service that runs no workload", "Add shop-db, a postgresql, with the values it sets", "Add shop-store, a bucket", "shop-db uses shop-store", "Offer shop-blocks to teams: a new service starts from it as a golden path"} {
+		if !slices.Contains(p.Says, want) {
+			t.Errorf("says %q, want %q", p.Says, want)
+		}
+	}
+}

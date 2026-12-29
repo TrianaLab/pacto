@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -672,7 +673,8 @@ func TestRevisionEditPinsEnvironmentOfferingNames(t *testing.T) {
 func TestEditBeforeItExists(t *testing.T) {
 	pl := servicePlanner{NewService(nil, nil)}
 	set := &block.Edit{Set: map[string]any{"summary": "x"}}
-	_, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{Scratch: &block.Scratch{}}, Edit: set})
+	w := "pay"
+	_, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Start: &block.Start{Workload: &w}, Edit: set})
 	r, _ := refusal.As(err)
 	if r == nil || r.CLI != "pacto init pay, then pacto block plan service/./pay --set ..." || !strings.Contains(r.MCP, `pacto_block_plan {"kind":"service","name":"pay","start":`) || !strings.Contains(r.Message, "publish the new service first") {
 		t.Fatalf("%+v", r)
@@ -680,6 +682,65 @@ func TestEditBeforeItExists(t *testing.T) {
 	accept := &block.Edit{Set: map[string]any{"summary": "x"}, Accept: []block.AcceptRange{{}}}
 	if _, err := pl.Plan(t.Context(), block.Change{Kind: block.KindService, Name: "pay", Edit: accept}); err == nil || !strings.Contains(err.Error(), "drop accept") {
 		t.Fatal(err)
+	}
+}
+
+// TestBlankEditIsOneChange (root review 18, item 3): a blank new service
+// with fields set on it is planned and published as one change: its plan
+// holds what the edit sets, publishing signs that same contract, and a
+// surface that edits no contract refuses it rather than dropping the edit.
+func TestBlankEditIsOneChange(t *testing.T) {
+	e := newRevisionEnv(t)
+	editor := func(_ context.Context, dir string, set map[string]any, _ *fleet.FleetSnapshot) (any, error) {
+		p := filepath.Join(dir, DefaultContractPath)
+		raw, err := os.ReadFile(p)
+		if err == nil {
+			summary, _ := set["summary"].(string)
+			raw, err = producer.SetYAML(raw, []string{"service", "summary"}, summary)
+		}
+		if err != nil {
+			return nil, err
+		}
+		return nil, os.WriteFile(p, raw, 0o600)
+	}
+	ctx := e.ctx(t, func(c *BlockCaller) { c.EditContract = editor })
+	pl := servicePlanner{e.svc}
+	c := block.Change{Kind: block.KindService, Name: "ledger", Owner: "team-ledger", Start: &block.Start{Scratch: &block.Scratch{}}, Edit: &block.Edit{Set: map[string]any{"summary": "one change"}}}
+	p, err := pl.Plan(ctx, c)
+	if err != nil || !strings.Contains(string(p.Declarations), "summary: one change") || !strings.Contains(string(p.Declarations), "team-ledger") {
+		t.Fatalf("%s %v", p.Declarations, err)
+	}
+	p.Change = c
+	ref, err := pl.Publish(ctx, p, block.Approval{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b, err := e.reg.Pull(t.Context(), ref.Repo+"@"+ref.Digest); err != nil || b.Contract.Service.Summary != "one change" {
+		t.Fatalf("the published contract: %+v %v", b, err)
+	}
+	if _, err := pl.Plan(e.ctx(t, func(c *BlockCaller) { c.EditContract = nil }), c); err == nil || !strings.Contains(err.Error(), "edits no contract") {
+		t.Fatalf("no editor: %v", err)
+	}
+	failing := func(context.Context, string, map[string]any, *fleet.FleetSnapshot) (any, error) {
+		return nil, errors.New("no edit")
+	}
+	if _, err := pl.Plan(e.ctx(t, func(c *BlockCaller) { c.EditContract = failing }), c); err == nil {
+		t.Fatal("a failing editor planned")
+	}
+	bad := c
+	bad.Edit = &block.Edit{Set: map[string]any{"attach": "x"}}
+	if _, err := pl.Plan(ctx, bad); err == nil {
+		t.Fatal("a bad attach planned")
+	}
+	unnamed := c
+	unnamed.Edit = &block.Edit{Set: map[string]any{"add_configuration_refs": []any{map[string]any{"name": "db", "ref": "no-such-offering"}}}}
+	if _, err := pl.Plan(ctx, unnamed); err == nil {
+		t.Fatal("an offering the registry does not publish planned")
+	}
+	bare := c
+	bare.Name = "Bad Name"
+	if _, err := pl.Plan(ctx, bare); err == nil {
+		t.Fatal("a bad name planned")
 	}
 }
 

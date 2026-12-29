@@ -362,7 +362,7 @@ async function importref(c: Case, answer: Case | null): Promise<Seen> {
 async function combine(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer); (sessionStorage.clear(), localStorage.clear());
   vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
-  keepCombined('shop', { env: 'dev', scope: 'shop-blocks', nodes: [{ id: 'cmb', kind: 'service', name: 'shop-blocks', owner: 'payments', start: { k: 'scratch' } }], edges: [] });
+  keepCombined({ from: 'shop', name: 'shop-blocks', owner: 'payments', domain: '', blocks: [], edit: {} });
   const g = host();
   apps.push(mount(Combined, { target: g }));
   await settle();

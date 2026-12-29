@@ -939,8 +939,8 @@ func TestBlockGetNamesNeedsAndServes(t *testing.T) {
 		t.Fatalf("a detail view names needs: %+v", code.Needs)
 	}
 	p := block.Plan{Kind: block.KindService, Parts: map[string][]string{"lgtm": {"backups", "grafana-db"}}, Slots: []block.EmptySlot{{Configuration: "lgtm", Path: "storage", Needs: "bucket"}},
-		Admits: []block.Admit{{Entry: "payments/cart@dev", Admits: "payments/cart"}}}
-	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" || len(v.Admits) != 1 {
+		Admits: []block.Admit{{Entry: "payments/cart@dev", Admits: "payments/cart"}}, Says: []string{"lgtm uses backups"}}
+	if v := planView(p, ""); len(v.Parts["lgtm"]) != 2 || len(v.Slots) != 1 || v.Slots[0].Needs != "bucket" || len(v.Admits) != 1 || len(v.Says) != 1 {
 		t.Fatalf("%+v %+v %+v", v.Parts, v.Slots, v.Admits)
 	}
 }

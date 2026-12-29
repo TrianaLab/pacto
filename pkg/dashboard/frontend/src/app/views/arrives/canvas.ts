@@ -1345,38 +1345,33 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
   return null;
 }
 
-// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the draft of one new block
-// teams can request. A new workload-less service named name claims a copy of each selected offering with the values set
-// on it (its defaults); attachments between two selected blocks come along, and a value that names another selected
-// block (a need, such as a database's backup bucket) still names it. Anything selected that is no offering is left out.
+// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the inputs of one new
+// workload-less service teams can request: each selected block's configuration as drawn (its catalog consume entry with
+// the values set on it, its defaults, and the env it maps), the dependencies it requests and each attachment between two
+// selected blocks. The server plans them as ONE change (a blank start with this edit) and its plan says what the new
+// service holds and what uses what (plan.says): nothing here names a relation. Anything selected that is no offering is
+// left out.
 export const COMBINE_KEY = 'pacto-combine';
-export function combinedCanvas(c: Canvas, ids: readonly string[], name: string, owner: string, domain = ''): Canvas {
-  const pick = new Set(ids.filter((i) => node(c, i)?.kind === 'offering'));
-  const svc: CNode = { id: 'cmb', kind: 'service', name, owner, ...(domain ? { domain } : {}), start: { k: 'scratch' } };
-  const copies = c.nodes.filter((n) => pick.has(n.id)).map((n): CNode => ({ id: `cmb-${n.id}`, kind: 'offering', name: n.name, offering: n.offering, values: { ...n.values } }));
-  const edges: CEdge[] = [...pick].map((i): CEdge => { const cl = c.edges.find((e) => e.kind === 'claim' && e.to === i); return { id: `cmb-claim-${i}`, kind: 'claim', from: 'cmb', to: `cmb-${i}`, ...(cl?.env ? { env: { ...cl.env } } : {}) }; });
-  for (const e of c.edges) if (e.kind === 'attach' && pick.has(e.from) && pick.has(e.to)) edges.push({ id: `cmb-${e.id}`, kind: 'attach', from: `cmb-${e.from}`, to: `cmb-${e.to}` });
-  return { env: c.env, scope: name, nodes: [svc, ...copies], edges };
-}
-// the same draft under another name: the new service and the scope rename, the blocks keep theirs
-export const renamedCanvas = (cc: Canvas, name: string): Canvas => ({ ...cc, scope: name, nodes: cc.nodes.map((n) => (n.id === 'cmb' ? { ...n, name } : n)) });
-// What a combined block is made of, in words a person reads before publishing: each block with its offering and what one
-// block uses of another (a value naming it, or an attachment). What its values set and leave open is the plan's to say.
-export function combinedWords(cc: Canvas): { blocks: string[]; uses: string[] } {
-  const blocks = cc.nodes.filter((n) => n.kind === 'offering');
-  const names = new Set(blocks.map((n) => n.name));
-  const uses = [
-    ...blocks.flatMap((n) => Object.values(n.values ?? {}).filter((v) => typeof v === 'string' && names.has(v) && v !== n.name).map((v) => `${n.name} uses ${v}`)),
-    ...cc.edges.filter((e) => e.kind === 'attach').map((e) => `${node(cc, e.from)?.name} attaches to ${node(cc, e.to)?.name}`),
-  ];
-  return { blocks: blocks.map((n) => titled(n.name, n.offering)), uses: [...new Set(uses)] };
+export type Combine = { from: string; name: string; owner: string; domain: string; blocks: string[]; edit: Record<string, unknown> };
+export function combineOf(c: Canvas, ids: readonly string[], offs: readonly Off[]): Pick<Combine, 'blocks' | 'edit'> {
+  const picked = c.nodes.filter((n) => ids.includes(n.id) && n.kind === 'offering');
+  const edit: Record<string, unknown[]> = {};
+  const push = (k: string, v: unknown) => (edit[k] ??= []).push(v);
+  for (const n of picked) {
+    const o = offs.find((x) => x.n === n.offering), vals = (n.values ?? {}) as Record<string, string>;
+    const env = Object.fromEntries(Object.entries(c.edges.find((e) => e.kind === 'claim' && e.to === n.id)?.env ?? {}).filter(([, v]) => v));
+    if (o) for (const d of (requestEdit(o, vals).add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
+    for (const cfg of configsOf(o, n.offering || n.name, vals)) push('add_configuration_refs', { ...cfg, name: n.name, ...(Object.keys(env).length ? { env } : {}) });
+  }
+  for (const e of c.edges) if (e.kind === 'attach' && picked.some((n) => n.id === e.from) && picked.some((n) => n.id === e.to)) push('attach', { attachable: node(c, e.from)!.name, target: node(c, e.to)!.name });
+  return { blocks: picked.map((n) => titled(n.name, n.offering)), edit };
 }
 // the selection kept for the combine flow in this tab (null when none, or one that does not read)
-export function readCombined(): { from: string; canvas: Canvas } | null {
-  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.canvas?.nodes ? x : null; } catch { return null; }
+export function readCombined(): Combine | null {
+  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.edit && Array.isArray(x.blocks) ? x : null; } catch { return null; }
 }
-export function keepCombined(from: string, canvas: Canvas) {
-  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify({ from, canvas })); } catch { /* storage off: the flow says how to select again */ }
+export function keepCombined(x: Combine) {
+  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify(x)); } catch { /* storage off: the flow says how to select again */ }
 }
 
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same

@@ -3401,6 +3401,8 @@ export interface components {
             }[] | null;
             /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
             resolves?: components["schemas"]["Prereq.Finding"][] | null;
+            /** @description For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone */
+            says?: string[] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
@@ -6190,6 +6192,8 @@ export interface components {
             }[] | null;
             /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
             resolves?: components["schemas"]["Prereq.Finding"][] | null;
+            /** @description For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone */
+            says?: string[] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
@@ -12985,7 +12989,7 @@ export interface components {
         MeAnswer: {
             identity: components["schemas"]["MeIdentity"];
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
-            /** @description The team a change of yours names as its owner until you pick another: the first of your teams a session group or the owner policy verifies, else the first of your teams; empty when you are on none */
+            /** @description The team what you make is owned by until you pick another, the one owner default every form starts on: your one team a session group or the owner policy verifies, else your one team when you are on exactly one; empty when you are on none, or on several and no single verified team decides, so you choose */
             owner: string;
             signedIn: boolean;
             /** @description Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one */
@@ -15722,8 +15726,6 @@ export interface components {
         SessionSelf: {
             /** @description Delivery classifies the caller as an agent */
             agent: boolean;
-            /** @description The team what the caller makes is owned by unless they choose another of their teams: their one team; absent when they have none or several, so they choose */
-            owner?: string;
             /** @description The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix) */
             teams: string[] | null;
         };
