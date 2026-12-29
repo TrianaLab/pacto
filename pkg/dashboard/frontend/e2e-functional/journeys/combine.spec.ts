@@ -46,8 +46,9 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect(from.locator('[data-cmb-open]')).toContainText('what teams fill');
     await from.locator('[data-cmb="name"]').fill('payments-stack');
     await view(page).locator('[data-cf-review]').click();
-    const d = page.locator('[data-cf-drawer]');
-    // one change, said by its plan (plan.says): the new service, its blocks and the golden path it offers
+    // the Review stands in place of the form (no drawer): one change, said by its plan (plan.says), the new service, its
+    // blocks and the golden path it offers
+    const d = view(page).locator('.cf-sents').locator('xpath=..');
     await expect(d).toContainText('Create payments-stack');
     await expect(d).toContainText('Offer payments-stack to teams');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 30_000 });
