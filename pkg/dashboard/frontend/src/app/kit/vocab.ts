@@ -182,12 +182,12 @@ export const LEXICON = {
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
-// lexicon entry that replaced it. A retired name's search words come from the glossary's names (pkg/glossary,
-// mirrored in names.json); the rest are this lexicon's own.
+// lexicon entry that replaced it. A glossary row's name and its retired words' search words come from the glossary's
+// names (pkg/glossary, mirrored in names.json); the rest are this lexicon's own words that name no glossary concept.
 export const ALIASES: Record<string, keyof typeof LEXICON> = {
   ...(NAMES.aliases as Record<string, keyof typeof LEXICON>),
   environment: 'step', 'promotion order': 'ladder', path: 'ladder',
-  hold: 'waiting', held: 'waiting', blocked: 'waiting', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
+  blocked: 'waiting', attention: 'todo', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
@@ -212,8 +212,6 @@ export const SYNONYMS: readonly string[] = [...NAMES.synonyms, 'autonomy gate', 
 // glossary's names (pkg/glossary, names.json banned: the words its copy checks hold); the rest are this lexicon's own.
 export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   ...NAMES.banned.map((b) => [b.rule, new RegExp(b.word, b.flags)] as const),
-  ['hold', /\b(?:hold|holds|holding|held)\b/i],
-  ['needs-you', /\bneeds attention\b|\bneeds someone\b|\bthings need you\b/i],
   ['mock', /\bmock-?ups?\b/i],
   ['confirm-placement', /\bconfirm (?:placement|perf)\b/i],
   ['dri', /\bDRIs?\b/],

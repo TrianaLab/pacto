@@ -1,7 +1,10 @@
 package glossary
 
 import (
+	"os"
 	"regexp"
+	"slices"
+	"strings"
 	"testing"
 )
 
@@ -22,6 +25,9 @@ func TestRowsAreWellFormed(t *testing.T) {
 			t.Errorf("row %q twice", r.ID)
 		}
 		ids[r.ID] = true
+		if len(r.Search) > 0 && r.Lexicon == "" {
+			t.Errorf("row %q: search words land on the row's lexicon entry, and the row names none", r.ID)
+		}
 		for _, w := range r.Retired {
 			rule := r.ID + "/" + w.ID
 			if w.ID == "" || rules[rule] {
@@ -35,5 +41,51 @@ func TestRowsAreWellFormed(t *testing.T) {
 				t.Errorf("%s: %q is no pattern Go and JavaScript share (%v); case goes in ignoreCase", rule, w.Word, err)
 			}
 		}
+	}
+}
+
+var ownerRe = regexp.MustCompile(`^W(1[0-3]|[1-9])$`)
+
+// TestOwedNamesAreTheRowsOwn: every owed name is a cli, mcp or kinds entry
+// of its row (or an answer field path, service.domain), with the name it
+// becomes, why and the workstream that renames it. The inventory tests beside
+// each surface fail a row name the surface no longer registers, so a rename
+// takes the old name out of the row and this test then fails the owed entry
+// until it is deleted.
+func TestOwedNamesAreTheRowsOwn(t *testing.T) {
+	for _, r := range Rows() {
+		listed := map[string]bool{}
+		for _, n := range slices.Concat(r.CLI, r.MCP, r.Kinds) {
+			listed[n] = true
+		}
+		for _, o := range r.Owed {
+			where := r.ID + " owes " + o.Name
+			switch {
+			case !listed[o.Name] && !fieldPath.MatchString(o.Name):
+				t.Errorf("%s: no cli, mcp or kinds entry of the row says it (renamed already? delete the entry)", where)
+			case o.Becomes == "" || o.Why == "" || !ownerRe.MatchString(o.Owner):
+				t.Errorf("%s: an owed name says what it becomes, why and its owner W1-W13 (got owner %q)", where, o.Owner)
+			}
+		}
+	}
+}
+
+// fieldPath is an answer field an owed entry names (service.domain).
+var fieldPath = regexp.MustCompile(`^[a-z]+\.[a-zA-Z.]+$`)
+
+// TestNoOwedNameAtRelease fails the release's final gate (PACTO_WAVE_FINAL=1)
+// on any name a workstream still owes a rename.
+func TestNoOwedNameAtRelease(t *testing.T) {
+	var owed []string
+	for _, r := range Rows() {
+		for _, o := range r.Owed {
+			owed = append(owed, o.Name+" -> "+o.Becomes+" ("+o.Owner+")")
+		}
+	}
+	if os.Getenv("PACTO_WAVE_FINAL") != "1" {
+		t.Skip("owed until the release's final gate: " + strings.Join(owed, ", "))
+	}
+	for _, o := range owed {
+		t.Error(o)
 	}
 }

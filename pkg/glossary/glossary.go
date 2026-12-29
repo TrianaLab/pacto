@@ -2,29 +2,26 @@
 // section 3): one row per concept, holding its one name, its docs glossary
 // anchor, the labels a dashboard screen may show for it, the CLI commands,
 // MCP tools and prompts and the block or catalog kinds that name it today,
-// and the retired words a surface may no longer say.
+// the retired words a surface may no longer say and the names a later
+// workstream still owes a rename (Owed).
 //
 // The meaning of each word stays in docs/glossary.md and the dashboard's
 // LEXICON; this package holds names only. tests/architecture/names_test.go
 // lints every surface against the retired words, the inventory tests beside
 // the CLI, the MCP server, pkg/block and the dashboard fail an unlisted
 // command, tool, prompt, kind or label, and the dashboard reads a JSON mirror
-// (pkg/dashboard TestNamesMirror).
+// (tests/architecture TestNamesMirror).
 package glossary
 
 import (
 	_ "embed"
 	"regexp"
-	"slices"
 
 	"gopkg.in/yaml.v3"
 )
 
 //go:embed names.yaml
 var namesYAML []byte
-
-//go:embed allowlist.yaml
-var allowlistYAML []byte
 
 // Row is one concept and every name it carries.
 type Row struct {
@@ -39,6 +36,9 @@ type Row struct {
 	Dashboard []string `yaml:"dashboard" json:"dashboard,omitempty"`
 	// Lexicon is the dashboard LEXICON entry that explains it, when one does.
 	Lexicon string `yaml:"lexicon" json:"lexicon,omitempty"`
+	// Search are words copy may still say that find the Lexicon entry in the
+	// dashboard glossary (a retired word's Search are words copy may not say).
+	Search []string `yaml:"search" json:"-"`
 	// CLI are the command paths (after "pacto ") and flags that name it.
 	CLI []string `yaml:"cli" json:"-"`
 	// MCP are the tools and prompts that name it.
@@ -47,6 +47,23 @@ type Row struct {
 	// that name it.
 	Kinds   []string  `yaml:"kinds" json:"-"`
 	Retired []Retired `yaml:"retired" json:"-"`
+	// Owed are the names in CLI, MCP and Kinds a later workstream renames or
+	// merges away (product review #706, section 3, 4.4 and D7), and answer
+	// fields that misname the concept.
+	Owed []Owed `yaml:"owed" json:"-"`
+}
+
+// Owed is one name a surface says today that a workstream (W1-W13) renames,
+// merges or hides. The inventory tests hold each to what the surface still
+// registers, so it leaves the row when its owner lands, and PACTO_WAVE_FINAL=1
+// fails on any left.
+type Owed struct {
+	// Name is a cli, mcp or kinds entry of the row, or a field path
+	// (service.domain) its surface's test reads.
+	Name    string `yaml:"name"`
+	Becomes string `yaml:"becomes"`
+	Owner   string `yaml:"owner"`
+	Why     string `yaml:"why"`
 }
 
 // Retired is a word a surface may no longer say for a row's concept, except
@@ -76,38 +93,18 @@ func (r Retired) Regexp() *regexp.Regexp {
 	return regexp.MustCompile(r.Word)
 }
 
-// Allowed is one entry of the shrinking allowlist: hits of a rule a later
-// workstream removes.
-type Allowed struct {
-	// Rule is <row>/<retired id>, or unlisted/<surface>.
-	Rule string `yaml:"rule"`
-	// Path is a file path prefix the hits are under.
-	Path  string `yaml:"path"`
-	Count int    `yaml:"count"`
-	// Owner is the workstream (W1-W13) that removes the hits.
-	Owner string `yaml:"owner"`
-	Why   string `yaml:"why"`
-}
+var rows = load()
 
-var rows, allowed = load()
-
-func load() ([]Row, []Allowed) {
+func load() []Row {
 	var r []Row
-	var a []Allowed
 	if err := yaml.Unmarshal(namesYAML, &r); err != nil {
 		panic("glossary: names.yaml: " + err.Error())
 	}
-	if err := yaml.Unmarshal(allowlistYAML, &a); err != nil {
-		panic("glossary: allowlist.yaml: " + err.Error())
-	}
-	return r, a
+	return r
 }
 
 // Rows is every concept, in names.yaml order.
 func Rows() []Row { return rows }
-
-// Allowlist is every allowlist entry.
-func Allowlist() []Allowed { return allowed }
 
 // Names is the set of every name pick returns over the rows.
 func Names(pick func(Row) []string) map[string]bool {
@@ -115,44 +112,6 @@ func Names(pick func(Row) []string) map[string]bool {
 	for _, r := range rows {
 		for _, n := range pick(r) {
 			out[n] = true
-		}
-	}
-	return out
-}
-
-// DashboardCopy is the surface of the dashboard's own copy checks.
-const DashboardCopy = "dashboard-copy"
-
-// CopyWords are the retired words the dashboard's copy checks hold: each
-// that lists dashboard-copy, and each every surface reads once no allowlist
-// entry holds it any more.
-func CopyWords() []Retired {
-	owed := map[string]bool{}
-	for _, a := range allowed {
-		owed[a.Rule] = true
-	}
-	var out []Retired
-	for _, r := range rows {
-		for _, w := range r.Retired {
-			if slices.Contains(w.Surfaces, DashboardCopy) || len(w.Surfaces) == 0 && !owed[r.ID+"/"+w.ID] {
-				out = append(out, w)
-			}
-		}
-	}
-	return out
-}
-
-// Aliases are the words a person may still search the dashboard glossary
-// with, each to the lexicon entry of the row that retired it.
-func Aliases() map[string]string {
-	out := map[string]string{}
-	for _, r := range rows {
-		for _, w := range r.Retired {
-			for _, s := range w.Search {
-				if r.Lexicon != "" {
-					out[s] = r.Lexicon
-				}
-			}
 		}
 	}
 	return out

@@ -1,15 +1,21 @@
 package architecture
 
 import (
+	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/trianalab/pacto/v5/catalog/starter"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/glossary"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -18,10 +24,42 @@ import (
 // glossary row (pkg/glossary/names.yaml) are vocabulary rules over the same
 // surfaces TestVocabulary reads, and over the refusal codes. A hit is allowed
 // only in its concept's glossary row, as the "Formerly <word>." sentence, or
-// under a shrinking allowlist entry (pkg/glossary/allowlist.yaml) whose
+// under a shrinking allowlist entry (testdata/names-allowlist.yaml) whose
 // owner workstream removes it.
 
 const glossaryPage = "docs/glossary.md"
+
+// allowed is one entry of the shrinking allowlist: hits of a rule a later
+// workstream removes.
+type allowed struct {
+	// Rule is <row>/<retired id>.
+	Rule string `yaml:"rule"`
+	// Path is a file path prefix the hits are under.
+	Path  string `yaml:"path"`
+	Count int    `yaml:"count"`
+	// Owner is the workstream (W1-W13) that removes the hits.
+	Owner string `yaml:"owner"`
+	Why   string `yaml:"why"`
+}
+
+// nameAllowlist is testdata/names-allowlist.yaml, read once.
+var nameAllowlist = sync.OnceValues(func() ([]allowed, error) {
+	var a []allowed
+	raw, err := os.ReadFile(filepath.Join("testdata", "names-allowlist.yaml"))
+	if err == nil {
+		err = yaml.Unmarshal(raw, &a)
+	}
+	return a, err
+})
+
+func allowlist(t *testing.T) []allowed {
+	t.Helper()
+	a, err := nameAllowlist()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
 
 // nameRules are the retired words of every row as vocabulary rules, keyed
 // <row>/<retired id>, with the row each belongs to.
@@ -75,10 +113,10 @@ func formerlyNote(h vocabHit, row glossary.Row) bool {
 
 // allowedFor is the allowlist entry with the longest path that covers a
 // hit, or -1.
-func allowedFor(h vocabHit) int {
+func allowedFor(h vocabHit, list []allowed) int {
 	best := -1
-	for i, a := range glossary.Allowlist() {
-		if a.Rule == h.rule.ID && strings.HasPrefix(h.file, a.Path) && (best < 0 || len(a.Path) > len(glossary.Allowlist()[best].Path)) {
+	for i, a := range list {
+		if a.Rule == h.rule.ID && strings.HasPrefix(h.file, a.Path) && (best < 0 || len(a.Path) > len(list[best].Path)) {
 			best = i
 		}
 	}
@@ -103,22 +141,30 @@ var nameFindingsOnce = sync.OnceValues(func() (nameFindings, error) {
 	if err != nil {
 		return f, err
 	}
+	list, err := nameAllowlist()
+	if err != nil {
+		return f, err
+	}
 	texts, err := vocabTextsAt(filepath.Join("..", ".."), append(doc.Skip, nameRecords...))
 	if err != nil {
 		return f, err
 	}
 	rules, rowOf := nameRules()
-	// a refusal code is read by every surface, so every rule reads it
-	every := make([]vocabRule, len(rules))
-	for i, r := range rules {
-		r.Surfaces = nil
-		every[i] = r
+	// a refusal code is read by every surface, so every rule reads it but a
+	// word only the dashboard's copy checks hold (hold: the Held phase is a
+	// wire value)
+	var every []vocabRule
+	for _, r := range rules {
+		if !slices.Equal(r.Surfaces, []string{dashboardCopy}) {
+			r.Surfaces = nil
+			every = append(every, r)
+		}
 	}
 	for _, h := range append(vocabHits(rules, texts), vocabHits(every, refusalTexts())...) {
 		if formerlyNote(h, rowOf[h.rule.ID]) {
 			continue
 		}
-		if i := allowedFor(h); i >= 0 {
+		if i := allowedFor(h, list); i >= 0 {
 			f.allowed[i]++
 			continue
 		}
@@ -164,12 +210,24 @@ func TestRetiredNamesCatchTheirExamples(t *testing.T) {
 }
 
 // TestCatalogKindsAreNamed: every starter catalog entry kind is some row's
-// kind.
+// kind, and every row's kind is a block kind (pkg/block) or a catalog entry
+// kind, so a rename takes the old kind out of its row (and out of its owed
+// entry, pkg/glossary TestOwedNamesAreTheRowsOwn).
 func TestCatalogKindsAreNamed(t *testing.T) {
 	kinds := glossary.Names(func(r glossary.Row) []string { return r.Kinds })
+	real := map[string]bool{}
 	for _, e := range starter.Entries() {
+		real[e.Kind] = true
 		if !kinds[e.Kind] {
 			t.Errorf("catalog entry %s has kind %q, which no glossary row names (pkg/glossary/names.yaml kinds)", e.Name, e.Kind)
+		}
+	}
+	for _, k := range block.Kinds() {
+		real[string(k.Kind)] = true
+	}
+	for k := range kinds {
+		if !real[k] {
+			t.Errorf("glossary kind %q is no block kind and no catalog entry kind: delete it from its row (pkg/glossary/names.yaml)", k)
 		}
 	}
 }
@@ -225,7 +283,7 @@ func TestNameAllowlistShrinks(t *testing.T) {
 		known[r.ID] = true
 	}
 	got := findNames(t).allowed
-	for i, a := range glossary.Allowlist() {
+	for i, a := range allowlist(t) {
 		where := "allowlist " + a.Rule + " " + a.Path
 		switch {
 		case !known[a.Rule]:
@@ -244,7 +302,7 @@ func TestNameAllowlistShrinks(t *testing.T) {
 // (PACTO_WAVE_FINAL=1) on any allowlist entry a workstream still owes.
 func TestNoNameAllowlistAtRelease(t *testing.T) {
 	var owed []string
-	for _, a := range glossary.Allowlist() {
+	for _, a := range allowlist(t) {
 		owed = append(owed, a.Rule+" "+a.Path+" ("+a.Owner+", "+strconv.Itoa(a.Count)+")")
 	}
 	if os.Getenv("PACTO_WAVE_FINAL") != "1" {
@@ -275,5 +333,93 @@ func TestFormerlyNoteIsTheRowsOwn(t *testing.T) {
 	}
 	if strings.Join(kept, " ") != "1:80 2:39" {
 		t.Errorf("only the OCIOps row's Formerly sentence spares GitlessOps; kept %v", kept)
+	}
+}
+
+// dashboardCopy is the surface of the dashboard's own copy checks.
+const dashboardCopy = "dashboard-copy"
+
+// copyWords are the retired words the dashboard's copy checks hold: each
+// that lists dashboard-copy, and each every surface reads once no allowlist
+// entry holds it any more.
+func copyWords(list []allowed) []glossary.Retired {
+	owed := map[string]bool{}
+	for _, a := range list {
+		owed[a.Rule] = true
+	}
+	var out []glossary.Retired
+	for _, r := range glossary.Rows() {
+		for _, w := range r.Retired {
+			if slices.Contains(w.Surfaces, dashboardCopy) || len(w.Surfaces) == 0 && !owed[r.ID+"/"+w.ID] {
+				out = append(out, w)
+			}
+		}
+	}
+	return out
+}
+
+// nameAliases are the words a person may search the dashboard glossary with,
+// each to its row's lexicon entry: the row's own search words and those of
+// the words it retired.
+func nameAliases() map[string]string {
+	out := map[string]string{}
+	for _, r := range glossary.Rows() {
+		for _, s := range r.Search {
+			out[s] = r.Lexicon
+		}
+		for _, w := range r.Retired {
+			for _, s := range w.Search {
+				out[s] = r.Lexicon
+			}
+		}
+	}
+	return out
+}
+
+// namesMirror is the dashboard's copy of the glossary's names.
+const namesMirror = "pkg/dashboard/frontend/src/lib/generated/names.json"
+
+// TestNamesMirror fails when the glossary's names (pkg/glossary) or the
+// allowlist change and the dashboard's copy does not: the labels a screen
+// may show, the retired words its copy checks hold and the words its
+// glossary search still finds. UPDATE_STATES=1 rewrites it.
+func TestNamesMirror(t *testing.T) {
+	type banned struct {
+		Rule  string `json:"rule"`
+		Word  string `json:"word"`
+		Flags string `json:"flags"`
+	}
+	var labels, synonyms []string
+	for _, r := range glossary.Rows() {
+		labels = append(labels, r.Dashboard...)
+	}
+	var words []banned
+	for _, w := range copyWords(allowlist(t)) {
+		flags := ""
+		if w.IgnoreCase {
+			flags = "i"
+		}
+		words = append(words, banned{w.ID, w.Word, flags})
+		synonyms = append(synonyms, w.Search...)
+	}
+	slices.Sort(labels)
+	b, err := json.MarshalIndent(struct {
+		Labels   []string          `json:"labels"`
+		Banned   []banned          `json:"banned"`
+		Synonyms []string          `json:"synonyms"`
+		Aliases  map[string]string `json:"aliases"`
+	}{slices.Compact(labels), words, synonyms, nameAliases()}, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = append(b, '\n')
+	file := filepath.Join(repoRoot(t), namesMirror)
+	if os.Getenv("UPDATE_STATES") == "1" {
+		if err := os.WriteFile(file, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(got, b) {
+		t.Fatalf("%s is not the glossary's names (%v): run UPDATE_STATES=1 go test ./tests/architecture -run NamesMirror", namesMirror, err)
 	}
 }

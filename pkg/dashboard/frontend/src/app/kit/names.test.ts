@@ -19,8 +19,12 @@ describe('the dashboard names come from the glossary (#706 C1)', () => {
       expect(ALIASES[w], w).toBe(k);
     }
   });
-  it('every retired word the copy checks hold is banned in the copy', () => {
-    const rules = new Set(BANNED.map(([r]) => r));
-    expect(NAMES.banned.filter((b) => !rules.has(b.rule)).map((b) => b.rule)).toEqual([]);
+  it("the copy bans open with the glossary words, and the lexicon's own bans name no glossary word", () => {
+    expect(BANNED.slice(0, NAMES.banned.length).map(([r, re]) => [r, re.source, re.flags])).toEqual(NAMES.banned.map((b) => [b.rule, b.word, b.flags]));
+    // a hand-written ban or alias over a word a person searches the glossary with is a name: it belongs in its glossary row
+    const own = BANNED.slice(NAMES.banned.length);
+    const words = [...NAMES.synonyms, ...Object.keys(NAMES.aliases)];
+    expect(own.flatMap(([r, re]) => words.filter((w) => re.test(w)).map((w) => `${r}: ${w}`))).toEqual([]);
+    expect(own.map(([r]) => r).filter((r) => NAMES.banned.some((b) => b.rule === r))).toEqual([]);
   });
 });

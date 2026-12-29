@@ -130,6 +130,16 @@
       "flags": "i"
     },
     {
+      "rule": "hold",
+      "word": "\\b(?:hold|holds|holding|held)\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "needs-you",
+      "word": "\\bneeds attention\\b|\\bneeds someone\\b|\\bthings need you\\b",
+      "flags": "i"
+    },
+    {
       "rule": "break-glass",
       "word": "\\bbreak[- ]?glass\\b",
       "flags": "i"
@@ -154,9 +164,12 @@
     "break-glass"
   ],
   "aliases": {
+    "autonomy": "whoApproves",
     "break glass": "emergencyAccess",
     "break-glass": "emergencyAccess",
     "breakglass": "emergencyAccess",
+    "held": "waiting",
+    "hold": "waiting",
     "inbox": "toDecide",
     "needs you": "toDecide",
     "preview": "temporary",
