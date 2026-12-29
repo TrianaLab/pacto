@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 )
 
 // Relations (unified audit round 17, rule 7 "related facts agree"): the rules
@@ -136,6 +138,16 @@ func addressed() []Relation {
 	return out
 }
 
+// auditParts is audit.events' parts, one per auditlog.Groups, the list audit.go
+// defines the keys from: a group added there is a part here (op was missed).
+func auditParts() []string {
+	out := make([]string, len(auditlog.Groups))
+	for i, g := range auditlog.Groups {
+		out[i] = "audit.events." + g
+	}
+	return out
+}
+
 var relations = []Relation{
 	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
 	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.fix", "todo.own.review"}, On: "person", Says: "your To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
@@ -144,7 +156,7 @@ var relations = []Relation{
 	{ID: "offerings.declared=sum", Kind: RelSum, Key: "offerings.declared", Parts: []string{"offerings.requestable", "offerings.unavailable"}, On: "person", Says: "the declared offerings are the ones you can add and the ones you cannot", Guard: guardFacts, Check: RelSum},
 	{ID: "offerings.notAvailable=sum", Kind: RelSum, Key: "offerings.notAvailable", Parts: []string{"offerings.unavailable", "offerings.found"}, On: "person", Says: "Not available to you is the declared ones you cannot add and what Pacto found running", Guard: guardFacts, Check: RelSum},
 	{ID: "offerings.all=sum", Kind: RelSum, Key: "offerings.all", Parts: []string{"offerings.requestable", "offerings.notAvailable"}, On: "person", Says: "the catalog is what you can add and what you cannot", Guard: guardFacts, Check: RelSum},
-	{ID: "audit.events=sum", Kind: RelSum, Key: "audit.events", Parts: []string{"audit.events.pub", "audit.events.ok", "audit.events.op", "audit.events.warn", "audit.events.err", "audit.events.neutral"}, On: "audit", Says: "the Audit log's legend adds up to its heading", Guard: guardFacts, Check: RelSum},
+	{ID: "audit.events=sum", Kind: RelSum, Key: "audit.events", Parts: auditParts(), On: "audit", Says: "the Audit log's legend adds up to its heading", Guard: guardFacts, Check: RelSum},
 	// R17-01: the advisory's legend omitted the services running outside production, so it added up to 2 of 3 affected
 	{ID: "cve.affected=sum", Kind: RelSum, Key: "cve.affected", Parts: []string{"cve.production", "cve.runningElsewhere", "cve.idle"}, On: "advisory", Says: "the services an advisory affects run in production, run elsewhere or run nowhere", Guard: guardFacts, Check: RelSum},
 	{ID: "todo.fix<problems.open", Kind: RelSubset, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "every problem you are asked to fix is an open problem", Guard: guardFacts, Check: RelSubset},

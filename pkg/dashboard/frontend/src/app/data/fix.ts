@@ -8,7 +8,7 @@ import { adoptHref, hrefFor } from '../router.ts';
 import { builderHref } from '../kit/doors.ts';
 import { actor, PLATFORM } from '../../lib/session.svelte.ts';
 import { sameOwner } from '../../lib/team.ts';
-import { teamHref } from './api/identity.ts';
+import { teamHref, teamSaid } from './api/identity.ts';
 import { isViewOnly } from '../kit/acting.ts';
 
 type AttRaw = NonNullable<ProductAttentionList['items']>[number];
@@ -126,7 +126,7 @@ function checkStepOf0(f: CheckFinding, svc: string): NextStep {
   if (where === 'stage') return { href: stage, label, flow: 'stage' };
   // R17-09 (RC21): a collector is the platform's (Data sources): a person on team platform adds it there; anyone else is
   // told who does and reaches them through their page, never sent to a page where every control is refused to them
-  if (where === 'sources') return actor().teams.some((t) => sameOwner(t, PLATFORM)) ? { href: '#/sources', label, flow: 'service' } : { href: teamHref(PLATFORM), label: `Ask team ${PLATFORM}: ${label[0].toLowerCase()}${label.slice(1)}`, flow: 'service' };
+  if (where === 'sources') return actor().teams.some((t) => sameOwner(t, PLATFORM)) ? { href: '#/sources', label, flow: 'service' } : { href: teamHref(PLATFORM), label: `Ask ${teamSaid(PLATFORM)}: ${label[0].toLowerCase()}${label.slice(1)}`, flow: 'service' };
   // an undeclared call opens the builder with the call to declare searched in its Add list (the call is no block yet, so
   // nothing to focus); every other edit on the declaration the check names
   if (f.code === 'DEPENDENCY_UNDECLARED' && o) return { href: builderHref({ svc, find: o, env: f.env }), label, flow: 'editor' };

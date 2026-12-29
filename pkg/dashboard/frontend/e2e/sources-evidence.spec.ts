@@ -12,8 +12,10 @@ test('Data sources counts the revisions with signed evidence and the Unknown one
   // the overview's evidence tally, read once per snapshot: no per-advisory probe over every revision
   const { evidence: e } = await api(page, '/api/fleet/overview');
   await expect(s).toContainText(`${e.scanned.toLocaleString('en-US')} of ${e.revisions.toLocaleString('en-US')}`);
-  // #600 M15l: the reason in words, as every other page says it, each count opening the Security lens
-  await expect(s.locator('[data-srcunk="noSbom"]')).toHaveText(`${e.unknownByReason.noSbom.toLocaleString('en-US')} no SBOM`);
+  // #600 M15l: the reason in words, as every other page says it, each count opening the Security lens; ca18073ebe: each
+  // reason names its count of revisions ("no SBOM (398 revisions)")
+  const k = e.unknownByReason.noSbom as number;
+  await expect(s.locator('[data-srcunk="noSbom"]')).toHaveText(`no SBOM (${k.toLocaleString('en-US')} revision${k === 1 ? '' : 's'})`);
   await expect(s.locator('[data-srcunk="noSbom"]')).toHaveAttribute('href', '#/?show=all&lens=security');
   noErrors(errs);
 });
