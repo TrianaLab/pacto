@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 )
 
 // statesFile is the dashboard's copy of the server's state words
@@ -22,6 +23,24 @@ func TestStatesMirror(t *testing.T) { mirror(t, statesFile, facts.States) }
 // dashboard's copy does not, so the client names and groups a gate only as the server does (RC10).
 func TestGateKindsMirror(t *testing.T) {
 	mirror(t, "frontend/src/lib/generated/gates.json", facts.GateKinds)
+}
+
+// TestPositioningMirror fails when the promise (pkg/positioning) changes and
+// the dashboard's copy does not: Home's purpose line is the Tagline with the
+// two doors, linked to the published docs.
+func TestPositioningMirror(t *testing.T) {
+	type door struct {
+		Label string `json:"label"`
+		URL   string `json:"url"`
+	}
+	doors := make([]door, len(positioning.Doors))
+	for i, d := range positioning.Doors {
+		doors[i] = door{d.Label, d.URL(positioning.DocsBase)}
+	}
+	mirror(t, "frontend/src/lib/generated/positioning.json", struct {
+		Tagline string `json:"tagline"`
+		Doors   []door `json:"doors"`
+	}{positioning.Tagline, doors})
 }
 
 func mirror(t *testing.T, file string, v any) {

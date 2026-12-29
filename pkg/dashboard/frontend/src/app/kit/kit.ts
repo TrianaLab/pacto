@@ -1,3 +1,4 @@
+import POSITIONING from '../../lib/generated/positioning.json' with { type: 'json' };
 import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
@@ -15,8 +16,10 @@ export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
 export type Counts = Partial<Record<State, number>>;
 
-// Pacto's promise, Home's purpose line: internal/app.Tagline, which TestTaglineOpensEveryEntryPoint pins equal
-export const TAGLINE = 'Let agents change your platform safely.';
+// Pacto's promise, Home's purpose line, and the two doors every entry point offers: pkg/positioning, mirrored by
+// TestPositioningMirror (product review #706, section 2)
+export const TAGLINE = POSITIONING.tagline;
+export const DOORS: readonly { label: string; href: string }[] = POSITIONING.doors.map((d) => ({ label: d.label, href: d.url }));
 export const fmt = (x: number) => x.toLocaleString('en-US');
 // addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
 // (the Data section, the data box page and search all open it, cold test 5 C1)

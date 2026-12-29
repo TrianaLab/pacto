@@ -11,6 +11,7 @@ import { scope } from '../../kit/scope.ts';
 import type { HomeExtra } from '../../data/api/home.ts';
 import { att, decisionsOf, readInput } from '../../data/attention.svelte.ts';
 import { TAGLINE } from '../../kit/kit.ts';
+import POSITIONING from '../../../lib/generated/positioning.json' with { type: 'json' };
 import { dimOf } from '../../data/api/findings.ts';
 import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
@@ -71,10 +72,13 @@ describe('Home', () => {
   });
 
   it('opens on the promise every entry point leads with, and the full-screen map leaves it out', () => {
-    expect(TAGLINE).toBe('Let agents change your platform safely.');
+    expect(TAGLINE).toBe(POSITIONING.tagline);
     show(mapAnswer('s1', {} as never), attention());
     // R5-39: Learn more ends the purpose line
     expect(document.querySelector('.purpose')?.firstChild?.textContent).toBe(TAGLINE);
+    // the two doors every entry point offers (product review #706, section 2), linked to the published docs
+    const doors = [...document.querySelectorAll<HTMLAnchorElement>('.purpose a[data-door]')];
+    expect(doors.map((a) => [a.textContent, a.getAttribute('href')])).toEqual(POSITIONING.doors.map((d) => [d.label, d.url]));
     expect(document.querySelector('.purpose .learn')).not.toBeNull();
     unmount(app!);
     show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
