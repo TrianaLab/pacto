@@ -87,10 +87,10 @@ func TestApproveRefusalCopy(t *testing.T) {
 	}
 	d, c, _ := deliveryFixture(t, "dana", nil, nil, op, st)
 	// R15-forms: a rejection says why, by the one reason rule, before anything is written
-	if _, err := d.Approve(ctx, "payments", "p1", delivery.Reject, " "); err == nil || !strings.Contains(err.Error(), "say why you reject it") {
+	if _, err := d.Approve(ctx, "payments", "p1", delivery.Reject, " "); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
 		t.Fatalf("a rejection with no reason: %v", err)
 	}
-	if _, err := d.ApproveSigned(ctx, "payments", "p1", delivery.Reject, "", nil, "", ""); err == nil || !strings.Contains(err.Error(), "say why you reject it") {
+	if _, err := d.ApproveSigned(ctx, "payments", "p1", delivery.Reject, "", nil, "", ""); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
 		t.Fatalf("a signed rejection with no reason: %v", err)
 	}
 	created := 0

@@ -342,7 +342,7 @@ func TestScaleOverridePastTheQuotaRoom(t *testing.T) {
 func TestDay2ReasonIsTheOneReasonRule(t *testing.T) {
 	for _, ty := range []string{TypeRestart, TypeFreeze, TypeUnfreeze, TypeScaleOverride, TypeBreakGlass} {
 		p := day2Plan_(ClassHuman, OperationSpec{Type: ty}, StageStatus{})
-		if p.Predicted != PredictRejected || len(p.Conflicts) != 1 || !strings.HasPrefix(p.Conflicts[0], "ReasonRequired: reason: say why") {
+		if p.Predicted != PredictRejected || len(p.Conflicts) != 1 || !strings.HasPrefix(p.Conflicts[0], "ReasonRequired: reason: Say why") {
 			t.Errorf("%s with no reason: %s %v", ty, p.Predicted, p.Conflicts)
 		}
 	}
