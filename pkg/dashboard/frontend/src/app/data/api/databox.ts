@@ -43,13 +43,16 @@ const serviceOf = async (service: string) => {
 };
 // one revision's detail, the read entity.ts detail() keeps; a digest the fleet does not hold is null
 const revDetail = (k: string) => detail('revision', k);
-const revisionOf = (service: string) => cached(`databox:rev:${service}`, async () => {
+// R18-11 (RC60): revisionRead rejects when a read fails and is null only when the fleet holds no such revision, so a page
+// that says "not found" says it of a read that answered; revisionOf is the same read with a failure as unknown (null)
+const revisionRead = (service: string) => cached(`databox:rev:${service}`, async () => {
   const d = await serviceOf(service);
   if (!d) return null;
   const rev = d.entity.kind === 'service' ? pageRevision((d as { service: Revs }).service)?.key : undefined;
   const r = rev ? await revDetail(rev) : null;
   return r?.entity.kind === 'revision' ? (r as unknown as { revision: RevItems }).revision : null;
-}).catch(() => null);
+});
+const revisionOf = (service: string) => revisionRead(service).catch(() => null);
 // cold test 13 C7: the blocks a promotion creates or removes where it lands: the configurations of the revision it moves to
 // (to, a digest) that the one it replaces (from) does not hold, and the other way round. [] when Pacto cannot read them.
 const blockName = (n: string, o: string) => (n === o || !o ? n : `${n} (${o})`);
@@ -212,7 +215,9 @@ export async function portsOf(service: string): Promise<{ name: string; port: nu
 
 // One data box with its backups, read for its page
 export async function readDataBox(service: string, name: string, env = ''): Promise<DataBox | null> {
-  const [cfgs, dlv] = await Promise.all([boxesOf(service), readEnvironments({ service }).catch(() => null)]);
+  // a failed revision read rejects (the page's failed state with Try again), never a box that is not there (R18-11)
+  const [rev, dlv] = await Promise.all([revisionRead(service), readEnvironments({ service }).catch(() => null)]);
+  const cfgs = rev ? boxesFrom(rev) : null;
   const c = cfgs?.find((x) => x.name === name);
   if (!c) return null;
   const envs = [...new Set((dlv?.environments ?? []).filter((m) => m.service === service).map((m) => m.environment).filter(Boolean))] as string[];

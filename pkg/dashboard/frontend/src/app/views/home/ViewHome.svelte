@@ -28,6 +28,7 @@
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
   import { scopeQuery, homeScope, type HomeExtra } from '../../data/shell/home.ts';
   import HomeLead from './HomeLead.svelte';
+  import Missing from '../../kit/Missing.svelte';
   import Spark from '../../kit/Spark.svelte';
   import { drill } from '../../kit/drill.ts';
   import { figServices, figMatch, figComplete, figSection } from '../../kit/homeFigs.ts';
@@ -40,8 +41,9 @@
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
   // extra: the lead, folds and closing line's reads; a promise paints the page first and fills them in once it answers (r4 M1)
-  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route };
-  let { map, attention, extra: extraIn, route }: Props = $props();
+  // missing: the parts Home could not read (R18-11: a failed attention read is that part's notice, never the whole page)
+  type Props = { map: FleetMapAnswer; attention: ProductAttentionList; extra: HomeExtra | Promise<HomeExtra>; route: Route; missing?: readonly string[] };
+  let { map, attention, extra: extraIn, route, missing = [] }: Props = $props();
   const UNREAD: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
   let read = $state<HomeExtra | null>(null);
   // a re-read (a live tick, a query change) keeps the last answer drawn until the new one lands: the folds patch in place
@@ -158,6 +160,7 @@
     {#snippet actions()}{#if !fs}<ShowChip teams={extra.teams} row={false} />{/if}{/snippet}
   </PageHeader>
   {#if !fs}<HomeLead />{/if}
+  <Missing {missing} what="which services have a problem" />
   <!-- full screen hides the lead, never the installations -->
   <!-- R9-11 (RC32): a lens's answer comes first: under a lens the installations and Your platform follow the drawing -->
   {#if !lensOn}{@render around()}{/if}

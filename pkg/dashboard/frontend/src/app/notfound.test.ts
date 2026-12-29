@@ -73,3 +73,21 @@ describe('every route that names an object checks the name index first (R6-09, R
 });
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+// R18-11 (RC60): a read that fails is never "not found": with every request refused, a page that checks its object
+// either fails its load (RenderView draws the one failed state with Try again) or names nothing missing. A failed read of
+// a service's revision drew "Database not found … Or create it: Add data" for a database that exists.
+describe('a failed read is never not found (R18-11, RC60)', () => {
+  it.each(OBJECTS)('%s with every read failing is the failed state', async (path) => {
+    const r = bogus(path);
+    const area = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || AREAS[r.seg[0]];
+    const { pages } = await area();
+    const p = pages.find((x) => x.match(r))!;
+    if (!p.missing || !p.load) return;
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    try {
+      const props = await p.load(r).then((x) => x, () => null);
+      if (props) expect(p.missing(props, r), `${path}: a failed read drawn as not found`).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});

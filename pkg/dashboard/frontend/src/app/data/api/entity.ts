@@ -939,7 +939,8 @@ export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: 
 // a found workload's label (k8s:<cluster>/<namespace>/<Kind>/<name>) reads as its name and what it is, where
 export const foundOf = (es: readonly { label: string; secondary?: string; scope?: string }[]) => es.map((e) => { const p = e.label.split('/'); return { name: p.at(-1) ?? e.label, what: [e.secondary || p.at(-2), e.scope || p.at(-3)].filter(Boolean).join(' in ') }; });
 export async function loadCluster(name: string) {
-  const joins = await readClusters().catch(() => null);
+  // R18-11 (RC60): a failed read of the joins rejects (the failed state), never a cluster that is not there
+  const joins = await readClusters();
   name ||= joins?.hub?.name ?? ''; // no name: the hub
   const hub = joins?.hub?.name === name || joins?.hub?.uid === name;
   const c = joins?.clusters?.find((x) => x.name === name || x.uid === name);
