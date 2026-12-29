@@ -3,6 +3,7 @@
 import type { Snippet } from 'svelte';
 import type { ActionPlan } from './kit/prompts.ts';
 import type { ObjRef } from './kit/acting.ts';
+import { sigOf } from './kit/zoom.ts';
 
 export type PromptSpec = { goal: string; text: string; person?: boolean };
 export type CodeFile = { name: string; kind: string; text: string; diff?: [string, string][]; nodiff?: boolean };
@@ -63,18 +64,23 @@ export const prompts = new Map<string, PromptSpec>();
 let apSeq = 0;
 export const apId = () => 'ap' + ++apSeq;
 
-let opener: HTMLElement | null = null;
+// the opener, its signature (zoom.ts sigOf: a page that redraws under the dialog, a live tick, drops the element itself)
+// and where the page was scrolled: closing puts the reader back on the same item at the same place, as a zoom does
+let opener: HTMLElement | null = null, openerSig = '', openerY = 0;
 const remember = () => {
-  if (!opener) opener = document.activeElement as HTMLElement | null;
+  if (opener) return;
+  opener = document.activeElement as HTMLElement | null; openerSig = sigOf(opener); openerY = scrollY;
 };
 function restore() {
-  const o = opener;
-  opener = null;
+  const o0 = opener, sig = openerSig, y = openerY;
+  opener = null; openerSig = '';
+  const o = o0 && document.contains(o0) ? o0 : sig ? document.querySelector<HTMLElement>(sig) : null;
   // opened from nowhere (a shortcut with nothing focused) or its opener is gone: focus goes to the page, never to <body>
-  if (!o || o === document.body || !document.contains(o)) { document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }); return; }
+  if (!o || o === document.body) { document.querySelector<HTMLElement>('#main')?.focus({ preventScroll: true }); return; }
   // an item of a closed menu returns focus to the menu's trigger
   const t = o.checkVisibility?.() !== false ? o : (o.closest('.ovm')?.querySelector<HTMLElement>(':scope > button') ?? o.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? o);
-  t.focus();
+  scrollTo(0, y);
+  t.focus({ preventScroll: true });
 }
 
 // R12-15 (RC83): a dialog a person typed into never closes silently. Dialog.svelte marks it dirty on input and clean on its
