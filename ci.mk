@@ -15,7 +15,7 @@ REPOWISE_VERSION ?= 0.36.0
        test-acceptance-kind-gitops-flux test-acceptance-kind-gitops-argocd test-acceptance-kind-gitops-argocd-sync test-acceptance-kind-linked-workloads test-acceptance-kind-gitops-kargo test-acceptance-kind-runtime-conformance \
        test-acceptance-kind-delivery test-acceptance-kind-delivery-core test-acceptance-kind-delivery-health test-acceptance-kind-delivery-publish test-acceptance-kind-delivery-identity test-acceptance-kind-delivery-records test-acceptance-kind-delivery-ladder test-acceptance-kind-delivery-registrytags test-acceptance-kind-delivery-argocd test-acceptance-kind-delivery-idp-flux test-acceptance-kind-delivery-environments test-acceptance-kind-delivery-ladders test-acceptance-kind-delivery-lifecycle test-acceptance-kind-delivery-demo test-acceptance-kind-least-privilege test-acceptance-kind-security-attacks test-acceptance-kind-day-one test-acceptance-kind-day-one-agent test-acceptance-kind-solo-fit test-acceptance-kind-bootstrap-generic test-acceptance-kind-solo-graduate \
        test-acceptance-kind-profiles test-acceptance-kind-observe test-acceptance-kind-idp test-acceptance-kind-multi-cluster test-acceptance-kind-cluster-join test-acceptance-kind-cluster-install test-acceptance-kind-member-review test-acceptance-kind-managed-resources test-acceptance-kind-delivery-member test-acceptance-kind-crossplane-provisioning test-acceptance-kind-producer-install test-acceptance-kind-producer-member test-acceptance-kind-idp-starter-vcluster test-acceptance-kind-idp-starter test-acceptance-kind-idp-starter-extend test-acceptance-kind-starter-catalog-recovery test-acceptance-kind-starter-catalog-data-hub test-acceptance-kind-starter-catalog-data-vcluster test-acceptance-kind-starter-catalog-data-temporary test-acceptance-kind-starter-catalog-data-member test-acceptance-kind-starter-catalog-net-edge test-acceptance-kind-starter-catalog-net-runtime test-acceptance-kind-starter-catalog-net-edge-member test-acceptance-kind-starter-catalog-net-runtime-member test-acceptance-kind-starter-catalog-fullstack test-acceptance-kind-starter-catalog-fullstack-member test-acceptance-kind-starter-catalog-cloud test-acceptance-kind-brownfield-crossplane test-acceptance-kind-idp-share-blocks test-acceptance-kind-idp-share-blocks-federation test-acceptance-kind-opencost test-acceptance-kind-agent-infra test-acceptance-kind-agent-infra-refusals test-acceptance-kind-environment-offerings test-acceptance-kind-environment-offerings-create test-acceptance-kind-environment-offerings-retire test-acceptance-kind-environment-offerings-refusals test-acceptance-kind-environment-offerings-ci test-acceptance-kind-environment-offerings-lifecycle test-acceptance-kind-environment-offerings-fullstack test-acceptance-kind-export-helm test-acceptance-kind-starter-catalog test-acceptance-kind-starter-catalog-yaml test-acceptance-kind-starter-catalog-recovery-yaml test-acceptance-kind-adoption-argocd test-acceptance-kind-adoption-flux test-acceptance-kind-composable-blocks test-acceptance-kind-composable-blocks-retire test-acceptance-kind-composable-blocks-members ci-oci ci-gates test-skeleton-smoke docs-generate docs-check docs-lint docs-build-strict artifact-drift release-dry-run docs-tokens \
-       verify-k8s-standalone ci-scenario-runner ci-test ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
+       verify-k8s-standalone ci-scenario-runner ci-test ci-examples ci-ui ui-build ci-ui-drift ci-fmt ci-vet ci-cyclo ci-lint ci-arch ci-docs \
        gen-openapi gen-config-schema gen-sbom gen-bundle mermaid-check gen-demo-transcripts
 
 # ── Monorepo CI matrix (go.work) ─────────────────────────────────────
@@ -78,6 +78,8 @@ ci-static-engine: ci-fmt ci-vet ci-cyclo ci-lint check-section ci-docs ci-ui-dri
 # installed. It has its own job, ci-e2e-compose.
 ifeq ($(ENGINE_SHARD),app)
 ci-engine: ci-test
+else ifeq ($(ENGINE_SHARD),examples)
+ci-engine: ci-examples
 else
 ci-engine: ci-test test-integration test-acceptance-local test-fleet-budgets
 endif
@@ -915,7 +917,7 @@ verify-k8s-standalone:
 COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
-# ENGINE_SHARD splits ci-engine over two CI runners (the ci-engine matrix in
+# ENGINE_SHARD splits ci-engine over three CI runners (the ci-engine matrix in
 # ci.yml). `app` runs internal/app's unit tests alone: one package and the
 # longest by far (about 15 minutes under -race while its tests ran serially). `rest` runs every
 # other package plus the remaining legs. Profiles are per package (no -coverpkg),
@@ -924,8 +926,8 @@ COVER_PKGS = $$($(COVER_LIST))
 # The per-package timeout leaves room above the slowest package under -race
 # (internal/cli, which runs whole commands), so a loaded runner does not fail it.
 ENGINE_SHARD ?=
-ifneq ($(filter-out app rest,$(ENGINE_SHARD)),)
-$(error ENGINE_SHARD=$(ENGINE_SHARD): want app, rest or unset)
+ifneq ($(filter-out app examples rest,$(ENGINE_SHARD)),)
+$(error ENGINE_SHARD=$(ENGINE_SHARD): want app, examples, rest or unset)
 endif
 ENGINE_PKGS = $$($(COVER_LIST)$(if $(filter app,$(ENGINE_SHARD)), | grep '/internal/app$$')$(if $(filter rest,$(ENGINE_SHARD)), | grep -v '/internal/app$$')$(AFFECTED_FILTER))
 
@@ -942,13 +944,18 @@ ci-test:
 	if [ -z "$$pkgs" ]; then echo "    no affected package in this shard: unit tests skipped"; exit 0; fi; \
 	go test -race -timeout 40m $$pkgs -coverprofile=coverage.out || exit 1; \
 	bash scripts/ci/cover-exact.sh coverage.out
-ifneq ($(ENGINE_SHARD),app)
+ifeq ($(ENGINE_SHARD),)
+	@$(MAKE) ci-examples
+endif
+
+# The example tests and the demo contracts: the examples shard of ci-engine on CI (their -race run outgrew the rest
+# shard's hour beside its coverage run, run 52626242670), part of ci-test on a laptop.
+ci-examples:
 	@echo "==> Running example tests (no coverage gate)..."
 # The demo package alone ran 597 s under -race on a CI runner, against go test's 10 m default.
-	@go test -race -timeout 30m ./examples/...
+	@go test -race -timeout 40m ./examples/...
 	@echo "==> Validating demo contracts (offline, full validator over the closure)..."
 	@$(MAKE) -C examples/demo validate
-endif
 
 # NPM_CI is the frontend install every CI leg uses, with npm's own fetch retries
 # (the npm side of what release/scripts/retry.sh does for Go).
