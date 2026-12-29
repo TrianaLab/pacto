@@ -2694,6 +2694,12 @@ export interface components {
                 [key: string]: string;
             };
         };
+        "Block.Admit": {
+            /** @description The service the entry admits, <domain>/<service>: the label of a service that sends here */
+            admits: string;
+            /** @description The allow-list entry the change adds, <domain>/<service> or <domain>/<service>@<environment> */
+            entry: string;
+        };
         "Block.Affected": {
             /** @description The consumer the change reaches */
             service: string;
@@ -3327,6 +3333,8 @@ export interface components {
             name: string;
         };
         BlockPlan: {
+            /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
+            admits?: components["schemas"]["Block.Admit"][] | null;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
@@ -6098,6 +6106,8 @@ export interface components {
             name: string;
         };
         DeliveryError: {
+            /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
+            admits?: components["schemas"]["Block.Admit"][] | null;
             agent?: string;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
@@ -11304,6 +11314,8 @@ export interface components {
             heads?: components["schemas"]["Fleet.StackHead"][] | null;
             /** @description Each part two or more heads reach, folding under none of them, in name order */
             shared?: components["schemas"]["Fleet.StackShared"][] | null;
+            /** @description Why the needs of some configurations could not be read; when set, heads, shared parts and empty needs are partial and what those configurations need is unknown */
+            unread?: string;
         };
         "Fleet.ServiceRecord": {
             businessDomain?: string;
@@ -11896,6 +11908,8 @@ export interface components {
             admitted?: boolean;
             cluster?: string;
             environment?: string;
+            /** @description The service as an allow entry names it, <business domain>/<name>; with no business domain read, its registry domain and name */
+            label: string;
             serves?: string;
             service: string;
             tenant?: string;
@@ -15673,6 +15687,8 @@ export interface components {
         SessionSelf: {
             /** @description Delivery classifies the caller as an agent */
             agent: boolean;
+            /** @description The team what the caller makes is owned by unless they choose another of their teams: their one team; absent when they have none or several, so they choose */
+            owner?: string;
             /** @description The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix) */
             teams: string[] | null;
         };
@@ -20561,6 +20577,8 @@ export interface operations {
                 offering?: string;
                 /** @description Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities) */
                 consumes?: string;
+                /** @description Keeps the services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name): the services a field naming a service by what it serves offers (service entities) */
+                serves?: string;
                 /** @description With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted) */
                 phase?: "requested" | "provisioning" | "ready" | "failed" | "deleting" | "unknown";
                 scope?: string;

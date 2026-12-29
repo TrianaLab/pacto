@@ -13,10 +13,12 @@ import (
 // UseConsumer is one service that sends to a service through a use (a
 // service_reference edge of its newest revision): where it sets the use,
 // the name it uses, the environment and cluster of its target, the tenant
-// the allow entry that admits it maps it to and whether it is admitted (nil
-// when unknown: the provider's allow list was not read inline).
+// the allow entry that admits it maps it to, whether it is admitted (nil
+// when unknown: the provider's allow list was not read inline) and the
+// label an allow entry names it by.
 type UseConsumer struct {
 	Service     ServiceKey `json:"service"`
+	Label       string     `json:"label" doc:"The service as an allow entry names it, <business domain>/<name>; with no business domain read, its registry domain and name"`
 	Via         string     `json:"via"`
 	Serves      string     `json:"serves,omitempty"`
 	Environment string     `json:"environment,omitempty"`
@@ -52,7 +54,7 @@ func (q *Query) useConsumersOf(s *ServiceRecord) []UseConsumer {
 		}
 		serves, _, _ := UsedName(q.snap, rel)
 		env, cluster := ConsumerPlace(q.snap, rec, rel.Cluster)
-		c := UseConsumer{Service: rec.Key, Via: rel.Via, Serves: serves, Environment: env, Cluster: cluster}
+		c := UseConsumer{Service: rec.Key, Label: entryLabel(rec), Via: rel.Via, Serves: serves, Environment: env, Cluster: cluster}
 		c.Tenant, c.Admitted = q.admission(provider, s.Name, rec, newest, rel.Via, serves, env)
 		out = append(out, c)
 	}
@@ -60,6 +62,17 @@ func (q *Query) useConsumersOf(s *ServiceRecord) []UseConsumer {
 		return cmp.Or(strings.Compare(string(a.Service), string(b.Service)), strings.Compare(a.Via, b.Via))
 	})
 	return out
+}
+
+// entryLabel is rec as an allow entry names it, <business domain>/<name>
+// (block.Admit.Admits reads the same); with no business domain read, its
+// registry domain and name, or its name alone in the default domain.
+func entryLabel(rec *ServiceRecord) string {
+	domain, name := ParseServiceKey(rec.Key)
+	if d := cmp.Or(rec.BusinessDomain, domain); d != "" {
+		return d + "/" + name
+	}
+	return name
 }
 
 // admission is the tenant and admitted state of consumer rec, running rev
@@ -110,6 +123,18 @@ func (q *Query) servingConfiguration(provider *ContractRevision, configuration, 
 		}
 	}
 	return contract.Configuration{}, contract.InterfaceServe{}, false
+}
+
+// servesName reports whether the newest revision of s has a configuration
+// whose interface serves name (servingConfiguration): what a field naming
+// a service by what it serves (x-pacto-service) offers.
+func (q *Query) servesName(s *ServiceRecord, name string) bool {
+	rev := NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })
+	if rev == nil {
+		return false
+	}
+	_, _, found := q.servingConfiguration(rev, "", name)
+	return found
 }
 
 // ConsumerPlace is the environment and cluster of rec's target whose

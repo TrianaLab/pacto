@@ -46,10 +46,11 @@ export function loginUrl(hash: string, fresh = false): string {
  * and their teams. RC38: the teams and the agent class are the server's one
  * person.self record (GET /api/session self, pkg/dashboard personSelf), the
  * caller every permission is decided for and the teams /api/me names; the
- * client derives none of it from the session's groups.
+ * client derives none of it from the session's groups. owner is the team what they make is owned by unless they
+ * choose another (self.owner: their one team, '' when they have none or several, so they choose).
  */
-export type Actor = { name: string; agent: boolean; teams: string[] };
-export const actor = (): Actor => ({ name: session.data?.name || session.data?.user || '', agent: !!session.data?.self?.agent, teams: session.data?.self?.teams ?? [] });
+export type Actor = { name: string; agent: boolean; teams: string[]; owner: string };
+export const actor = (): Actor => ({ name: session.data?.name || session.data?.user || '', agent: !!session.data?.self?.agent, teams: session.data?.self?.teams ?? [], owner: session.data?.self?.owner ?? '' });
 // whoSaid writes an identity in full beside the person signed in (cold test 11 m11: alice@northwind.example read as the
 // signed-in alice@example.com): '(you)' when it is them, '(not you)' when only its name before the @ matches theirs
 export function whoSaidOf(id: string, me: string): string {

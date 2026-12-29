@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -38,8 +39,12 @@ func TestDemoObsStacks(t *testing.T) {
 	var plat struct {
 		Service struct {
 			Parts struct {
-				Head  map[string]string `json:"head"`
-				Empty []any             `json:"empty"`
+				Heads []struct {
+					Configuration string
+					Parts         []struct{ Configuration string } `json:"parts"`
+				} `json:"heads"`
+				Empty  []any  `json:"empty"`
+				Unread string `json:"unread"`
 			} `json:"parts"`
 			Configurations struct {
 				Items []obsCfg `json:"items"`
@@ -48,14 +53,8 @@ func TestDemoObsStacks(t *testing.T) {
 	}
 	obsDetail(t, createDemo(t), obsPlatform, &plat)
 	s := plat.Service
-	parts := 0
-	for _, head := range s.Parts.Head {
-		if head == obsHead {
-			parts++
-		}
-	}
-	if parts != len(obsParts) || len(s.Parts.Head) != len(obsParts) || len(s.Parts.Empty) != 0 {
-		t.Fatalf("parts %v, empty %v", s.Parts.Head, s.Parts.Empty)
+	if h := s.Parts.Heads; len(h) != 1 || h[0].Configuration != obsHead || len(h[0].Parts) != len(obsParts) || len(s.Parts.Empty) != 0 || s.Parts.Unread != "" {
+		t.Fatalf("parts %+v", s.Parts)
 	}
 	i := slices.IndexFunc(s.Configurations.Items, func(c obsCfg) bool { return c.Name == obsHead })
 	if i < 0 || s.Configurations.Items[i].Content.Title != "LGTM stack" {
@@ -69,8 +68,8 @@ func TestDemoObsStacks(t *testing.T) {
 func TestDemoObsSendsHere(t *testing.T) {
 	h := createDemo(t)
 	type consumer struct {
-		Service, Via, Tenant string
-		Admitted             *bool
+		Service, Via, Tenant, Label, Serves string
+		Admitted                            *bool
 	}
 	var plat struct {
 		Service struct {
@@ -81,7 +80,7 @@ func TestDemoObsSendsHere(t *testing.T) {
 	sh := plat.Service.SendsHere
 	admitted := func(c consumer) bool { return c.Admitted != nil && *c.Admitted }
 	if len(sh) != 2 || sh[0].Service != obsAdmitted || !admitted(sh[0]) || sh[0].Tenant != "payments."+obsAdmitted ||
-		sh[1].Service != obsAsking || sh[1].Admitted == nil || admitted(sh[1]) {
+		sh[1].Service != obsAsking || sh[1].Admitted == nil || admitted(sh[1]) || sh[0].Label != "payments/"+obsAdmitted || sh[1].Label != "payments/"+obsAsking {
 		t.Errorf("sends here %+v", sh)
 	}
 	var pay struct {
@@ -98,6 +97,11 @@ func TestDemoObsSendsHere(t *testing.T) {
 	q := fleet.NewQuery(demoFleet(t))
 	if u := q.UseConsumers(obsPlatform); len(u) != 2 {
 		t.Errorf("use consumers %+v", u)
+	}
+	// the services a field naming what obs-platform serves offers: the server's one rule (fleet serves)
+	res, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Serves: sh[0].Serves})
+	if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == obsPlatform }) {
+		t.Errorf("services serving %q: %+v %v", sh[0].Serves, res, err)
 	}
 }
 
@@ -121,6 +125,10 @@ func TestDemoObsAccessDraft(t *testing.T) {
 	p, _, err := writer.PlanPending(nil, ds[i].Change)
 	if err != nil || p.IntentDigest != ds[i].IntentDigest || !strings.Contains(string(p.Declarations), "payments/"+obsAsking) {
 		t.Fatalf("planned again: %v %q\n%s", err, p.IntentDigest, p.Declarations)
+	}
+	// the plan says whom the draft admits, which the Asks for access list reads (never a parse of its values)
+	if !slices.Contains(p.Admits, block.Admit{Entry: "payments/" + obsAsking, Admits: "payments/" + obsAsking}) {
+		t.Fatalf("admits %+v", p.Admits)
 	}
 }
 

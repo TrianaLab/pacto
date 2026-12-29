@@ -880,7 +880,7 @@
     say(multi.length >= 2 ? `${n.name} selected too: Combine into one offering makes the selected blocks one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'The selection to combine is cleared.');
   }
   function combine() {
-    const team = me?.owner || actor().teams[0] || '';
+    const team = me?.owner || actor().owner; // the service's served owner, else the one the server proposes (self.owner)
     keepCombined(scope, combinedCanvas(c, multi, uniqName(c, `${scope}-blocks`), team, me?.domain || teamDomain(team) || ''));
     location.hash = COMBINE.h;
   }

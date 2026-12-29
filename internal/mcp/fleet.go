@@ -1056,6 +1056,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"business_domain":   {Type: "string", Description: "Exact business domain, " + fleet.NoBusinessDomain + " for none or " + fleet.UnknownBusinessDomain + " for unknown"},
 			"offering":          {Type: "string", Description: "Services that provide this platform offering, and the offering itself"},
 			"consumes":          {Type: "string", Description: "Services that depend on or reference a provider of this platform offering"},
+			"serves":            {Type: "string", Description: "Services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name)"},
 			"phase":             {Type: "string", Description: "With consumes: only the consumers with a provisioning status of that offering in this phase", Enum: fleet.PhaseBuckets()},
 			"environment":       {Type: "string", Description: "With kind=target, the targets in this environment; otherwise it needs consumes and phase: only the consumers whose provisioning status in that phase is in this environment. A name no visible revision declares and no visible target reports is said so in the limitations"},
 			"cluster":           {Type: "string", Description: "Cluster UID as meta.clusters lists it: targets in that cluster, services with a target or an inferred workload there and revisions a target there runs. Other kinds ignore it, so with no kind it lists those three. An id no cluster has answers an empty list with a CLUSTER_FILTER_UNKNOWN limitation"},
@@ -1103,6 +1104,7 @@ type fleetEntitiesArgs struct {
 	BusinessDomain  string `json:"business_domain"`
 	Offering        string `json:"offering"`
 	Consumes        string `json:"consumes"`
+	Serves          string `json:"serves"`
 	Phase           string `json:"phase"`
 	Environment     string `json:"environment"`
 	Cluster         string `json:"cluster"`
@@ -1162,7 +1164,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 		a.Offset, a.Limit = pg.offset, pg.limit
 		f := fleet.EntityFilter{
 			Text: a.Text, Owner: a.Owner, OwnerKey: a.OwnerKey, BusinessDomain: a.BusinessDomain,
-			Offering: a.Offering, Consumes: a.Consumes, Phase: a.Phase, Environment: a.Environment, Cluster: a.Cluster, Ownership: a.Ownership, Gap: a.Gap, Status: a.Status, Sort: a.Sort, Limit: a.Limit, Offset: a.Offset,
+			Offering: a.Offering, Consumes: a.Consumes, Serves: a.Serves, Phase: a.Phase, Environment: a.Environment, Cluster: a.Cluster, Ownership: a.Ownership, Gap: a.Gap, Status: a.Status, Sort: a.Sort, Limit: a.Limit, Offset: a.Offset,
 			Template: a.Template, Declaration: a.Declaration, Group: a.Group, CreatedFrom: a.CreatedFrom,
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
