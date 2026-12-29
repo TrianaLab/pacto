@@ -2527,6 +2527,11 @@ export interface components {
             kind: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;
+            /**
+             * @description What the object is when it is no service or block, read from the fleet's sources: source, a data source (a member cluster's mesh, traces or workloads source included); cluster, a member cluster's target snapshot. Empty for a service, a block or an object the fleet holds no source of
+             * @enum {string}
+             */
+            objectKind?: "source" | "cluster";
             /** @description How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none */
             outcome?: string;
             /** @description Registry host */
@@ -3160,6 +3165,8 @@ export interface components {
             install?: components["schemas"]["Block.InstallDetail"];
             /** @description The block's kind, such as service, offering or golden-path */
             kind: string;
+            /** @description For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel) */
+            label?: string;
             /** @description The name consumers know the block by */
             name: string;
             /** @description In the summary: each sibling configuration the block's schema needs, by path and offering */
@@ -3337,6 +3344,8 @@ export interface components {
         BlockPlan: {
             /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
             admits?: components["schemas"]["Block.Admit"][] | null;
+            /** @description What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs */
+            after?: components["schemas"]["PlanAfter"];
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
@@ -3585,6 +3594,8 @@ export interface components {
             catalog?: string;
             /** @description The block's kind, such as service, offering or golden-path */
             kind: string;
+            /** @description For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel) */
+            label?: string;
             /** @description The name consumers know the block by */
             name: string;
             /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
@@ -4488,6 +4499,8 @@ export interface components {
             serviceKey: string;
         };
         DeclareAnswer: {
+            /** @description What follows the declaration once it is sent: the review of the team it goes to as a draft, a draft a person who may sign accepts, the delivery of the service's version, or nothing more */
+            after?: components["schemas"]["PlanAfter"];
             /** @description The exact pacto block command a person runs in a terminal */
             command?: string;
             /** @description The service's drafts, newest first, at most 20 */
@@ -4552,6 +4565,8 @@ export interface components {
             owner?: string;
             /** @description The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds */
             serviceKey: string;
+            /** @description A draft this declaration replaces: accepting it saves a new draft a person who may sign accepts, and the plan's after says so */
+            supersedes?: components["schemas"]["DraftRef"];
         };
         DeclarePlan: {
             baseline?: components["schemas"]["DeclareBaseline"];
@@ -6110,6 +6125,8 @@ export interface components {
         DeliveryError: {
             /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
             admits?: components["schemas"]["Block.Admit"][] | null;
+            /** @description What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs */
+            after?: components["schemas"]["PlanAfter"];
             agent?: string;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
@@ -13215,6 +13232,21 @@ export interface components {
             provenance: "declared" | "observed" | "inferred" | "default" | "unknown";
             /** @description What the placement was found from: hand-written, policy, pacto, inferred-from, gitops-source or environment-name */
             source?: string;
+        };
+        PlanAfter: {
+            /**
+             * @description review: the change waits as a draft until someone accepts it; deliver: a service's new version is delivered next; none: once published, the change is done
+             * @enum {string}
+             */
+            code: "review" | "deliver" | "none";
+            /** @description deliver: the service whose new version is delivered next */
+            service?: string;
+            /** @description review: the team whose Review the draft waits in; absent when a person who may sign accepts it */
+            team?: string;
+            /** @description The step in words */
+            text: string;
+            /** @description deliver: that version */
+            version?: string;
         };
         PolicyInfo: {
             content?: string;

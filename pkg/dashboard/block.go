@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -29,6 +30,7 @@ import (
 type BlockView struct {
 	Kind      string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
 	Name      string        `json:"name" doc:"The name consumers know the block by"`
+	Label     string        `json:"label,omitempty" doc:"For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel)"`
 	Ref       string        `json:"ref" doc:"The block's reference, repo:version@digest"`
 	Origin    string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
 	Signer    string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
@@ -82,6 +84,9 @@ func blockViewOf(b block.Block) BlockView {
 		v.RendersOn = bind.RendersOn
 	}
 	v.Values = b.Values()
+	if t, ok := v.Values["type"].(string); ok && b.Kind == block.KindPolicy {
+		v.Label = facts.GateLabel(b.Name, t)
+	}
 	return v
 }
 
@@ -392,6 +397,7 @@ type BlockPlan struct {
 	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
 	Admits         []block.Admit       `json:"admits,omitempty" doc:"For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks"`
 	Covers         []string            `json:"covers,omitempty" doc:"For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records"`
+	After          *PlanAfter          `json:"after,omitempty" doc:"What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs"`
 	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
 
@@ -570,7 +576,8 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		out := planView(p, ticket)
-		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
+		refused := mayPublish(requestFrom(ctx), w, c)
+		out.NotPublishable, out.After = notPublishable(refused), s.blockPlanAfter(ctx, c, refused)
 		if err == nil && out.IntentDigest == "" && len(out.Refusals) == 0 {
 			// a plan publish cannot take always says why (R15-fields): the page reads this refusal, never words of its own
 			err = refusal.New(refusal.Unplannable, RequestPath, "Pacto planned no intent digest for this change, so nothing can publish it: plan it again")
