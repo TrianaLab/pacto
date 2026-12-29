@@ -91,3 +91,12 @@ export const modKey = (nav?: { platform?: string; userAgent?: string }): string 
 // the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered: busy, never refused. Here, not
 // in kit/validation.ts, so the shell's Act reads it without pulling the form kit into the first load (TestFirstLoadBudget)
 export const CHECKING = 'Pacto is checking these values.';
+
+// a served reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
+// keeps the name's case
+export const sentenceOf = (s: string, names: string[] = []) => {
+  const t = s.trim();
+  if (!t) return '';
+  const keep = names.some((n) => t.startsWith(n) && !/[A-Za-z0-9]/.test(t[n.length] ?? ' '));
+  return (keep ? t : t[0].toUpperCase() + t.slice(1)) + (/[.!?]$/.test(t) ? '' : '.');
+};
