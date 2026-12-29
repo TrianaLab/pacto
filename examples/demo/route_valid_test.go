@@ -41,7 +41,7 @@ func TestDemoRouteThroughSharedGatewayIsValid(t *testing.T) {
 	var refused struct{ Code, Path, Message string }
 	_ = json.Unmarshal(rec.Body.Bytes(), &refused)
 	if rec.Code == http.StatusOK || refused.Code != "TierNotTunable" || refused.Path != "environments[0].file" ||
-		!strings.HasPrefix(refused.Message, validation.InvalidAt(svc, refused.Path, "environment prod: "+name+".visibility is contract-tier")) {
+		!strings.HasPrefix(refused.Message, "T"+validation.InvalidAt(svc, refused.Path, "environment prod: "+name+".visibility is contract-tier")[1:]) {
 		t.Fatalf("a visibility of its own in prod: %d %s", rec.Code, rec.Body)
 	}
 
