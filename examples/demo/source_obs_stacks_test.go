@@ -84,6 +84,22 @@ func TestDemoObsSendsHere(t *testing.T) {
 		sh[1].Service != obsAsking || sh[1].Admitted == nil || admitted(sh[1]) || sh[0].Label != "payments/"+obsAdmitted || sh[1].Label != "payments/"+obsAsking {
 		t.Errorf("sends here %+v", sh)
 	}
+	checkObsPaymentsBehind(t, h)
+	q := fleet.NewQuery(demoFleet(t))
+	if u := q.UseConsumers(obsPlatform); len(u) != 2 {
+		t.Errorf("use consumers %+v", u)
+	}
+	// the services a field naming what obs-platform serves offers: the server's one rule (fleet serves)
+	res, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Serves: sh[0].Serves})
+	if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == obsPlatform }) {
+		t.Errorf("services serving %q: %+v %v", sh[0].Serves, res, err)
+	}
+}
+
+// checkObsPaymentsBehind checks obs-payments reads behind the golden path
+// it came from, whose newest version is 1.1.0.
+func checkObsPaymentsBehind(t *testing.T, h http.Handler) {
+	t.Helper()
 	var pay struct {
 		Service struct {
 			Origin struct {
@@ -94,15 +110,6 @@ func TestDemoObsSendsHere(t *testing.T) {
 	obsDetail(t, h, obsPayments, &pay)
 	if pay.Service.Origin.Behind == nil || pay.Service.Origin.Behind.Newest != "1.1.0" {
 		t.Errorf("obs-payments origin %+v", pay.Service.Origin)
-	}
-	q := fleet.NewQuery(demoFleet(t))
-	if u := q.UseConsumers(obsPlatform); len(u) != 2 {
-		t.Errorf("use consumers %+v", u)
-	}
-	// the services a field naming what obs-platform serves offers: the server's one rule (fleet serves)
-	res, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Serves: sh[0].Serves})
-	if err != nil || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Label == obsPlatform }) {
-		t.Errorf("services serving %q: %+v %v", sh[0].Serves, res, err)
 	}
 }
 
