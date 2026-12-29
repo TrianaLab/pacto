@@ -3610,7 +3610,7 @@ Review and publish) the promoter applies from OCI.
 the workload. --domain is the business domain, such as payments. An AI agent
 is a service too: its tools are an mcp interface, the model it calls is a
 dependency and its eval suite is a checks entry; see
-https://pacto.run/latest/contract-reference/checks/#an-agent-is-a-service.
+https://pacto.run/latest/contract-reference/#an-agent-is-a-service.
 
 Several folders are each pactified, with a summary at the end. --cluster
 drafts a contract for every workload in the namespaces that no Pacto
@@ -4359,7 +4359,7 @@ pacto skills [flags]
 
 ## `pacto stats`
 
-Pacto can record what it catches as unsigned statistics in a registry you name; pacto stats and the dashboard Metrics page total them, and nothing leaves your registry. Total the run records in a stats repository for a time window, as text or JSON. Run records are unsigned statistics about Pacto runs: nothing that decides ever reads them, and this command only reads. Every answer says how many records were read, how many could not be read and which bound cut the read; a rate with nothing to take it over is marked unknown. With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. See https://pacto.run/latest/measure-what-pacto-does/.
+Pacto can record what it catches as unsigned statistics in a registry you name; pacto stats and the dashboard Metrics page total them, and nothing leaves your registry. Total the run records in a stats repository for a time window, as text or JSON. Run records are unsigned statistics about Pacto runs: nothing that decides ever reads them, and this command only reads. Every answer says how many records were read, how many could not be read and which bound cut the read; a rate with nothing to take it over is marked unknown. With --by owner or --by domain, owner and domain are inferred from the fleet snapshot the fleet source flags build. See https://pacto.run/latest/investigate-a-problem/#measure-what-pacto-does.
 
 ```
 pacto stats [flags]
