@@ -24,14 +24,14 @@ const (
 // It is served beside every schema a surface draws, so no reader names
 // the keywords.
 type Slot struct {
-	Path        string            `json:"path" doc:"Dotted field path"`
-	Kind        string            `json:"kind" enum:"need,use" doc:"need: a sibling configuration; use: a service"`
+	Path        string            `json:"path" doc:"Field path"`
+	Kind        string            `json:"kind" enum:"need,use" doc:"need or use"`
 	Offering    string            `json:"offering,omitempty" doc:"A need's offering"`
 	Serves      string            `json:"serves,omitempty" doc:"A use's served name"`
-	Required    bool              `json:"required,omitempty"`
-	Adapter     string            `json:"adapter,omitempty"`
-	Fills       map[string]string `json:"fills,omitempty" doc:"A use: sibling field to report status path"`
-	Description string            `json:"description,omitempty"`
+	Required    bool              `json:"required,omitempty" doc:"Required"`
+	Adapter     string            `json:"adapter,omitempty" doc:"Adapter key"`
+	Fills       map[string]string `json:"fills,omitempty" doc:"Field to status path"`
+	Description string            `json:"description,omitempty" doc:"Field text"`
 }
 
 // Value is the value values (a configuration's values) set at s, nil when

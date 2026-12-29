@@ -15537,21 +15537,24 @@ export interface components {
             value: string;
         };
         "Schemax.Slot": {
+            /** @description Adapter key */
             adapter?: string;
+            /** @description Field text */
             description?: string;
-            /** @description A use: sibling field to report status path */
+            /** @description Field to status path */
             fills?: {
                 [key: string]: string;
             };
             /**
-             * @description need: a sibling configuration; use: a service
+             * @description need or use
              * @enum {string}
              */
             kind: "need" | "use";
             /** @description A need's offering */
             offering?: string;
-            /** @description Dotted field path */
+            /** @description Field path */
             path: string;
+            /** @description Required */
             required?: boolean;
             /** @description A use's served name */
             serves?: string;
