@@ -321,9 +321,8 @@ describe('the catalog pages', () => {
   });
 
   it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', () => {
-    // TODO PR #680: offering.consumers.services is the one count once the server sends it
-    const d64 = { ...detail, offering: { ...detail.offering, consumers: { ...detail.offering.consumers, services: 64 } } };
-    show('#/offerings/postgresql', { page: { ...page({}, d64), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 1, hidden: 0 } } });
+    // the served user count (the offering's consumers fact, each service once), never the rows the detail lists
+    show('#/offerings/postgresql', { page: { ...page({}, detail), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 64, hidden: 0 } } });
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64 services.');
     expect(document.body.textContent).toContain('64 services request it');
     unmount(app!); app = undefined; document.body.innerHTML = '';
