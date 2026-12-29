@@ -39,13 +39,13 @@
 - {rule: cost/actual-spend, path: internal/mcp/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: cost/actual-spend, path: pkg/dashboard/, count: 2, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: cost/actual-spend, path: pkg/dashboard/frontend/, count: 2, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
-- {rule: cost/cloud-costs, path: pkg/dashboard/frontend/, count: 5, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
+- {rule: cost/cloud-costs, path: pkg/dashboard/frontend/, count: 3, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: cost/cost-sources, path: docs/, count: 5, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: cost/cost-sources, path: internal/cli/, count: 4, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
 - {rule: cost/cost-sources, path: internal/fleetsrc/, count: 6, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
 - {rule: cost/cost-sources, path: internal/mcp/, count: 3, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
 - {rule: cost/cost-sources, path: pkg/dashboard/, count: 1, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
-- {rule: cost/cost-sources, path: pkg/dashboard/frontend/, count: 4, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
+- {rule: cost/cost-sources, path: pkg/dashboard/frontend/, count: 3, owner: W12, why: "the cost sweep renames it (section 3, E1)"}
 - {rule: edit/your-changes, path: pkg/dashboard/frontend/, count: 25, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: emergency-access/break-glass, path: docs/, count: 10, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: emergency-access/break-glass, path: integrations/kubernetes/charts/, count: 17, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
