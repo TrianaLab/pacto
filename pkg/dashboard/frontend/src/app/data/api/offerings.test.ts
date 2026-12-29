@@ -303,6 +303,18 @@ describe('a request status read', () => {
     entities.mockResolvedValue(list([]));
     expect(await requestStatus('cache', 'orders')).toBeNull();
   });
+  // rule 7 at scale 1000: the offering's consumer preview is bounded, so a service past its first page read as not using it
+  it("reads the service's own uses, never the offering's bounded consumer preview", async () => {
+    const { requestStatus } = await import('./offerings.ts');
+    entities.mockImplementation((q: { kinds: string[] }) => Promise.resolve(list(q.kinds[0] === 'service' ? [{ kind: 'service', key: 'service:orders', label: 'orders' }] : [{ kind: 'offering', key: 'offering:cache', label: 'cache' }])));
+    const prov = [{ environment: 'prod', phase: 'Requested' }];
+    detail.mockImplementation((k: string) => Promise.resolve(k === 'service'
+      ? { entity: { kind: 'service', key: 'service:orders', label: 'orders' }, service: { consumedOfferings: { items: [{ offering: 'cache', consumer: { label: 'orders' }, provisioning: prov }, { offering: 'queue', consumer: { label: 'orders' } }] } } }
+      : { entity: { kind: 'offering', key: 'offering:cache', label: 'cache' }, offering: { consumers: { items: [], truncated: true } } }));
+    const st = await requestStatus('cache', 'orders');
+    expect(st?.uses).toBe(true);
+    expect(st?.provisioning).toEqual(prov);
+  });
 });
 
 // R11-04 (RC06): Works in names each environment once, in the platform map's name
