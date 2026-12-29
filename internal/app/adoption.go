@@ -302,11 +302,9 @@ func (d *Delivery) switchesOf(ctx context.Context, o delivery.DeclaredObject) (o
 }
 
 // switches says op is a source switch of o: its reason, the declaration
-// sentence, ends with o or names it before a comma.
+// sentence, names o (delivery.DeclaredObject.NamedIn).
 func switches(op *delivery.OperationObject, o delivery.DeclaredObject) bool {
-	what := " " + o.Kind + " " + o.Namespace + "/" + o.Name
-	r := op.Spec.Reason
-	return op.Spec.Facet == delivery.FacetSource && op.Spec.Source != nil && (strings.HasSuffix(r, what) || strings.Contains(r, what+","))
+	return op.Spec.Facet == delivery.FacetSource && op.Spec.Source != nil && o.NamedIn(op.Spec.Reason)
 }
 
 // placedStage is the Stage beside o: the open switch's, the one o's apply-ref
@@ -344,7 +342,7 @@ func operatorRefusal(o delivery.DeclaredObject, stage *delivery.StageObject) []*
 	for _, c := range stage.Status.Conditions {
 		if code, ok := refusal.Parse(c.Reason); ok && c.Type == "Adopted" && c.Status == "False" {
 			return []*refusal.Refusal{refusal.New(code, "metadata.annotations["+delivery.AnnotationDelivery+"]", c.Message).
-				WithSubject(o.Kind + " " + o.Namespace + "/" + o.Name)}
+				WithSubject(o.Words())}
 		}
 	}
 	return nil

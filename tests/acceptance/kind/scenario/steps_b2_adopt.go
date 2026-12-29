@@ -11,18 +11,19 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
 
 // adoptStep is the declarative adoption (#632) as a person drives it
-// (adoption-lib.sh): alice's private Sigstore, her signed pacto commands,
+// (the former adoption lib): alice's private Sigstore, her signed pacto commands,
 // the adoption steps she publishes, the signed statements the operator
 // publishes and the fingerprint of an object Pacto must not write. One mode
 // each:
 //
-//	adopt: {signer: {}}                 alice's Sigstore serves and the operator takes it as an approver signer; save: SIGNERS
-//	adopt: {sign: [block, publish, ...]} pacto ARGS as alice, signed keylessly through it
+//	adopt: {signer: {}}                 alice's Sigstore and identity provider serve and the operator takes them as an approver signer; save: SIGNERS
+//	adopt: {sign: [block, publish, ...]} pacto ARGS as alice, signed keylessly after her login
 //	adopt: {publish: {kind, namespace, name, step, registry, want: GATE/DELIVERY}}
 //	adopt: {statement: REPO:TAG}        the DSSE payload of the signed statement at REPO:TAG (forwarded registry)
 //	adopt: {fingerprint: {kind, namespace, name}}  a digest of the object's labels, pacto annotations and spec
@@ -84,8 +85,11 @@ func (d *adoptStep) Validate() []error {
 
 // The saved names alice's Sigstore leaves for the commands she signs.
 const (
-	adoptFulcio, adoptTSA, adoptToken, adoptRoot = "ADOPT_FULCIO_URL", "ADOPT_TSA_URL", "ADOPT_TOKEN", "ADOPT_ROOT"
-	settingsIssuer                               = "https://idp-settings.acme.test"
+	adoptFulcio, adoptTSA, adoptIssuer, adoptRoot = "ADOPT_FULCIO_URL", "ADOPT_TSA_URL", "ADOPT_ISSUER", "ADOPT_ROOT"
+	adoptLogin, adoptSignBin                      = "ADOPT_LOGIN", "ADOPT_SIGNER"
+	// alice is the person who signs, as EMAIL:PASSWORD of her identity
+	// provider (keylesssign -person).
+	alice = "alice@acme.test:alice-password"
 )
 
 func (d *adoptStep) Run(ctx context.Context, r *Runner, s *scope, a Action) error {
@@ -124,10 +128,11 @@ func (d *adoptStep) Result(ctx context.Context, r *Runner, s *scope, _ Action) (
 	return read()
 }
 
-// signer starts alice's private Sigstore (keylesssign -serve) for the rest
-// of the run and upgrades the release to take its issuer as an approver
-// signer: the operator applies an adoption step or a settings declaration
-// only once a person it names signed it.
+// signer starts alice's private Sigstore and identity provider
+// (keylesssign -serve -person) for the rest of the run and upgrades the
+// release to take that issuer as an approver signer: the operator applies an
+// adoption step or a settings declaration only once a person it names
+// signed it.
 func (d *adoptStep) signer(ctx context.Context, r *Runner, s *scope, a Action) error {
 	g := d.Signer
 	f, err := s.expandAll([]string{orDefault(g.Chart, "${OP_CHART}"), orDefault(g.Namespace, "${NS}"), orDefault(g.Signer, "${SIGN_BIN}"),
@@ -136,7 +141,7 @@ func (d *adoptStep) signer(ctx context.Context, r *Runner, s *scope, a Action) e
 		return err
 	}
 	chart, ns, bin, root, envFile := f[0], f[1], f[2], f[3], f[4]
-	stop, err := r.cmd.Start(Cmd{Argv: []string{bin, "-root", root, "-serve", envFile}, Env: s.environ()})
+	stop, err := r.cmd.Start(Cmd{Argv: []string{bin, "-root", root, "-serve", envFile, "-person", alice}, Env: s.environ()})
 	if err != nil {
 		return err
 	}
@@ -144,7 +149,7 @@ func (d *adoptStep) signer(ctx context.Context, r *Runner, s *scope, a Action) e
 	var env map[string]string
 	err = r.poll(ctx, 90*time.Second, 3*time.Second, "alice's private Sigstore serves", func() (bool, string, error) {
 		env = shellAssignments(envFile)
-		return env["FULCIO_URL"] != "" && env["TSA_URL"] != "", "it wrote no FULCIO_URL and TSA_URL to " + envFile, nil
+		return env["FULCIO_URL"] != "" && env["TSA_URL"] != "" && env["OIDC_ISSUER"] != "", "it wrote no FULCIO_URL, TSA_URL and OIDC_ISSUER to " + envFile, nil
 	})
 	if err != nil {
 		return err
@@ -153,7 +158,7 @@ func (d *adoptStep) signer(ctx context.Context, r *Runner, s *scope, a Action) e
 	if err != nil {
 		return err
 	}
-	signers := []map[string]string{{"issuer": settingsIssuer, "usernamePrefix": "oidc:", "subjects": `[^@]+@acme\.test`, "trustedRoot": string(rootJSON)}}
+	signers := []map[string]string{{"issuer": env["OIDC_ISSUER"], "usernamePrefix": "oidc:", "subjects": `[^@]+@acme\.test`, "trustedRoot": string(rootJSON)}}
 	// Unescaped, as jq writes it: the trusted root is JSON the chart embeds.
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -165,9 +170,8 @@ func (d *adoptStep) signer(ctx context.Context, r *Runner, s *scope, a Action) e
 	if !upgrade.ok() {
 		return fail("the operator takes alice's approver signer", upgrade.combined())
 	}
-	claims, _ := json.Marshal(map[string]string{"sub": "alice@acme.test", "email": "alice@acme.test", "email_verified": "true", "iss": settingsIssuer})
-	s.saved[adoptFulcio], s.saved[adoptTSA], s.saved[adoptRoot] = env["FULCIO_URL"], env["TSA_URL"], root
-	s.saved[adoptToken] = "e30." + base64.RawURLEncoding.EncodeToString(claims) + ".sig"
+	s.saved[adoptFulcio], s.saved[adoptTSA], s.saved[adoptIssuer], s.saved[adoptRoot] = env["FULCIO_URL"], env["TSA_URL"], env["OIDC_ISSUER"], root
+	s.saved[adoptLogin], s.saved[adoptSignBin] = envFile, bin
 	return r.save(s, a.Save, Result{Stdout: string(b)})
 }
 
@@ -195,9 +199,10 @@ func adoptEnv(s *scope) ([]string, error) {
 	return append(reg, "GITHUB_ACTIONS=", "GITLAB_CI=", "SIGSTORE_ID_TOKEN=", "ACTIONS_ID_TOKEN_REQUEST_URL=", "COSIGN_PASSWORD="), nil
 }
 
-// adoptPacto runs ${PACTO} args as a person, env added last.
-func (r *Runner) adoptPacto(ctx context.Context, s *scope, env []string, args ...string) (Result, error) {
-	base, err := adoptEnv(s)
+// adoptPacto runs ${PACTO} args as a person, through wrap (the argv that
+// runs it, none for none).
+func (r *Runner) adoptPacto(ctx context.Context, s *scope, wrap []string, args ...string) (Result, error) {
+	env, err := adoptEnv(s)
 	if err != nil {
 		return Result{}, err
 	}
@@ -205,18 +210,20 @@ func (r *Runner) adoptPacto(ctx context.Context, s *scope, env []string, args ..
 	if err != nil {
 		return Result{}, err
 	}
-	return r.runIn(ctx, s, "", append(base, env...), "", append([]string{pacto}, args...)...), nil
+	return r.runIn(ctx, s, "", env, "", slices.Concat(wrap, []string{pacto}, args)...), nil
 }
 
-// adoptSign runs ${PACTO} args as alice, signed keylessly through her
-// Sigstore (adopt signer first).
+// adoptSign runs ${PACTO} args as alice, signed keylessly after her own
+// interactive login (keylesssign -as opens the login address the command
+// prints, as her browser would): an ambient token is never a person, so a
+// publish it signs is only a draft (adopt signer first).
 func (r *Runner) adoptSign(ctx context.Context, s *scope, args ...string) (Result, error) {
-	f, err := s.expandAll([]string{"${" + adoptToken + "}", "${" + adoptFulcio + "}", "${" + adoptTSA + "}", "${" + adoptRoot + "}"})
+	f, err := s.expandAll([]string{"${" + adoptIssuer + "}", "${" + adoptFulcio + "}", "${" + adoptTSA + "}", "${" + adoptRoot + "}", "${" + adoptSignBin + "}", "${" + adoptLogin + "}"})
 	if err != nil {
 		return Result{}, fmt.Errorf("alice signs only once her Sigstore serves (adopt signer): %w", err)
 	}
-	args = append(args, "--fulcio-url", f[1], "--timestamp-url", f[2], "--rekor-url", "", "--trusted-root", f[3])
-	return r.adoptPacto(ctx, s, []string{"SIGSTORE_ID_TOKEN=" + f[0]}, args...)
+	args = append(args, "--oidc-issuer-url", f[0], "--fulcio-url", f[1], "--timestamp-url", f[2], "--rekor-url", "", "--trusted-root", f[3])
+	return r.adoptPacto(ctx, s, []string{f[4], "-as", alice, "-login", f[5]}, args...)
 }
 
 // publish has alice plan the adoption step and, when the plan refuses
@@ -246,18 +253,17 @@ func (d *adoptStep) publish(ctx context.Context, r *Runner, s *scope, a Action) 
 	out := Result{Stdout: plan.Stdout}
 	if pl.Intent != "" && len(pl.Refusals)+len(pl.Detail.Refusals) == 0 {
 		args[1] = "publish"
-		res, err := r.adoptSign(ctx, s, append(args[:len(args)-2], "--intent", pl.Intent, "-o", "json")...)
-		if err != nil {
+		// The answer is stdout; stderr carries her login's prompt.
+		if out, err = r.adoptSign(ctx, s, append(args[:len(args)-2], "--intent", pl.Intent, "-o", "json")...); err != nil {
 			return err
 		}
-		out = Result{Stdout: res.combined()}
 	}
 	if want != "" {
 		var ans struct {
 			Ref string `json:"ref"`
 		}
 		if json.Unmarshal([]byte(out.Stdout), &ans) != nil || ans.Ref == "" {
-			return fail("alice publishes the %s step of %s %s/%s", out.Stdout, step, kind, ns, name)
+			return fail("alice publishes the %s step of %s %s/%s", out.combined(), step, kind, ns, name)
 		}
 		err := r.poll(ctx, 6*time.Minute, 3*time.Second, fmt.Sprintf("the operator applies the %s step of %s %s/%s: its annotations read %s", step, kind, ns, name, want),
 			func() (bool, string, error) {
