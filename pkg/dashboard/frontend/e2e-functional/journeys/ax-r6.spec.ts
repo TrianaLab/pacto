@@ -12,12 +12,13 @@ test.describe('UC-METRICS', () => {
     await expect(sec.locator('[data-metrics-chips]')).toContainText('payments-service');
     const prom = sec.locator('a[data-metric="promotions"]');
     await expect(prom).toContainText('deploy frequency', { timeout: 20_000 });
-    const n = ((await prom.locator('b').textContent()) ?? '').trim();
-    // the next step: open the records behind the figure; the header says the same count, with the same chips
+    // one figure, one place (29993e3e62): the page's metric is a way into Metrics with no number of its own
+    await expect(prom, 'no figure beside Metrics\' own').not.toContainText(/\d/);
+    // the next step: open the records behind it; Metrics counts them, with the same chips
     await prom.click();
     await settled(page);
     await expect(page).toHaveURL(/#\/metrics\/runs\?.*metric=promotions/);
-    if (n !== 'Unknown') await expect(view(page).locator('[data-runs-header]')).toContainText(`${n} `);
+    await expect(view(page).locator('[data-runs-header]')).toContainText(/\d+ |Unknown/);
     await expect(view(page).locator('[data-runs-chip]').first()).toHaveText('last 90 days');
     await expect(view(page).locator('[data-runs-chip]').filter({ hasText: 'payments-service' })).toHaveCount(1);
   });

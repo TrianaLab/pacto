@@ -53,7 +53,8 @@ test.describe('UC-BACKUP', () => {
     const d = page.locator('[role=dialog]');
     await expect(d).toContainText('Restore database (subscriptions, ', { timeout: 20_000 });
     await d.locator('input[data-opf=from][value=pitr]').check();
-    await expect(d.locator('[data-pit-window]'), 'the range in the field\'s time zone').toContainText(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone));
+    // the zone as every page names it (lib/format.ts zoneName, R6-33: "CET", "GMT+1", "UTC"), so the check holds in any zone
+    await expect(d.locator('[data-pit-window]'), 'the range in the field\'s time zone').toContainText(await page.evaluate(() => new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((x) => x.type === 'timeZoneName')?.value ?? 'UTC'));
     const at = d.locator('input[data-opf=pitr]');
     const [min, max] = [await at.getAttribute('min'), await at.getAttribute('max')];
     expect(min && max, 'the field is bounded by the record').toBeTruthy();
@@ -67,12 +68,15 @@ test.describe('UC-BACKUP', () => {
     await at.fill(max!);
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     await expect(page.locator('#toast')).toContainText(/Restore of database/, { timeout: 20_000 });
-    const asked = view(page).locator('[data-db-asked] li').first();
+    // the request's own record row, never the row drawn while it is being sent (7874e456fe, R17-10: "now sent: Undo in the
+    // notice takes it back" until the record is read)
+    const asked = view(page).locator('[data-db-asked] li[data-db-asked-op="restore"]').first();
     await expect(asked, 'the request is listed on its page').toContainText('Restore asked for', { timeout: 30_000 });
+    await expect(view(page).locator('[data-db-asked] li[data-db-asked-op="sent"]'), 'the sent row gives way to the record').toHaveCount(0, { timeout: 30_000 });
     const said = (await asked.textContent())!.trim();
     // a reload replays it at the time it was made: the same request, at the same time, still waiting
     await open(page, '#/services/subscriptions/data/database');
-    await expect(view(page).locator('[data-db-asked] li').first()).toHaveText(said, { timeout: 30_000 });
+    await expect(view(page).locator('[data-db-asked] li[data-db-asked-op="restore"]').first()).toHaveText(said, { timeout: 30_000 });
   });
 
   test('[UC-BACKUP] happy: find the last backup of the database from search in two clicks', async ({ page }) => {
@@ -150,9 +154,11 @@ test.describe('UC-BACKUP sections', () => {
       await d.locator('.dlg-foot .btn.primary, .actions .btn.primary').first().click();
       await expect(ok, `backup ${i} is listed`).toHaveCount(i, { timeout: 60_000 });
     }
-    const metric = view(page).locator('[data-metric=backups] b');
-    await expect(metric, 'Metrics counts the two backups the card lists').toHaveAttribute('data-fact-value', '2', { timeout: 20_000 });
     await expect(view(page).locator('[data-db-range]'), 'the range never counts one beside two').not.toContainText('one backup');
-    await expect(view(page).getByText('2 events in all'), 'the Audit section reads both').toBeVisible({ timeout: 20_000 });
+    // the Audit section lists both, with no number of its own (2703b8f6d8: an Audit log section links to its home uncounted)
+    await expect(view(page).getByRole('region', { name: 'Audit log' }).getByRole('listitem').filter({ hasText: 'backed up' }), 'the Audit section reads both').toHaveCount(2, { timeout: 20_000 });
+    // one figure, one place (29993e3e62): the page's Metrics section is a way into Metrics, which counts the two backups
+    await view(page).locator('a[data-metric=backups]').click();
+    await expect(view(page).locator('[data-runs-header]'), 'Metrics counts the two backups the card lists').toContainText(/^\D*2 /, { timeout: 20_000 });
   });
 });

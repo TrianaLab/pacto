@@ -530,7 +530,9 @@ test.describe('UC-HOME rebuilt', () => {
     for (const gone of ['#summary', '.meline', '#home-now', '#me-bar']) await expect(view(page).locator(gone), gone).toHaveCount(0);
     await expect(view(page)).not.toContainText(/things need you|need you\b|Needs someone/);
     await expect(view(page).getByText(/as of /i), 'one as-of on the page').toHaveCount(1);
-    await expect(view(page).locator('#home-stopped'), 'one line closes the page').toContainText(/^(Last 24 h: .* stopped before prod\.|Pacto reads no run records here)/);
+    await expect(view(page).locator('#home-stopped'), 'one line closes the page').toContainText(/^(Last 24 h: (Pacto stopped breaking changes|no breaking change stopped) before prod\.|Pacto reads no run records here)/);
+    // one figure, one place (29993e3e62): how many it stopped is Metrics', the line counts nothing
+    await expect(view(page).locator('#home-stopped')).not.toContainText(/\d+ breaking changes?/);
   });
   test('[UC-HOME] edge: no fix text exists only in a tooltip, and every Fix says which release it keeps waiting', async ({ page }) => {
     await open(page, '#/');

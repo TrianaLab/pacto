@@ -39,10 +39,10 @@ test.describe('cold test round 8', () => {
     await view(page).locator('[data-cb-pq]').fill('redis'); await view(page).locator('[data-cb-pal="off:redis"]').click(); await view(page).locator('[data-cb-pq]').fill('');
     // r8 C3: the draft names who started it and when
     await expect(view(page).locator('[data-cb-author]')).toHaveText(/^Started by .+ at \d{4}-\d\d-\d\d \d\d:\d\d, kept in this browser\.$/);
-    // R12-25 (RC63): one undo control: the bar's Undo says Undo connect while the auto-made connection is the last step,
-    // and the toast carries no second one
+    // R12-25 (RC63): one undo control, and the toast carries no second one; Undo keeps one label (1a399f8ff4), its tooltip
+    // says it undoes the connection while that is the last step
     await expect(page.locator('#toast [data-toast-act]'), 'no second undo in the toast').toHaveCount(0);
-    await view(page).locator('[data-cb-undo]', { hasText: 'Undo connect' }).click();
+    await view(page).locator('[data-cb-undo][title="Undo the connection you just made"]').click();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
     await expect.poll(async () => (await laidOut(page)).out, { message: 'nothing is cut off after the undo' }).toBe(0);
     expect((await laidOut(page)).off, 'every block stands on a platform').toEqual([]);

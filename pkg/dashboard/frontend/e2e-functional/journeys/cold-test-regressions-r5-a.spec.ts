@@ -256,10 +256,13 @@ test.describe('cold test round 5, lane A', () => {
     const list = view(page).locator('[data-cb-changes] li');
     // one change the person sees: the block with the connection it implies (cold test 11 C17)
     await expect(list).toHaveText([new RegExp(`^Add a cache (.* )?for ${SVC}`)]);
-    // R12-25 (RC63): one undo control: the bar's Undo says Undo connect while the auto-made connection is the last step,
-    // and the toast carries no second one
+    // R12-25 (RC63): one undo control, and the toast carries no second one. Undo keeps one label (1a399f8ff4, one name per
+    // control): while the auto-made connection is the last step its tooltip says it undoes the connection
     await expect(page.locator('#toast [data-toast-act]'), 'no second undo in the toast').toHaveCount(0);
-    await view(page).locator('[data-cb-undo]', { hasText: 'Undo connect' }).click();
+    const undoConn = view(page).locator('[data-cb-undo]');
+    await expect(undoConn).toHaveText('Undo');
+    await expect(undoConn).toHaveAttribute('title', 'Undo the connection you just made');
+    await undoConn.click();
     await expect(list, 'the block stays, unconnected').toHaveText([/^No service uses cache yet: use it in /]);
     await expect(view(page).locator('.cb-room .iso-n[data-name="cache"]')).toBeVisible();
     await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);

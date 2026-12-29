@@ -160,12 +160,13 @@ test.describe('cold test round 5, lane C', () => {
     expect(clipped, 'no control is cut off').toEqual([]);
     const zoom1 = (await room(page).locator('[data-z="1.25"]').boundingBox())!;
     expect(Math.abs(zoom1.y - zoom0.y), 'the zoom buttons keep their place as the status changes').toBeLessThan(2);
-    // a blocked reason wraps inside the bar
+    // the plan's refusal wraps inside the panel: the builder judges nothing itself (575c50a770 deleted its blockedOf, R15-forms),
+    // the probe plan's refusal stands in the panel's alert in words, whole, and Review opens to say it again
     await pal(page, 'http-route');
-    const why = view(page).locator('#cf-why');
-    await expect(why).toBeVisible();
-    const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = document.querySelector('.cb-room')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || getComputedStyle(e).whiteSpace === 'nowrap'; });
-    expect(cut, 'the reason publishing is blocked shows whole').toBe(false);
+    const why = view(page).locator('.cb-side [role=alert] li').filter({ hasText: 'host is required' }).first();
+    await expect(why).toBeVisible({ timeout: 20_000 });
+    const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = document.querySelector('.cb-side')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || getComputedStyle(e).whiteSpace === 'nowrap'; });
+    expect(cut, 'the reason publishing would be refused shows whole').toBe(false);
     await named(page, 'http-route').locator('use').click();
     await page.keyboard.press('Delete');
     await view(page).locator('[data-cf-review]').click();
