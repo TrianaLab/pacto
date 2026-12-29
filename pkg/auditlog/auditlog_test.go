@@ -543,15 +543,24 @@ func TestWhoIsOneRowPerIdentity(t *testing.T) {
 }
 
 // Every event carries the label a person reads (maintainer finding 2026-12-29: the chain view titled an untagged
-// revision by its digest): its version, or the words revision not named, never a digest.
+// revision by its digest, then "revision not named" on promotions of known versions): its version from its tags, else
+// the fleet's revision index by its digest (NameRevisions), else none; never a digest.
 func TestEventLabelIsVersionOrWords(t *testing.T) {
+	d := "sha256:" + strings.Repeat("a", 64)
 	for _, c := range []struct {
 		tags []string
 		want string
-	}{{nil, RevisionNotNamed}, {[]string{"run-0012-promoted"}, RevisionNotNamed}, {[]string{"1.2.0"}, "1.2.0"}, {[]string{"check-4"}, "revision 4"}} {
-		e := event(&ociindex.Entry{Digest: "sha256:" + strings.Repeat("a", 64), Object: "check", Tags: c.tags}, false)
+	}{{nil, ""}, {[]string{"run-0012-promoted"}, ""}, {[]string{"1.2.0"}, "1.2.0"}, {[]string{"check-4"}, "revision 4"}} {
+		e := event(&ociindex.Entry{Digest: d, Object: "check", Tags: c.tags}, false)
 		if e.Label != c.want || strings.Contains(e.Label, "sha256:") {
 			t.Errorf("tags %v: label %q, want %q", c.tags, e.Label, c.want)
 		}
+	}
+	// a promotion of a published version names it from the index by the revision it refers to
+	idx := map[string]string{"sha256:pub": "1.4.0"}
+	evs := []Event{{Digest: "sha256:rec", Subject: "sha256:pub"}, {Digest: "sha256:unknown"}, {Digest: d, Version: "2.0.0"}}
+	NameRevisions(evs, func(x string) string { return idx[x] })
+	if evs[0].Label != "1.4.0" || evs[0].Version != "1.4.0" || evs[1].Label != "" || evs[2].Label != "2.0.0" {
+		t.Errorf("named: %+v", evs)
 	}
 }

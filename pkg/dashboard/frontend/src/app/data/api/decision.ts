@@ -11,7 +11,7 @@ import { actorWord } from '../../../lib/format.ts';
 import { teamSaid, teamsSaid } from './identity.ts';
 import { recordedOutcome } from '../flows/outcome.ts';
 import { decisionRecord, decisionSigner, whoDecides } from '../flows/decisionKind.ts';
-import { dayTwo, REV_UNNAMED } from '../../kit/human.ts';
+import { dayTwo, REV_UNNAMED, nameRevisions } from '../../kit/human.ts';
 import { fails } from '../verdict.ts';
 import { statusSaid, servedStatus, type Resolved } from '../status.ts';
 import { opHeld, opConcluded } from '../write.ts';
@@ -133,7 +133,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
   // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
   const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
-  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? `a ${REV_UNNAMED}` : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
+  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? REV_UNNAMED : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
   if (waiting) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));
@@ -228,6 +228,7 @@ async function inHistory(ref: string): Promise<Found | null> {
   // step) is asked for by name in each namespace the history lists
   for (const ns of seen) {
     const A = await api.deliveryOperation(ns, id).catch(() => null);
+    nameRevisions(A?.versions);
     if (A?.operation) return { ns, name: id };
   }
   return null;
@@ -256,6 +257,7 @@ export async function readDecision(id: string): Promise<DecisionM | null> {
   let at: Found | null = locate(id, env, inbox) ?? (nsOf.has(id) ? { ns: nsOf.get(id)!, name: id } : await inHistory(id));
   if (!at) return null;
   let A = await api.deliveryOperation(at.ns, at.name).catch((e: { status?: number }) => { if (e.status === 404) return null; throw e; });
+  nameRevisions(A?.versions);
   // deleted once it concluded: its history entry is its record (a request withdrawn on a cluster)
   if (!A?.operation && !at.gone) at = await inHistory(id);
   if (!A?.operation) A = at?.gone ?? null;

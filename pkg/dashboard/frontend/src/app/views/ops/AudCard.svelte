@@ -20,7 +20,7 @@ import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   let { e, wide, chainZ }: { e: AuditEvent; wide: AuditEvent[]; chainZ: boolean } = $props();
   // R6-16 (RC33): a record opened from an object's section offers the way back to that object, by its name
   const backTo = $derived(backOf(addressQuery()));
-  // the revision a person reads: the server's label (a version, or revision not named), never a digest
+  // the revision a person reads: the server's label (a version, empty when none is named: the object's name alone), never a digest
   const ver = (x: AuditEvent) => x.label;
   const name = (x: AuditEvent) => x.object || x.repository;
   // RC12: the referrers listed are the served registry.referrers rows, the answer the heading counts

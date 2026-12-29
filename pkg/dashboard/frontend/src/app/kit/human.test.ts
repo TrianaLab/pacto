@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { human, humanText, identity, operationName, digest, nameClusters, gateIdWord } from './human.ts';
+import { human, humanText, identity, operationName, digest, nameClusters, nameRevisions, gateIdWord } from './human.ts';
 
 // U24 (RC22): one humanizer for codes, enums, keys, ids and identities
 describe('human', () => {
@@ -22,8 +22,13 @@ describe('human', () => {
     expect(operationName(src)).toBe('cluster us-west');
   });
   it('names the revision a digest stands for in words, never the digest', () => {
-    expect(digest(`Approve sha256:${'a'.repeat(64)}`)).toBe('Approve a revision not named');
-    expect(digest('Promoted mfa-service@sha256:2ba7ad2a13ac… into prod')).toBe('Promoted mfa-service (revision not named) into prod');
+    expect(digest(`Approve sha256:${'a'.repeat(64)}`)).toBe('Approve an unnamed revision');
+    expect(digest('Promoted mfa-service@sha256:2ba7ad2a13ac… into prod')).toBe('Promoted mfa-service into prod');
+    expect(digest(`the record sha256:${'b'.repeat(64)} does not match the catalog`)).toBe('the record of an unnamed revision does not match the catalog');
+    // the version the revision index holds names it
+    nameRevisions({ ['sha256:2ba7ad2a13ac' + 'c'.repeat(52)]: '1.4.0', ['sha256:' + 'b'.repeat(64)]: '2.0.0' });
+    expect(digest('Promoted mfa-service@sha256:2ba7ad2a13ac… into prod')).toBe('Promoted mfa-service 1.4.0 into prod');
+    expect(digest(`the record sha256:${'b'.repeat(64)} does not match the catalog`)).toBe('the record of 2.0.0 does not match the catalog');
   });
 });
 

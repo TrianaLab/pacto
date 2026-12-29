@@ -15,7 +15,7 @@ import { unsignedBlock, untrustedSigner, badSignature, chainBadge } from '../dat
   let { o, max = 8, window = false, mini = false, filtered = false }: { o: ChainObj; max?: number; window?: boolean; mini?: boolean; filtered?: boolean } = $props();
   const outside = $derived(window && !filtered);
   const ROW = 4;
-  // the revision a person reads: the server's label, its version or the words revision not named, never its digest; the
+  // the revision a person reads: the server's label, its version, empty when the fleet's revision index names none (the object's name alone), never its digest; the
   // digest is each block's tooltip and its record's Digest field (kit/Identifier), never a line of the card
   const ver = (x: AuditEvent) => x.label;
   const of = (r: AuditEvent) => (r.dangling ? null : o.subj.find((x) => x.digest === r.subject) ?? null);

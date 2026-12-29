@@ -2545,7 +2545,7 @@ export interface components {
             environment?: string;
             /** @description Artifact type, or media type when there is none */
             kind: string;
-            /** @description The revision a person reads for the event (LabelOf): its version, or the words revision not named when it names none; never its digest */
+            /** @description The revision a person reads for the event: its version, from its tags or the fleet's revision index by its digest; empty when neither names one, and the page names its object alone. Never its digest */
             label: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;

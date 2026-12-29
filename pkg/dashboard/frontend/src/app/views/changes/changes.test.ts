@@ -72,7 +72,7 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations } as never), landed });
     const lim = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     const shown = [...lim.querySelectorAll('.rows > li')].map((li) => [...li.childNodes].filter((n) => !(n instanceof HTMLElement && n.tagName === 'DETAILS')).map((n) => n.textContent).join(''));
-    expect(shown[0]).toBe('External catalog does not match: the record a revision not named does not match the catalog');
+    expect(shown[0]).toBe('External catalog does not match: the record of an unnamed revision does not match the catalog');
     expect(lim.querySelector('.rows > li details')!.textContent).toContain(h);
     expect(lim.querySelector('.rows > li details')!.textContent).toContain('EXTERNAL_CATALOG_MISMATCH');
     const strip = body.querySelector('[data-live="landed"]')!;

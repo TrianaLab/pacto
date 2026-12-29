@@ -86,20 +86,22 @@ type Event struct {
 	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
 	Version     string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
-	Label       string    `json:"label" doc:"The revision a person reads for the event (LabelOf): its version, or the words revision not named when it names none; never its digest"`
+	Label       string    `json:"label" doc:"The revision a person reads for the event: its version, from its tags or the fleet's revision index by its digest; empty when neither names one, and the page names its object alone. Never its digest"`
 }
 
-// RevisionNotNamed is the label of an event whose tags name no version.
-const RevisionNotNamed = "revision not named"
-
-// LabelOf is the label a person reads for a revision whose version is v: v
-// itself, or RevisionNotNamed when it is empty. A digest is never a label: it
-// is drawn only where it can be copied (the dashboard's Identifier).
-func LabelOf(v string) string {
-	if v == "" {
-		return RevisionNotNamed
+// NameRevisions names each event whose tags name no version by the version
+// versionOf reads for its revision (its subject for a referrer, else its own
+// digest): the fleet's one revision index, digest to version. A revision the
+// index holds no version of keeps no label, and the page names its object
+// alone; a digest is never a label (the dashboard's Identifier draws it).
+func NameRevisions(events []Event, versionOf func(digest string) string) {
+	for i := range events {
+		e := &events[i]
+		if e.Version == "" {
+			e.Version = versionOf(cmp.Or(e.Subject, e.Digest))
+		}
+		e.Label = e.Version
 	}
-	return v
 }
 
 // recordActions are the actions a record of a version appends to its tag to
@@ -609,7 +611,7 @@ func event(e *ociindex.Entry, dangling bool) Event {
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
 		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
 	}
-	ev.Label = LabelOf(ev.Version)
+	ev.Label = ev.Version
 	return ev
 }
 
