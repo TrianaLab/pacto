@@ -342,7 +342,7 @@ const ADAPT = {
   'vulnerability page_text /vulnerabilities/CVE-2026-48213': { requires: ['In production', 'Running', 'Not running', 'Not affected \\(VEX\\)', 'Unknown: no SBOM', 'consumers', 'never safe'] },
   'vulnerability page_text /vulnerabilities #modebar': { requires: ['Security', 'critical', 'Unknown', 'CVE-2026-48213', 'never clean'] },
   'vulnerability page_text /vulnerabilities/CVE-2026-48213 .aud-mini': { requires: ['Audit log', 'about CVE-2026-48213', 'Open in Audit log'] },
-  'vulnerability page_text /vulnerabilities/CVE-2099-00001': { requires: ['No signed SBOM carries CVE-2099-00001', 'notFound'] },
+  'vulnerability page_text /vulnerabilities/CVE-2099-00001': { requires: ['CVE-2099-00001', 'No signed SBOM carries it', 'notFound'] },
   // Home's security lens names the open advisories of the running revisions (the advisory row left Home in #600 M16)
   'vulnerability page_text / #home-adv': { route: '/?lens=security', selector: 'main', requires: ['Open advisories', 'in the running revisions'] },
   'sbom page_text /services/invoices #s-sec > summary': { route: '/services/payments-reconciler', selector: '#s-sec', requires: ['SBOM', 'package', 'last scan', 'by (trivy|grype|osv-scanner)'] },

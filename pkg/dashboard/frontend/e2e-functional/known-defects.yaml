@@ -75,6 +75,8 @@ asymmetry:
   - { spec: UC-OWNERS, asserts: 'the team page draws its to do rail beside its drawing', match: '^owner missing button:Change owner > .+$' }
   - { spec: UC-BACKUP, asserts: 'the rare option starts folded', match: '^service-data-box missing button:Restore… > text:Into namespace.*$' }
   - { spec: UC-SETTINGS, asserts: 'team platform edits settings (flow audit C1)', match: '^(settings|x-settings-breakglass) missing (text:Add to Default approvers|text:OIDC issuer|text:Public badges|toggle:Off)$' }
+  # Home's purpose line ends with the two doors (pkg/positioning), which the baseline predates
+  - { spec: UC-HOME, asserts: 'the purpose line ends with the two doors', match: '^(home(-[a-z]+)?|x-home-[a-z-]+) extra link:(Try it on your laptop \(no account\)|Start as a small team)$' }
   # ---- Build's three doors (maintainer, 2026-12-17): Build lists A service, The platform and The catalog instead of the
   # Create menu and the old Path to production and Offer cards; create flows name The catalog or The platform in their
   # crumb; the platform page links Connect a data source and Agent permissions ----
