@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/http"
-	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -218,7 +217,7 @@ func (s *Server) mayDecide(caller delivery.Caller, published string, token bool)
 	case caller.AuthTime == "":
 		return Refuse(http.StatusForbidden, refusal.AuthTimeUnavailable,
 			"this cluster does not map auth_time to userInfo.extra[delivery.pacto.trianalab.io/auth-time]; nobody can approve here")
-	case !ok || time.Since(at) > window:
+	case !ok || s.now().Sub(at) > window:
 		return Refuse(http.StatusUnauthorized, refusal.FreshLoginRequired, fmt.Sprintf("your login is older than %s: sign in again", window))
 	}
 	return nil
