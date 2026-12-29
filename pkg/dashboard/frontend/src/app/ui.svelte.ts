@@ -72,6 +72,8 @@ const remember = () => {
   opener = document.activeElement as HTMLElement | null; openerSig = sigOf(opener); openerY = scrollY;
 };
 function restore() {
+  // a dialog opened over the closed one (a confirm that opens its result): the first opener waits for that one to close
+  if (ui.dialog || ui.palette) return;
   const o0 = opener, sig = openerSig, y = openerY;
   opener = null; openerSig = '';
   const o = o0 && document.contains(o0) ? o0 : sig ? document.querySelector<HTMLElement>(sig) : null;
