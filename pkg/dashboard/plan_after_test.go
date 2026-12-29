@@ -2,6 +2,7 @@ package dashboard
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -62,5 +63,26 @@ func TestGateBlockLabel(t *testing.T) {
 	}
 	if got := blockViewOf(block.Block{Kind: block.KindOffering, Name: "pg"}).Label; got != "" {
 		t.Errorf("offering label %q", got)
+	}
+}
+
+// TestDraftToAsksTheOneDecision: a person on another team publishing what
+// team platform owns sends it to team platform as a draft by the one
+// decision (facts.MayOf), with no writer refusal; their own team's object is
+// theirs unless the writer's own check refuses it, and nobody receives what
+// no team owns.
+func TestDraftToAsksTheOneDecision(t *testing.T) {
+	_, _, _, o := draftHost(t)
+	s := NewServer(o)
+	got := map[string]string{}
+	h := o.Auth.Middleware(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		for _, owner := range []string{"platform", "payments", ""} {
+			got[owner] = s.draftTo(r.Context(), owner, "publish", false)
+		}
+		got["refused"] = s.draftTo(r.Context(), "payments", "publish", true)
+	}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	if got["platform"] != "platform" || got["payments"] != "" || got[""] != "" || got["refused"] != "payments" {
+		t.Errorf("draftTo = %v", got)
 	}
 }

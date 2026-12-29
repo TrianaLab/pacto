@@ -81,14 +81,12 @@ func (s *Server) planMapGates(ctx context.Context, c block.Change, out *BlockPla
 	if c.Kind != block.KindLadder || c.Name != platformMapName || out.Declarations == "" {
 		return
 	}
+	// the published gate blocks the viewer may see, read once as every map reader reads them (mapGates)
 	types := map[string]string{}
-	if s.opts.Blocks != nil {
-		if l, err := s.opts.Blocks.List(ctx, block.ListQuery{Kind: block.KindPolicy, State: block.StateBuilt, Limit: 200}); err == nil {
-			for _, b := range l.Blocks {
-				if t, ok := b.Values()["type"].(string); ok {
-					types[b.Name] = facts.GateDrawnAs(t)
-				}
-			}
+	_, gates, _ := s.mapGates(ctx)
+	for n, v := range gates {
+		if t, ok := v["type"].(string); ok {
+			types[n] = facts.GateDrawnAs(t)
 		}
 	}
 	kindOf := func(n string) string { return cmp.Or(types[n], facts.GateKindOf(n)) }

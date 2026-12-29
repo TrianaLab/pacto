@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 )
 
@@ -40,5 +41,15 @@ func TestMapStepGates(t *testing.T) {
 	(&Server{}).planMapGates(t.Context(), block.Change{Kind: block.KindLadder, Name: platformMapName}, &out)
 	if len(out.StepGates) != 4 || out.StepGates[1].Kind != "freeze" || out.StepGates[1].State != "added" {
 		t.Errorf("no published map and no drafts: %+v", out.StepGates)
+	}
+	// a published gate block resolves by its type, and the caller's open ask on the map holds a gate too
+	freeze := block.Block{Kind: block.KindPolicy, Name: "freeze", Ref: block.Ref{Repo: "reg.io/acme/freeze", Digest: "sha256:f"}, Files: map[string][]byte{"policy.yaml": []byte("type: window\n")}}
+	ask := blockdraft.Draft{ID: "9", Author: "local", Kind: block.KindLadder, Name: platformMapName,
+		Change: block.Change{Kind: block.KindLadder, Name: platformMapName, Edit: &block.Edit{Values: map[string]any{"ladders": []any{map[string]any{"name": "main", "gates": map[string]any{"test>prod": []any{"readiness-into-prod"}}}}}}}}
+	srv := NewServer(Options{Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{freeze}}}), Drafts: &fakeDrafts{pending: []blockdraft.Draft{ask}}})
+	out = BlockPlan{Declarations: string(planned), Base: string(base)}
+	srv.planMapGates(t.Context(), block.Change{Kind: block.KindLadder, Name: platformMapName}, &out)
+	if !reflect.DeepEqual(out.StepGates, want) {
+		t.Errorf("published gate block and open ask: %+v", out.StepGates)
 	}
 }
