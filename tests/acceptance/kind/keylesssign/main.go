@@ -20,12 +20,21 @@
 // keeps a private Sigstore running until it is stopped. With -person it runs
 // beside the run's identity provider for one test person (person.go), whose
 // verified login alone gets a person's certificate from its Fulcio; without
-// it the Fulcio issues for the token's "sub" claim and checks no signature,
-// so a person's pacto command signs with SIGSTORE_ID_TOKEN. It writes the
+// it the Fulcio issues for the token's "sub" claim and checks no signature
+// (the CI identities -fulcio signs as). It writes the
 // trusted root, then FULCIO_URL, TSA_URL and (with -person) OIDC_ISSUER as
 // shell assignments to the -serve FILE. -fulcio URL -tsa URL then sign the
 // digests as the CI identity through that running Sigstore, whose root -root
 // already holds.
+//
+//	keylesssign -as EMAIL:PASSWORD -login FILE CMD [ARGS...]
+//
+// runs CMD as the -person EMAIL:PASSWORD the served FILE names (login.go):
+// the login address of OIDC_ISSUER the command prints is opened as the
+// person's browser would, so `pacto block publish --oidc-issuer-url ...`
+// signs as the person. A person signs only through such a login: an
+// ambient SIGSTORE_ID_TOKEN is never a person, so what it signs is a draft.
+// It exits with CMD's status.
 //
 // With -proof each REPO@DIGEST is an adapter: instead of a signature it gets
 // a conformance proof (the kit's static leg, proof.go) attested by the CI
@@ -76,7 +85,16 @@ func main() {
 	tsa := flag.String("tsa", "", "with -fulcio, the served timestamp authority")
 	proof := flag.Bool("proof", false, "attest each adapter's conformance proof instead of signing it")
 	attester := flag.String("attester", "", "the CI identity that attests the proof:REPO@DIGEST arguments (default -subject)")
+	as := flag.String("as", "", "run the command after the flags as the person EMAIL:PASSWORD, opening the login it prints")
+	login := flag.String("login", "", "with -as, the -serve FILE of the person's identity provider")
 	flag.Parse()
+	if *as != "" {
+		code, err := asPerson(context.Background(), *login, *as, flag.Args(), os.Stdin, os.Stdout, os.Stderr)
+		if err != nil {
+			log.Fatal(err)
+		}
+		os.Exit(code)
+	}
 	if *serveTo != "" {
 		if err := serve(*serveTo, *root, *person); err != nil {
 			log.Fatal(err)

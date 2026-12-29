@@ -22,7 +22,7 @@ func adoptRunner(t *testing.T, actions string, f *fake, reg http.Handler, bare b
 		tr.vars.saved["LREG"] = "127.0.0.1:5691"
 	}
 	if !bare {
-		writeFiles(t, tr.vars.saved["WORK"], map[string]string{"sigstore.env": "export FULCIO_URL=http://f\nTSA_URL='http://t'\nnoise\n", "settings-root.json": `{"root":"<r>"}`})
+		writeFiles(t, tr.vars.saved["WORK"], map[string]string{"sigstore.env": "export FULCIO_URL=http://f\nTSA_URL='http://t'\nOIDC_ISSUER=http://idp\nnoise\n", "settings-root.json": `{"root":"<r>"}`})
 	}
 	return tr
 }
@@ -39,22 +39,22 @@ func TestAdoptSignerAndSign(t *testing.T) {
 		t.Fatal(fl)
 	}
 	work := tr.vars.saved["WORK"]
-	if len(f.started) != 1 || strings.Join(f.started[0].Argv, " ") != "/bin/ks -root "+work+"/settings-root.json -serve "+work+"/sigstore.env" {
+	if len(f.started) != 1 || strings.Join(f.started[0].Argv, " ") != "/bin/ks -root "+work+"/settings-root.json -serve "+work+"/sigstore.env -person "+alice {
 		t.Errorf("started %v", f.started)
 	}
-	signers := `[{"issuer":"https://idp-settings.acme.test","subjects":"[^@]+@acme\\.test","trustedRoot":"{\"root\":\"<r>\"}","usernamePrefix":"oidc:"}]`
+	signers := `[{"issuer":"http://idp","subjects":"[^@]+@acme\\.test","trustedRoot":"{\"root\":\"<r>\"}","usernamePrefix":"oidc:"}]`
 	if got := strings.Join(f.call(t, "helm upgrade").Argv, " "); got != "helm upgrade pacto-operator /c.tgz -n ns --reuse-values --set-json delivery.identities.signers="+signers+" --wait --timeout 300s" {
 		t.Errorf("helm %s", got)
 	}
 	pub := f.call(t, "block publish")
-	if got := strings.Join(pub.Argv, " "); got != "/bin/pacto block publish settings -o json --fulcio-url http://f --timestamp-url http://t --rekor-url  --trusted-root "+work+"/settings-root.json" {
+	// alice logs in herself (keylesssign -as opens her login): no ambient
+	// token is set, as a token is never a person.
+	if got := strings.Join(pub.Argv, " "); got != "/bin/ks -as "+alice+" -login "+work+"/sigstore.env /bin/pacto block publish settings -o json --oidc-issuer-url http://idp --fulcio-url http://f --timestamp-url http://t --rekor-url  --trusted-root "+work+"/settings-root.json" {
 		t.Errorf("publish %s", got)
 	}
-	claims, _ := base64.RawURLEncoding.DecodeString(strings.Split(tr.vars.saved[adoptToken], ".")[1])
 	env := strings.Join(pub.Env, " ")
-	if !strings.Contains(env, "HTTP_PROXY=http://127.0.0.1:5691 NO_PROXY= no_proxy= PACTO_INSECURE_REGISTRIES=reg:5000 GITHUB_ACTIONS= GITLAB_CI= SIGSTORE_ID_TOKEN= ACTIONS_ID_TOKEN_REQUEST_URL= COSIGN_PASSWORD= SIGSTORE_ID_TOKEN=e30.") ||
-		string(claims) != `{"email":"alice@acme.test","email_verified":"true","iss":"https://idp-settings.acme.test","sub":"alice@acme.test"}` {
-		t.Errorf("env %s claims %s", env, claims)
+	if !strings.HasSuffix(env, "HTTP_PROXY=http://127.0.0.1:5691 NO_PROXY= no_proxy= PACTO_INSECURE_REGISTRIES=reg:5000 GITHUB_ACTIONS= GITLAB_CI= SIGSTORE_ID_TOKEN= ACTIONS_ID_TOKEN_REQUEST_URL= COSIGN_PASSWORD=") {
+		t.Errorf("env %s", env)
 	}
 	if !strings.Contains(tr.out.String(), "PASS: "+signers) {
 		t.Errorf("out %s", tr.out.String())
@@ -68,9 +68,9 @@ func TestAdoptSignerFailures(t *testing.T) {
 		want  string
 	}{
 		"start":    {&fake{startErr: errors.New("no binary")}, nil, "no binary"},
-		"no serve": {&fake{}, nil, "within 1m30s, alice's private Sigstore serves: got it wrote no FULCIO_URL and TSA_URL"},
-		"no root":  {&fake{}, map[string]string{"sigstore.env": "FULCIO_URL=f\nTSA_URL=t\n"}, "settings-root.json: no such file"},
-		"helm":     {(&fake{}).on("helm upgrade", bad("rejected")), map[string]string{"sigstore.env": "FULCIO_URL=f\nTSA_URL=t\n", "settings-root.json": "{}"}, "the operator takes alice's approver signer"},
+		"no serve": {&fake{}, nil, "within 1m30s, alice's private Sigstore serves: got it wrote no FULCIO_URL, TSA_URL and OIDC_ISSUER"},
+		"no root":  {&fake{}, map[string]string{"sigstore.env": "FULCIO_URL=f\nTSA_URL=t\nOIDC_ISSUER=i\n"}, "settings-root.json: no such file"},
+		"helm":     {(&fake{}).on("helm upgrade", bad("rejected")), map[string]string{"sigstore.env": "FULCIO_URL=f\nTSA_URL=t\nOIDC_ISSUER=i\n", "settings-root.json": "{}"}, "the operator takes alice's approver signer"},
 	} {
 		tr := adoptRunner(t, "      - adopt: {signer: {}}\n", tc.f, nil, true)
 		writeFiles(t, tr.vars.saved["WORK"], tc.files)
@@ -92,7 +92,7 @@ func TestAdoptSignerFailures(t *testing.T) {
 	// No forwarded registry, no pacto: a person's command cannot run.
 	for _, drop := range []string{"LREG", "PACTO"} {
 		tr := adoptRunner(t, "      - adopt: {sign: [x]}\n", &fake{}, nil, true)
-		tr.vars.saved[adoptToken], tr.vars.saved[adoptFulcio], tr.vars.saved[adoptTSA], tr.vars.saved[adoptRoot] = "t", "f", "s", "r"
+		signed(tr)
 		delete(tr.vars.saved, drop)
 		delete(tr.vars.vars.Values, drop)
 		if fl := tr.failure(t); fl == nil || !strings.Contains(fl.Error(), "undefined variable "+drop) {
@@ -103,7 +103,8 @@ func TestAdoptSignerFailures(t *testing.T) {
 
 // signed puts alice's Sigstore in a runner's saved values.
 func signed(tr *testRunner) *testRunner {
-	tr.vars.saved[adoptToken], tr.vars.saved[adoptFulcio], tr.vars.saved[adoptTSA], tr.vars.saved[adoptRoot] = "tok", "http://f", "http://t", "/root.json"
+	tr.vars.saved[adoptIssuer], tr.vars.saved[adoptFulcio], tr.vars.saved[adoptTSA], tr.vars.saved[adoptRoot] = "http://idp", "http://f", "http://t", "/root.json"
+	tr.vars.saved[adoptSignBin], tr.vars.saved[adoptLogin] = "/bin/ks", "/w/sigstore.env"
 	return tr
 }
 
@@ -118,7 +119,7 @@ func TestAdoptPublish(t *testing.T) {
 	if got := strings.Join(f.call(t, "block plan").Argv, " "); got != "/bin/pacto block plan adoption/payments -n flux-system --kind Kustomization --step gate --registry reg:5000/acme -o json" {
 		t.Errorf("plan %s", got)
 	}
-	if got := strings.Join(f.call(t, "block publish").Argv, " "); got != "/bin/pacto block publish adoption/payments -n flux-system --kind Kustomization --step gate --registry reg:5000/acme --intent sha256:i -o json --fulcio-url http://f --timestamp-url http://t --rekor-url  --trusted-root /root.json" {
+	if got := strings.Join(f.call(t, "block publish").Argv, " "); got != "/bin/ks -as "+alice+" -login /w/sigstore.env /bin/pacto block publish adoption/payments -n flux-system --kind Kustomization --step gate --registry reg:5000/acme --intent sha256:i -o json --oidc-issuer-url http://idp --fulcio-url http://f --timestamp-url http://t --rekor-url  --trusted-root /root.json" {
 		t.Errorf("publish %s", got)
 	}
 	if !strings.Contains(tr.out.String(), `PASS: {"ref":"reg/pacto-adoptions@sha256:p"}`) {

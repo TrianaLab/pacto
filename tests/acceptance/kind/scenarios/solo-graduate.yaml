@@ -73,9 +73,11 @@ vars:
   RECIPE_DIR: ${WORK}/recipe
   PLAN: ${WORK}/plan.json
   CNPG_OPERATOR: https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.27/releases/cnpg-1.27.1.yaml
-  # A person's identity token the private Sigstore's Fulcio takes:
-  # {"email":"alice@acme.test","email_verified":"true","iss":"https://idp-settings.acme.test","sub":"alice@acme.test"}.
-  PERSON_TOKEN: e30.eyJlbWFpbCI6ImFsaWNlQGFjbWUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjoidHJ1ZSIsImlzcyI6Imh0dHBzOi8vaWRwLXNldHRpbmdzLmFjbWUudGVzdCIsInN1YiI6ImFsaWNlQGFjbWUudGVzdCJ9.sig
+  # The person and the password of their login at the private identity
+  # provider: a person signs only through their own login, never an
+  # ambient token.
+  PERSON: alice@acme.test
+  PERSON_PW: alice-password
   HELM_ARGS: >-
     --set global.imageRegistry= --set image.repository=${OP_REPO} --set image.tag=${VER} --set image.pullPolicy=Never
     --set fullnameOverride=pacto-operator
@@ -345,11 +347,12 @@ steps:
     do:
       - keys: {dir: "${KEYS}", ed25519: [recipe, upstream, org]}
       # One private Sigstore for the whole run: the person signs through it
-      # and so does the organization's CI, through SIGN_BIN.
-      - background: {name: sigstore, argv: ["${KEYLESS}", -root, "${KEYS}/trusted_root.json", -serve, "${WORK}/sigstore.env"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL]}
+      # after their login at its identity provider, and so does the
+      # organization's CI, through SIGN_BIN.
+      - background: {name: sigstore, argv: ["${KEYLESS}", -root, "${KEYS}/trusted_root.json", -serve, "${WORK}/sigstore.env", -person, "${PERSON}:${PERSON_PW}"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]}
       - write: {path: "${SIGN_BIN}", content: "#!/bin/sh\nexec ${KEYLESS} -fulcio ${FULCIO_URL} -tsa ${TSA_URL} \"$$@\"\n"}
       - run: [chmod, +x, "${SIGN_BIN}"]
-      - run: [bash, -c, "jq -n --rawfile root \"$$1\" '{delivery: {identities: {signers: [{issuer: \"https://idp-settings.acme.test\", usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${KEYS}/trusted_root.json", "${WORK}/signers.json"]
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${KEYS}/trusted_root.json", "${WORK}/signers.json", "${OIDC_ISSUER}"]
         because: the install's values name alice's Sigstore as an approver signer
       - write: {path: "${RECIPE_DIR}/pacto.yaml", template: recipe-contract}
       - write: {path: "${RECIPE_DIR}/configuration/extensions.schema.json", template: recipe-inputs}
@@ -478,11 +481,17 @@ steps:
           filter: .intentDigest
           raw: true
         save: BIND_INTENT
-      - pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
-          --detected, "k8s:${NS}/${DETECTED}", --trusted-root, "${KEYS}/trusted_root.json", --intent, "${BIND_INTENT}",
-          --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}", --rekor-url=, -o, json]
+      # Rebinding production needs a person (BindingNeedsPerson): alice
+      # publishes it after her own login.
+      - platformAsPerson:
+          pacto: [block, publish, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.production.ref=${AD2_REF}",
+            --detected, "k8s:${NS}/${DETECTED}", --trusted-root, "${KEYS}/trusted_root.json", --intent, "${BIND_INTENT}",
+            --oidc-issuer-url, "${OIDC_ISSUER}", --fulcio-url, "${FULCIO_URL}", --timestamp-url, "${TSA_URL}", --rekor-url=, -o, json]
+          issuer: ${OIDC_ISSUER}
+          user: ${PERSON}
+          password: ${PERSON_PW}
         env:
-          SIGSTORE_ID_TOKEN: ${PERSON_TOKEN}
+          SIGSTORE_ID_TOKEN: ""
           GITHUB_ACTIONS: ""
           GITLAB_CI: ""
           ACTIONS_ID_TOKEN_REQUEST_URL: ""

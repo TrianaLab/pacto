@@ -141,7 +141,7 @@ func TestServedPersonSignsOnlyAfterALogin(t *testing.T) {
 }
 
 // TestServeWithoutAPersonWritesRootAndURLs: -serve without -person names the
-// private Sigstore a person's pacto command signs against with any token.
+// private Sigstore the CI identities sign through (-fulcio).
 func TestServeWithoutAPersonWritesRootAndURLs(t *testing.T) {
 	dir := t.TempDir()
 	rootFile, env := filepath.Join(dir, "root.json"), filepath.Join(dir, "sigstore.env")
