@@ -32,12 +32,15 @@ describe('signing in', () => {
 describe('actor', () => {
   // RC38: who acts is the server's person.self record, never re-derived from the session's groups
   it('reads the served self, not the groups', () => {
-    session.data = { self: { agent: false, teams: ['commerce'] }, mode: 'shared', signedIn: true, name: 'Carol', user: 'carol@example.com', groups: ['team-commerce-team', 'pacto:agents'] } as never;
-    expect(actor()).toEqual({ name: 'Carol', agent: false, teams: ['commerce'] });
+    // the owner is the one the server proposes (self.owner), never the client's pick of a team
+    session.data = { self: { agent: false, teams: ['commerce'], owner: 'commerce' }, mode: 'shared', signedIn: true, name: 'Carol', user: 'carol@example.com', groups: ['team-commerce-team', 'pacto:agents'] } as never;
+    expect(actor()).toEqual({ name: 'Carol', agent: false, teams: ['commerce'], owner: 'commerce' });
+    session.data = { self: { agent: false, teams: ['commerce', 'payments'] }, mode: 'shared', signedIn: true, user: 'dan@example.com' } as never;
+    expect(actor().owner).toBe('');
     session.data = { self: { agent: true, teams: [] }, mode: 'shared', signedIn: true, user: 'robot@example.com' } as never;
-    expect(actor()).toEqual({ name: 'robot@example.com', agent: true, teams: [] });
+    expect(actor()).toEqual({ name: 'robot@example.com', agent: true, teams: [], owner: '' });
     session.data = null;
-    expect(actor()).toEqual({ name: '', agent: false, teams: [] });
+    expect(actor()).toEqual({ name: '', agent: false, teams: [], owner: '' });
   });
 });
 

@@ -131,7 +131,7 @@ func detailRows() []surfaceRow {
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
-		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
+		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "serves", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
 			"repository", "caller", "plan", "no-ci", "category", "family"),

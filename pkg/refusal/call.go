@@ -40,30 +40,30 @@ func Placeholder(arg string) string {
 
 // ForCommand is r with its CLI next step the caller's own command (argv,
 // the words after pacto) with the flag r's path names added at its
-// placeholder, when argv lacks the flag and the command takes it (takes,
-// by flag name): the CLI half of the one corrected call an MCP next step
-// makes from the same arguments, so both surfaces answer the same call,
-// corrected (unified audit R5-35, RC18). A refusal whose next step is
-// already a corrected call, or that names no flag of the command, is r as
-// it is. r is changed in place and returned.
-func (r *Refusal) ForCommand(argv []string, takes func(flag string) bool) *Refusal {
+// placeholder, when argv lacks the flag and the command takes it: the CLI
+// half of the one corrected call an MCP next step makes from the same
+// arguments, so both surfaces answer the same call, corrected (unified
+// audit R5-35, RC18). inline is, for a flag name, the flag of the command
+// that takes its value on the command line (itself, or the twin its
+// definition names, such as --values-json for --values, which reads a
+// file), "" when the command takes no such flag. A refusal whose next step
+// is already a corrected call or one its check named (WithCLI), or that
+// names no flag of the command, is r as it is. r is changed in place and
+// returned.
+func (r *Refusal) ForCommand(argv []string, inline func(flag string) string) *Refusal {
 	arg := ArgOf(r.Path)
-	flag := FlagOf(arg)
-	// a check that named its own runnable next step (a schema read, no
-	// placeholder) keeps it: the generic corrected flag is no better (R11-32)
-	if e, _ := Lookup(r.Code); r.Corrected || r.CLI != "" && r.CLI != e.Next && !strings.Contains(r.CLI, "<") ||
-		arg == "" || strings.ContainsAny(arg, "./[]@ ") || !takes(flag) {
+	named := FlagOf(arg)
+	if r.Corrected || r.own || arg == "" || strings.ContainsAny(arg, "./[]@ ") {
 		return r
 	}
-	given := []string{flag}
-	if flag == "values" && takes("values-json") {
-		flag = "values-json" // --values reads a file: inline values are --values-json (R11-32)
-		given = append(given, flag)
+	flag := inline(named)
+	if flag == "" {
+		return r
 	}
 	words := make([]string, 0, len(argv)+3)
 	words = append(words, "pacto")
 	for _, a := range argv {
-		for _, g := range given {
+		for _, g := range []string{named, flag} {
 			if a == "--"+g || strings.HasPrefix(a, "--"+g+"=") {
 				return r // the caller passed it: its value is what the refusal is about
 			}

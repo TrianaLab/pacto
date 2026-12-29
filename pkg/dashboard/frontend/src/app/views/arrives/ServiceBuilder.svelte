@@ -880,7 +880,7 @@
     say(multi.length >= 2 ? `${n.name} selected too: Combine into one offering makes the selected blocks one block teams can request.` : multi.length ? `${n.name} selected: Shift-click one more block to combine them.` : 'The selection to combine is cleared.');
   }
   function combine() {
-    const team = me?.owner || actor().teams[0] || '';
+    const team = me?.owner || actor().owner; // the service's served owner, else the one the server proposes (self.owner)
     keepCombined(scope, combinedCanvas(c, multi, uniqName(c, `${scope}-blocks`), team, me?.domain || teamDomain(team) || ''));
     location.hash = COMBINE.h;
   }
@@ -1113,7 +1113,7 @@
   function addService(start: Start, name: string, gateway = false) {
     if (!me) freshStart();
     let n: CNode | undefined;
-    const team = actor().teams[0] ?? '';
+    const team = actor().owner; // the owner the server proposes (self.owner): a person with several teams chooses
     edit(() => { n = addNode(c, { kind: 'service', name, start, gateway, owner: team, domain: start.k === 'scratch' ? teamDomain(team) || undefined : undefined, ports: start.k === 'scratch' || start.k === 'external' ? [{ name: 'api', port: 8080, protocol: 'http' }] : [] }); });
     // the first service started here is the one this builder edits
     if (!me) { scope = n!.name; c.scope = n!.name; keep(); }
@@ -1144,7 +1144,7 @@
     gpBusy = g.n;
     const x = await gpExpansion(g.n).finally(() => { gpBusy = ''; });
     if ('why' in x) { say(`${g.n} cannot start a service yet: ${x.why}.`); msgAct = { key: 'gp-page', label: `Open ${g.n}`, run: () => { location.hash = `#/golden-paths/${encodeURIComponent(g.n)}`; } }; return; }
-    const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().teams[0] ?? '', [...newDrafts(me0), ...names]), g.n.includes('gateway'));
+    const n = addService({ k: 'golden-path', ref: x.ref, gp: g.n, doc: x.doc }, templateName(c, g.n, actor().owner, [...newDrafts(me0), ...names]), g.n.includes('gateway'));
     // R5-02: the policies the golden path promises are drawn with the service, from the contract the start read
     if (gpPolicies(c, n.id, g.n, x.doc).length) keep();
     // R10-22 (RC67): the slots the golden path leaves open are asked at start, from its own read: the Add list opens
@@ -1175,7 +1175,7 @@
   const startWhy = $derived(((x) => (x.k === 'refused' ? x.why : ''))(intentStep(drawMay, scope || 'a new service')));
   function newStart(k: Start['k']) {
     const start: Start = k === 'workload' ? { k, workload: '' } : k === 'repo' ? { k, dir: '' } : k === 'external' ? { k, identity: '' } : { k: 'scratch' };
-    addService(start, uniqName(c, k === 'external' ? 'external' : `${actor().teams[0] ? actor().teams[0] + '-' : ''}new-service`));
+    addService(start, uniqName(c, k === 'external' ? 'external' : `${actor().owner ? actor().owner + '-' : ''}new-service`));
   }
   // audit r3 W13 (RC25): Plan the upgrade passes its intent (upgrade=<package>@<version>, cve=<id>): the builder opens on it,
   // naming the package, the version that fixes it and what the owner does, once per address
@@ -1197,7 +1197,7 @@
     // R5-29: a workload no deployment places is placed by the clusters Pacto saw it in
     if (!seed.observed.length) seed = { ...seed, observed: placedIn(seed.clusters, map?.rungs ?? []) };
     freshStart();
-    edit(() => { n = expandDeclare(c, seed, (d) => offs.some((o) => o.n === d), actor().teams[0] ?? ''); });
+    edit(() => { n = expandDeclare(c, seed, (d) => offs.some((o) => o.n === d), actor().owner); });
     scope = n!.name; c.scope = n!.name; keep(); sel = n!.id; tab = 'settings'; startMenu = false;
     const calls = c.edges.filter((e) => e.kind === 'dep' && e.from === n!.id).map((e) => node(c, e.to)?.name ?? ''), uses = c.nodes.filter((x) => x.id.startsWith(`use:${n!.name}:`)).map((x) => x.name);
     if (!seed.workload) { say(`Started ${n!.name}. Pacto cannot tell which workload ${seed.name} runs: type it under Workload in its panel as namespace/kind/name.`); const id = n!.id; msgAct = { label: 'Go to Workload', key: 'workload', run: () => { sel = id; tab = 'settings'; void tick().then(() => document.querySelector<HTMLInputElement>('[data-cb-workload]')?.focus()); } }; return; }

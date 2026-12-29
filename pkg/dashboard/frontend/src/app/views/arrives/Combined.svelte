@@ -23,7 +23,9 @@
 
   const got = readCombined();
   let name = $state(got?.canvas.scope ?? '');
-  let owner = $state(got?.canvas.nodes.find((n) => n.kind === 'service')?.owner || actor().teams[0] || '');
+  // the owner the selection carried (its service's served owner), else the one the server proposes (self.owner); a person
+  // with several teams chooses
+  let owner = $state(got?.canvas.nodes.find((n) => n.kind === 'service')?.owner || actor().owner);
   // what it becomes is asked once, here at publish: offered to teams (a golden path new services start from) or yours
   let offer = $state(true);
   let offs = $state<Off[] | null>(null);
