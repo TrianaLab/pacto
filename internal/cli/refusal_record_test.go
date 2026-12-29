@@ -85,7 +85,8 @@ func checkNextCommandsRun(t *testing.T, root *cobra.Command, code refusal.Code, 
 // TestRefusedCommandPrintsItsOwnCommandCorrected (R5-35): a command
 // refused for a flag it left out prints, as its next step, the same
 // command with that flag, the call MCP's next step makes from the same
-// arguments.
+// arguments: here the listing's own call (listCommand), its placeholder
+// quoted as one shell word.
 func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 	t.Setenv("PACTO_REGISTRY", "")
 	t.Setenv("HOME", t.TempDir())
@@ -95,7 +96,7 @@ func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 	root.SetErr(&out)
 	err := cli.Execute(context.Background(), root, []string{"block", "list", "--kind", "offering"})
 	r, ok := refusal.As(err)
-	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --kind offering --registry '<host/path>'" {
+	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --registry '<host/path>' --kind offering" {
 		t.Fatalf("%v %+v", err, r)
 	}
 }

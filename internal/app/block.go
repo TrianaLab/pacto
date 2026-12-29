@@ -700,12 +700,12 @@ func indexMissing(registry string) *refusal.Refusal {
 // listCommand is the pacto block list of q at registry, the caller's own
 // filters kept (unified audit U20).
 func listCommand(q block.ListQuery, registry string) string {
-	cmd := "pacto block list --registry " + registry
+	cmd := "pacto block list --registry " + refusal.ShellQuote(registry)
 	if q.Kind != "" {
-		cmd += " --kind " + string(q.Kind)
+		cmd += " --kind " + refusal.ShellQuote(string(q.Kind))
 	}
 	if q.Q != "" {
-		cmd += " --q " + q.Q
+		cmd += " --q " + refusal.ShellQuote(q.Q)
 	}
 	return cmd
 }

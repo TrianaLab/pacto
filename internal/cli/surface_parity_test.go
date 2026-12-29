@@ -682,6 +682,7 @@ func declareRows() []surfaceRow {
 			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
 			{"", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
 			{"", "", accept + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
+			{"", "", plan + " body.supersedes", "dashboard only: the draft a re-declare replaces, so the plan's after names the person who accepts it; the CLI and MCP plan a fresh draft and accept it by tag (block publish --from-draft)"},
 			{"", "", accept + " body.mode", "covered by pacto_block_publish: an MCP caller writes a draft, the CLI publishes after a person's login unless --draft; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 		},
 		alike("block plan", "", "", whyWorkload, "max-items", "call-window"),
