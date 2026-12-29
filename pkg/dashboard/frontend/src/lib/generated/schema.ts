@@ -3034,7 +3034,7 @@ export interface components {
             range?: string;
         };
         BlockAcceptVulnerability: {
-            /** @description The vulnerability, such as CVE-2026-0001 */
+            /** @description The vulnerability, such as CVE-2026-0001; an empty one is the plan's refusal */
             id: string;
             /** @description Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is the plan's refusal */
             reason: string;
@@ -3070,7 +3070,7 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
-            /** @description The block's kind, such as service, offering or golden-path */
+            /** @description The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal */
             kind: string;
             /** @description With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty */
             language?: string;
@@ -3478,7 +3478,7 @@ export interface components {
             };
             /** @description The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale */
             intentDigest: string;
-            /** @description The block's kind, such as service, offering or golden-path */
+            /** @description The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal */
             kind: string;
             /** @description With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty */
             language?: string;

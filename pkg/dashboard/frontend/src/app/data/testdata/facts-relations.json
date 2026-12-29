@@ -284,7 +284,7 @@
   "kind": "pristine",
   "on": "flow",
   "says": "a field shows an error only after input or submit; a default passes the server's validator",
-  "guard": "pkg/dashboard.TestAcceptVulnerabilityReasonIsThePlans",
+  "guard": "pkg/dashboard.TestEveryPlanFieldReachesThePlanEmpty",
   "check": "pristine"
  },
  {
@@ -292,7 +292,7 @@
   "kind": "review-from-plan",
   "on": "flow",
   "says": "the Review states only what the plan does: what it resolves is the plan's own answer",
-  "guard": "pkg/block.TestPlanResolves"
+  "guard": "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops"
  },
  {
   "id": "landing",
