@@ -227,19 +227,22 @@ func workloadCluster(snap *FleetSnapshot, ins []inferredInput) string {
 	return ""
 }
 
+// fixSignerRule is the fix of a declarer the installation signer policy
+// does not cover.
+const fixSignerRule = "add the person's issuer and subject to the installation signer rule (delivery.identities.signers, see " + declareDocs + ")"
+
 // declarationRejected is why rev's declaration does not hand a workload over
 // and the fix, "" when a person's verified signature carries it and the
 // installation's signer policy accepts that person. Unknown is never
 // positive: a revision read with no signature check never merges.
 func declarationRejected(rev *ContractRevision) (why, fix string) {
-	rule := "add the person's issuer and subject to the installation signer rule (delivery.identities.signers, see " + declareDocs + ")"
 	switch {
 	case rev.Provenance == nil:
 		return "this source checks no signatures (a --local fleet or the Kubernetes source)", "read the registry with signature checks (see " + declareDocs + ")"
 	case !rev.declarationChecked:
-		return "no verified person signer matches its asker", rule
+		return "no verified person signer matches its asker", fixSignerRule
 	case rev.declarationRefused != "":
-		return rev.declarationRefused, rule
+		return rev.declarationRefused, fixSignerRule
 	}
 	return "", ""
 }

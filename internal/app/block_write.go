@@ -33,11 +33,7 @@ import (
 // must carry exactly one verified signature, by that person, before its tag
 // is written.
 func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *declaration, c signerChoice) error {
-	dec := *d.record.Declaration
-	dec.State, dec.OnBehalfOf = contract.DeclarationDeclared, ""
-	dec.Asker = contract.InferredSigner{Subject: c.Identity.Subject, Issuer: c.Identity.Issuer, Class: contract.SignerClassHuman}
-	dec.Accepted, dec.Requested = slices.Concat(dec.Accepted, dec.Requested), nil
-	if err := d.redeclare(&dec); err != nil {
+	if err := d.redeclare(declaredBy(*d.record.Declaration, c)); err != nil {
 		return err
 	}
 	reg, tm, tlog := d.reg, c.Signer.Root, d.signing.RekorURL != ""
@@ -60,6 +56,42 @@ func (s *Service) publishDeclared(ctx context.Context, res *DeclareResult, d *de
 	res.Plan.Publish, res.Plan.Signer.Subject, res.Plan.Signer.Issuer = r.Plan, c.Identity.Subject, c.Identity.Issuer
 	res.Executed, res.Signed, res.Tag, res.Published = true, true, r.Plan.Version, d.repo+"@"+r.Digests[publish.BundleItem]
 	res.Files = bundleFiles(d.files)
+	return nil
+}
+
+// declaredBy is dec declared by the person c logged in as, the one
+// declaration every person's publish writes (a declared bundle and an
+// offering binding): its asker is that person, so readers accept the
+// version only when a verified signature by that person names it and the
+// installation signer policy covers them (fleet.DeclarationAccepted).
+func declaredBy(dec contract.InferredDeclaration, c signerChoice) *contract.InferredDeclaration {
+	dec.State, dec.OnBehalfOf = contract.DeclarationDeclared, ""
+	dec.Asker = contract.InferredSigner{Subject: c.Identity.Subject, Issuer: c.Identity.Issuer, Class: contract.SignerClassHuman}
+	dec.Accepted, dec.Requested = slices.Concat(dec.Accepted, dec.Requested), nil
+	return &dec
+}
+
+// declareBinding writes into files, an offering binding the person c
+// publishes as a version, the record whose declaration names c
+// (declaredBy); a record the offering already carried keeps everything
+// else. The bundle must still validate.
+func (s *Service) declareBinding(files map[string][]byte, c signerChoice) error {
+	rec, err := contract.ReadInferredRecord(mapFS(files))
+	if err != nil {
+		return refusal.New(refusal.ContractInvalid, contract.InferredRecordFile, err.Error())
+	}
+	if rec == nil {
+		rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: s.buildVersion()}, Fields: []contract.Inferred{}}
+	}
+	var dec contract.InferredDeclaration
+	if rec.Declaration != nil {
+		dec = *rec.Declaration
+	}
+	rec.Declaration = declaredBy(dec, c)
+	files[contract.InferredRecordFile] = rec.Marshal()
+	if err := validBinding(files); err != nil {
+		return refusal.New(refusal.ContractInvalid, contract.InferredRecordFile, err.Error())
+	}
 	return nil
 }
 

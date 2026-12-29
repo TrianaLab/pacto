@@ -124,6 +124,17 @@ func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.V
 	return slices.Compact(out)
 }
 
+// DeclarationSigners is the installation signer policy signers make, the
+// one a person's declaration is judged with (fleet.DeclarationAccepted);
+// unread says why they could not be read, and then it covers nobody.
+func DeclarationSigners(signers []PersonSigner, unread string) *fleet.DeclarationSignerPolicy {
+	p := &fleet.DeclarationSignerPolicy{Unread: unread}
+	for _, s := range signers {
+		p.Signers = append(p.Signers, fleet.PolicySigner{Issuer: s.Issuer, Subjects: s.Subjects})
+	}
+	return p
+}
+
 // ReadsAsDecision reports whether a record signed by class decides: only a
 // person's does. An agent's or a CI workload's acceptance, approval, claim or
 // owner setting is a proposal.

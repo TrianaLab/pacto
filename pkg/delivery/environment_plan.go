@@ -444,7 +444,7 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 			"offering " + slug + " of environment " + env.Name + " is inferred, so nobody accepted its parameters"}}
 	}
 	var out []note
-	_, _, reason, why, fix := fleet.OfferingAcceptance(&fleet.ContractRevision{Provenance: o.Signature})
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, nil, nil) // a bundle with any record reads Inferred and was refused above
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		out = append(out, note{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", "offering " + slug + " is not accepted: " + why})

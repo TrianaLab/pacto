@@ -769,8 +769,9 @@ func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
 	return d
 }
 
-// offeringSignatures is a Delivery.Offerings over p. A reference that pins
-// no digest is not checked.
+// offeringSignatures is a Delivery.Offerings over p: each offering's
+// signature check and the installation signer policy p read with the
+// installation's trust. A reference that pins no digest is not checked.
 func offeringSignatures(p *ProvenanceChecker) func(ctx context.Context, refs []string) []delivery.OfferingRevision {
 	return func(ctx context.Context, refs []string) []delivery.OfferingRevision {
 		out := make([]delivery.OfferingRevision, 0, len(refs))
@@ -779,7 +780,7 @@ func offeringSignatures(p *ProvenanceChecker) func(ctx context.Context, refs []s
 			if _, _, o.Digest = contract.SplitOCIRef(ref); o.Digest == "" {
 				o.Err = ref + " pins no digest"
 			} else {
-				o.Signature = p.Check(ctx, "oci", ref, nil)
+				o.Signature, o.Declarers = p.Check(ctx, "oci", ref, nil), p.DeclarationSigners(ctx)
 			}
 			out = append(out, o)
 		}

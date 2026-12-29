@@ -176,7 +176,7 @@ func TestConsumableDeclarationUnmatchedNotAccepted(t *testing.T) {
 	prov := anaSigned()
 	prov.Signers[0].Subject = "bob@acme.com"
 	q := csmFleet(t, anaPolicy(), csmDeclRev(t, ana, prov))
-	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "no verified person signer matches its asker", q.snap.Completeness)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "no signature this reader verified names its declarer as a person", q.snap.Completeness)
 }
 
 func TestConsumableUncheckedIsUnknownAndPartial(t *testing.T) {
@@ -477,15 +477,42 @@ func TestEntitiesWithoutConsumableUnchanged(t *testing.T) {
 // TestOfferingAcceptanceMatchesList: the export judges a revision as the
 // consumable list does, for an accepted, a refused and an unknown one.
 func TestOfferingAcceptanceMatchesList(t *testing.T) {
-	how, publisher, reason, _, _ := OfferingAcceptance(&ContractRevision{Provenance: csmRule()})
+	how, publisher, reason, _, _ := OfferingAcceptance(csmRule(), nil, nil)
 	if how != AcceptancePublisher || publisher != csmRule().Signature.Signer || reason != "" {
 		t.Errorf("accepted = %q %q %q", how, publisher, reason)
 	}
-	if _, _, reason, why, _ := OfferingAcceptance(&ContractRevision{Provenance: csmProv(SignatureUnverified, SignatureSourceOperator)}); reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "operator") {
+	if _, _, reason, why, _ := OfferingAcceptance(csmProv(SignatureUnverified, SignatureSourceOperator), nil, nil); reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "operator") {
 		t.Errorf("operator-signed = %q %q", reason, why)
 	}
-	if _, _, reason, why, fix := OfferingAcceptance(&ContractRevision{}); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
+	if _, _, reason, why, fix := OfferingAcceptance(nil, nil, nil); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
 		t.Errorf("unchecked = %q %q %q", reason, why, fix)
+	}
+}
+
+// TestOfferingAcceptanceJudgesTheDeclaration: a caller outside the fleet
+// that passes the bundle's record and the installation signer policy gets
+// the list's declaration verdict, and RevisionAcceptance judges a
+// snapshot's revision under the policy it was built with.
+func TestOfferingAcceptanceJudgesTheDeclaration(t *testing.T) {
+	rec, err := contract.ParseInferredRecord(declaredRecord(t, contract.DeclarationDeclared, ana))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if how, who, reason, _, _ := OfferingAcceptance(anaSigned(), rec, anaPolicy()); how != AcceptanceDeclaration || who != anaSubject || reason != "" {
+		t.Errorf("accepted = %q %q %q", how, who, reason)
+	}
+	if _, _, reason, why, fix := OfferingAcceptance(anaSigned(), rec, nil); reason != ConsumableExcludedAcceptanceUnknown || why != noSignerPolicy || fix != fixSignerRule {
+		t.Errorf("no policy = %q %q %q", reason, why, fix)
+	}
+	// A publisher rule's verified signer never stands in for the declarer.
+	if _, _, reason, _, _ := OfferingAcceptance(csmRule(), rec, anaPolicy()); reason != ConsumableExcludedNotAccepted {
+		t.Errorf("CI-signed declaration = %q", reason)
+	}
+	q := csmFleet(t, anaPolicy(), csmDeclRev(t, ana, anaSigned()))
+	for _, rev := range q.snap.Revisions {
+		if how, who, _, _, _ := q.snap.RevisionAcceptance(rev); how != AcceptanceDeclaration || who != anaSubject {
+			t.Errorf("revision = %q %q", how, who)
+		}
 	}
 }
 

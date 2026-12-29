@@ -14,6 +14,8 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
@@ -35,7 +37,7 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if s := got[0].Signature.Signature; got[0].Digest != accepted || s.Status != fleet.SignatureVerified || s.Source != "rule" || s.Signer != acmeSubject {
 		t.Errorf("accepted: %+v", got[0])
 	}
-	if _, _, reason, _, _ := fleet.OfferingAcceptance(&fleet.ContractRevision{Provenance: got[0].Signature}); reason != "" {
+	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers); reason != "" {
 		t.Errorf("the gate does not accept a rule-signed offering: %s", reason)
 	}
 	if s := got[1].Signature.Signature; s.Status != fleet.SignatureUnsigned {
@@ -64,6 +66,28 @@ func TestPublishersOfferingsListSigners(t *testing.T) {
 	}
 	if s := got[0].Signature.Signers; len(s) != 1 || s[0].Subject != acmeSubject || s[0].Class != "ci" {
 		t.Errorf("rule signers: %+v", s)
+	}
+}
+
+// TestPublishersOfferingsJudgeAPersonsDeclaration: each offering carries
+// the installation's person signers (Publishers.Declarers, the identity
+// policy the chart mounts), so the provision gate accepts an offering a
+// covered person declared and signed as themselves though no publisher
+// rule covers them, and refuses it when the signers do not cover them.
+func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
+	ref := "oci://" + w.host + "/payments@" + person
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
+	o := w.p.Offerings(t.Context(), []string{ref})[0]
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
+		t.Errorf("no person signers: %s %s", reason, why)
+	}
+	w.p.Declarers = []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}
+	o = w.p.Offerings(t.Context(), []string{ref})[0]
+	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
+		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
 	}
 }
 

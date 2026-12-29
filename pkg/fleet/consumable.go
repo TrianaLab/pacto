@@ -155,16 +155,22 @@ const (
 	fixWholeView       = "ask with a view that may read every revision of the provider"
 )
 
-// acceptance is how rev is accepted and by whom, or, with reason
-// not-accepted or acceptance-unknown, why it is not. A declaration revision
-// is judged by its declarer in the order of [declarationRejected]; any other
-// revision by its verified signer. Unknown is never positive: a revision no
-// source checked is acceptance-unknown, never accepted.
-func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
-	if rev.Record != nil && rev.Record.Declaration != nil {
-		return declarationAcceptance(rev)
+// acceptance is the one acceptance rule of an offering revision: how it is
+// accepted and by whom, or, with reason not-accepted or acceptance-unknown,
+// why it is not. p is its signature check (its verified signers with their
+// classes), rec the bundle's own inferred record and policy the
+// installation's signer policy, read only from cluster-held trust. A
+// revision a person declared (rec carries a declaration) is accepted only
+// when [DeclarationAccepted] accepts its declarer: a person whose verified
+// signature names the declaration's asker and whom policy covers. Any other
+// revision is judged by its verified signer (publisher rule, pin, policy or
+// release signer). Unknown is never positive: a revision no source checked
+// is acceptance-unknown, never accepted. The consumable list and the
+// provisioning gate both judge with it ([OfferingAcceptance]).
+func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy) (how, publisher string, ex exclusion) {
+	if rec != nil && rec.Declaration != nil {
+		return declarationAcceptance(p, rec, policy)
 	}
-	p := rev.Provenance
 	switch {
 	case p == nil:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
@@ -188,36 +194,48 @@ func acceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "its signature is " + p.Signature.Status}
 }
 
-// OfferingAcceptance is how rev, an offering revision, is accepted and by
-// whom (see [ConsumableProvider.Acceptance]); otherwise reason is
-// not-accepted or acceptance-unknown, why says why and fix, for some
-// unknown causes, what makes it known. The provisioning gate judges the
-// revision a consumer pinned with the rule the consumable list uses.
-func OfferingAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
-	how, publisher, ex := acceptance(rev)
+// OfferingAcceptance is [acceptance] for a caller outside the fleet: how an
+// offering revision is accepted and by whom (see
+// [ConsumableProvider.Acceptance]); otherwise reason is not-accepted or
+// acceptance-unknown, why says why and fix, for some unknown causes, what
+// makes it known. prov is the revision's signature check, rec its bundle's
+// inferred record (nil for none) and policy the installation's signer
+// policy from cluster-held trust (nil when none was read). The provisioning
+// gate judges the revision a consumer pinned with the rule the consumable
+// list uses.
+func OfferingAcceptance(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := acceptance(prov, rec, policy)
 	return how, publisher, ex.reason, ex.why, ex.fix
+}
+
+// RevisionAcceptance is [OfferingAcceptance] of rev, a revision of s, under
+// the installation signer policy s was built with.
+func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
+	return OfferingAcceptance(rev.Provenance, rev.Record, s.declarationSigners)
 }
 
 // noSignatureCheck is why a revision no source checked signatures of is
 // unknown, the text [declarationRejected] gives.
 const noSignatureCheck = "this source checks no signatures (a --local fleet or the Kubernetes source)"
 
-// declarationAcceptance is [acceptance] of a declaration revision: an
-// absent or unread signer policy is unknown, a refused declarer is not
-// accepted.
-func declarationAcceptance(rev *ContractRevision) (how, publisher string, ex exclusion) {
-	why, fix := declarationRejected(rev)
+// declarationAcceptance is [acceptance] of a declared revision: no or an
+// unknown signature check, or an absent or unread signer policy, is
+// unknown; a declarer [DeclarationAccepted] refuses is not accepted.
+func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy) (how, publisher string, ex exclusion) {
 	switch {
-	case rev.Provenance == nil:
-		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, why, fixSignatureSource}
-	case rev.Provenance.Signature.Status == SignatureUnknown:
+	case p == nil:
+		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
+	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signatures could not be checked", fixSignatureAgain}
-	case why == "":
-		return AcceptanceDeclaration, rev.Record.Declaration.Asker.Subject, exclusion{}
-	case rev.declarationPolicyUnknown:
-		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, why, fix}
 	}
-	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: why}
+	signer, lim, ok := DeclarationAccepted(p, rec, policy)
+	switch {
+	case ok:
+		return AcceptanceDeclaration, signer.Subject, exclusion{}
+	case lim.Code == LimitationDeclarationSignerNotAllowed && (policy == nil || policy.Unread != ""):
+		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixSignerRule}
+	}
+	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: lim.Message}
 }
 
 // consumableProvider judges s, a visible, declared provider of an offering,
@@ -262,7 +280,7 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
-	how, publisher, ex := acceptance(newest)
+	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.declarationSigners)
 	if ex.reason != "" {
 		return ConsumableProvider{}, ex
 	}

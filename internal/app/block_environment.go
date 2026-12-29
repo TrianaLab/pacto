@@ -289,7 +289,7 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 // publisher record's time when two services race for one name.
 func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
 	accepted := func(r *fleet.ContractRevision) bool {
-		how, _, _, _, _ := fleet.OfferingAcceptance(r)
+		how, _, _, _, _ := snap.RevisionAcceptance(r)
 		return r.Contract != nil && how != ""
 	}
 	var out []delivery.AcceptedRevision
@@ -298,7 +298,7 @@ func acceptedRevisions(snap *fleet.FleetSnapshot) []delivery.AcceptedRevision {
 		if rev == nil {
 			continue
 		}
-		_, publisher, _, _, _ := fleet.OfferingAcceptance(rev)
+		_, publisher, _, _, _ := snap.RevisionAcceptance(rev)
 		out = append(out, delivery.AcceptedRevision{Service: delivery.ServiceRef{Name: rev.Service, Domain: rev.Domain}, Revision: cmp.Or(rev.ResolvedRef, rev.RequestedRef),
 			Digest: rev.Digest, Contract: rev.Contract, Publisher: publisher})
 	}

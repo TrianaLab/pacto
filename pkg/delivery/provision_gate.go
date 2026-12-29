@@ -20,11 +20,16 @@ import (
 // OfferingRevision is the signature check of the offering one configuration
 // reference names: Ref as the consumer resolved it, Digest the digest it
 // pins, Signature what the installation's publisher rules made of its
-// signature (nil when nothing checked it) and Err why it could not be read.
+// signature, with its verified signers (nil when nothing checked it),
+// Declarers the installation signer policy (delivery.identities.signers) a
+// person's declaration of it is judged with, read from cluster-held trust
+// by whoever checked the signature (nil when none was read), and Err why it
+// could not be read.
 type OfferingRevision struct {
 	Ref       string
 	Digest    string
 	Signature *fleet.BundleProvenance
+	Declarers *fleet.DeclarationSignerPolicy
 	Err       string
 }
 
@@ -224,15 +229,18 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 	return append(out, dependencyNotes(in, r, slug)...)
 }
 
-// acceptanceNotes judges the signature check of the offering r names with
-// the consumable list's acceptance rule: refused Fails, unknown asks a
-// person.
+// acceptanceNotes judges the offering r names with the consumable list's
+// acceptance rule (fleet.OfferingAcceptance): its signature check, the
+// declaration its own bundle carries and the installation signer policy
+// the signature checker read. Refused Fails, unknown asks a person.
 func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
-	rev := &fleet.ContractRevision{}
+	var o OfferingRevision
 	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return sameRef(o.Ref, r.Ref) }); i >= 0 {
-		rev.Provenance = in.Offerings[i].Signature
+		o = in.Offerings[i]
 	}
-	_, _, reason, why, fix := fleet.OfferingAcceptance(rev)
+	// ponytail: an unreadable record was refused already (offeringNotes).
+	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers)
 	subject := "offering " + slug + " (" + short(r.Ref) + ")"
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:

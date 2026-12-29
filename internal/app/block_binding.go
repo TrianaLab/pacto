@@ -126,6 +126,13 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
+	// A person's version declares the binding as theirs, so the
+	// installation signer policy, not a publisher rule, accepts it.
+	if !a.Agent && sc.Source == signerLogin && sc.MayDeclare {
+		if err := pl.s.declareBinding(d.files, sc); err != nil {
+			return block.Ref{}, err
+		}
+	}
 	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
 

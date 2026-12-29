@@ -95,7 +95,7 @@ func declarationTrustFrom(ctx context.Context, trust func(context.Context) (Inst
 	case err != nil && !errors.Is(err, ErrNoInstallationTrust):
 		t.policy = &fleet.DeclarationSignerPolicy{Unread: err.Error()}
 	case len(in.Signers) > 0 || in.SignersUnread != "":
-		t.policy = declarationPolicy(in.Signers, in.SignersUnread)
+		t.policy = delivery.DeclarationSigners(in.Signers, in.SignersUnread)
 	default:
 		t.publicGood = true
 	}
@@ -129,17 +129,6 @@ func signerRoots(signers []delivery.PersonSigner) rootsRead {
 	}
 	out.noRoot = len(out.roots) == 0
 	return out
-}
-
-// declarationPolicy is the installation signer policy declarations are
-// judged with: signers' issuers and subjects, unread when they could not be
-// read.
-func declarationPolicy(signers []delivery.PersonSigner, unread string) *fleet.DeclarationSignerPolicy {
-	p := &fleet.DeclarationSignerPolicy{Unread: unread}
-	for _, s := range signers {
-		p.Signers = append(p.Signers, fleet.PolicySigner{Issuer: s.Issuer, Subjects: s.Subjects})
-	}
-	return p
 }
 
 // policyFor is the policy asker is judged with: the installation's, else

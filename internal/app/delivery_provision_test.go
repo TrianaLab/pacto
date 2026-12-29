@@ -16,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	k8stesting "k8s.io/client-go/testing"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
@@ -202,5 +203,27 @@ func TestCheckOfferings(t *testing.T) {
 	}
 	if got[1].Signature != nil || got[1].Err != "oci://reg.example/offerings/postgresql:1.0.0 pins no digest" {
 		t.Errorf("tag: %+v", got[1])
+	}
+}
+
+// TestCheckOfferingsReadsTheSignerPolicy: each checked offering carries the
+// installation signer policy read with the installation's trust (cluster
+// held), the one a person's declaration of it is judged with; with no
+// trust read it carries none, so a declaration reads unknown.
+func TestCheckOfferingsReadsTheSignerPolicy(t *testing.T) {
+	pinned := "oci://reg.example/offerings/postgresql@sha256:" + strings.Repeat("4", 64)
+	p := newProvenanceChecker(nil)
+	p.remember(pinned, &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: "rule"}})
+	if got := offeringSignatures(p)(t.Context(), []string{pinned}); got[0].Declarers != nil {
+		t.Fatalf("no trust read: %+v", got[0].Declarers)
+	}
+	p = newProvenanceChecker(nil)
+	p.remember(pinned, &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: "rule"}})
+	p.Trust = func(context.Context) (Installation, error) {
+		return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil
+	}
+	got := offeringSignatures(p)(t.Context(), []string{pinned})
+	if d := got[0].Declarers; d == nil || d.Allows(contract.InferredSigner{Subject: "carol@acme.com", Issuer: personIssuer}) != "" {
+		t.Fatalf("declarers: %+v", d)
 	}
 }
