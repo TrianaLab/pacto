@@ -89,3 +89,27 @@ func TestNoOwedNameAtRelease(t *testing.T) {
 		t.Error(o)
 	}
 }
+
+// TestNamesAndPatterns: Names is every name a pick returns over the rows, a
+// retired word reads as written or in any case, and an unreadable names.yaml
+// stops the program at its first use.
+func TestNamesAndPatterns(t *testing.T) {
+	var want []string
+	for _, r := range Rows() {
+		want = append(want, r.Name)
+	}
+	if got := Names(func(r Row) []string { return []string{r.Name} }); len(got) != len(slices.Compact(slices.Sorted(slices.Values(want)))) || !got[want[0]] {
+		t.Errorf("Names = %d names, want %d", len(got), len(want))
+	}
+	if !(Retired{Word: "cost"}).Regexp().MatchString("cost") || (Retired{Word: "cost"}).Regexp().MatchString("Cost") || !(Retired{Word: "cost", IgnoreCase: true}).Regexp().MatchString("Cost") {
+		t.Error("Regexp: a word reads as written, and in any case with IgnoreCase")
+	}
+	defer func(b []byte) { namesYAML = b }(namesYAML)
+	namesYAML = []byte("{")
+	defer func() {
+		if recover() == nil {
+			t.Error("an unreadable names.yaml does not panic")
+		}
+	}()
+	load()
+}
