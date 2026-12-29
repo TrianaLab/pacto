@@ -19,7 +19,7 @@ import (
 // figures are their rows' counts, the whole is its parts and no decision that
 // waited before has left.
 func TestTodoTicksKeepCountAndRows(t *testing.T) {
-	const ticks = 12
+	const ticks = 120 // past 81, where a publish once turned a promote held after the tick judged it
 	f := demoFixtures()[0]
 	var queue []func()
 	f.in.After = func(_ time.Duration, fn func()) { queue = append(queue, fn) }
