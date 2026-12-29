@@ -32,7 +32,7 @@ const READ = ({ budget, kinds, history }) => {
   const T = (x) => (x?.textContent || '').replace(/\s+/g, ' ').trim();
   const main = document.querySelector('main') || document.querySelector('#app') || document.body;
   // a control's own words (its label, a field's hint, a disabled control's why, a pager) are the control's, not prose
-  const NOTWORDS = 'button, .btn, [role=button], select, input, textarea, label, .pager, [data-pager], [data-act-why], .who-can, code, pre, .cm-editor, svg, canvas, .visually-hidden, [aria-hidden=true], [hidden]';
+  const NOTWORDS = 'button, .btn, [role=button], select, input, textarea, label, summary, .pager, [data-pager], [data-act-why], .who-can, code, pre, .cm-editor, svg, canvas, .visually-hidden, [aria-hidden=true], [hidden]';
   // the words an element shows by default: its visible text less its controls, code and nested rows
   const shown = (el, skip) => { let s = ''; const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || p.closest(NOTWORDS) || (skip && p.closest(skip) && p.closest(skip) !== el) || !vis(p)) continue; s += ' ' + n.nodeValue; }

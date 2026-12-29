@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { atHomeOf } from '../data/facts.registry.ts';
   import { glyphOf } from '../data/states.ts';
   import Act from './Act.svelte';
   import Missing from './Missing.svelte';
@@ -43,7 +44,7 @@
   import { fact, factSaid, factsSettled, type Fact, type FactRow, type ViewScope as FactAt } from '../data/fact.svelte.ts';
   import { attFactScope, ownFactScope } from '../data/shell/home.ts';
   import { changing } from '../data/blockFlow.svelte.ts';
-  import { ui } from '../ui.svelte.ts';
+  import { ui, nav } from '../ui.svelte.ts';
   import { undoAct, objRef, teamRef } from './acting.ts';
   import { findingKey } from '../data/facts.ts';
   // onhi: hovering or focusing an item lights its service on the map; the first Fix item is lit on arrival.
@@ -77,6 +78,8 @@
   // owner line reads), never the reader's own team: orders-service, owned by commerce, said "3 open problems wait for team
   // payments" to Alice of payments. A slice that names no service, or an owner Pacto cannot tell, says "their owners".
   const OWNER = $derived(of?.scope?.service ? fact('object.owner', { object: 'service:' + of.scope.service }) : null);
+  // the fleet's decide count is Home's (todo.decide's home); the rail elsewhere (Delivery) lists the decisions with no number
+  const homeHere = $derived((void nav.hash, atHomeOf('todo.decide', location.hash || '#/')));
   const fixers = $derived(OWNER?.state === 'known' && OWNER.rows[0] ? teamSaid(rowText(OWNER.rows[0])) : of?.on ?? 'their owners');
   const atJ = $derived(JSON.stringify(sc));
   // RC12 (lane factunion): each list is a page of its part's served rows (offset and rows, as kit/FactList reads them), its
@@ -183,7 +186,7 @@
   {#if of && !M && !att.input?.agent}<p class="more" data-todo-counting>Counting what needs doing here.</p>{:else if of && M && !n}{#if theirs}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ} data-none-reason="">Nothing for you to do here: <FactFig f={PO} /> {oneOf ? 'waits' : 'wait'} for {fixers}, who {oneOf ? 'fixes it' : 'fix them'}.</Calm>{:else}<Calm data-todo-none="" data-none="todo.fix" data-fact-at={atJ}>Nothing to do here for you.</Calm>{/if}{:else if !M && !decide && !att.input?.agent}<!-- R6-07, R6-08 (RC23, RC60): an unread list says what it waits for and claims no heading, count or none -->
   <Waiting say="Reading what needs doing…" data-todo-reading="" />
   {:else if !of || M}
-  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>To decide {#if M && !decide && (!of || dec.length)}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare />{of?.on ? '' : ' waiting for you'}</span>{/if}</h3>
+  <section class="mq-g" aria-labelledby="mq-decide"><h3 id="mq-decide" class={decide ? 'visually-hidden' : undefined}>To decide {#if M && !decide && (of ? dec.length : homeHere)}<span class="more" data-decide-n={decN} {...figAttrs('todo.decide', picked ? `${M?.label ?? ''}|${picked.name}` : of?.name ?? M?.label ?? '')} data-fig-value={FD.state === 'known' ? FD.total : undefined}><FactFig f={FD} bare />{of?.on ? '' : ' waiting for you'}</span>{/if}</h3>
     {#if dec.length > 1}<p class="visually-hidden mq-order" data-decide-order>{DECIDE_ORDER}.</p>{/if}{#if dec.length}<ol class="mq-l">{#each decV as d, i (d.key)}<li class="mq-i mq-accent" class:mq-on={i === cur} class:mq-top={i === 0} data-mq={i} data-att={d.key}><a class="mq-main" href={d.href} title={d.why || undefined}><span class="g g-ok" aria-hidden="true">◆</span>{@render title(d)}{#if i === 0 && (total ?? 0) > 1}<span class="visually-hidden" data-mq-top>Most urgent</span>{/if}{#if agentRaised(d)}<span class="chip" data-mq-agent>agent</span>{/if}{#if gateWhy(d)}<span class="mq-why">{gateWhy(d)}</span>{/if}{#if d.move}<ChangeSum at={d.move} />{/if}{#if d.newer}<span class="mq-why" data-newer>{replacedSaid(d.newer)}</span>{/if}{#if d.since}<span class="mq-why" data-mq-since><Ago at={d.since} />{d.by ? ` · ${actorWord(d.by)}` : ''}</span>{/if}</a>{#if d.sending}<div class="mq-acts" data-sending={d.key}><span class="mq-why" role="status">Sending… {d.sending}</span>{#if ui.act?.id.endsWith(':' + d.key)}<button type="button" class="btn sm" onclick={undoAct}>Undo</button>{/if}</div>{:else if d.acts[0] && !d.newer}<div class="mq-acts"><Act action={{ ref: teamRef(d.owner) ?? (d.svc ? objRef('service', d.svc) : undefined), verb: 'decide', what: d.title }} class="btn sm{i === 0 ? ' primary' : ''}" href={d.href} data-mq-review={d.key}>Review</Act></div>{/if}</li>{/each}</ol>
       {#if FD.state === 'known' ? FD.total > SHOWN : dec.length > SHOWN}<FoldBtn cls="mq-more" open={all.decide} more="Show all {factSaid(FD)}" onclick={() => (all.decide = !all.decide)} />{#if all.decide && FD.state === 'known'}<Pager k="tdp" n={FD.total} per={PER} p={pd} label="decisions" />{/if}{/if}
     {:else if M && !M.known.decide}<p class="more">Pacto reads no delivery engine here, so the decisions are unknown.</p>{:else if M || decide}{@render none(FD, 'decide', 'the decisions')}{/if}</section>

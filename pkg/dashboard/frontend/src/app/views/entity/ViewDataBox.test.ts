@@ -123,7 +123,7 @@ describe('a data box\'s page', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
     const li = t.querySelector('[data-db-ended-op="Superseded"]')!;
     // r14 M7: a person who is not signed in reads in full, never a name guessed from the identity
-    expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com at .+ replaced at .+: a newer restore replaces it$/);
+    expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com .+ ago replaced .+ ago: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
   it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', async () => {

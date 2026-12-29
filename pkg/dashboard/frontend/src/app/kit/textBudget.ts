@@ -4,7 +4,8 @@
 // every route and fixture to it at 1440 and 390, and fails a visible sentence that repeats the page's own heading or scope
 // and an absolute timestamp outside a tooltip or a history table.
 //   row      a To do or list row: what, plus a state chip or icon, and one short meta line at most
-//   card     a card, tile or plate's own words (its rows are rows; a drawing, kit/Fig, is held to its caption)
+//   card     a card, tile or plate's own words (its rows are rows; a drawing, kit/Fig or a [data-drawing] map, is held to
+//            its caption)
 //   chip     a chip, pill or badge: a word or two
 //   caption  the line under a drawing, its answer (its question is its heading; a longer answer and the drawing's
 //            how-to-read sit in How to read it, kit/Fig.svelte, which reads this budget)
@@ -13,7 +14,7 @@ export type TextKind = keyof typeof TEXT_BUDGET;
 // each kind's elements, as the detector finds them
 export const TEXT_KINDS: Record<TextKind, string> = {
   row: '.mq-i, main li:not(.dcard, .card), #app li:not(.dcard, .card)',
-  card: '.card:not(figure.fig2), .dcard, .tile, .plate',
+  card: '.card:not(figure.fig2, [data-drawing]), .dcard, .tile, .plate',
   chip: '.chip, .pill, .badge',
   caption: '.iso-note, figcaption .fa, .caption',
 };

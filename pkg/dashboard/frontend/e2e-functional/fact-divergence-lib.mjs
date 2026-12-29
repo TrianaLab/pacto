@@ -203,10 +203,10 @@ export const COLLECT = () => {
   const VALUES = [/\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
     /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
     /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
-    /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
+    /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s*[–-]\s*\d+|\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
     // a version series ("1.x"), a line of a file, a workload's replicas, a document's own version number, a range of scores ("80–100") and an
     // observed error budget are values of one object, never a count of a population
-    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?: to \d+)? replicas?\b|\breplicas \d+\b|\b\d+ now\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b|\b\d+ to \d+\b/g, /\berror budget \d+%/gi,
+    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?:\s+to\s+\d+)?\s+replicas?\b|\breplicas\s+\d+\b|\b\d+\s+now\b|\b\d+\s+more\s+pods?\b|\bResourceQuota\s+\S+/gi, /\b\d{7,}\b/g, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b|\b\d+ to \d+\b/g, /\berror budget \d+%/gi,
     // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
     // a number with no fact anywhere else
     ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? [/\b[A-Z]{3}[\s\u00a0]?[\d,.]+\b|\b[\d.,]+[\s\u00a0]?[A-Z]{3}\b/g] : [])];
