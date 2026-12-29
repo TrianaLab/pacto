@@ -710,7 +710,9 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
     expect(certHostAsk(route, 'payments-webhooks', []).own, 'a route: its own host').toBe('pay.example.com');
     const ask = certHostAsk(db, 'payments-webhooks', ['*.apps.example.com', 'apps.example.io'], 'internal-ca');
-    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false }, key: JSON.stringify(ask.q) });
+    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false, environments: [] }, key: JSON.stringify(ask.q) });
+    // R18-06 (RC05): the environments the service runs in ride with the ask, so the server answers a host for each
+    expect(certHostAsk(db, 'payments-webhooks', [], 'internal-ca', [], false, ['test', 'prod']).q.environments).toEqual(['test', 'prod']);
     // cold test 3 C4: the issuers and whether the target is reached inside the cluster ride with the ask; no target, no host asked
     expect(certHostAsk(db, 'x', [], '', ['internal-ca', 'public-ca'], true).q).toMatchObject({ issuers: ['internal-ca', 'public-ca'], inCluster: true });
     expect(certHostAsk(undefined, 'x', [], '', ['corp']).q.target).toBe('');
