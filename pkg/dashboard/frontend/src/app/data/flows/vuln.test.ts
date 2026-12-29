@@ -2,7 +2,7 @@
 // service, and every Unknown figure the page says is the answer's one count (summary.unknown), never the 3 a group shows
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync } from 'svelte';
-import { vulnFacts, vulnHeading, vState, vulnBar } from './vuln.ts';
+import { vulnFacts, vState, vulnBar } from './vuln.ts';
 import ViewVuln from '../../views/arrives/ViewVuln.svelte';
 import { fromWire } from '../fact.svelte.ts';
 
@@ -20,7 +20,6 @@ describe('vulnFacts', () => {
     expect(f.affected.total).toBe(items.filter((i) => i.status === 'affected').length);
     expect(f.affected.rows.some((it) => vState(it).vex)).toBe(false);
     expect(f.unknown.total).toBe(Math.max(unknown, items.filter((i) => i.status === 'unknown').length));
-    expect(vulnHeading(f)).toMatch(new RegExp(`^${f.affected.total} services? affected`));
     for (const g of f.groups.filter((x) => x.label.startsWith('Unknown'))) expect(g.items.length).toBeLessThanOrEqual(3);
     const F = (total: number) => fromWire({ key: '', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
     const b = vulnBar({ prod: F(1), elsewhere: F(1), none: F(1), vex: F(1), unk: F(unknown) });
@@ -32,9 +31,11 @@ describe('vulnFacts', () => {
     const d = document.createElement('div'); document.body.append(d);
     const app = mount(ViewVuln, { target: d, props: { id: 'CVE-2026-48213', adv: a, gates: [] } });
     flushSync();
-    expect(d.querySelector('[data-vheading]')!.textContent).toBe('3 services affected · 1 not affected (VEX) · 400 revisions Unknown');
+    // one figure, one place (2026-12-29): the revisions list no longer heads itself with a second, mixed-unit count
+    expect(d.querySelector('[data-vheading]')).toBeNull();
     const unk = [...d.textContent!.matchAll(/(\d+) (?:revisions? )?Unknown\b/g)].map((m) => m[1]);
-    expect(new Set(unk)).toEqual(new Set(['400']));
+    // the only Unknown count the page may say is the answer's own (the legend's served figure, once read)
+    expect([...new Set(unk)].every((x) => x === '400')).toBe(true);
     unmount(app);
   });
 });

@@ -8,7 +8,7 @@ import type { ProductAffected, AffectedItem, DeliveryEnvironments } from '../../
 import { cached, soft } from '../core.ts';
 import { is, wordOf } from '../states.ts';
 import { readEnvironments } from './fleet.ts';
-import { plural, durText, durSecs } from '../../kit/kit.ts';
+import { durText, durSecs } from '../../kit/kit.ts';
 import { REV_UNNAMED } from '../../kit/human.ts';
 import { fact, factSaid, type Fact } from '../fact.svelte.ts';
 
@@ -67,7 +67,8 @@ export function whereOf(it: AffectedItem): string {
   const R = it.runsIn ?? [];
   if (!R.length) return '';
   const at = [...new Set(R.map((r) => r.environment || r.target.split('/')[1] || r.target))];
-  return `${plural(it.runsInTotal, 'target')}: ${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${at.length - 3} more ${at.length === 4 ? 'place' : 'places'}` : ''}`;
+  // text diet (2026-12-29): where it runs, by name; how many targets is the revision's own page's figure
+  return `${at.slice(0, 3).join(', ')}${at.length > 3 ? ` and ${at.length - 3} more ${at.length === 4 ? 'place' : 'places'}` : ''}`;
 }
 // found: some revision carries the advisory (affected, under investigation or cleared by VEX); unknown rows alone say nothing
 export const found = (a: ProductAffected) => a.summary.affected + a.summary.underInvestigation + a.summary.notAffected > 0;

@@ -48,7 +48,7 @@ describe('drill', () => {
 });
 
 describe('kit Metrics', () => {
-  it('counts the records of each figure for the object, each figure a link to them, Unknown when unread', async () => {
+  it('links each metric of the object to its records in Metrics, its home', async () => {
     location.hash = '#/stages/pay/prod';
     // R7-03: lead time is the median of the promotions its drill lists, from the drill's own read
     // the figures are the served metric facts (pkg/facts metric.*), read for the Stage's service, environment and window
@@ -58,7 +58,8 @@ describe('kit Metrics', () => {
     await settle();
     const figs = [...d.querySelectorAll('.met-strip a')];
     // round 3 W09: a Stage answers how often it deploys and how long a change takes, by the Metrics page's definitions
-    expect(figs.map((a) => a.textContent)).toEqual(['26 promotions (deploy frequency) · about 2 a week', '3.7 h typical lead time', '4 waited on a person', 'Unknown change failures']);
+    // one figure, one place (2026-12-29): a page's metrics are links into Metrics, their home, with no number of their own
+    expect(figs.map((a) => a.textContent)).toEqual(['promotions (deploy frequency)', 'typical lead time', 'waited on a person', 'change failures']);
     // one batched read of the facts client (fact.svelte.ts) for one scope, as every other figure reads
     expect(spy.mock.calls.map(([q]) => [q.keys, q.service, q.env, q.window])).toEqual([['metric.promotions,metric.leadTime,metric.held,metric.changeFailures', 'pay', 'prod', '90d']]);
     const q = new URLSearchParams(figs[2].getAttribute('href')!.split('?')[1]);

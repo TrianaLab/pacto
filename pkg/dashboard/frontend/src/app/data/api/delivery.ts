@@ -490,9 +490,10 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
 // a member cluster joined this one, the services and the one version they all run, applied once
 // every Stage verified it.
 export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
-  const svcs = new Set(p.stages.map((s) => s.service)).size, vers = [...new Set(p.stages.map((s) => s.version || '?'))];
+  // one figure, one place (2026-12-29): the fold lists its services; the line names the version they run, never counts them
+  const vers = [...new Set(p.stages.map((s) => s.version || '?'))];
   const ver = vers.length > 1 ? `versions ${vers.join(', ')}` : vers[0] === '?' ? 'version unknown' : `${vers[0]} ${p.stages.every((s) => s.verified) ? 'applied' : 'not verified yet'}`;
-  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
+  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${ver}`;
 }
 
 // The artifact's pull reference, as Copy copies it: '' unless the repository and digest are known, the tag only

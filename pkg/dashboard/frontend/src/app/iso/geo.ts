@@ -344,6 +344,9 @@ const fmt0 = (n: number) => n.toLocaleString('en-US');
 // draws it, its second line, its state, and the whole name after them when the plate shortened it
 // the entity a model draws: its own key, else its kind and name (an aggregate "+N more" is its list)
 export const entOf = (n: INode) => n.ent || n.key || (n.more ? `more:${n.more}` : `${M[n.kind]?.[0] ?? n.kind}:${n.name}`);
+// text diet (2026-12-29): a plate shows the name a reader needs at this zoom; its secondary words (offering, provider, owner,
+// contract v1.7.0) are on hover (the tip and the model's accessible name say them), save a gate's state, which is what it is
+const plateKl = (n: INode) => (/^gate/.test(n.kl ?? '') ? n.kl! : '');
 const nodeName = (n: INode, shown = n.name) => `${M[n.kind][1]} ${shown}${n.kl ? ' ' + n.kl : ''}, ${wordOf('isoNode.state', n.state)}${shown !== n.name ? `, full name ${n.name}` : ''}`;
 // ls: how much larger every label draws, so it stays readable in a drawing framed small (cold test 3, M12): each is laid
 // out and checked for collisions at that size (IsoStage asks for it)
@@ -402,7 +405,8 @@ export function scene(sc: Scene, ls = 1): Layout {
   // a district standing on a step (a cluster in an environment, z above 0) draws after every step
   const PS = plats.map((p, i) => [p, i, flat(p) ? (p.z ? 1e6 : 0) + depth(p) : 1e5] as const).sort((a, b) => a[2] - b[2] || a[0].x + a[0].y - (b[0].x + b[0].y)).map(([p, i, dep]): OPlat => {
     const z0 = p.z || 0, h = p.h ?? 0; [[p.x, p.y], [p.x + p.w, p.y], [p.x, p.y + p.d], [p.x + p.w, p.y + p.d]].forEach(([x, y]) => { const [a, b] = P(x, y, z0); const [c, d] = P(x, y, z0 - h); vbq.push(rectQ(a, b, 0.1, 0.1), rectQ(c, d, 0.1, 0.1)); });
-    const chip = p.chip ?? (p.count != null ? fmt0(p.count) : ''), full = p.label + (p.chip == null && p.count != null ? ` · ${fmt0(p.count)}` : '');
+    // one figure, one place (2026-12-29): a signpost names its group, never a count of it (the group's page counts it)
+    const chip = p.chip ?? '', full = p.label + (p.chip == null && p.count != null ? ` · ${fmt0(p.count)}` : '');
     const ent = p.ent || `area:${i}`;
     if (p.label && (labels || p.nameAlways)) signs.push({ ...signOf(p, p.label, chip), ent, area: i });
     const href = away(p.href);
@@ -423,7 +427,7 @@ export function scene(sc: Scene, ls = 1): Layout {
   // the near places first, then further out: a crowded scene (a district's signpost beside the model) still finds one
   const NUDGE = [[0, -1], [-0.6, -1], [0.6, -1], [0, -2], [-1.1, 0], [1.1, 0], [-1.1, -1], [1.1, -1], [0, -3], [-1.1, -2], [1.1, -2], [0, 1], [-1.1, 1], [1.1, 1]];
   const plate: Record<number, OPlate> = {}; const plq: Q[] = []; for (const i of order) { const n = nodes[i]; if (!labels || n.plate === false) continue; const { sx, sy, s } = NQ[i];
-    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(n.kl || '', 'kl')) + ((n.glyph ?? stateGlyph(n.state)) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (n.kl ? 13 : 0);
+    const NL = plateLines(n.name); const w = Math.max(...NL.map((l) => tw(l, 'name')), tw(plateKl(n), 'kl')) + ((n.glyph ?? stateGlyph(n.state)) ? 32 : 18); const ph = 19 + (NL.length - 1) * 13 + (plateKl(n) ? 13 : 0);
     let px = sx - (w * ls) / 2, top = sy - (1.15 * U + 6) * s - ph * ls, q = rectQ(px, top, w * ls, ph * ls);
     // a plate a volume would cover (another model) moves off it, with a leader line back to its model, in every drawing
     // (feedback 7); one only another label holds moves in the edit mode and otherwise waits for hover
@@ -435,7 +439,7 @@ export function scene(sc: Scene, ls = 1): Layout {
       const near = NUDGE.map(([dx, dy]) => [px + dx * (w * ls + 4), top + dy * (ph * ls + 4)]).find(free), at = near ?? ring();
       if (at) { const [ox, oy] = [px, top]; [px, top] = at; q = rectQ(px, top, w * ls, ph * ls); hide = false; if (hit.id || !near) ld = `M${f1(w / 2)},${f1(ph)}L${f1((ox - px) / ls + w / 2)},${f1((oy - top) / ls + ph)}`; } else if (sc.keep) hide = false; }
     if (!hide) { occ.add(q); vbq.push(q); plq.push(q); }
-    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: n.kl || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? stateGlyph(n.state), gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
+    plate[i] = { cls: `pl${hide ? ' hide' : ''}${n.quiet ? ' q' : ''}`, tf: `translate(${f1(px)},${f1(top)})${ls !== 1 ? ` scale(${+ls.toFixed(3)})` : ''}`, w: f1(w), ph, text: NL[0], ...(NL[1] ? { text2: NL[1] } : {}), kl: plateKl(n) || undefined, ...(n.kl ? { ky: 27 + (NL.length - 1) * 13 } : {}), g: n.glyph ?? stateGlyph(n.state), gx: f1(w - 11), ...(ld ? { ld } : {}) }; }
   // 4. edge labels slide along their conduit to the first free spot
   const ED = EP.map(({ e, pp, d }): OEdge => {
     let lb: OEdge['lb'] = null; if (e.label && labels) { const w = tw(e.label, 'lb') + 14;

@@ -228,11 +228,14 @@ test.describe('UC-EXTERNAL', () => {
 test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: U13 and U36 a count names its scope and its partial sources, and a team page lists what waits on the team', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#ov-ext > summary').first()).toContainText(/in this view, \d+ in the fleet|outside system/);
-    const sub = view(page).locator('#kpi-sub');
-    if (await sub.getAttribute('data-kpi-partial')) await expect(sub).toContainText(/from the sources that answered|unknown/);
+    // one figure, one place (2026-12-29): a fold names what it holds; its count is its list's, inside
+    await expect(view(page).locator('#ov-ext > summary').first()).toContainText('External systems');
+    await expect(view(page).locator('#ov-ext > summary').first()).not.toContainText(/\d/);
+    // fleet size, match and completeness are Metrics' figures: Home links there with no number
+    await expect(view(page).locator('[data-kf-metrics] a')).not.toContainText(/\d/);
     await open(page, '#/teams/payments');
-    await expect(view(page).locator('[data-decide-n]').first()).toContainText('waiting on team payments');
+    // text diet (2026-12-29): the team page's To decide counts what waits on the team without saying the page's own team again
+    await expect(view(page).locator('[data-decide-n]').first()).toHaveText(/^\d+$/);
   });
 });
 

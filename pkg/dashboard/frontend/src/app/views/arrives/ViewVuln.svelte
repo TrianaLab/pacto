@@ -36,7 +36,7 @@
   import ExceptionForm from './ExceptionForm.svelte';
   import VexForm from './VexForm.svelte';
   import { type Aud, vFacts, vLine, found, perService, pkgOf, revOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords, type AffectedItem, type VGate, type ProductAffected } from '../../data/flows/reads.ts';
-  import { vulnFacts, vState, vulnHeading, ownerRevisions, vulnBar, exceptable, gateStrip } from '../../data/flows/vuln.ts';
+  import { vulnFacts, vState, ownerRevisions, vulnBar, exceptable, gateStrip } from '../../data/flows/vuln.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { promptOf, promptCtx } from '../../kit/prompts.ts';
   import { plural, withQ, q, localStamp } from '../../kit/kit.ts';
@@ -79,7 +79,7 @@
   type Cons = ReturnType<typeof consOf>;
   const specOf = (cons: Cons) => ({
     center: { label: pkg, sub: `${id} · ${sev}${fix ? ` · fixed in ${fix}` : ''}`, tone: sevTone, href: vHref({ focus: 'pkg' }) },
-    lt: 'Revisions that carry it', rt: `Who depends on them (${factSaid(CF)})`, rtFig: CF?.state === 'known' ? { key: 'cve.consumers', total: CF.total } : undefined,
+    lt: 'Revisions that carry it', rt: 'Who depends on them',
     left: S.concat(unk.slice(0, 3)).map((it): FocusNode => { const v = vState(it); return { label: v.unknown ? it.service : `${it.service} ${revOf(it)}`, ent: 'svc:' + it.service, sub: v.unknown ? `${owner(it)} · never safe` : v.vex ? `VEX not affected · ${owner(it)}` : `${where(it)} · ${owner(it)}`, grp: v.group, tone: v.tone, muted: v.vex, href: vHref({ focus: 'svc:' + it.service }), mark: true,
       edge: v.unknown ? { label: `Unknown: ${reasonWords(it.reason)}`, style: 'dot' } : v.vex ? { label: `${pkgOf(it)}, not affected`, style: 'dash' } : { label: `carries ${pkgOf(it)}`, tone: v.tone } }; }),
     right: cons.map((x): FocusNode => ({ label: x.name, sub: x.via ? `${x.owner || 'no owner'} · calls ${x.via}` : x.owner || 'no owner', tone: 'warn', ent: 'svc:' + x.name, href: '#/services/' + encodeURIComponent(x.name), edge: { label: x.via ? `calls ${x.via}` : 'depends on it', tone: 'warn' } })),
@@ -141,7 +141,7 @@
   </section>
   {/snippet}{#snippet drawing()}
   {#snippet drawn(cons: Cons)}<VRing {id} {line} {pkg} {fix} {sev} sevTone={sevTone} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus spec={specOf(cons)} /></div>{/snippet}
-  <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
+  <Fig question="Whom does it affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <FactList k="cve.consumers" at={{ object: id }} per={12} page="vcp" label="who depends on the revisions that carry {id}">{#snippet list(rows)}{@render drawn(consOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->
@@ -149,7 +149,7 @@
        drawn (in production, running elsewhere, not running), so they add up to "3 services affected"; with no environment
        read, the running ones are one bucket whose environment is unknown --><Legend cls="vl-key" items={[...(c.prod.state === 'known' || c.prod.state === 'loading' ? [['prod', c.prod, 'in production'], ['stg', c.elsewhere, 'running elsewhere']] as [string, Fact, string][] : [['stg', c.run, 'running, environment unknown']] as [string, Fact, string][]), ['none', c.none, 'not running'], ['vex', c.vex, 'not affected (VEX)'], ['unk', c.unk, 'Unknown']] as [string, Fact, string][]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}<FactFig f={x[1]} bare /> {x[2]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> it cannot judge for want of an SBOM{/if}</span></div>
   {/snippet}</TodoRail>
-  <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it <span class="more" data-vheading>{vulnHeading(F)}</span></h2>
+  <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it</h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)} · runs in {where(it)} · owner {owner(it)}</span></li>{:else}<li><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span><span class="s">{pkgOf(it)} · runs in {where(it)} · owner {owner(it)} · {plural(it.consumers.total, 'consumer')}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}</span></li>{/if}{/each}</ul>{/each}
   </section>

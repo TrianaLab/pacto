@@ -87,16 +87,18 @@ describe('TodoRail', () => {
     expect(fix.length).toBe(3);
     // the one that keeps a release waiting comes first, saying so in text
     expect(fix[0].querySelector('.mq-t')!.textContent).toBe('e: raise readiness from 50 to 80');
-    expect(fix[0].querySelector('.mq-keeps')!.textContent).toBe('Keeps e 1.3.0 waiting at prod');
-    expect(fix[1].querySelector('.mq-keeps')!.textContent).toBe('Not keeping a release waiting');
+    // text diet (2026-12-29): where a Fix keeps a release waiting is its chip, the sentence its title; one that keeps none says nothing
+    expect(fix[0].querySelector('.mq-keeps')!.textContent).toBe('holds prod');
+    expect(fix[0].querySelector('.mq-keeps')!.getAttribute('title')).toBe('Keeps e 1.3.0 waiting at prod');
+    expect(fix[1].querySelector('.mq-keeps')).toBeNull();
     // a readiness score is no contract line the dashboard changes, so it offers no Fix it cannot carry out
     expect([...fix[0].querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Why?']);
     expect(fix[0].querySelector('a.mq-main')!.getAttribute('href')).toMatch(/drill=checks%3Ae%3Areadiness/);
     // Why? names the finding it is about, so the drill opens that one (cold test minor 2)
     expect(fix[0].querySelector('[data-why]')!.getAttribute('href')).toMatch(/dk=READINESS_BELOW_MINIMUM/);
-    // no text lives only in a tooltip
-    // (a served figure's FactFig label repeats its number with the scope and as-of it was taken over)
-    for (const el of document.querySelectorAll('#me-queue [title]:not(.fact)')) expect(document.querySelector('#me-queue')!.textContent).toContain(el.getAttribute('title'));
+    // text diet (2026-12-29, supersedes "no text lives only in a tooltip"): a row's detail (its full why, where it keeps a
+    // release waiting) is on hover, never shown by default; every tooltip says something
+    for (const el of document.querySelectorAll('#me-queue [title]:not(.fact)')) expect(el.getAttribute('title')!.trim()).not.toBe('');
     const dec = document.querySelector('#mq-decide ~ ol .mq-i')!;
     // a decision is made on its own page (flow audit C2, D7): the rail's button is Review, a link to it, never Approve
     expect([...dec.querySelectorAll('.mq-acts > a, .mq-acts > button')].map((b) => b.textContent)).toEqual(['Review']);

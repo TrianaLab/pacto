@@ -5,7 +5,6 @@
 // absent, and the page says so.
 import { claimOfRow, rowText } from '../factRows.ts';
 import { servicesQ } from '../population.ts';
-import { readCost, type Cost } from './ops.ts';
 import { readAuditAbout } from './audit.ts';
 import { contactsOf } from './entity.ts';
 import { api, type AuditPage, type BlockDetail, type OfferingEntityDetail, type ProductEntityList, type ProductEntityRef, type ProvidersResult, type RevisionEntityDetail, type ServiceEntityDetail } from '../../../lib/api.ts';
@@ -20,6 +19,10 @@ import { ownTeam } from '../../kit/scope.ts';
 import { envName } from '../envName.svelte.ts';
 import type { FormSlot, JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
+// @ts-expect-error — a raw import has no declaration file
+import starterSrc from '../../../../../../../catalog/starter/catalog.yaml?raw';
+// the starter catalog's pack name (catalog/starter/catalog.yaml): an offering imported from it is the Pacto starter catalog's
+export const STARTER_CATALOG = (starterSrc as string).match(/^name: ([a-z0-9-]+)$/m)?.[1] ?? 'starter-catalog';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
 // p is the schema field the parameter comes from (bounds, pattern, tier, sensitive); an inferred offering's classes have none
@@ -404,8 +407,10 @@ const consumableList = () => cached('offerings:consumable', async () => {
 // category and family when the address names them. How many there are is the served offerings.requestable over the same
 // category and family (the tab and the pager read it), never a count of these rows.
 export type ReqPage = { offerings: Off[] };
-export async function requestablePage(page: number, cat = '', fam = ''): Promise<ReqPage> {
-  const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam));
+export async function requestablePage(page: number, cat = '', fam = '', src = ''): Promise<ReqPage> {
+  // src: Offerings' Source filter, as pkg/fleet originMatches keeps them (imported from the starter catalog, or the platform's own)
+  const starter = (r: { importedFrom?: string[] | null }) => (r.importedFrom ?? []).some((c) => c.includes(STARTER_CATALOG));
+  const rows = ((await consumableList()).entities ?? []).filter((r) => (!cat || r.category === cat) && (!fam || r.family === fam) && (!src || starter(r) === (src === 'starter')));
   return { offerings: rows.slice((page - 1) * LIMIT, page * LIMIT).map((r) => offOf(r, r)) };
 }
 
@@ -575,7 +580,7 @@ export function engines(): Promise<Engine[] | null> {
 // so its page shows the record it was read from (record: that revision's pacto.yaml, as the server serves it).
 // decl is a declared offering's own pacto.yaml (its provider's current revision), the Code view's offering.yaml.
 // owner: the contact routes its provider's current revision declares (Change owner starts from them, as on a service)
-export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; owner?: ReturnType<typeof contactsOf>; engines: Engine[] | null; audit: AuditPage | null; cost?: Cost | null; facts?: Facts | null; block?: BlockDetail | null };
+export type OfferingPage = { o: Off; d: OfferingEntityDetail | null; record?: string; decl?: { text: string; digest?: string }; owner?: ReturnType<typeof contactsOf>; engines: Engine[] | null; audit: AuditPage | null; facts?: Facts | null; block?: BlockDetail | null };
 // The declaration of a declared offering: its provider's current revision's pacto.yaml, with the digest the key pins.
 export async function offeringDecl(d: OfferingEntityDetail | null): Promise<{ text: string; digest?: string } | undefined> {
   const rev = d?.offering?.providers?.items?.[0]?.currentRevision?.key;
@@ -603,11 +608,9 @@ export function offeringPage(name: string): Promise<OfferingPage | null> {
       engines(),
       auditOf([o.n]),
     ]);
-    // what its resources cost over 30 days (fleet-cost by offering; a failed read is unknown, never zero)
-    const cost = o.prov === 'declared' ? await readCost('offering', '30d').catch(() => null) : null;
     // what it needs and serves: block get's summary of the reference a service consumes it by, as its card reads it
     const [decl, owner, block] = await Promise.all([offeringDecl(d), offeringContacts(d), blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest))]);
-    return { o, d, record, decl, owner, engines: en, audit, cost, facts: d ? await servedFacts(o.key, d) : null, block };
+    return { o, d, record, decl, owner, engines: en, audit, facts: d ? await servedFacts(o.key, d) : null, block };
   });
 }
 

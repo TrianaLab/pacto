@@ -15,7 +15,7 @@ import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
 import { readTeams, readClusters, readEnvironments, clusterJoined } from './fleet.ts';
 import { graphOf, mapGatesOf, gateHoldsOf, clusterLabels, toYaml, ruleWords, type ClusterLabels, type Rung, type Ladder, type MapLadder, type Gate, type RuleWords } from './delivery.ts';
-import { catalog, catalogWithFacts, foundOfferings, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
+import { catalog, catalogWithFacts, foundOfferings, STARTER_CATALOG, type Catalog, type FoundCatalog, type Off } from './offerings.ts';
 import { foundSaid } from '../flows/found.ts';
 import type { Route } from '../../router.ts';
 import { famLabel, type Iface } from './canonical.ts';
@@ -169,12 +169,12 @@ export type Starter = { name: string; kind: 'offering' | 'template'; version: st
 export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
 // The starter catalog's own name (its pack's name: line), the catalog an offering copied from it was imported from, and
 // how a page names it. A platform's own offering of a starter's name wins: its page says it replaces the starter one.
-export const STARTER_CATALOG = (starterSrc as string).match(/^name: ([a-z0-9-]+)$/m)?.[1] ?? 'starter-catalog';
+export { STARTER_CATALOG };
 export const STARTER_LABEL = 'Pacto starter catalog';
 export const fromStarter = (o: Pick<Off, 'from'>) => !!o.from?.includes(STARTER_CATALOG);
 // (one from the starter catalog says so in its chip, PubChip, so it needs no note)
 export function starterNote(o: Pick<Off, 'n' | 'from' | 'prov'>): string {
-  return !fromStarter(o) && o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own ${o.n}: it replaces the ${possessive(STARTER_LABEL)} ${o.n}.` : '';
+  return !fromStarter(o) && o.prov === 'declared' && STARTER.some((x) => x.kind === 'offering' && x.name === o.n) ? `Your platform's own: it replaces the ${possessive(STARTER_LABEL)} one.` : '';
 }
 // What runs behind each starter offering, the STARTER src: the producer its Crossplane package composes
 // (catalog/starter/crossplane/<name>), product copy a palette tile's title names

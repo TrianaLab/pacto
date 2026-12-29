@@ -34,7 +34,7 @@
   // (a declaration's draft); note: what the write said beside its result (a superseded draft withdrawn)
   type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { hold?: Hold | null; owner?: string; given?: string; claims?: boolean; whoSays?: string; note?: string; verb?: string; off?: string };
   // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
-  // field it collected, and Review counts changes, never sentences (Review and publish (1) for one agent access)
+  // field it collected; Review's heading names the step, never a count of what it lists (one figure, one place)
   export type Sentence = { text: string; remove?: () => void; of?: string };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
@@ -169,7 +169,7 @@
 </script>
 
 {#snippet review()}
-  {#if !drawer}<h3 class="h4">{rev} <span class="more">({n})</span></h3>{/if}
+  {#if !drawer}<h3 class="h4">{rev}</h3>{/if}
   {#if said && !planSaid.length && n}<ol class="rows cf-sents" aria-label="The change" aria-busy="true"><li data-cf-checking data-tri="Checking"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">{impactSaid({ planning: true, reached: [], callers: [], name, holds, grade: '' })}</span></li></ol>
   {:else if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
   <ol class="rows cf-sents" aria-label="The change" data-cf-objects={n}>{#each objs as g (g[0].i)}<li data-cf-obj>{#each g as { s, i }, j (i)}<span class={j ? 's' : 't1'}>{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}{/each}</li>{/each}</ol>
@@ -205,7 +205,7 @@
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
-  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || `${rev} (${n})` : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => flow.preview()}>{n ? next || rev : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2>{rev} <span class="more" data-cf-n={n}>({n})</span></h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
+  {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}

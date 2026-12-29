@@ -165,6 +165,10 @@ type EntityFilter struct {
 	// [EntityRef.Category]), from the contract schema's closed table.
 	Category string
 	Family   string
+	// Origin keeps the OFFERING rows whose providers' current revisions were
+	// imported from the Pacto starter catalog (OriginStarter) or from no
+	// starter catalog, the platform's own (OriginOwn): Offerings' Source filter.
+	Origin string
 	// Class keeps the EXTERNAL systems of this class (see [ExternalClasses]).
 	Class string
 	// OutsideContract keeps the EXTERNAL systems with at least one managed
@@ -738,6 +742,7 @@ func validateEntityFilter(f EntityFilter) error {
 		{"repository", f.Repository, "longer than 1024 characters or holds a control character", validGroupFilter},
 		{"category", f.Category, "not an interface category: " + TaxonomyText(), validTaxonomyFilter(false)},
 		{"family", f.Family, "not an interface family: " + TaxonomyText(), validTaxonomyFilter(true)},
+		{"origin", f.Origin, "not an origin (starter, own)", validOrigin},
 	}); err != nil {
 		return err
 	}
@@ -850,6 +855,7 @@ func validateFilterCombos(f EntityFilter) error {
 		{"noCI", boolValue(f.NoCI), []EntityKind{KindRepository}},
 		{"category", f.Category, []EntityKind{KindOffering, KindInterface, KindAdapter}},
 		{"family", f.Family, []EntityKind{KindOffering, KindInterface, KindAdapter}},
+		{"origin", f.Origin, []EntityKind{KindOffering}},
 	} {
 		if err := appliesTo(c.field, c.value, c.kinds...); err != nil {
 			return err
@@ -1196,7 +1202,7 @@ func (q *Query) owners() []string {
 // (fields read directly off the reference) live in matchScalarFields; the checks that
 // need a snapshot lookup (text, owner, source) stay here.
 func (q *Query) entityMatches(r EntityRef, f EntityFilter, x crossKind) bool {
-	return matchScalarFields(r, f) && taxonomyMatches(r, f) && matchEntityName(r, f.Name) &&
+	return matchScalarFields(r, f) && taxonomyMatches(r, f) && originMatches(r, f.Origin) && matchEntityName(r, f.Name) &&
 		q.matchEntityTextOrClass(r, f) && q.matchOwnership(r, f, x) &&
 		q.matchPlacement(r, f, x) &&
 		q.matchServiceState(r, f, x) &&

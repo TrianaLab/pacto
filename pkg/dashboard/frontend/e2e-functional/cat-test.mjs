@@ -23,23 +23,23 @@ if (ENV.REAL) {
   const S = yaml.load(fs.readFileSync(new URL('./jobs.yaml', import.meta.url), 'utf8')).jobs.find((j) => j.job === 'cat-test').starters;
   const svc = N.invoices;
   try {
-    await go('#/offerings'); await p.waitForSelector('.offcards article', { timeout: 20000 });
-    const cardNames = await p.locator('.offcards article h3 a').allTextContents(); const cards = await p.locator('.offcards article').allTextContents();
+    await go('#/offerings'); await p.waitForSelector('.offcards > li', { timeout: 20000 });
+    const cardNames = await p.locator('.offcards > li h3 a').allTextContents(); const cards = await p.locator('.offcards > li').allTextContents();
     ok(cardNames.length > 0 && !cards.some((t) => /\bdraft\b/.test(t)), `Offerings: ${cardNames.length} cards from the fleet, none a browser draft (${cardNames.join(', ')})`);
     // a found (inferred) offering is listed under Not available to you, muted, for review only: never a card, never a Request
     const na = p.locator('details[data-not-available]'); await na.locator('summary').click().catch(() => {});
-    ok((await p.locator('.offcards article.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
+    ok((await p.locator('.offcards > li.muted').count()) === 0 && (await na.locator('li.muted').count()) >= 1 && (await na.locator('[data-request]').count()) === 0, 'inferred offerings are muted, for review only, never requestable');
     ok((await p.getAttribute('.off-foot a', 'href')) === '#/build/catalog', 'a new offering is made in Build (Manage offerings in Build)');
     ok(S.names.every((n) => cardNames.includes(n)), `the starter offerings arrive with ${S.story}: each of ${S.names.join(', ')} is shown`);
     // Offerings for a service opens these cards, each Request opening the service's builder with the offering to add
-    await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards article', { timeout: 45000 });
+    await go(`#/offerings?tab=add&for=${svc}`); await p.waitForSelector('.offcards > li', { timeout: 45000 });
     const hrefs = await p.locator('.offcards [data-request]').evaluateAll((A) => A.map((a) => a.getAttribute('href')));
     ok(hrefs.length === cardNames.length && hrefs.every((h) => h.startsWith(`#/services/${encodeURIComponent(svc)}?edit=1&add=`)), `for a service, every card's Request opens its builder (${hrefs.length})`);
     await p.screenshot({ path: ENV.ART + '/freemove/picker-1440.png', fullPage: true });
     { const ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service, axe: ${ax.violations.map((v) => v.id).join(',') || 0}`); const r = await p.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `offerings for a service, visual detectors: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`); }
     await p.click('.offcards [data-request="postgresql"]'); await p.waitForTimeout(600); { const h = await p.evaluate(() => location.hash); ok(h.startsWith(`#/services/${svc}?edit=1`), `Request opens the builder of ${svc} (${h})`); }
     for (const theme of ['light', 'dark']) for (const [w, h] of [[390, 844], [1024, 800]]) { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); const pp = await c.newPage(); pp.on('pageerror', (e) => errs.push(e.message));
-      await pp.goto(BASE + '&theme=' + theme + `#/offerings?tab=add&for=${svc}`); await pp.waitForSelector('.offcards article', { timeout: 20000 }).catch(() => {}); await pp.waitForTimeout(400);
+      await pp.goto(BASE + '&theme=' + theme + `#/offerings?tab=add&for=${svc}`); await pp.waitForSelector('.offcards > li', { timeout: 20000 }).catch(() => {}); await pp.waitForTimeout(400);
       const ax = await new AxeBuilder({ page: pp }).include('#app').analyze(); ok(!ax.violations.length, `offerings for a service axe ${theme} ${w}: ${ax.violations.map((v) => v.id).join(',') || 0}`);
       const r = await pp.evaluate((src) => { (0, eval)(src); return window.__vqa(); }, DET); ok(!r.length, `offerings for a service visual detectors ${theme} ${w}: ${r.length} ${r.slice(0, 3).map((x) => x.cat + ' ' + x.el + ' ' + x.msg).join(' | ')}`);
       await c.close(); }
@@ -51,7 +51,7 @@ try {
 // draft
 await go('#/build/new?goal=offer&step=1'); await p.evaluate(() => sessionStorage.clear()); await go('#/build/new?goal=offer&step=1'); await p.click('[data-cfpick="xrd|s3-bucket"]'); await p.waitForTimeout(500);
 await go('#/build/new?goal=offer&step=1'); await p.locator('[data-cff="name"]').fill(NAME); await p.waitForTimeout(400);
-await go('#/offerings'); const card = p.locator('.offcards article', { hasText: NAME });
+await go('#/offerings'); const card = p.locator('.offcards > li', { hasText: NAME });
 ok(await card.count() === 1 && /draft/.test(await card.textContent()) && !(await card.locator('a', { hasText: 'Request' }).count()), 'draft: on Offerings, marked draft, with no Request');
 await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Request an offering")'); await p.waitForTimeout(500);
 const dr = p.locator('.pk li', { hasText: NAME }); ok(await dr.count() === 1 && await dr.locator('.pk-i.no[aria-disabled="true"]').count() === 1 && /draft, not usable yet/.test(await dr.textContent()), 'draft: in the picker, greyed with the reason');
@@ -79,7 +79,7 @@ await go(`#/offerings/${NAME}/create?step=2&svc=invoices`); ok(/Bucket invoices-
 { const t = (await tc('.ci-body')).replace(/\s+/g, ' '); ok(/No secret: the service account gets the workload identity binding/.test(t), 'claim: identity output says no secret'); /* DM-13 (accepted): one claim shape, configurations[] {ref: offering@digest, environmentValues}; the hub cluster is named hub (DM-26) */ ok(/configurations: \+ - ref: oci:\/\/\S+blobstore:0\.1\.0@sha256\S* \+ environmentValues:/.test(t), 'claim: the contract change is a configurations ref with environmentValues'); ok(/Renders in hub \(control plane\) · producer installed/.test(t), 'claim: where it renders, producer installed'); }
 await p.screenshot({ path: ENV.ART + '/producer/claim-identity-1440.png', fullPage: true });
 { const us = await p.evaluate(() => F().nodes.find((v) => !v.external && !v.inferred && v.id % 3 === 0 && v.id % 2 === 1)?.name); /* DM-13: production is offered only where the offering is available; make blobstore available in production on the platform map first */ await p.evaluate((n) => { const m = mGet(); m.avail.production = [...new Set([...(m.avail.production || []), n])]; localStorage.setItem(M_KEY, JSON.stringify(m)); }, NAME); await go(`#/offerings/${NAME}/create?step=2&svc=${us}&env=production`); const t = (await tc('.ci-body')).replace(/\s+/g, ' '); ok(/ProducerNotInstalled/.test(t) && /us-west \(member\)/.test(t) && await p.locator('.ci-body button:has-text("Install it")').count() === 1, `claim: ${us} in us-west says ProducerNotInstalled with Install it`); }
-await go('#/offerings'); const c2 = p.locator('.offcards article', { hasText: NAME }); ok(await c2.count() === 1 && !/draft/.test(await c2.textContent()) && await c2.locator('a', { hasText: 'Request' }).count() === 1, 'published: on Offerings, requestable, no draft mark');
+await go('#/offerings'); const c2 = p.locator('.offcards > li', { hasText: NAME }); ok(await c2.count() === 1 && !/draft/.test(await c2.textContent()) && await c2.locator('a', { hasText: 'Request' }).count() === 1, 'published: on Offerings, requestable, no draft mark');
 await go('#/services/invoices'); await p.click('#app .ph a.btn:has-text("Request an offering")'); await p.waitForTimeout(500);
 const pl = p.locator(`.pk a.pk-i[href*="/offerings/${NAME}/create"]`); ok(await pl.count() === 1, 'published: in the picker as a usable offering');
 if (await pl.count()) { await pl.click(); await p.waitForTimeout(400); } ok(await p.locator('[data-ciform]').count() === 1 && !errs.length, 'published: its request flow opens');

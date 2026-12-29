@@ -51,7 +51,8 @@ describe('Focus renders the recorded focus diagram', () => {
     app = mount(Focus, { target: host, props: { spec: { center: { label: 'postgresql' }, left, lt: 'Requested by' }, width: 1200 } });
     flushSync();
     const more = host.querySelector<SVGGElement>('[data-more="l"]')!;
-    expect(more.textContent).toContain('+3 more');
+    expect(more.textContent).toContain('More items');
+    expect(more.textContent, 'the drawing counts nothing').not.toMatch(/\d/);
     expect(host.textContent).not.toMatch(/table view/);
     expect(host.querySelector('.fpanel')).toBeNull();
     more.dispatchEvent(new MouseEvent('click', { bubbles: true }));
@@ -130,6 +131,6 @@ describe('wrapping a label', () => {
 // "3 consumers" over two names)
 const drawn = (spec: FocusSpec) => { const t = document.createElement('div'); document.body.append(t); const a = mount(Focus, { target: t, props: { spec, width: 900 } }); flushSync(); const h = t.innerHTML; unmount(a); t.remove(); return h; };
 it('ends a side on +N more when its heading counts more than it draws', () => {
-  expect(drawn({ center: { label: 'jsonkit' }, rt: 'Who depends on them (3 consumers)', rtFig: { total: 3 }, right: [{ label: 'payments-router' }, { label: 'payouts-service' }] })).toContain('+1 more');
+  expect(drawn({ center: { label: 'jsonkit' }, rt: 'Who depends on them (3 consumers)', rtFig: { total: 3 }, right: [{ label: 'payments-router' }, { label: 'payouts-service' }] })).toContain('More items');
   expect(drawn({ center: { label: 'x' }, rtFig: { total: 2 }, right: [{ label: 'a' }, { label: 'b' }] })).not.toContain('more');
 });

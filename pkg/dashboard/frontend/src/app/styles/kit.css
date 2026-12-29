@@ -299,7 +299,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 .bmore summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; } .bmore ul { } .bmore ul:not(#\#):not(#\#):not(#\#) { margin-top: 6px; }
 .agt .tag { white-space: normal; }
 /* Von Restorff and Hick: one primary action per group of cards (the to-do rail marks only its first row primary) */
-.cards > .dcard .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
+.cards > .dcard .btn.primary, .cards > li > .dcard .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
 #dlg-root .dlg > * { flex-shrink: 0; }
 
 
@@ -367,7 +367,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .kpi .v { line-height: 1.25; padding-block-start: 3px; } /* the display face draws taller than its line box: a wrapped label never touches the value */
 .kpi { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--sp-2); align-content: start; } /* values line up across the row however the labels wrap */
 .grid { align-items: start; } /* cards size to their content: no empty bottoms */
-.cards > .dcard { display: flex; flex-direction: column; } .cards > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
+.cards > .dcard, .cards > li > .dcard { display: flex; flex-direction: column; } .cards > li > .dcard { block-size: 100%; } .cards > .dcard > :last-child, .cards > li > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
 .fade-end { mask-image: linear-gradient(to right, var(--c-raw-h000) calc(100% - 40px), transparent); } .fade-start { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px); } .fade-start.fade-end { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px, var(--c-raw-h000) calc(100% - 40px), transparent); }
 .set-ctx > p:last-child { margin-bottom: 0; } .board, .form { align-items: start; }
 .set-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) 16px; } .set-find .fld { flex: 1 1 40ch; max-inline-size: 48ch; } /* V44: the placeholder shows whole */

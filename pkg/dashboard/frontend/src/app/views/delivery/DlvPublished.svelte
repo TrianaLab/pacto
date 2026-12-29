@@ -10,7 +10,7 @@
   import Tv from '../../kit/Tv.svelte';
   import Table from '../../kit/Table.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { detailHref, fmt, plural, classWords } from '../../kit/kit.ts';
+  import { detailHref, classWords } from '../../kit/kit.ts';
   import { sigOf } from '../../kit/vocab.ts';
   import Sw from '../../kit/Sw.svelte';
   import { whereRuns } from './delivery.ts';
@@ -39,8 +39,8 @@
 </script>
 
 <DlvHead cur="published" purpose="Every published version, who signed it and where it runs." asOf={P.asOf} {code} {teams} />
-<Fig question="Can every version be traced to its build?" key={false}><div class="flow"><Station name="published" sub="{plural(c.versions, 'version')} of {plural(c.services, 'service')}" state="ok" /><span class="arrow"></span><Station name="signed bundle" sub="{fmt(c.signed)} verified · {fmt(c.unsigned)} unsigned{c.unknown ? ` · ${fmt(c.unknown)} unknown` : ''}" state={c.tone} /><span class="arrow"></span><Station name="running" sub="{plural(c.running, 'service')} on a Stage" state="ok" /></div></Fig>
+<Fig question="Can every version be traced to its build?" key={false}><div class="flow"><Station name="published" sub="every version" state="ok" /><span class="arrow"></span><Station name="signed bundle" sub={c.unsigned ? 'some unsigned' : c.unknown ? 'some unknown' : 'verified'} state={c.tone} /><span class="arrow"></span><Station name="running" sub="on a Stage" state="ok" /></div></Fig>
 <section class="sec" aria-labelledby="pb-h"><h2 id="pb-h">Newest versions </h2><div class="card"><ol class="hl3" aria-label="versions">{#each rows as v (v.svc)}{@const nx = nextFor(v)}<li><span class="t1"><a href={detailHref('svc', v.svc)}>{v.svc} {v.ver}</a></span><span class="s"><Sw status={sigOf(v.sig)[0]} word={sigOf(v.sig)[1]} /> · {v.where.length ? `in ${v.where.join(', ')}` : 'not running on a Stage'}</span>{#if nx}<NextStep n={nx} />{/if}{#if v.digest}<span class="s"><button type="button" class="btn sm" data-copy={v.ref} title={v.ref} aria-label="Copy digest {v.ref}" onclick={() => copyText(v.ref, 'Copied')}>Copy digest</button></span>{/if}</li>{/each}</ol><Pager k="pbp" n={P.page.total} {per} p={pg} label="services" /></div></section>
-<section class="sec" aria-labelledby="pr-h"><h2 id="pr-h">Refused</h2>{#if refused === null}<p class="more">Pacto could not read the refusals: unknown, not none.</p>{:else if refused.length}<div class="cards">{#each refused.slice(0, 12) as r, i (i)}<article class="dcard err"><h3>{r.service}{r.version ? ' ' + r.version : ''}</h3><p title={r.reason || undefined}>{classWords(plainReason(r.reason || r.code || ''))}</p></article>{/each}</div>{:else}<Calm>Pacto refused no publish here.</Calm>{/if}</section>
+<section class="sec" aria-labelledby="pr-h"><h2 id="pr-h">Refused</h2>{#if refused === null}<p class="more">Pacto could not read the refusals: unknown, not none.</p>{:else if refused.length}<ul class="cards">{#each refused.slice(0, 12) as r, i (i)}<li class="dcard err"><h3>{r.service}{r.version ? ' ' + r.version : ''}</h3><p title={r.reason || undefined}>{classWords(plainReason(r.reason || r.code || ''))}</p></li>{/each}</ul>{:else}<Calm>Pacto refused no publish here.</Calm>{/if}</section>
 <Tv><Table cols={[{ l: 'Version', w: '40%', v: (v: V) => `${v.svc} ${v.ver}` }, { l: 'Where', w: '25%', v: (v: V) => v.where.join(', ') }, { l: 'Digest', w: '35%', v: (v: V) => v.digest }]} rows={rows} page={+(route.query.get('page') || 1)} label="Published" /></Tv>
 <Cli s="pacto delivery lifecycle" mcp="pacto_delivery_lifecycle" />

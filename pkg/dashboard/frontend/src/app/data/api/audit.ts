@@ -120,9 +120,6 @@ const auditAbout = (objs: string[], o: { match?: string; env?: string }): AuditQ
   const ob = [...new Set(objs)].filter(Boolean).slice(0, 50);
   return { ...(ob.length ? { object: ob } : {}), ...(o.match ? { match: o.match } : {}), ...(o.env ? { environment: [o.env] } : {}) };
 };
-// auditAboutFilters: readAuditAbout's filters as the object of the fact audit.events, so a section states the served total
-// of the very read it lists the newest of (every audit list states its served total)
-export const auditAboutFilters = (objs: string[], o: { match?: string; env?: string } = {}) => auditFilters(auditAbout(objs, o));
 // What the Audit search looks through, in words: pkg/auditlog MatchCovers, the same text (data/api/audit.test.ts), so a
 // search that finds nothing says what it searched (R12-12, RC60)
 export const AUD_SEARCH_COVERS = 'digest, run id, name@version, environment, who did it, action and object';
