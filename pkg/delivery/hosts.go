@@ -12,6 +12,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -33,10 +34,13 @@ import (
 // SnapshotWhy why it could not be; Provisioned and StatusValues are as
 // PlanInput carries them. Viewer says Snapshot is the requester's own view,
 // so every holder it shows may be named; otherwise only one in Namespace is,
-// since the requester may not see services elsewhere.
+// since the requester may not see services elsewhere. Contract is the
+// requester's contract, which says which of its hosts a gateway serves
+// (servedHosts); nil counts every host.
 type HostClaim struct {
 	Service, Domain, Namespace, Environment, Cluster string
 	Viewer                                           bool
+	Contract                                         *contract.Contract
 	Snapshot                                         *fleet.FleetSnapshot
 	SnapshotWhy                                      string
 	Provisioned                                      []fleet.RawProvisioning
@@ -58,7 +62,11 @@ type HostFinding struct {
 func stageClaim(in PlanInput) HostClaim {
 	// The service's own domain, from To or, as its environment retires,
 	// From: a retire has no To.
-	return HostClaim{Service: in.Stage.Service.Name, Domain: contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From)),
+	var ct *contract.Contract
+	if in.To.Bundle != nil {
+		ct = in.To.Bundle.Contract
+	}
+	return HostClaim{Service: in.Stage.Service.Name, Contract: ct, Domain: contract.OCIDomain(cmp.Or(in.Spec.Params.To, in.Spec.Params.From)),
 		Namespace: in.Namespace, Environment: in.Stage.Environment, Cluster: cmp.Or(in.Cluster, in.Place.Cluster),
 		Snapshot: in.Snapshot, SnapshotWhy: in.ProvisionedWhy, Provisioned: in.Provisioned, StatusValues: in.StatusValues}
 }
@@ -90,6 +98,7 @@ func ContractHostRefusal(claim HostClaim, ct *contract.Contract, fsys fs.FS, ref
 		return nil // the contract's own validation refuses an environment file that does not read
 	}
 	envs := claim.EnvironmentsOf(ct)
+	claim.Contract = ct
 	for _, c := range claims {
 		r, ok := refs[c.Configuration]
 		if !ok || r.Err != nil {
@@ -152,7 +161,7 @@ func (c HostClaim) ownHostRefusal(cfg string, r validation.ResolvedConfigRef, va
 	if why != "" || c.Snapshot == nil {
 		return nil
 	}
-	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
+	hosts := c.servedHosts(cfg, validation.AllowedValues(doc, values, schemax.AllowedDomains))
 	for _, other := range slices.Sorted(maps.Keys(asked)) {
 		o := c
 		o.Environment = other
@@ -167,6 +176,18 @@ func (c HostClaim) ownHostRefusal(cfg string, r validation.ResolvedConfigRef, va
 	}
 	asked[c.Environment] = hosts
 	return nil
+}
+
+// servedHosts is the one rule of which hosts the host rule judges
+// (r16-builder B1): those of hosts, asked for by configuration cfg, that a
+// gateway serves publicly. A name inside the cluster or the mesh
+// (validation.InClusterHost) is never a gateway's host, and neither is any
+// host of a certificate no route carries (prereq.GatewayServes).
+func (c HostClaim) servedHosts(cfg string, hosts []validation.AllowedValue) []validation.AllowedValue {
+	if c.Contract != nil && !prereq.GatewayServes(c.Contract, cfg) {
+		return nil
+	}
+	return slices.DeleteFunc(hosts, func(h validation.AllowedValue) bool { return validation.InClusterHost(h.Value) })
 }
 
 // sharesCluster says c's environment and o's run on a cluster both know:
@@ -194,7 +215,7 @@ func (c HostClaim) sharesCluster(o HostClaim) bool {
 // Unknown, counted, never named.
 func HostsHeld(c HostClaim, r validation.ResolvedConfigRef, values any) []HostFinding {
 	doc, why := validation.OfferingSchema(r)
-	hosts := validation.AllowedValues(doc, values, schemax.AllowedDomains)
+	hosts := c.servedHosts(r.Name, validation.AllowedValues(doc, values, schemax.AllowedDomains))
 	if why != "" || len(hosts) == 0 {
 		return nil // the values check already asks a person when the schema cannot be read
 	}
