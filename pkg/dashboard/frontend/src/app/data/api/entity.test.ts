@@ -589,11 +589,11 @@ describe('the entity pages', () => {
   });
 
   it('person: teams and decisions only from the answer', () => {
-    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, label: 'payments-team', role: 'dri' }], decisions: [] };
+    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, label: 'payments-team', role: 'dri' }], teamsMore: 0, said: 'Member of payments-team.', decisions: [] };
     app = mount(ViewPerson, { target: document.body, props: { m: { kind: 'person', id: 'james.wilson', ans, code } as never } });
     flushSync();
     expect(text('h1')).toBe('james.wilson');
-    expect(text('figure .fa, figure details p.fa')).toContain('Teams payments-team');
+    expect(text('figure .fa, figure details p.fa')).toContain('Member of payments-team.');
     expect(document.querySelector('.cards')).toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
@@ -809,7 +809,7 @@ describe('the frame on every entity page', () => {
     expect(document.body.textContent).toContain('Declare saves a new draft that supersedes draft-3');
     document.querySelector<HTMLButtonElement>('[data-declare="k8s:x/shop/Deployment/legacy-billing"]')!.click(); flushSync();
     await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-publish]')).toBeTruthy());
-    expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [] });
+    expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [], supersedes: { tag: 'draft-3', digest: 'sha256:d' } });
     document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
     await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
     expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);

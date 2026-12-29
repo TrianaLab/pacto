@@ -137,5 +137,8 @@ function checkStepOf0(f: CheckFinding, svc: string): NextStep {
 // control is refused to them; the step says who changes it and opens their page (the service's, which names its owners)
 const lower = (t: string) => t[0].toLowerCase() + t.slice(1);
 const atLevel = (n: NextStep, svc: string): NextStep => (n.flow === 'editor' && isViewOnly() ? { href: `#/services/${encodeURIComponent(svc)}`, label: `Ask the owners of ${svc} to ${lower(n.label)}`, flow: 'service' } : n);
+// stepActs: a step that opens an operation where it lands (the editor, the builder, the clusters' approval, a claim, a
+// Stage's actions), never a page to read: what a next-step control draws as data-next-role (rule 7 landing)
+export const stepActs = (n: NextStep): boolean => n.flow !== 'service' && n.flow !== 'drill';
 export const nextStepOf = (...a: Parameters<typeof nextStepOf0>): NextStep => atLevel(nextStepOf0(...a), svcOf(a[0] as AttRaw) || a[0].entity?.label || a[0].label || '');
 export const checkStepOf = (f: CheckFinding, svc: string): NextStep => atLevel(checkStepOf0(f, svc), svc);

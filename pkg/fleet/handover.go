@@ -110,6 +110,9 @@ func replaceByInferredFrom(snap *FleetSnapshot, inputs []inferredInput) []inferr
 func inferredFromClaims(snap *FleetSnapshot, byWorkload map[workloadKey][]inferredInput) map[workloadKey][]inferredClaim {
 	newest, unreadable := map[ServiceKey]*ContractRevision{}, map[ServiceKey]*ContractRevision{}
 	for _, rev := range snap.Revisions {
+		if rev.Tried() {
+			continue // a preview's try never hands a workload over: what runs live stays whose it was
+		}
 		if rev.recordUnreadable {
 			if cur := unreadable[rev.ServiceKey]; cur == nil || LessRevisionChrono(cur, rev) {
 				unreadable[rev.ServiceKey] = rev

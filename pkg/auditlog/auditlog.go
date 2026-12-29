@@ -77,6 +77,7 @@ type Event struct {
 	Words       string    `json:"words" doc:"What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's"`
 	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
 	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
+	ObjectKind  string    `json:"objectKind,omitempty" enum:"source,cluster" doc:"What the object is when it is no service or block, read from the fleet's sources: source, a data source (a member cluster's mesh, traces or workloads source included); cluster, a member cluster's target snapshot. Empty for a service, a block or an object the fleet holds no source of"`
 	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
 	Cluster     string    `json:"cluster,omitempty" doc:"The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none"`
 	Code        string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`

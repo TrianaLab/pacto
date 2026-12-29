@@ -2,9 +2,9 @@ package architecture
 
 import (
 	"bytes"
-	"io/fs"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,9 +19,8 @@ import (
 // TestNoReaderOfPartVariables: a part's connection reaches only its head's
 // adapter (delivery.Connections skips parts), so nothing in the starter
 // catalog or the examples may read the variable a part's key would land in.
-// For every part of every starter golden path (delivery.Parts) it greps the
-// non-Markdown files for each EnvName(part, key); docs that name the
-// variables as an example stay allowed.
+// For every part of every starter golden path (delivery.Parts) it greps every
+// tracked file, docs included, for each EnvName(part, key).
 func TestNoReaderOfPartVariables(t *testing.T) {
 	root := repoRoot(t)
 	starter := filepath.Join(root, "catalog", "starter")
@@ -40,27 +39,26 @@ func TestNoReaderOfPartVariables(t *testing.T) {
 	if len(needles) == 0 {
 		t.Fatal("no starter golden path has a part: the test reads nothing")
 	}
-	for _, dir := range []string{starter, filepath.Join(root, "examples")} {
-		err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
-			// a .wasm is the demo compiled from the sources this walk reads,
-			// with the docs it embeds: a key named in a doc is no reader
-			if err != nil || d.IsDir() || strings.HasSuffix(p, ".md") || strings.HasSuffix(p, ".wasm") {
-				return err
-			}
-			data, err := os.ReadFile(p) //nolint:gosec // a path under the repository root
-			if err != nil {
-				return err
-			}
-			for _, v := range slices.Sorted(maps.Keys(needles)) {
-				if bytes.Contains(data, []byte(v)) {
-					rel, _ := filepath.Rel(root, p)
-					t.Errorf("%s reads %s, a key of the part %s, which only its head's adapter receives", rel, v, needles[v])
-				}
-			}
-			return nil
-		})
+	// every source file of the starter catalog and the examples, Markdown included (a doc that tells a reader to read
+	// a part's variable is a reader): git's tracked files, so a build output made from these sources (the demo's .wasm
+	// under its gitignored dist/) is never read twice
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z", "--", "catalog/starter", "examples").Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v", err)
+	}
+	files := strings.Split(strings.TrimRight(string(out), "\x00"), "\x00")
+	if len(files) < 2 {
+		t.Fatal("git ls-files listed no starter or example file: the test reads nothing")
+	}
+	for _, rel := range files {
+		data, err := os.ReadFile(filepath.Join(root, rel)) //nolint:gosec // a tracked path under the repository root
 		if err != nil {
 			t.Fatal(err)
+		}
+		for _, v := range slices.Sorted(maps.Keys(needles)) {
+			if bytes.Contains(data, []byte(v)) {
+				t.Errorf("%s reads %s, a key of the part %s, which only its head's adapter receives", rel, v, needles[v])
+			}
 		}
 	}
 }

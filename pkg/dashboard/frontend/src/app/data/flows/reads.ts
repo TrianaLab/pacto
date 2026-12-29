@@ -38,7 +38,7 @@ export { knownAccounts, accountWords, type KnownAccount } from '../api/identity.
 export { boxesOf, routesOf } from '../api/databox.ts';
 export { foundClusters, clusterMembers, clusterName, type readSources } from '../api/ops.ts';
 export { draftHref, readDrafts } from '../api/drafts.ts';
-// #452 composable blocks: who may send to a service, the asks for access, a provision grouped under its heads
-export { servingServices, askForAccess, accessAsks, keyLabel, domainLabels, type AccessNext, type Ask } from '../api/access.ts';
-export { provisionGroups, configTitles } from '../api/composed.ts';
+// #452 composable blocks: who may send to a service, the asks for access, the served parts of a composed service
+export { servingServices, askForAccess, accessAsks, type AccessNext, type Ask } from '../api/access.ts';
+export { serviceParts } from '../api/composed.ts';
 export { platformFields } from '../api/canonical.ts';

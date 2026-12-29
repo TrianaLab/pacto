@@ -58,11 +58,13 @@ func TestRelatedFactsAgree(t *testing.T) {
 							continue // a flow relation computes no figure: its Guard holds it (TestRelationsAreEnforced)
 						}
 						for _, s := range relationScopes(t, in, r) {
-							bad, err := r.Hold(in, s)
+							bad, judged, err := r.Hold(in, s)
 							if err != nil {
 								t.Fatalf("%s as %s: %v", r.ID, twin, err)
 							}
-							held[r.ID]++
+							if judged { // a scope where r does not apply (unknown, refused, out of scope) checked nothing
+								held[r.ID]++
+							}
 							for _, b := range bad {
 								t.Errorf("as %s: %s", twin, b)
 							}
@@ -71,7 +73,9 @@ func TestRelatedFactsAgree(t *testing.T) {
 				}
 			}
 			for _, r := range facts.Relations() {
-				if held[r.ID] == 0 && !r.IsFlow() {
+				// a flow relation computes no figure and an unmoved one compares two moments (TestPreviewNeverMovesLiveFacts
+				// holds it across a preview it starts): every other one is judged over some scope here
+				if held[r.ID] == 0 && !r.IsFlow() && r.Kind != facts.RelUnmoved {
 					t.Errorf("%s held over no scope of the %s fixture: the property held over nothing", r.ID, fx.name)
 				}
 			}
@@ -80,7 +84,7 @@ func TestRelatedFactsAgree(t *testing.T) {
 }
 
 // relationScopes are the scopes r holds over in the demo: its pages' scopes (factstest.ScopesOf), each team's and the
-// narrative's services' slices for a view relation, the windows a metric reads, every service for a service relation, every
+// narrative's services' slices for a view relation, the caller's own and every Stage for a person relation, the windows a metric reads, every service for a service relation, every
 // advisory for an advisory one, every environment for an environment one and the Audit log under each team for an audit
 // one.
 func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scope {
@@ -88,7 +92,7 @@ func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scop
 	sc := factstest.ScopesOf(t, in.Q, 8)
 	switch r.On {
 	case "person":
-		return []facts.Scope{{}}
+		return personScopes(t, in, r)
 	case "service":
 		return serviceScopes(in)
 	case "advisory":
@@ -122,7 +126,31 @@ func advisoryScopes(t *testing.T, in facts.Input) []facts.Scope {
 	}
 	var out []facts.Scope
 	for _, row := range f.Rows {
-		out = append(out, facts.Scope{Object: strings.Fields(row)[0]})
+		v, err := url.ParseQuery(row) // each row is the advisory as a query string, its id at id
+		if err != nil || v.Get("id") == "" {
+			t.Fatalf("security.advisories row %q names no id", row)
+		}
+		out = append(out, facts.Scope{Object: v.Get("id")})
+	}
+	return out
+}
+
+// personScopes is the caller's own scope, and every Stage (<service>/<environment>) when r's key reads one Stage (the
+// actions the caller may take on it and those refused).
+func personScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scope {
+	t.Helper()
+	out := []facts.Scope{{}}
+	if d, _ := facts.Lookup(r.Key); !slices.Contains(d.Scopes, "object") || d.AnyObject {
+		return out
+	}
+	f, err := facts.Compute(in, "delivery.stages", facts.Scope{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range f.Rows { // "<service> <environment> (<namespace>/<name>)"
+		svc, rest, _ := strings.Cut(row, " ")
+		env, _, _ := strings.Cut(rest, " ")
+		out = append(out, facts.Scope{Object: svc + "/" + env})
 	}
 	return out
 }

@@ -226,8 +226,12 @@ type EvidenceTally struct {
 
 // evidenceTally is [EvidenceTally] over every revision the viewer may see.
 func (q *Query) evidenceTally() EvidenceTally {
-	out := EvidenceTally{Revisions: len(q.snap.Revisions)}
+	var out EvidenceTally
 	for _, rev := range q.snap.Revisions {
+		if rev.Tried() {
+			continue // a preview's try is no live revision (TriedVersion)
+		}
+		out.Revisions++
 		s := q.revisionSecurity(rev).Security
 		if s.Status != vuln.SecurityUnknown {
 			out.Scanned++

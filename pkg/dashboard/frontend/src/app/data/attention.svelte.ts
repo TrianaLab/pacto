@@ -307,7 +307,9 @@ export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.it
 // What happens next after a publish (cold test 4, B1), one model for the builder, the service page and Delivery: the
 // decision waiting for this version (or, with no version, the service's first), else the delivery still ahead of it.
 // Publishing never delivers, so a published version always has a next step until it runs everywhere.
-export type Next = { text: string; href: string; act: string };
+// acts: the step asks the reader to take an operation where it lands (Approve, Place), never to look or to ask someone: what
+// the page draws as data-next-role, the role rule 7's landing check reads
+export type Next = { text: string; href: string; act: string; acts: boolean };
 // What publishing leaves to delivery (cold test 11 C20), the one sentence Review and the next step say: per environment the
 // service runs in, what its Stage does with a new version, from the Stage's own status (takes: StageRow.takes, the server's
 // delivery.Takes over its level and approval rule; R11-04, RC06): on its own, on its own when it breaks no consumer, once a
@@ -335,17 +337,17 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // R18-39: an approval in its undo window is the next step, on its way; then what follows it, never an older version
   const p = (A?.pending ?? []).find((x) => x.svc === svc && (!ver || x.ver === ver));
   const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver) && x.key !== p?.key)[0]; // a replaced decision is never next (the server's todo.decide)
-  if (p) return { text: `Next: approving ${p.ver} into ${p.env}… then ${d ? `${d.ver} into ${d.env}` : `${p.ver} moves on to the next environment`}.`, href: p.href, act: `Approving ${p.ver} into ${p.env}…` };
-  if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}` };
+  if (p) return { text: `Next: approving ${p.ver} into ${p.env}… then ${d ? `${d.ver} into ${d.env}` : `${p.ver} moves on to the next environment`}.`, href: p.href, act: `Approving ${p.ver} into ${p.env}…`, acts: false };
+  if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}`, acts: d.acts.length > 0 };
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
   // R17-09 (RC21): where a service runs is the platform's map, at the platform's level: a person on team platform places it
   // on their Path to production; anyone else is told who does it and reaches them through their page, never sent down to
   // a platform page they can only read
   if (envs && !envs.length) return actor().teams.some((t) => sameOwner(t, PLATFORM))
-    ? { text: `Next: place ${svc} on the Path to production. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Place ${svc} on the Path to production` }
-    : { text: `Next: ${teamSaid(PLATFORM)} places ${svc} on the Path to production. It runs nowhere until they do; ask them through their page.`, href: teamHref(PLATFORM), act: `Ask ${teamSaid(PLATFORM)} to place ${svc}` };
+    ? { text: `Next: place ${svc} on the Path to production. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Place ${svc} on the Path to production`, acts: true }
+    : { text: `Next: ${teamSaid(PLATFORM)} places ${svc} on the Path to production. It runs nowhere until they do; ask them through their page.`, href: teamHref(PLATFORM), act: `Ask ${teamSaid(PLATFORM)} to place ${svc}`, acts: false };
   if (!ver) return null;
-  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}; it shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production` };
+  return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}; it shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production`, acts: false };
 }
 
 // ── the reads ──

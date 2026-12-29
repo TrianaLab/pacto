@@ -79,7 +79,8 @@
   const KSEG = [['matched', 'var(--c-ok)', 'Matched'], ['eno', 'var(--c-info)', 'Expected, not observed'], ['one', 'var(--c-warn)', 'Observed, not expected'], ['ins', null, 'Insufficient evidence']] as const;
   const T = $derived(map.totals);
   // the services by how they are known: declared, inferred (no contract yet) and external
-  const svcN = $derived({ dec: (T?.services ?? 0) - (T?.inferred ?? 0), inf: T?.inferred ?? 0, ext: T?.externals ?? 0 });
+  // none while the map's totals are unread: the bar then draws no part, never a 0
+  const svcN = $derived(T ? { dec: T.services - T.inferred, inf: T.inferred, ext: T.externals } : null);
   const SSEG = [['dec', 'var(--c-ok)'], ['inf', 'var(--c-info)'], ['ext', 'var(--c-neutral)']] as const;
   const HOME = { label: 'Home' };
   // the key figures, from the selectors their Metrics sections read (kit/homeFigs.ts), so both say one number
@@ -133,7 +134,7 @@
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong><FactFig f={FE} /> {nErr === 1 ? 'has' : 'have'} an error and <FactFig f={FWn} /> a warning</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
     <div class="kf-r" role="group" aria-label={fS.label}>
       <div class="kf-h"><a class="kf-f" href={drill(figSection('services'), HOME)} data-fig="services" data-fig-scope="view" data-fig-value={FSv.state === 'known' ? FSv.total : undefined}><b class="kf-n" id="svc-v">{#if FSv.state === 'known'}<FactFig f={FSv} bare />{:else}{fS.value}{/if}</b> <span class="kf-l" id="svc-sub">{fS.label}</span></a></div>
-      <span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>
+      {#if svcN}<span class="segbar" aria-hidden="true">{#each SSEG as [k, c] (k)}<span style="--bg:{c};flex:{svcN[k]}"></span>{/each}</span>{/if}
     </div>
     <div class="kf-r" role="group" aria-label={fM.label}>
       <div class="kf-h"><a class="kf-f" id="kpi" href={drill(figSection('match'), HOME)} aria-describedby="kpi-sub"><b class="kf-n" id="kpi-v" data-fig="match" data-fig-scope="view">{fM.value}</b> <span class="kf-l">{fM.label}</span></a>{#if mPts}<a class="kf-spark" href={drill(figSection('match'), HOME)} aria-label="The match over the last 90 days, in Metrics"><Spark pts={mPts} tone="var(--c-flow-2)" /></a>{/if}</div>

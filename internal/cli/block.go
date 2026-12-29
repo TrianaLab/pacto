@@ -333,7 +333,7 @@ no registry, the same on pacto_block_get.`,
 				_, err := fmt.Fprintln(cmd.OutOrStdout(), string(block.InputSchema(b)))
 				return err
 			}
-			view := app.BlockDetail(b, idx.Providers).WithSummary(k.NeedsAndServes(cmd.Context(), b))
+			view := app.BlockDetail(b, idx.Providers).WithSummary(k.Summary(cmd.Context(), b))
 			if blockJSON(v, g.output) {
 				return printJSON(cmd, view)
 			}

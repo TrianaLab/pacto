@@ -109,6 +109,7 @@ type fleetEntitiesInput struct {
 	Capability      string   `query:"capability" doc:"Capability key a service's revisions declare (service entities): health, metrics or, for an extension, its namespaced ref such as acme.io/cost"`
 	Offering        string   `query:"offering" doc:"Exact platform offering (service.offering) a service provides (service and offering entities)"`
 	Consumes        string   `query:"consumes" doc:"Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities)"`
+	Serves          string   `query:"serves" maxLength:"253" doc:"Keeps the services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name): the services a field naming a service by what it serves offers (service entities)"`
 	Phase           string   `query:"phase" enum:"requested,provisioning,ready,failed,deleting,unknown" doc:"With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted)"`
 	Scope           string   `query:"scope"`
 	ViewScope       string   `query:"viewScope" enum:"me,teams,fleet" doc:"The reader scope (scope is the target scope here). Narrows the answer on the server to the services, revisions, targets, owners and domains of the person looking (me), of their teams (teams) or keeps the whole fleet (fleet). A scope that cannot be resolved answers the fleet with a SCOPE_UNRESOLVED limitation; meta.scope says what the answer covers"`
@@ -198,7 +199,7 @@ func (s *Server) fleetEntities(ctx context.Context, q *fleet.Query, in *fleetEnt
 	res, err := q.Entities(fleet.EntityFilter{
 		Audience: aud, Installations: installations,
 		Text: in.Text, Name: in.Name, Kinds: entityKinds(kinds), Owner: in.Owner, OwnerKey: in.OwnerKey, Domain: in.Domain,
-		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Phase: in.Phase,
+		BusinessDomain: in.BusinessDomain, Environment: in.Environment, Cluster: in.Cluster, Capability: in.Capability, Offering: in.Offering, Consumes: in.Consumes, Serves: in.Serves, Phase: in.Phase,
 		Scope: in.Scope, Status: in.Status, SourceHealth: in.SourceHealth, SourceKind: in.SourceKind, Source: in.Source,
 		HasNonCompliant: in.HasNonCompliant, Lifecycle: in.Lifecycle, Failed: in.Failed, Consumable: in.Consumable, Class: in.Class, OutsideContract: in.OutsideContract, NeedsSomeone: in.NeedsSomeone, Linked: in.Linked,
 		Ownership: in.Ownership, Gap: in.Gap, Readiness: in.Readiness, Repository: in.Repository, Caller: in.Caller, Plan: in.Plan, NoCI: in.NoCI,

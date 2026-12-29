@@ -411,3 +411,26 @@ func TestTeamMailboxIsNoMember(t *testing.T) {
 		t.Fatalf("members = %v, want james.wilson and bob@acme.com, never the mailbox payments@acme.com", slices.Collect(maps.Keys(m)))
 	}
 }
+
+// TestPersonSaid: the teams a person page draws are the first
+// personTeamsDrawn, the rest counted, and the header sentence is served:
+// the first three by name, the rest counted, never "and more" with no count.
+func TestPersonSaid(t *testing.T) {
+	team := func(n int) []PersonTeam {
+		out := make([]PersonTeam, n)
+		for i := range out {
+			out[i] = PersonTeam{Label: fmt.Sprintf("t%d", i)}
+		}
+		return out
+	}
+	for n, want := range map[int]string{0: "Pacto reads no team that names this person.", 1: "Member of t0.", 3: "Member of t0, t1 and t2.",
+		4: "Member of t0, t1, t2 and 1 more team.", 9: "Member of t0, t1, t2 and 6 more teams."} {
+		if got := personSaid(team(n)); got != want {
+			t.Errorf("%d teams: %q, want %q", n, got, want)
+		}
+	}
+	p := personRead(t, teamHost(t, Options{Delivery: withDelivery(teamDelivery())}), "frank", "")
+	if p.TeamsMore != 0 || p.Said != "Member of team-a." {
+		t.Errorf("frank: more %d, said %q", p.TeamsMore, p.Said)
+	}
+}

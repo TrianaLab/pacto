@@ -119,7 +119,8 @@ describe('a gate on a step', () => {
   });
 
   it('adds an approval check from a team picked from the real teams, and names the kinds the step cannot take', async () => {
-    fine();
+    // the platform map plan serves where each kind on each step stands (stepGates): the approval this draft adds is added
+    vi.spyOn(api, 'blockPlan').mockImplementation(async (b) => ({ refusals: [], stepGates: JSON.stringify(b).includes('approval-into-prod') ? [{ ladder: 'web', step: 'dev>prod', kind: 'person', state: 'added' }] : [] }) as never);
     const card = await open('');
     expect([...card.querySelectorAll('[data-gwhy]')].map((x) => x.getAttribute('data-gwhy'))).toEqual(['vulnerability', 'check']);
     expect(card.querySelector('[data-gwhy="check"]')?.textContent).toContain('Every promotion runs it already');
@@ -141,7 +142,7 @@ describe('a gate on a step', () => {
     expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toBe('Pick a kind first.');
     const sel2 = card.querySelector<HTMLSelectElement>('[data-gsel="web|dev>prod"]')!;
     sel2.value = 'approval'; sel2.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
-    expect(add().disabled).toBe(true);
+    await vi.waitFor(() => expect(add().disabled).toBe(true)); // once the plan of the draft serves where approval stands
     expect(document.getElementById(add().getAttribute('aria-describedby')!)!.textContent).toContain('Already in your draft');
     expect(card.querySelectorAll('[data-gr-ed]').length).toBe(0);
   });

@@ -713,12 +713,14 @@ api:
     "sendsHere[].environment": {today: "ViewService / Sends here", home: {page: service, section: focus}}
     "sendsHere[].serves": {today: "ViewService / Sends here", home: {page: service, section: focus}}
     "sendsHere[].service": {today: "ViewService / Sends here", home: {page: service, section: focus}}
+    "sendsHere[].label": {today: "ViewService / Sends here", home: {page: service, section: focus}}
     "sendsHere[].tenant": {today: "ViewService / Sends here", home: {page: service, section: focus}}
     "sendsHere[].via": {today: "ViewService / Sends here", home: {page: service, section: focus}}
     "parts": {container: its fields have their own entries}
     "parts.heads": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
     "parts.shared": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
     "parts.empty": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
+    "parts.unread": {today: "ServiceEntity / Offerings it consumes", home: {page: service, section: focus}}
   ProductRevisionDetail:
     "breaks": {container: its fields have their own entries}
     "breaks.count": {today: "RevisionEntity / Announced breaks", home: {page: revision, section: breaks}}
@@ -2433,10 +2435,12 @@ api:
     "meta.sources": {today: "none", home: {page: person, section: header}}
     "meta.sourcesTruncated": {today: "none", home: {page: person, section: header}}
     "nextCursor": {today: "none", home: {page: person, section: decisions}}
+    "said": {today: "ViewPerson / header", home: {page: person, section: header}}
     "teams": {container: its fields have their own entries}
     "teams[].label": {today: "none", home: {page: person, section: teams}}
     "teams[].ownerKey": {today: "none", home: {page: person, section: teams}}
     "teams[].provenance": {today: "none", home: {page: person, section: teams}}
     "teams[].role": {today: "none", home: {page: person, section: teams}}
     "teams[].sources": {today: "none", home: {page: person, section: teams}}
+    "teamsMore": {today: "ViewPerson / teams", home: {page: person, section: teams}}
     "total": {today: "none", home: {page: person, section: decisions}}

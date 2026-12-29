@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // The Stage evaluation (convergence round 1, RC10 RC06): one record per
@@ -137,7 +139,12 @@ func stepEvaluation(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	v.Set("frozen", strconv.FormatBool(frozen))
-	v.Set("running", strings.Join(running, ", "))
+	if len(running) == 0 {
+		running = envRunning(in, steps[0].Service, steps[0].Environment)
+	}
+	if len(running) > 0 { // absent: Pacto cannot name what runs here (unknown, never none)
+		v.Set("running", strings.Join(running, ", "))
+	}
 	// the decisions waiting on the step, unknown (absent) when no decision was read
 	if held, ok, err := stepHeld(in, steps[0].Service, steps[0].Environment); err != nil {
 		return nil, false, err
@@ -146,4 +153,22 @@ func stepEvaluation(in Input, s Scope) ([]string, bool, error) {
 	}
 	stepRecord(v, steps[0])
 	return []string{v.Encode()}, true, nil
+}
+
+// envRunning is what runs in env when no step there names its version:
+// service.versionStates' one read (runningEnvs), the one status.perEnv names,
+// newest first, so no page picks between the step and the status record.
+func envRunning(in Input, svc, env string) []string {
+	sv, err := service(in.Q, Scope{Object: svc})
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for v, es := range runningEnvs(in, sv) {
+		if slices.Contains(es, env) {
+			out = append(out, v)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return semver.Compare(b, a) })
+	return out
 }

@@ -43,9 +43,6 @@ export const identity = (who: string): string => actorWord(who);
 const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const clusterNames = new Map<string, string>();
 export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
-export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
-// any other source a member cluster reports through (<kind>-<uid>: its workloads, mesh, traces, catalog)
-export const isMemberSource = (name: string) => /^[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name);
 // the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
 // inside prose, only the day-2 operations' (a promotion's name stays as written there)
 const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
@@ -206,7 +203,7 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
-  // R11-21 (RC22): a kebab code (no-record-store) reads as words
+  // R11-21 (RC22): a kebab code (no-record-store) reads as words (a draft id reads by the R17-06 rule above)
   .replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))

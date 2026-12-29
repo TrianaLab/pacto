@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
 )
 
@@ -233,19 +234,20 @@ type BlockView struct {
 	// InputSchema is the JSON Schema of the values a consumer gives the
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	// InputSlots are the fields of InputSchema that name another block.
+	InputSlots []schemax.Slot `json:"inputSlots,omitempty" doc:"Input schema fields that name another block"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
-	// schema and the names its interface serves (block.Kernel.NeedsAndServes).
+	// schema and the names its interface serves (block.Kernel.Summary).
 	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"The names its interface serves (its own, or the interface the offering implements) that a consumer reaches"`
 	// Rows are what it needs and serves in the words its card says
-	// (block.SummaryRows).
+	// (block.Kernel.Summary).
 	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
 }
 
-// WithSummary is v with the needs and serves of its block's summary and
-// the rows they read as.
-func (v BlockView) WithSummary(needs []block.Need, serves []contract.InterfaceServe) BlockView {
-	v.Needs, v.Serves, v.Rows = needs, serves, block.SummaryRows(block.NeedOfferings(needs), serves)
+// WithSummary is v with its block's summary (block.Kernel.Summary).
+func (v BlockView) WithSummary(s block.Summary) BlockView {
+	v.Needs, v.Serves, v.Rows = s.Needs, s.Serves, s.Rows
 	return v
 }
 
@@ -265,6 +267,9 @@ func BlockDetail(b block.Block, setup []string) BlockView {
 	v.Params, v.Setup = b.Params, setup
 	if len(b.Params) > 0 {
 		v.InputSchema = block.InputSchema(b)
+		var doc map[string]any
+		_ = json.Unmarshal(v.InputSchema, &doc) // InputSchema is a JSON object
+		v.InputSlots = schemax.Slots(doc)
 	}
 	return v
 }

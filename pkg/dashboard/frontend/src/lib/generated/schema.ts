@@ -2527,6 +2527,11 @@ export interface components {
             kind: string;
             /** @description The service or block it is about (io.pacto.object) */
             object?: string;
+            /**
+             * @description What the object is when it is no service or block, read from the fleet's sources: source, a data source (a member cluster's mesh, traces or workloads source included); cluster, a member cluster's target snapshot. Empty for a service, a block or an object the fleet holds no source of
+             * @enum {string}
+             */
+            objectKind?: "source" | "cluster";
             /** @description How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none */
             outcome?: string;
             /** @description Registry host */
@@ -2693,6 +2698,12 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        "Block.Admit": {
+            /** @description The service the entry admits, <domain>/<service>: the label of a service that sends here */
+            admits: string;
+            /** @description The allow-list entry the change adds, <domain>/<service> or <domain>/<service>@<environment> */
+            entry: string;
         };
         "Block.Affected": {
             /** @description The consumer the change reaches */
@@ -3034,7 +3045,7 @@ export interface components {
             range?: string;
         };
         BlockAcceptVulnerability: {
-            /** @description The vulnerability, such as CVE-2026-0001 */
+            /** @description The vulnerability, such as CVE-2026-0001; an empty one is the plan's refusal */
             id: string;
             /** @description Why the vulnerability is accepted, or why the exception is withdrawn; an empty one is the plan's refusal */
             reason: string;
@@ -3070,7 +3081,7 @@ export interface components {
                     [key: string]: unknown;
                 };
             };
-            /** @description The block's kind, such as service, offering or golden-path */
+            /** @description The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal */
             kind: string;
             /** @description With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty */
             language?: string;
@@ -3148,10 +3159,14 @@ export interface components {
             inputSchema?: {
                 [key: string]: unknown;
             };
+            /** @description With detail input_schema: the fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords */
+            inputSlots?: components["schemas"]["Schemax.Slot"][] | null;
             /** @description With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential */
             install?: components["schemas"]["Block.InstallDetail"];
             /** @description The block's kind, such as service, offering or golden-path */
             kind: string;
+            /** @description For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel) */
+            label?: string;
             /** @description The name consumers know the block by */
             name: string;
             /** @description In the summary: each sibling configuration the block's schema needs, by path and offering */
@@ -3327,6 +3342,10 @@ export interface components {
             name: string;
         };
         BlockPlan: {
+            /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
+            admits?: components["schemas"]["Block.Admit"][] | null;
+            /** @description What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs */
+            after?: components["schemas"]["PlanAfter"];
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
             /** @description With base: that revision's other files, by path, for each path files names: what its review diffs files against */
@@ -3391,12 +3410,16 @@ export interface components {
             }[] | null;
             /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
             resolves?: components["schemas"]["Prereq.Finding"][] | null;
+            /** @description For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone */
+            says?: string[] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
             signTicket?: string;
             /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
             slots?: components["schemas"]["Block.EmptySlot"][] | null;
+            /** @description For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too */
+            stepGates?: components["schemas"]["MapStepGate"][] | null;
         };
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
@@ -3478,7 +3501,7 @@ export interface components {
             };
             /** @description The intentDigest of the plan you reviewed: a plan that moved since is refused with PlanStale */
             intentDigest: string;
-            /** @description The block's kind, such as service, offering or golden-path */
+            /** @description The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal */
             kind: string;
             /** @description With start golden_path, the skeleton the service starts from, one of the ids the golden path's service.template.skeletons lists; its only one when empty */
             language?: string;
@@ -3575,6 +3598,8 @@ export interface components {
             catalog?: string;
             /** @description The block's kind, such as service, offering or golden-path */
             kind: string;
+            /** @description For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel) */
+            label?: string;
             /** @description The name consumers know the block by */
             name: string;
             /** @description Where the block's draft came from: authored, inferred, wrapped, catalog or imported */
@@ -4478,6 +4503,8 @@ export interface components {
             serviceKey: string;
         };
         DeclareAnswer: {
+            /** @description What follows the declaration once it is sent: the review of the team it goes to as a draft, a draft a person who may sign accepts, the delivery of the service's version, or nothing more */
+            after?: components["schemas"]["PlanAfter"];
             /** @description The exact pacto block command a person runs in a terminal */
             command?: string;
             /** @description The service's drafts, newest first, at most 20 */
@@ -4542,6 +4569,8 @@ export interface components {
             owner?: string;
             /** @description The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds */
             serviceKey: string;
+            /** @description A draft this declaration replaces: accepting it saves a new draft a person who may sign accepts, and the plan's after says so */
+            supersedes?: components["schemas"]["DraftRef"];
         };
         DeclarePlan: {
             baseline?: components["schemas"]["DeclareBaseline"];
@@ -6098,6 +6127,10 @@ export interface components {
             name: string;
         };
         DeliveryError: {
+            /** @description For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks */
+            admits?: components["schemas"]["Block.Admit"][] | null;
+            /** @description What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs */
+            after?: components["schemas"]["PlanAfter"];
             agent?: string;
             /** @description For a change that edits a published block (a plan, POST /api/block/drafts/plan and an ask's preview): the declarations of the revision it was planned on, its repository head when planned, what its review diffs declarations against */
             base?: string;
@@ -6178,6 +6211,8 @@ export interface components {
             }[] | null;
             /** @description For a service: the published head's prerequisites, by the same rule over the same environments, that this plan no longer has: what the change resolves */
             resolves?: components["schemas"]["Prereq.Finding"][] | null;
+            /** @description For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone */
+            says?: string[] | null;
             /** @description For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against */
             scopes?: components["schemas"]["Block.SourceScopes"];
             /** @description Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present when the publish signs with your fresh login */
@@ -6186,6 +6221,8 @@ export interface components {
             slots?: components["schemas"]["Block.EmptySlot"][] | null;
             /** Format: int64 */
             status: number;
+            /** @description For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too */
+            stepGates?: components["schemas"]["MapStepGate"][] | null;
             subject?: string;
         };
         DeliveryLadder: {
@@ -11304,6 +11341,8 @@ export interface components {
             heads?: components["schemas"]["Fleet.StackHead"][] | null;
             /** @description Each part two or more heads reach, folding under none of them, in name order */
             shared?: components["schemas"]["Fleet.StackShared"][] | null;
+            /** @description Why the needs of some configurations could not be read; when set, heads, shared parts and empty needs are partial and what those configurations need is unknown */
+            unread?: string;
         };
         "Fleet.ServiceRecord": {
             businessDomain?: string;
@@ -11896,6 +11935,8 @@ export interface components {
             admitted?: boolean;
             cluster?: string;
             environment?: string;
+            /** @description The service as an allow entry names it, <business domain>/<name>; with no business domain read, its registry domain and name */
+            label: string;
             serves?: string;
             service: string;
             tenant?: string;
@@ -12966,9 +13007,24 @@ export interface components {
             source?: string;
             version?: string;
         };
+        MapStepGate: {
+            /** @description The gate kind as a step draws it */
+            kind: string;
+            /** @description The ladder, by its name in the map */
+            ladder: string;
+            /**
+             * @description published: the published map sets it; added: only this plan adds it; asked: your open ask holds it too
+             * @enum {string}
+             */
+            state: "published" | "added" | "asked";
+            /** @description The step, <from>><to> by environment name in the map */
+            step: string;
+        };
         MeAnswer: {
             identity: components["schemas"]["MeIdentity"];
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
+            /** @description The team what you make is owned by until you pick another, the one owner default every form starts on: your one team a session group or the owner policy verifies, else your one team when you are on exactly one; empty when you are on none, or on several and no single verified team decides, so you choose */
+            owner: string;
             signedIn: boolean;
             /** @description Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one */
             teams: components["schemas"]["MeTeam"][] | null;
@@ -13138,7 +13194,15 @@ export interface components {
             meta: components["schemas"]["Fleet.ProductMeta"];
             /** @description Pass as cursor for the next page; absent on the last one */
             nextCursor?: string;
+            /** @description The teams in one sentence, the first three by name and the rest counted: what a page's header says */
+            said: string;
+            /** @description The teams a page draws, at most 7, in the order of every team the person belongs to */
             teams: components["schemas"]["PersonTeam"][] | null;
+            /**
+             * Format: int64
+             * @description The teams the person belongs to beyond teams
+             */
+            teamsMore: number;
             /**
              * Format: int64
              * @description The decisions over every page
@@ -13189,6 +13253,21 @@ export interface components {
             provenance: "declared" | "observed" | "inferred" | "default" | "unknown";
             /** @description What the placement was found from: hand-written, policy, pacto, inferred-from, gitops-source or environment-name */
             source?: string;
+        };
+        PlanAfter: {
+            /**
+             * @description review: the change waits as a draft until someone accepts it; deliver: a service's new version is delivered next; none: once published, the change is done
+             * @enum {string}
+             */
+            code: "review" | "deliver" | "none";
+            /** @description deliver: the service whose new version is delivered next */
+            service?: string;
+            /** @description review: the team whose Review the draft waits in; absent when a person who may sign accepts it */
+            team?: string;
+            /** @description The step in words */
+            text: string;
+            /** @description deliver: that version */
+            version?: string;
         };
         PolicyInfo: {
             content?: string;
@@ -15509,6 +15588,29 @@ export interface components {
             required?: boolean;
             type: string;
             value: string;
+        };
+        "Schemax.Slot": {
+            /** @description Adapter key */
+            adapter?: string;
+            /** @description Field text */
+            description?: string;
+            /** @description Field to status path */
+            fills?: {
+                [key: string]: string;
+            };
+            /**
+             * @description need or use
+             * @enum {string}
+             */
+            kind: "need" | "use";
+            /** @description A need's offering */
+            offering?: string;
+            /** @description Field path */
+            path: string;
+            /** @description Required */
+            required?: boolean;
+            /** @description A use's served name */
+            serves?: string;
         };
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */
@@ -20561,6 +20663,8 @@ export interface operations {
                 offering?: string;
                 /** @description Platform offering (service.offering) slug: keeps the services with a declared, resolved dependency or configuration reference to a provider of it (service entities) */
                 consumes?: string;
+                /** @description Keeps the services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name): the services a field naming a service by what it serves offers (service entities) */
+                serves?: string;
                 /** @description With consumes: keeps the consumers with a provisioning status of that offering in this phase (unknown: no phase a provider reported can be trusted) */
                 phase?: "requested" | "provisioning" | "ready" | "failed" | "deleting" | "unknown";
                 scope?: string;

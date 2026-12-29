@@ -55,10 +55,9 @@
   const base = $derived(edit ? editHref : seeHref);
   // the offering with its detail's users, so Used by reads the same here as on its card
   const cs = $derived((page?.d?.offering?.consumers.items ?? []).filter((c, i, all) => all.findIndex((x) => x.consumer.label === c.consumer.label) === i).map((c) => ({ ...c, _muted: false })));
-  // Used by and "N services request it" read one count (flow audit B1): the server's distinct services over every row
-  // (TODO PR #680: offering.consumers.services), else the services the table lists, once each
-  const o0 = $derived(page ? withFacts(page.o, page.facts) : undefined);
-  const o = $derived(o0 && page?.d?.offering ? { ...o0, consumers: (page.d.offering.consumers as { services?: number }).services ?? cs.length } : o0);
+  // Used by and "N services request it" read one count (flow audit B1): the served user count (withFacts: the offering's
+  // consumers fact, each service once), never the rows the table lists
+  const o = $derived(page ? withFacts(page.o, page.facts) : undefined);
   const d = $derived(page?.d?.offering);
   const inferred = $derived(o?.prov === 'inferred');
   // the consumers as table rows (the table marks muted rows; a consumer is never muted)

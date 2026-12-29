@@ -78,6 +78,9 @@ type Query struct {
 	useIdx     func() useIndexes
 	// offeringList memoizes buildOfferingList.
 	offeringList func() offeringListMemo
+	// byRepository memoizes the live service each OCI repository a revision was read from belongs to
+	// (ServiceOfRepository).
+	byRepository func() map[string]ServiceKey
 	// usesOf memoizes the uses of each offering by name that the consumes and
 	// phase filters read: a service page asks it once per phase and claim.
 	usesOf *sync.Map
@@ -106,7 +109,28 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.availNames = sync.OnceValue(q.buildAvailNames)
 	q.useIdx = sync.OnceValue(q.buildUseIndexes)
 	q.offeringList = sync.OnceValue(q.buildOfferingList)
+	q.byRepository = sync.OnceValue(q.buildByRepository)
 	return q
+}
+
+// ServiceOfRepository is the live service whose revisions were read from OCI
+// repository repo (oci:// optional, no tag or digest): a service is named by
+// where it is published, never by its bare name, which two domains may share.
+// A preview's try names no service here (Tried); false when no live revision
+// came from repo.
+func (q *Query) ServiceOfRepository(repo string) (ServiceKey, bool) {
+	k, ok := q.byRepository()[strings.TrimPrefix(repo, contract.OCIScheme)]
+	return k, ok
+}
+
+func (q *Query) buildByRepository() map[string]ServiceKey {
+	out := map[string]ServiceKey{}
+	for _, r := range q.snap.Revisions {
+		if repo, _, ok := strings.Cut(strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme), "@"); ok && !r.Tried() {
+			out[repo] = r.ServiceKey
+		}
+	}
+	return out
 }
 
 // ContentID is the clock-free content identity of the snapshot as built
@@ -124,7 +148,7 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 	// test r14 C19): the bare key a checkout gets never hides the one
 	// published service so named. The exact key answers at once otherwise.
 	if s := q.snap.Services[ServiceKey(identifier)]; s != nil {
-		if q.onlyLocal(s) {
+		if q.onlyLocal(s) || s.tried { // nor does the bare key of a service only a preview tried (R17-02)
 			if p := q.onePublished(identifier); p != nil {
 				return p, nil
 			}
@@ -136,6 +160,10 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 		if s.Name == identifier {
 			matches = append(matches, s)
 		}
+	}
+	// a name answers its live service before one only a preview tried: a try never hides, nor shares, the live name
+	if live := slices.DeleteFunc(slices.Clone(matches), (*ServiceRecord).Tried); len(live) > 0 {
+		matches = live
 	}
 	switch len(matches) {
 	case 0:
@@ -153,11 +181,11 @@ func (q *Query) resolveService(identifier string) (*ServiceRecord, error) {
 }
 
 // onePublished is the one service named name that is not only a local
-// folder; nil when there is none or more than one.
+// folder nor only a preview's try; nil when there is none or more than one.
 func (q *Query) onePublished(name string) *ServiceRecord {
 	var found *ServiceRecord
 	for _, s := range q.snap.Services {
-		if s.Name != name || q.onlyLocal(s) {
+		if s.Name != name || q.onlyLocal(s) || s.tried {
 			continue
 		}
 		if found != nil {

@@ -1034,6 +1034,11 @@ type ServiceRecord struct {
 	// readable revision is a canonical interface or an adapter: it is then
 	// that entity kind alone, never a service row, tally or count.
 	Canonical EntityKind `json:"canonical,omitempty" enum:"interface,adapter" doc:"interface or adapter when the service's newest readable revision is a canonical interface or an adapter: listed as that kind, never as a service"`
+	// tried: every revision is a preview's try (see [ServiceRecord.Tried]), set by Build; tries, of a service with a
+	// version of its own, the revisions a preview published, kept out of Revisions (aggregateServices): only a
+	// preview's own readers (its environment, its state) read them, through Query.triesOf.
+	tried bool
+	tries []RevisionKey
 	// External is the outside system the service stands for (see
 	// [markExternalServices]): its identity's, a catalog alias's, its vendor's
 	// or its claimer's contract. It is then that outside system alone, one

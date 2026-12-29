@@ -2216,9 +2216,26 @@ func revisionKeysByService(snap *FleetSnapshot) map[ServiceKey][]RevisionKey {
 
 // aggregateServices groups revisions and targets into logical service records,
 // then derives each service's deterministic owner summary and aggregate status.
+//
+// A revision a preview published (ContractRevision.Tried) is no revision of a
+// service that has a version of its own: it stays in snap.Revisions, where the
+// preview's own pages read it, and never in the service's Revisions or Sources,
+// so nothing derived from them (its owner, domain, summary, status, sources)
+// moves while a preview runs (R17-02). A service only a preview tried keeps its
+// tries and is Tried: no live service (listed).
 func aggregateServices(snap *FleetSnapshot) {
+	live := map[ServiceKey]bool{}
+	for _, rev := range snap.Revisions {
+		if !rev.Tried() {
+			live[NewServiceKeyDomain(rev.Domain, rev.Service)] = true
+		}
+	}
 	for key, rev := range snap.Revisions {
 		s := ensureService(snap, rev.Domain, rev.Service)
+		if s.tried = !live[s.Key]; rev.Tried() && !s.tried {
+			s.tries = append(s.tries, key)
+			continue
+		}
 		s.Revisions = append(s.Revisions, key)
 		for _, src := range rev.Sources {
 			s.Sources = appendUnique(s.Sources, src)
@@ -3476,9 +3493,10 @@ func joinExternal(snap *FleetSnapshot, cat *externalcatalog.Catalog, rk Revision
 
 // recordExternalDeclaration records on key's [ExternalRecord] that dependency
 // idx of revision rk declares it, joined by match. A golden path consumes
-// nothing, so no record counts it.
+// nothing, so no record counts it, nor does a preview's try (Tried): it
+// consumes nothing live.
 func recordExternalDeclaration(snap *FleetSnapshot, cat *externalcatalog.Catalog, rk RevisionKey, rev *ContractRevision, idx int, dep contract.Dependency, key ExternalKey, match string) {
-	if snap.Services[rev.ServiceKey].Template {
+	if snap.Services[rev.ServiceKey].Template || rev.Tried() {
 		return
 	}
 	rec := externalRecord(snap, cat, key)
@@ -3645,10 +3663,7 @@ func revisionReferenceEdges(snap *FleetSnapshot, rk RevisionKey, rev *ContractRe
 // published revision stands for the service, so what only a preview tried
 // (and its discard) never reads as the service's current state.
 func triedOnly(snap *FleetSnapshot, rev *ContractRevision) bool {
-	if !isPreview(rev) {
-		return false
-	}
-	return slices.ContainsFunc(snap.Services[rev.ServiceKey].Revisions, func(k RevisionKey) bool { r := snap.Revisions[k]; return r != nil && !isPreview(r) })
+	return rev.Tried() && !snap.Services[rev.ServiceKey].tried
 }
 
 // indexConsumption records that revision rk of service from consumes the

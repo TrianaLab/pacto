@@ -137,7 +137,7 @@ func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
 	if err := t.onRevision(rev); err != nil {
 		return err
 	}
-	if _, preview := block.PreviewOf(rev.Bundle.Contract.Service.Version); t.onPublished != nil && !preview {
+	if t.onPublished != nil && !fleet.TriedVersion(rev.Bundle.Contract.Service.Version) {
 		t.onPublished(rev, who)
 	}
 	return nil

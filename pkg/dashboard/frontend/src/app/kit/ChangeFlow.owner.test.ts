@@ -34,7 +34,8 @@ for (const [team, may] of [['payments', true], ['orders', false]] as const) it(`
 // waits opened Data sources on a list that did not hold the change yet); the result's See the draft opens it once it waits
 it('a review sent to another team offers no link to where it waits before it is sent', async () => {
   session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'alice@example.com', groups: ['team-payments'] } as never; session.loaded = true;
-  vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', name: 'argocd-2', declarations: 'x: 1\n', intentDigest: 'sha256:s' } as never);
+  // the server decides the step after it (BlockPlan after): the review reads it as served
+  vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'source', name: 'argocd-2', declarations: 'x: 1\n', intentDigest: 'sha256:s', after: { code: 'review', team: 'platform', text: 'Team platform reviews it in their Review: nothing changes until they publish it.' } } as never);
   const flow = createBlockFlow(() => [{ kind: 'source', name: 'argocd-2' } as never], { propose: () => 'platform' });
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'source', name: 'argocd-2', home: '#/sources', edit, sentences: [{ text: 'Connect Argo CD as source argocd-2' }] } }));

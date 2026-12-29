@@ -16,7 +16,7 @@
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
-  import { teamSaid } from '../../../lib/team.ts';
+  import { teamSaid } from '../../data/shell/identity.ts';
   import { canAct } from '../../data/facts.ts';
   import { objRef, when } from '../../data/flows/perm.ts';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };

@@ -15,7 +15,6 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
-	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -161,7 +160,7 @@ func snapshotChanges(next *fleet.Query, seen map[fleet.RevisionKey]bool, prev, n
 	at := snap.GeneratedAt
 	var out []FeedEvent
 	for k, rev := range snap.Revisions {
-		if _, preview := block.PreviewOf(rev.Version); !seen[k] && !preview { // a preview's try is no publish of the service
+		if !seen[k] && !rev.Tried() { // a preview's try is no publish of the service (fleet.TriedVersion)
 			seen[k] = true
 			out = append(out, FeedEvent{At: at, Type: FeedPublish, Source: "snapshot", service: rev.ServiceKey, revision: k,
 				Text: "Pacto saw " + cmp.Or(rev.Service+" "+rev.Version, string(k)) + " for the first time"})

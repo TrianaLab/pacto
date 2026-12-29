@@ -224,11 +224,41 @@ func CheckPreviewable(reviewed []Plan) error {
 		return refusal.New(refusal.ArgumentInvalid, "changes", NothingToPreview)
 	}
 	for i, p := range reviewed {
-		if err := previewable(p.Change, "changes["+strconv.Itoa(i)+"]"); err != nil {
+		at := "changes[" + strconv.Itoa(i) + "]"
+		if err := previewable(p.Change, at); err != nil {
+			return err
+		}
+		if err := previewsCatalog(p, at); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// previewsCatalog refuses, at at, a plan of a service change whose contract is a catalog block (an offering, an
+// interface or an adapter published as a service): a catalog block all the same, it publishes first, as previewable
+// says of its kind, never refused later at an environment its reviewer never wrote (its parameter schema takes no
+// values of its own). CheckPreviewable asks it of a reviewed plan that carries its declarations, and the kernel of
+// every preview plan (planChange), so every surface refuses it the one way.
+func previewsCatalog(p Plan, at string) error {
+	if kind := catalogKindOf(declaredContract(p)); kind != "" {
+		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services; "+kind+" "+p.Change.Name+" publishes first: "+
+			"a preview's services consume catalog blocks by their published reference")
+	}
+	return nil
+}
+
+// catalogKindOf is the catalog kind contract c declares (offering, interface or adapter), "" for a service.
+func catalogKindOf(c *contract.Contract) string {
+	switch {
+	case c.Interface != nil:
+		return string(KindInterface)
+	case c.Service.Implements != nil && c.Service.Implements.Adapter != "":
+		return string(KindAdapter)
+	case c.Service.Offering != "":
+		return string(KindOffering)
+	}
+	return ""
 }
 
 // Previewable says a preview runs change c, the rule PreviewChanges

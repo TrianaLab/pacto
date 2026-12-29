@@ -18,7 +18,7 @@
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
-  import { nextStepOf, checkStepOf, fixActionOf } from '../../data/fix.ts';
+  import { nextStepOf, checkStepOf, fixActionOf, stepActs } from '../../data/fix.ts';
   import { svcOf, findingName, drillKey, dimOf } from '../../data/shell/home.ts';
   import { teamKey } from '../../data/shell/identity.ts';
   import { withQ, plural } from '../../kit/kit.ts';
@@ -56,6 +56,8 @@
   const own = $derived(!!f0 || it.category === 'non-compliant');
   const nextTo = $derived(own ? step.href : c.fixTo || step.href);
   const nextSay = $derived(own || !c.next ? step.label : c.next);
+  // the step asks an operation of its reader: the served next action names one (its verb), else the step's own flow opens one
+  const nextActs = $derived(own || !c.next ? stepActs(step) : !!c.verb || stepActs(step));
   const kids = $derived(f0 ? [] : checks.filter((x) => !it.entity?.key || x.target === it.entity.key));
   const kidHref = (x: DrillFinding) => withQ(pathOf(), { drill: drillKey(svcOf(it), dimOf('non-compliant')), dp: 'fleet,svc', df: String(checks.indexOf(x)), dk: '' });
   // a selected check names its own place and observer: the attention item's would describe another target
@@ -71,7 +73,7 @@
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if keepsWhy}: <b>{keepsWhy}</b>{/if}</p>{/if}
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
-  {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
+  {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow} data-next-role={nextActs ? 'act' : 'look'}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next data-next-role={stepActs(step) ? 'act' : 'look'}>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
   {#if kids.length}<ul class="dc-kids" aria-label="Failing conformance checks">{#each kids as x, i (i)}<li><a href={kidHref(x)} data-dc-check={x.code}>{sentenceOf(x.message || human(x.code))}</a> {checkStepOf(x, svcOf(it)).label}.</li>{/each}</ul>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
