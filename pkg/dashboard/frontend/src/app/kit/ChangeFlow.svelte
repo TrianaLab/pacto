@@ -68,7 +68,10 @@
   const ref = $derived(objRef(kind === 'external system' ? 'external' : kind, name));
   // RC84: the services that call what the change edits, named in What changes even when none of them needs a change: the
   // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
-  const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
+  // R18-07 (RC64): only a change to what callers read (the contract) names them: an exception or a removal of a record
+  // changes nothing a caller sees, so its Review names no call it does not touch
+  const contractless = $derived(flow.plans.length > 0 && flow.plans.every((p) => !!(p.c as { acceptVulnerability?: unknown }).acceptVulnerability));
+  const CF = $derived(contractless ? null : kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
   // a kind no caller list serves has none; a list still read or that Pacto cannot tell is its state, never no caller
   const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => callerOfRow(r).name) : CF ? CF.state : []);
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
