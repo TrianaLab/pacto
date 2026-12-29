@@ -65,12 +65,12 @@ func TestAttach(t *testing.T) {
 		"one environment's adapter takes none": {a: cert, t: pg, envs: []string{"dev", "production"},
 			want:   []Attachment{{Input: "extensions.cloudnativepg.tls.certificate", Environments: []string{"dev"}}},
 			refuse: "nor its adapter in production has an input marked x-pacto-dependency: certificate", next: "choose an adapter that consumes certificate in production"},
-		"a target its interface does not list": {a: cert, t: queue, refuse: "the certificate interface attaches to gateway, relational, cache, service, environment, and the offering queue is none of them",
+		"a target its interface does not list": {a: cert, t: queue, refuse: "The certificate interface attaches to gateway, relational, cache, service, environment, and the offering queue is none of them",
 			next: "attach it to one of: gateway, relational, cache, service, environment"},
 		"a listed target with no input":                   {a: cert, t: cache, refuse: "nor its adapter in the default environment has an input", next: "choose an adapter that consumes certificate in the default environment"},
-		"an offering whose interface attaches to nothing": {a: gateway, t: cert, refuse: "gateway implements no interface that declares interface.attaches"},
-		"an offering that implements no interface":        {a: AttachSide{Offering: "legacy"}, t: gateway, refuse: "legacy implements no interface"},
-		"a target that implements no interface":           {a: cert, t: AttachSide{Offering: "cache"}, refuse: "neither the cache interface of cache nor its adapter in the default environment"},
+		"an offering whose interface attaches to nothing": {a: gateway, t: cert, refuse: "The offering gateway implements no interface that declares interface.attaches"},
+		"an offering that implements no interface":        {a: AttachSide{Offering: "legacy"}, t: gateway, refuse: "The offering legacy implements no interface"},
+		"a target that implements no interface":           {a: cert, t: AttachSide{Offering: "cache"}, refuse: "Neither the cache interface of cache nor its adapter in the default environment"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			got, r := Attach(tc.a, tc.t, tc.envs)

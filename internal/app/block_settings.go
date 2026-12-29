@@ -244,7 +244,7 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	}
 	for _, r := range block.RemovedOfferings(*bc.Map, next) {
 		if why := p.offeringUsed(ctx, c.Registry, r); why != "" {
-			out.Refusals = append(out.Refusals, *refusal.New(refusal.OfferingInUse, "environments."+r.Environment+".offerings."+r.Offering, why))
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.OfferingInUse, "environments."+r.Environment+".offerings."+r.Offering, why)) // refusal: words (offeringUsed answers why in words)
 		}
 	}
 	p.environmentsUsed(ctx, c.Registry, *bc.Map, next, &out)
@@ -816,7 +816,7 @@ func (s *Service) settingsHistory(ctx context.Context, q block.ListQuery) (block
 	_, high := delivery.NewestSettingsTag(tags)
 	from, err := strconv.Atoi(cmp.Or(q.Cursor, strconv.Itoa(high)))
 	if err != nil || from < 0 || from > high {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no settings number of %s: pass the next a page answered", q.Cursor, repo))
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("The argument cursor %q is no settings number of %s: pass the next a page answered", q.Cursor, repo))
 	}
 	var page block.ListPage
 	for n := from; n > 0; n-- {

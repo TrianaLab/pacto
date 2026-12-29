@@ -94,7 +94,7 @@ func LadderBundles(ladder string, bundles []string, av Availability, err error) 
 		for _, b := range bundles {
 			if !slices.Contains(e.Offerings, b) {
 				out = append(out, *refusal.New(refusal.OfferingNotAccepted, "environments."+e.Name,
-					b+" is not available in "+e.Name+", an environment of the "+ladder+" ladder: make it available there, or drop it from the golden path"))
+					"The offering "+b+" is not available in "+e.Name+", an environment of the "+ladder+" ladder: make it available there, or drop it from the golden path"))
 			}
 		}
 	}

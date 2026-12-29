@@ -109,7 +109,7 @@ func TestParseRunsOnlyBashFences(t *testing.T) {
 		"two fences":     "1. Accept:\n\n   ```bash no-run\n   open x\n   ```\n\n   ```bash\n   rm x\n   ```\n",
 	} {
 		_, err := Parse(block.SetupDoc{Steps: md}, nil, nil)
-		if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "step 1") {
+		if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "Step 1") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

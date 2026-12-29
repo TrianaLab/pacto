@@ -318,16 +318,16 @@ func TestEdit_ReferenceAndEnvironmentErrors(t *testing.T) {
 		input EditInput
 		want  string
 	}{
-		{"unknown remove", orders24, nil, EditInput{RemoveConfigurationRefs: []string{"cache"}}, `no configuration reference named or pointing at "cache"`},
+		{"unknown remove", orders24, nil, EditInput{RemoveConfigurationRefs: []string{"cache"}}, `No configuration reference named or pointing at "cache"`},
 		{"remove a local-schema configuration", orders23 + "configurations:\n  - {name: app, schema: c.json, required: false}\n", nil,
-			EditInput{RemoveConfigurationRefs: []string{"app"}}, `no configuration reference named or pointing at "app"`},
-		{"duplicate environment", ordersEnv, nil, EditInput{AddEnvironments: []EnvironmentInput{{Name: "prod"}}}, `environment "prod" is already declared`},
+			EditInput{RemoveConfigurationRefs: []string{"app"}}, `No configuration reference named or pointing at "app"`},
+		{"duplicate environment", ordersEnv, nil, EditInput{AddEnvironments: []EnvironmentInput{{Name: "prod"}}}, `Environment "prod" is already declared`},
 		{"undeclared environment", orders24, nil,
-			EditInput{SetEnvironmentValues: []EnvironmentValuesInput{{Environment: "prod", Configuration: "db"}}}, `environment "prod" is not declared; add it with add_environments`},
+			EditInput{SetEnvironmentValues: []EnvironmentValuesInput{{Environment: "prod", Configuration: "db"}}}, `Environment "prod" is not declared; add it with add_environments`},
 		{"undeclared configuration", ordersEnv, nil,
-			EditInput{SetEnvironmentValues: []EnvironmentValuesInput{{Environment: "prod", Configuration: "cache"}}}, `configuration "cache" is not declared`},
+			EditInput{SetEnvironmentValues: []EnvironmentValuesInput{{Environment: "prod", Configuration: "cache"}}}, `Configuration "cache" is not declared`},
 		{"environment file outside the bundle", orders24 + "environments:\n  - {name: prod, file: ../prod.yaml}\n", nil,
-			EditInput{Version: strPtr("1.0.1")}, `environment "prod": file "../prod.yaml" is outside the bundle`},
+			EditInput{Version: strPtr("1.0.1")}, `Environment "prod": file "../prod.yaml" is outside the bundle`},
 		{"environment file that does not read", ordersEnv, map[string]string{"environments/prod.yaml/x": ""},
 			EditInput{Version: strPtr("1.0.1")}, "failed to read environments/prod.yaml"},
 		{"environment file that does not parse", ordersEnv, map[string]string{"environments/prod.yaml": "- a\n"},
@@ -837,11 +837,11 @@ func TestRemoveEnvironmentKeepsSharedFile(t *testing.T) {
 func TestRemoveUndeclaredEnvironmentFails(t *testing.T) {
 	dir := refRoot(t, ordersTwoEnvs, map[string]string{"environments/prod.yaml": "{}\n", "environments/pr-1.yaml": "{}\n"})
 	_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"staging"}})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != `environment "staging" is not declared; declared: prod, pr-1` {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != `Environment "staging" is not declared; declared: prod, pr-1.` {
 		t.Fatalf("err %v", err)
 	}
 	dir = refRoot(t, orders24, nil)
-	if _, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"prod"}}); !strings.HasSuffix(fmt.Sprint(err), `environment "prod" is not declared; declared: none`) {
+	if _, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir, RemoveEnvironments: []string{"prod"}}); !strings.HasSuffix(fmt.Sprint(err), `Environment "prod" is not declared; declared: none.`) {
 		t.Fatalf("err %v", err)
 	}
 }
@@ -998,10 +998,10 @@ func TestEditNoFileWithFileRefused(t *testing.T) {
 		want        string
 	}{
 		{"noFile and file", orders23, EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", NoFile: true, File: "e.yaml"}}},
-			`environment "pr": give file or noFile, not both`},
+			`Environment "pr": give file or noFile, not both`},
 		{"noFile and values", orders24, EditInput{AddEnvironments: []EnvironmentInput{{Name: "pr", NoFile: true}},
 			SetEnvironmentValues: []EnvironmentValuesInput{{Environment: "pr", Configuration: "db", Values: map[string]any{"size": "large"}}}},
-			`environment "pr" declares no values file, so it takes no values; give it a file to set values`},
+			`Environment "pr" declares no values file, so it takes no values; give it a file to set values`},
 	} {
 		dir := refRoot(t, tc.pacto, nil)
 		tc.input.Path = dir

@@ -96,11 +96,11 @@ func TestFleetAuditToolErrorsAreToolErrors(t *testing.T) {
 		args map[string]any
 		want string
 	}{
-		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"since": "yesterday"}, "since is not an RFC 3339 time"},
-		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"until": "later"}, "until is not an RFC 3339 time"},
+		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"since": "yesterday"}, "The argument since is not an RFC 3339 time"},
+		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"until": "later"}, "The argument until is not an RFC 3339 time"},
 		{auditModes(t, testAuditReader(t), src, nil), map[string]any{"cursor": "!!"}, "cursor"},
-		{auditModes(t, testAuditReader(t), src, failing), map[string]any{}, "review failed"},
-		{auditModes(t, testAuditReader(t), broken, allow), map[string]any{}, "no snapshot"},
+		{auditModes(t, testAuditReader(t), src, failing), map[string]any{}, "Review failed"},
+		{auditModes(t, testAuditReader(t), broken, allow), map[string]any{}, "No snapshot"},
 	} {
 		res := callToolOn(t, mustNew("test", Authoring{}, c.m), "pacto_fleet_audit", c.args)
 		if !res.IsError || !strings.Contains(resultText(t, res), c.want) {

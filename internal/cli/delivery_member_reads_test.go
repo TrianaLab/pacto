@@ -94,7 +94,7 @@ func TestDashDeliveryMembersWithoutMembers(t *testing.T) {
 			t.Error("no members, no plans")
 		}
 	}
-	if _, err := (dashDelivery{id: &dashboardIdentity{members: failingMembers(nil)}}).Plan(ctx, req); err == nil || !strings.Contains(err.Error(), errNoMemberRegistry.Error()) {
+	if _, err := (dashDelivery{id: &dashboardIdentity{members: failingMembers(nil)}}).Plan(ctx, req); err == nil || !strings.Contains(err.Error(), refusal.Sentence(errNoMemberRegistry.Error())) {
 		t.Errorf("no registry: %v", err)
 	}
 	broken := dashDelivery{id: &dashboardIdentity{members: failingMembers(errors.New("hub down")), now: time.Now}}

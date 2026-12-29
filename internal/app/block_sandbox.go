@@ -103,7 +103,7 @@ func rejected(p delivery.Plan) *refusal.Refusal {
 		cited, _, _ := strings.Cut(v.Citation["code"], ",")
 		code, ok := refusal.Parse(cited)
 		if e, _ := refusal.Lookup(code); v.Result == delivery.Fail && ok && e.Family != refusal.FamilyInfo {
-			return refusal.New(code, "sandbox", v.Gate+": "+v.Message)
+			return refusal.New(code, "sandbox", "The gate "+v.Gate+" refuses: "+v.Message)
 		}
 	}
 	return refusal.New(refusal.Refused, "sandbox", strings.Join(p.Conflicts, "; "))

@@ -194,7 +194,7 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 	t, ok := st.adoptTargets[o]
 	switch {
 	case !ok:
-		a.Refusal = refusal.New(refusal.NoStage, path, what+" applies no workload of a service Pacto places here, so there is no Stage to switch it in").WithSubject(what)
+		a.Refusal = refusal.New(refusal.NoStage, path, "The "+what+" applies no workload of a service Pacto places here, so there is no Stage to switch it in").WithSubject(what)
 		return a
 	case len(st.gateOnly) > 0:
 		a.Refusal = refusal.New(refusal.PromotionOwned, path, gateOnlyWhy(st.gateOnly)).WithSubject(what)
@@ -203,11 +203,11 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		// No Stage is created beside an applier outside the workload's
 		// namespace, so the refusal says where the declared object belongs.
 		ns := t.e.row.Placement.Namespace
-		a.Refusal = refusal.New(refusal.ApplierOutsideStageNamespace, "metadata.namespace", o.Kind+" "+o.Name+" lives in "+o.Namespace+
+		a.Refusal = refusal.New(refusal.ApplierOutsideStageNamespace, "metadata.namespace", "The "+o.Kind+" "+o.Name+" lives in "+o.Namespace+
 			", and its Stage lives in "+ns+", where the workload runs: move it there (Applications in any namespace for Argo CD)").WithClosest(ns).WithSubject(what)
 		return a
 	case t.e.row.Stage == "":
-		a.Refusal = refusal.New(refusal.NoStage, path, what+": "+cmp.Or(t.e.row.Reason, "environment "+t.e.row.Environment+" is not placed")).WithSubject(what)
+		a.Refusal = refusal.New(refusal.NoStage, path, "The "+what+" has no Stage: "+cmp.Or(t.e.row.Reason, "environment "+t.e.row.Environment+" is not placed")).WithSubject(what)
 		return a
 	}
 	stage := st.byName[t.e.row.Stage]
@@ -229,7 +229,7 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		return a
 	}
 	if why := st.recordSource(recordedSource{Stage: stage.UID, Object: o, Source: plan.Source.From, Spec: restoreSpec(o.Kind, u)}); why != "" {
-		a.Refusal = refusal.New(refusal.Unplannable, "spec.source", why).WithSubject(what)
+		a.Refusal = refusal.New(refusal.Unplannable, "spec.source", why).WithSubject(what) // refusal: words (recordSource answers why in words)
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), why)
 		return a
 	}

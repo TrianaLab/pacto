@@ -99,7 +99,7 @@ type CloudIdentity struct {
 // member it does not list is unread, never installed.
 func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Time) (InstallDetail, error) {
 	if !producer.IsRepository(r.Repo) || r.Digest == "" {
-		return InstallDetail{}, refusal.New(refusal.ArgumentInvalid, "ref", r.String()+" is no producer pinned to a digest: pass oci://<registry>/platform/producers/<name>:<version>@sha256:<digest>")
+		return InstallDetail{}, refusal.New(refusal.ArgumentInvalid, "ref", "The reference "+r.String()+" is no producer pinned to a digest: pass oci://<registry>/platform/producers/<name>:<version>@sha256:<digest>")
 	}
 	b, rerr := k.resolve(ctx, r)
 	if rerr != nil {

@@ -114,14 +114,14 @@ func elsewhere(r *refusal.Refusal, c Change, key string, value any) *refusal.Ref
 			v = map[string]any{m[2]: value}
 		}
 		call := CallOf(Change{Kind: KindInterface, Name: "<interface>", Registry: c.Registry}, map[string]any{"core.properties." + m[1]: v})
-		r.Message += "; a field consumers fill, and its default, is the interface's: set core.properties." + m[1] +
-			" (its type, default and x-pacto-tier) on the interface the offering implements"
+		r.WithMessage(refusal.Clause(r.Message) + "; a field consumers fill, and its default, is the interface's: set core.properties." + m[1] +
+			" (its type, default and x-pacto-tier) on the interface the offering implements")
 		return r.Corrects(call.CLI, call.MCP)
 	}
 	for _, spec := range Kinds() {
 		if spec.Kind != c.Kind && slices.ContainsFunc(spec.EditPaths, func(p string) bool { return pathMatches(p, key) }) {
 			call := CallOf(Change{Kind: spec.Kind, Name: "<" + string(spec.Kind) + ">", Registry: c.Registry}, map[string]any{key: value})
-			r.Message += "; " + key + " is set on " + A(spec.Kind)
+			r.WithMessage(refusal.Clause(r.Message) + "; " + key + " is set on " + A(spec.Kind))
 			return r.Corrects(call.CLI, call.MCP)
 		}
 	}

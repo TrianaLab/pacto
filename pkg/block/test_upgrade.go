@@ -53,7 +53,7 @@ func upgradeCheck(ctx context.Context, k *Kernel, b Block) (string, string, []re
 	}
 	next := cur.IncMajor()
 	return "", "", []refusal.Refusal{*refusal.New(refusal.VersionBumpRequired, "service.version",
-		fmt.Sprintf("%s breaks consumers of %s and keeps major version %d", b.Version, old.Version, cur.Major())).WithClosest(next.String())}
+		fmt.Sprintf("The version %s breaks consumers of %s and keeps major version %d", b.Version, old.Version, cur.Major())).WithClosest(next.String())}
 }
 
 // filesFS is a bundle's files by path as a file system.

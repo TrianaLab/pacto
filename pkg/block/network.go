@@ -304,7 +304,7 @@ func (n *network) dependency(d contract.Dependency) {
 		if provider != nil {
 			ports := interfacePorts(provider, i)
 			if ports == nil {
-				n.refused = append(n.refused, *refusal.New(refusal.NoPortForPolicy, "dependencies."+d.Name, name+"'s interface "+cmp.Or(i, "of any name")+
+				n.refused = append(n.refused, *refusal.New(refusal.NoPortForPolicy, "dependencies."+d.Name, "The interface "+cmp.Or(i, "of any name")+" of "+name+
 					" declares no port, so no NetworkPolicy lets "+svc+" reach it in "+n.in.Environment+": give it a port in "+name+"'s interfaces[]"))
 				continue
 			}
@@ -587,7 +587,7 @@ func servedAt(read ReadFile, ref, serves string) (contract.InterfaceServe, bool)
 func pinnedOnly(read ReadFile) ReadFile {
 	return func(ref, file string) ([]byte, error) {
 		if ParseRef(ref).Digest == "" {
-			return nil, refusal.New(refusal.BlockRefNotPinned, ref, ref+" names no digest, so what it resolves to may change")
+			return nil, refusal.New(refusal.BlockRefNotPinned, ref, "The reference "+ref+" names no digest, so what it resolves to may change")
 		}
 		return read(ref, file)
 	}

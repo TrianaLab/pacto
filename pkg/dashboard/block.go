@@ -728,7 +728,7 @@ func (s *Server) blockTest(ctx context.Context, k *block.Kernel, in BlockTestInp
 		}
 		return k.Test(ctx, r, block.TestOptions{}), nil
 	case in.Change == nil:
-		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "change", "intentDigest tests the draft of a change: pass the change you planned with it")
+		return block.Report{}, RefuseAt(http.StatusUnprocessableEntity, refusal.ArgumentInvalid, "change", "The field intentDigest tests the draft of a change: pass the change you planned with it")
 	case s.opts.BlockWrites == nil:
 		return block.Report{}, RefuseAt(http.StatusForbidden, refusal.NotAllowed, "intentDigest", "this dashboard plans no block changes, so it tests no draft: run pacto block test --intent")
 	}

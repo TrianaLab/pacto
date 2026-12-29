@@ -301,7 +301,7 @@ func TestCauseHidesTheErrorFromARemoteCaller(t *testing.T) {
 	// its code carries a transport error, which reads the catalog meaning
 	// (sec-c p12 fixE).
 	refused := fmt.Errorf("listing: %w", New(ClusterRefused, "", "namespaces is forbidden"))
-	if got := Cause(ctx, refused); got != "namespaces is forbidden" {
+	if got := Cause(ctx, refused); got != "Namespaces is forbidden." {
 		t.Fatalf("remote typed: %q", got)
 	}
 	unreachable := New(ClusterUnreachable, "", err.Error())
@@ -330,11 +330,11 @@ func TestCauseErrKeepsTheErrorOnlyForThePersonRunningPacto(t *testing.T) {
 func TestServedHidesTheCauseOfAnyCode(t *testing.T) {
 	cause := errors.New("dial tcp 10.0.0.1:5000: connect: connection refused")
 	r := New(ContractInvalid, "producers.yaml", "the producers file does not parse").WithCause(cause)
-	if r.Message != "the producers file does not parse: "+cause.Error() {
+	if r.Message != "The producers file does not parse: "+cause.Error()+"." {
 		t.Fatalf("local: %q", r.Message)
 	}
 	got := r.Served()
-	if got.Message != "the producers file does not parse: "+CauseHidden || got.Code != ContractInvalid || got.Path != r.Path {
+	if got.Message != "The producers file does not parse: "+CauseHidden+"." || got.Code != ContractInvalid || got.Path != r.Path {
 		t.Fatalf("served: %+v", got)
 	}
 	if again := got.Served(); again.Message != got.Message {
@@ -343,7 +343,7 @@ func TestServedHidesTheCauseOfAnyCode(t *testing.T) {
 	if c := Cause(Remote(t.Context()), r); strings.Contains(c, "10.0.0.1") {
 		t.Fatalf("remote cause: %q", c)
 	}
-	if r := New(NotFound, "x", "kept").WithCause(nil); r.Message != "kept" || r.Served() != *r {
+	if r := New(NotFound, "x", "kept").WithCause(nil); r.Message != "Kept." || r.Served() != *r {
 		t.Fatalf("nil cause: %+v", r)
 	}
 }
@@ -359,7 +359,7 @@ func TestCollectCausesKeepsTheCauseApart(t *testing.T) {
 		t.Fatalf("text: %q", got)
 	}
 	typed := New(ContractInvalid, "x", "the answer does not parse").WithCause(err)
-	if got := Cause(ctx, typed); got != "the answer does not parse: "+CauseHidden {
+	if got := Cause(ctx, typed); got != "The answer does not parse: "+CauseHidden+"." {
 		t.Fatalf("typed: %q", got)
 	}
 	if got := CauseErr(ctx, err); got == nil || got.Error() != CauseInVerdict {

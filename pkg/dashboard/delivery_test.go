@@ -942,7 +942,7 @@ func TestPlanProposeCancel(t *testing.T) {
 	}
 	f.actErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "the pointer already moved")
 	for _, c := range []struct{ method, path string }{{http.MethodPost, "plan"}, {http.MethodPost, "operations"}, {http.MethodDelete, "operations/prod/op-1"}} {
-		if code, out = call(t, c.method, base+"/api/delivery/"+c.path, delivery.Request{}); code != http.StatusForbidden || out["detail"] != "the pointer already moved" {
+		if code, out = call(t, c.method, base+"/api/delivery/"+c.path, delivery.Request{}); code != http.StatusForbidden || out["detail"] != "The pointer already moved." {
 			t.Errorf("%s %s: the apiserver's refusal is verbatim: %d %v", c.method, c.path, code, out)
 		}
 	}
@@ -989,7 +989,7 @@ func checkDecideFollowsThePromoter(t *testing.T, base string, f *fakeDelivery, d
 	// decision is recorded that the promoter might not count.
 	recorded := len(f.approved)
 	f.stageErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "stages is forbidden")
-	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "stages is forbidden" || len(f.approved) != recorded {
+	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "Stages is forbidden." || len(f.approved) != recorded {
 		t.Fatalf("an unreadable Stage refuses the decision: %d %v", code, out)
 	}
 	f.stageErr = nil
@@ -1096,7 +1096,7 @@ func TestDecide(t *testing.T) {
 		t.Fatal("a failed WhoAmI fails")
 	}
 	f.callerErr, f.actErr = nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "approving needs a fresh interactive login")
-	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "approving needs a fresh interactive login" {
+	if code, out := decide(base); code != http.StatusForbidden || out["detail"] != "Approving needs a fresh interactive login." {
 		t.Fatalf("the VAP's refusal is verbatim: %d %v", code, out)
 	}
 	base = startDelivery(t, f, a.auth(false, true), false, nil)
@@ -1107,7 +1107,7 @@ func TestDecide(t *testing.T) {
 
 func TestDeliveryErrorAndRequestContext(t *testing.T) {
 	e := Refuse(http.StatusForbidden, refusal.Refused, "y")
-	if e.Error() != "Refused: y" || e.Path != RequestPath || e.Detail != e.Message || e.CLI == "" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
+	if e.Error() != "Refused: Y." || e.Path != RequestPath || e.Detail != e.Message || e.CLI == "" || e.GetStatus() != http.StatusForbidden || requestFrom(context.Background()) != nil {
 		t.Fatal("DeliveryError")
 	}
 	srv := &Server{}
@@ -1264,7 +1264,7 @@ func TestBlame(t *testing.T) {
 	expect(t, b["change"] == nil && b["versions"] == nil && b["note"] == "the Stage runs nothing yet", "no change: %v", b)
 	f.blameErr = Refuse(http.StatusForbidden, refusal.ClusterRefused, "no")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod&stage=payments", nil)
-	expect(t, code == http.StatusForbidden && b["detail"] == "no", "blame refused: %d %v", code, b)
+	expect(t, code == http.StatusForbidden && b["detail"] == "No.", "blame refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/blame?namespace=prod", nil)
 	expect(t, code == http.StatusUnprocessableEntity, "blame needs a Stage: %d", code)
 }
@@ -1287,7 +1287,7 @@ func TestDeliveryRecord(t *testing.T) {
 	expect(t, b["people"].(map[string]any)[person().User] == "Carol Diaz", "record people: %v", b["people"])
 	f.recordErr = Refuse(http.StatusUnprocessableEntity, refusal.Refused, "record sha256:x is not in the stream")
 	code, b = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments&id=sha256:x", nil)
-	expect(t, code == http.StatusUnprocessableEntity && b["detail"] == "record sha256:x is not in the stream", "record refused: %d %v", code, b)
+	expect(t, code == http.StatusUnprocessableEntity && b["detail"] == "Record sha256:x is not in the stream.", "record refused: %d %v", code, b)
 	code, _ = call(t, http.MethodGet, base+"/api/delivery/record?namespace=prod&stage=payments", nil)
 	expect(t, code == http.StatusUnprocessableEntity, "record needs an id: %d", code)
 	// The dashboard cannot reach delivery at all.

@@ -46,10 +46,10 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 		return nil, nil
 	}
 	why := "uses " + r.String()
-	msg := r.String() + " is in use by " + places(uses) + ": move or retire them first"
+	msg := "The block " + r.String() + " is in use by " + places(uses) + ": move or retire them first"
 	if c.Kind == KindCatalog {
 		why = "comes from " + r.String()
-		msg = places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
+		msg = "The blocks " + places(uses) + " come from " + r.String() + " and are in use; re-sign them as your own first"
 	}
 	if c.Kind == KindService && c.Action == ActionRetire {
 		// the consumers whose range accepts no other running version (fleet.BlockUses), counted as the plan lists them
@@ -58,10 +58,10 @@ func (k *Kernel) inUse(ctx context.Context, spec KindSpec, c Change) (*refusal.R
 		if len(uses) == 1 {
 			verb = " still accepts only "
 		}
-		msg = countOf(len(uses), "consumer") + verb + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
+		msg = "Pacto counts " + countOf(len(uses), "consumer") + " that" + verb + c.Version + ": " + places(uses) + "; publish a newer version they accept first"
 	}
 	if still := usesStill(uses, path.Base(r.Repo)); still != "" && c.Kind != KindCatalog {
-		msg = still + " (" + places(uses) + "): point them at another service or remove them first"
+		msg = "The service " + path.Base(r.Repo) + " is in use: " + still + " (" + places(uses) + "): point them at another service or remove them first"
 	}
 	if err != nil {
 		// what it sees uses r, and what it could not read may too: refused either way
@@ -100,7 +100,7 @@ func (e *PartialUses) Error() string {
 func unreadUses(code refusal.Code, r Ref, err error) *refusal.Refusal {
 	var pu *PartialUses
 	if errors.As(err, &pu) && len(pu.Uses) > 0 {
-		return refusal.New(code, r.String(), r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
+		return refusal.New(code, r.String(), "The block "+r.String()+" is in use by "+places(pu.Uses)+", and the rest of what uses it could not be read ("+pu.Reason+"): move or retire them first")
 	}
 	return refusal.New(unreadCode(err, code), r.String(), "what uses "+r.String()+" could not be read, so it is not deleted or retired").WithCause(err)
 }

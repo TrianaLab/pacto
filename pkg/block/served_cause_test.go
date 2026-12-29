@@ -23,7 +23,7 @@ func TestRefusalsKeepTheCauseApart(t *testing.T) {
 		"in use":          *unreadUses(refusal.BlockInUse, Ref{Repo: "reg.io/acme/db", Digest: "sha256:1"}, cause),
 	} {
 		served := r.Served()
-		if served.Message == r.Message || !strings.HasSuffix(served.Message, refusal.CauseHidden) || strings.Contains(served.Message, "10.0.0.1") {
+		if served.Message == r.Message || !strings.HasSuffix(served.Message, refusal.CauseHidden+".") || strings.Contains(served.Message, "10.0.0.1") {
 			t.Errorf("%s: %q served %q", name, r.Message, served.Message)
 		}
 	}

@@ -102,7 +102,7 @@ func TestValidateHostsDisagree(t *testing.T) {
 	}
 	for _, e := range res.Errors {
 		if e.Code == "HostsDisagree" && e.Path == "configurations[cert].values.host" &&
-			strings.Contains(e.Message, "route route serves shop.example.io in environment prod, and cert sets host other.example.io") {
+			strings.Contains(e.Message, "Route route serves shop.example.io in environment prod, and cert sets host other.example.io") {
 			return
 		}
 	}

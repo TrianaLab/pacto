@@ -120,7 +120,7 @@ func TestProposeAgentTypeItMayNotRaise(t *testing.T) {
 	d, c, _ := deliveryFixture(t, agentUser, nil, nil)
 	_, plan, err := d.Propose(context.Background(), delivery.Request{Namespace: "prod", Stage: "payments-prod", Type: delivery.TypeFreeze, OnBehalfOf: "dana"})
 	var r *refusal.Refusal
-	if !errors.As(err, &r) || r.Code != refusal.NotPermitted || !strings.Contains(r.Message, "an agent may not raise") || plan.IntentDigest == "" {
+	if !errors.As(err, &r) || r.Code != refusal.NotPermitted || !strings.Contains(r.Message, "An agent may not raise") || plan.IntentDigest == "" {
 		t.Fatalf("an agent's freeze: %v %+v", err, plan)
 	}
 	for _, a := range c.Actions() {

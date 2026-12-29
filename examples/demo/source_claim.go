@@ -190,7 +190,7 @@ func (d *demoDeclarer) acceptClaim(who string, id fleet.ExternalKey, in dashboar
 	case ans.Plan.IntentDigest != in.IntentDigest:
 		return &dashboard.DeclareAcceptAnswer{Plan: ans, Refusal: dashboard.Refused(refusal.StalePlan("intentDigest", in.IntentDigest, ans.Plan.IntentDigest))}, nil
 	case ans.Plan.Unchanged != "":
-		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.AlreadyDeclared, dashboard.RequestPath, string(id)+" is already claimed for "+c.owner+" at "+ans.Plan.Unchanged+": nothing changed"))}, nil
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.AlreadyDeclared, dashboard.RequestPath, "The service "+string(id)+" is already claimed for "+c.owner+" at "+ans.Plan.Unchanged+": nothing changed"))}, nil
 	}
 	rev := claimRevision(id, c, who)
 	c.rev = rev

@@ -105,7 +105,7 @@ func TestProducerUpgradePlanRefusesRemovedFieldAndStrandedVersion(t *testing.T) 
 	k := upgradeKernel(port, producerDoc("provider", "1.15.0", pkgNew), upgradeRegistry())
 	p, err := k.PlanChange(t.Context(), editAws())
 	if err == nil || len(p.Refusals) != 2 || p.Refusals[0].Code != refusal.BlockInUse || p.Refusals[0].Path != "spec.region" ||
-		!strings.Contains(p.Refusals[0].Message, "offering pg") || p.Refusals[1].Code != refusal.VersionConflict || !strings.Contains(p.Refusals[1].Message, "v1beta1") {
+		!strings.Contains(p.Refusals[0].Message, "Offering pg") || p.Refusals[1].Code != refusal.VersionConflict || !strings.Contains(p.Refusals[1].Message, "v1beta1") {
 		t.Fatalf("%+v %v", p.Refusals, err)
 	}
 	// Publishing re-runs it on a fresh draft.

@@ -257,6 +257,12 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		ruleCase(t, "a chart reference Pacto cannot read", "chart", map[string]any{"ref": "not a chart"}, validation.RuleChartRef, "ownRef", "the chart", "not a chart"),
 		ruleCase(t, "a chart reference with no version", "chart", map[string]any{"ref": "bitnami/redis"}, validation.RuleChartRef, "ownRef", "the chart", "bitnami/redis"),
 	)
+	checkFieldCases(t, got)
+}
+
+// checkFieldCases holds the cases to the sentence rule and to the committed
+// file the dashboard's parity test reads.
+func checkFieldCases(t *testing.T, got []fieldCase) {
 	// maintainer decision 2: every message a form shows at a field is a sentence, a capital letter first and a full stop
 	// last, the rule the field rules hold to (validation TestFieldMessagesAreSentences)
 	for _, c := range got {

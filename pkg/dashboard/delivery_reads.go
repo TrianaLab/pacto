@@ -1830,7 +1830,7 @@ func queryWindow(sinceQ, untilQ string, now time.Time) (since, until time.Time, 
 func queryTime(name, v string, now time.Time) (time.Time, error) {
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, RefuseAt(http.StatusBadRequest, refusal.ArgumentInvalid, name, name+" "+err.Error())
+		return t, RefuseAt(http.StatusBadRequest, refusal.ArgumentInvalid, name, "The argument "+name+" "+err.Error())
 	}
 	return t, nil
 }

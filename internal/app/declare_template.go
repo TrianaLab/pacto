@@ -79,7 +79,7 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 	t := pl.req.Template
 	if !contract.ValidSlug(t.Name) {
-		return refusal.New(refusal.NameInvalid, pl.req.TemplateSubject, fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name))
+		return refusal.New(refusal.NameInvalid, pl.req.TemplateSubject, fmt.Sprintf("The name %q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", t.Name))
 	}
 	pl.plan.Service = t.Name
 	tags, err := pl.reg.Tags(ctx, pl.repo())
@@ -87,7 +87,7 @@ func (pl *declarePlanner) fromTemplate(ctx context.Context) error {
 		return refusal.New(refusal.RegistryUnreadable, pl.repo(), "listing the versions in "+pl.repo()+": "+err.Error())
 	}
 	if v := semver.Filter(tags); len(v) > 0 {
-		return refusal.New(refusal.NameTaken, pl.repo(), fmt.Sprintf("%s already holds %s %s: a template is accepted only into an empty repository; publish later versions of a golden path with pacto publish, "+
+		return refusal.New(refusal.NameTaken, pl.repo(), fmt.Sprintf("The repository %s already holds %s %s: a template is accepted only into an empty repository; publish later versions of a golden path with pacto publish, "+
 			"or accept it with another --registry", pl.repo(), t.Name, v[0])).WithCLI("pacto publish <dir>")
 	}
 	pl.dir = filepath.Join(pl.scratch, t.Name)

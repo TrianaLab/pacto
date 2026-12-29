@@ -36,7 +36,7 @@ func (s *Service) BootstrapRecipe(ctx context.Context, ref string) (block.Block,
 		}
 	}
 	if r.Digest == "" {
-		return block.Block{}, refusal.New(refusal.BlockRefNotPinned, "--recipe", r.String()+" names no digest, so the recipe it runs may change: pin it as --recipe "+pinnedRefHint("--recipe"))
+		return block.Block{}, refusal.New(refusal.BlockRefNotPinned, "--recipe", "The recipe "+r.String()+" names no digest, so the recipe it runs may change: pin it as --recipe "+pinnedRefHint("--recipe"))
 	}
 	if _, _, re := s.importSigner(ctx, r, block.KindAdapter); re != nil {
 		return block.Block{}, re

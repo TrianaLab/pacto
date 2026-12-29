@@ -154,7 +154,7 @@ func ConnectionPatch(svc ServiceRef, workload WorkloadRef, containers []string, 
 		name = containers[0]
 	case !slices.Contains(containers, name):
 		return nil, refusal.New(refusal.ConnectionContainerAmbiguous, strings.Join(pod.path, ".")+".spec.containers", fmt.Sprintf(
-			"%s %s has containers %s and none is named %s, so Pacto cannot tell which one takes the connection Secrets %s: "+
+			"The %s %s has containers %s and none is named %s, so Pacto cannot tell which one takes the connection Secrets %s: "+
 				"rename that container to %s", workload.Kind, workload.Name, strings.Join(containers, ", "), svc.Name,
 			secretNames(conns), svc.Name)).WithSubject(workload.Kind + " " + workload.Name)
 	}

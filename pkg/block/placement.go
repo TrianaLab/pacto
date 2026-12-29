@@ -88,7 +88,7 @@ func (m PlatformMap) CheckPlacement(p Placement) []refusal.Refusal {
 	case t.Cluster != "" && t.Offering != "":
 		add(refusal.ParameterNotDeclared, "target.offering", "a target is a cluster member or an environment offering, never both: give each its own placement")
 	case systemNamespace(t.Namespace):
-		add(refusal.NamespaceNotOwned, "target.namespace", t.Namespace+" is a system namespace: an environment never runs there")
+		add(refusal.NamespaceNotOwned, "target.namespace", "The namespace "+t.Namespace+" is a system namespace: an environment never runs there")
 	case e == nil:
 		add(refusal.NotFound, "environment", "the platform map holds no environment "+p.Environment+": add it first with pacto block plan ladder")
 	}
@@ -224,7 +224,7 @@ func CheckLimits(ctx context.Context, env string, objs []Object, read OpenAPIRea
 			docs[path] = doc
 		}
 		if why := validateKind(docs[path], apiVersion, kind, o); why != "" {
-			out = append(out, *refusal.New(refusal.ParameterOutOfRange, at, kind+" "+why))
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, at, "The "+kind+" "+why))
 		}
 	}
 	return out, nil

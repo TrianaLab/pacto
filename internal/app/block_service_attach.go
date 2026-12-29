@@ -59,7 +59,7 @@ func (s *Service) attachInto(ctx context.Context, repo string, files map[string]
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&edits); err != nil {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "edit."+block.AttachPath, "attach takes [{attachable, target}], each a configuration name: "+err.Error())
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "edit."+block.AttachPath, "The field attach takes [{attachable, target}], each a configuration name: "+err.Error())
 	}
 	c, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
 	if err != nil {
@@ -73,11 +73,11 @@ func (s *Service) attachInto(ctx context.Context, repo string, files map[string]
 		at := fmt.Sprintf("edit.%s[%d]", block.AttachPath, i)
 		a, ok := sc.side(e.Attachable)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", sc.unusable(e.Attachable))
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".attachable", sc.unusable(e.Attachable)) // refusal: words (unusable answers in words)
 		}
 		t, ok := sc.side(e.Target)
 		if !ok {
-			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", sc.unusable(e.Target)+"; or leave target empty to attach to the service itself")
+			return nil, nil, refusal.New(refusal.ArgumentInvalid, at+".target", sc.unusable(e.Target)+"; or leave target empty to attach to the service itself") // refusal: words (unusable answers in words)
 		}
 		out, r := block.Attach(a, t, sc.envs)
 		if r != nil {
@@ -107,7 +107,7 @@ func (s *Service) attachConfigs(ctx context.Context, repo string, c *contract.Co
 	var added []contract.Configuration
 	data, _ := json.Marshal(rest["add_configuration_refs"]) //nolint:errchkjson // decoded JSON always re-encodes
 	if err := json.Unmarshal(data, &added); err != nil {
-		return sc, refusal.New(refusal.ArgumentInvalid, "edit.add_configuration_refs", "add_configuration_refs takes [{name, ref, configuration, values}]: "+err.Error())
+		return sc, refusal.New(refusal.ArgumentInvalid, "edit.add_configuration_refs", "The field add_configuration_refs takes [{name, ref, configuration, values}]: "+err.Error())
 	}
 	for i, cfg := range added {
 		if cfg.Name != "" { // an unnamed one is named by pacto_edit, and attaches nothing here

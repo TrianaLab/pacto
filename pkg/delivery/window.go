@@ -108,7 +108,7 @@ func ParseAt(v string, now time.Time) (time.Time, error) {
 // timed change and read as nothing changed.
 func CheckWindow(since, until time.Time) error {
 	if !since.IsZero() && !until.IsZero() && since.After(until) {
-		return errors.New("since is after until")
+		return errors.New("the since time is after the until time")
 	}
 	return nil
 }

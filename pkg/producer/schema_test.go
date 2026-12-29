@@ -138,7 +138,7 @@ func TestProducerUpgradeRemovingUsedFieldIsFinding(t *testing.T) {
 		"bucket":     {"spec.forProvider.region", "spec.forProvider.neverDefined"},
 	}
 	got := RemovedFields(old, next, used)
-	if len(got) != 2 || got[0].Code != refusal.BlockInUse || got[0].Path != "spec.forProvider.region" || !strings.Contains(got[0].Message, "offering bucket") ||
+	if len(got) != 2 || got[0].Code != refusal.BlockInUse || got[0].Path != "spec.forProvider.region" || !strings.Contains(got[0].Message, "Offering bucket") ||
 		got[1].Path != "spec.forProvider.allocatedStorage" || !strings.Contains(got[1].Message, "1.15.0") {
 		t.Fatalf("%+v", got)
 	}

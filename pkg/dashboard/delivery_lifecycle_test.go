@@ -68,10 +68,10 @@ func TestDeliveryLifecycleAmbiguous(t *testing.T) {
 	f.known = map[string]string{dNext: "1.0.0"}
 	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
 	for url, want := range map[string]string{
-		"service=payments&version=1.0.0":                "version 1.0.0 names 2 artifacts",
-		"service=payments":                              "pass exactly one of digest, version or contract",
-		"service=payments&version=1.0.0&digest=" + dRun: "pass exactly one",
-		"service=payments&digest=latest":                "digest latest is not an artifact digest",
+		"service=payments&version=1.0.0":                "Version 1.0.0 names 2 artifacts",
+		"service=payments":                              "Pass exactly one of digest, version or contract",
+		"service=payments&version=1.0.0&digest=" + dRun: "Pass exactly one",
+		"service=payments&digest=latest":                "Digest latest is not an artifact digest",
 	} {
 		code, b := call(t, http.MethodGet, base+"/api/delivery/lifecycle?"+url, nil)
 		expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(b["detail"]), want), "%s: %d %v", url, code, b)

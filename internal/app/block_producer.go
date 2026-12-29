@@ -145,7 +145,7 @@ func (pl producerPlanner) Publish(ctx context.Context, p block.Plan, a block.App
 func producerRemoval(c block.Change, head producer.Doc, headFiles map[string][]byte) (producer.Doc, map[string][]byte, error) {
 	repo := producer.Repository(c.Registry, c.Name)
 	if was := producer.Removal(headFiles); head.Name == "" || was == string(block.ActionDelete) || was == string(c.Action) {
-		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", repo+" holds no producer to "+string(c.Action))
+		return producer.Doc{}, nil, refusal.New(refusal.ProducerNotFound, "name", "The repository "+repo+" holds no producer to "+string(c.Action))
 	}
 	if c.Version == "" {
 		v, err := semver.Parse(head.Version, semver.Strict)
@@ -187,7 +187,7 @@ func (pl producerPlanner) head(ctx context.Context, c block.Change) (producer.Do
 	}
 	d, err := producer.Parse(b.Files[producer.File])
 	if err != nil {
-		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, repo+"@"+digest+" holds no producer declaration that parses").WithCause(err)
+		return producer.Doc{}, nil, refusal.New(refusal.ContractInvalid, producer.File, "The revision "+repo+"@"+digest+" holds no producer declaration that parses").WithCause(err)
 	}
 	return d, b.Files, nil
 }
@@ -302,10 +302,10 @@ func resolveInstall(d *producer.Doc, members []delivery.ClusterJoinState, read b
 				" cannot be resolved to its installation key; the approved members read: "+memberWords(members)+
 				": list them with what was not read, and plan again naming one").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case !ok:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".member", in.Member+" is no approved member of this hub; its approved members: "+
+			out = append(out, *refusal.New(refusal.NotAMember, at+".member", "The member "+in.Member+" is no approved member of this hub; its approved members: "+
 				memberWords(members)+": name one by its name or UID").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		case in.Identity != "" && in.Identity != key:
-			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", in.Member+"'s installation key is "+key+", not "+in.Identity+
+			out = append(out, *refusal.New(refusal.NotAMember, at+".identity", "The installation key of member "+in.Member+" is "+key+", not "+in.Identity+
 				": drop identity, which the plan resolves").WithCLI(memberListCLI).WithMCP(memberListMCP))
 		default:
 			d.Spec.Install[i].Identity = key

@@ -518,7 +518,7 @@ func TestDeriveSectionRefusals(t *testing.T) {
 	writeFiles(t, behind, map[string]string{"pacto.yaml": "pactoVersion: \"2.4\"\nservice:\n  name: payments\n  version: 1.0.0\n"})
 	for dir, want := range map[string]string{
 		behind:                           "payments declares no publish section; Pacto derives one from pactoVersion 2.5: set pactoVersion: \"2.6\"",
-		sectionless(t, "1.0.0", "", nil): "--registry: no registry to publish to",
+		sectionless(t, "1.0.0", "", nil): "--registry: No registry to publish to.",
 	} {
 		_, err := publishService(&fakeRun{}, reg).Publish(t.Context(), PublishOptions{Path: dir, Revision: "r1"})
 		if err == nil || err.Error() != want {

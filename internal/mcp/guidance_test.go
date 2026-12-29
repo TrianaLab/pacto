@@ -22,7 +22,7 @@ func defaultModes() Modes {
 func TestBlockListTakesConsumable(t *testing.T) {
 	s := blockServer(t, false, &echoPlanner{}, pgBlock(t))
 	res := blockCall(t, s, "pacto_block_list", map[string]any{"consumable": true, "kind": "service"})
-	if !res.IsError || !strings.Contains(contentText(res), "only offerings are consumed") {
+	if !res.IsError || !strings.Contains(contentText(res), "Only offerings are consumed") {
 		t.Fatalf("consumable of a service: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_list", map[string]any{"consumable": true}); res.IsError {

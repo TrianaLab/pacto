@@ -318,7 +318,7 @@ func TestCapabilitiesFollowTheView(t *testing.T) {
 	}
 	m := Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t)), Opts: FleetOptions{View: refuse}}}
 	res := callToolOn(t, mustNew("test", Authoring{}, m), "pacto_capabilities", map[string]any{})
-	if !res.IsError || !strings.Contains(res.Content[0].(*mcpsdk.TextContent).Text, "not reviewed") {
+	if !res.IsError || !strings.Contains(res.Content[0].(*mcpsdk.TextContent).Text, "Not reviewed") {
 		t.Errorf("a refused view must refuse: %+v", res)
 	}
 }

@@ -24,15 +24,15 @@ func (r *Result) Refusals(cli string) []refusal.Refusal {
 	for _, c := range r.Consumers {
 		rangeBroken, unmet, policy := r.BlockReasons(c)
 		if rangeBroken {
-			add(refusal.DependencyRangeBroken, c.Service, dep+".compatibility", c.Service+" runs and its range "+cmp.Or(c.Compatibility, "unknown")+" rejects "+changed)
+			add(refusal.DependencyRangeBroken, c.Service, dep+".compatibility", "The consumer "+c.Service+" runs, and its range "+cmp.Or(c.Compatibility, "unknown")+" rejects "+changed)
 		}
 		if unmet {
 			for _, m := range c.Unmet {
-				add(refusal.GuaranteeUnmet, c.Service, dep, c.Service+" runs and requires "+guaranteeText(m)+", which "+changed+" does not meet")
+				add(refusal.GuaranteeUnmet, c.Service, dep, "The consumer "+c.Service+" runs and requires "+guaranteeText(m)+", which "+changed+" does not meet")
 			}
 		}
 		if policy {
-			add(refusal.ConsumerPolicyFailed, c.Service, "policies", c.Service+" runs and its contract fails the new policy of "+changed)
+			add(refusal.ConsumerPolicyFailed, c.Service, "policies", "The consumer "+c.Service+" runs, and its contract fails the new policy of "+changed)
 		}
 	}
 	if code := r.GateCode(); code == GateCodePolicyUnknownRange || code == GateCodePolicyUncontracted {

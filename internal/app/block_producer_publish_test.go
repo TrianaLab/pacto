@@ -124,7 +124,7 @@ func TestProducerPublishWriteFailures(t *testing.T) {
 	e, _, _ := producerPublishEnv(t)
 	repo := e.host + "/acme/platform/producers/provider-aws"
 	files := map[string][]byte{producer.File: []byte("x"), "xrd.yaml": []byte("y")}
-	for fail, want := range map[string]string{"write": "write refused", "signers": "nothing was tagged", "tag": "tag refused"} {
+	for fail, want := range map[string]string{"write": "write refused", "signers": "Nothing was tagged", "tag": "tag refused"} {
 		ctx := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Signing: e.req().Signing, Store: producerStoreFails{e.reg, fail}}})
 		if _, err := e.svc.publishProducer(ctx, repo+"-"+fail, "1.0.0", files, block.Approval{}); err == nil || !strings.Contains(err.Error(), want) {
 			t.Error(fail, err)

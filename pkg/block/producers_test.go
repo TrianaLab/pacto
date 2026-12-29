@@ -124,7 +124,7 @@ func TestProducerUnreadIsNeverMissing(t *testing.T) {
 	for _, reg := range []*fakeRegistry{{err: errors.New("503 Service Unavailable")}, {err: refusal.New(refusal.ClusterUnreachable, "x", "y")}} {
 		reg.add(Block{Ref: pinned("reg.io/acme/aws")})
 		_, err := planOffering(t, reg, producers(ref))
-		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "producer staging") {
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, "Producer staging") {
 			t.Fatalf("%v", err)
 		}
 	}

@@ -527,7 +527,7 @@ func labelsCheck(ctx context.Context, k *Kernel, b Block) (string, string, []ref
 		annotations, _ := meta["annotations"].(map[string]any)
 		if policy, _ := annotations[AnnotationDeletionPolicy].(string); policy == "" {
 			at := fmt.Sprintf("%v/%v/%v", o["kind"], meta["namespace"], meta["name"])
-			out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, at+" lacks the annotation "+AnnotationDeletionPolicy+", so what deleting it does to its data is unknown"))
+			out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, "The object "+at+" lacks the annotation "+AnnotationDeletionPolicy+", so what deleting it does to its data is unknown"))
 		}
 	}
 	return "", "", out

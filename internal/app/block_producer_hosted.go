@@ -189,9 +189,9 @@ func readScratch(dir string) (map[string][]byte, error) {
 	case err != nil:
 		return nil, refusal.New(refusal.ArgumentInvalid, "start", "reading "+dir+": "+err.Error())
 	case len(files) == 0:
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", dir+" holds no file to host")
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "The folder "+dir+" holds no file to host")
 	case files[producer.File] != nil:
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", producer.File+" is the declaration's own path: rename it in "+dir)
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "The file "+producer.File+" is the declaration's own path: rename it in "+dir)
 	}
 	return files, nil
 }

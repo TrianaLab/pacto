@@ -70,7 +70,7 @@ func TestDeliveryPlanEnvironmentRefusal(t *testing.T) {
 		WithCLI("ask a platform admin to create ProviderConfig 'prod-eu' with federated identity (see docs: environment compositions)")}
 	var buf bytes.Buffer
 	printPlanEnvironment(&buf, ep)
-	want := `refused     ProviderConfigMissing: offering environment-cloud needs ProviderConfig 'prod-eu' (aws.upbound.io/v1beta1), which does not exist
+	want := `refused     ProviderConfigMissing: Offering environment-cloud needs ProviderConfig 'prod-eu' (aws.upbound.io/v1beta1), which does not exist.
 next        ask a platform admin to create ProviderConfig 'prod-eu' with federated identity (see docs: environment compositions)
 `
 	if buf.String() != want {

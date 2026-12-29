@@ -519,7 +519,7 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 	}
 	for i, g := range b.Creates {
 		if why := Denied(g); why != "" {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why))
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why)) // refusal: words (Denied answers why in words)
 		}
 	}
 	if b.RendersOn == RendersOnControlPlane && len(b.Outputs.Keys) > 0 && b.Outputs.SecretStore == "" {
@@ -538,7 +538,7 @@ func checkAccounts(b Binding) []refusal.Refusal {
 	for i, a := range b.AllowedAccounts {
 		if !account.MatchString(a) {
 			out = append(out, *refusal.New(refusal.ParameterOutOfRange, fmt.Sprintf("allowedAccounts[%d]", i),
-				fmt.Sprintf("%q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
+				fmt.Sprintf("The account %q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
 		}
 	}
 	return out
@@ -572,7 +572,7 @@ func checkImplementing(b Binding, available, classes []string) []refusal.Refusal
 	refs := b.AdapterRefs()
 	for _, at := range slices.Sorted(maps.Keys(refs)) {
 		if !pinned(refs[at]) {
-			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
+			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, "The reference "+refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
 		}
 	}
 	return out
@@ -642,7 +642,7 @@ var accessGroups = []string{"rbac.authorization.k8s.io", "admissionregistration.
 func Denied(g GVK) string {
 	switch {
 	case slices.Contains(accessGroups, g.Group) || g.Group == "" && (g.Kind == "Namespace" || g.Kind == "ServiceAccount"):
-		return KindName(g) + " grants access, and Pacto never lets an offering create access"
+		return "The kind " + KindName(g) + " grants access, and Pacto never lets an offering create access"
 	case g.Group == "" && g.Kind == "Secret":
 		return "a Secret comes only through outputs.keys, never through creates"
 	}

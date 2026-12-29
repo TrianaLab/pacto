@@ -51,8 +51,8 @@ func TestUnpinnedRefErrorUnderIdp(t *testing.T) {
 	if !refused || !slices.Equal(at, []string{"configurations[0].ref", "dependencies[0].ref", "dependencies[2].ref"}) {
 		t.Fatalf("%v %v", refused, found)
 	}
-	if found[0].Message != "configuration database names offering postgresql by oci://reg.io/acme/postgresql:1.0.0, which pins no digest" ||
-		found[1].Message != "dependency postgresql names offering postgresql by oci://reg.io/acme/postgresql, which pins no digest" {
+	if found[0].Message != "Configuration database names offering postgresql by oci://reg.io/acme/postgresql:1.0.0, which pins no digest." ||
+		found[1].Message != "Dependency postgresql names offering postgresql by oci://reg.io/acme/postgresql, which pins no digest." {
 		t.Fatal(found)
 	}
 }

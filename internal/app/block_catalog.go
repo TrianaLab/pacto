@@ -218,7 +218,7 @@ func (pl catalogPlanner) packRef(ref block.Ref) (block.Ref, error) {
 func missingPack(at string, err error) *refusal.Refusal {
 	r := refusal.New(refusal.RegistryUnreadable, at, "reading the catalog "+at+": "+err.Error())
 	if v, ok := strings.CutPrefix(at, defaultCatalogPack+":"); ok {
-		r.Message += "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet"
+		r.WithMessage(refusal.Clause(r.Message) + "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet")
 		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout"
 	}
 	return r
@@ -249,7 +249,7 @@ func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpa
 		err = fmt.Errorf("it is version %s, not %s", pack.Version, ref.Version)
 	}
 	if err != nil {
-		return catalogpack.Pack{}, "", "", refusal.New(refusal.ArgumentInvalid, "--start", at+" is no catalog pack to copy").WithCause(err)
+		return catalogpack.Pack{}, "", "", refusal.New(refusal.ArgumentInvalid, "--start", "The reference "+at+" is no catalog pack to copy").WithCause(err)
 	}
 	return pack, head.Digest, signedBy, nil
 }
@@ -274,7 +274,7 @@ func (pl catalogPlanner) verifier(ctx context.Context) (publish.BundleVerifier, 
 	caller := BlockCallerOf(ctx)
 	src := caller.RunTrust
 	if src.Key != "" && (src.Publisher != "" || src.Issuer != "") {
-		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust-key", "--trust-key and --trust-publisher or --trust-issuer each name who signs the catalog: pass one of them")
+		return nil, "", refusal.New(refusal.ArgumentInvalid, "--trust-key", "The flags --trust-key and --trust-publisher or --trust-issuer each name who signs the catalog: pass one of them")
 	}
 	if src.Key != "" {
 		t, err := DeliveryTrust(src.Key)

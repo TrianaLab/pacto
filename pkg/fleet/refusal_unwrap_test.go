@@ -16,7 +16,7 @@ func TestQueryErrorsUnwrapToRefusals(t *testing.T) {
 		&TargetKeyAmbiguousError{Key: "k"}:                                           {string(refusal.ArgumentInvalid), "target"},
 	} {
 		r, ok := refusal.As(err)
-		if !ok || [2]string{string(r.Code), r.Path} != want || r.Message != err.Error() {
+		if !ok || [2]string{string(r.Code), r.Path} != want || r.Message != refusal.Sentence(err.Error()) {
 			t.Errorf("%T: %+v", err, r)
 		}
 	}

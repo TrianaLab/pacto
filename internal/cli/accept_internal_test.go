@@ -82,7 +82,7 @@ func TestAcceptRefusalPrintsCommand(t *testing.T) {
 	var got app.AcceptOptions
 	refused := refusal.New(refusal.PlanStale, "--intent", "the plan changed").WithCLI("pacto block plan service/r --proposed")
 	out, _, err := runRoot(t, acceptDeps(&got, acceptPlanFixture(), refused), nil, "block", "plan", "service/r", "--proposed")
-	if r, ok := refusal.As(err); !ok || r.Text() != "refused: PlanStale\n  --intent: the plan changed\n  Next: pacto block plan service/r --proposed" || strings.Contains(out, "nothing was written") || !got.Proposed {
+	if r, ok := refusal.As(err); !ok || r.Text() != "refused: PlanStale\n  --intent: The plan changed.\n  Next: pacto block plan service/r --proposed" || strings.Contains(out, "nothing was written") || !got.Proposed {
 		t.Fatalf("err %v\n%s", err, out)
 	}
 	if _, _, err := runRoot(t, acceptDeps(&got, nil, errors.New("registry down")), nil, "block", "plan", "service/r", "--proposed"); err == nil || err.Error() != "registry down" {

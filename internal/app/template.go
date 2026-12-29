@@ -61,7 +61,7 @@ type InitFrom struct {
 }
 
 // localOrigin is the Unknown line of a service whose origin is a local path.
-const localOrigin = "origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it"
+const localOrigin = "The field origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it"
 
 // publishedOrigin is the Unknown line of a service created from a local
 // folder whose contract names where the path is published.

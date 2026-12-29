@@ -159,7 +159,7 @@ func (d *Delivery) adoptTarget(ctx context.Context, q AdoptQuery) (*unstructured
 	for i, u := range found {
 		names[i] = u.GetKind() + " " + u.GetNamespace() + "/" + u.GetName()
 	}
-	return nil, refusal.New(refusal.AdoptionTargetAmbiguous, "name", q.Name+" names "+strings.Join(names, ", ")+": name one with --kind and --namespace").
+	return nil, refusal.New(refusal.AdoptionTargetAmbiguous, "name", "The name "+q.Name+" names "+strings.Join(names, ", ")+": name one with --kind and --namespace").
 		WithCLI("pacto block plan adoption/" + q.Name + " --kind " + found[0].GetKind() + " --namespace " + found[0].GetNamespace())
 }
 

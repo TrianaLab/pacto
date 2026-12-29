@@ -86,7 +86,7 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 		case props[name] == nil:
 			return Plan{}, invalid(name, "the recipe has no input "+name)
 		case secret[name]:
-			return Plan{}, invalid(name, name+" is a secret: set it in the environment, never as an input")
+			return Plan{}, invalid(name, "The input "+name+" is a secret: set it in the environment, never as an input")
 		case !safeRE.MatchString(v):
 			return Plan{}, invalid(name, "the value of "+name+" holds a character with a shell meaning")
 		}
@@ -327,7 +327,7 @@ type Runner struct {
 // every step ran.
 func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error) {
 	if from < 1 || from > len(p.Steps) {
-		return 0, invalid("from", fmt.Sprintf("--from %d is outside steps 1 to %d", from, len(p.Steps)))
+		return 0, invalid("from", fmt.Sprintf("The flag --from %d is outside steps 1 to %d", from, len(p.Steps)))
 	}
 	out := r.Out
 	if out == nil {

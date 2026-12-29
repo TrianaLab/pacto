@@ -513,7 +513,7 @@ func (s *Service) AcceptPlan(ctx context.Context, opts AcceptOptions) (*AcceptPl
 	}
 	if v := r.Vulnerability; v != nil && v.Withdrawn && !liveException(judged, v.ID) {
 		return nil, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability",
-			fmt.Sprintf("%s %s has no exception for %s to withdraw", p.Service, version, v.ID)).WithCLI("pacto fleet affected " + v.ID)
+			fmt.Sprintf("The service %s %s has no exception for %s to withdraw", p.Service, version, v.ID)).WithCLI("pacto fleet affected " + v.ID)
 	}
 	p.Notes = notes
 	if opts.draftOf == "" {
@@ -610,7 +610,7 @@ func acceptConflict(opts AcceptOptions) error {
 	var msg string
 	switch {
 	case opts.Draft != "" && (ranges || opts.Break != "" || vuln):
-		msg = "--from-draft accepts the draft as it was written: drop --proposed, --accept, --break and --accept-vulnerability"
+		msg = "The flag --from-draft accepts the draft as it was written: drop --proposed, --accept, --break and --accept-vulnerability"
 	case opts.Break != "" && ranges:
 		msg = "one record accepts ranges or a break: plan --break and --proposed or --accept as two changes"
 	case vuln && (ranges || opts.Break != ""):
@@ -630,7 +630,7 @@ func (s *Service) planDraft(ctx context.Context, opts AcceptOptions) (*AcceptPla
 	if err != nil {
 		return nil, err
 	}
-	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
+	notFound := refusal.New(refusal.DraftNotFound, "--from-draft", "The reference "+opts.Draft+" holds no acceptance draft for "+repo).WithCLI(acceptCommand(AcceptOptions{Ref: repo}, "--proposed"))
 	if contract.OCIRepository(opts.Draft) != repo {
 		return nil, notFound
 	}
@@ -742,7 +742,7 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 		return "", err
 	}
 	if b.Contract.Publish == nil || b.Contract.Publish.Bundle == "" {
-		return "", refusal.New(refusal.NotPublished, "--dir", opts.Dir+" declares no publish.bundle, so no published version can be accepted for it").WithCLI("pacto ci --publish " + opts.Dir)
+		return "", refusal.New(refusal.NotPublished, "--dir", "The folder "+opts.Dir+" declares no publish.bundle, so no published version can be accepted for it").WithCLI("pacto ci --publish " + opts.Dir)
 	}
 	return publish.Repo(b.Contract.Publish.Bundle), nil
 }
@@ -768,7 +768,7 @@ func newestPublished(ctx context.Context, reg publish.Registry, repo string, opt
 		}
 		return t, head.Digest, b, nil
 	}
-	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
+	return "", "", nil, refusal.New(refusal.NotPublished, repo, "The repository "+repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
 }
 
 // acceptFields selects the fields a ranges acceptance accepts: every
@@ -820,16 +820,16 @@ func acceptField(proposals map[string]contract.Inferred, arg string) (delivery.A
 	}
 	switch {
 	case !ok:
-		return delivery.AcceptedRange{}, refuse(key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto block plan service --start workload:<service>")
+		return delivery.AcceptedRange{}, refuse("The field " + key + " is no proposed dependency ref or range of the newest published version: declare other fields with pacto block plan service --start workload:<service>")
 	case !hasValue && f.Proposed != "":
 		return delivery.AcceptedRange{Field: key, Value: f.Proposed, Proposed: f.Proposed, Source: f.Source}, nil
 	case !hasValue:
 		return delivery.AcceptedRange{Field: key, Value: f.Value, Source: f.Source}, nil
 	case f.Proposed == "":
-		return delivery.AcceptedRange{}, refuse(key + " is accepted as proposed: drop =" + value)
+		return delivery.AcceptedRange{}, refuse("The field " + key + " is accepted as proposed: drop =" + value)
 	}
 	if _, err := contract.ParseRange(value); err != nil || value == contract.CompatibilityUnknown {
-		return delivery.AcceptedRange{}, refuse(value + " is not a semver range to accept for " + key)
+		return delivery.AcceptedRange{}, refuse("The value " + value + " is not a semver range to accept for " + key)
 	}
 	return delivery.AcceptedRange{Field: key, Value: value, Proposed: f.Proposed, Source: f.Source}, nil
 }
@@ -851,10 +851,10 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 	prepo := providerRepo(c, rec, name)
 	pb, bundle, err := breakSource(ctx, reg, prepo, name, version, opts.From)
 	if err != nil || pb == nil {
-		return nil, "", cmp.Or(err, notAnnounced(name+" "+version+" is not published and no --from names its checkout or a pushed ref"))
+		return nil, "", cmp.Or(err, notAnnounced("The service "+name+" "+version+" is not published and no --from names its checkout or a pushed ref"))
 	}
 	if pb.Contract.Service.Name != name {
-		return nil, "", notAnnounced("--from " + opts.From + " holds " + pb.Contract.Service.Name + ", not " + name)
+		return nil, "", notAnnounced("The checkout --from " + opts.From + " holds " + pb.Contract.Service.Name + ", not " + name)
 	}
 	for k, b := range pb.Contract.Breaks {
 		if slices.Contains(b.Consumers, c.Service.Name) {
@@ -865,7 +865,7 @@ func acceptBreak(ctx context.Context, reg publish.Registry, repo string, c *cont
 				Announcement: delivery.BreakAnnouncement(b), Bundle: bundle}, cmp.Or(b.Expires, recordedExpiry(prec, k)), nil
 		}
 	}
-	return nil, "", notAnnounced(name + " " + version + " announces no break for " + c.Service.Name)
+	return nil, "", notAnnounced("The service " + name + " " + version + " announces no break for " + c.Service.Name)
 }
 
 // providerRepo is the bundle repository of c's dependency name: its ref,
@@ -1028,7 +1028,7 @@ func (s *Service) readAcceptanceDraft(ctx context.Context, ref string) (delivery
 	}
 	d, err := delivery.DecodeAcceptanceDraft(m.Layers[0].MediaType, payload)
 	if err != nil {
-		notFound.Message = ref + " holds no acceptance draft: " + err.Error()
+		notFound.WithMessage("The repository " + ref + " holds no acceptance draft: " + err.Error())
 		return delivery.AcceptanceDraft{}, nil, notFound
 	}
 	if m.Layers[0].MediaType != delivery.BundleMediaType {

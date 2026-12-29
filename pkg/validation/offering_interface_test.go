@@ -130,13 +130,13 @@ func TestInterfaceCoreRules(t *testing.T) {
 		}, "no x-pacto-tier (contract or tunable): storageGi"},
 		"core not in the XRD": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			props(core)["version"] = map[string]any{"type": "string", "default": "17", "x-pacto-tier": "contract"}
-		}, "the core field version is not declared with the same type in the v1 spec"},
+		}, "The core field version is not declared with the same type in the v1 spec"},
 		"core of another type than the XRD": {func(core map[string]any, _ *contract.Contract, _ fstest.MapFS) {
 			props(core)["storageGi"].(map[string]any)["type"] = "string"
-		}, "the core field storageGi is not declared with the same type"},
+		}, "The core field storageGi is not declared with the same type"},
 		"status the XRD cannot report": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Outputs.Status = append(c.Interface.Outputs.Status, contract.InterfaceStatus{Path: "restored"})
-		}, "the output status path restored is not in the v1 status"},
+		}, "The output status path restored is not in the v1 status"},
 		"echo of no core field": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Interface.Outputs.Status[0].Echoes = "restore"
 		}, "echoes restore, which is no core field"},
@@ -152,7 +152,7 @@ func TestInterfaceCoreRules(t *testing.T) {
 		}, "serves no version v2"},
 		"no XRD": {func(_ map[string]any, _ *contract.Contract, fsys fstest.MapFS) {
 			delete(fsys, "crossplane/xrd.yaml")
-		}, "the embedded XRD crossplane/xrd.yaml does not read"},
+		}, "The embedded XRD crossplane/xrd.yaml does not read"},
 		"no core": {func(_ map[string]any, c *contract.Contract, _ fstest.MapFS) {
 			c.Configurations[0].Name = "settings"
 		}, "has no provisioning configuration"},
@@ -465,14 +465,14 @@ func TestServesRouteMustNameANeed(t *testing.T) {
 		t.Fatal(got)
 	}
 	got := servesFindingsOf(core, contract.InterfaceServe{Name: "otlp", Route: "storageGi"})
-	if len(got) != 1 || got[0] != "serves[0].route storageGi is not a need of the core" {
+	if len(got) != 1 || got[0] != "The route storageGi of serves[0] is not a need of the core" {
 		t.Fatal(got)
 	}
 	c, fsys := interfaceWith(t, core)
 	c.Interface.Serves = []contract.InterfaceServe{{Name: "otlp", Protocol: "grpc", Port: 4317, Route: "size"}}
 	rs := InterfaceRefusals(c, fsys)
 	if !slices.ContainsFunc(rs, func(r refusal.Refusal) bool {
-		return r.Code == refusal.InterfaceInvalid && r.Message == "serves[0].route size is not a need of the core"
+		return r.Code == refusal.InterfaceInvalid && r.Message == "The route size of serves[0] is not a need of the core."
 	}) {
 		t.Fatalf("got %+v", rs)
 	}

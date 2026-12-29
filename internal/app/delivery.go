@@ -1070,7 +1070,7 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 		return to, nil
 	}
 	if to == "" {
-		return "", refusal.New(refusal.ParameterRequired, "to", "to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; "+delivery.CandidatesHint)
+		return "", refusal.New(refusal.ParameterRequired, "to", "The argument to is required: name the version to move to, as a version (3.0.0), a tag or a sha256 digest; "+delivery.CandidatesHint)
 	}
 	to = strings.TrimPrefix(to, ":")
 	c, err := d.candidates(ctx, stage)
@@ -1079,7 +1079,7 @@ func (d *Delivery) digest(ctx context.Context, stage *delivery.StageObject, to s
 	}
 	resolved, err := c.Resolve(to, d.tagDigest(ctx, stage, to))
 	if r, ok := refusal.As(err); ok {
-		r.Message += "; " + delivery.CandidatesHint
+		r.WithMessage(refusal.Clause(r.Message) + "; " + delivery.CandidatesHint)
 		return "", r
 	}
 	return resolved, nil

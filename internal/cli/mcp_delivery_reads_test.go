@@ -244,11 +244,11 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	// A refusal huma raises itself (a bad query) is an invalid argument
 	// saying what huma said; one the route raised keeps its code.
 	err := routeError(&bodyRecorder{code: http.StatusUnprocessableEntity})
-	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity", "status text: %v", err)
+	expect(t, err.Error() == "ArgumentInvalid: Unprocessable Entity.", "status text: %v", err)
 	rec := &bodyRecorder{code: http.StatusNotFound}
 	rec.WriteString(`{"code":"NotFound","path":"stage","detail":"no Stage"}`)
 	var de *dashboard.DeliveryError
-	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "no Stage", "route refusal: %+v", de)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.NotFound && de.Path == "stage" && de.Detail == "No Stage.", "route refusal: %+v", de)
 	rec = &bodyRecorder{code: http.StatusBadGateway}
 	rec.WriteString(`{"code":"FutureCode","detail":"upstream"}`)
 	expect(t, errors.As(routeError(rec), &de) && de.Code == "FutureCode" && de.Path == dashboard.RequestPath, "uncatalogued: %+v", de)
@@ -256,7 +256,7 @@ func TestDeliveryReadErrorIsToolError(t *testing.T) {
 	// the HTTP title.
 	rec = &bodyRecorder{code: http.StatusInternalServerError}
 	rec.WriteString(`{"title":"Internal Server Error","detail":"boom"}`)
-	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom", "no code: %+v", de)
+	expect(t, errors.As(routeError(rec), &de) && de.Code == refusal.CallFailed && de.Message == "Internal Server Error: boom.", "no code: %+v", de)
 	// A parameter the route refuses is named, as the dashboard's client sees
 	// it, and its path is the tool's argument.
 	res, err := mcpReadServer(t, readDeps(nil), nil).CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_delivery_inbox", Arguments: map[string]any{"limit": 500}})

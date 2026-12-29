@@ -250,7 +250,7 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 			continue
 		}
 		out = append(out, *refusal.New(refusal.EnvironmentInUse, "environments."+e.Name,
-			e.Name+" offers "+strings.Join(e.Offerings, ", ")+": move what requests them there first"))
+			"The environment "+e.Name+" offers "+strings.Join(e.Offerings, ", ")+": move what requests them there first"))
 	}
 	return out
 }

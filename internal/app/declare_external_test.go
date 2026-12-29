@@ -343,7 +343,7 @@ func TestClaimFromDraftTakesDraftOwner(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	req.Owner = "billing"
-	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.OwnerRequired || !strings.Contains(err.Error(), "the draft names owner team-platform") {
+	if _, _, err := e.svc.PlanDeclare(t.Context(), req); refusalOf(t, err).Code != refusal.OwnerRequired || !strings.Contains(err.Error(), "The draft names owner team-platform") {
 		t.Fatal(err)
 	}
 }

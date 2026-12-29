@@ -203,7 +203,7 @@ func (d *dashboardDeclarer) offeringRequest(r *http.Request, req app.DeclareRequ
 	case off.AcceptedAs == "adapter":
 		req.Adapter = &app.AdapterAcceptance{Implements: off.Implements}
 	case off.Implements != "":
-		return req, refusal.New(refusal.ArgumentInvalid, "implements", "implements goes with acceptedAs adapter")
+		return req, refusal.New(refusal.ArgumentInvalid, "implements", "The field implements goes with acceptedAs adapter")
 	}
 	if cfg != nil {
 		req.Dynamic, _ = d.client(r, cfg)
@@ -369,7 +369,7 @@ func ownView(p *app.DeclarePlan, w dashboard.DeclareWorkload, from *dashboard.Dr
 	case from != nil && !sameSource(p.InferredFrom, self):
 		return refused(refusal.DraftNotFound, "no draft "+from.Tag+" of "+w.Name+" here", "")
 	case p.Baseline != nil && foreign(p.Baseline.From, self, p.Cluster):
-		return refused(refusal.NotAllowed, p.BundleRepo+" holds the declarations of another workload named "+w.Name+", so Pacto shows and writes nothing there", "")
+		return refused(refusal.NotAllowed, "The repository "+p.BundleRepo+" holds the declarations of another workload named "+w.Name+", so Pacto shows and writes nothing there", "")
 	}
 	p.Drafts = slices.DeleteFunc(p.Drafts, func(v app.DraftView) bool { return foreign(v.From, self, p.Cluster) })
 	return nil
@@ -845,7 +845,7 @@ func ownedBy(p *app.DeclarePlan) *dashboard.DeclareRefusal {
 			" in "+p.BundleRepo+" belong to, not the rest, so it writes nothing there: run the command", "")
 	}
 	if i := slices.IndexFunc(froms, func(f app.Declared) bool { return foreign(f, p.InferredFrom, p.Cluster) }); i >= 0 {
-		return refused(refusal.NotAllowed, p.BundleRepo+" belongs to "+froms[i].InferredFrom, "")
+		return refused(refusal.NotAllowed, "The repository "+p.BundleRepo+" belongs to "+froms[i].InferredFrom, "")
 	}
 	return nil
 }

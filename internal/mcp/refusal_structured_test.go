@@ -427,7 +427,7 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, err := audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, errDown
 	})(context.Background(), rawReq(`{}`), nil)
-	if r := structuredRefusal(t, res); err != nil || r.Code != refusal.CallFailed || r.Message != "backend down" || r.Path != "pacto_fleet_get" {
+	if r := structuredRefusal(t, res); err != nil || r.Code != refusal.CallFailed || r.Message != "Backend down." || r.Path != "pacto_fleet_get" {
 		t.Fatalf("%+v %v", r, err)
 	}
 	given := refusal.New(refusal.ArgumentInvalid, "service", "m")
@@ -447,7 +447,7 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 		r.IsError = true
 		return r, nil, nil
 	})(context.Background(), rawReq(`{}`), nil)
-	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || r.Message != "odd" {
+	if r := structuredRefusal(t, res); r.Code != refusal.CallFailed || r.Message != "Odd." {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -460,7 +460,7 @@ func TestAuditedCodesWordedAndMissing(t *testing.T) {
 	res, _, _ := audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, errors.New("PlanStale: moved")
 	})(context.Background(), rawReq(`{}`), nil)
-	if r := structuredRefusal(t, res); r.Code != refusal.PlanStale || r.Message != "moved" {
+	if r := structuredRefusal(t, res); r.Code != refusal.PlanStale || r.Message != "Moved." {
 		t.Fatalf("%+v", r)
 	}
 	// An object the cluster does not hold is NotFound, with the next step
@@ -502,7 +502,7 @@ func TestFleetQueryErrorsAreCoded(t *testing.T) {
 func TestCallFailedSaysWhatFailed(t *testing.T) {
 	r := failed("pacto_fleet_get", "backend down")
 	e, _ := refusal.Lookup(refusal.CallFailed)
-	if r.Code != refusal.CallFailed || !strings.Contains(r.Text(), "backend down") || !strings.Contains(e.Meaning, "unknown") {
+	if r.Code != refusal.CallFailed || !strings.Contains(r.Text(), "Backend down") || !strings.Contains(e.Meaning, "unknown") {
 		t.Fatalf("%+v %s", r, e.Meaning)
 	}
 	// A read wrote nothing: its next step is the read itself, never a plan.
@@ -514,7 +514,7 @@ func TestCallFailedSaysWhatFailed(t *testing.T) {
 // TestCallFailedReadsAKnownCodePrefix: a failure worded "Code: why" with a
 // code of the catalog is that refusal, not CallFailed.
 func TestCallFailedReadsAKnownCodePrefix(t *testing.T) {
-	if r := failed("pacto_fleet_get", "PlanStale: the plan moved"); r.Code != refusal.PlanStale || r.Message != "the plan moved" {
+	if r := failed("pacto_fleet_get", "PlanStale: the plan moved"); r.Code != refusal.PlanStale || r.Message != "The plan moved." {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -686,7 +686,7 @@ func TestUncataloguedRefusalStaysInSchema(t *testing.T) {
 		return nil, nil, r
 	})(context.Background(), &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{}}, nil)
 	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
-	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: m") {
+	if got.Code != refusal.CallFailed || !strings.HasPrefix(got.Message, "FutureCode: M") {
 		t.Fatalf("%+v", got)
 	}
 }

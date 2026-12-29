@@ -114,7 +114,7 @@ func OfferingSchemaRules(c *contract.Contract, fsys fs.FS) ValidationResult {
 		}
 	}
 	for _, r := range OfferingClaimRefusals(c) {
-		result.AddError(r.Path, string(r.Code), r.Message+". Next: "+r.CLI)
+		result.AddError(r.Path, string(r.Code), refusal.Clause(r.Message)+". Next: "+r.CLI)
 	}
 	clusterInterfaceFindings(c, fsys, &result)
 	return result

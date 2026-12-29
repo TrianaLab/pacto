@@ -161,7 +161,7 @@ func TestMCPRunsHookScopedPerCaller(t *testing.T) {
 	failing := repoSession(t, q, FleetOptions{Runs: func(context.Context, *fleet.Query, *fleet.Query) (*fleet.CIRuns, error) {
 		return nil, errors.New("reading run records failed")
 	}})
-	if _, errText := entitiesCall(t, failing, map[string]any{"kind": "repository"}); !strings.Contains(errText, "reading run records failed") {
+	if _, errText := entitiesCall(t, failing, map[string]any{"kind": "repository"}); !strings.Contains(errText, "Reading run records failed") {
 		t.Errorf("error = %q", errText)
 	}
 }

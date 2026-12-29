@@ -40,10 +40,10 @@ func (p demoServicePlanner) planException(c block.Change) (block.Plan, error) {
 	svc, version := b.Contract.Service.Name, b.Contract.Service.Version
 	covers := p.covers(svc, v)
 	if len(covers) == 0 && v.Withdraw {
-		return block.Plan{}, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability", fmt.Sprintf("%s has no exception for %s to withdraw", svc, v.ID)).WithCLI("pacto fleet affected " + v.ID)
+		return block.Plan{}, refusal.New(refusal.ExceptionNotFound, "--withdraw-vulnerability", fmt.Sprintf("The service %s has no exception for %s to withdraw", svc, v.ID)).WithCLI("pacto fleet affected " + v.ID)
 	}
 	if len(covers) == 0 {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", fmt.Sprintf("%s finds no revision of %s affected, so an exception would cover nothing", v.ID, svc)).WithCLI("pacto fleet affected " + v.ID)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", fmt.Sprintf("The vulnerability %s affects no revision of %s, so an exception would cover nothing", v.ID, svc)).WithCLI("pacto fleet affected " + v.ID)
 	}
 	r := delivery.AcceptanceRecord{Service: svc, Version: version, Kind: delivery.AcceptKindVulnerability,
 		Vulnerability: &delivery.AcceptedVulnerability{ID: v.ID, Until: v.Until, Reason: v.Reason, Withdrawn: v.Withdraw}}

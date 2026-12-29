@@ -114,7 +114,7 @@ type requestDependency struct {
 // 2.4 to 2.4, where configuration values arrived.
 func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachPair, taken []string) (block.Plan, error) {
 	bad := func(why string) (block.Plan, error) {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why)
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", why) // refusal: words (why is a sentence each caller words)
 	}
 	raw, _ := json.Marshal(c.Edit.Set) // decoded JSON values always encode
 	var a requestArgs
@@ -130,14 +130,14 @@ func requestDraft(files map[string][]byte, c block.Change, pairs []fleet.AttachP
 		return block.Plan{}, err
 	}
 	if why := applyEntries(root, c.Name, a); why != "" {
-		return bad(why)
+		return bad(why) // refusal: words (why is a sentence the check words)
 	}
 	if err := applyAttach(seqOf(root, "configurations"), a, pairs); err != nil {
 		return block.Plan{}, err
 	}
 	out, why := environmentValues(root, files, c.Name, a)
 	if why != "" {
-		return bad(why)
+		return bad(why) // refusal: words (why is a sentence the check words)
 	}
 	floor := applyOwn(root, a, out)
 	if pv := contract.MapValue(root, "pactoVersion"); pv != nil {
@@ -253,7 +253,7 @@ func applyAttach(cfgs *yaml.Node, a requestArgs, pairs []fleet.AttachPair) error
 					to = append(to, p.Target)
 				}
 			}
-			return refusal.New(refusal.AttachmentNotAccepted, where, offering(an)+" does not attach to "+target).WithCLI("attach it to one of: " + strings.Join(to, ", "))
+			return refusal.New(refusal.AttachmentNotAccepted, where, "The offering "+offering(an)+" does not attach to "+target).WithCLI("attach it to one of: " + strings.Join(to, ", "))
 		}
 		if tn != nil {
 			setValue(mapOf(tn, "values"), strings.Split(pairs[k].Input, "."), at.Attachable)

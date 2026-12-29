@@ -265,16 +265,16 @@ func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string
 		return nil, block.OwnerRequiredFirst(c.Name, "offered")
 	}
 	if !strings.Contains(ref, "@sha256:") {
-		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", ref+" names no digest: pin the interface the offering implements")
+		return nil, refusal.New(refusal.OfferingRefNotPinned, "implements", "The interface reference "+ref+" names no digest: pin the interface the offering implements")
 	}
 	ib := p.byRef[contract.OCIScheme+contract.TrimOCIScheme(ref)]
 	if ib == nil || ib.Contract.Interface == nil || ib.Contract.SchemaOf(contract.CoreConfiguration) == "" {
-		return nil, refusal.New(refusal.AdapterInterfaceMismatch, "implements", ref+" is no interface the tab holds")
+		return nil, refusal.New(refusal.AdapterInterfaceMismatch, "implements", "The tab holds no interface "+ref)
 	}
 	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	data, err := fs.ReadFile(ib.FS, core)
 	if err != nil {
-		return nil, refusal.New(refusal.InterfaceInvalid, "implements", ref+": reading its core "+core)
+		return nil, refusal.New(refusal.InterfaceInvalid, "implements", "Pacto could not read the core "+core+" of "+ref)
 	}
 	text := fmt.Sprintf("pactoVersion: %q\nservice:\n  name: %s\n  version: %s\n  owner: {team: %s}\n  offering: %s\n  implements:\n    ref: %s\nconfigurations:\n  - name: %s\n    schema: %s\n    required: true\n",
 		contract.Current(), c.Name, cmp.Or(c.Version, "1.0.0"), c.Owner, c.Name, ref, contract.CoreConfiguration, core)
@@ -514,7 +514,7 @@ func (p demoServicePlanner) planEnvironments(c block.Change) (block.Plan, error)
 	}
 	v, err := semver.NewVersion(doc.Service.Version)
 	if err != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", doc.Service.Version+" is no version Pacto can raise")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "The version "+doc.Service.Version+" is no version Pacto can raise")
 	}
 	raw, _ = producer.SetYAML(raw, []string{"environments"}, envs)
 	raw, _ = producer.SetYAML(raw, []string{"service", "version"}, v.IncPatch().String())

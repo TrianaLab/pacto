@@ -151,7 +151,7 @@ func TestUncataloguedRecordCodeIsKept(t *testing.T) {
 	apply := ApplyRefusal{Refusal: delivery.ApplyRefusal{Stage: "prod", Namespace: "team", Code: "NamespaceNotOwnedV9", Message: "refused"}}
 	r := apply.AsRefusal()
 	generic := refusal.New(refusal.ManifestRefused, "x", "")
-	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+")") {
+	if r.Code != "NamespaceNotOwnedV9" || r.CLI != generic.CLI || r.MCP != generic.MCP || !strings.HasSuffix(r.Message, "("+refusal.CatalogVersion+").") {
 		t.Fatalf("uncatalogued: %+v", r)
 	}
 	apply.Refusal.Code = ""
