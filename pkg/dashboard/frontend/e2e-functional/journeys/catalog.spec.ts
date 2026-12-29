@@ -88,9 +88,13 @@ test.describe('UC-SERVICE error budgets', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '#/services/payments-webhooks');
     const lad = view(page).locator('.svc-lad');
-    await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
+    // the text diet (29993e3e62): the heading names the section, the promotion order is its tooltip
+    await expect(lad.locator('#s-lad')).toHaveAttribute('title', 'In the order a new version moves through them', { timeout: 20_000 });
     await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform gates \+/);
-    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ gates?\b/);
+    // one figure, one place (0f2dfdef82): a ladder chip says "gates", how many and how they fare is its tooltip
+    await expect(lad.locator('.lad-gate').first()).toContainText('gates');
+    await expect(lad.locator('.lad-gate').first()).not.toHaveText(/\d+ gates?\b/);
+    await expect(lad.locator('.lad-gate').first()).toHaveAttribute('title', /\d+ gates?\b/);
     const row = view(page).locator('#svc-infra .rows li').first();
     await expect(row).toBeVisible();
     // Data sits above, in the one place every load draws it (cold test 13 B6): Uses shares its row with Is called by

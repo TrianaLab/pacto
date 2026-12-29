@@ -498,7 +498,10 @@
   // warning (a version the service does not accept, the connection Secret a data block gives the workload, a block that
   // keeps no backup, a route that answers nowhere) and its prerequisites (pkg/prereq, the one rule the approve dialog and
   // the service page read through GET /api/fleet/prerequisites), each with the one action it carries here
-  const planned = $derived(flow.plans.flatMap((p) => (p.plan ? [p.plan] : [])));
+  // the one plan the builder reads its answers from (r17 C1): Review's once it ran, else the plan it runs as the person edits
+  // (probe), so a block's panel says what the change needs right after the edit, before Review
+  const plansNow = $derived.by(() => (flow.plans.length ? flow.plans : probe.plans));
+  const planned = $derived(plansNow.flatMap((p) => (p.plan ? [p.plan] : [])));
   const prereqs = $derived(planned.flatMap((p) => p.prerequisites ?? []).map(prereqOf));
   // cold test 15 C1: what the published version needs, so Review says what this change resolves beside what stays open
   // (cold test 17 B2: the published version's findings from the one loader the service page reads, prereqsFor, in the
@@ -564,7 +567,7 @@
   // the Code view: the draft's changes as YAML with the CLI and MCP calls, kept current while it is open
   const code = $state(codeOf('', []));
   // R4-06 (RC08): once planned, Code is the plan's own declarations (what Review shows); before, the draft as held here
-  $effect(() => { const pl = plannedCode(scope || 'a service', flow.plans.length ? flow.plans : probe.plans); if (pl) { Object.assign(code, pl); return; } let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where, acc ?? {}); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs, templateFiles(c))); });
+  $effect(() => { const pl = plannedCode(scope || 'a service', plansNow); if (pl) { Object.assign(code, pl); return; } let cs: BlockChangeBody[] = []; try { const x = changesOf(c, offs, refs, where, acc ?? {}); cs = [...x.now, ...x.later]; } catch { /* a draft that does not plan shows none */ } Object.assign(code, codeOf(scope || 'a service', cs, templateFiles(c))); });
   // after a publish: what it published is drawn live; the services it created get their edges in the next round
   let doneSet = '';
   $effect(() => {

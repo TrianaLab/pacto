@@ -154,6 +154,17 @@ describe('SchemaForm', () => {
     await waitCheck();
     expect(answers.at(-1), 'the server\'s answer, as the fields read it').toEqual(rs);
     expect(el.querySelector('.ferr[data-err]'), 'the page says the missing value itself').toBeNull();
+    // r5 C17 (3ebb7b8cc0): an existing block's missing value is marked on its field as it opens, only its words are the page's
+    expect(el.querySelector('[name="p.class"]')?.getAttribute('aria-invalid'), 'the missing value is marked on its field').toBe('true');
+    expect(el.querySelector('[name="p.size"]')?.getAttribute('aria-invalid'), 'a field with no refusal is not marked').not.toBe('true');
+  });
+  it('rule 7 pristine: a quiet form the page proposed marks no missing value until the person sets one', async () => {
+    vi.useFakeTimers();
+    const schema: JsonSchema = { type: 'object', required: ['class'], properties: { class: { type: 'string' } } };
+    const rs: Refusal[] = [{ code: 'ParameterRequired', path: 'values.class', message: 'class is required by offering postgresql 1.0.0 and has no value' }];
+    const el = show({ schema, vals: held({}), proposed: true, quiet: true, check: async () => rs });
+    await waitCheck();
+    expect(el.querySelector('[name="p.class"]')?.getAttribute('aria-invalid'), 'pristine: nothing marked as it opens').not.toBe('true');
   });
 
   it('says a check that cannot run leaves the values not checked, never fine', async () => {

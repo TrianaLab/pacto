@@ -139,7 +139,8 @@ test.describe('UC-DECLARE', () => {
     await expect(view(page).locator(`[data-draftedit="${edited}"]`), 'the edited draft is withdrawn').toHaveCount(0, { timeout: 5000 });
     await expect.poll(waiting, { message: 'the Drafts count holds', timeout: 5000 }).toBe(n0);
     // Accept on a draft opens the same dialog with that draft's plan; Publish then signs it
-    const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: saved, exact: true }) });
+    // an unsigned draft's heading carries its "unsigned" chip (8ab60f0bd9: one-line rows, the state is a chip)
+    const card = view(page).locator('.dcard').filter({ has: page.getByRole('heading', { name: new RegExp(`^${saved}( unsigned)?$`) }) });
     await card.getByRole('button', { name: 'Accept', exact: true }).click({ timeout: 3000 });
     const pub = d.locator('[data-cf-publish]');
     await expect(pub, 'accepting a draft publishes it signed').toHaveText(/^Publish/, { timeout: 8000 });
@@ -550,7 +551,8 @@ test.describe('UC-CHECK-CHANGE', () => {
   test('[UC-CHECK-CHANGE] edge: the impact drawing keeps its labels inside and readable (contracts-23)', async ({ page }) => {
     await open(page, '#/services/payments/changes');
     await expect(view(page).getByText(/Incompatible/).first()).toBeVisible();
-    const card = view(page).locator('section, .card').filter({ hasText: /^Who does payments/ }).first();
+    // the question names the version, never the page's own object (876715e865: a page's prose never names its own object)
+    const card = view(page).locator('figure').filter({ has: page.getByRole('heading', { name: /^Who does \S+ break, in every cluster\?$/ }) }).first();
     const box = (await card.boundingBox())!;
     const labels = await card.locator('svg text').evaluateAll((ts) => ts.map((t) => { const r = t.getBoundingClientRect(); return { t: t.textContent || '', l: r.left, r: r.right }; }));
     expect(labels.length).toBeGreaterThan(0);
@@ -573,12 +575,12 @@ test.describe('UC-VERSION-HISTORY', () => {
   test('[UC-VERSION-HISTORY] edge: revisions are in date order and the strip agrees with the history (contracts-06)', async ({ page }) => {
     await open(page, HIST);
     const sec = view(page).locator('figure').filter({ hasText: 'How has this contract changed over time?' }).first();
-    // the groups list newest first: each group's dates do not run past the group above it
-    const groups = (await sec.locator('.vgh').allInnerTexts()).map((g) => [...g.matchAll(/\d{4}-\d\d-\d\d/g)].map((m) => m[0]));
-    expect(groups.length, 'the history groups its revisions').toBeGreaterThan(1);
-    const ends = groups.map((g) => g.at(-1)!);
+    // the groups list newest first: each group's newest revision does not run past the group above it. A group reads its
+    // time relative (876715e865, the text diet), its local stamp in the Ago's title
+    const ends = (await sec.locator('.vgh time.ago').evaluateAll((ts) => ts.map((t) => t.getAttribute('title') || ''))).map(day);
+    expect(ends.length, 'the history groups its revisions').toBeGreaterThan(1);
+    expect(ends.filter((e) => !e), 'every group dated').toEqual([]);
     expect(ends, 'the groups run newest first').toEqual([...ends].sort().reverse());
-    expect(groups.filter((g) => g[0] > g.at(-1)!), 'a group whose first date is after its last').toEqual([]);
     const win = (await sec.getByText(/^Window \d{4}/).first().innerText()).match(/\d{4}-\d\d-\d\d/g) ?? [];
     expect(win[1], 'the window ends on the newest revision').toBe(ends[0]);
     expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);

@@ -36,7 +36,10 @@ test.describe('UC-OFFER-REQUEST', () => {
     await choose.click(); await expect(view(page).locator('[data-ent="off:agent-sandbox"] details.ocard-ch .shape')).toBeVisible();
     await expect(view(page).locator('[data-not-available] > summary')).toHaveText(/^Not available to you: [\d,]+ offerings? \([\d,]+ declared(, [\d,]+ Pacto found running)?\)$/);
     await open(page, '#/build/catalog');
-    await expect(view(page).locator('[data-bk-off="agent-sandbox"]'), 'Build names it the same way').toContainText('from the Pacto starter catalog');
+    // provenance is a filter, never a card's line (8ab60f0bd9): Build's card is the name and the offering's summary
+    const bk = view(page).locator('[data-bk-off="agent-sandbox"]');
+    await expect(bk, 'Build lists it under its name').toContainText('agent-sandbox');
+    await expect(bk, 'its card says no provenance').not.toContainText('starter catalog');
   });
   // Request opens the service builder with the offering added (cold test 1, R3): one flow, one review, what the app receives
   test('[UC-OFFER-REQUEST] happy: REQUEST A DATABASE from Home to its result page in 7 clicks or fewer, through the service builder, then J3 reads it on the service and How it is built', async ({ page }) => {
@@ -78,7 +81,9 @@ test.describe('UC-OFFER-REQUEST', () => {
     await c.click(view(page).locator(`a[href="#/offerings/${OFFER}"]`).first());
     await expect(title(page)).toHaveText(OFFER);
     await c.click(view(page).locator('.tabs a', { hasText: 'How it is built' }));
-    await expect(view(page).locator('#impl-h'), 'one interface and its adapters').toContainText(/1 interface · the adapters? below/); // no figure the page would count itself (every figure is served)
+    // the text diet (8ab60f0bd9): the heading names the section and no line restates it; the rows are its adapters
+    await expect(view(page).locator('#impl-h'), 'the heading alone').toHaveText('How it is built');
+    await expect(view(page).locator('[data-impl-adapters] [data-impl-row]').first(), 'its adapters below').toBeVisible();
     expect(page.url()).not.toMatch(/#\/(interfaces|adapters)\//);
   });
   test('[UC-OFFER-REQUEST] edge: J3b on a service that uses it already selects it to change its settings, an unknown offering is said so and a value outside its range is refused at its field', async ({ page }) => {

@@ -59,6 +59,18 @@ func TestPlanPrerequisites(t *testing.T) {
 	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok {
 		t.Errorf("apart said twice: %+v", p.Notes)
 	}
+	// cold test 17 B2: a gateway whose Stages place it in prod (Runs) where no target reports it running (Running) is
+	// delivered there and not running, as the fleet's prerequisites say it; it is not apart from the service
+	o := Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("cert-gw", "internal")}}, Registry: reg,
+		Runs:    func(_ context.Context, repo string) []string { return map[string][]string{"reg.io/acme/cert-gw": {"dev", "prod"}, "reg.io/acme/orders": {"prod"}}[repo] },
+		Running: func(_ context.Context, repo string) []string { return map[string][]string{"reg.io/acme/cert-gw": {"dev"}, "reg.io/acme/orders": {"prod"}}[repo] }}
+	if p, err := NewKernel(o).PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"}); err != nil {
+		t.Fatal(err)
+	} else if n, ok := noteOf(p, refusal.GatewayNotRunning); !ok || !strings.HasSuffix(n.Message, "cert-gw is delivered to prod, but no target reports it running there yet.") {
+		t.Errorf("delivered, not running: %+v", p.Notes)
+	} else if _, apart := noteOf(p, refusal.RouteServesNoEnvironment); apart {
+		t.Errorf("placed where the service runs is never apart: %+v", p.Notes)
+	}
 	// no Runs port: nowhere judged, the certificate still is
 	p = planPrereqs(t, reg, routeService("cert-gw", "internal"), nil)
 	if _, ok := noteOf(p, refusal.GatewayNotRunning); ok || len(p.Prerequisites) != 1 || p.Prerequisites[0].ID != "GatewayCertMissing:route-cert-gw::orders.apps.acme.io" {

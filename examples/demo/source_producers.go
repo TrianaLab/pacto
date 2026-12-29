@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,6 +149,9 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 		Repository: demoRepository(q),
 		Uses:       demoUses(q),
 		Runs:       tab.runsOf,
+		// where a target reports a service running, apart from its Stages: a gateway with Stages that runs nothing yet is
+		// delivered there, not running (the fleet's prerequisites read, cold test 17 B2)
+		Running: func(_ context.Context, repo string) []string { return q().TargetEnvironments(path.Base(repo)) },
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})

@@ -452,6 +452,13 @@ type Options struct {
 	// (its Stages, or its targets); nil, or none read, judges no route
 	// against where its gateway runs.
 	Runs func(ctx context.Context, repo string) []string
+	// Running reads the environments a target reports the service published
+	// at repo running in, apart from Runs where its Stages place it: a shared
+	// gateway a route goes through is read with both, as the fleet's
+	// prerequisites read it (fleet.Query.Prerequisites: Running from targets,
+	// Delivered from Stages), so the plan and the service page say one
+	// finding. nil reads Runs for both.
+	Running func(ctx context.Context, repo string) []string
 	// SignedHead is the digest of the newest revision of the service
 	// published at repo whose publisher signature verified, as delivery
 	// reads it (fleet.Query.SignedRevision): a use reads its provider's

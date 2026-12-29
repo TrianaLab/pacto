@@ -112,16 +112,19 @@ test.describe('UC-CONTRACT', () => {
     expect(closed, 'Audit log versions that do not open').toEqual([]);
   });
   test('[UC-CONTRACT] edge: the dependency filter counts add up to the dependencies (contracts-20)', async ({ page }) => {
-    await open(page, '#/services/payments-service/contract');
-    await unfold(page);
-    const t = between(await text(page), '\nDependencies\n', 'Configuration and policies');
-    // the fold's summary says what it holds in words (RC12: a count stands with the list it pages), so the total is the
-    // served contract.dependencies list itself, every row on its one page
-    const deps = view(page).locator('#c-deps [data-fact-list] > li');
-    await expect(deps.first()).toBeVisible();
-    await expect(view(page).locator('#c-deps .pager'), 'one page holds every dependency').toHaveCount(0);
-    const total = await deps.count();
-    const counts = ['in range', 'out of range', 'unknown', 'unresolved'].map((k) => +(t.match(new RegExp(`${k}\\n(\\d+)`))?.[1] ?? NaN));
+    // filter segments count nothing (8ab60f0bd9, one figure, one place): each segment's own list is counted instead, and
+    // the rows the four range filters keep add up to the served contract.dependencies list, every row on its one page
+    const rowsAt = async (dpf: string) => {
+      await open(page, `#/services/payments-service/contract${dpf ? `?dpf=${dpf}` : ''}`);
+      await unfold(page);
+      const sec = view(page).locator('#c-deps');
+      await expect(sec).not.toContainText('Reading dependencies', { timeout: 20_000 });
+      await expect(sec.locator('.pager'), 'one page holds every dependency').toHaveCount(0);
+      return sec.locator('li[data-dep]').count();
+    };
+    const total = await rowsAt('');
+    const counts: number[] = [];
+    for (const k of ['in-range', 'out-of-range', 'unknown', 'unresolved']) counts.push(await rowsAt(k));
     expect(total, 'the contract lists its dependencies').toBeGreaterThan(0);
     expect(counts.reduce((a, b) => a + b, 0), `in range + out of range + unknown + unresolved (${counts.join(' + ')})`).toBe(total);
   });
@@ -200,7 +203,8 @@ test.describe('UC-OFFER-AUTHOR', () => {
   test('[UC-OFFER-AUTHOR] edge: an offering\'s revisions are in version and date order (catalog-11)', async ({ page }) => {
     await open(page, '#/offerings/postgresql?tab=history');
     await unfold(page);
-    const revs = [...(await text(page)).matchAll(/^postgresql@(\d+\.\d+\.\d+)\npublished · (\d{4}-\d\d-\d\d \d\d:\d\d)/gm)].map((m) => ({ v: m[1], at: m[2] }));
+    // a revision reads "name version", never the raw name@version (5282ed2182: no raw form outside kit/Identifier)
+    const revs = [...(await text(page)).matchAll(/^postgresql (\d+\.\d+\.\d+)\npublished · (\d{4}-\d\d-\d\d \d\d:\d\d)/gm)].map((m) => ({ v: m[1], at: m[2] }));
     expect(revs.length, 'the offering lists its revisions').toBeGreaterThan(1);
     const byDate = [...revs].sort((a, b) => a.at.localeCompare(b.at)).map((r) => r.v);
     expect(byDate, 'versions in publish order').toEqual([...byDate].sort((a, b) => semver(a) - semver(b)));

@@ -305,11 +305,13 @@
   // (H2) the refusals are never filtered: each shows at the one field its path names, at the form ('') when it names none
   // of its fields, or at another form's (another environment's) key no field here reads; a field whose value changed
   // since it was judged, or a required field not reached yet (only ParameterRequired at it), shows nothing meanwhile
-  // (quiet: the page says the missing ones itself, with its way to them)
-  const unreached = (rs: readonly Refusal[]) => (quiet || !touched) && rs.every((r) => r.code === 'ParameterRequired');
+  // (quiet: the page says the missing ones itself, with its way to them, so a missing value is marked on its field and
+  // never said under it, 3ebb7b8cc0: at() is what the field says, marked() what marks it)
+  const unreached = (rs: readonly Refusal[], q = quiet) => (q || !touched) && rs.every((r) => r.code === 'ParameterRequired');
   const at = (k: string) => (fresh(k) && !unreached(fc.at(k) as Refusal[]) ? fc.at(k) : []) as Refusal[];
+  const marked = (k: string) => (fresh(k) && !unreached(fc.at(k) as Refusal[], false) ? fc.at(k) : []) as Refusal[];
   // a field's one validation result: the plan check's refusals at it
-  const fv = (k: string) => fieldResult(k, at(k));
+  const fv = (k: string) => fieldResult(k, marked(k));
   const keys = $derived(new Set(all.map((l) => prefix + l.k)));
   const belongs = (p: string) => (env || atPath ? p.startsWith(prefix) : !p.startsWith('environments['));
   const loose = $derived((unreached(fc.at('') as Refusal[]) ? [] : fc.at('')) as Refusal[]);

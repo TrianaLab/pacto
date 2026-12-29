@@ -3,6 +3,11 @@ import { human, humanText, identity, operationName, digest, nameClusters, nameRe
 
 // U24 (RC22): one humanizer for codes, enums, keys, ids and identities
 describe('human', () => {
+  // a command in a sentence reads as the way to it, whole: a dot inside it (an OCI reference) never ends it and leaks its rest
+  it.each([
+    ['Next: set it; pacto block get oci://ghcr.io/trianalab/pacto/catalog/offerings/http-route:2.2.0 --detail input_schema lists the parameters; fix the values.', 'Next: set it; the command under Ask an agent; fix the values.'],
+    ['Fix it, then run pacto block plan --file pacto.yaml again. Done.', 'Fix it (Ask an agent has the command). Done.'],
+  ])('%s', (raw, want) => expect(humanText(raw)).toBe(want));
   it.each([
     ['INTERFACE_PROTOCOL_MISMATCH', 'Interface protocol mismatch'], ['READINESS_BELOW_MINIMUM', 'Readiness below minimum'],
     ['ReadinessBelowMinimum', 'Readiness below minimum'], ['notAffected', 'not affected'], ['spec.gates.vulnerabilities', 'gates vulnerabilities'],

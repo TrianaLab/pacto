@@ -101,7 +101,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(FEE)); await expect(named(page, 'postgresql')).toBeVisible({ timeout: 30_000 });
     await named(page, 'postgresql').click();
     const side = view(page).locator('.cb-side');
-    await expect(side.locator('select[name="p.backup"]'), 'Backup is a choice of the backups that exist').toHaveCount(1);
+    // a database's backup has one form, the backup attachment's (356306de8a R11-06, 10063e5b34): its form drops the Backup
+    // field, and Backup bucket, the field naming another block it keeps, picks from the buckets that exist
+    await expect(side.locator('select[name="p.backupBucket"]'), 'Backup bucket is a choice of the buckets that exist').toHaveCount(1);
+    await expect(side.locator('[name="p.backup"]'), 'the backup is set by its attachment, not here').toHaveCount(0);
     await expect(side.locator('input[name="p.backup"], input[name="p.backupBucket"]'), 'never free text that names nothing').toHaveCount(0);
     await expect(side.locator('input[placeholder="a value"]')).toHaveCount(0);
   });
@@ -116,8 +119,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     // the native select is drawn as the app's own combobox right after it
     await expect(first.locator('select[name="p.class"] + .dd [role="combobox"]')).toBeInViewport();
     await view(page).locator('.cb-side select[name="p.class"]').selectOption('medium', { force: true });
-    await expect(named(page, 'postgresql'), 'an edited existing block reads changed').toContainText('changed');
-    await expect(named(page, 'postgresql')).not.toContainText('not published');
+    // map labels show names only (29993e3e62): the block's state is in its accessible name and tooltip
+    await expect(named(page, 'postgresql'), 'an edited existing block reads changed').toHaveAttribute('aria-label', /\bchanged\b/);
+    await expect(named(page, 'postgresql')).not.toHaveAttribute('aria-label', /not published/);
   });
 
   test('[UC-SERVICE-BUILD] edge: r5 M15 r4 C17: choices follow the help text, the error clears as the field validates and optional settings fold', async ({ page }) => {
@@ -249,7 +253,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(chip).toBeVisible({ timeout: 20_000 });
     const gates = (await chip.getAttribute('data-gates'))!.split(' '), count = (await chip.getAttribute('data-checks'))!;
     expect(gates.length, 'more than one gate applies').toBeGreaterThan(1);
-    await expect(chip, 'its words count the same gates').toContainText(`${gates.length} gates`);
+    // one figure, one place (0f2dfdef82): the chip says "gates", its tooltip counts the same gates
+    await expect(chip, 'its words name the gates, uncounted').toContainText('gates');
+    await expect(chip, 'its tooltip counts the same gates').toHaveAttribute('title', new RegExp(`\\b${gates.length} gates\\b`));
     // cold test 15 (r14 M14): the header's Approve approves; the decision page opens from its address
     await go(page, (await view(page).locator('.ph [data-svc-decide]').getAttribute('data-href'))!);
     await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
