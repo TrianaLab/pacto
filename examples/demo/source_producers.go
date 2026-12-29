@@ -316,7 +316,7 @@ func demoProducerSpec(name string) (map[string]any, string) {
 // reference before it reads the package.
 func demoProducerRefusals(pkg string) []refusal.Refusal {
 	if strings.TrimSpace(pkg) == "" {
-		return []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "package", "name the package: an OCI reference pinned by digest")}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterRequired, "package", "Name the package: an OCI reference pinned by digest.")}
 	}
 	ref, digest, pinned := strings.Cut(strings.TrimPrefix(pkg, "oci://"), "@sha256:")
 	if !pinned || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {

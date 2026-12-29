@@ -36,7 +36,7 @@ var externalMira = map[string]any{"type": "external", "provider": "mira"}
 // naming nothing reads no settings.
 func TestGateReferencesBlockWithoutSettings(t *testing.T) {
 	e := newSettingsEnv(t)
-	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "values.provider" || !strings.Contains(p.Refusals[0].Message, "no Settings declaration is published") {
+	if p := gatePlan(t, e, externalMira); len(p.Refusals) != 1 || p.Refusals[0].Code != refusal.NotFound || p.Refusals[0].Path != "values.provider" || !strings.Contains(p.Refusals[0].Message, "No Settings declaration is published") {
 		t.Fatalf("no settings: %+v %+v", p.Refusals, p.Notes)
 	}
 	if p := gatePlan(t, e, map[string]any{"type": "readiness", "minScore": 80}); len(p.Refusals)+len(p.Notes) != 0 {

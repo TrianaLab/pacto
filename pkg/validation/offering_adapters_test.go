@@ -382,7 +382,7 @@ func TestBindingValueFindingsOncePerField(t *testing.T) {
 // no adapter does not know names none as bound.
 func TestUnknownKeyNamesTheBoundKeys(t *testing.T) {
 	f := ExtensionValueFindings(OfferingAdapters{ByRef: map[string]OfferingAdapter{}}, "staging", "values", map[string]any{"extensions": map[string]any{"azure": map[string]any{}}}, nil)
-	if len(f) != 1 || f[0].Code != finding.CodeParameterNotDeclared || !strings.HasSuffix(f[0].Message, "bound keys are none") {
+	if len(f) != 1 || f[0].Code != finding.CodeParameterNotDeclared || !strings.HasSuffix(f[0].Message, "bound keys are none.") {
 		t.Fatalf("%+v", f)
 	}
 }

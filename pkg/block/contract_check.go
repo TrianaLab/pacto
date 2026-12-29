@@ -48,7 +48,7 @@ func (k *Kernel) contractRefusals(ctx context.Context, spec KindSpec, p Plan) []
 		if known, ok := refusal.Parse(e.Code); ok {
 			code = known
 		}
-		r := refusal.New(code, at, validation.InvalidAt(p.Name, at, e.Message)+"; fix "+at+" and plan again")
+		r := refusal.New(code, at, validation.Sentence(validation.InvalidAt(p.Name, at, e.Message)+"; fix "+at+" and plan again"))
 		r.Field = e.Field
 		out = append(out, *r)
 	}

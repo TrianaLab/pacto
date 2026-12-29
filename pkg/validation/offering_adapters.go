@@ -108,7 +108,7 @@ func ExtensionValueFindings(a OfferingAdapters, env, prefix string, values map[s
 			}
 		}
 	}
-	return dedupe(out)
+	return said(dedupe(out))
 }
 
 // classDomain refuses a class the adapter env binds for it does not serve
@@ -189,7 +189,7 @@ func BindingValueFindings(a OfferingAdapters, envs []string) []refusal.Refusal {
 		}
 	}
 	refusals := make([]refusal.Refusal, 0, len(out))
-	for _, f := range dedupe(out) {
+	for _, f := range said(dedupe(out)) {
 		refusals = append(refusals, *refusal.Recorded(string(f.Code), refusal.FamilyParameters, f.Field, f.Message).WithType(f.Type))
 	}
 	return refusals

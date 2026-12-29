@@ -222,7 +222,7 @@ func environmentOfferingChecks(ctx context.Context, c *contract.Contract, refs v
 		o := r.Offering.Service
 		out, notes := block.Checked(ctx, block.Input{Block: block.Block{Kind: block.KindOffering, Name: o.Offering, Params: doc}, Values: env.Offering.Values, Refs: refs})
 		for _, f := range out {
-			msg := "environment " + env.Name + " offering " + o.Name + " " + o.Version + ": " + f.Message
+			msg := "environment " + env.Name + " offering " + o.Name + " " + o.Version + ": " + clause(f.Path, f.Message)
 			if f.Closest != "" {
 				msg += "; closest accepted value: " + f.Closest
 			}
@@ -230,7 +230,7 @@ func environmentOfferingChecks(ctx context.Context, c *contract.Contract, refs v
 			addError(st, contract.ValidationError{Path: at + "." + f.Path, Code: string(f.Code), Message: msg + ". Next: " + entry.Next})
 		}
 		for _, n := range notes {
-			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: at + "." + n.Path, Code: string(n.Code), Message: "environment " + env.Name + ": " + n.Message + ". Next: " + n.Next})
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: at + "." + n.Path, Code: string(n.Code), Message: "environment " + env.Name + ": " + clause(n.Path, n.Message) + ". Next: " + n.Next})
 		}
 	}
 }
@@ -306,6 +306,20 @@ func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Sta
 	}
 }
 
+// clause is a block check's message about the field at path as a clause of
+// a validate line, which goes on (a closest value, a next step): the field
+// path first and no full stop. The check words it as the sentence a form
+// shows at that field ("The field values.x ...", validation said).
+func clause(path, m string) string {
+	m = strings.TrimSuffix(m, ".")
+	for _, p := range []string{"The field ", "About the field "} {
+		if rest, ok := strings.CutPrefix(m, p+path); ok {
+			return path + rest
+		}
+	}
+	return m
+}
+
 // addNote records block.Check's note n on configuration cfgName as a
 // warning, never a failure: on the environments stage for an environment's
 // value, on the inline stage otherwise.
@@ -314,7 +328,7 @@ func addNote(inline, perEnv *validation.Stage, n block.Note, cfgName string) {
 	if !inEnv {
 		key = strings.TrimPrefix(n.Path, "values.")
 	}
-	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(n.Message, n.Path) + ". Next: " + n.Next
+	msg := "configuration " + cfgName + ": " + key + strings.TrimPrefix(clause(n.Path, n.Message), n.Path) + ". Next: " + n.Next
 	if inEnv {
 		perEnv.Warnings = append(perEnv.Warnings, contract.ValidationWarning{Path: "environments[" + env + "]." + cfgName + "." + key, Code: string(n.Code),
 			Message: "environment " + env + ": " + msg})
@@ -364,10 +378,10 @@ func blockError(r refusal.Refusal, cfgName, ref string, o contract.Service, file
 		key = strings.TrimPrefix(r.Path, "values.")
 	}
 	msg := "configuration " + cfgName + " of offering " + o.Name + " " + o.Version + ": "
-	if tail, named := strings.CutPrefix(r.Message, r.Path); named {
+	if tail, named := strings.CutPrefix(clause(r.Path, r.Message), r.Path); named {
 		msg += key + tail
 	} else {
-		msg += r.Message // a refusal of the whole schema names no field
+		msg += clause(r.Path, r.Message) // a refusal of the whole schema names no field
 	}
 	if r.Closest != "" {
 		msg += "; closest accepted value: " + r.Closest

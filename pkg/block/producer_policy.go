@@ -53,8 +53,8 @@ func (k *Kernel) CloudPolicy(ctx context.Context, r Ref, member string) (CloudPo
 	}
 	i := slices.IndexFunc(d.Spec.Identity, func(id producer.Identity) bool { return id.Member == member })
 	if i < 0 {
-		return CloudPolicy{}, refusal.New(refusal.ParameterRequired, "spec.identity", "producer "+d.Name+" names no cloud identity on member "+member+
-			": add one to spec.identity")
+		return CloudPolicy{}, refusal.New(refusal.ParameterRequired, "spec.identity", "The producer "+d.Name+" names no cloud identity on member "+member+
+			": add one to spec.identity.")
 	}
 	offerings, err := offeringsNaming(ctx, k, b.Ref.Repo)
 	return cloudPolicy(d.Spec.Identity[i], member, offerings, err), nil

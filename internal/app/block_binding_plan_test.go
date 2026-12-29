@@ -480,10 +480,10 @@ func TestNewImplementingOfferingNamesItsOwner(t *testing.T) {
 	c := bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)})
 	c.Owner = ""
 	_, err := pl.Plan(ctx, c)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "name the team that owns pg: it is offered for the first time" {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "Name the team that owns pg: it is offered for the first time." {
 		t.Errorf("a new offering with no owner: %v", err)
 	}
-	const none = "the offering implements no interface: import the interface from a reference, or pick another interface"
+	const none = "The offering implements no interface: import the interface from a reference, or pick another interface."
 	for name, ref := range map[string]string{"pg": "", "fresh": " "} {
 		_, err := pl.Plan(ctx, bindingChange(name, map[string]any{implementsPath: ref}))
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ParameterRequired || r.Path != implementsPath || r.Message != none {

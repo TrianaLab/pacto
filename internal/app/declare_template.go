@@ -61,10 +61,11 @@ func (s *Service) InferredTemplate(ctx context.Context, baseURL, token, subject 
 	if t != nil {
 		return t, nil
 	}
-	msg := "no template " + ref + " in the catalog at " + host
+	msg := "The catalog at " + host + " holds no template " + ref
 	if !known {
 		msg += " (the catalog read was partial, so it may hold one past the read)"
 	}
+	msg += "."
 	return nil, refusal.New(refusal.TemplateNotFound, subject, msg).WithCLI("pacto fleet entities --template --backstage-url " + baseURL)
 }
 

@@ -35,7 +35,7 @@ func mixedLifecycleEdit(c block.Change) *refusal.Refusal {
 	case len(life) == 0:
 		return nil
 	case n == 0: // only a revision start keeps a lifecycle change from planLifecycle, which drafts from the newest version
-		return refusal.New(refusal.ArgumentInvalid, "edit."+life[0], life[0]+" is set by the contract's next version alone, from the newest version: drop the revision start")
+		return refusal.New(refusal.ArgumentInvalid, "edit."+life[0], "The field "+life[0]+" is set by the contract's next version alone, from the newest version: drop the revision start.")
 	case n == 1:
 		return mixedRefusal(life[0], edit[0])
 	}
@@ -45,7 +45,7 @@ func mixedLifecycleEdit(c block.Change) *refusal.Refusal {
 // mixedRefusal is mixedLifecycleEdit's refusal of key, set apart from the
 // edit paths apart names.
 func mixedRefusal(key, apart string) *refusal.Refusal {
-	return refusal.New(refusal.ArgumentInvalid, "edit."+key, key+" is set by the contract's next version alone, apart from "+apart+": set it in a change of its own")
+	return refusal.New(refusal.ArgumentInvalid, "edit."+key, "The field "+key+" is set by the contract's next version alone, apart from "+apart+": set it in a change of its own.")
 }
 
 // planLifecycle drafts the next version of the service, offering or golden

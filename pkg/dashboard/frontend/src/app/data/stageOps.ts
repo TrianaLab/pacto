@@ -60,7 +60,7 @@ import { actionAsk } from './actions.ts';
 export const FACT: Fact = { id: 'permission.op', kind: 'permission', selector: 'kit/acting.ts#canAct', read: '', surfaces: ['data-op', 'data-op-open', 'data-st-unfreeze', 'data-op-denied'] };
 
 // The day-2 dialog's field verdicts (R15-09, R15-forms): the delivery plan is the one validator. A refusal that names a
-// parameter the server names (delivery.AdmitDay2: "replicas must be between 0 and 10, not 15") is that field's, any
+// parameter the server names (delivery.AdmitDay2: "Replicas must be between 0 and 10, not 15.") is that field's, any
 // other the dialog's own.
 import type { FieldRefusal } from '../kit/fieldCheck.svelte.ts';
 const PARAM_FIELD: Record<string, string> = { replicas: 'replicas', expiresAt: 'expires', reason: 'reason', minutes: 'dur', role: 'role', pointInTime: 'pitr', snapshot: 'snap', onBehalfOf: 'behalf' };
@@ -68,5 +68,8 @@ const PARAM_FIELD: Record<string, string> = { replicas: 'replicas', expiresAt: '
 // and the parameter it names, path), the one reading the CLI and MCP get too; the dialog maps that parameter to its field
 type Served = { code: string; path?: string; message: string };
 export const conflictsAt = (p: { refusals?: Served[] | null }): FieldRefusal[] => (p.refusals ?? []).map((r) => ({ code: r.code, path: PARAM_FIELD[r.path ?? ''] ?? '', message: r.message }));
-// the conflicts no field shows, which the plan's callout says: every one but those a served refusal puts at a field
-export const looseConflicts = (p: { conflicts?: string[] | null; refusals?: Served[] | null }): string[] => (p.conflicts ?? []).filter((c) => !(p.refusals ?? []).some((r) => PARAM_FIELD[r.path ?? ''] && c.endsWith(r.message)));
+// the conflicts no field shows, which the plan's callout says: every one but those a served refusal puts at a field. The
+// served refusal says its conflict as a sentence (PlanRefusals: a capital letter first, a full stop last), so the two
+// are matched by their words
+const words = (s: string) => s.replace(/\.$/, '').toLowerCase();
+export const looseConflicts = (p: { conflicts?: string[] | null; refusals?: Served[] | null }): string[] => (p.conflicts ?? []).filter((c) => !(p.refusals ?? []).some((r) => PARAM_FIELD[r.path ?? ''] && words(c).endsWith(words(r.message))));

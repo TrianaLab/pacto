@@ -827,9 +827,9 @@ func TestServiceEditMixedWithLifecycle(t *testing.T) {
 		msg  string
 	}{
 		{map[string]any{"domain": "billing", "service.owner.dri": "ana@acme.example"}, "edit.service.owner.dri",
-			"service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own"},
+			"The field service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own."},
 		{map[string]any{"domain": "billing", "summary": "x", "owner": "billing", "service.summary": "y", "service.owner.dri": "ana@acme.example"}, "edit.service.owner.dri",
-			"service.owner.dri is set by the contract's next version alone, apart from domain, owner and summary: set it in a change of its own"},
+			"The field service.owner.dri is set by the contract's next version alone, apart from domain, owner and summary: set it in a change of its own."},
 	} {
 		_, err := k.PlanChange(ctx, block.Change{Kind: block.KindService, Name: "invoices", Edit: &block.Edit{Set: tc.set}})
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Message != tc.msg {

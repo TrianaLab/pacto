@@ -160,7 +160,7 @@ func TestFirstOfferingNamesItsOwner(t *testing.T) {
 	c := objectsWrapChange(2)
 	c.Owner = ""
 	_, err := k.PlanChange(ctx, c)
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "name the team that owns web: it is offered for the first time" {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.OwnerRequired || r.Path != "owner" || r.Message != "Name the team that owns web: it is offered for the first time." {
 		t.Fatalf("a first wrap with no owner: %v", err)
 	}
 	c.Owner = "platform"

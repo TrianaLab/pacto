@@ -552,7 +552,7 @@ func (b Binding) Allows(account string) bool {
 
 func secretStoreRequired() refusal.Refusal {
 	return *refusal.New(refusal.ParameterRequired, "outputs.secretStore",
-		"a control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead")
+		"A control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead.")
 }
 
 // checkImplementing is CheckBinding of an offering that binds adapters.

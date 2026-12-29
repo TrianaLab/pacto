@@ -58,7 +58,7 @@ func TestCoreFieldRefusalIsCorrectable(t *testing.T) {
 	if !correctable(r) {
 		t.Fatalf("%+v", r)
 	}
-	if o := OwnerRequiredFirst("pg", "offered"); o.Code != refusal.OwnerRequired || o.Path != "owner" || o.Message != "name the team that owns pg: it is offered for the first time" {
+	if o := OwnerRequiredFirst("pg", "offered"); o.Code != refusal.OwnerRequired || o.Path != "owner" || o.Message != "Name the team that owns pg: it is offered for the first time." {
 		t.Fatalf("%+v", o)
 	}
 }

@@ -121,10 +121,10 @@ func TestCheckOfferingValuesMessages(t *testing.T) {
 	got := BlockFindings(schema, map[string]any{"storageGi": 900, "class": "medium", "zzz": 1},
 		map[string]map[string]any{"prod": {"engine": "postgres"}}, nil, nil)
 	for i, want := range []string{
-		"environments[prod].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
-		"values.class names a class this offering does not offer: use one of small, large",
-		"values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500",
-		"values.zzz is not a parameter of this offering",
+		"The field environments[prod].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable.",
+		"The field values.class names a class this offering does not offer: use one of small, large.",
+		"The field values.storageGi is outside this offering's parameters: use a value of type integer, >= 10, <= 500.",
+		"The field values.zzz is not a parameter of this offering.",
 	} {
 		if got[i].Message != want {
 			t.Errorf("message %d = %q, want %q", i, got[i].Message, want)
@@ -148,7 +148,7 @@ func TestCheckOfferingValuesRefusesSensitiveLiteral(t *testing.T) {
 		t.Fatalf("got %#v\nwant %#v", short(got), want)
 	}
 	for _, r := range got[:4] {
-		if !strings.HasSuffix(r.Message, " is sensitive: set it through a Secret reference, never a literal") {
+		if !strings.HasSuffix(r.Message, " is sensitive: set it through a Secret reference, never a literal.") {
 			t.Errorf("message %q", r.Message)
 		}
 		for _, secret := range []string{"hunter2", "root-secret", "s3cr3t"} {
@@ -244,7 +244,7 @@ func TestCheckOfferingValuesOpenSchemaRefusesAll(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			got := BlockFindings(decodeSchema(t, text), map[string]any{"storageGi": 20}, nil, nil, nil)
 			if len(got) != 1 || got[0].Code != "OfferingSchemaOpen" || got[0].Field != "values" ||
-				!strings.HasSuffix(got[0].Message, ": its owner fixes it before anyone consumes it") {
+				!strings.HasSuffix(got[0].Message, ": its owner fixes it before anyone consumes it.") {
 				t.Fatalf("got %#v", got)
 			}
 		})
@@ -264,7 +264,7 @@ func TestTargetOutsideListIsTargetNotAllowed(t *testing.T) {
 	}
 	for marked, code := range map[bool]string{true: "TargetNotAllowed", false: "ParameterOutOfRange"} {
 		got := BlockFindings(schema(marked), map[string]any{"target": "prod-us"}, nil, nil, nil)
-		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "values.target names a target this offering does not list: use one of in-cluster, prod-eu" {
+		if len(got) != 1 || string(got[0].Code) != code || marked && got[0].Message != "The field values.target names a target this offering does not list: use one of in-cluster, prod-eu." {
 			t.Errorf("marked %v: %+v", marked, got)
 		}
 	}
@@ -281,9 +281,9 @@ func TestBlockFindingsRefuseABadKeyAtTheKey(t *testing.T) {
 	values := map[string]any{"ladders": []any{map[string]any{"name": "a", "gates": map[string]any{"production": "g"}},
 		map[string]any{"name": "b", "gates": map[string]any{"production": "g", "dev>staging": "g"}}}}
 	got := BlockFindings(schema, values, nil, ConfigRefs{}, nil)
-	want := " is not a key this offering's parameters take: use a key <from>><to>, matching ^[a-z]+>[a-z]+$, such as staging>production"
+	want := " is not a key this offering's parameters take: use a key <from>><to>, matching ^[a-z]+>[a-z]+$, such as staging>production."
 	if len(got) != 2 || got[0].Field != "values.ladders.0.gates.production" || got[1].Field != "values.ladders.1.gates.production" ||
-		got[0].Code != finding.CodeParameterOutOfRange || got[0].Message != got[0].Field+want {
+		got[0].Code != finding.CodeParameterOutOfRange || got[0].Message != "The field "+got[0].Field+want {
 		t.Fatalf("%+v", got)
 	}
 }

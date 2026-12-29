@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/workloadmanager"
 )
 
@@ -424,22 +425,22 @@ func (p adoptionPlanner) Publish(ctx context.Context, pl block.Plan, a block.App
 func adoptQueryOf(c block.Change) (AdoptQuery, error) {
 	q := AdoptQuery{Name: c.Name}
 	if c.Name == "" {
-		return q, refusal.New(refusal.ArgumentInvalid, "name", "name the Application, Kustomization or HelmRelease to plan: adoption/<name>")
+		return q, refusal.New(refusal.ArgumentInvalid, "name", "Name the Application, Kustomization or HelmRelease to plan: adoption/<name>.")
 	}
 	if c.Start != nil || c.Edit != nil && (c.Edit.Block != nil || c.Edit.Environments != nil || c.Edit.Accept != nil) {
-		return q, refusal.New(refusal.ArgumentInvalid, "start", "an adoption plan takes a name and its values kind, namespace and step, nothing else")
+		return q, refusal.New(refusal.ArgumentInvalid, "start", "An adoption plan takes a name and its values kind, namespace and step, nothing else.")
 	}
 	if c.Edit != nil && c.Edit.Values != nil {
 		raw, _ := json.Marshal(c.Edit.Values) // decoded JSON values always marshal
 		if err := strictjson.Unmarshal(raw, &q); err != nil {
-			return q, refusal.New(refusal.ArgumentInvalid, "values", "an adoption plan takes kind, namespace and step: "+err.Error())
+			return q, refusal.New(refusal.ArgumentInvalid, "values", validation.Sentence("An adoption plan takes kind, namespace and step: "+err.Error()))
 		}
 	}
 	switch {
 	case !slices.Contains([]string{"", delivery.KindApplication, delivery.KindKustomization, delivery.KindHelmRelease}, q.Kind):
-		return q, refusal.New(refusal.ArgumentInvalid, "values.kind", "kind "+q.Kind+" carries no declaration: use Application, Kustomization or HelmRelease")
+		return q, refusal.New(refusal.ArgumentInvalid, "values.kind", "The kind "+q.Kind+" carries no declaration: use Application, Kustomization or HelmRelease.")
 	case !slices.Contains([]string{"", adoptStepGate, adoptStepOCI, adoptStepRevert}, q.Step):
-		return q, refusal.New(refusal.ArgumentInvalid, "values.step", "no step "+q.Step+": use gate, oci or revert")
+		return q, refusal.New(refusal.ArgumentInvalid, "values.step", "There is no step "+q.Step+": use gate, oci or revert.")
 	}
 	return q, nil
 }
