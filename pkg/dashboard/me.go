@@ -42,7 +42,7 @@ type MeAnswer struct {
 	Identity    MeIdentity         `json:"identity"`
 	SignedIn    bool               `json:"signedIn"`
 	Teams       []MeTeam           `json:"teams" doc:"Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one"`
-	Owner       string             `json:"owner" doc:"The team a change of yours names as its owner until you pick another: the first of your teams a session group or the owner policy verifies, else the first of your teams; empty when you are on none"`
+	Owner       string             `json:"owner" doc:"The team what you make is owned by until you pick another, the one owner default every form starts on: your one team a session group or the owner policy verifies, else your one team when you are on exactly one; empty when you are on none, or on several and no single verified team decides, so you choose"`
 	Limitations []fleet.Limitation `json:"limitations,omitempty"`
 }
 
@@ -107,7 +107,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		me.Limitations = append(me.Limitations, *lim)
 	}
 	var asOf time.Time
-	ownerVerified := false // me.Owner is a verified team
+	var verifiedTeams, allTeams []string // the labels of the person's verified teams and of all their teams
 	if q != nil {
 		asOf = q.AsOf()
 	}
@@ -121,12 +121,29 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		if isTeam && out.caller != nil && verified {
 			out.caller.Teams = append(out.caller.Teams, k)
 		}
-		if isTeam && (me.Owner == "" || verified && !ownerVerified) {
-			me.Owner, ownerVerified = t.Label, verified
+		if isTeam {
+			allTeams = append(allTeams, t.Label)
+			if verified {
+				verifiedTeams = append(verifiedTeams, t.Label)
+			}
 		}
 		me.Teams = append(me.Teams, t)
 	}
+	me.Owner = ownerDefault(verifiedTeams, allTeams)
 	return out
+}
+
+// ownerDefault is the one owner default (MeAnswer.Owner): the single
+// verified team, else the single team; "" when neither is single, so the
+// person chooses and no team is picked for them.
+func ownerDefault(verified, all []string) string {
+	switch {
+	case len(verified) == 1:
+		return verified[0]
+	case len(verified) == 0 && len(all) == 1:
+		return all[0]
+	}
+	return ""
 }
 
 // ownerWhy is why the signed-in person is each owner key's, by owner key: the
