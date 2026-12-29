@@ -64,8 +64,8 @@ async function auditOf(page: Page): Promise<{ action: string; actor: string; tag
 async function invariantsHold(page: Page) {
   await page.evaluate(() => { location.hash = '#/'; });
   const sum = page.locator('#mq-sum');
-  await expect(sum).toHaveText(/^Decide \d+ \+ \d+ things? you can fix \+ Review \d+ = \d+/, { timeout: T });
-  const [, d, f, r, t] = (await sum.innerText()).match(/^Decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/)!.map(Number);
+  await expect(sum).toHaveText(/^To decide \d+ \+ \d+ things? you can fix \+ Review \d+ = \d+/, { timeout: T });
+  const [, d, f, r, t] = (await sum.innerText()).match(/^To decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/)!.map(Number);
   expect(d + f + r, 'Decide + Fix + Review is the total').toBe(t);
   await expect(page.locator('#home-n'), 'the headline is the total').toHaveText(String(t));
   await expect(page.locator('a[data-route="home"]'), 'the badge is the total').toHaveAttribute('aria-label', new RegExp(`^Home, ${t} things? to do for `));

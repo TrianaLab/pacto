@@ -22,7 +22,7 @@ export const fmt = (x: number) => x.toLocaleString('en-US');
 // (the Data section, the data box page and search all open it, cold test 5 C1)
 export const addDataHref = (svc: string) => builderHref({ svc, find: 'database' });
 // domainName is how every screen names a service's domain, and the one wording when it declares none (cold test 5 C6)
-// a business domain is a domain group (cold test 11 C14): never read beside a gateway's base domain as the same word
+// a business domain reads 'domain <name>' beside a gateway's 'base domain <host>' (cold test 11 C14), never 'domain group'
 // R17-18 (RC42): what belongs to no domain reads No domain, the map's word, never 'no domain group'
 export const domainName = (d?: string | null) => d || 'No domain';
 import { plural } from '../../lib/format.ts';
