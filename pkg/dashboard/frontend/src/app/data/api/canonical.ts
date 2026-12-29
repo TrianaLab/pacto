@@ -38,7 +38,8 @@ export const confOf = (s?: string) => markOf('conformance.state', s);
 // ('catalog.pacto.trianalab.io/v1 PostgreSQL'), which stays in the row's title
 export const kindLabel = (target: string) => target.trim().split(/[\s/]+/).pop() ?? '';
 // cold test 14 M23: an offering's settings in words: what teams can change, and what its owner fixed
-export const settingsWords = (fixed: number, tune: number) => [tune ? `${tune} ${tune > 1 ? 'settings' : 'setting'} teams can change` : 'nothing teams can change', fixed ? `${fixed} fixed by its owner` : ''].filter(Boolean).join(', ');
+// what teams may set, in words: which settings are listed under What a service may set (one figure, one place)
+export const settingsWords = (fixed: number, tune: number) => [tune ? 'settings teams can change' : 'nothing teams can change', fixed ? 'some fixed by its owner' : ''].filter(Boolean).join(', ');
 
 // The bindings of the offerings named, keep()-filtered; an offering whose detail did not answer adds none.
 export async function bindingsOf(offerings: readonly string[], keep: (b: Binding) => boolean): Promise<CanonicalPage['bindings']> {

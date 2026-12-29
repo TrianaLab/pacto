@@ -593,7 +593,8 @@ describe('Delivery pages', () => {
       expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-webhooks 1.8.0', 'payments-service 2.2.0']);
       expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
       // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
-      expect(document.querySelector('#todo-rail #mq-n')!.textContent).toBe('2');
+      expect(document.querySelector('#todo-rail #mq-n'), 'the decide list counts nothing').toBeNull();
+      expect(document.querySelectorAll('#todo-rail [data-mq-review]').length).toBe(2);
     } finally { att.input = null; }
   });
 
@@ -608,7 +609,7 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settleFacts();
     expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
-    expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide 1/);
+    expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide\b/);
     // each row links to its decision page, where Approve and Reject are (flow audit C2, D7)
     expect(document.querySelector('#todo-rail [data-act]')).toBeNull();
     expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
@@ -632,7 +633,7 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
-    expect(document.querySelector('#mq-n')!.textContent).toBe('1');
+    expect(document.querySelectorAll('#todo-rail [data-mq-review]').length).toBe(1);
     expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 5.0.0 applied'); // the fold lists its services, its line counts none

@@ -184,7 +184,7 @@ describe('To decide: the count equals the rows it draws', () => {
       flushSync();
       const rows = document.querySelectorAll('#todo-rail .mq-l .mq-i').length;
       // R12: the count is the served todo.decide; while it is read it says … in every state, never the rows' length
-      expect(document.querySelector('#mq-n')?.textContent, st.join(',')).toBe('…');
+      expect(document.querySelector('#mq-n'), `${st.join(',')}: the decide list counts nothing`).toBeNull();
       expect(rows, st.join(',')).toBe(st.filter((x) => x !== 'written').length);
       expect(document.querySelectorAll('[data-sending]').length, st.join(',')).toBe(st.filter((x) => x === 'window' || x === 'sending').length);
       expect(document.querySelectorAll('[data-sending] button').length, `${st.join(',')}: the Undo shows inside the window only`).toBe(w >= 0 ? 1 : 0);

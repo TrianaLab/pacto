@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rowSaid } from '../../data/flows/reads.ts';
   import { rowText } from '../../data/factRows.ts';
   import { possessive } from '../../kit/words.ts';
   import { fact, factSaid } from '../../data/fact.svelte.ts';
@@ -88,7 +89,8 @@
   });
   const answer = $derived(!d ? (inferred ? `Nobody requests ${name} yet: it is not consumable until a person accepts it.` : `Pacto could not read who requests ${name}, so its consumers are unknown.`)
     // the services that request it, once each: the count Used by reads (cold test 2, C10)
-    : `${plural(o!.consumers, 'service')} ${o!.consumers === 1 ? 'requests' : 'request'} it${o!.hidden ? ` and ${plural(o!.hidden, 'more')} you cannot see` : ''}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
+    // how many is the header's Used by (offering.consumers, through FactFig): the drawing's answer says who and where in words
+    : `${o!.consumers || o!.hidden ? `Services request it${o!.hidden ? ', some you cannot see' : ''}` : 'Nobody requests it yet'}; ${runsSaid}${availNote(d.availability.state, ', availability ')}.`);
   // R4-05 (RC06): where its resources run, from the one rule the card reads, environments named from the platform map
   // who may change it gets one link to Build's page of it; an inferred one is offered by the platform team
   // Edit in Build is a door: offered while the answer loads, Build's own actions read it again (RC85)
@@ -135,7 +137,7 @@
     <KdHist kind="offering" id={name} source={prov?.consume?.ref} />
   {:else}
     {#if o.summary}<p class="purpose" data-owner-text>{o.summary}</p>{/if}
-    {#each rows as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
+    {#each rows as r, i (i)}<p class="more" data-block-row>{rowSaid(r)}</p>{/each}
     <dl class="kv off-over"><dt>What you can choose</dt><dd>{o.tune.length ? o.tune.map((t) => labelOf(t.k)).join(' · ') : 'nothing: the platform fixes every value'}</dd>{#if !inferred}<dt>Works in</dt><dd data-avail>{works}</dd>{/if}</dl>
     {#snippet fig()}<Fig question="Who uses it, and where do its resources run?" fig="offering" {answer}>
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />

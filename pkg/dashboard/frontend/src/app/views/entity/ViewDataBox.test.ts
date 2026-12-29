@@ -30,7 +30,8 @@ describe('a data box\'s page', () => {
     const t = page({ runs: [{ name: 'r1', status: 'failed', at: '2026-11-01T02:00:00Z', kind: 'databaseNative', reason: 'the bucket refused the write.' }] }, ['prod'], {}, 'env=prod');
     await settle();
     const c = t.querySelector('[data-db-failed]')!;
-    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed; the last: the bucket refused the write.');
+    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed.');
+    expect(c.getAttribute('title')).toBe('The last: the bucket refused the write');
     expect(c.querySelector('[data-db-failed-next]')).not.toBeNull();
   });
   it('says the schedule in words before anything else, and the retention in days', () => {

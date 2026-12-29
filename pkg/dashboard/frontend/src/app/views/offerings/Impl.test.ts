@@ -399,7 +399,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {
   const { kindLabel, settingsWords } = await import('../../data/api/canonical.ts');
   expect(kindLabel('catalog.pacto.trianalab.io/v1 PostgreSQL')).toBe('PostgreSQL');
-  expect(settingsWords(0, 7)).toBe('7 settings teams can change');
-  expect(settingsWords(2, 1)).toBe('1 setting teams can change, 2 fixed by its owner');
+  expect(settingsWords(0, 7)).toBe('settings teams can change');
+  expect(settingsWords(2, 1)).toBe('settings teams can change, some fixed by its owner');
   expect(settingsWords(0, 0)).toBe('nothing teams can change');
 });

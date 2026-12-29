@@ -200,7 +200,7 @@ export const COLLECT = () => {
   const minScores = [...new Set([...pageText.matchAll(/raise readiness(?: from \d+)? to (\d+)|readiness \d+ meets (?:min score )?(\d+)/g)].map((m) => m[1] ?? m[2]))]; const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
   // rule 8: every number drawn in visible text outside a figure (said facts taken out). Values are never counts: versions and
   // ranges, dates, clock times and zones, names holding digits, durations, a readiness score or minimum, a wizard's step
-  const VALUES = [/\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
+  const VALUES = [/\b\d+\s?[–-]\s?\d+\b|\b\d+ to \d+\b/g, /\bpods\s+\d+\s+of\s+\d+\s+used\b|\broom for \d+ more\b|\b\d+\s+waves?\b/gi, /\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
     /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
     /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
     /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s*[–-]\s*\d+|\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,

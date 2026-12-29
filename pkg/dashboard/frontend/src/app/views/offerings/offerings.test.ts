@@ -290,7 +290,7 @@ describe('the catalog pages', () => {
     show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
     await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2 services.');
-    expect(document.body.textContent).toContain('2 services request it');
+    expect(document.body.textContent).toContain('Services request it');
     expect(document.body.textContent).not.toContain('3 services request it');
   });
 
@@ -318,7 +318,7 @@ describe('the catalog pages', () => {
     show('#/offerings/postgresql', { page: { ...page({}, detail), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 64, hidden: 0 } } });
     await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64 services.');
-    expect(document.body.textContent).toContain('64 services request it');
+    expect(document.body.textContent).toContain('Services request it');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
     expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
