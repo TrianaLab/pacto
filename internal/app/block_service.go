@@ -264,14 +264,21 @@ func blankEdit(c block.Change) bool {
 
 // editBlank is plan p of c's blank contract with c's edit applied by
 // pacto_edit's engine, as an edit of a published revision applies it: each
-// bare offering name pinned, each attachment written and every other field
-// set in a folder of its own.
+// block that sends through a gateway given its address in each environment
+// the edit declares (fleet GatewayAddresses), each bare offering name
+// pinned, each attachment written and every other field set in a folder of
+// its own.
 func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (block.Plan, error) {
 	caller := BlockCallerOf(ctx)
 	if caller.EditContract == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no contract: plan the new service with no edit, then edit it once it is published")
 	}
-	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), c.Edit.Set)
+	set := c.Edit.Set
+	if caller.Declare.Fleet != nil {
+		// each block that sends through a gateway answers at the new service's address in each environment it declares
+		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
+	}
+	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), set)
 	if err != nil {
 		return block.Plan{}, err
 	}

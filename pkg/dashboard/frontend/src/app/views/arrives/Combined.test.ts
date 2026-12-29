@@ -38,11 +38,17 @@ it('lists the blocks combined, the defaults and what teams fill, and asks what i
 it('plans the combine as one change and its Review states the plan\'s sentences alone', async () => {
   vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
   const says = ['Create shop-blocks, owned by payments, a service that runs no workload', 'Add shop-db, a postgresql, with the values it sets', 'Add shop-store, a bucket', 'shop-db uses shop-store', 'Offer shop-blocks to teams: a new service starts from it as a golden path'];
-  const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'shop-blocks', intentDigest: 'sha256:i', says } as never);
+  let answer!: (v: unknown) => void;
+  const plan = vi.spyOn(api, 'blockPlan').mockImplementation(() => new Promise((f) => { answer = f; }) as never);
   keepCombined(COMBINE);
   app = mount(Combined, { target: document.body });
   await settle(); await new Promise((f) => setTimeout(f, 400)); await settle(); // the field checks answer after CHECK_MS
   document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
+  await settle();
+  // until the plan answers, the Review shows the shared planning state and no sentence the page wrote
+  expect(document.querySelector('.cf-sents [data-cf-checking]')).not.toBeNull();
+  expect(document.querySelectorAll('.cf-sents [data-cf-obj]')).toHaveLength(0);
+  answer({ kind: 'service', name: 'shop-blocks', intentDigest: 'sha256:i', says });
   await settle(); await settle();
   expect(plan).toHaveBeenCalledTimes(1);
   const body = plan.mock.calls[0][0] as { start?: unknown; edit?: Record<string, unknown> };

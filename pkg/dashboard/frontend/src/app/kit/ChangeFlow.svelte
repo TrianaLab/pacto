@@ -58,8 +58,8 @@
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
   // approve (R17-12, RC101): the review signs an approval (a member cluster's), its button that verb ('Approve and sign'):
   // Publish then asks person.may to decide the object, so a signature takes the same review and fresh sign-in as a publish
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
-  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string; said?: number };
+  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '', said = 0 }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
@@ -155,10 +155,14 @@
   // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
   // the writes in this browser and says so (cold test 3 B1); nothing on a real installation
   const kept = (window as unknown as { __pactoKeepsWrites?: string }).__pactoKeepsWrites || '';
-  const n = $derived(draftChanges(sentences));
+  // said (review-from-plan): the number of changes whose sentences the plan itself says (plan.says). The Review then lists
+  // those sentences alone, and until the plan answers it shows the shared planning state, never a sentence of the page's
+  const planSaid = $derived<Sentence[]>(said ? plans.flatMap((p) => (p.says ?? []).map((text) => ({ text, of: p.name || name }))) : []);
+  const shown = $derived(said ? planSaid : sentences);
+  const n = $derived(said && !planSaid.length ? said : draftChanges(shown));
   // R11-07 (RC46): the list is one row per object changed, its field changes under it, so the drawer, its heading, the bar
   // and Send all say n (draftChanges' objects), never 4 rows under a figure of 3
-  const objs = $derived(draftObjects(sentences));
+  const objs = $derived(draftObjects(shown));
   const rev = $derived(flowSteps(!!commit)[1]);
   // removing a sentence edits the draft: the plan is read again for what is left
   const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
@@ -166,7 +170,8 @@
 
 {#snippet review()}
   {#if !drawer}<h3 class="h4">{rev} <span class="more">({n})</span></h3>{/if}
-  {#if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
+  {#if said && !planSaid.length && n}<ol class="rows cf-sents" aria-label="The change" aria-busy="true"><li data-cf-checking data-tri="Checking"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">{impactSaid({ planning: true, reached: [], callers: [], name, holds, grade: '' })}</span></li></ol>
+  {:else if !n}<Empty title={EMPTY.publish.title} why={EMPTY.publish.why} act={keep || home ? { label: 'Back to the change', href: keep || home } : null} data-cf-empty="1" />{:else}
   <ol class="rows cf-sents" aria-label="The change" data-cf-objects={n}>{#each objs as g (g[0].i)}<li data-cf-obj>{#each g as { s, i }, j (i)}<span class={j ? 's' : 't1'}>{s.text}</span>{#if s.remove}<button type="button" class="btn sm" data-cf-remove={i} onclick={() => drop(s)}>Remove from draft</button>{/if}{/each}</li>{/each}</ol>
   <h4 class="h4">What changes</h4>
   <!-- R17-08 (RC64): what a removal deletes, from the plan alone (plan.destroys: each data store the service's published

@@ -882,7 +882,7 @@
   }
   function combine() {
     const team = me?.owner || reader.owner; // the service's served owner, else the one owner default (/api/me owner)
-    keepCombined({ from: scope, name: uniqName(c, `${scope}-blocks`), owner: team, domain: me?.domain || teamDomain(team) || '', ...combineOf(c, multi, offs) });
+    keepCombined({ from: scope, name: uniqName(c, `${scope}-blocks`), owner: team, domain: me?.domain || teamDomain(team) || '', ...combineOf(c, multi, offs, where.envs) });
     location.hash = COMBINE.h;
   }
   let tab = $state<'settings' | 'produces' | 'live'>('settings');

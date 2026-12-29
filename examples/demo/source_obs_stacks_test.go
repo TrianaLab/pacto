@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
 )
 
 // obsDetail decodes the service detail of the demo service name into out.
@@ -171,6 +172,25 @@ func TestDemoCombineIsOneChange(t *testing.T) {
 	p, err := k.PlanChange(context.Background(), c)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// a block through the shared gateway answers at the new service's address in each environment the change declares
+	route, envs := obsPin(f.byRef, "http-route", "2.2.0"), []string{"dev", "prod"}
+	fit := f.cur.Load().GatewayFit("shop-web", obsGateway, envs, nil)
+	web := c
+	web.Name = "shop-web"
+	web.Edit = &block.Edit{Set: map[string]any{"add_environments": []any{map[string]any{"name": "dev", "file": "environments/dev.yaml"}, map[string]any{"name": "prod", "file": "environments/prod.yaml"}},
+		"add_configuration_refs": []any{map[string]any{"name": "web", "ref": route, "configuration": "provisioning", "required": true, "values": map[string]any{"visibility": "internal", "gateway": obsGateway}}}}}
+	wp, err := k.PlanChange(context.Background(), web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(fit.Addresses, func(a prereq.Address) bool { return a.Host != "" }) {
+		t.Fatalf("the gateway answers shop-web at no address: %+v", fit)
+	}
+	for _, a := range fit.Addresses {
+		if a.Host == "" || !strings.Contains(string(wp.Files["environments/"+a.Env+".yaml"])+string(wp.Declarations), a.Host) {
+			t.Errorf("%s: the combined route answers at no address there (%q): %s %v", a.Env, a.Host, wp.Declarations, wp.Files)
+		}
 	}
 	for _, want := range []string{"Create shop-blocks, owned by payments, a service that runs no workload", "Add shop-db, a postgresql, with the values it sets", "Add shop-store, a bucket", "shop-db uses shop-store", "Offer shop-blocks to teams: a new service starts from it as a golden path"} {
 		if !slices.Contains(p.Says, want) {
