@@ -592,10 +592,10 @@ func correctRefusal(c Change, p *Plan, r *refusal.Refusal) {
 	hinted(c, r)
 	set, more := correctedSet(r, p)
 	if secrets := secretRefs(set, r, p); len(secrets) > 0 && !strings.Contains(r.Message, "ask the person which Secret") {
-		r.Message += "; " + SecretAsk(secrets)
+		r.WithMessage(refusal.Clause(r.Message) + "; " + SecretAsk(secrets))
 	}
 	if len(more) > 0 && !strings.Contains(r.Message, "; also ") {
-		r.Message += "; also " + strings.Join(more, ", ")
+		r.WithMessage(refusal.Clause(r.Message) + "; also " + strings.Join(more, ", "))
 	}
 	call := CallOf(c, set)
 	if call == CallOf(c, nil) {
@@ -639,7 +639,7 @@ func forCaller(c Change, r *refusal.Refusal) {
 	if c.Kind != KindOffering && c.Kind != KindService && c.Kind != "" {
 		// ponytail: the value checker words every document as an
 		// offering's; name the kind planned here instead (unified audit V20).
-		r.Message = strings.ReplaceAll(r.Message, "this offering", "this "+string(c.Kind))
+		r.WithMessage(strings.ReplaceAll(r.Message, "this offering", "this "+string(c.Kind)))
 	}
 	if c.Registry != "" && !r.Corrected {
 		// the registry the caller named, never the placeholder (unified audit V20)
@@ -658,10 +658,10 @@ func forCaller(c Change, r *refusal.Refusal) {
 // check's own hint.
 func hinted(c Change, r *refusal.Refusal) {
 	if adapter, ok := c.Edit.adapterRef(); ok && strings.HasPrefix(r.Path, "adapterValues.") {
-		r.Message += "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})"
+		r.WithMessage(refusal.Clause(r.Message) + "; the adapter's fields and their values: pacto block get " + adapter + " --detail schema (pacto_block_get {ref: " + adapter + ", detail: schema})")
 	}
 	if e, _ := refusal.Lookup(r.Code); r.CLI != e.Next && !strings.HasPrefix(r.CLI, "pacto ") && !strings.Contains(r.Message, r.CLI) {
-		r.Message += " (" + r.CLI + ")" // the check's own hint stays beside the corrected call
+		r.WithMessage(refusal.Clause(r.Message) + " (" + r.CLI + ")") // the check's own hint stays beside the corrected call
 	}
 }
 

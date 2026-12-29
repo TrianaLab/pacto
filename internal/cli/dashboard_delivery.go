@@ -428,6 +428,7 @@ func deliveryRefusalOf(err error) error {
 		// typed refusal that wraps it keeps its words and the status code.
 		r, ok := refusal.As(err)
 		if !ok {
+			// refusal: words (the reason is a word in capitals: Forbidden)
 			r = refusal.New(refusal.FromAPIStatus(string(st.Reason)), dashboard.RequestPath, string(st.Reason)).WithCause(errors.New(st.Message))
 		}
 		r.Path = cmp.Or(r.Path, dashboard.RequestPath)
@@ -456,7 +457,7 @@ func deliveryRefusalOf(err error) error {
 // message whole (sec-c p12 fixH).
 func ownWords(err error) *refusal.Refusal {
 	own, causes := splitCauses(err)
-	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...))
+	return refusal.New(refusal.Refused, dashboard.RequestPath, cmp.Or(own, "delivery refused the request")).WithCause(errors.Join(causes...)) // refusal: words (own is the error's own words)
 }
 
 // splitCauses walks err's wrap tree: a single %w whose text ends err's is a

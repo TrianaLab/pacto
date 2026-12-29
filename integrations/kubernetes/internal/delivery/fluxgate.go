@@ -162,7 +162,7 @@ func (g *FluxGateReconciler) gate(ctx context.Context, kind string, u *unstructu
 	}
 	if owner := parentOfSuspend(u.GetManagedFields()); owner != "" {
 		a.Refusal = refusal.New(refusal.SourceOwnedByParent, "spec.suspend",
-			fmt.Sprintf("%s %s/%s: %s owns spec.suspend, so Pacto neither holds nor lifts it", kind, o.Namespace, o.Name, owner))
+			fmt.Sprintf("On the %s %s/%s, %s owns spec.suspend, so Pacto neither holds nor lifts it", kind, o.Namespace, o.Name, owner))
 		return a, true
 	}
 	g.write(ctx, u, o, patch)

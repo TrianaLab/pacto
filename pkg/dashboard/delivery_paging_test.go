@@ -381,7 +381,7 @@ func TestDeliveryHistoryWindow(t *testing.T) {
 	code, body = call(t, http.MethodGet, base+"/api/delivery/history?until=soon", nil)
 	expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(body), "until"), "a bad until is refused: %d %v", code, body)
 	code, body = call(t, http.MethodGet, base+"/api/delivery/history?since=2026-11-03T00:00:00Z&until=2026-11-02T00:00:00Z", nil)
-	expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(body), "since is after until"), "an inverted window is refused: %d %v", code, body)
+	expect(t, code == http.StatusBadRequest && strings.Contains(fmt.Sprint(body), "The since time is after the until time"), "an inverted window is refused: %d %v", code, body)
 }
 
 // B7: without a stage, the timeline counts the Operations still in the

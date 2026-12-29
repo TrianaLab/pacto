@@ -615,7 +615,7 @@ func blockList(ctx context.Context, req *mcpsdk.CallToolRequest, bm *BlockMode, 
 		return blockTouched(ctx, bm, a.query(p, scope), scope != nil, digest)
 	}
 	if a.Relation != "" {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "relation", "relation filters the objects Pacto touches: add touched")
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "relation", "The argument relation filters the objects Pacto touches: add touched")
 	}
 	q := a.query(p, scope)
 	page, err := bm.Kernel.List(ctx, q)
@@ -1117,7 +1117,7 @@ func correctedCall(r *refusal.Refusal, args map[string]any, also []refusal.Refus
 		}
 	}
 	if len(more) > 0 {
-		c.Message += "; also " + strings.Join(more, ", ")
+		c.WithMessage(refusal.Clause(c.Message) + "; also " + strings.Join(more, ", "))
 	}
 	var b strings.Builder
 	enc := json.NewEncoder(&b)

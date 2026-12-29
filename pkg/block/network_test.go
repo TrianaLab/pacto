@@ -464,7 +464,7 @@ func TestLadderTurningDefaultDenyOn(t *testing.T) {
 		{From: "cron", To: "orders", Environment: "qa"}}}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindLadder: documentAt{decl}}, Facts: func(context.Context) Facts { return facts }})
 	p, _ := k.PlanChange(t.Context(), Change{Kind: KindLadder, Name: "map", Edit: &Edit{Values: map[string]any{}}})
-	if len(p.Refusals) != 1 || p.Refusals[0].Path != "environments.dev.limits.defaultDeny" || !strings.Contains(p.Refusals[0].Message, "would be denied: web to orders") {
+	if len(p.Refusals) != 1 || p.Refusals[0].Path != "environments.dev.limits.defaultDeny" || !strings.Contains(p.Refusals[0].Message, "Would be denied: web to orders") {
 		t.Fatalf("%v", p.Refusals)
 	}
 }

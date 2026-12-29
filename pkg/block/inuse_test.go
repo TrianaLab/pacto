@@ -56,7 +56,7 @@ func TestRetireVersionInUse(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
 	// the refusal counts the consumers the plan's impact lists, one each
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "2 consumers still accept only 1.0.0: orders and checkout in production") ||
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "Pacto counts 2 consumers that still accept only 1.0.0: orders and checkout in production") ||
 		len(p.Impact) != 2 || p.Impact[1] != (Affected{Service: "checkout in production", Why: "accepts only 1.0.0"}) ||
 		port.refs[0] != (Ref{Repo: "reg.io/acme/pay", Version: "1.0.0"}) || port.kinds[0] != KindService {
 		t.Fatalf("%v %+v", err, port)
@@ -373,7 +373,7 @@ func TestRetireReadInPartListsWhatItSees(t *testing.T) {
 	port := &usesPort{uses: []Use{{Service: "orders"}}, err: errors.New("the fleet was read in part (a cluster is not a member)")}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}}, Uses: port.read})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "pay", Registry: "reg.io/acme", Version: "1.0.0", Action: ActionRetire})
-	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "1 consumer still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
+	if codeOf(err) != refusal.VersionInUse || !strings.Contains(err.Error(), "Pacto counts 1 consumer that still accepts only 1.0.0: orders") || !strings.Contains(err.Error(), "could not be read (the fleet was read in part") ||
 		len(p.Impact) != 1 || p.Impact[0].Service != "orders" {
 		t.Fatalf("%v %+v", err, p.Impact)
 	}
@@ -392,7 +392,7 @@ func TestUnplannedRemovalStillReadsUses(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	for _, c := range []Change{{Kind: KindAgentAccess, Name: "bot", Action: ActionDelete}, {Kind: KindCatalog, Name: "starter"}} {
-		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "no planner is registered") {
+		if _, err := k.PlanChange(t.Context(), c); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "No planner is registered") {
 			t.Errorf("%s %s: %v", c.Kind, c.Action, err)
 		}
 	}

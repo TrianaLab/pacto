@@ -110,10 +110,10 @@ func TestCandidatesResolve(t *testing.T) {
 		{to: "3.0.0", want: cand2},
 		{to: "latest", tag: cand1, want: cand1},
 		{to: "3.0.0", tag: cand2, want: cand2},
-		{to: "3.0.0", tag: cand1, err: `"3.0.0" names 2 versions this Stage may take (` + cand2 + ", " + cand1 + "), so Pacto cannot tell which you mean: pass the digest"},
-		{to: "latest", tag: cand3, err: `the tag "latest" points at ` + cand3 + ", which is not a version this Stage may take: only a version pacto publish " +
+		{to: "3.0.0", tag: cand1, err: `The version "3.0.0" names 2 versions this Stage may take (` + cand2 + ", " + cand1 + "), so Pacto cannot tell which you mean: pass the digest"},
+		{to: "latest", tag: cand3, err: `The tag "latest" points at ` + cand3 + ", which is not a version this Stage may take: only a version pacto publish " +
 			"published that the upstream Stage test/payments offers is. It may take 3.0.0 (" + cand2 + "), 2.4.0 (" + cand1 + ")"},
-		{to: "9.0.0", err: `no version "9.0.0" was published for Stage prod/payments. It may take 3.0.0`},
+		{to: "9.0.0", err: `No version "9.0.0" was published for Stage prod/payments. It may take 3.0.0`},
 	} {
 		got, err := l.Resolve(tc.to, tc.tag)
 		if got != tc.want || (tc.err == "") != (err == nil) || err != nil && !strings.Contains(err.Error(), tc.err) {
@@ -125,7 +125,7 @@ func TestCandidatesResolve(t *testing.T) {
 		t.Fatalf("an unread candidate may be the same version: %v", err)
 	}
 	empty := CandidateVersions{Namespace: "prod", Stage: "payments", Versions: []CandidateVersion{}, Note: "nothing yet"}
-	if _, err := empty.Resolve("3.0.0", ""); err == nil || !strings.HasSuffix(err.Error(), "It has no candidate: nothing yet") {
+	if _, err := empty.Resolve("3.0.0", ""); err == nil || !strings.HasSuffix(err.Error(), "It has no candidate: nothing yet.") {
 		t.Fatalf("no candidate at all: %v", err)
 	}
 }

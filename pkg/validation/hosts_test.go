@@ -53,7 +53,7 @@ func TestHostsAgreeAfterEnvironmentOverride(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 	delete(prod, "ui-dns")
-	if got := hostRefusals(c, prod); len(got) != 1 || got[0].Message != "route ui-route serves grafana.prod.example.io in environment prod, and ui-dns sets name grafana.obs.example.io" {
+	if got := hostRefusals(c, prod); len(got) != 1 || got[0].Message != "Route ui-route serves grafana.prod.example.io in environment prod, and ui-dns sets name grafana.obs.example.io." {
 		t.Fatalf("got %+v", got)
 	}
 	// A disagreement in the configurations' own values is reported once.

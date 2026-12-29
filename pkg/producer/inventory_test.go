@@ -140,8 +140,8 @@ func TestFunctionExtraResourceSecretNeedsDeclaration(t *testing.T) {
 // naming the step.
 func TestUnknownFunctionInputIsRefused(t *testing.T) {
 	found, refused := Inventory(map[string][]byte{"c.yaml": fixture(t, "inventory/unknown-input.yaml")}, nil)
-	if len(found) != 0 || len(refused) != 2 || !strings.Contains(refused[0].Message, "step render runs function function-go-templating with input gotemplating.fn.crossplane.io/GoTemplate") ||
-		!strings.Contains(refused[1].Message, "step mystery runs function function-mystery") || refused[1].Path != "c.yaml:spec.pipeline[1]" {
+	if len(found) != 0 || len(refused) != 2 || !strings.Contains(refused[0].Message, "Step render runs function function-go-templating with input gotemplating.fn.crossplane.io/GoTemplate") ||
+		!strings.Contains(refused[1].Message, "Step mystery runs function function-mystery") || refused[1].Path != "c.yaml:spec.pipeline[1]" {
 		t.Fatalf("%+v", refused)
 	}
 }

@@ -178,7 +178,7 @@ func (s *Service) listNamed(ctx context.Context, q block.ListQuery, kind block.K
 	names, newest := newestDeclarations(tags)
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(names) {
-		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no position in these %d %s: pass the next a page answered", q.Cursor, len(names), word))
+		return block.ListPage{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("The argument cursor %q is no position in these %d %s: pass the next a page answered", q.Cursor, len(names), word))
 	}
 	var page block.ListPage
 	for i := start; i < len(names); i++ {

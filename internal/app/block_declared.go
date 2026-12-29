@@ -113,7 +113,7 @@ func (s *Service) InstalledMap(ctx context.Context, registry string) (*block.Pla
 	}
 	m, err := block.ParsePlatformMap(values)
 	if err != nil {
-		return nil, "", refusal.New(refusal.RegistryUnreadable, st.repo, st.repo+"@"+dgst+" carries no readable platform map: "+err.Error())
+		return nil, "", refusal.New(refusal.RegistryUnreadable, st.repo, "The revision "+st.repo+"@"+dgst+" carries no readable platform map: "+err.Error())
 	}
 	return &m, dgst, nil
 }

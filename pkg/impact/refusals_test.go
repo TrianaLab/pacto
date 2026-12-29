@@ -23,11 +23,11 @@ func TestResultRefusals(t *testing.T) {
 	}}
 	got := res.Refusals(cli)
 	want := []refusal.Refusal{
-		{Code: refusal.DependencyRangeBroken, Subject: "web", Path: "dependencies[payments].compatibility", Message: "web runs and its range ^1.0.0 rejects payments 2.0.0"},
-		{Code: refusal.GuaranteeUnmet, Subject: "web", Path: "dependencies[payments]", Message: "web runs and requires idempotent true on api, which payments 2.0.0 does not meet"},
-		{Code: refusal.GuaranteeUnmet, Subject: "web", Path: "dependencies[payments]", Message: "web runs and requires latency 100ms, which payments 2.0.0 does not meet"},
-		{Code: refusal.DependencyRangeBroken, Subject: "batch", Path: "dependencies[payments].compatibility", Message: "batch runs and its range unknown rejects payments 2.0.0"},
-		{Code: refusal.ConsumerPolicyFailed, Subject: "audit", Path: "policies", Message: "audit runs and its contract fails the new policy of payments 2.0.0"},
+		{Code: refusal.DependencyRangeBroken, Subject: "web", Path: "dependencies[payments].compatibility", Message: "The consumer web runs, and its range ^1.0.0 rejects payments 2.0.0"},
+		{Code: refusal.GuaranteeUnmet, Subject: "web", Path: "dependencies[payments]", Message: "The consumer web runs and requires idempotent true on api, which payments 2.0.0 does not meet"},
+		{Code: refusal.GuaranteeUnmet, Subject: "web", Path: "dependencies[payments]", Message: "The consumer web runs and requires latency 100ms, which payments 2.0.0 does not meet"},
+		{Code: refusal.DependencyRangeBroken, Subject: "batch", Path: "dependencies[payments].compatibility", Message: "The consumer batch runs, and its range unknown rejects payments 2.0.0"},
+		{Code: refusal.ConsumerPolicyFailed, Subject: "audit", Path: "policies", Message: "The consumer audit runs, and its contract fails the new policy of payments 2.0.0"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("refusals = %+v", got)
@@ -57,7 +57,7 @@ func TestResultRefusalsPolicyRule(t *testing.T) {
 		}
 		got := res.Refusals("pacto impact a b")
 		if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
-			got[0].Message != res.GateReason || got[0].CLI != "pacto impact a b" {
+			got[0].Message != refusal.Sentence(res.GateReason) || got[0].CLI != "pacto impact a b" {
 			t.Errorf("%s: refusals = %+v", code, got)
 		}
 	}

@@ -94,7 +94,7 @@ func UnpinnedEditRefs(c Change) []refusal.Refusal {
 		for _, ref := range registryRefs(c.Edit.Set[key]) {
 			if _, digest, _ := registryRef(ref); digest == "" {
 				cli, mcp := UnpinnedNext(ParseRef(ref))
-				out = append(out, *refusal.New(refusal.BlockRefNotPinned, "edit."+key, ref+" names no sha256 digest, so what it names may change: "+
+				out = append(out, *refusal.New(refusal.BlockRefNotPinned, "edit."+key, "The reference "+ref+" names no sha256 digest, so what it names may change: "+
 					"pin it with the ref pacto_block_list answers (oci://<repository>:<version>@sha256:<digest>)").WithCLI(cli).WithMCP(mcp))
 			}
 		}
@@ -160,7 +160,7 @@ func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
 	for i := range out {
 		if out[i].Path == iface && pinned != "" {
 			call := CallOf(c, map[string]any{"implements": pinned})
-			out[i].Message += "; the newest revision of the interface " + c.Name + " implements is " + pinned
+			out[i].WithMessage(refusal.Clause(out[i].Message) + "; the newest revision of the interface " + c.Name + " implements is " + pinned)
 			out[i].Path = "edit.implements"
 			_ = out[i].Corrects(call.CLI, call.MCP) // sets it in place
 		}

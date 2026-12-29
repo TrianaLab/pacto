@@ -110,7 +110,7 @@ func (p Plan) Refusals() []*refusal.Refusal {
 	for _, it := range p.Items {
 		switch it.State {
 		case Conflict:
-			out = append(out, refusal.New(refusal.VersionConflict, "service.version", it.Ref+" is conflict: "+it.Reason).
+			out = append(out, refusal.New(refusal.VersionConflict, "service.version", "The reference "+it.Ref+" is in conflict: "+it.Reason).
 				WithSubject(subject).WithCLI("set service.version to a higher version and publish again").WithMCP("pacto_publish_plan"))
 		case Unreadable:
 			out = append(out, refusal.New(refusal.RegistryUnreadable, it.Ref, it.Reason).WithSubject(subject).WithMCP("pacto_publish_plan"))

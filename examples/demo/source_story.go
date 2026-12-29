@@ -538,7 +538,7 @@ func (pl storyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	}
 	e := w.inputs.byName[c.Name][c.Version]
 	if e == nil || "sha256:"+e.hash != c.Start.Revision.Digest {
-		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", c.Start.Revision.String()+" is no bundle the agent wrote in this tab")
+		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", "The revision "+c.Start.Revision.String()+" is no bundle the agent wrote in this tab")
 	}
 	decl, _ := fs.ReadFile(e.bundle.FS, "pacto.yaml") // every bundle holds its contract
 	baseline := w.baseline(c.Name, c.Version)

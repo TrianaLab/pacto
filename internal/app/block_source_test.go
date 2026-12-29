@@ -106,7 +106,7 @@ func TestSourcePlanApplierOverlap(t *testing.T) {
 	ctx := sourceCtx(t, e)
 	publishSource(t, e, ctx, sourceChange(e, "argo-prod", argoProd))
 	p, err := e.svc.BlockKernel().PlanChange(ctx, sourceChange(e, "flux-prod", map[string]any{"type": "flux", "cluster": "eu-prod", "namespace": "payments"}))
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ApplierOverlap || p.IntentDigest != "" || !strings.Contains(r.Message, "argocd argo-prod") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ApplierOverlap || p.IntentDigest != "" || !strings.Contains(r.Message, "argocd source argo-prod") {
 		t.Fatalf("%+v %v", p, err)
 	}
 }

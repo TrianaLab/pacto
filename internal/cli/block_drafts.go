@@ -230,7 +230,7 @@ func pendingPlan(ctx context.Context, registry, id string) (block.Plan, *draftst
 		// (cold test r18 R18-7): the next step is its own accept command.
 		all, _ := s.List(ctx)
 		accept := blockdraft.AcceptCommandOf(registry, d, all)
-		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a preview draft: a person starts it with pacto block preview --pending, not publish").WithCLI(accept)
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", "The draft "+id+" is a preview draft: a person starts it with pacto block preview --pending, not publish").WithCLI(accept)
 	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }
@@ -245,7 +245,7 @@ func pendingPreview(ctx context.Context, registry, id string) (block.Plan, *draf
 	}
 	d, err := s.Get(ctx, id)
 	if err == nil && d.Preview == "" {
-		err = refusal.New(refusal.ArgumentInvalid, "--pending", id+" is a draft a person publishes, not a preview").WithCLI(blockdraft.AcceptCommand(registry, d))
+		err = refusal.New(refusal.ArgumentInvalid, "--pending", "The draft "+id+" is one a person publishes, not a preview").WithCLI(blockdraft.AcceptCommand(registry, d))
 	}
 	return block.Plan{Kind: d.Kind, Name: d.Name, Change: d.Change, IntentDigest: d.IntentDigest}, s, err
 }

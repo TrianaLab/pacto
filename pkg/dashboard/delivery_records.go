@@ -181,6 +181,7 @@ func MemberRefused(o delivery.RequestOutcome, member, reason string) *refusal.Re
 	if o.State != delivery.RequestConcluded {
 		return refusal.Recorded(o.Code, refusal.FamilyMember, member, reason)
 	}
+	// refusal: words (the outcome is a word in capitals: Rejected, Failed)
 	r := refusal.New(refusal.Refused, member, string(o.Outcome)+": "+reason)
 	if o.Operation != nil {
 		// In words: the command runs against the member, not this hub.

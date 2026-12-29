@@ -238,7 +238,7 @@ func ParentOf(o workloadmanager.Object, self DeclaredObject) (workloadmanager.Ma
 // invalidDeclaration is the refusal of value at annotation key of o.
 func invalidDeclaration(o DeclaredObject, key, value, want string) *refusal.Refusal {
 	r := refusal.New(refusal.AdoptionDeclarationInvalid, "metadata.annotations["+key+"]",
-		fmt.Sprintf("%s %s/%s: %q is not a value of %s; the accepted value is %q", o.Kind, o.Namespace, o.Name, value, key, want))
+		fmt.Sprintf("On the %s %s/%s, %q is not a value of %s; the accepted value is %q", o.Kind, o.Namespace, o.Name, value, key, want))
 	r.Closest = want
 	return r
 }

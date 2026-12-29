@@ -998,7 +998,7 @@ func TestServiceScratchStartFromFolder(t *testing.T) {
 	}
 	// R7-33: a folder that is not there is refused, never scaffolded silently
 	c.Start.Scratch.Dir = dir + "/missing"
-	if _, err := k.PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || !strings.Contains(refusalOf(t, err).Message, "no folder") {
+	if _, err := k.PlanChange(t.Context(), c); refusalOf(t, err).Code != refusal.ArgumentInvalid || !strings.Contains(refusalOf(t, err).Message, "No folder") {
 		t.Fatalf("a missing folder: %v", err)
 	}
 	// a folder init cannot read (an organization catalog that is not pinned) is refused on the folder's path

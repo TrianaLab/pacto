@@ -173,8 +173,8 @@ func TestServiceAttach(t *testing.T) {
 		"an attachable that attaches to nothing": {"invoices", map[string]any{"attach": attaching("gw", "")}, refusal.AttachmentNotAccepted, "edit.attach[0]",
 			"attach an offering whose interface declares interface.attaches"},
 		"an unknown attachable":   {"invoices", map[string]any{"attach": attaching("nope", "gw")}, refusal.ArgumentInvalid, "edit.attach[0].attachable", "no configuration nope"},
-		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "configuration lost names oci://"},
-		"attach of another shape": {"invoices", map[string]any{"attach": "tls=gw"}, refusal.ArgumentInvalid, "edit.attach", "attach takes [{attachable, target}]"},
+		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "Configuration lost names oci://"},
+		"attach of another shape": {"invoices", map[string]any{"attach": "tls=gw"}, refusal.ArgumentInvalid, "edit.attach", "The field attach takes [{attachable, target}]"},
 		"added refs of another shape": {"invoices", map[string]any{"attach": attaching("tls", "gw"), "add_configuration_refs": "gw2"}, refusal.ArgumentInvalid,
 			"edit.add_configuration_refs", "add_configuration_refs takes"},
 	} {

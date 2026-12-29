@@ -230,7 +230,7 @@ func TestImpactEventRegressionReadsCallerDelivery(t *testing.T) {
 	}
 	// A listing that fails outright is the reason, never "no failure".
 	f.forbidAll, f.listErr = false, Refuse(http.StatusBadGateway, refusal.ClusterUnreachable, "apiserver timed out")
-	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "apiserver timed out") {
+	if m := limitation(regressed(t, base, dRun), impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "Apiserver timed out") {
 		t.Errorf("failed listing limitation = %q", m)
 	}
 	f.listErr = errors.New("connection reset")
@@ -266,7 +266,7 @@ func TestImpactEventRegressionForbidden(t *testing.T) {
 		return nil, Refuse(http.StatusForbidden, refusal.ClusterRefused, "you may not read delivery in shop")
 	}})
 	out := regressed(t, base, dRun)
-	if m := limitation(out, impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "you may not read delivery in shop") {
+	if m := limitation(out, impact.LimitationDeliveryEvidenceUnavailable); !strings.Contains(m, "You may not read delivery in shop") {
 		t.Errorf("limitation = %q", m)
 	}
 	if len(out.Regression) != 0 || strings.Contains(out.GateReason, "recorded no failure") {

@@ -246,7 +246,7 @@ func (p previewArgs) reviewed(ctx context.Context, a *blockArgs) ([]block.Plan, 
 	for _, f := range p.plans {
 		pl, err := a.publishPlan(f, nil)
 		if err == nil && pl.IntentDigest == "" {
-			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
+			err = refusal.New(refusal.ArgumentInvalid, "--plan", "The file "+f+" holds no intent digest: save the plan pacto block plan -o json printed")
 		}
 		if err != nil {
 			return nil, none, err
@@ -279,7 +279,7 @@ func (p previewArgs) environmentOffering(ctx context.Context, svc *app.Service, 
 	var values map[string]any
 	if p.values != "" {
 		if err := json.Unmarshal([]byte(p.values), &values); err != nil {
-			return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "--values", "--values is one JSON object: "+err.Error())
+			return contract.EnvironmentOffering{}, refusal.New(refusal.ArgumentInvalid, "--values", "The flag --values takes one JSON object: "+err.Error())
 		}
 	}
 	o := contract.EnvironmentOffering{Ref: p.offering, Compatibility: p.compatible}

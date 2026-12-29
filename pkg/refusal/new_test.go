@@ -11,7 +11,7 @@ import (
 func TestNewFillsNextFromCatalog(t *testing.T) {
 	r := New(NoRegistry, "--registry", "m")
 	e := entry(t, NoRegistry)
-	if r.Code != NoRegistry || r.Path != "--registry" || r.Message != "m" || r.CLI != e.Next || r.MCP != e.MCP {
+	if r.Code != NoRegistry || r.Path != "--registry" || r.Message != "M." || r.CLI != e.Next || r.MCP != e.MCP {
 		t.Fatalf("got %+v", r)
 	}
 	for _, e := range catalog {
@@ -65,7 +65,7 @@ func TestTextMatchesDecision5Example(t *testing.T) {
 		WithClosest("storageGB, backupRetentionDays").
 		WithCLI("set postgresql.class in configurations[].values and publish a new version")
 	want := "refused invoices 0.3.0 in production: TierNotTunable\n" +
-		"  environments/production.yaml: postgresql.class is a contract field of offering postgresql 16.1.0\n" +
+		"  environments/production.yaml: postgresql.class is a contract field of offering postgresql 16.1.0.\n" +
 		"  valid: storageGB, backupRetentionDays\n" +
 		"  Next: set postgresql.class in configurations[].values and publish a new version"
 	if got := r.Text(); got != want {
@@ -74,7 +74,7 @@ func TestTextMatchesDecision5Example(t *testing.T) {
 }
 
 func TestTextWithoutSubjectOrClosest(t *testing.T) {
-	want := "refused: NoRegistry\n  --registry: m\n  Next: " + entry(t, NoRegistry).Next
+	want := "refused: NoRegistry\n  --registry: M.\n  Next: " + entry(t, NoRegistry).Next
 	if got := New(NoRegistry, "--registry", "m").Text(); got != want {
 		t.Fatalf("got\n%s\nwant\n%s", got, want)
 	}
@@ -97,7 +97,7 @@ func TestUncataloguedKeepsRawCode(t *testing.T) {
 	if r.Code != "NewerWriterCode" || r.CLI != gen.Next || r.MCP != gen.MCP || r.Path != "manifests" {
 		t.Fatalf("got %+v", r)
 	}
-	if !strings.HasSuffix(r.Message, "code not in this Pacto's catalog ("+CatalogVersion+")") || !strings.HasPrefix(r.Message, "the applier refused") {
+	if !strings.HasSuffix(r.Message, "code not in this Pacto's catalog ("+CatalogVersion+").") || !strings.HasPrefix(r.Message, "The applier refused") {
 		t.Fatalf("message %q", r.Message)
 	}
 	if r := Uncatalogued("X", FamilyProvision, "p", "m"); r.CLI != "pacto delivery explain <operation>" || r.MCP != "pacto_delivery_explain" {
@@ -142,7 +142,7 @@ func TestAs(t *testing.T) {
 }
 
 func TestRecordedKeepsAnUncataloguedCode(t *testing.T) {
-	if r := Recorded("RawInfraInArtifact", FamilyApply, "prod/x", "m"); r.Code != RawInfraInArtifact || r.Message != "m" {
+	if r := Recorded("RawInfraInArtifact", FamilyApply, "prod/x", "m"); r.Code != RawInfraInArtifact || r.Message != "M." {
 		t.Errorf("catalogued: %+v", r)
 	}
 	if r := Recorded("FutureCode", FamilyApply, "prod/x", "m"); r.Code != "FutureCode" || r.CLI != entry(t, ManifestRefused).Next || !strings.Contains(r.Message, CatalogVersion) {
@@ -152,7 +152,7 @@ func TestRecordedKeepsAnUncataloguedCode(t *testing.T) {
 
 func TestStalePlanSaysItOnce(t *testing.T) {
 	r := StalePlan("intent_digest", "sha256:old", "sha256:new")
-	if r.Code != PlanStale || r.Path != "intent_digest" || r.Message != "the plan changed since intent sha256:old was reviewed; it is now sha256:new: review the new plan" {
+	if r.Code != PlanStale || r.Path != "intent_digest" || r.Message != "The plan changed since intent sha256:old was reviewed; it is now sha256:new: review the new plan." {
 		t.Errorf("%+v", r)
 	}
 }
@@ -165,7 +165,7 @@ func TestOf(t *testing.T) {
 	if got, ok := Of(fmt.Errorf("wrapped: %w", r)); !ok || got != r {
 		t.Fatalf("a wrapped refusal: %+v %v", got, ok)
 	}
-	if got, ok := Of(errors.New("StageFrozen: a rollback failed")); !ok || got.Code != StageFrozen || got.Path != "" || got.Message != "a rollback failed" {
+	if got, ok := Of(errors.New("StageFrozen: a rollback failed")); !ok || got.Code != StageFrozen || got.Path != "" || got.Message != "A rollback failed." {
 		t.Fatalf("a coded message: %+v %v", got, ok)
 	}
 	for _, err := range []error{nil, errors.New("no code here"), errors.New("NoSuchCode: x"), errors.New(string(AllowedListUnchecked) + ": x")} {

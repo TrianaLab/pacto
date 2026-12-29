@@ -1442,7 +1442,7 @@ func firstConfigSchema(m map[string]any) string {
 func mergeConfigSchema(dir string, m map[string]any, props []ConfigProperty) (string, []byte, error) {
 	rel := firstConfigSchema(m)
 	if rel == "" || !filepath.IsLocal(rel) {
-		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("add_config_properties needs a configuration with a local schema file, got %q", rel))
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("The argument add_config_properties needs a configuration with a local schema file, got %q", rel))
 	}
 	existing, err := os.ReadFile(filepath.Join(dir, rel))
 	if errors.Is(err, fs.ErrNotExist) {

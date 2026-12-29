@@ -128,7 +128,7 @@ runs.`,
 // check refuses flags that do not go together.
 func (a bootstrapArgs) check(target string) error {
 	if (a.where != "" || a.budget != 0) && (target != "" || a.apply != "") {
-		return refusal.New(refusal.ArgumentInvalid, "--where", "--where and --budget pick a way in: pass them with no target and no --apply")
+		return refusal.New(refusal.ArgumentInvalid, "--where", "The flags --where and --budget pick a way in: pass them with no target and no --apply")
 	}
 	return a.checkRun(target)
 }
@@ -137,15 +137,15 @@ func (a bootstrapArgs) check(target string) error {
 func (a bootstrapArgs) checkRun(target string) error {
 	switch {
 	case a.apply != "" && (target != "" || a.plan != "" || len(a.inputs) > 0 || a.ref != ""):
-		return refusal.New(refusal.ArgumentInvalid, "--apply", "--apply runs the plan file as it was written: pass no target, --plan, --input or --recipe beside it")
+		return refusal.New(refusal.ArgumentInvalid, "--apply", "The flag --apply runs the plan file as it was written: pass no target, --plan, --input or --recipe beside it")
 	case a.apply == "" && a.from != 1:
-		return refusal.New(refusal.ArgumentInvalid, "--from", "--from resumes a run: pass it with --apply <file>")
+		return refusal.New(refusal.ArgumentInvalid, "--from", "The flag --from resumes a run: pass it with --apply <file>")
 	case target == "" && a.plan != "":
 		return refusal.New(refusal.ArgumentInvalid, "--plan", "name the target to plan: pacto bootstrap <target> --plan "+a.plan)
 	}
 	for _, in := range a.inputs {
 		if name, _, ok := strings.Cut(in, "="); !ok || name == "" {
-			return refusal.New(refusal.ArgumentInvalid, "--input", "--input "+in+" is no name=value")
+			return refusal.New(refusal.ArgumentInvalid, "--input", "The flag --input "+in+" is no name=value")
 		}
 	}
 	return nil
@@ -262,14 +262,14 @@ func applyBootstrap(cmd *cobra.Command, ctx context.Context, d deps, read func(s
 		err = json.Unmarshal(raw, &file)
 	}
 	if err != nil {
-		return refusal.New(refusal.ArgumentInvalid, "--apply", a.apply+" is no plan pacto bootstrap --plan wrote: "+err.Error())
+		return refusal.New(refusal.ArgumentInvalid, "--apply", "The file "+a.apply+" is no plan pacto bootstrap --plan wrote: "+err.Error())
 	}
 	p, err := planBootstrap(read, file.Block+"@"+file.Digest, file.Provider, file.Given)
 	if err != nil {
 		return err
 	}
 	if p.Digest != file.Digest || !reflect.DeepEqual(p.Steps, file.Steps) {
-		return refusal.New(refusal.ArgumentInvalid, "--apply", a.apply+" no longer matches the recipe it names: plan again with pacto bootstrap "+file.Provider+" --plan "+a.apply)
+		return refusal.New(refusal.ArgumentInvalid, "--apply", "The file "+a.apply+" no longer matches the recipe it names: plan again with pacto bootstrap "+file.Provider+" --plan "+a.apply)
 	}
 	w := cmd.OutOrStdout()
 	p.Render(w)

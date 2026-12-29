@@ -54,7 +54,7 @@ func (a *adoptArgs) check(c block.Change, output string) error {
 	if c.Kind == block.KindAdoption || output != "patch" && a.kind == "" && a.step == "" {
 		return nil
 	}
-	return refusal.New(refusal.ArgumentInvalid, "--output", "-o patch, --kind and --step plan an adoption: pacto block plan adoption/<name>")
+	return refusal.New(refusal.ArgumentInvalid, "--output", "The flags -o patch, --kind and --step plan an adoption: pacto block plan adoption/<name>")
 }
 
 // write writes to --out the patch an adoption plan p carries, or any other
@@ -71,7 +71,7 @@ func (a *adoptArgs) write(cmd *cobra.Command, p block.Plan, seen *app.BlockSeen,
 	}
 	f, err := os.OpenFile(a.out, flags, 0o644)
 	if errors.Is(err, fs.ErrExist) {
-		return refusal.New(refusal.ArgumentInvalid, "--out", a.out+" exists: pass --force to overwrite it")
+		return refusal.New(refusal.ArgumentInvalid, "--out", "The file "+a.out+" exists: pass --force to overwrite it")
 	}
 	if err != nil {
 		return err

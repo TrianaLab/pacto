@@ -22,7 +22,7 @@ import (
 // next step.
 func interfaceFindings(c *contract.Contract, fsys fs.FS, result *ValidationResult) {
 	for _, r := range InterfaceRefusals(c, fsys) {
-		result.AddError(r.Path, string(r.Code), r.Message+". Next: "+r.CLI)
+		result.AddError(r.Path, string(r.Code), refusal.Clause(r.Message)+". Next: "+r.CLI)
 	}
 }
 
@@ -46,7 +46,7 @@ func InterfaceRefusals(c *contract.Contract, fsys fs.FS) []refusal.Refusal {
 	add := func(msg string) { out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface", msg)) }
 	if a := c.Interface.Attaches; a != nil && a.Hint != "" && !slices.Contains(a.To, a.Hint) {
 		out = append(out, *refusal.New(refusal.InterfaceInvalid, "interface.attaches.hint",
-			"interface.attaches.hint "+a.Hint+" is none of attaches.to ("+strings.Join(a.To, ", ")+"): a hint is one of the targets"))
+			"The field interface.attaches.hint "+a.Hint+" is none of attaches.to ("+strings.Join(a.To, ", ")+"): a hint is one of the targets"))
 	}
 	p := c.SchemaOf(contract.CoreConfiguration)
 	if p == "" {
@@ -81,7 +81,7 @@ func createsRefusals(ci *contract.CanonicalInterface) []refusal.Refusal {
 		if r.Group == "" && r.Kind == "Secret" {
 			at := fmt.Sprintf("interface.creates[%d]", i)
 			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at,
-				at+" lists the core Secret, which no adapter composes through creates").
+				"The field "+at+" lists the core Secret, which no adapter composes through creates").
 				WithCLI("remove it from interface.creates: a Secret comes through outputs.keys"))
 		}
 	}
@@ -105,7 +105,7 @@ func servesFindings(ci *contract.CanonicalInterface, core map[string]any) []stri
 		}
 		seen[s.Name] = true
 		if s.Route != "" && !needs[s.Route] {
-			out = append(out, fmt.Sprintf("serves[%d].route %s is not a need of the core", i, s.Route))
+			out = append(out, fmt.Sprintf("The route %s of serves[%d] is not a need of the core", s.Route, i))
 		}
 		if s.Allow != "" && s.Allow != contract.ServeAllowAny && !allowList(schemax.NodeAt(core, strings.Split(s.Allow, "."))) {
 			out = append(out, fmt.Sprintf("serves[%d].allow %s is neither %s nor a list of strings whose items pattern refuses *", i, s.Allow, contract.ServeAllowAny))
@@ -307,7 +307,7 @@ func ExtensionOwnerFindings(ext, values map[string]any, setter, prefix, adapter 
 		if owner, _ := schemax.Owner(node); declared && owner != setter {
 			at := prefix + "." + name
 			cli, mcp := refusal.OwnerNext(owner, "", adapter, name)
-			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
+			out = append(out, *refusal.New(refusal.ExtensionOwnerMismatch, at, "The field "+at+" is "+owner+"-owned, so the "+setter+" does not set it").WithCLI(cli).WithMCP(mcp))
 		}
 	}
 	return out

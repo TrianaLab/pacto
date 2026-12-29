@@ -273,7 +273,7 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"text", []string{"describe", "delivery.pacto.trianalab.io/unfreeze"}, false, []string{"inverse:        none"}},
 		{"text", []string{"describe", "adopt"}, false, []string{"inverse:        delivery.pacto.trianalab.io/release", "raisers:        controller", "pacto.readiness"}},
 		{"text", []string{"types"}, false, []string{"delivery.pacto.trianalab.io/adopt", "delivery.pacto.trianalab.io/release"}},
-		{"text", []string{"describe", "scale"}, true, []string{"unknown operation type"}},
+		{"text", []string{"describe", "scale"}, true, []string{"Unknown operation type"}},
 		// This cluster publishes no policy the caller can read, so whether the
 		// promoter inspects the version is unknown, and a person is asked.
 		{"text", append(plan, "--to", cliB), false, []string{"predicted: Held", "pacto.impact", "StageFrozen",
@@ -282,9 +282,9 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"json", append(plan, "--to", cliB), false, []string{`"intentDigest": "sha256:`}},
 		{"text", append(plan, "--to", "v2"), false, []string{"-> " + cliB}},
 		{"text", append(plan, "--to", "1.0.0"), false, []string{"-> " + cliB}},
-		{"text", append(plan, "--to", "9.9.9"), true, []string{`no version "9.9.9" was published for Stage prod/payments-prod. It may take 1.0.0 (` + cliB + ")",
+		{"text", append(plan, "--to", "9.9.9"), true, []string{`No version "9.9.9" was published for Stage prod/payments-prod. It may take 1.0.0 (` + cliB + ")",
 			"pacto delivery candidates --stage <stage>"}},
-		{"text", plan, true, []string{"to is required: name the version to move to"}},
+		{"text", plan, true, []string{"The argument to is required: name the version to move to"}},
 		{"text", []string{"candidates", "-n", "prod", "--stage", "payments-prod"}, false, []string{
 			"stage prod/payments-prod (payments) runs " + cliA + ", candidates from the candidate OCIRepository payments", "VERSION", "1.0.0", cliB}},
 		{"json", []string{"candidates", "-n", "prod", "--stage", "payments-prod"}, false, []string{`"version": "1.0.0"`, `"digest": "` + cliB + `"`}},
@@ -347,7 +347,7 @@ func TestDeliveryHistoryWindowAndService(t *testing.T) {
 		{"text", append(history, "--service", "payments"), true, []string{"--service and --domain need --all"}},
 		{"text", append(history, "--domain", "d"), true, []string{"--service and --domain need --all"}},
 		{"text", []string{"history", "--all", "--domain", "d"}, true, []string{"--domain needs --service"}},
-		{"text", append(history, "--since", "30m", "--until", "2h"), true, []string{"since is after until"}},
+		{"text", append(history, "--since", "30m", "--until", "2h"), true, []string{"The since time is after the until time"}},
 		{"text", append(history, "--until", "yesterday"), true, []string{"--until takes an RFC 3339 time or a duration", `"yesterday"`}},
 		{"text", append(history, "--since", "soon"), true, []string{"--since takes an RFC 3339 time"}},
 	})

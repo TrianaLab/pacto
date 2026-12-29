@@ -158,7 +158,7 @@ func TestImplementsRefusalPinsTheInterfaceNow(t *testing.T) {
 	_, err := k.PlanChange(t.Context(), c)
 	r, ok := refusal.As(err)
 	now := "oci://reg.io/acme/interfaces/pg:1.1.0@sha256:pg11"
-	if !ok || r.Path != "edit.implements" || !strings.HasSuffix(r.Message, "the newest revision of the interface x implements is "+now) || !strings.Contains(r.CLI, now) {
+	if !ok || r.Path != "edit.implements" || !strings.HasSuffix(r.Message, "the newest revision of the interface x implements is "+now+".") || !strings.Contains(r.CLI, now) {
 		t.Fatalf("refusal = %+v", r)
 	}
 }

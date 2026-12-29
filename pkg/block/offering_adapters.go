@@ -92,8 +92,8 @@ func atOwningLevel(oc *contract.Contract, files map[string][]byte, b producer.Bi
 		node = maps.Clone(node)
 		node["default"] = bindingValue(b, r.Path)
 		name := path.Base(iface)
-		refused[i].Message = field + " is a field teams fill, owned by the interface " + name + " (" + LevelName(3) +
-			"): its default is set there for every offering of it, never by the offering (" + LevelName(2) + "), which sets only its adapters' platform fields"
+		refused[i].WithMessage("The field " + field + " is one teams fill, owned by the interface " + name + " (" + LevelName(3) +
+			"): its default is set there for every offering of it, never by the offering (" + LevelName(2) + "), which sets only its adapters' platform fields")
 		call := CallOf(Change{Kind: KindInterface, Name: name, Registry: registry}, map[string]any{"core.properties." + field: node})
 		_ = refused[i].Corrects(call.CLI, call.MCP) // sets it in place
 	}
@@ -171,7 +171,7 @@ func DropUndeclared(producers []byte, set map[string]any, read func(Ref) *contra
 func staticAt(rep adapterkit.Report, ref, at string) ([]refusal.Refusal, []Note) {
 	var out []refusal.Refusal
 	for _, f := range rep.Refusals {
-		f.Message = ref + " " + f.Path + ": " + f.Message
+		f.WithMessage("The adapter " + ref + " refuses " + f.Path + ": " + refusal.Clause(f.Message))
 		f.Path = at
 		out = append(out, f)
 	}
@@ -207,7 +207,7 @@ func (k *Kernel) proofsAt(ctx context.Context, rep adapterkit.Report, ref, at st
 	held, unknown, refused := p.Judge(rep, true)
 	switch {
 	case refused != "":
-		return refusal.New(refusal.AdapterNotConformant, at, ref+": "+refused).WithCLI(next).WithMCP(`pacto_block_test {"ref":"` + pinned + `"}`), nil
+		return refusal.New(refusal.AdapterNotConformant, at, "The adapter "+ref+" does not conform: "+refused).WithCLI(next).WithMCP(`pacto_block_test {"ref":"` + pinned + `"}`), nil
 	case unknown != "":
 		if strings.Contains(unknown, "--trust-file") {
 			next += " --trust-file <file>" // the proofs read once the trust list does
@@ -269,10 +269,10 @@ func (k *Kernel) boundAdapter(ctx context.Context, oc *contract.Contract, r Ref,
 	ad, ab, err := validation.ReadOfferingAdapter(c, filesFS(blk.Files))
 	ad.Bundle = adapterkit.Bundle{Ref: r.String(), Contract: c, Files: blk.Files, Signer: blk.Provenance.Signer}
 	if err != nil {
-		return ad, ab, refusal.New(refusal.AdapterInterfaceMismatch, at, r.String()+": "+err.Error())
+		return ad, ab, refusal.New(refusal.AdapterInterfaceMismatch, at, "Pacto could not read "+r.String()+": "+err.Error())
 	}
 	if oc.Service.Implements == nil || !sameInterface(oc.Service.Implements.Ref, c.Service.Implements.Ref) {
-		return ad, ab, refusal.New(refusal.AdapterInterfaceMismatch, at, r.String()+" implements "+c.Service.Implements.Ref+", not the interface the offering implements")
+		return ad, ab, refusal.New(refusal.AdapterInterfaceMismatch, at, "The reference "+r.String()+" implements "+c.Service.Implements.Ref+", not the interface the offering implements")
 	}
 	return ad, ab, nil
 }

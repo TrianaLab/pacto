@@ -211,7 +211,7 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 		t.Fatalf("%+v %v", uses, err)
 	}
 	_, err = NewService(nil, nil).BlockKernel().PlanChange(ctx, block.Change{Kind: block.KindService, Name: "edge-gw", Registry: "reg.io/acme", Action: block.ActionDelete})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, "2 configurations still use edge-gw (shop at route-a.gateway and shop at route-b.gateway)") {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, "The service edge-gw is in use: 2 configurations still use edge-gw (shop at route-a.gateway and shop at route-b.gateway)") {
 		t.Fatal(err)
 	}
 }

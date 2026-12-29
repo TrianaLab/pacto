@@ -38,7 +38,7 @@ func dashboardAcceptPlan(svc *app.Service, trust func(context.Context) (app.Inst
 		repo := revisionRepo(rev)
 		if repo == "" {
 			return dashboard.AcceptPlanAnswer{Refusal: dashboard.AcceptRefused(refusal.New(refusal.NotPublished, "service",
-				rev.Contract.Service.Name+" names no bundle repository: declare publish.bundle and publish it first").WithCLI("pacto ci --publish ."))}, nil
+				"The service "+rev.Contract.Service.Name+" names no bundle repository: declare publish.bundle and publish it first").WithCLI("pacto ci --publish ."))}, nil
 		}
 		opts := app.AcceptOptions{Ref: repo, Proposed: fromDraft == "", Trust: trust}
 		if fromDraft != "" {
@@ -124,7 +124,7 @@ func (d *dashboardDeclarer) AcceptRanges(r *http.Request, t dashboard.AcceptTarg
 	}
 	repo := revisionRepo(t.Rev)
 	if repo == "" {
-		return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotPublished, name+" names no bundle repository: declare publish.bundle and publish it first", "pacto ci --publish .")}, nil
+		return &dashboard.AcceptExecuteAnswer{Refusal: refused(refusal.NotPublished, "The service "+name+" names no bundle repository: declare publish.bundle and publish it first", "pacto ci --publish .")}, nil
 	}
 	cmd := acceptCommandOf(repo, in.FromDraft, in.IntentDigest)
 	who := d.id.state(ctx).Person.User

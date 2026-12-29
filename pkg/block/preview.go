@@ -204,7 +204,7 @@ func previewable(c Change, at string) error {
 		// A preview publishes a prerelease to the registry and runs it in
 		// a cluster; a checkout is a folder on one machine, which neither
 		// reads, and a preview never writes it (cold test r13 B3).
-		return refusal.New(refusal.ArgumentInvalid, at, c.Name+" is a checkout, a folder on your machine: a preview runs a revision the registry holds in a temporary environment, "+
+		return refusal.New(refusal.ArgumentInvalid, at, "The folder "+c.Name+" is a checkout, a folder on your machine: a preview runs a revision the registry holds in a temporary environment, "+
 			"so it cannot run a checkout's change, and it never writes the folder. Publish the checkout first (pacto publish "+c.Name+"), then preview service/<name>").
 			WithCLI("pacto publish " + c.Name)
 	case c.Action != "" && c.Action != ActionEdit:
@@ -228,7 +228,7 @@ func NamesCheckout(name string) bool {
 }
 
 // NothingToPreview is why a preview of no change is refused.
-const NothingToPreview = "nothing to try: a temporary environment runs new services and service changes, so place a service first"
+const NothingToPreview = "Nothing to try: a temporary environment runs new services and service changes, so place a service first."
 
 // CheckPreviewable refuses, before anything is read for the preview (its
 // environment offering), the first reviewed plan a preview cannot run, by
@@ -396,7 +396,7 @@ func ExtendChange(ref Ref, expires string) (Change, error) {
 func previewEdit(ref Ref, set func(env string) map[string]any) (Change, error) {
 	m := previewVersion.FindStringSubmatch(ref.Version)
 	if m == nil || m[3] != "" || ref.Digest == "" || ref.Repo == "" {
-		return Change{}, refusal.New(refusal.ArgumentInvalid, "refs", "oci://"+ref.String()+" is no live preview revision: pass the ref and digest the preview's newest steps answered")
+		return Change{}, refusal.New(refusal.ArgumentInvalid, "refs", "The reference oci://"+ref.String()+" is no live preview revision: pass the ref and digest the preview's newest steps answered")
 	}
 	pinned := Ref{Repo: ref.Repo, Digest: ref.Digest}
 	return Change{Kind: KindService, Name: path.Base(ref.Repo), Registry: path.Dir(ref.Repo), Start: &Start{Revision: &pinned}, Preview: m[1],

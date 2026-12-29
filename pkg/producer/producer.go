@@ -265,5 +265,5 @@ func pin(at, ref string) []refusal.Refusal {
 	if pinned(ref) {
 		return nil
 	}
-	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}
+	return []refusal.Refusal{*refusal.New(refusal.BlockRefNotPinned, at, "The reference "+ref+" names no sha256 digest, so what it installs may change: pin it with @sha256:<digest>")}
 }

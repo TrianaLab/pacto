@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -174,7 +175,7 @@ func (r *Refusal) Type() string { return r.typ }
 func (r *Refusal) WithCause(err error) *Refusal {
 	if err != nil {
 		r.bare, r.caused = r.Message, true
-		r.Message += ": " + Redact(err.Error())
+		r.Message = Sentence(Clause(r.Message) + ": " + Redact(err.Error()))
 	}
 	return r
 }
@@ -269,7 +270,46 @@ func New(code Code, path, message string) *Refusal {
 	if !ok || e.Family == FamilyInfo {
 		panic("refusal: " + string(code) + " is not a refusal in " + CatalogVersion)
 	}
-	return &Refusal{Code: code, Path: Redact(path), Message: Redact(message), CLI: e.Next, MCP: e.MCP, Agent: e.Agent}
+	return &Refusal{Code: code, Path: Redact(path), Message: Sentence(Redact(message)), CLI: e.Next, MCP: e.MCP, Agent: e.Agent}
+}
+
+// plainWord is a message's first word when it is an English word in lower
+// case: letters alone (an apostrophe inside), then a space, a comma, a colon and a space,
+// a semicolon or the end. A value (a field path, a reference, a flag, a
+// quoted name, a number) is never one.
+var plainWord = regexp.MustCompile(`^[a-z]+(?:['’][a-z]+)?(?:[ ,;]|:(?:\s|$)|$)`)
+
+// Sentence is message as every refusal says it, on every surface (the
+// dashboard, the CLI and MCP; approved spec C6, maintainer decision 2): a
+// capital letter first and a full stop last. Only an English word is
+// capitalised: a message that opens with a value ("values.x is ...") keeps
+// it as written and is reworded where it is built to open with words, which
+// TestRefusalsAreSentences enforces. New builds every refusal through it.
+func Sentence(message string) string {
+	m := strings.TrimSpace(message)
+	if m == "" {
+		return m
+	}
+	if plainWord.MatchString(m) {
+		m = strings.ToUpper(m[:1]) + m[1:]
+	}
+	if !strings.HasSuffix(m, ".") && !strings.HasSuffix(m, "?") && !strings.HasSuffix(m, "!") {
+		m += "."
+	}
+	return m
+}
+
+// Clause is message without the full stop Sentence ends it with, to go on
+// inside a longer line ("<message>; next ...", "<message>: <cause>").
+func Clause(message string) string {
+	return strings.TrimSuffix(strings.TrimSpace(message), ".")
+}
+
+// WithMessage sets r's message, as New words it (Sentence): the one way a
+// refusal's words change after it is built.
+func (r *Refusal) WithMessage(message string) *Refusal {
+	r.Message = Sentence(Redact(message))
+	return r
 }
 
 // PersonPublishCommand is the one command a person publishes a plan
@@ -287,7 +327,7 @@ const RegistryPlaceholder = "<host/path>"
 // DeliveryAbsentMessage is the one sentence every surface (the dashboard,
 // the CLI, every delivery tool and pacto_capabilities) gives for a cluster
 // that does not serve delivery (cold test 10, C27).
-const DeliveryAbsentMessage = "this cluster does not serve delivery.pacto.trianalab.io: install pacto-operator with delivery.enabled=true"
+const DeliveryAbsentMessage = "This cluster does not serve delivery.pacto.trianalab.io: install pacto-operator with delivery.enabled=true."
 
 // DeliveryAbsent is the refusal of a delivery call to a cluster that does
 // not serve delivery, at path.
@@ -311,7 +351,7 @@ func Uncatalogued(raw string, family Family, path, message string) *Refusal {
 	if !ok {
 		code = catalog[slices.IndexFunc(catalog, func(e Entry) bool { return e.Family == family })].Code
 	}
-	r := New(code, path, message+": code not in this Pacto's catalog ("+CatalogVersion+")")
+	r := New(code, path, Clause(message)+": code not in this Pacto's catalog ("+CatalogVersion+")")
 	r.Code = Code(raw)
 	return r
 }
@@ -478,9 +518,9 @@ var transportCodes = []Code{RegistryUnreadable, ClusterUnreachable, ExportCluste
 func (r Refusal) Served() Refusal {
 	if slices.Contains(transportCodes, r.Code) {
 		e, _ := Lookup(r.Code) // every transport code is in the catalog
-		r.Message = e.Meaning + "; run the same request with the CLI on your machine to see why"
+		r.Message = Sentence(e.Meaning + "; run the same request with the CLI on your machine to see why")
 	} else if r.caused {
-		r.Message = r.bare + ": " + CauseHidden
+		r.Message = Sentence(Clause(r.bare) + ": " + CauseHidden)
 	}
 	r.bare, r.caused = "", false
 	return r

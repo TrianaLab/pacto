@@ -50,7 +50,7 @@ func (cs blockCatalogs) Entries(ctx context.Context, c block.Catalog) ([]block.B
 	}
 	pack, err := decodePack(ctx, reg, ref.Repo, head)
 	if err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, subject, at+" is no catalog pack").WithCause(err)
+		return nil, refusal.New(refusal.ArgumentInvalid, subject, "The reference "+at+" is no catalog pack").WithCause(err)
 	}
 	var out []block.Block
 	for _, e := range pack.Entries {

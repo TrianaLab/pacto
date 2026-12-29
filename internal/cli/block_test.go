@@ -390,7 +390,7 @@ func TestBlockPublishPlanFile(t *testing.T) {
 	}
 	// a coded refusal whose next step points a context at a cluster, never retry (unified audit R5-35)
 	if _, _, err := w.run(t, "publish", "service", "--start", "workload:invoices", "--registry", "r", "--intent", "sha256:i"); !isCode(err, refusal.ClusterUnreachable) ||
-		!strings.Contains(err.Error(), "planning a workload reads the cluster, and no kubeconfig context reaches one: no kubeconfig") {
+		!strings.Contains(err.Error(), "Planning a workload reads the cluster, and no kubeconfig context reaches one: no kubeconfig") {
 		t.Fatal(err)
 	} else if r, _ := refusal.As(err); r.CLI != ClusterContextNext {
 		t.Fatal(r.CLI)
@@ -434,7 +434,7 @@ func TestBlockCaller(t *testing.T) {
 	svc := app.NewService(nil, nil)
 	a := &blockArgs{req: app.DeclareRequest{Registry: "r", Detected: "k8s:pacto-system/detected"}}
 	inferred := block.Change{Kind: block.KindOffering, Start: &block.Start{Inferred: &block.Ref{Repo: "r/x"}}}
-	if _, err := a.caller(cmd, svc, defaultDeps(), inferred); err == nil || !strings.Contains(err.Error(), "reading the detection k8s:pacto-system/detected reads the cluster") {
+	if _, err := a.caller(cmd, svc, defaultDeps(), inferred); err == nil || !strings.Contains(err.Error(), "Reading the detection k8s:pacto-system/detected reads the cluster") {
 		t.Fatal(err)
 	}
 	a.req.Detected = "detected.json"
@@ -641,8 +641,8 @@ func TestUnregisteredStartIsNoStart(t *testing.T) {
 	noKube(t)
 	t.Chdir(t.TempDir())
 	for args, want := range map[string]string{
-		"--start=upgrade-origin:oci://r/x:2.0.0@sha256:o": "reading the service's contract",
-		"--upgrade-origin":          "reading the service's contract",
+		"--start=upgrade-origin:oci://r/x:2.0.0@sha256:o": "Reading the service's contract",
+		"--upgrade-origin":          "Reading the service's contract",
 		"--start=revision:sha256:v": "No revision start is registered for kind golden-path",
 	} {
 		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", args)
@@ -891,7 +891,7 @@ func TestBlockTestSandboxCLI(t *testing.T) {
 		t.Fatalf("%v %q", err, out)
 	}
 	w.sandbox = fakeSandbox{err: refusal.New(refusal.ProvisionTooLarge, "sandbox", "too big")}
-	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: too big") {
+	if out, _, err = w.run(t, "test", fakeRef, "--sandbox"); !isCode(err, refusal.ProvisionTooLarge) || !strings.Contains(out, "sandbox: ProvisionTooLarge: Too big.") {
 		t.Fatalf("%v %q", err, out)
 	}
 }
@@ -1069,7 +1069,7 @@ func TestBlockVariablesGoWithAGoldenPathStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.start = "golden-path:oci://r/p:1.0.0@sha256:p"
-	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "reading /nope.yaml") {
+	if _, err := a.change("golden-path/x"); err == nil || !strings.Contains(err.Error(), "Reading /nope.yaml") {
 		t.Fatal(err)
 	}
 }

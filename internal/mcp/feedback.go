@@ -106,7 +106,7 @@ func registerFeedback(server *mcpsdk.Server, version string, limiter *feedbackLi
 		caller, _ := callerOf(ctx, req)
 		if ok, frees := limiter.allow(caller); !ok {
 			return nil, nil, refusal.New(refusal.FeedbackRateLimited, "pacto_feedback",
-				fmt.Sprintf("%s in this hour already; the window frees at %s", words.Count(feedbackPerHour, "report", "reports"), frees.UTC().Format(time.RFC3339)))
+				fmt.Sprintf("You sent %s in this hour already; the window frees at %s", words.Count(feedbackPerHour, "report", "reports"), frees.UTC().Format(time.RFC3339)))
 		}
 		msg, err := checkFeedback(ctx, server, a)
 		if err != nil {
@@ -130,7 +130,7 @@ func checkFeedback(ctx context.Context, server *mcpsdk.Server, a FeedbackArgs) (
 		return "", refusal.New(refusal.ArgumentInvalid, "message", fmt.Sprintf("the message is %s; at most %d", words.Count(len(a.Message), "byte", "bytes"), runrecord.MaxFeedbackMessage))
 	}
 	if _, ok := refusal.Parse(a.Code); a.Code != "" && !ok {
-		return "", refusal.New(refusal.ArgumentInvalid, "code", fmt.Sprintf("%q is no refusal code of this Pacto", a.Code))
+		return "", refusal.New(refusal.ArgumentInvalid, "code", fmt.Sprintf("The code %q is no refusal code of this Pacto", a.Code))
 	}
 	if strings.Contains(a.Tool, "://") || !servedNames(ctx, server)(a.Tool) {
 		return "", refusal.New(refusal.ArgumentInvalid, "tool", fmt.Sprintf("this server serves no tool or prompt %q", a.Tool)).WithMCP("pacto_capabilities")

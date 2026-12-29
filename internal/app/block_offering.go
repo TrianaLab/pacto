@@ -38,7 +38,7 @@ func (pl offeringPlanner) Plan(ctx context.Context, c block.Change) (block.Plan,
 		return planLifecycle(ctx, pl.s, c)
 	}
 	if c.Edit != nil && len(c.Edit.Set) > 0 && c.Start != nil {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "edit binds a published offering to its adapters: "+
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "The field edit binds a published offering to its adapters: "+
 			"publish the "+c.Start.Name()+" draft first, then bind it with edit and no start")
 	}
 	switch c.Start.Name() {

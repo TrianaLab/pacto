@@ -96,7 +96,7 @@ func assertApplierOverlapRefused(t *testing.T, out string) {
 		Refusals     []struct{ Code, Message string }
 	}
 	if err := json.Unmarshal([]byte(out), &plan); err != nil || plan.IntentDigest != "" || len(plan.Refusals) != 1 ||
-		plan.Refusals[0].Code != "ApplierOverlap" || !strings.Contains(plan.Refusals[0].Message, "argocd argo-prod") || !strings.Contains(plan.Refusals[0].Message, "flux flux-prod") {
+		plan.Refusals[0].Code != "ApplierOverlap" || !strings.Contains(plan.Refusals[0].Message, "argocd source argo-prod") || !strings.Contains(plan.Refusals[0].Message, "flux source flux-prod") {
 		t.Fatalf("%v %s", err, out)
 	}
 }

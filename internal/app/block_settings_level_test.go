@@ -49,9 +49,9 @@ func TestLoweringTheLevelHandsObjectsOverFirst(t *testing.T) {
 		objs[i] = block.TouchedObject{GVK: block.GVK{Kind: "OCIRepository"}, Namespace: "payments", Name: "pay-" + string(rune('a'+i)), Relation: block.RelationManaged}
 	}
 	for want, read := range map[string]func(context.Context) (block.TouchedPage, error){
-		"no inventory":                 nil,
+		"No inventory":                 nil,
 		"could not be read (down)":     page(block.TouchedPage{}, errors.New("down")),
-		"cut short":                    page(block.TouchedPage{Partial: "cut short"}, nil),
+		"Cut short":                    page(block.TouchedPage{Partial: "cut short"}, nil),
 		"OCIRepository payments/pay-a": page(block.TouchedPage{Objects: objs}, nil),
 		"2 more: hand each over":       page(block.TouchedPage{Objects: objs}, nil),
 	} {

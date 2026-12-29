@@ -33,7 +33,7 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 	case c.Version == "":
 		return refuse(refusal.VersionRequired, "set the version the golden path is published at")
 	case verr != nil || v.Prerelease() != "":
-		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+		return refuse(refusal.VersionConflict, "The version "+c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case c.Action == block.ActionRetire:
 		// a retire marks the golden path deprecated: its services keep running and new ones no longer start from it
 		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  lifecycle:\n    status: deprecated\n", c.Name, c.Version)

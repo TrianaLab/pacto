@@ -364,7 +364,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.publishBundle(t, e.host+"/acme/invoices", "1.0.0", e.invoicesBaseline("1.0.0", ""), nil)
 	p, de := e.planRefused(t, e.createReq(t))
-	want := "invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
+	want := "The name invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>."
 	if de.Code != refusal.ServiceExists || de.Message != want || strings.Contains(de.CLI, "invoices") || len(p.Drafts) != 0 || p.DraftsTotal != 0 || p.IntentDigest != "" {
 		t.Fatalf("%+v %+v", de, p)
 	}
@@ -882,7 +882,7 @@ func TestCreatedDraftExtraContentRefused(t *testing.T) {
 			e.pushEdited(t, "draft-2", mutate)
 			e.login(personToken("ana@acme.com"))
 			_, de := e.planRefused(t, e.accept(t, "ana@acme.com", "draft-2"))
-			if want := e.host + "/acme/invoices:draft-2 holds content its golden path and values do not produce: create the service again"; de.Code != refusal.DraftNotFound || de.Message != want {
+			if want := "The tag " + e.host + "/acme/invoices:draft-2 holds content its golden path and values do not produce: create the service again."; de.Code != refusal.DraftNotFound || de.Message != want {
 				t.Fatalf("%+v", de)
 			}
 		})
@@ -989,7 +989,7 @@ func TestCreateAcceptsOnlyCreatedDraft(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.declareEnv.agentDraft(t)
 	e.login(personToken("ana@acme.com"))
-	want := e.host + "/acme/invoices:draft-1 holds no created draft of invoices"
+	want := "The tag " + e.host + "/acme/invoices:draft-1 holds no created draft of invoices."
 	if _, de := e.planRefused(t, e.accept(t, "ana@acme.com", "draft-1")); de.Code != refusal.DraftNotFound || de.Message != want {
 		t.Fatalf("%+v", de)
 	}
@@ -1000,7 +1000,7 @@ func TestCLIDeclareRefusesCreatedDraft(t *testing.T) {
 	e.agentDraft(t, "ana@acme.com")
 	e.login(personToken("ana@acme.com"))
 	_, de := e.planRefused(t, e.fromDraft("draft-1"))
-	want := e.host + "/acme/invoices:draft-1 is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
+	want := "The tag " + e.host + "/acme/invoices:draft-1 is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from."
 	if de.Code != refusal.DraftNotFound || de.Message != want {
 		t.Fatalf("%+v", de)
 	}
@@ -1328,7 +1328,7 @@ func heldGoldenPathPlan(t *testing.T, e *createEnv, trust *delivery.TrustConfig)
 	k := e.svc.BlockKernel()
 	p, err := k.PlanChange(kernelCtx(t.Context(), base), c)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.BlockSignatureUnverified || !slices.Equal(p.NeedsPerson, []refusal.Code{refusal.BlockSignatureUnverified}) ||
-		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns) || err.Error() != p.Refusals[0].Error() {
+		p.IntentDigest != "" || len(p.Refusals) != 1 || !strings.HasSuffix(p.Refusals[0].Message, "; "+whoSigns+".") || err.Error() != p.Refusals[0].Error() {
 		t.Fatalf("%+v %v", p, err)
 	}
 	// Nothing is stored, so nothing claims to be held; the next step names
@@ -1487,7 +1487,7 @@ func TestEnvironmentNotDeclared(t *testing.T) {
 	if len(de.Refusals) != 1 || de.Code != refusal.EnvironmentNotDeclared {
 		t.Fatalf("%+v", de)
 	}
-	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Path != "environments[staging]" || r.Message != "the golden path declares no environment staging" {
+	if r := de.Refusals[0]; r.Code != refusal.EnvironmentNotDeclared || r.Path != "environments[staging]" || r.Message != "The golden path declares no environment staging." {
 		t.Fatalf("%+v", r)
 	}
 }

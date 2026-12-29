@@ -331,7 +331,7 @@ func TestDashboardDeclareRefusesRepoOfOtherWorkload(t *testing.T) {
 	pl := &app.DeclarePlan{InferredFrom: "k8s:dev/Deployment/invoices", BundleRepo: "r/invoices",
 		Drafts: []app.DraftView{{Tag: "draft-1", From: app.Declared{InferredFrom: "k8s:billing/Deployment/invoices"}}}}
 	r := ownedBy(pl)
-	expect(t, r != nil && r.Code == "NotAllowed" && r.Message == "r/invoices belongs to k8s:billing/Deployment/invoices", "refusal %+v", r)
+	expect(t, r != nil && r.Code == "NotAllowed" && r.Message == "The repository r/invoices belongs to k8s:billing/Deployment/invoices.", "refusal %+v", r)
 	pl.Drafts = nil
 	pl.Baseline = &app.DeclareBaseline{From: app.Declared{InferredFrom: "k8s:dev/Deployment/invoices", Cluster: "uid-prod"}}
 	pl.Cluster = "uid-dev"
@@ -628,7 +628,7 @@ func TestDeclareAcceptSignerMismatchStopsBeforeTag(t *testing.T) {
 	h.freshLogin(t, testutil.TokenWith(map[string]string{"sub": "mallory@acme.com", "email": "ana@acme.com", "email_verified": "true", "iss": "https://accounts.google.com"}))
 	p := h.plan(t, dashboard.DeclareInput{})
 	out := h.accept(t, wl, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "sign"})
-	expect(t, out.Refusal != nil && out.Refusal.Code == "SignerUnverified" && strings.Contains(out.Refusal.Message, "nothing was tagged") && !slices.Contains(h.tags(t), "0.1.0"), "answer %+v tags %v", out, h.tags(t))
+	expect(t, out.Refusal != nil && out.Refusal.Code == "SignerUnverified" && strings.Contains(out.Refusal.Message, "Nothing was tagged") && !slices.Contains(h.tags(t), "0.1.0"), "answer %+v tags %v", out, h.tags(t))
 }
 
 func TestDeclarePlanFromDraftShowsUnbacked(t *testing.T) {

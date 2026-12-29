@@ -61,18 +61,18 @@ func (c *demoCreator) plan(who string, p dashboard.CreateServicePath, in dashboa
 	initCLI := demoInitCLI(p, in)
 	repo := cmp.Or(in.Repository, demoDeclareRegistry+"/"+in.Name)
 	if !strings.HasPrefix(repo, demoDeclareRegistry+"/") || repo[strings.LastIndex(repo, "/")+1:] != in.Name {
-		ans.Refusal = dashboard.Refused(refusal.New(refusal.RepositoryOutsideRegistry, dashboard.RequestPath, repo+" is not a repository of "+in.Name+" under "+demoDeclareRegistry).WithCLI(initCLI))
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.RepositoryOutsideRegistry, dashboard.RequestPath, "The repository "+repo+" is not a repository of "+in.Name+" under "+demoDeclareRegistry).WithCLI(initCLI))
 		return ans
 	}
 	if p.View.SnapshotForSerialization().Services[fleet.NewServiceKey(in.Name)] != nil {
 		// as the real create answers a name a published version holds
-		ans.Refusal = dashboard.Refused(refusal.New(refusal.ServiceExists, in.Name, in.Name+" is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"))
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.ServiceExists, in.Name, "The name "+in.Name+" is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"))
 		return ans
 	}
 	var from *demoDraft
 	if in.FromDraft != nil {
 		if from = c.draft(in.Name, *in.FromDraft); from == nil {
-			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, in.FromDraft.Tag+" is not a draft of "+in.Name+" with the digest shown"))
+			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, "The tag "+in.FromDraft.Tag+" is not a draft of "+in.Name+" with the digest shown"))
 			return ans
 		}
 	}
@@ -221,7 +221,7 @@ func demoCreateRefusals(p dashboard.CreateServicePath, in dashboard.CreateServic
 			continue
 		case !ok:
 			out = append(out, dashboard.CreateRefused(refusal.New(refusal.OfferingNotAccepted, "offerings["+pick.Offering+"]",
-				pick.Offering+" is not an offering you may consume here: pacto fleet offerings --consumable lists those you may")))
+				"The offering "+pick.Offering+" is not one you may consume here: pacto fleet offerings --consumable lists those you may")))
 			continue
 		}
 		for _, env := range slices.Sorted(maps.Keys(pick.Environments)) {

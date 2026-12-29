@@ -164,7 +164,7 @@ func (d *demoDeclarer) Plan(r *http.Request, w dashboard.DeclareWorkload, in das
 	accept, from := in.Accept, (*demoDraft)(nil)
 	if in.FromDraft != nil {
 		if from = d.draft(w.Key, *in.FromDraft); from == nil {
-			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, in.FromDraft.Tag+" is not a draft of "+w.Name+" with the digest shown"))
+			ans.Refusal = dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, "The tag "+in.FromDraft.Tag+" is not a draft of "+w.Name+" with the digest shown"))
 			return ans, nil
 		}
 	}
@@ -274,7 +274,7 @@ func (d *demoDeclarer) withdraw(w dashboard.DeclareWorkload, ref *dashboard.Draf
 		if ref != nil {
 			tag = ref.Tag
 		}
-		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, tag+" is not a draft of "+w.Name+" with the digest shown"))}
+		return &dashboard.DeclareAcceptAnswer{Refusal: dashboard.Refused(refusal.New(refusal.DraftNotFound, dashboard.RequestPath, "The tag "+tag+" is not a draft of "+w.Name+" with the digest shown"))}
 	}
 	d.drafts[w.Key] = slices.DeleteFunc(d.drafts[w.Key], func(dr demoDraft) bool { return dr.tag == ref.Tag })
 	return &dashboard.DeclareAcceptAnswer{Tag: ref.Tag, Draft: true}
@@ -487,7 +487,7 @@ func demoAcceptPlan(_ context.Context, _ fleet.ServiceKey, rev *fleet.ContractRe
 // nothingProposed is the demo's one answer to accepting proposed ranges for
 // the service name, the plan's and the execution's alike.
 func nothingProposed(name string) *refusal.Refusal {
-	return refusal.New(refusal.AcceptNothingProposed, "service", name+" proposes no range to accept: the demo publishes no inferred record").
+	return refusal.New(refusal.AcceptNothingProposed, "service", "The service "+name+" proposes no range to accept: the demo publishes no inferred record").
 		WithCLI("pacto block plan service/" + contract.OCIScheme + demoDeclareRegistry + "/" + name + " --proposed")
 }
 

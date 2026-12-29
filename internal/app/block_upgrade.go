@@ -64,7 +64,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 	o := c.Service.Origin
 	switch {
 	case o == nil:
-		return nil, refusal.New(refusal.ArgumentInvalid, "service.origin", c.Service.Name+" declares no service.origin: it was not created from a golden path")
+		return nil, refusal.New(refusal.ArgumentInvalid, "service.origin", "The service "+c.Service.Name+" declares no service.origin: it was not created from a golden path")
 	case name != "" && name != c.Service.Name:
 		return nil, refusal.New(refusal.ArgumentInvalid, "name", "the folder holds "+c.Service.Name+", not "+name)
 	case !strings.HasPrefix(o.Ref, contract.OCIScheme):
@@ -80,7 +80,7 @@ func (s *Service) planUpgradeOrigin(ctx context.Context, dir, name string, to bl
 		return nil, err
 	}
 	if base.Digest != o.Digest {
-		return nil, refusal.New(refusal.OriginUpgradeConflict, o.Ref, o.Ref+" now holds "+base.Digest+", not the revision "+o.Digest+" service.origin records: the base of the merge is unknown, so nothing is merged")
+		return nil, refusal.New(refusal.OriginUpgradeConflict, o.Ref, "The repository "+o.Ref+" now holds "+base.Digest+", not the revision "+o.Digest+" service.origin records: the base of the merge is unknown, so nothing is merged")
 	}
 	theirs, err := s.ociTemplate(ctx, contract.OCIScheme+to.String(), trust)
 	if err != nil {
@@ -122,7 +122,7 @@ func (s *Service) upgradeTarget(ctx context.Context, repo string, to block.Ref) 
 		return to, refusal.New(refusal.RegistryUnreadable, repo, "listing the versions of "+repo+": "+err.Error())
 	}
 	if to.Version = semver.Latest(tags); to.Version == "" {
-		return to, refusal.New(refusal.RegistryUnreadable, repo, repo+" holds no version to upgrade to")
+		return to, refusal.New(refusal.RegistryUnreadable, repo, "The repository "+repo+" holds no version to upgrade to")
 	}
 	return to, nil
 }
@@ -282,7 +282,7 @@ func (u *originUpgrade) write() error {
 	for _, name := range append(slices.Sorted(maps.Keys(u.files)), DefaultContractPath) {
 		p := filepath.Join(u.dir, filepath.FromSlash(name))
 		if info, err := os.Lstat(p); err == nil && !info.Mode().IsRegular() {
-			return refusal.New(refusal.OriginUpgradeConflict, name, name+" is no regular file in the working tree: the upgrade never writes through it")
+			return refusal.New(refusal.OriginUpgradeConflict, name, "The path "+name+" is no regular file in the working tree: the upgrade never writes through it")
 		}
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			return err

@@ -95,7 +95,7 @@ func (s *Service) pinImplements(ctx context.Context, c block.Change) (block.Chan
 	}
 	switch {
 	case r.Repo != now:
-		return refuse(refusal.ArgumentInvalid, c.Name+" implements the interface at "+now+", and an adapter follows newer revisions of that interface only: "+
+		return refuse(refusal.ArgumentInvalid, "The offering "+c.Name+" implements the interface at "+now+", and an adapter follows newer revisions of that interface only: "+
 			r.Repo+" is another interface, which a new adapter implements")
 	case r.Digest != "" || r.Version == "":
 		return c, nil // the kernel resolves the digest, as the test does
@@ -104,7 +104,7 @@ func (s *Service) pinImplements(ctx context.Context, c block.Change) (block.Chan
 	if err != nil || head == nil {
 		// publish first: the next step is the publish of the interface plan
 		// (unified audit R13-34, RC18), never a listing
-		return c, refusal.New(refusal.NotPublished, "edit.implements", r.Repo+" holds no version "+r.Version+
+		return c, refusal.New(refusal.NotPublished, "edit.implements", "The repository "+r.Repo+" holds no version "+r.Version+
 			": publish the plan of interface "+path.Base(r.Repo)+" that writes "+r.Version+" first (its plan file, or the pending draft pacto block drafts lists), then plan this adapter again").
 			Corrects(refusal.PersonPublishCommand, `pacto_block_publish {"intent_digest":"<the interface plan's intent digest>","on_behalf_of":"`+refusal.AskPerson+`"}`)
 	}

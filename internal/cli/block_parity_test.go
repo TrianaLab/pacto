@@ -471,7 +471,7 @@ func TestBlockToolsCoverEveryKind(t *testing.T) {
 			t.Fatal(err)
 		}
 		text := res.Content[0].(*mcpsdk.TextContent).Text
-		return res.IsError && strings.Contains(text, "no planner is registered for kind")
+		return res.IsError && strings.Contains(text, "No planner is registered for kind")
 	}
 	if !noPlanner("nope") {
 		t.Fatal("an unknown kind reached a planner")

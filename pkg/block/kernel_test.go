@@ -165,7 +165,7 @@ func TestKernelPlanRefusesUnplannedKinds(t *testing.T) {
 	off := &fakePlanner{err: errors.New("boom")}
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: &fakePlanner{}, KindOffering: off}})
 	_, err := k.PlanChange(t.Context(), Change{Kind: KindGoldenPath})
-	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != "no planner is registered for kind golden-path; registered: service, offering" {
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Message != "No planner is registered for kind golden-path; registered: service, offering." {
 		t.Fatalf("%v", err)
 	}
 	if p, err := k.PlanChange(t.Context(), Change{Kind: KindOffering, Name: "pg"}); err == nil || err.Error() != "boom" || p.Kind != KindOffering || p.Name != "pg" {

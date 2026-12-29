@@ -142,7 +142,7 @@ func TestOwnerRightMessageMatchesUX(t *testing.T) {
 	attested := OwnerClaim{Owner: contract.Owner{Team: "payments"}, Provenance: "attested",
 		Source: "CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml"}
 	r := DecideOwnerRight("invoices", human(google, "eve@acme.com"), attested, billing, &pol, "", ownerNow)
-	want := "service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); " +
+	want := "The field service.owner is attested as team payments (CODEOWNERS:7 at a1b2c3, signed by github.com/acme/invoices/.github/workflows/ci.yml); " +
 		"only payments members or default approvers (platform-admins) may set it"
 	if r.Message != want {
 		t.Fatalf("got  %q\nwant %q", r.Message, want)

@@ -633,7 +633,7 @@ func TestViewedBlocksHideOutsideTheView(t *testing.T) {
 	}
 	viewErr = errors.New("review failed")
 	// Over HTTP the failed review reads fixed words (sec-c p12 fixD).
-	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{}); !res.IsError || !strings.Contains(contentText(res), refusal.Sentence(refusal.CauseHidden)) || strings.Contains(contentText(res), "review failed") {
 		t.Errorf("list with an unreadable view: %s", contentText(res))
 	}
 	if res := blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef}); !res.IsError {
@@ -722,7 +722,7 @@ func TestBlockGetConsumersViewLostAndHistory(t *testing.T) {
 		return map[string]bool{block.ParseRef(pgRef).Repo: true}, nil
 	}}
 	if res := blockCall(t, catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: once})), "pacto_block_get",
-		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), refusal.CauseHidden) || strings.Contains(contentText(res), "review failed") {
+		map[string]any{"ref": pgRef, "detail": "consumers"}); !res.IsError || !strings.Contains(contentText(res), refusal.Sentence(refusal.CauseHidden)) || strings.Contains(contentText(res), "review failed") {
 		t.Errorf("consumers with a view lost: %s", contentText(res))
 	}
 	older := catalogSession(t, mustNew("test", Authoring{}, Modes{Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{Registry: olderBlocks{&fakeBlocks{blocks: []block.Block{pgBlock(t)}}}})}}))
@@ -980,11 +980,11 @@ func TestBlockReadsSayWhatTheyCouldNotRead(t *testing.T) {
 	if m, _ := blockAnswer(t, blockCall(t, s, "pacto_block_get", map[string]any{"ref": pgRef, "detail": "schema"}))["schemaFields"].(map[string]any); m["completeness"] != "partial" || m["partial"] == nil {
 		t.Errorf("schema read in part: %v", m)
 	}
-	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true}); !res.IsError || !strings.Contains(contentText(res), "apiserver down") {
+	if res := blockCall(t, s, "pacto_block_list", map[string]any{"touched": true}); !res.IsError || !strings.Contains(contentText(res), "Apiserver down") {
 		t.Errorf("touched: %s", contentText(res))
 	}
 	plan := blockAnswer(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "orders", "start": map[string]any{"scratch": map[string]any{}}}))
-	if res := blockCall(t, s, "pacto_block_test", map[string]any{"intent_digest": plan["intentDigest"]}); !res.IsError || !strings.Contains(contentText(res), "no cluster") {
+	if res := blockCall(t, s, "pacto_block_test", map[string]any{"intent_digest": plan["intentDigest"]}); !res.IsError || !strings.Contains(contentText(res), "No cluster") {
 		t.Errorf("draft with no caller: %s", contentText(res))
 	}
 }
@@ -1716,7 +1716,7 @@ func TestCorrectedCallNamesEveryField(t *testing.T) {
 	first := refusal.New(refusal.ParameterRequired, "adapterValues.region", "adapterValues.region is required")
 	r := callerNext(first, args, *first, *refusal.New(refusal.ParameterRequired, "adapterValues.subnetGroup", "x"), *refusal.New(refusal.ArgumentInvalid, "name", "y"))
 	if r.MCP != `pacto_block_plan {"edit":{"adapter":"oci://a@sha256:1","adapterValues.region":"<adapterValues.region>","adapterValues.subnetGroup":"<adapterValues.subnetGroup>"},"kind":"offering","name":"postgresql"}` ||
-		!strings.HasSuffix(r.Message, "; also adapterValues.subnetGroup") || args["edit"].(map[string]any)["adapterValues.region"] != nil {
+		!strings.HasSuffix(r.Message, "; also adapterValues.subnetGroup.") || args["edit"].(map[string]any)["adapterValues.region"] != nil {
 		t.Fatalf("%s | %s", r.MCP, r.Message)
 	}
 	bad := refusal.New(refusal.ArgumentInvalid, "start", "start takes one of ...")
@@ -1733,7 +1733,7 @@ func TestCorrectedCallNamesEveryField(t *testing.T) {
 	// a field under no argument goes into a new edit; one under an absent argument opens it; a whole-tool path marks nothing
 	r = callerNext(refusal.New(refusal.ParameterRequired, "region", "x"), map[string]any{"kind": "offering"}, *refusal.New(refusal.ParameterRequired, "values.size", "y"),
 		*refusal.New(refusal.ParameterRequired, "pacto_block_plan", "z"))
-	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size") {
+	if r.MCP != `pacto_block_plan {"edit":{"region":"<region>"},"kind":"offering","values":{"size":"<values.size>"}}` || !strings.HasSuffix(r.Message, "; also values.size.") {
 		t.Fatalf("%s | %s", r.MCP, r.Message)
 	}
 }
@@ -1788,7 +1788,7 @@ func TestBlockPublishFreshPlanHeld(t *testing.T) {
 func TestBlockListCLIArgumentName(t *testing.T) {
 	s := blockServer(t, true, &echoPlanner{})
 	r := structuredRefusal(t, blockCall(t, s, "pacto_block_list", map[string]any{"limit": 5}))
-	if r == nil || r.Path != "limit" || r.Message != "limit is the CLI's --limit; pacto_block_list names it page_size" || r.MCP != `pacto_block_list {"page_size":5}` {
+	if r == nil || r.Path != "limit" || r.Message != "The argument limit is the CLI's --limit; pacto_block_list names it page_size." || r.MCP != `pacto_block_list {"page_size":5}` {
 		t.Fatalf("%+v", r)
 	}
 	r = structuredRefusal(t, blockCall(t, s, "pacto_block_plan", map[string]any{"kind": "service", "name": "x", "limit": 5}))

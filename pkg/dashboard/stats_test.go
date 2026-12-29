@@ -476,7 +476,7 @@ func TestStatsOperationCheckFailureIs503(t *testing.T) {
 	}
 	srv := statsServer(t, restrictedOpts(t, failing))
 	code, raw := fetch(t, srv, "/api/stats")
-	if code != http.StatusServiceUnavailable || !strings.Contains(raw, "PermissionCheckFailed") || !strings.Contains(raw, "checking your Kubernetes permissions failed") {
+	if code != http.StatusServiceUnavailable || !strings.Contains(raw, "PermissionCheckFailed") || !strings.Contains(raw, "Checking your Kubernetes permissions failed") {
 		t.Fatalf("permission failure = %d %s", code, raw)
 	}
 }

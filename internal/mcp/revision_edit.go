@@ -190,7 +190,7 @@ func missingLocalRef(dir string, in EditInput) error {
 			continue
 		}
 		if _, err := os.Stat(filepath.Join(dir, r.ref)); err != nil {
-			return refusal.New(refusal.ArgumentInvalid, strings.TrimPrefix(r.at, "edit."), r.ref+" is no offering reference and no folder beside the service: "+
+			return refusal.New(refusal.ArgumentInvalid, strings.TrimPrefix(r.at, "edit."), "The reference "+r.ref+" is no offering reference and no folder beside the service: "+
 				"name the offering by the oci:// reference pacto_block_list {kind: offering} lists, or a folder that holds a pacto.yaml").
 				WithCLI("pacto block list --registry <registry> --kind offering").WithMCP(offeringRefNext)
 		}
@@ -204,7 +204,7 @@ func localRef(in EditInput) error {
 	refs := addedRefs(in)
 	for _, r := range refs {
 		if r.ref != "" && !strings.HasPrefix(r.ref, contract.OCIScheme) { // an empty one fails validation
-			return refusal.New(refusal.ExecuteNeedsStdio, r.at, r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
+			return refusal.New(refusal.ExecuteNeedsStdio, r.at, "The reference "+r.ref+" is a local contract, read from a folder, and a published revision has none beside it: "+
 				"reference the published contract by oci://, or edit the service's folder beside it: pacto block plan service/./<dir> on the CLI, or pacto_edit over pacto mcp --transport stdio").
 				WithCLI("pacto block plan service/./<dir>")
 		}

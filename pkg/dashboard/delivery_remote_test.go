@@ -293,7 +293,7 @@ func TestRemoteWritesRefuse(t *testing.T) {
 			body = map[string]any{"decision": "approve"}
 		}
 		code, out := call(t, c.method, base+"/api/delivery/"+c.path, body)
-		expect(t, code == http.StatusConflict && out["code"] == "RemoteClusterReadOnly" && strings.HasSuffix(out["detail"].(string), c.next),
+		expect(t, code == http.StatusConflict && out["code"] == "RemoteClusterReadOnly" && strings.HasSuffix(out["detail"].(string), c.next+"."),
 			"%s %s: %d %v", c.method, c.path, code, out)
 	}
 	expect(t, len(home.planned)+len(home.proposed)+len(home.approved)+len(home.cancelled) == 0, "nothing acted at home")

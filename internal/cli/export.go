@@ -319,7 +319,7 @@ func detectedJoins(ctx context.Context, d deps, namespaces []string, policyNS st
 // export never mixes with files already there.
 func writeChartDir(dir string, files map[string][]byte) error {
 	if entries, _ := os.ReadDir(dir); len(entries) > 0 {
-		return refusal.New(refusal.ArgumentInvalid, "--output", dir+" is not empty: name a new folder")
+		return refusal.New(refusal.ArgumentInvalid, "--output", "The folder "+dir+" is not empty: name a new folder")
 	}
 	for p, b := range files {
 		path := filepath.Join(dir, filepath.FromSlash(p))

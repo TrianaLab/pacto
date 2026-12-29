@@ -57,7 +57,7 @@ const (
 func Attach(a, t AttachSide, envs []string) ([]Attachment, *refusal.Refusal) {
 	what := a.Offering
 	if a.Interface == nil || a.Interface.Contract.Interface == nil || a.Interface.Contract.Interface.Attaches == nil {
-		return nil, notAccepted(what + " implements no interface that declares interface.attaches, so it attaches to nothing").
+		return nil, notAccepted("The offering " + what + " implements no interface that declares interface.attaches, so it attaches to nothing").
 			WithCLI("attach an offering whose interface declares interface.attaches")
 	}
 	attaches, name := a.Interface.Contract.Interface.Attaches, a.Interface.Contract.Service.Name

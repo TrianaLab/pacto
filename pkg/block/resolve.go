@@ -50,7 +50,7 @@ type composition struct {
 func (w *composition) visit(r Ref, stack []string) (Block, bool) {
 	key := r.Repo + "@" + cmp.Or(r.Digest, r.Version)
 	if i := slices.Index(stack, key); i >= 0 {
-		w.refused = append(w.refused, *refusal.New(refusal.BlockCycle, r.String(), strings.Join(append(slices.Clone(stack[i:]), key), " requires ")))
+		w.refused = append(w.refused, *refusal.New(refusal.BlockCycle, r.String(), "The blocks require each other in a cycle: "+strings.Join(append(slices.Clone(stack[i:]), key), " requires ")))
 		return Block{}, false
 	}
 	if w.seen[key] {

@@ -88,7 +88,7 @@ func TestRegistryInterfacesUnknown(t *testing.T) {
 		why string
 		in  string
 	}{
-		"no release": {&unpublished, "", "reading the producers file of offering postgresql-dedicated: no repository reg.example/postgresql-dedicated"},
+		"no release": {&unpublished, "", "Reading the producers file of offering postgresql-dedicated: no repository reg.example/postgresql-dedicated"},
 		"no map":     {nil, "the platform map could not be read: denied", "the platform map could not be read: denied"},
 		"none":       {nil, "", "no platform map is published"},
 	} {

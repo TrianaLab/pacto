@@ -200,7 +200,7 @@ func (s *Service) publishProducer(ctx context.Context, repo, version string, fil
 	case err != nil:
 		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+":"+version+": "+err.Error())
 	case head != nil:
-		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", repo+" already holds version "+version+": set the next version")
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", "The repository "+repo+" already holds version "+version+": set the next version")
 	}
 	img := publish.FilesArtifact(producer.MediaType, files, func(p string) string {
 		if p == producer.File {

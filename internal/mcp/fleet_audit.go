@@ -140,7 +140,7 @@ func (a fleetAuditArgs) filter() (auditlog.Filter, error) {
 		}
 		at, err := time.Parse(time.RFC3339, t.v)
 		if err != nil {
-			return f, fmt.Errorf("%s is not an RFC 3339 time", t.name)
+			return f, fmt.Errorf("the argument %s is not an RFC 3339 time", t.name)
 		}
 		*t.to = at
 	}

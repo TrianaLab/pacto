@@ -29,7 +29,7 @@ func TestBlockedConsumerCarriesDependencyRangeBroken(t *testing.T) {
 	}
 	got := r.Refusals[0]
 	if got.Code != refusal.DependencyRangeBroken || got.Subject != "web" || got.Path != "dependencies[payments].compatibility" ||
-		got.Message != "web runs and its range ^1.0.0 rejects payments 2.0.0" || got.MCP != "pacto_impact" ||
+		got.Message != "The consumer web runs, and its range ^1.0.0 rejects payments 2.0.0." || got.MCP != "pacto_impact" ||
 		got.CLI != "pacto impact oci://"+e.host+"/acme/payments@"+r.BaselineDigest+" payments" {
 		t.Fatalf("refusal = %+v", got)
 	}
@@ -45,8 +45,8 @@ func TestUnmetGuaranteeIsGuaranteeUnmet(t *testing.T) {
 			{Interface: "api", Guarantee: "idempotent", Required: "true"}, {Guarantee: "latency", Required: "100ms"}}}}}
 	got := rowRefusals(blockedRow, res)
 	if len(got) != 2 || got[0].Code != refusal.GuaranteeUnmet || got[0].Path != "dependencies[payments]" ||
-		got[0].Message != "web runs and requires idempotent true on api, which payments 2.0.0 does not meet" ||
-		got[1].Message != "web runs and requires latency 100ms, which payments 2.0.0 does not meet" {
+		got[0].Message != "The consumer web runs and requires idempotent true on api, which payments 2.0.0 does not meet." ||
+		got[1].Message != "The consumer web runs and requires latency 100ms, which payments 2.0.0 does not meet." {
 		t.Fatalf("refusals = %+v", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestFailedPolicyIsConsumerPolicyFailed(t *testing.T) {
 		t.Fatalf("row = %+v", r)
 	}
 	if got := r.Refusals[0]; got.Code != refusal.ConsumerPolicyFailed || got.Subject != "web" || got.Path != "policies" ||
-		!strings.HasPrefix(got.Message, "web runs and its contract fails the new policy of policy ") {
+		!strings.HasPrefix(got.Message, "The consumer web runs, and its contract fails the new policy of policy ") {
 		t.Fatalf("refusal = %+v", got)
 	}
 }
@@ -119,7 +119,7 @@ func TestRangePolicyIsRangePolicyFailed(t *testing.T) {
 		Consumers: []impact.AffectedConsumer{{Service: "10.0.0.7", Uncontracted: true, Evidence: []impact.Evidence{{Kind: impact.EvidenceObservedCall}}}}}
 	got := rowRefusals(blockedRow, res)
 	if len(got) != 1 || got[0].Code != refusal.RangePolicyFailed || got[0].Subject != "payments" || got[0].Path != "--policy" ||
-		got[0].Message != res.GateReason || got[0].MCP != "pacto_impact" {
+		got[0].Message != refusal.Sentence(res.GateReason) || got[0].MCP != "pacto_impact" {
 		t.Fatalf("refusals = %+v", got)
 	}
 }

@@ -235,7 +235,7 @@ func (m *PlatformMap) unavailable(env, offering string) *refusal.Refusal {
 		return nil
 	}
 	return refusal.New(refusal.OfferingNotAccepted, "environments."+env,
-		offering+" is not an offering environment "+env+" makes available: the platform map lists "+listed(e.Offerings)+" there")
+		"The offering "+offering+" is not one environment "+env+" makes available: the platform map lists "+listed(e.Offerings)+" there")
 }
 
 func listed(names []string) string {
@@ -324,11 +324,11 @@ func (m PlatformMap) Focus(path string) (MapFocus, *refusal.Refusal) {
 func FocusOf(b Block, focus string) (MapFocus, *refusal.Refusal) {
 	var values map[string]any
 	if b.Kind != KindLadder || yaml.Unmarshal(b.Files["ladder.yaml"], &values) != nil || values == nil {
-		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" is not a platform map, and only a platform map takes a focus")
+		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", "The reference "+b.Ref.String()+" is not a platform map, and only a platform map takes a focus")
 	}
 	m, err := ParsePlatformMap(values)
 	if err != nil {
-		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", b.Ref.String()+" carries no readable platform map: "+err.Error())
+		return MapFocus{}, refusal.New(refusal.ArgumentInvalid, "focus", "The reference "+b.Ref.String()+" carries no readable platform map: "+err.Error())
 	}
 	return m.Focus(focus)
 }
@@ -359,7 +359,7 @@ func (m PlatformMap) Check() []refusal.Refusal {
 			add(refusal.NameTaken, "environments."+e.Name, "two environments are named "+e.Name+": give each environment its own name")
 		}
 		if slices.Contains(e.Upstreams, e.Name) {
-			add(refusal.EnvironmentSelfUpstream, "environments."+e.Name+".upstreams", e.Name+" lists itself as an upstream: an environment takes its versions from another one")
+			add(refusal.EnvironmentSelfUpstream, "environments."+e.Name+".upstreams", "The environment "+e.Name+" lists itself as an upstream: an environment takes its versions from another one")
 		}
 	}
 	repeats := false

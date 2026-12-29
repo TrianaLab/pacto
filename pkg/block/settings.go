@@ -270,13 +270,13 @@ func sensitiveLiterals(node map[string]any, v any, path string) []refusal.Refusa
 		if v == nil || secretKeyRef(v) {
 			return nil
 		}
-		return []refusal.Refusal{*refusal.New(refusal.ParameterSensitive, path, path+" is a credential: set it through a Secret reference, {secretKeyRef: {name, key}}, never a literal")}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterSensitive, path, "The field "+path+" is a credential: set it through a Secret reference, {secretKeyRef: {name, key}}, never a literal")}
 	}
 	var out []refusal.Refusal
 	switch v := v.(type) {
 	case string:
 		if schemax.SensitiveValue(v) {
-			out = append(out, *refusal.New(refusal.ParameterSensitive, path, path+" holds a URL that carries a credential"))
+			out = append(out, *refusal.New(refusal.ParameterSensitive, path, "The field "+path+" holds a URL that carries a credential"))
 		}
 	case map[string]any:
 		props, _ := node["properties"].(map[string]any)

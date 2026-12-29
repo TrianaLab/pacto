@@ -176,7 +176,7 @@ func checkSourceDoc(s Source, others []Source, f Facts) (out []refusal.Refusal, 
 	schema, ok := sourceSchemas()[s.Type()]
 	if !ok {
 		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.type",
-			fmt.Sprintf("%q is no source type: use one of %s", s.Type(), strings.Join(SourceTypes(), ", ")))}, nil
+			fmt.Sprintf("The type %q is no source type: use one of %s", s.Type(), strings.Join(SourceTypes(), ", ")))}, nil
 	}
 	if _, inline := s.Doc["token"].(string); inline {
 		return []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "values.token",
@@ -330,7 +330,7 @@ func OverlapsOn(all []Source, namespace string) []refusal.Refusal {
 
 func overlap(s, o Source) refusal.Refusal {
 	return *refusal.New(refusal.ApplierOverlap, "values.namespace",
-		fmt.Sprintf("%s %s and %s %s both claim namespace %s of cluster %s: give each applier its own namespaces",
+		fmt.Sprintf("The %s source %s and the %s source %s both claim namespace %s of cluster %s: give each applier its own namespaces",
 			s.Type(), s.Name, o.Type(), o.Name, scope(s, o), s.str("cluster")))
 }
 
@@ -372,9 +372,9 @@ func hostRefusal(s Source, f Facts, invalid bool) *refusal.Refusal {
 	case !f.Trust.Sources.Allows(u.Host):
 		// every refusal names the allowed values and a way forward, never a bare config key (unified audit U17)
 		allowed := f.Trust.Sources.AllowedHosts
-		why := u.Host + " is not a host this installation lets Pacto reach, and it allows none yet"
+		why := "The host " + u.Host + " is not one this installation lets Pacto reach, and it allows none yet"
 		if len(allowed) > 0 {
-			why = u.Host + " is not a host this installation lets Pacto reach; it allows " + strings.Join(allowed, ", ")
+			why = "The host " + u.Host + " is not one this installation lets Pacto reach; it allows " + strings.Join(allowed, ", ")
 		}
 		return refusal.New(refusal.HostNotAllowed, "values.url", why+": use an allowed host, or ask a person who administers the installation to allow this one in its settings").
 			WithClosest(strings.Join(allowed, ", "))

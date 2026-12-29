@@ -262,7 +262,7 @@ func TestLabelAnswerNeedsConfirmation(t *testing.T) {
 	in := repoInputs{Label: invoicesRepo}
 	err := prCheck(in, resolveRepository(in), cli)
 	var de *DeclareError
-	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || de.Message != "the image label is unsigned: confirm with --repository "+invoicesRepo ||
+	if !errors.As(err, &de) || de.Code != refusal.RepositoryUnconfirmed || de.Message != "The image label is unsigned: confirm with --repository "+invoicesRepo+"." ||
 		de.CLI != cli(invoicesRepo) {
 		t.Fatalf("%+v", err)
 	}
