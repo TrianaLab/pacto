@@ -195,6 +195,9 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 import HOMES_JSON from './testdata/facts-homes.json' with { type: 'json' };
 export const HOMES: Readonly<Record<string, string>> = HOMES_JSON;
 export const homeOf = (k: FactKey): string => HOMES[k];
+// atHomeOf: whether a page's path (no query) is key's home or one of its own sub-pages: a shared component (Delivery's
+// environment panel, drawn on Delivery and on Build's map) draws a figure only where the key is counted
+export const atHomeOf = (k: FactKey, path: string): boolean => { const h = HOMES[k] ?? ''; const p = path.split('?')[0]; return !!h && (p === h || (h !== '#/' && p.startsWith(h + '/'))); };
 
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);

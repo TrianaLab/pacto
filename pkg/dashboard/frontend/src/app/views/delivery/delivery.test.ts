@@ -9,6 +9,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, mapGatesOf, gateLabel, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp } from '../../kit/kit.ts';
+import { sinceText } from '../../../lib/format.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ActionConfirm from '../../kit/ActionConfirm.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -613,7 +614,8 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders'); // one figure, one place: Build counts the ladders
-    expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
+    expect(document.querySelector('.lm-def')!.textContent).toBe('Edit ladders in Build');
+    expect(document.querySelector('.lm-def')!.getAttribute('title')).toBe('A ladder is the order a change moves through environments.');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
     // R6-04 (RC12): the key explains the badge without a sample number that reads as a count
     expect(document.querySelector('.lm-key [data-leg="wait"]')!.textContent).toBe('⧗changes wait at a step: the number beside it says how many');
@@ -669,6 +671,7 @@ describe('Delivery pages', () => {
   it('zooms to one environment with its Audit log section folded in the card', async () => {
     // the card's Stage count is the served delivery.stages of prod (pkg/facts over the delivery read)
     serveFacts({ 'delivery.stages': { total: 2, known: true, rows: ['a prod (ns/a)', 'b prod (ns/b)'], unit: 'Stage' }, 'services.staged': { total: 2, known: true, rows: ['orders-service', 'payments-service'], unit: 'service' } });
+    location.hash = '#/delivery?focus=env:prod';
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery?focus=env:prod') } });
     await settle();
     // the card counts what the map counts, its Stages, and lists them in sight, each linked to its service (cold test 3, C13)
@@ -977,7 +980,7 @@ describe('waves and the error budget (D-82.3, D-82.4)', () => {
     const budget = { asOf: '2026-12-07T10:00:00Z', completeness: 'complete' as const, provenance: 'observed' as const, remaining: 12, source: 'prometheus' };
     expect(waveFacts({ waves, errorBudget: budget })).toEqual([
       ['Waves', 'wave 2 of 2: 1 ✓ verified (1 Stage), 2 ⧗ pending (2 Stages)'],
-      ['Error budget', `12% left, observed by prometheus at ${localStamp('2026-12-07T10:00:00Z')}`],
+      ['Error budget', `12% left, observed by prometheus ${sinceText('2026-12-07T10:00:00Z')}`],
     ]);
     expect(budgetText({ ...budget, remaining: -3 })).toMatch(/^overspent by 3%/);
     expect(budgetText({ asOf: '', completeness: 'unknown', provenance: 'observed', why: 'prometheus: 503' })).toBe('Unknown: prometheus: 503');

@@ -211,7 +211,7 @@ import { memberState } from '../../data/facts.ts';
 {:else if page === null}<p class="more" role="status">The producers Pacto installs are unknown: {err}.</p>
 {:else if page.blocks?.length}<ul class="rows prod-l2">{#each page.blocks as b (b.ref)}{@const d = det[b.name]}{@const miss = missing(d)}<li>
   <span class="t1"><b>{b.name}</b> <span class="mono more" title={d?.producer ?? b.ref}>{d?.version ?? ''}</span></span>
-  {#if d}<span class="more">{d.signer ? `signed by ${whoSaid(d.signer.replace(/^oidc:/, ''))}` : 'no verified signature'} · used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
+  {#if d}<span class="more" title={d.signer ? `signed by ${whoSaid(d.signer.replace(/^oidc:/, ''))}` : 'no verified signature'}>used by {d.usedBy?.length ? d.usedBy.join(', ') : 'no offering'}</span>
     <span class="more prod-cl" aria-label="{b.name} per cluster">{#each d.clusters ?? [] as c (c.member)}{@const t = memberState(c.state).tone}<Sw status={t}><button type="button" class="linkb" data-prcl="{b.name}|{c.member}" onclick={() => openMember(b.name, c)}>{c.member}</button>: {memberState(c.state).health}</Sw>{' '}{/each}</span>
     {#if miss.length}<span class="more">{d.usedBy?.length ? d.usedBy.join(', ') : 'Its offerings'} <Term k="render" text={(d.usedBy?.length ?? 0) > 1 ? 'render' : 'renders'} /> where it installs: {miss.join(', ')} still {miss.length > 1 ? 'need' : 'needs'} it</span>{/if}
   {:else if d === null}<span class="more">Pacto could not read where it is installed, so its clusters are unknown.</span>{/if}

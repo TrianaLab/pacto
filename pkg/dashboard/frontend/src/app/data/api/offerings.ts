@@ -280,11 +280,12 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
   // undelivered, unapproved version)
   if (!undelivered && st?.provisioning.some((p) => is('provisioning.phase', p.phase, 'ready'))) return 3;
+  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
+  // Approved, never Creating; only provisioning creates it. The server's claim phase is the one word for it on every page
+  // (Your requests, the Data section, this page), so it is read before this page's own reads (rule 7 oneword, R18)
+  if (st?.claim === 'requested') return 1;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
-  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
-  // Approved, never Creating; only provisioning creates it
-  if (st?.claim === 'requested') return 1;
   return undelivered && !st?.provisioning.length ? 1 : 2;
 }
 // cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has

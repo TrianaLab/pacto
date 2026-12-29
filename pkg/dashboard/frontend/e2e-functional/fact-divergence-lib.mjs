@@ -70,7 +70,7 @@ const scopeHome = (at, route) => {
 // atHome: route is key's home, or (at: the figure's scope) the page of the one object the figure is taken over; the drill
 // is one overlay on every page, so a drill figure is at home wherever the drill is open
 export const atHome = (key, route, at = '') => { const h = HOMES[key];
-  if (key.startsWith('drill.') && /[?&]drill=/.test(route)) return true;
+  if ((key === 'drill' || key.startsWith('drill.')) && /[?&]drill=/.test(route)) return true;
   return (!!h && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route))) || (!!at && scopeHome(at, route)); };
 
 // ---- in the page ----
@@ -206,15 +206,22 @@ export const COLLECT = () => {
     /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
     // a version series ("1.x"), a line of a file, a workload's replicas, a document's own version number, a range of scores ("80–100") and an
     // observed error budget are values of one object, never a count of a population
-    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?: to \d+)? replicas?\b|\breplicas \d+\b|\b\d+ now\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b/g, /\berror budget \d+%/gi,
+    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?: to \d+)? replicas?\b|\breplicas \d+\b|\b\d+ now\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b|\b\d+ to \d+\b/g, /\berror budget \d+%/gi,
     // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
     // a number with no fact anywhere else
     ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? [/\b[A-Z]{3}[\s\u00a0]?[\d,.]+\b|\b[\d.,]+[\s\u00a0]?[A-Z]{3}\b/g] : [])];
   const strays = []; const tws8 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const said8 = (saidAll || []).map((sd) => String(sd.text));
+  // an element's own words read whole (its direct text, one node or several a template split): a value split across nodes
+  // ("Scaling 0 to " "12" " replicas") is still one value
+  const seen8 = new Set();
   for (let nd = tws8.nextNode(); nd; nd = tws8.nextNode()) {
-    let t = nd.nodeValue || ''; if (!/\d/.test(t)) continue; const el = nd.parentElement;
-    if (!el || el.closest('[data-fact], [data-fig], script, style, code, pre, textarea, input, select, option, .mono, time, kbd, .cm-editor, #dlg-root .code, .pager, [data-pager], title') || !vis(el)) continue;
+    if (!/\d/.test(nd.nodeValue || '')) continue; const el = nd.parentElement;
+    if (!el || seen8.has(el)) continue; seen8.add(el);
+    let t = [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('');
+    if (el.closest('[data-fact], [data-fig], script, style, code, pre, textarea, input, select, option, .mono, time, kbd, .cm-editor, #dlg-root .code, .pager, [data-pager], title') || !vis(el)) continue;
+    // words quoted from an address or a field ("ins:test>prod:1") are values the reader typed or followed
+    t = t.replace(/“[^”]*”|"[^"]*"/g, ' ');
     for (const x of said8) t = t.split(x).join(' ');
     for (const re of VALUES) t = t.replace(re, ' ');
     const m = t.match(/(?<![\w./-])\d[\d,]*(?:\.\d+)?%?(?![\w/-])/g); if (!m) continue;

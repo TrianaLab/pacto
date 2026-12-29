@@ -42,6 +42,9 @@ import { costSourceRead } from '../../data/facts.ts';
   const apiBy = $derived(COST_BY.find(([m]) => m === group)![1]);
 </script>
 
+<!-- the cost lens is Metrics' (cost's one home): its amounts and shares are Metrics' figures here -->
+<div data-fig-home="metric">
+
 <!-- R5-13 (RC60): a read that failed says so with Try again; it never claims Pacto reads no OpenCost source -->
 {#if cost === null}<LoadError f={failureOf(new Error('Pacto could not read the cost, so who spends what is unknown'))} retry={() => window.dispatchEvent(new CustomEvent('pacto:refresh', { detail: { host: true } }))} data-cost-failed="1" />
 {:else if !(cost.sources ?? []).length}
@@ -72,3 +75,4 @@ import { costSourceRead } from '../../data/facts.ts';
   <Cli s="pacto fleet cost --by {apiBy} --window {cost.window}{own.map((o) => ' --owner ' + o).join('')}" mcp="pacto_fleet_cost" />
   <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${group}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy} --window ${cost.window}${own.map((o) => ' --owner ' + o).join('')}`, `pacto_fleet_cost {by: ${apiBy}, window: ${cost.window}${own.length ? `, owner: ${JSON.stringify(own)}` : ''}}`))} /></div>
 {/if}
+</div>

@@ -23,8 +23,8 @@ describe('TodoRail', () => {
     const app = mount(TodoRail, { target: document.body, props: { model, decide: { items: model!.decide, ask: {} as never } } });
     flushSync();
     expect([...document.querySelectorAll('[data-mq-review]')].map((e) => (e as HTMLElement).dataset.mqReview)).toEqual(['d1.1.0']);
-    // R12: the figure is the served todo.decide (pkg/facts), drawn by FactFig: … while it is read, never a client count
-    expect(document.querySelector('[data-decide-n]')!.textContent).toMatch(/^… /);
+    // one figure, one place: Delivery's decide list counts nothing; how many wait is Home's To decide figure
+    expect(document.querySelector('[data-decide-n]')).toBeNull();
     unmount(app); document.body.innerHTML = '';
   });
   it('is busy and counts nothing while the list is unread, then counts what it read', () => {

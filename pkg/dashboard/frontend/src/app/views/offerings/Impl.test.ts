@@ -28,9 +28,9 @@ const impl = {
 };
 
 it('How it is built: one node per adapter with where it serves and what it writes, never an unjudged one as conformant, and each consumer\'s portability (M16 phase 10)', () => {
-  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql', asks: 'size, storage' });
+  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql' });
   const rows = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
-  expect(rows[0]).toContain('postgresql 1.0.0What teams ask for: size, storage');
+  expect(rows[0]).toContain('postgresql 1.0.0What teams ask for');
   expect(rows[0]).toContain('cloudnativepgHow it is provided: Default, every environment except prod');
   // cold test 14 M23: the kind by its name, its API group in the title; no separator left dangling after the proof word
   expect(rows[0]).toContain('ClusterWrites');

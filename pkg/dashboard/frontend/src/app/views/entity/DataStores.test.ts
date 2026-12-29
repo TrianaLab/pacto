@@ -89,7 +89,8 @@ describe('DataStores claimed (U08)', () => {
     const li = t.querySelector('[data-svc-claimed="postgresql"]')!;
     // the claim's state is the server's one word for it (pkg/fleet ClaimPhase, facts service.claims), never a second one here
     expect(li.querySelector('[data-state-word]')!.getAttribute('data-state-word')).toBe('Claimed, not created');
-    expect(li.textContent).toBe(`postgresql${toneGlyph('warn')} Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.`);
+    expect(li.textContent).toBe(`postgresql${toneGlyph('warn')} Claimed, not createdno configuration yet`);
+    expect(li.querySelector('.s')!.getAttribute('title')).toBe('It claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.');
   });
 });
 

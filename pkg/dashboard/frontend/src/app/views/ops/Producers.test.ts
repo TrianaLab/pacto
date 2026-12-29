@@ -35,7 +35,8 @@ it('lists each producer per cluster and edits, upgrades and deletes it through p
   const { plan, pub } = mocks();
   const g = frame();
   apps.push(mount(Producers, { target: g })); await settle();
-  expect(g.textContent).toContain('signed by alice@x · used by postgresql');
+  expect(g.textContent).toContain('used by postgresql');
+  expect(g.querySelector('[title^="signed by"]')?.getAttribute('title')).toBe('signed by alice@x');
   expect(g.querySelector('.prod-cl')!.textContent).toMatch(/hub: healthy[\s\S]*eu: missing, needed/);
   g.querySelector<HTMLButtonElement>('[data-predit="cnpg"]')!.click(); await settle();
   expect(q('details pre.code').textContent).toContain('name: cnpg');

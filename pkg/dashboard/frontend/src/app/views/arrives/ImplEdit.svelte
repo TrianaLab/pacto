@@ -215,7 +215,7 @@
      the breadcrumb back; the adapters and the producer below it are the next levels' views, never drawn under it -->
 {#if lv === 3}<div data-lv-view="interface">{#if impl.interface.read}<IfaceFields name={impl.interface.name} {owner} {asks} />{:else}<p class="more">Pacto does not hold the interface {impl.interface.name}, so what teams fill cannot be changed here: import it from the catalog first. <a href="#/build/catalog?import=interface">Import an interface</a></p>{/if}<p class="more"><CanonEdit kind="interface" name={impl.interface.name} /></p></div>
 {:else}<div data-lv-view={lv === 2 ? 'offering' : lv === 4 ? 'adapter' : 'producer'}>
-<Impl {impl} {name} {asks} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
+<Impl {impl} {name} {lv} pending={myDraft?.fields ?? []} {pendingTo}>
   {#snippet act(a)}<span class="mt-acts" role="group" aria-label="Actions on {a.adapter ?? 'this binding'}">{#each a.envs as e (e)}{@const l = e ? `Change the override for ${e}` : 'Change the default adapter'}<button type="button" class="btn sm" data-bind-edit={e || 'default'} data-propose={prop ? '1' : undefined} disabled={!!blocked} aria-describedby={blocked ? `${uid}-blocked` : undefined} onclick={() => open(e, impl.adapters.find((b) => (b.environment ?? '') === e && !b.class))}>{l}</button>{' '}{/each}</span>{/snippet}
   {#snippet detail(a)}{#if a.adapter && firstOf[a.adapter] === a.key}<CanonEdit kind="adapter" name={a.adapter} />{/if}{/snippet}
   {#snippet none()}<button type="button" class="btn sm" data-bind-edit="default" data-propose={prop ? '1' : undefined} disabled={!!blocked} aria-describedby={blocked ? `${uid}-blocked` : undefined} onclick={() => open('')}>Change adapter</button>{/snippet}

@@ -57,7 +57,7 @@ const READ = ({ budget, kinds, history }) => {
   // in the words the server wrote that the page quotes ([data-served-text]: a finding, a refusal)
   if (names.length) { const re = new RegExp(`(?<![\\w./#-])(?<!/ )(?:${names.map(esc).join('|')})(?![\\w/-])(?! /)`, 'i');
     const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
-    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, .ph, nav, label, select, option, input, code, pre, .mono, .crumb, .iso-crumb, .pager, [data-pager], [role=tab], [role=dialog], table, .cm-editor, svg, li, tr, .tag, .chip, .pill, .stn, [data-served-text]') || !vis(p)) continue;
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, .ph, nav, label, select, option, input, code, pre, .mono, .crumb, .iso-crumb, .pager, [data-pager], [role=tab], [role=dialog], table, .cm-editor, svg, li, tr, .tag, .chip, .pill, .stn, .strip4, [data-served-text]') || !vis(p)) continue;
       const blk = p.closest('p, li, dd, td, summary, h2, h3, h4, span, div') || p; if (seen.has(blk)) continue; seen.add(blk);
       out.push({ rule: 'restates', el: label(blk), msg: `repeats the page's "${names.join('", "')}": "${T(blk).slice(0, 110)}"` }); } }
   if (!history) { const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

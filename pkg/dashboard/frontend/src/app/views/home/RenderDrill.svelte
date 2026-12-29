@@ -165,7 +165,7 @@
     <span class="zbtn"><a class="btn" href={dp.length > 1 ? dpHref(dp.slice(0, -1)) : close} aria-label="Step back">−</a><a class="btn" href={dpHref(zin)} aria-label="Zoom in">+</a></span>
     <button type="button" class="btn drill-fs" aria-pressed={full} onclick={() => (full = !full)}>Full screen</button>
     <a class="icon-btn" href={close} aria-label="Close the drill">✕</a></span></div>
-   <div class="drill-body"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
+   <div class="drill-body" data-fig-home="drill"><div class="dstage"><h2 class="dq" tabindex="-1" bind:this={h2}>{title}</h2>
     <!-- a read still on its way draws through the one loading state (kit/Waiting), naming what it reads -->{#if M && dbusy}<Waiting say={reading ? `Reading the findings of ${M.svc}…` : `Reading what is around ${M.svc}…`} />{/if}
     {#if !M}<p class="lede">The drill key {key} names no service and dimension Pacto knows. <a href={close}>Close the drill</a>.</p>
     {:else if cur === 'finding'}<p class="lede">{M.items.length ? `${fig!.said}, each with its cause, its evidence and the next step.` : reading ? '' : `Pacto reads no open finding here${partial ? '; a source that does not answer stays unknown' : ''}.`}</p>{#if M.items.length}<ul class="dcauses" aria-label="Causes">{#if runtime}{#each finds as f, i (i)}<li><DrillCause it={M.items[0]} {owner} find={f} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} /></li>{/each}{:else}{#each M.items as it, i (i)}<li><DrillCause {it} {owner} checks={finds} edges={nb?.edges ?? []} {callers} {nbErr} {asOf} {partial} impactHref={dpHref(hub.concat('reach'))} kind={M.ent?.kind} /></li>{/each}{/if}</ul>{/if}
