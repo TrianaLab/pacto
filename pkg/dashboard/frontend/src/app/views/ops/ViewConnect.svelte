@@ -122,7 +122,7 @@
   // as the next step, never as an error, until they change the scope
   const noFree = $derived(!!scopes && !scopes.free);
   const fullScope = $derived(!!bad && bad.field === 'scl' && noFree && !left.scl && !left.sns);
-  const stop = $derived(!bad ? '' : fullScope ? `Every namespace Pacto reads on ${scl} has an applier already: pick another cluster, or edit ${holder?.by ?? 'the one that holds it'} to share it.` : bad.code === 'ParameterRequired' && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
+  const stop = $derived(!bad ? '' : bad.msg === CHECKING ? CHECKING : fullScope ? `Every namespace Pacto reads on ${scl} has an applier already: pick another cluster, or edit ${holder?.by ?? 'the one that holds it'} to share it.` : bad.code === 'ParameterRequired' && !left[bad.field] ? `Fill in the ${labelOf(bad.field)} to continue.` : `Fix this before you continue: ${bad.msg}`);
   // checking: the source check has not answered yet. A re-check keeps its last answer drawn (R17-11, RC106): the Review
   // drawer and its sign-in stay open while it runs, and a refusal it lands moves the step back as it did
   const checking = $derived(!fc.answered);

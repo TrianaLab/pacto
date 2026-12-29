@@ -7,13 +7,14 @@ import ImportCanonical from './ImportCanonical.svelte';
 import '../../data/freshSignIn.ts'; // loaded already, as after the first publish
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); flushSync(); };
 // the reference is judged by the server's ociRef rule (POST /api/field-check) after CHECK_MS
-const checked = async () => { await new Promise((r) => setTimeout(r, 300)); await settle(); };
+const checked = async () => { await checksIdle(); await settle(); };
 const q = <T extends Element>(s: string) => document.querySelector<T>(`[role=dialog] ${s}`)!;
 const mountIt = () => {
   const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);

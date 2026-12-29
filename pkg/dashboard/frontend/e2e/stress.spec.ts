@@ -193,7 +193,10 @@ async function factProblems(page: Page, across?: Map<string, Map<string, string>
       if (!shown(el)) continue;
       const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
       const sc = el.getAttribute('data-fig-scope') ?? '';
-      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : 'page');
+      // the fact's identity is its key over its object and its scope (data-fact-at), as fact-divergence rule 1 reads it:
+      // services.error over each domain disc of Home's map is one fact per domain, never one page figure
+      const at = el.getAttribute('data-fact-at') ?? '';
+      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : at && at !== '{}' ? at : 'page');
       if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
       if (v && el.hasAttribute('data-fact-of')) objects.push([`${el.getAttribute('data-fact')} of ${el.getAttribute('data-fact-of')}`, v]);
     }

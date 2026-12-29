@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -142,14 +143,14 @@ func (m *memoryPeakStep) Run(ctx context.Context, r *Runner, s *scope, _ Action)
 	if err := os.WriteFile(out, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r.printf("  memory: peak %s of %s, working set %s, %d OOMKilled, %d restarts (%s)\n",
-		mib(rep.PeakBytes), mib(rep.LimitBytes), mib(rep.WorkingSetBytes), rep.OOMKilled, rep.Restarts, out)
+	r.printf("  memory: peak %s of %s, working set %s, %d OOMKilled, %s (%s)\n",
+		mib(rep.PeakBytes), mib(rep.LimitBytes), mib(rep.WorkingSetBytes), rep.OOMKilled, words.Count(rep.Restarts, "restart", "restarts"), out)
 	if ceiling == "" {
 		return nil
 	}
 	switch {
 	case rep.PeakBytes > maxBytes:
-		return fail("the node's memory peak stays within %s", fmt.Sprintf("%s (%d bytes) of a %s limit", mib(rep.PeakBytes), rep.PeakBytes, mib(rep.LimitBytes)), ceiling)
+		return fail("the node's memory peak stays within %s", fmt.Sprintf("%s (%s) of a %s limit", mib(rep.PeakBytes), words.Count(rep.PeakBytes, "byte", "bytes"), mib(rep.LimitBytes)), ceiling)
 	case rep.OOMKilled > 0:
 		return fail("no container was OOMKilled", fmt.Sprintf("%d OOMKilled", rep.OOMKilled))
 	case rep.Restarts > 0:

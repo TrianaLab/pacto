@@ -10,7 +10,7 @@ import type { Route } from '../../router.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 // R15-forms: the field check answers after CHECK_MS, so a settle waits it out
-const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } flushSync(); };
+const settle = async () => { for (let i = 0; i < 20; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } await checksIdle(); for (let i = 0; i < 5; i++) { await tick(); await new Promise((ok) => setTimeout(ok, 0)); } flushSync(); };
 const src0 = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
 
 it('R12-08: publish then the done address renders the result, never an update-depth loop', async () => {
@@ -31,7 +31,7 @@ it('R12-08: publish then the done address renders the result, never an update-de
   const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
   expect(pub.disabled).toBe(false);
   pub.click();
-  for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await new Promise((ok) => setTimeout(ok, 200)); }
+  for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await checksIdle(); }
   await settle();
   window.removeEventListener('hashchange', onHash);
   expect(errs.filter((e) => e.includes('effect_update_depth_exceeded'))).toEqual([]);
@@ -40,6 +40,7 @@ it('R12-08: publish then the done address renders the result, never an update-de
 }, 20000);
 
 import { session } from '../../../lib/session.svelte.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 it('R12-08: a connection proposed to team platform lands on its done page once, with no loop and no stray-key banner', async () => {
   session.data = { self: { agent: false, teams: ['payments'] }, mode: 'shared', signedIn: true, user: 'val@example.com', groups: ['team-payments'], kindOwners: { source: 'team-platform' } } as never;
   session.loaded = true;
@@ -62,7 +63,7 @@ it('R12-08: a connection proposed to team platform lands on its done page once, 
   const pub = document.querySelector<HTMLButtonElement>('[data-cf-publish]')!;
   expect(pub.textContent).toMatch(/team platform/i);
   pub.click();
-  for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await new Promise((ok) => setTimeout(ok, 200)); }
+  for (let i = 0; i < 30 && !location.hash.includes('step=done'); i++) { await checksIdle(); }
   await settle();
   window.removeEventListener('hashchange', onHash);
   session.data = null;

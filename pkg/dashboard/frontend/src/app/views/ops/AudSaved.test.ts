@@ -5,9 +5,10 @@ import { mount, unmount, flushSync } from 'svelte';
 import AudSaved from './AudSaved.svelte';
 import { ui } from '../../ui.svelte.ts';
 import { api } from '../../../lib/api.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 // the server's label rule (POST /api/field-check): at most 60 characters, none of the names held
 const labelRule = () => vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value.trim().length > 60 ? [{ code: 'ArgumentInvalid', path: b.path ?? 'value', message: 'use at most 60 characters' }] : (b.held ?? []).includes(b.value.trim()) ? [{ code: 'NameTaken', path: b.path ?? 'value', message: `${b.value.trim()} already names another saved view: pick a new name` }] : [] }) as never);
-const checked = () => new Promise((r) => setTimeout(r, 300));
+const checked = () => checksIdle();
 
 const q = <T extends Element>(s: string) => document.body.querySelector<T>(s)!;
 beforeEach(() => { document.body.innerHTML = ''; ui.toast = ''; ui.tx = {}; });

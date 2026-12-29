@@ -11,7 +11,7 @@ import type { Route } from '../../router.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
 // R15-forms: the field check (the source plan) answers after CHECK_MS, so a settle waits it out
-const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } await checksIdle(); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 it('shows the plan\'s ApplierOverlap refusal at the scope, with Review and publish closed', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ApplierOverlap', path: 'values.namespace', message: 'argocd already applies eu-prod/payments' }] } as never);
@@ -137,12 +137,13 @@ for (const [kind, f, val] of [['argocd', 'ep', 'https://argo.example'], ['cloud'
 // label the source schema gives it (a Cloud account is never called an endpoint), the label the source check's refusal
 // names it by, and the refusal the check answers at that field shows there, with its code
 import { SRC_DOC as DOCS, srcLabel } from './ops.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 it.each(Object.entries(DOCS).filter(([, d]) => d.ep))('R7-30: %s names its endpoint field by its schema label and shows the check\'s refusal there', async (k, d) => {
   const key = d.ep === 'account' ? 'account' : d.ep!, label = srcLabel(d.type, key);
   const message = `${label}: use the shape the schema states`;
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ArgumentInvalid', path: `values.${key}`, message }] } as never);
   const g = await open(`#/sources/connect?kind=${k}&step=2&ep=nope`);
-  await new Promise((r) => setTimeout(r, 300)); await settle();
+  await checksIdle(); await settle();
   const fld = g.querySelector('[data-f="ep"]')!.closest('label')!;
   expect(fld.querySelector('span')!.textContent!.trim().startsWith(label)).toBe(true);
   if (key === 'account') expect(label).not.toMatch(/endpoint/i);
@@ -181,7 +182,7 @@ it('R9-07: the source check\'s name and overlap refusals show at their fields', 
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   const g = await openWith(srcArgo, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
-  await new Promise((r) => setTimeout(r, 300)); await settle();
+  await checksIdle(); await settle();
   expect(g.querySelector<HTMLInputElement>('[data-f="name"]')!.value).toBe('argocd-2');
   // a new connection asks the check as a create, so a held name is refused there
   expect(plan.mock.calls.at(-1)![0]).toMatchObject({ kind: 'source', name: 'argocd-2', action: 'create' });
@@ -189,7 +190,7 @@ it('R9-07: the source check\'s name and overlap refusals show at their fields', 
   plan.mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'NameTaken', path: 'name', message: 'a source named argocd is already connected: name this one differently, or edit argocd from Data sources' }, { code: 'ApplierOverlap', path: 'values.namespace', message: 'argocd argocd and argocd argo-prod both claim namespace * of cluster eu-prod: give each applier its own namespaces' }] } as never);
   const n = g.querySelector<HTMLInputElement>('[data-f="name"]')!;
   n.value = 'argocd'; n.dispatchEvent(new Event('input', { bubbles: true }));
-  await new Promise((r) => setTimeout(r, 300)); await settle();
+  await checksIdle(); await settle();
   expect(g.querySelector('#src-name-e')!.getAttribute('data-code')).toBe('NameTaken');
   const e = g.querySelector('#src-scl-e')!;
   expect(e.hasAttribute('hidden')).toBe(false);

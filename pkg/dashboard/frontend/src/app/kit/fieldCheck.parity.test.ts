@@ -62,6 +62,7 @@ import Combined from '../views/arrives/Combined.svelte';
 import { keepCombined } from '../views/arrives/canvas.ts';
 import { refusalLine } from '../data/refusal.ts';
 import { mapOf, edFrom } from '../data/api/arrives.ts';
+import { checksIdle } from './fieldCheck.testkit.ts';
 
 type Case = { name: string; form: string; input: Record<string, unknown>; code: string; path: string; message: string };
 const CASES = JSON.parse(readFileSync(join(__dirname, 'testdata', 'fieldcheck-cases.json'), 'utf8')) as Case[];
@@ -71,7 +72,7 @@ const apps: ReturnType<typeof mount>[] = [];
 const sessionWas = session.data;
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; session.caller = null; session.data = sessionWas; document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); vi.useRealTimers(); resetPending(); sessionStorage.clear(); localStorage.clear(); });
 const settle = async () => { for (let i = 0; i < 12; i++) { await tick(); await Promise.resolve(); await new Promise((r) => setTimeout(r, 0)); } flushSync(); };
-const checked = async () => { await new Promise((r) => setTimeout(r, 300)); await settle(); };
+const checked = async () => { await checksIdle(); await settle(); };
 
 // what the form shows about the field the case names: its error text, its invalid mark and whether its confirm is off
 type Seen = { said: string; invalid: boolean; confirmOff: boolean };
@@ -396,7 +397,7 @@ async function builder(c: Case, answer: Case | null): Promise<Seen> {
   apps.push(mount(ServiceBuilder, { target: host(), props: { route: route('#/build/service') as unknown as Route } }));
   await settle();
   document.querySelector<HTMLButtonElement>(`[data-cb-start="${c.input.start}"]`)!.click();
-  await settle(); await new Promise((r) => setTimeout(r, 450)); await settle(); await checked();
+  await settle(); await checksIdle(); await settle(); await checked();
   const f = document.querySelector<HTMLInputElement>('[data-cb-workload]')!;
   const said = shownText(document.querySelector(`[data-cb-start-err="${c.input.start}"]`));
   const invalid = f.getAttribute('aria-invalid') === 'true';
@@ -559,7 +560,7 @@ async function advanced(c: Case, answer: Case | null): Promise<Seen> {
   apps.push(mount(BuildAdvanced, { target: g, props: { route: r.route as Route, map: mapOf({ environments: [], environmentTiers: {}, asOf: '', completeness: 'complete' } as never) } }));
   await settle();
   const f = g.querySelector<HTMLTextAreaElement>('#cv-src')!;
-  typeIn(f, String(c.input.src)); await new Promise((ok) => setTimeout(ok, 700)); await settle();
+  typeIn(f, String(c.input.src)); await checksIdle(); await settle();
   const invalid = f.getAttribute('aria-invalid') === 'true';
   return { said: [...g.querySelectorAll('#cv-errs li[data-code]')].map((e) => e.textContent!.replace(/^\s*✕\s*/, '').trim()).join(' | '), invalid, confirmOff: invalid };
 }

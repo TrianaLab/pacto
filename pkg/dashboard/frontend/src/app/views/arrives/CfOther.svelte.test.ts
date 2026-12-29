@@ -5,11 +5,12 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import CfOther from './CfOther.svelte';
 import { api } from '../../../lib/api.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); });
 // R15-forms: the name's verdict is the server's name rule (POST /api/field-check), which answers after CHECK_MS
-const settle = async () => { await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const settle = async () => { await checksIdle(); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const put = async (step: number, grants: object[] = []) => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: grants } as never);
   location.hash = `#/build/new?goal=agent&step=${step}`;

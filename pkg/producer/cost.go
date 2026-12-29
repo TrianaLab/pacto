@@ -3,6 +3,7 @@ package producer
 import (
 	"bytes"
 	"fmt"
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"maps"
 	"net/url"
 	"regexp"
@@ -119,7 +120,7 @@ func (c Cost) MarshalYAML() (any, error) {
 // source and a date.
 func (c Cost) valid(classes map[string]string) error {
 	if len(c.Classes) > maxBindingEntries {
-		return refusal.New(refusal.ContractInvalid, "cost.classes", fmt.Sprintf("cost prices %d classes, at most %d", len(c.Classes), maxBindingEntries))
+		return refusal.New(refusal.ContractInvalid, "cost.classes", "cost prices "+words.Count(len(c.Classes), "class", "classes")+fmt.Sprintf(", at most %d", maxBindingEntries))
 	}
 	for _, class := range slices.Sorted(maps.Keys(c.Classes)) {
 		_, served := classes[class]
@@ -131,7 +132,7 @@ func (c Cost) valid(classes map[string]string) error {
 		}
 	}
 	if len(c.Targets) > maxBindingEntries {
-		return refusal.New(refusal.ContractInvalid, "cost.targets", fmt.Sprintf("cost prices %d targets, at most %d", len(c.Targets), maxBindingEntries))
+		return refusal.New(refusal.ContractInvalid, "cost.targets", "cost prices "+words.Count(len(c.Targets), "target", "targets")+fmt.Sprintf(", at most %d", maxBindingEntries))
 	}
 	for _, target := range slices.Sorted(maps.Keys(c.Targets)) {
 		if !targetRE.MatchString(target) {

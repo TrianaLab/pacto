@@ -9,7 +9,7 @@ import { join, relative } from 'node:path';
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f) ? [p] : []; });
 const HAND = /add-cluster\?cl=|['"`]\/sources\/add-cluster['"`]\s*,\s*\{\s*cl\b|['"`]#\/sources\/add-cluster['"`]\s*,\s*\{\s*cl\b/;
 it('every join address is the one home builder', () => {
-  const bad = walk(__dirname).map((f) => relative(__dirname, f)).filter((f) => f !== 'kit/doors.ts' && HAND.test(readFileSync(join(__dirname, f), 'utf8')));
+  const bad = walk(__dirname).map((f) => relative(__dirname, f)).filter((f) => HAND.test(readFileSync(join(__dirname, f), 'utf8')));
   expect(bad, 'build a join address with kit/doors.ts clusterJoinHref').toEqual([]);
 });
 it('the home never links a pending member to the page it is on', () => {
