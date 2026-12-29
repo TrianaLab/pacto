@@ -101,18 +101,32 @@ export const STANDINS = [{ id: 'preview-app', page: 'preview-app.html' }];
 // fixtures: [[name, query]] the scan repeats every route and size under (a finding names its fixture); menus: every menu
 // and popover trigger (aria-haspopup other than dialog) is opened one at a time and read open, then closed with Escape
 export const FIXTURES = [['default', ''], ['scale1000', 'scale=1000'], ['long', 'state=long'], ['empty', 'empty=1']];
+// one document per fixture and size (detectors shards 2 and 10 ran past 65 minutes when every route under four fixtures
+// and three widths booted its own engine): it walks its routes by hash (p.soft) and opens a fresh one only after a page
+// wrote (window.__pgWrites) or left the app (a stand-in page), so a fixture builds once per width; a group's routes split
+// into as many runs as keep the pool busy
 export async function scanRoutes(cat, { layout = false, sizes: at, folds = true, fixtures = [['default', '']], menus = false } = {}) {
   const [SH, SN] = shardOf(); const R = [...routes(), ...(layout ? [] : STANDINS.map((x) => ({ ...x, hash: '' })))].filter((_, i) => i % SN === SH).filter((r) => !process.env.RID || new RegExp(process.env.RID).test(r.id)); // RID=<regex>: those route ids only, by hand
-  const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4)); const out = new Map(); const errs = [];
+  const WP = +process.env.WP || (process.env.CI ? 2 : 4);
+  const B = await browser(); const slot = pool(WP); const out = new Map(); const errs = [];
   const sizes = at || (layout ? [[1280, 800], [1440, 900], [390, 844]] : [[1440, 900]]);
-  await Promise.all(R.flatMap((r) => fixtures.flatMap(([fx, q]) => sizes.map(([w, h]) => slot(async () => { const p = await B.page({ w, h, q }); const tag = fixtures.length > 1 ? `[${fx}] ` : '';
-    try { if (r.page) { await p.goto(ENV.PAGE.replace(/[^/]*$/, r.page), { timeout: 30000 }); await p.waitForLoadState('networkidle').catch(() => {}); } else await p.open(r.hash);
-      const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
-      const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${tag}${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${tag}${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
-      await read(); const n = !folds ? 0 : await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
-      if (menus) { const T = p.locator(MENU); for (let i = 0, m = await T.count(); i < m && i < 40; i++) { const t = T.nth(i); if (!(await t.isVisible().catch(() => false))) continue; if (await t.click({ timeout: 2000 }).then(() => true, () => false)) { await p.quick(); await read(); await p.keyboard.press('Escape').catch(() => {}); await p.quick(); } } }
-      for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);
-    } catch (e) { errs.push(`${tag}${r.id}: crashed ${e.message.split('\n')[0]}`); } await p.close2(); })))));
+  const groups = fixtures.flatMap(([fx, q]) => sizes.map(([w, h]) => ({ fx, q, w, h })));
+  const runs = Math.max(1, Math.ceil(WP / groups.length));
+  await Promise.all(groups.flatMap((g) => Array.from({ length: runs }, (_, k) => R.filter((_, i) => i % runs === k)).map((rs) => slot(async () => {
+    const { fx, q, w, h } = g; const p = await B.page({ w, h, q }); const tag = fixtures.length > 1 ? `[${fx}] ` : ''; let fresh = true;
+    for (const r of rs) {
+      try { p.errs.length = 0;
+        if (r.page) { await p.goto(ENV.PAGE.replace(/[^/]*$/, r.page), { timeout: 30000 }); await p.waitForLoadState('networkidle').catch(() => {}); fresh = true; }
+        else if (fresh || (await p.writes())) { await p.open(r.hash); fresh = false; }
+        else { await p.soft(r.hash); await p.evaluate(() => window.__settle(150, 2500)).catch(() => {}); }
+        const get = () => (layout ? p.evaluate((c) => window.__vqaLayoutCats(null, null, null, null, [c]), cat).catch(() => []) : cat === 'duplicate-control' ? p.evaluate(() => window.__vqaDupCtl()).catch(() => []) : p.findings());
+        const read = async () => { for (const f of await get()) if (f.cat === cat) { const k = `${tag}${r.id} ${f.el} ${f.msg.replace(/ as written: ".*$/, '')}`; const kk = layout ? k.replace(/-?\d+(\.\d+)?/g, '#') : k; if (!out.has(kk)) out.set(kk, `${tag}${r.id} ${r.hash}${layout ? ' @' + w : ''}: ${f.el} · ${f.msg}`); } }; /* one line per route, element and code: a list's rows say it once */
+        await read(); const n = !folds ? 0 : await p.evaluate((sel) => { let k = 0; for (const d of document.querySelectorAll(sel)) { d.setAttribute('open', ''); k++; } return k; }, layout ? 'details:not([open])' : '#app details:not([open])'); if (n) { await p.settle(); await read(); }
+        if (menus) { const T = p.locator(MENU); for (let i = 0, m = await T.count(); i < m && i < 40; i++) { const t = T.nth(i); if (!(await t.isVisible().catch(() => false))) continue; if (await t.click({ timeout: 2000 }).then(() => true, () => false)) { await p.quick(); await read(); await p.keyboard.press('Escape').catch(() => {}); await p.quick(); } } }
+        for (const e of p.errs) errs.push(`${r.id}: page error ${e}`);
+      } catch (e) { errs.push(`${tag}${r.id}: crashed ${e.message.split('\n')[0]}`); fresh = true; }
+    }
+    await p.close2(); }))));
   await B.close();
   return { findings: [...out.values()].sort(), errs: [...new Set(errs)], routes: R.length };
 }
