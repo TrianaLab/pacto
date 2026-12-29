@@ -1615,9 +1615,17 @@
     if (k === 'name') return rename(n, v);
     // a new service whose domain is still its team's default follows its new team's; with no team yet (no single team is
     // the person's, so they pick one) the empty domain is that default
-    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === (n.owner ? teamDomain(n.owner) : '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
-    if (k === 'domain') edit(() => { n.domain = v || undefined; });
+    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === (n.owner ? teamDomain(n.owner) : '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; followDomain = n.domain === undefined ? { id: n.id, team: v } : null; } n.owner = v; });
+    if (k === 'domain') { followDomain = null; edit(() => { n.domain = v || undefined; }); }
   }
+  // the team's domain still being read when its team was picked: it lands on the new service once read, unless the person
+  // typed a domain or picked another team meanwhile (teamDomain is undefined while read, so the pick alone can miss it)
+  let followDomain = $state<{ id: string; team: string } | null>(null);
+  $effect(() => {
+    const f = followDomain; if (!f) return;
+    const d = teamDomain(f.team); if (d === undefined) return;
+    untrack(() => { followDomain = null; const n = c.nodes.find((x) => x.id === f.id); if (n && n.owner === f.team && !n.domain && d) edit(() => { n.domain = d; if (selN?.id === n.id) svcV.domain = d; }); });
+  });
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers
   // Add a backup. Backing up and restoring live on the box's own page only (backlog item 9): the canvas shows the mark
   const isBackup = (o?: string) => offs.find((x) => x.n === o)?.fam === 'backup';
