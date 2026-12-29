@@ -139,3 +139,17 @@ func TestDemoDraftsAskKeepsItsTime(t *testing.T) {
 		t.Errorf("the deadline moved: %s then %s", at[0], at[1])
 	}
 }
+
+// TestDemoSeededDraftLapsesAtOneInstant (R18-14, RC102): the seeded agent draft's lapse is stamped from when this browser
+// first opened the demo (demoStart), so a later load (a later demoClock) reads the same instant, never one a minute on.
+func TestDemoSeededDraftLapsesAtOneInstant(t *testing.T) {
+	w := demoBlockWriter{k: demoBlocks(nil)}
+	first, _ := newDemoDrafts(w).List(context.Background())
+	wasClock := demoClock
+	t.Cleanup(func() { demoClock = wasClock })
+	demoClock = demoClock.Add(68 * time.Second) // a reload a minute later
+	later, _ := newDemoDrafts(w).List(context.Background())
+	if len(first) != 1 || len(later) != 1 || !first[0].ExpiresAt.Equal(later[0].ExpiresAt) || !first[0].ExpiresAt.Equal(demoStart.Add(-40*time.Minute+7*24*time.Hour)) {
+		t.Fatalf("lapse moved: %v then %v", first, later)
+	}
+}

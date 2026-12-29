@@ -55,7 +55,9 @@ func newDemoDrafts(w demoBlockWriter) *demoDrafts {
 	if err != nil {
 		return &demoDrafts{tab: w.tab}
 	}
-	at := demoNow().Add(-40 * time.Minute)
+	// R18-14 (RC102): stamped from when this browser first opened the demo (demoStart, kept across reloads), never the
+	// load time, so its lapse reads the same instant on every visit
+	at := demoStart.Add(-40 * time.Minute)
 	exp := at.Add(7 * 24 * time.Hour)
 	d := blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
 		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp}
