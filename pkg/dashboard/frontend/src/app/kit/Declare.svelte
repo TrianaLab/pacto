@@ -63,7 +63,7 @@
   // on the environment where it runs; accepting or superseding one of its drafts stays a review of that draft here
   export function open() { if (kind === 'service' && !fromDraft && !supersedes) { location.hash = declareDoor(name); return; } show(); }
   function show() {
-    owner = untrack(() => scope.teams[0] ?? '');
+    owner = untrack(() => scope.owner);
     picked = untrack(() => ({ accept: accept ? [...accept] : undefined, fromDraft, supersedes }));
     flow.reset();
     // the drawer every publish reviews in (unified audit round 1, U31, RC03), never a centred modal of its own

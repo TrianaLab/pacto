@@ -81,3 +81,18 @@ describe('every publish reviews in the drawer', () => {
     }
   }, 30_000);
 });
+
+// root review 18, item 15: the owner a declare starts on is the one /api/me serves (MeAnswer.owner, scope.owner), the same
+// every form that asks for an owner starts on, never the reader's first team picked here
+it('starts on the served owner, never a team of its own pick', async () => {
+  const { scope } = await import('./scopeState.svelte.ts');
+  scope.mine = [{ label: 'aaa', key: 'team:aaa' }, { label: 'payments', key: 'team:payments' }]; scope.owner = 'payments';
+  vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+  const f = document.createElement('div'), g = document.createElement('div'); document.body.append(f, g);
+  apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } }));
+  apps.push(mount(Declare, { target: g, props: { serviceKey: 'external:stripe', name: 'stripe', kind: 'external system', label: 'Take ownership' } }));
+  flushSync();
+  g.querySelector<HTMLButtonElement>('[data-declare="external:stripe"]')!.click(); await settle();
+  expect(document.querySelector<HTMLInputElement>('[role=dialog] [data-declf="owner"]')?.value).toBe('payments');
+  scope.mine = []; scope.owner = '';
+});

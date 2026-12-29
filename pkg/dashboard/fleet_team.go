@@ -18,6 +18,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/prereq"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The sources that name a person as a member of a team.
@@ -91,7 +93,9 @@ type PersonDecision struct {
 type PersonAnswer struct {
 	Meta      fleet.ProductMeta `json:"meta"`
 	Identity  string            `json:"identity"`
-	Teams     []PersonTeam      `json:"teams"`
+	Teams     []PersonTeam      `json:"teams" doc:"The teams a page draws, at most 7, in the order of every team the person belongs to"`
+	TeamsMore int               `json:"teamsMore" doc:"The teams the person belongs to beyond teams"`
+	Said      string            `json:"said" doc:"The teams in one sentence, the first three by name and the rest counted: what a page's header says"`
 	Decisions []PersonDecision  `json:"decisions" doc:"Newest first"`
 	Total     int               `json:"total" doc:"The decisions over every page"`
 	Next      string            `json:"nextCursor,omitempty" doc:"Pass as cursor for the next page; absent on the last one"`
@@ -431,10 +435,30 @@ func (s *Server) fleetPerson(ctx context.Context, in *fleetPersonInput) (*fleetP
 	if len(teams) == 0 && len(decisions) == 0 {
 		return nil, huma.Error404NotFound("no contract, owner-policy rule or signed record you may read names " + id)
 	}
-	ans.Teams = teams.sorted()
+	all := teams.sorted()
+	ans.Teams, ans.TeamsMore, ans.Said = all[:min(len(all), personTeamsDrawn)], max(len(all)-personTeamsDrawn, 0), personSaid(all)
 	ans.Total = len(decisions)
 	ans.Decisions, ans.Next = cursorPage(decisions, offset, cmp.Or(in.PageSize, feedPage))
 	return &fleetPersonOutput{Body: ans}, nil
+}
+
+// personTeamsDrawn is how many of a person's teams a page draws.
+const personTeamsDrawn = 7
+
+// personSaid is a person's teams in one sentence: the first three by name,
+// the rest counted.
+func personSaid(teams []PersonTeam) string {
+	if len(teams) == 0 {
+		return "Pacto reads no team that names this person."
+	}
+	names := make([]string, 0, 4)
+	for _, t := range teams[:min(len(teams), 3)] {
+		names = append(names, t.Label)
+	}
+	if rest := len(teams) - len(names); rest > 0 {
+		names = append(names, words.Count(rest, "more team", "more teams"))
+	}
+	return "Member of " + prereq.AndList(names) + "."
 }
 
 // policyTeamsOf are the teams whose owner-policy rules match id as a

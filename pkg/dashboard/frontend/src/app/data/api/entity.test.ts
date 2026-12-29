@@ -589,11 +589,11 @@ describe('the entity pages', () => {
   });
 
   it('person: teams and decisions only from the answer', () => {
-    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, label: 'payments-team', role: 'dri' }], decisions: [] };
+    const ans = { meta, identity: 'james.wilson@example.com', teams: [{ owner: { kind: 'owner', key: 'team:payments-team', label: 'payments-team' }, label: 'payments-team', role: 'dri' }], teamsMore: 0, said: 'Member of payments-team.', decisions: [] };
     app = mount(ViewPerson, { target: document.body, props: { m: { kind: 'person', id: 'james.wilson', ans, code } as never } });
     flushSync();
     expect(text('h1')).toBe('james.wilson');
-    expect(text('figure .fa, figure details p.fa')).toContain('Teams payments-team');
+    expect(text('figure .fa, figure details p.fa')).toContain('Member of payments-team.');
     expect(document.querySelector('.cards')).toBeNull();
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });

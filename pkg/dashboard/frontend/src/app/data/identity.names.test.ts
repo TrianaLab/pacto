@@ -24,7 +24,7 @@ const TEAM_BY_HAND: Record<string, number> = {
   'data/flows/mapPatch.ts': 1,
   'kit/ChainOne.svelte': 2,
   'kit/ChangeFlow.svelte': 3,
-  'kit/Declare.svelte': 3,
+  'kit/Declare.svelte': 2,
   'kit/OwnerLine.svelte': 1,
   'kit/PendingDrafts.svelte': 1,
   'kit/WhoCan.svelte': 11,

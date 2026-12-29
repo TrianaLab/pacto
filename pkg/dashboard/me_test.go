@@ -73,6 +73,30 @@ func TestMeTeamsFromRealSources(t *testing.T) {
 	}
 }
 
+// TestMeOwner: the owner a change of the person's names until they pick
+// another is served: the first team a session group or the owner policy
+// verifies, before a team only a contract names, so every form that asks
+// for an owner starts on the same team.
+func TestMeOwner(t *testing.T) {
+	for policy, want := range map[bool]string{true: "growth", false: "b"} {
+		o := Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}}
+		if policy {
+			o.OwnerPolicy = growthPolicy
+		}
+		var me MeAnswer
+		getJSON(t, mapServer(t, o)+"/api/me", http.StatusOK, &me)
+		if me.Owner != want {
+			t.Errorf("policy %v: owner %q, want %q (teams %+v)", policy, me.Owner, want, me.Teams)
+		}
+	}
+	dri := func(*http.Request) AuthState { return AuthState{SignedIn: true, User: "carol", Email: "carol@x.io"} }
+	var me MeAnswer
+	getJSON(t, mapServer(t, Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: dri}})+"/api/me", http.StatusOK, &me)
+	if me.Owner != "a" {
+		t.Errorf("only a contract names a team: owner %q, want a", me.Owner)
+	}
+}
+
 // TestMeOwnerPolicyLimitations: an owner policy that is not read, cannot be
 // read or cannot be matched without an ID token is a limitation, never a team.
 func TestMeOwnerPolicyLimitations(t *testing.T) {
