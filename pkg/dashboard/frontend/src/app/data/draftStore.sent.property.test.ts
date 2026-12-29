@@ -28,3 +28,16 @@ for (const op of ops) for (const kind of Object.keys(store.DRAFT_KINDS)) {
     else expect(left.some((r) => store.mine(r, target)), 'an operation that writes no draft object keeps it').toBe(true);
   });
 }
+
+// R18-05 (RC46): withdrawing the proposal a kept draft (the platform map) was asked as takes the draft with it, so the map
+// draws the published view again; withdrawing another proposal leaves it
+it('withdrawing the proposal a kept draft was asked as drops that draft', () => {
+  for (const k of Object.keys(localStorage)) if (k.startsWith('pacto.draft:') || k.startsWith('pacto.sent')) localStorage.removeItem(k);
+  const r = store.save('platform-map', 'platform-map', { gates: ['a'] }, { base: { rev: 'r1', value: null }, source: 'a' });
+  store.heard('blockDraftAsk', r.target, 'p1');
+  expect(store.all().filter((x) => x.kind === 'platform-map').map((x) => x.proposal)).toEqual(['p1']);
+  store.heard('blockDraftWithdraw', { kind: 'draft', name: 'other' });
+  expect(store.all().filter((x) => x.kind === 'platform-map'), 'another withdrawal leaves it').toHaveLength(1);
+  store.heard('blockDraftWithdraw', { kind: 'draft', name: 'p1' });
+  expect(store.all().filter((x) => x.kind === 'platform-map'), 'its own withdrawal drops it').toEqual([]);
+});
