@@ -9,10 +9,10 @@ import { dirname, join, relative, resolve } from 'node:path';
 import ts from 'typescript';
 import { SRC, sources } from './arch.testkit.ts';
 
-// the one write path (dry.test.ts: every write goes through data/write.ts) and the flows' server reads
-const LATE = ['app/data/write.ts', 'app/data/flows/reads.ts'];
-
 const files = new Map(sources((rel) => rel.endsWith('.test.ts')).map(({ rel, sf }) => [rel, sf]));
+// found by what their code does, never named: the one write path (the module that declares write(), dry.test.ts: every
+// write goes through it) and the flows' server reads (the module that declares planChange, the plan a form checks)
+const LATE = [...files].filter(([, sf]) => /\bexport async function write\b|\bexport const planChange\b/.test(sf.text)).map(([rel]) => rel);
 const resolveRel = (from: string, spec: string): string | null => {
   const base = resolve(SRC, dirname(from), spec);
   for (const p of [base, `${base}.ts`, `${base}.svelte.ts`, `${base}.svelte`]) if (existsSync(p) && statSync(p).isFile()) return relative(SRC, p);
@@ -38,6 +38,7 @@ it('the first load never reaches the write path or the flows\' reads (TestFirstL
   const from = new Map<string, string | null>([[entry, null]]);
   for (const q = [entry]; q.length;) { const f = q.shift()!; for (const i of staticImports(f)) if (!from.has(i)) { from.set(i, f); q.push(i); } }
   expect(from.size, 'the walk reads the shell').toBeGreaterThan(20);
+  expect(LATE.length, 'the write path and the flows\' reads are found').toBe(2);
   const chains = LATE.filter((t) => from.has(t)).map((t) => { const c: string[] = []; for (let x: string | null = t; x; x = from.get(x)!) c.unshift(x); return c.join(' -> '); });
   expect(chains).toEqual([]);
 });
