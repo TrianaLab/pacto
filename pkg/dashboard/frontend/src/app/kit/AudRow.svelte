@@ -8,6 +8,7 @@
   import Copyable from './Copyable.svelte';
   import { short } from './kit.ts';
   import { recordHref } from '../data/ax/events.ts';
+  import { samePage } from '../router.ts';
   import { refusalSaid } from '../data/refusal.ts';
   // home: where the object lives when the caller knows it (an entity page's Audit log: every event is about that entity)
   // prev: the event before this one on the same object, for before and after
@@ -24,7 +25,7 @@
   // R16-11 (RC52): an object's name opens the object, in a per-view log (a team's, a domain's) as in the global one; only
   // a name whose page is the page the row is on opens its own record instead, so the link never points at the page it is
   // on (D-168)
-  const href = $derived(obj.split('?')[0] === location.hash.split('?')[0] ? record : obj);
+  const href = $derived(samePage(obj) ? record : obj);
   const what = $derived(`${audObject(e)}${ver ? ' ' + ver : ''}`);
   const open = (ev: MouseEvent) => { if (!(ev.target as Element).closest('a, button, details')) location.hash = record; };
 </script>
