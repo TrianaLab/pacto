@@ -48,8 +48,9 @@ test('Offerings pages a catalog grown past 200 offerings', async ({ page }) => {
   expect(g.noModel).toEqual([]);
   expect(g.hscroll).toBeLessThanOrEqual(0);
   // the cards are the offerings you can request (13e): the scale offerings declare nothing to request, so they fold under
-  // Not available to you, counted whole, and the tab and the grid agree on what you can request
+  // Not available to you, counted whole
   await expect(page.locator('[data-not-available] > summary'), 'every offering you cannot request is counted').toHaveText(/^Not available to you: (3\d\d|[1-9],\d{3}) offerings \(/);
-  const tab = Number((await page.locator('.tabs a').first().innerText()).replace(/\D/g, ''));
-  expect(tab, 'the tab counts the cards you can request').toBe(g.cards);
+  // a tab is a word, never a count (one figure, one place, W1 batch 2 876715e865): how many you can request is the
+  // section's own figure, never repeated on its tab
+  await expect(page.locator('.tabs a').first(), 'the tab counts nothing').not.toHaveText(/\d/);
 });
