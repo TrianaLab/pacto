@@ -43,6 +43,10 @@ func TestPrerequisitesOfARevision(t *testing.T) {
 	if _, err := q.Prerequisites(fleet.PrerequisitesQuery{Service: "nobody"}); err == nil {
 		t.Error("unknown service")
 	}
+	// the read a gateway's Running takes, served to the kernel's Running port: no target reports edge running anywhere
+	if got := q.TargetEnvironments("edge"); got == nil || len(got) != 0 || q.TargetEnvironments("nobody") != nil {
+		t.Errorf("target environments: %v", got)
+	}
 }
 
 // newestRevisionFindings is whether v answers orders' newest revision in prod

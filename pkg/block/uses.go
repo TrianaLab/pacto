@@ -257,7 +257,13 @@ func (k *Kernel) useGateway(ctx context.Context, p Plan, cfg contract.Configurat
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 	owner := got.provider.Service.Owner.Team
 	read := prereq.GatewayOf(got.provider, filesFS(got.files), out.envs)
-	read.Running = k.runs(ctx, repoOf(KindService, serviceRegistry(p), u.Service))
+	// where its Stages place it (Runs) and where a target reports it running (Running), the fleet's read of a gateway
+	repo := repoOf(KindService, serviceRegistry(p), u.Service)
+	placed := k.runs(ctx, repo)
+	read.Delivered, read.Running = placed, placed
+	if k.o.Running != nil && path.Dir(repo) != "." {
+		read.Running = k.o.Running(ctx, repo)
+	}
 	if read.Running == nil && len(out.envs) > 0 {
 		// ponytail: Options.Runs answers none both for a view it could not read and for a service that runs
 		// nowhere; the service's own answer proves the view read, so the gateway runs nowhere. A Runs that
@@ -265,7 +271,7 @@ func (k *Kernel) useGateway(ctx context.Context, p Plan, cfg contract.Configurat
 		read.Running = []string{}
 	}
 	out.read[v] = read
-	if n := routeApart(p, cfg.Name, u.Service, owner, at, read.Running, out.envs); n != nil {
+	if n := routeApart(p, cfg.Name, u.Service, owner, at, placed, out.envs); n != nil {
 		out.notes, out.apart[cfg.Name] = append(out.notes, *n), true
 	}
 	if cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {

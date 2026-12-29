@@ -71,6 +71,17 @@ func (q *Query) Prerequisites(pq PrerequisitesQuery) (*PrerequisitesView, error)
 		Findings: found, Certificates: prereq.CertificatesOf(rev.Contract), Routes: prereq.RoutesOf(rev.Contract, rev.BundleFS(), in, found)}, nil
 }
 
+// TargetEnvironments is where a target reports the service named service
+// running, sorted, the read Prerequisites takes a gateway's Running from;
+// nil when the view holds no such service.
+func (q *Query) TargetEnvironments(service string) []string {
+	s, err := q.resolveService(service)
+	if err != nil {
+		return nil
+	}
+	return append([]string{}, q.targetEnvironments(s)...)
+}
+
 // GatewayFitView is what is read of a shared gateway (pkg/prereq GatewayOf:
 // Read, Certs and Domains) and, for a service, whether the gateway is
 // offered to it: Why says why not, "" when it is (pkg/prereq SharedFit);
