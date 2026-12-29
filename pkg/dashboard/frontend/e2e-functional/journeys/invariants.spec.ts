@@ -271,16 +271,14 @@ test.describe('UC-BUILD-WRITE', () => {
   });
   test('[UC-BUILD-WRITE] happy: an offering walked to Publish ends published by digest; the owner hint holds (build-24)', async ({ page }) => {
     // the owner a block published for the first time needs is the plan's to know (R15-forms: only the server judges it):
-    // postgres-legacy is new, so an empty owner is the plan's OwnerRequired on Review, in words, at the Owner field of step 3
+    // postgres-legacy is new, so an empty owner is the plan's OwnerRequired, in words, at the Owner field of step 3: the
+    // draft's plan runs as it is typed (R16-08), so step 3's Continue holds there and never sends the mistake to Review
     await offerTo(page, 3);
     await expect(view(page).locator('.cf-form'), 'Pacto answered that postgres-legacy is not declared yet').toHaveAttribute('data-cfdeclared', 'false');
     await view(page).getByLabel(/^Owner/).fill(''); await page.keyboard.press('Escape');
-    await view(page).locator('[data-cfnext]').filter({ visible: true }).first().click();
-    await expect(page, 'Review is reached').toHaveURL(/step=4/);
-    const refused = view(page).locator('[data-cfplanerr="owner"]');
-    await expect(refused, 'the plan refuses the empty owner of a first publish, in words').toContainText('name the team that owns');
-    await expect(refused.locator('[data-code]'), "its code is the kernel's").toHaveAttribute('data-code', 'OwnerRequired');
-    await expect(refused.getByRole('link', { name: 'Go to step 3' }), 'one click back to the Owner field').toBeVisible();
+    await expect(view(page).locator('.cf-form'), 'the plan refuses the empty owner of a first publish, in words, at the Owner field').toContainText(/name the team that owns postgres-legacy/i, { timeout: 20_000 });
+    await view(page).locator('[data-cfnext]').filter({ visible: true }).first().click().catch(() => {});
+    await expect(page, 'step 3 holds while its owner is refused').toHaveURL(/step=3/);
     // the demo plans what Pacto found running: s3-bucket, declared from its card in the one Declare dialog, ends by digest
     // its one accept path, its Build page behind The catalog door (U42): the drawer opens at once
     // R17-12 (RC101): offered through the offer wizard with it picked, the one flow
@@ -288,7 +286,7 @@ test.describe('UC-BUILD-WRITE', () => {
     await pub.click({ timeout: 15_000 });
     await signInAgain(page);
     // written by digest: the result reads in words and its Audit log link carries the digest (U31: never a raw sha256 in copy)
-    await expect(view(page).locator('[data-cf-result="Published"]')).toContainText(/\S+ is published/, { timeout: 10_000 });
+    await expect(view(page).locator('[data-cf-result="Published"]')).toContainText(/\S+ (is published|[0-9.]+ is in your teams' catalog)/, { timeout: 10_000 }); // an offering's result names the catalog it joins
     await expect(view(page).locator('[data-cf-audit]'), 'written by digest').toHaveAttribute('href', /sha256(%3A|:)[0-9a-f]{12}/);
   });
 });

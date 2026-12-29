@@ -2,7 +2,7 @@
   import { sameTeam } from '../../../lib/team.ts';
   import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
-  import { possessive, withArticle, W } from '../../kit/words.ts';
+  import { possessive, withArticle, W, CHECKING } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -1578,6 +1578,8 @@
   // (refused as taken, NameTaken): never judged here
   const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'service', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
   const nameErr = $derived(renaming ? rc.of('name') || rc.failed : '');
+  // a rename waits on the name check; Review waits with it (ChangeFlow blocked: CHECKING), so it never opens over an edit
+  // that lands after it and closes it
   const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
   // renamed: n takes the name v the check passed (a service's, here; a block's, its BlockName field)
   const renamed = (n: CNode, v: string) => { if (v === n.name) return; const was = n.name === scope, old = n.name; edit(() => { n.name = v; if (was) c.scope = v; }); if (was) scope = v; say(`Renamed ${old} to ${v}.`); };
@@ -1593,7 +1595,9 @@
   // U04: the owner is picked from the teams Pacto knows, and a pick that takes away the person's own right says so
   let teams = $state<string[] | null>();
   $effect(() => void readTeams().then((x) => (teams = x), () => {}));
-  $effect.pre(() => { const n = selN, b = n?.base; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: n.name } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
+  // the name is the node's, followed (nm): a rename the name check applies after anything else reset the form (the
+  // session's owner landing while the check ran) shows the new name in the form and the drawing (typed), never the old one
+  $effect.pre(() => { const n = selN, b = n?.base, nm = n?.name; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: nm } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
   function setOwn(n: CNode, k: string, raw: string) {
     const v = raw.trim();
     if (k === 'name') return rename(n, v);
@@ -1741,7 +1745,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={svcTeam ? { owner: svcTeam, verb: 'create', what: 'a temporary environment' } : ownWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={renaming ? CHECKING : ''} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->
