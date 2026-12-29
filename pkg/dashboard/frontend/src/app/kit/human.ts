@@ -177,9 +177,9 @@ const roundSixteen = (s: string) => schemaWords(roundSixteenMore(s).replace(TICK
   .replace(/ ?\(`?pacto [a-z][^)`]*`?\)/g, '').replace(CLI_IN_PROSE, (m) => (/^,? (?:and |then )?run /.test(m) ? ' (Ask an agent has the command)' : 'the command under Ask an agent')).replace(/\bapiserver\b/gi, 'API server'));
 export const humanText = (s: string): string => localClock(digest(actorWord(fieldWords(roundSixteen(s))
   .replace(QUERY_ROW, (r) => rowWord(r))
-  // R17-06 (RC46), R11-21 (RC22): a draft's registry tag reads as the draft it is ("draft 1", "a saved draft", "0.1.0, asked
+  // R17-06 (RC46), R11-21 (RC22): a draft's registry tag reads as the draft it is ("draft 1", "0.1.0, asked
   // for"), never the tag; one rule, so no later rewrite is shadowed by it
-  .replace(/\bdraft-(\d+)-([a-z]+)-\d+\b/g, (_, n: string, w: string) => (w === 'saved' ? 'a saved draft' : `draft ${n}`)).replace(/\b(\d+\.\d+\.\d+)-(asked|saved|accepted|requested)-\d+\b/g, (_, v: string, w: string) => `${v}, ${w === 'asked' || w === 'requested' ? 'asked for' : w}`)
+  .replace(/\bdraft-(\d+)-[a-z]+-\d+\b/g, 'draft $1').replace(/\b(\d+\.\d+\.\d+)-(asked|saved|accepted|requested)-\d+\b/g, (_, v: string, w: string) => `${v}, ${w === 'asked' || w === 'requested' ? 'asked for' : w}`)
   .replace(FREEZE_NAME, freezeWords)
   .replace(DOUBLED, '$1')
   .replace(/[^\s"'()]*%[0-9A-Fa-f]{2}[^\s"'()]*/g, decodePct)
