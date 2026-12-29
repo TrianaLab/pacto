@@ -167,7 +167,7 @@ test.describe('UC-GP-CREATE', () => {
     const side = view(page).locator('.cb-side');
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill('invoice-runs'); await side.locator('[name="svc.name"]').press('Tab');
-    await pickOwner(side, 'billing');
+    await pickOwner(side);
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -199,10 +199,12 @@ test.describe('UC-ADD-CLUSTER', () => {
     await open(page, '#/sources/add-cluster?cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
     // R7-16 (RC37): Approve is here, the pending member's one home: its lifecycle signs the approval in place (#600 M15l)
     await view(page).locator('.join-st [data-clact="approve"]').click({ timeout: 8000 });
-    await dialog(page).getByRole('button', { name: /^Approve and sign$/ }).click({ timeout: 3000 });
-    await expect(page.locator('[role=dialog]:visible'), 'the signed approval closes its dialog').toHaveCount(0, { timeout: 8000 });
-    // the demo's engine lives in the tab: back to the join by its address, never a reload
-    await page.evaluate(() => { location.hash = '#/sources/add-cluster?cl=ap-dev&js=4'; }); await settled(page);
+    // R17-12 (RC101, 1722aebcba): the approval is the one Review and publish: the record in words, then Publish with the fresh sign-in
+    await dialog(page).locator('[data-cf-review]').click();
+    await publishes(page, dialog(page).locator('[data-cf-publish]'));
+    // a Review and publish ends on its Result, whose next step continues the join (the engine lives in the tab: no reload)
+    await expect(dialog(page).locator('[role=status]'), 'the signed approval says it is approved').toContainText('ap-dev approved', { timeout: 8000 });
+    await dialog(page).getByRole('link', { name: /^Next: Continue the join$/ }).click(); await settled(page);
     await expect(view(page).locator('.join-st'), 'the cluster ends joined').toContainText(/joined/, { timeout: 8000 });
     await expect(view(page).locator('.join-life li[aria-current=step]'), 'at the Joined step').toHaveText(/Joined/);
   });
@@ -328,7 +330,8 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
     // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
-    await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ findings? in all, worst first(; those on the to do list are not repeated)?$/);
+    // the fold is named for its population, open findings (f087b69082), paged from the served fact (38b02e6fdc)
+    await expect(view(page).locator('summary', { hasText: 'Open findings' }).first()).toHaveText(/\d+ (open )?findings? open, worst first$/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
@@ -638,12 +641,15 @@ test.describe('UC-MAP', () => {
     const bare = dots.filter((d) => !near(d) && !lead(d)).length;
     expect(bare, `service dots with no name of ${dots.length}`).toBe(0);
   });
-  test('[UC-MAP] edge: Group by Team returns to Groups and draws whole group titles (home-18)', async ({ page }) => {
+  test('[UC-MAP] edge: Group by Team keeps the reader\'s level of detail and draws whole group titles (home-18)', async ({ page }) => {
     await mapFrames(page);
     await open(page, '#/');
+    // 7c47921514: the map keeps the reader's level of detail across groupings
+    await expect.poll(() => step(page), { timeout: 10_000 }).toBeTruthy();
+    const was = await step(page);
     await view(page).locator('button[data-v=team]').click();
     await expect(page).toHaveURL(/group=team/);
-    await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping starts on Groups' }).toBe('Groups');
+    await expect.poll(() => step(page), { timeout: 3000, message: 'a new grouping keeps the level it was read at' }).toBe(was);
     // the whole fleet by team, fitted: a team bubble's title is drawn whole or waits for room (a closer level or the
     // hover tip names it), never cut; the demo's 35 teams leave room at the fit for most of them (#600 M15t)
     await open(page, '#/?group=team&show=all');
