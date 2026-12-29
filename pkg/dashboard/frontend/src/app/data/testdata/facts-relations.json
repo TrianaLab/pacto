@@ -324,6 +324,18 @@
   "check": "once"
  },
  {
+  "id": "ladders.service\u003cladders",
+  "kind": "within",
+  "key": "ladders",
+  "parts": [
+   "ladders"
+  ],
+  "on": "service-slice",
+  "says": "the ladders a service follows are ladders the platform map publishes, one set on its page, its Stage page and Delivery",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "oneword"
+ },
+ {
   "id": "delivery.waiting=\u003eaddressed",
   "kind": "addressed",
   "key": "delivery.waiting",

@@ -91,6 +91,23 @@ func TestRelationHoldRows(t *testing.T) {
 	}
 }
 
+// TestRelationHoldWithin holds a within relation: its part read over the scope (a service's ladders) against the same key
+// read over the whole fleet (every ladder): a row the fleet lacks is a violation, one it holds is not.
+func TestRelationHoldWithin(t *testing.T) {
+	f := newHoldFixture(t)
+	rows := map[string][]string{"": {"a", "b"}, "prod": {"a", "x"}, "test": {"b"}}
+	defs["t.scope"] = Def{Unit: "row", Scopes: []string{sEnv}, rows: func(_ Input, s Scope) ([]string, *float64, bool, error) { return rows[s.Env], nil, true, nil }}
+	liveKeys["t.scope"] = true
+	t.Cleanup(func() { delete(defs, "t.scope"); delete(liveKeys, "t.scope") })
+	in := Relation{ID: "w", Kind: RelWithin, Key: "t.scope", Parts: []string{"t.scope"}}
+	if bad := holdOK(t, in, f.in, Scope{Env: "prod"}); len(bad) != 1 || !strings.Contains(bad[0], `"x"`) {
+		t.Errorf("a ladder of the service the fleet does not publish: %v", bad)
+	}
+	if bad := holdOK(t, in, f.in, Scope{Env: "test"}); len(bad) != 0 {
+		t.Errorf("the service's ladders are the fleet's: %v", bad)
+	}
+}
+
 // TestRelationHoldReason holds a problem the caller may fix that their To do leaves out (and one they may not, which
 // needs no row), no caller, and a To do read that failed.
 func TestRelationHoldReason(t *testing.T) {

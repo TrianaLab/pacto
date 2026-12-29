@@ -31,6 +31,8 @@ import (
 //   - opens    a figure of Key is a way to its rows: a page draws it as a link to the list of every one of them, so "13 to
 //     look at" never sits over 5 chips with no way to the rest; and each row is one of Parts[0] over the environment the
 //     object names (the Stages to look at in prod are Stages in prod)
+//   - within   every row of Parts[0] over the scope is a row of Key over the whole fleet (a service's ladders are ladders the
+//     platform map publishes); a page draws a service's set through data-state-of, one set on every page (oneword)
 //   - unmoved  Key over every live scope reads the same whether a temporary environment (a preview of a draft) runs or not:
 //     a preview never changes live facts. It compares two moments, so Hold has nothing to hold over one; the demo's
 //     TestPreviewNeverMovesLiveFacts starts a preview and holds every unmoved relation across it
@@ -65,7 +67,8 @@ type Relation struct {
 	Parts []string `json:"parts,omitempty"`
 	// On is the scope the relation holds over: view (a team, a domain, an environment, a cluster, one service's
 	// slice), person (the caller's own), service (object: one service's name), advisory (object: an advisory id),
-	// audit (object: the Audit log's filters) or environment (object: an environment's name; Parts are read over it as env).
+	// audit (object: the Audit log's filters), environment (object: an environment's name; Parts are read over it as env)
+	// or service-slice (service: one service's slice).
 	On    string `json:"on"`
 	Says  string `json:"says"`
 	Guard string `json:"guard"`
@@ -74,6 +77,9 @@ type Relation struct {
 	Guards []string `json:"guards,omitempty"`
 	Check  string   `json:"check,omitempty"`
 }
+
+// wholeKey holds a within relation's key read over the whole fleet, apart from its part read under the same key.
+const wholeKey = "\x00whole"
 
 // The relation kinds.
 const (
@@ -86,6 +92,7 @@ const (
 	RelUnmoved   = "unmoved"
 	RelOneWord   = "oneword"
 	RelAddressed = "addressed"
+	RelWithin    = "within"
 
 	RelSentDraft      = "sent-draft"
 	RelPristine       = "pristine"
@@ -175,6 +182,8 @@ var relations = []Relation{
 		Guard: "src/app/RenderView.test.ts: refreshes 20 times", Check: RelRefresh},
 	{ID: "once", Kind: RelOnce, On: "flow", Says: "a page says each fact and offers each action once",
 		Guard: "e2e-functional/fact-divergence-probe.mjs: a page says one restriction twice", Check: RelOnce},
+	// R17-03: pay-agent was one ladder on its page and its Stage page, two on Delivery
+	{ID: "ladders.service<ladders", Kind: RelWithin, Key: "ladders", Parts: []string{"ladders"}, On: "service-slice", Says: "the ladders a service follows are ladders the platform map publishes, one set on its page, its Stage page and Delivery", Guard: guardFacts, Check: RelOneWord},
 }
 
 // Relations is every declared relation, in declaration order.
@@ -199,7 +208,7 @@ func (r Relation) Hold(in Input, s Scope) (bad []string, judged bool, err error)
 	switch r.Kind {
 	case RelSum:
 		return holdSum(r, got, at), true, nil
-	case RelSubset, RelShare, RelOpens, RelAddressed:
+	case RelSubset, RelShare, RelOpens, RelAddressed, RelWithin:
 		return holdRows(r, got, at), true, nil
 	case RelOneWord:
 		return holdOneWord(got[r.Key], at), true, nil
@@ -223,6 +232,9 @@ func (r Relation) read(in Input, s Scope) (map[string]Fact, bool, error) {
 		if r.Kind == RelOpens && i > 0 {
 			ks = Scope{Env: s.Object}
 		}
+		if r.Kind == RelWithin && i == 0 {
+			ks = Scope{}
+		}
 		if err := checkScope(defs[k], ks); err != nil {
 			return nil, false, nil
 		}
@@ -236,6 +248,10 @@ func (r Relation) read(in Input, s Scope) (map[string]Fact, bool, error) {
 		}
 		if !f.Known {
 			return nil, false, nil // unknown is never a disagreement: a surface says unknown for it
+		}
+		if r.Kind == RelWithin && i == 0 {
+			got[wholeKey] = f // the whole fleet's, apart from the part read over the scope under the same key
+			continue
 		}
 		got[k] = f
 	}
@@ -268,6 +284,9 @@ func holdRows(r Relation, got map[string]Fact, at string) []string {
 	sub, sup := r.Parts[0], r.Key
 	if r.Kind == RelOpens || r.Kind == RelAddressed {
 		sub, sup = sup, sub
+	}
+	if r.Kind == RelWithin {
+		sup = wholeKey
 	}
 	var out []string
 	for _, row := range got[sub].Rows {
