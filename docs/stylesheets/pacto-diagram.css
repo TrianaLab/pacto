@@ -3,22 +3,22 @@
    semantic classes are listed in CONTRIBUTING.md. Kind colours are the site
    tokens plus three hues the palette lacks. */
 [data-md-color-scheme="default"] {
-  --pd-violet: #7c3aed;
+  --pd-violet: #4b4275;
   --pd-teal: #0f766e;
-  --pd-sky: #0369a1;
-  --pd-edge: #94a3b8;
-  --pd-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 12px 32px -12px rgba(15, 23, 42, .14);
-  --pd-drawer-shadow: -24px 0 48px -24px rgba(15, 23, 42, .28);
-  --pd-grid: rgba(79, 70, 229, .07);
+  --pd-sky: #2f6f78;
+  --pd-edge: #a39886;
+  --pd-shadow: 0 1px 2px rgba(21, 19, 15, .04), 0 12px 32px -12px rgba(21, 19, 15, .14);
+  --pd-drawer-shadow: -24px 0 48px -24px rgba(21, 19, 15, .28);
+  --pd-grid: rgba(158, 74, 36, .07);
 }
 [data-md-color-scheme="slate"] {
-  --pd-violet: #a78bfa;
+  --pd-violet: #c8bdee;
   --pd-teal: #2dd4bf;
-  --pd-sky: #38bdf8;
-  --pd-edge: #64748b;
+  --pd-sky: #7cc0c6;
+  --pd-edge: #6b6258;
   --pd-shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 16px 40px -16px rgba(0, 0, 0, .6);
   --pd-drawer-shadow: -24px 0 48px -16px rgba(0, 0, 0, .7);
-  --pd-grid: rgba(129, 140, 248, .07);
+  --pd-grid: rgba(227, 154, 114, .07);
 }
 
 .pd-svg .node, .pd-drawer { --pd-k: var(--c-info); }
@@ -306,7 +306,7 @@ html.no-js .md-typeset .pd-hint { display: none; }
     border-left: 0;
     border-top: 1px solid var(--c-border);
     border-radius: 18px 18px 0 0;
-    box-shadow: 0 -20px 48px -20px rgba(15, 23, 42, .4);
+    box-shadow: 0 -20px 48px -20px rgba(21, 19, 15, .4);
   }
   .pd-sheet::before { inset: 0 0 auto 0; width: auto; height: 3px; border-radius: 18px 18px 0 0; }
   .pd-grip {
