@@ -57,8 +57,10 @@ func canonicalKind(rev *ContractRevision) EntityKind {
 
 // listed reports whether s is a service row, tally or count: no canonical
 // interface or adapter, which Build classifies once (see
-// [ServiceRecord.Canonical]) and which lists as its own kind alone.
-func (s *ServiceRecord) listed() bool { return s.Canonical == "" && s.External == "" }
+// [ServiceRecord.Canonical]) and which lists as its own kind alone, and no
+// service only a preview tried ([ServiceRecord.Tried]): a try is no live
+// service.
+func (s *ServiceRecord) listed() bool { return s.Canonical == "" && s.External == "" && !s.tried }
 
 // canonicalListRefs is one row per service Build classified as kind (an
 // interface or an adapter).

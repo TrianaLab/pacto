@@ -403,7 +403,7 @@ func (q *Query) repositoryOwners(services []ServiceKey) []string {
 func (q *Query) repositoryPublishes(want string) ([]RepositoryPublish, int) {
 	var revs []*ContractRevision
 	for _, rev := range q.snap.Revisions {
-		if revisionInRepository(rev, want) {
+		if revisionInRepository(rev, want) && !rev.Tried() { // a preview's try is no publish
 			revs = append(revs, rev)
 		}
 	}

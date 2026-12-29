@@ -1102,7 +1102,7 @@ func (q *Query) buildOverview() *Overview {
 
 	var recent []EvidenceItem
 	for _, r := range q.snap.Revisions {
-		if q.apart(r.ServiceKey) {
+		if q.apart(r.ServiceKey) || r.Tried() { // a preview's try is no live revision (TriedVersion)
 			continue
 		}
 		sum.Revisions++
@@ -1829,8 +1829,8 @@ func (q *Query) gatherAttention() []AttentionItem {
 		items = append(items, q.targetAttention(t)...)
 	}
 	for _, r := range q.snap.Revisions {
-		if triedOnly(q.snap, r) {
-			continue // what only a preview tried is no live revision of its service: its findings are the trial's (R17-02)
+		if r.Tried() {
+			continue // a preview's try is no live revision: its findings are the trial's (R17-02)
 		}
 		items = append(items, q.revisionAttention(r)...)
 	}
