@@ -73,6 +73,33 @@ func TestMeTeamsFromRealSources(t *testing.T) {
 	}
 }
 
+// TestMeOwner: the one owner default is served: the single team a session
+// group or the owner policy verifies, before a team only a contract names;
+// none when two verified teams could own it, so the person chooses; and the
+// single team when none is verified.
+func TestMeOwner(t *testing.T) {
+	for policy, want := range map[bool]string{true: "", false: "b"} {
+		o := Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}}
+		if policy {
+			o.OwnerPolicy = growthPolicy
+		}
+		var me MeAnswer
+		getJSON(t, mapServer(t, o)+"/api/me", http.StatusOK, &me)
+		if me.Owner != want {
+			t.Errorf("policy %v: owner %q, want %q (teams %+v)", policy, me.Owner, want, me.Teams)
+		}
+	}
+	dri := func(*http.Request) AuthState { return AuthState{SignedIn: true, User: "carol", Email: "carol@x.io"} }
+	var me MeAnswer
+	getJSON(t, mapServer(t, Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: dri}})+"/api/me", http.StatusOK, &me)
+	if me.Owner != "a" {
+		t.Errorf("only a contract names a team: owner %q, want a", me.Owner)
+	}
+	if got := ownerDefault(nil, []string{"a", "b"}); got != "" {
+		t.Errorf("two unverified teams: owner %q, want none", got)
+	}
+}
+
 // TestMeOwnerPolicyLimitations: an owner policy that is not read, cannot be
 // read or cannot be matched without an ID token is a limitation, never a team.
 func TestMeOwnerPolicyLimitations(t *testing.T) {

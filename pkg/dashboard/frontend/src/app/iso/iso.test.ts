@@ -391,6 +391,12 @@ describe('the neighbourhood scales', () => {
     // no name is hard-coded: the words are the configuration names and titles the data gives
     expect(readFileSync('src/app/iso/scenes.ts', 'utf8')).not.toMatch(/lgtm|'gateway'|observability-stack/);
   });
+  it('a stack whose needs were not all read draws one unknown box saying why', () => {
+    const sc = neighbourhood(svc({ name: 'obs-platform', stack: stack({ unread: 'the needs of db (no schema) were not read, so what they need is unknown' }) }));
+    expect(sc.nodes.find((n) => n.name === 'Parts unknown')).toMatchObject({ state: 'unknown', sub: 'the needs of db (no schema) were not read, so what they need is unknown', href: null });
+    expect(neighbourhood(svc({ name: 'obs-platform', stack: stack() })).nodes.some((n) => n.name === 'Parts unknown')).toBe(false);
+    expect(holds(sc)).toEqual([]);
+  });
   it('empty slot draws a dashed socket', () => {
     // the server says a head with an empty need needs attention (its Worst)
     const sc = neighbourhood(svc({ stack: stack({ heads: [hd(cfg('obs', 'Telemetry store'), [cfg('db')], 'warn', '1 part, all Ready')], empty: [{ configuration: 'obs', path: 'storage', offering: 'bucket', existing: [] }] }) }), { far: true });

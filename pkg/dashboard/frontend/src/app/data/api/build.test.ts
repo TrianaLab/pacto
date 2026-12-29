@@ -76,9 +76,13 @@ describe('the checks on a step', () => {
   it('says a drafted kind is sent for review once the ask holds it (R16-07)', () => {
     const m = map(), d = edFrom(m);
     d.ladders[0].gates = { ...(d.ladders[0].gates ?? {}), 'test>prod': ['readiness'] };
-    const why = (asked: typeof d | null) => checkKinds(edGraph(m, d, asked).ladders[0].gates['test>prod']).find((x) => x.kind === 'readiness')?.why;
-    expect(why(null)).toBe('Already in your draft: not sent yet.');
-    expect(why(structuredClone(d))).toBe('Already sent for review: it waits for team platform, not published yet.');
+    // root review 18, item 14: where the kind stands is the platform map plan's (BlockPlan stepGates), never read from the
+    // drafted gate's own state words: with no served state the drafted gate decides nothing
+    const gs = edGraph(m, d, structuredClone(d)).ladders[0].gates['test>prod'];
+    const why = (state?: 'added' | 'asked') => checkKinds(gs, state ? [{ ladder: 'main', step: 'test>prod', kind: 'readiness', state }] : []).find((x) => x.kind === 'readiness')?.why;
+    expect(why('added')).toBe('Already in your draft: not sent yet.');
+    expect(why('asked')).toBe('Already sent for review: it waits for team platform, not published yet.');
+    expect(why()).toBe('');
   });
   it('prefills a published approval with its approvers, from the block or else from the served threshold', () => {
     expect(approversOf({}, { type: 'approval', approvers: ['team:payments-leads'] })).toEqual(['team:payments-leads']);

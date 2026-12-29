@@ -285,6 +285,12 @@ type Plan struct {
 	// unset, each with the call that fills it.
 	Parts map[string][]string
 	Slots []EmptySlot
+	// Admits are, on a service plan, the allow-list entries it adds to
+	// what its published head admits (planAdmits), sorted.
+	Admits []Admit
+	// Says are, on a service plan, what it does in plain sentences
+	// (planSays): what a Review states, from the plan alone.
+	Says []string
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -787,6 +793,9 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
+	if err == nil && c.Preview != "" {
+		err = previewsCatalog(planned, "name")
+	}
 	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
@@ -926,6 +935,8 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	planned.Refusals = append(planned.Refusals, used.refusals...)
 	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
 	k.planSlots(ctx, planned)
+	k.planAdmits(ctx, planned)
+	k.planSays(ctx, planned)
 	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
 	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
 	planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, planned)...)

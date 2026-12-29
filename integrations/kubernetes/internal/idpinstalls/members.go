@@ -151,9 +151,8 @@ func (m *Members) sync(ctx context.Context) error {
 	case err != nil && !apierrors.IsNotFound(err):
 		return err
 	}
-	return m.Client.Apply(ctx, corev1ac.ConfigMap(name, m.Namespace).
-		WithLabels(component.Labels(Component, membersPart)).WithData(data),
-		client.FieldOwner(FieldManager), client.ForceOwnership)
+	return applyOwn(ctx, m.Client, corev1ac.ConfigMap(name, m.Namespace).
+		WithLabels(component.Labels(Component, membersPart)).WithData(data))
 }
 
 // sortedYAML is m as a YAML map, its keys sorted; "{}" when empty.

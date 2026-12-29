@@ -64,10 +64,13 @@ describe('flow audit L2: entity pages', () => {
   });
 
   it('M6: the person page words a role and draws no side for decisions it has none of', () => {
-    const t = draw(ViewPerson as never, { m: { id: 'james.wilson', code: null, probs: {}, ans: { meta, identity: 'james.wilson', decisions: [], teams: [{ label: 'payments', role: 'dri', provenance: 'declared', ownerKey: 'team:payments' }] } } });
+    const t = draw(ViewPerson as never, { m: { id: 'james.wilson', code: null, probs: {}, ans: { meta, identity: 'james.wilson', decisions: [], teams: [{ label: 'payments', role: 'dri', provenance: 'declared', ownerKey: 'team:payments' }], teamsMore: 2, said: 'Member of payments and 2 more teams.' } } });
     expect(t.textContent).not.toMatch(/\bdri\b/);
     expect(t.textContent).toContain('directly responsible');
     expect(t.textContent).not.toContain('Recent decisions');
     expect(t.textContent).toContain('Pacto records no decision of theirs lately.');
+    // root review 18, item 13: the header and the drawing read the served sentence and rest count, never a slice of their own
+    expect(t.textContent).toContain('Member of payments and 2 more teams.');
+    expect(t.textContent).toContain('2 more teams');
   });
 });

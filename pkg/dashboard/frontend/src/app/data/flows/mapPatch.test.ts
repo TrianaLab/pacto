@@ -137,6 +137,12 @@ describe('R10-06: one planned change, patched by id, said in words (RC64)', () =
       expect(said[0].text, what).not.toMatch(/[{}]/);
     }
   });
+  it('two gates added on one step are two sentences, one per gate, each naming the one gate it adds', () => {
+    const next = structuredClone(model); next.ladders[0].gates['test>prod'].push('vuln', 'window');
+    const said = docChanges(doc, patchDoc(doc, model, next));
+    expect(said.map((x) => x.text)).toEqual(['Ladder main, step test → prod: adds the gate vuln', 'Ladder main, step test → prod: adds the gate window']);
+    expect(new Set(said.map((x) => x.of))).toEqual(new Set(['ladder:main']));
+  });
   it('a gate moved to another step leaves the first and joins the second, other ids kept', () => {
     const next = structuredClone(model); next.ladders[0].gates = { 'test>prod': [], 'dev>test': ['person'] } as never;
     expect(gatesPatch(doc.ladders[0].gates, model.ladders[0].gates, next.ladders[0].gates)).toEqual({ 'test>prod': ['soak', 'budget', 'waves'], 'dev>test': ['person'] });

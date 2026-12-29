@@ -1,4 +1,4 @@
-// Below the service scene (#452 composable blocks): Sends here from the fleet's sendsHere, bounded with Show all, and
+// Below the service scene (#452 composable blocks): Sends here from the fleet's sendsHere, each named by its served label, bounded with Show all, and
 // Asks for access with Allow, which publishes the draft through the pending drafts' own publish.
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
@@ -13,10 +13,9 @@ const show = (props: Record<string, unknown>) => { const t = document.body.appen
 
 it('says who sends here, where each runs and its tenant, eight at a time with Show all, never a count of its own', async () => {
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [] } as never);
-  vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: q?.name === 'cart' ? [{ key: 'cart', label: 'cart', businessDomain: 'payments' }] : [] }) as never);
   const long = 'a-service-name-that-goes-on-and-on-past-any-column-width';
-  const sends = [{ service: 'cart', via: 'observability.backend', cluster: 'B', tenant: 'payments.cart', admitted: true },
-    ...Array.from({ length: 2000 }, (_, i) => ({ service: `team-${i}/${long}-${i}`, via: 'observability.backend', admitted: true }))];
+  const sends = [{ service: 'cart', label: 'payments/cart', via: 'observability.backend', cluster: 'B', tenant: 'payments.cart', admitted: true },
+    ...Array.from({ length: 2000 }, (_, i) => ({ service: `team-${i}/${long}-${i}`, label: `team-${i}/${long}-${i}`, via: 'observability.backend', admitted: true }))];
   const el = show({ svc: 'obs-platform', sends });
   await settle();
   expect(el.querySelector('#s-sends-h')!.textContent).toBe('Sends here');
@@ -33,8 +32,8 @@ it('says who sends here, where each runs and its tenant, eight at a time with Sh
 
 it('lists each ask for access with Allow, the drafts\' own publish, and draws nothing when nobody sends or asks', async () => {
   vi.spyOn(api, 'blockDrafts').mockResolvedValue({ drafts: [{ id: 'd1', kind: 'service', name: 'obs-platform', author: 'ana', actorClass: 'person', authorSource: 'token', createdAt: '', expiresAt: '' }] } as never);
-  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', changes: [{ key: 'configurations.lgtm.values.ingest.allow', from: '', to: 'payments/refunds' }] } as never);
-  const el = show({ svc: 'obs-platform', sends: [{ service: 'payments/refunds', via: 'observability.backend', admitted: false }] });
+  vi.spyOn(api, 'blockDraftPlan').mockResolvedValue({ kind: 'service', name: 'obs-platform', admits: [{ entry: 'payments/refunds', admits: 'payments/refunds' }] } as never);
+  const el = show({ svc: 'obs-platform', sends: [{ service: 'payments%2Frefunds', label: 'payments/refunds', via: 'observability.backend', admitted: false }] });
   await settle();
   const ask = el.querySelector('[data-ask="payments/refunds"]')!;
   expect(ask.textContent).toContain('payments/refunds');

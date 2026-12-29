@@ -617,24 +617,25 @@ export function withGateways(s: Sch, gws: readonly string[]): Sch {
   if (!gws.length || !s.properties?.gateway) return s;
   // the gateway first: the fields it covers depend on it (cold test 3, C8)
   const { gateway, ...rest } = s.properties;
-  // it names another block, a gateway service: a choice of the ones that exist, as every such field is (cold test 5 C16)
-  return { ...s, properties: { gateway: { ...gateway, enum: [...gws], 'x-pacto-dependency': 'gateway' }, ...rest } };
+  // it names another service by what it serves (the served slot says so): a choice of the ones that exist, as every
+  // such field is (cold test 5 C16)
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
 }
-// A field that names another configuration of the service (its schema's x-pacto-dependency, cold test 3 C8) picks from
-// the configurations of that offering that exist (namesOf); with none, it keeps the offering it needs, so the form can
-// offer to add one. Any offering's schema, never one field by name.
+// A field that names another configuration of the service (a need: its served parameter's dependency, cold test 3 C8)
+// picks from the configurations of that offering that exist (namesOf); with none, the form offers to add one (its served
+// slot names the offering). Any offering's schema, never one field by name.
 export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offering: string) => string[]): Sch {
   for (const t of tune) {
     const dep = t.p?.dependency; if (!dep) continue;
     const ks = t.k.split('.'); let m: Sch | undefined = s;
     for (const k of ks.slice(0, -1)) m = m?.properties?.[k];
     const leaf = m?.properties?.[ks.at(-1)!]; if (!leaf) continue;
-    const ns = namesOf(dep);
-    m!.properties![ks.at(-1)!] = { ...leaf, 'x-pacto-dependency': dep, ...(ns.length ? { enum: ns } : {}) };
+    const ns = namesOf(dep); if (!ns.length) continue;
+    m!.properties![ks.at(-1)!] = { ...leaf, enum: ns };
   }
   return s;
 }
-// cold test 14 C6: a field that names another block (x-pacto-dependency) reads what is attached to its block: the attachment
+// cold test 14 C6: a field that names another block (a need) reads what is attached to its block: the attachment
 // writes it on publish, so the form shows that name as its one choice and says so, never "Not set" beside "Backed up by".
 // attached: the name of the block of that offering attached to it, '' for none. Any offering's schema, never one field by name.
 export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering: string) => string): Sch {
@@ -1344,38 +1345,40 @@ export function standingPick(ids: Iterable<string>, skip: ReadonlySet<string>, t
   return null;
 }
 
-// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the draft of one new block
-// teams can request. A new workload-less service named name claims a copy of each selected offering with the values set
-// on it (its defaults); attachments between two selected blocks come along, and a value that names another selected
-// block (a need, such as a database's backup bucket) still names it. Anything selected that is no offering is left out.
+// Combine blocks (maintainer, 2026-12-17): the offerings a person selected on a service, as the inputs of one new
+// workload-less service teams can request: each selected block's configuration as drawn (its catalog consume entry with
+// the values set on it, its defaults, and the env it maps), the dependencies it requests, each attachment between two
+// selected blocks and, when a block sends through a gateway, the environments the service runs in (envs) with each host
+// the person typed for one. The server plans them as ONE change (a blank start with this edit): it gives each such block
+// the new service's address in each environment (fleet GatewayAddresses) and its plan says what the new service holds
+// and what uses what (plan.says): nothing here names a relation or an address. Anything selected that is no offering is
+// left out.
 export const COMBINE_KEY = 'pacto-combine';
-export function combinedCanvas(c: Canvas, ids: readonly string[], name: string, owner: string, domain = ''): Canvas {
-  const pick = new Set(ids.filter((i) => node(c, i)?.kind === 'offering'));
-  const svc: CNode = { id: 'cmb', kind: 'service', name, owner, ...(domain ? { domain } : {}), start: { k: 'scratch' } };
-  const copies = c.nodes.filter((n) => pick.has(n.id)).map((n): CNode => ({ id: `cmb-${n.id}`, kind: 'offering', name: n.name, offering: n.offering, values: { ...n.values } }));
-  const edges: CEdge[] = [...pick].map((i): CEdge => { const cl = c.edges.find((e) => e.kind === 'claim' && e.to === i); return { id: `cmb-claim-${i}`, kind: 'claim', from: 'cmb', to: `cmb-${i}`, ...(cl?.env ? { env: { ...cl.env } } : {}) }; });
-  for (const e of c.edges) if (e.kind === 'attach' && pick.has(e.from) && pick.has(e.to)) edges.push({ id: `cmb-${e.id}`, kind: 'attach', from: `cmb-${e.from}`, to: `cmb-${e.to}` });
-  return { env: c.env, scope: name, nodes: [svc, ...copies], edges };
-}
-// the same draft under another name: the new service and the scope rename, the blocks keep theirs
-export const renamedCanvas = (cc: Canvas, name: string): Canvas => ({ ...cc, scope: name, nodes: cc.nodes.map((n) => (n.id === 'cmb' ? { ...n, name } : n)) });
-// What a combined block is made of, in words a person reads before publishing: each block with its offering and what one
-// block uses of another (a value naming it, or an attachment). What its values set and leave open is the plan's to say.
-export function combinedWords(cc: Canvas): { blocks: string[]; uses: string[] } {
-  const blocks = cc.nodes.filter((n) => n.kind === 'offering');
-  const names = new Set(blocks.map((n) => n.name));
-  const uses = [
-    ...blocks.flatMap((n) => Object.values(n.values ?? {}).filter((v) => typeof v === 'string' && names.has(v) && v !== n.name).map((v) => `${n.name} uses ${v}`)),
-    ...cc.edges.filter((e) => e.kind === 'attach').map((e) => `${node(cc, e.from)?.name} attaches to ${node(cc, e.to)?.name}`),
-  ];
-  return { blocks: blocks.map((n) => titled(n.name, n.offering)), uses: [...new Set(uses)] };
+export type Combine = { from: string; name: string; owner: string; domain: string; blocks: string[]; edit: Record<string, unknown> };
+export function combineOf(c: Canvas, ids: readonly string[], offs: readonly Off[], envs: readonly string[] = []): Pick<Combine, 'blocks' | 'edit'> {
+  const picked = c.nodes.filter((n) => ids.includes(n.id) && n.kind === 'offering');
+  const edit: Record<string, unknown[]> = {};
+  const push = (k: string, v: unknown) => (edit[k] ??= []).push(v);
+  for (const n of picked) {
+    const o = offs.find((x) => x.n === n.offering), vals = (n.values ?? {}) as Record<string, string>;
+    const env = Object.fromEntries(Object.entries(c.edges.find((e) => e.kind === 'claim' && e.to === n.id)?.env ?? {}).filter(([, v]) => v));
+    if (o) for (const d of (requestEdit(o, vals).add_dependencies as unknown[]) ?? []) push('add_dependencies', d);
+    for (const cfg of configsOf(o, n.offering || n.name, vals)) push('add_configuration_refs', { ...cfg, name: n.name, ...(Object.keys(env).length ? { env } : {}) });
+  }
+  for (const e of c.edges) if (e.kind === 'attach' && picked.some((n) => n.id === e.from) && picked.some((n) => n.id === e.to)) push('attach', { attachable: node(c, e.from)!.name, target: node(c, e.to)!.name });
+  const routed = picked.filter((n) => n.values?.gateway);
+  if (routed.length) for (const env of envs) {
+    push('add_environments', { name: env, file: `environments/${env}.yaml` });
+    for (const n of routed) if (n.hosts?.[env]) push('set_environment_values', { environment: env, configuration: n.name, values: { host: n.hosts[env] } });
+  }
+  return { blocks: picked.map((n) => titled(n.name, n.offering)), edit };
 }
 // the selection kept for the combine flow in this tab (null when none, or one that does not read)
-export function readCombined(): { from: string; canvas: Canvas } | null {
-  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.canvas?.nodes ? x : null; } catch { return null; }
+export function readCombined(): Combine | null {
+  try { const x = JSON.parse(sessionStorage.getItem(COMBINE_KEY) ?? 'null'); return x?.edit && Array.isArray(x.blocks) ? x : null; } catch { return null; }
 }
-export function keepCombined(from: string, canvas: Canvas) {
-  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify({ from, canvas })); } catch { /* storage off: the flow says how to select again */ }
+export function keepCombined(x: Combine) {
+  try { sessionStorage.setItem(COMBINE_KEY, JSON.stringify(x)); } catch { /* storage off: the flow says how to select again */ }
 }
 
 // audit r3 W13: what Plan the upgrade asks of the service the builder opens on, in one sentence every door says the same
@@ -1425,12 +1428,16 @@ export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCove
   return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
     why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
 }
-// R11-06 (RC64): noBackupField: a database's form without the field naming its backup (x-pacto-dependency: backup) when
-// Back up this database sets it, so one setting has one form, never a second Backup select and Add one beside the action
-export function noBackupField<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S): S {
-  const drop = new Set(Object.entries(sc.properties ?? {}).filter(([, f]) => (f as Record<string, unknown> | null)?.['x-pacto-dependency'] === 'backup').map(([k]) => k));
-  if (!drop.size) return sc;
-  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
+// R11-06 (RC64): noBackupField: a database's form without the field Back up this database sets, so one setting has one
+// form, never a second Backup select and Add one beside the action. input is the field the backup attachment lands on, as
+// the kernel's attach pair serves it (AttachPair.input), so a backup offering a person makes behaves like the starter one.
+type Obj = { properties?: Record<string, unknown>; required?: string[] };
+export function noBackupField<S extends Obj>(sc: S, input: string): S {
+  const [k, ...rest] = input.split('.');
+  const f = sc.properties?.[k] as Obj | undefined;
+  if (!k || !f) return sc;
+  if (rest.length) return { ...sc, properties: { ...sc.properties, [k]: noBackupField(f, rest.join('.')) } };
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([x]) => x !== k)), required: (sc.required ?? []).filter((x) => x !== k) };
 }
 // coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
 export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {

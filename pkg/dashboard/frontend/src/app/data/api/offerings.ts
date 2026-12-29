@@ -18,7 +18,7 @@ import { srcKind, fmt, andList, plural } from '../../kit/kit.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { ownTeam } from '../../kit/scope.ts';
 import { envName } from '../envName.svelte.ts';
-import type { JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
+import type { FormSlot, JsonSchema, Refusal } from '../../kit/SchemaForm.svelte';
 import type { Iface } from './canonical.ts';
 
 type Param = components['schemas']['Fleet.OfferingParameter'];
@@ -154,7 +154,7 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
       ...(p?.exclusiveMinimum != null ? { exclusiveMinimum: p.exclusiveMinimum } : {}), ...(p?.exclusiveMaximum != null ? { exclusiveMaximum: p.exclusiveMaximum } : {}),
       ...(t.def != null ? { default: t.def } : {}), ...(p?.sensitive ? { writeOnly: true } : {}), ...(p?.tier === 'tunable' || !p ? { 'x-pacto-tier': 'tunable' } : {}),
       ...(p?.description ? { description: p.description } : {}), ...(p?.example != null ? { examples: [p.example] } : {}), ...(p?.format ? { format: p.format } : {}),
-      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}), ...(p?.service ? { 'x-pacto-service': p.service } : {}),
+      ...(p?.labels ? { 'x-pacto-labels': p.labels } : {}),
       ...(p?.pattern ? { pattern: p.pattern } : {}), ...(p?.minLength != null ? { minLength: p.minLength } : {}), ...(p?.maxLength != null ? { maxLength: p.maxLength } : {}),
     };
     m.properties![ks.at(-1)!] = leaf;
@@ -162,6 +162,10 @@ export function inputSchemaOf(tune: readonly Tune[]): JsonSchema {
   }
   return root;
 }
+
+// The fields of an offering's form that name another block, as the server serves each parameter (its dependency: a need,
+// its service: a use), for SchemaForm's slots
+export const slotsOf = (tune: readonly Tune[]): FormSlot[] => tune.flatMap((t): FormSlot[] => (t.p?.dependency ? [{ path: t.k, kind: 'need', offering: t.p.dependency }] : t.p?.service ? [{ path: t.k, kind: 'use', serves: t.p.service }] : []));
 
 // The configurations a request sets values on, each with the pinned reference POST /api/block/check judges them against
 // and the parameters that belong to it; one with no pinned reference cannot be checked here.

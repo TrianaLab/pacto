@@ -149,6 +149,9 @@ type Refusal struct {
 	// typ is the JSON Schema type of the field Path names, when the check
 	// read it: a corrected call puts a placeholder of that type there.
 	typ string
+	// own marks CLI as the next step the check itself named (WithCLI),
+	// which ForCommand keeps: the generic corrected flag is no better.
+	own bool
 }
 
 // WithType records the JSON Schema type of the field r's path names, so
@@ -368,11 +371,12 @@ func Of(err error) (*Refusal, bool) {
 	return nil, false
 }
 
-// WithCLI sets the next CLI step to a concrete command; "" keeps the
+// WithCLI sets the next CLI step to the one the check names, which the
+// caller's corrected command (ForCommand) never replaces; "" keeps the
 // catalog's.
 func (r *Refusal) WithCLI(cli string) *Refusal {
 	if cli != "" {
-		r.CLI = Redact(cli)
+		r.CLI, r.own = Redact(cli), true
 		r.Agent = AgentStep(r.CLI)
 	}
 	return r

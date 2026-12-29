@@ -253,7 +253,7 @@ func (q *Query) affectedItems(aq AffectedQuery, vq vuln.Query) []AffectedItem {
 	running := q.runningByRevision()
 	var items []AffectedItem
 	for _, rev := range q.snap.Revisions {
-		if ts := running[rev.Key]; !aq.Running || len(ts) > 0 {
+		if ts := running[rev.Key]; !rev.Tried() && (!aq.Running || len(ts) > 0) { // a preview's try is affected nowhere live
 			items = append(items, q.affectedItem(rev, ts, vq, o))
 		}
 	}

@@ -88,6 +88,31 @@ func TestUseConsumersNameTenantAndAdmission(t *testing.T) {
 	if tenant, admitted := q.admission(nil, "obs-platform", nil, nil, "", "otlp", "dev"); tenant != "" || admitted != nil {
 		t.Errorf("no provider revision: %q %v", tenant, admitted)
 	}
+	for want, rec := range map[string]*ServiceRecord{"reg/x": {Key: NewServiceKeyDomain("reg", "x")}, "x": {Key: NewServiceKeyDomain("", "x")}} {
+		if got := entryLabel(rec); got != want {
+			t.Errorf("label %q, want %q", got, want)
+		}
+	}
+}
+
+// TestEntitiesServesKeepsTheServicesThatServeIt: the serves filter keeps
+// the services whose newest revision has a configuration whose interface
+// serves the name (obs-platform's stack serves otlp and ui), never one that
+// only uses it, and applies to services alone.
+func TestEntitiesServesKeepsTheServicesThatServeIt(t *testing.T) {
+	q := consumersFleet(t, "ingest.allow", nil, "obs-platform")
+	for name, want := range map[string]int{"otlp": 1, "ui": 1, "metrics": 0} {
+		res, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindService}, Serves: name})
+		if err != nil || len(res.Entities) != want || want == 1 && res.Entities[0].Label != "obs-platform" {
+			t.Errorf("%s: %+v %v", name, res, err)
+		}
+	}
+	if _, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindTarget}, Serves: "otlp"}); err == nil {
+		t.Error("serves on targets is no query")
+	}
+	if q.servesName(&ServiceRecord{}, "otlp") {
+		t.Error("a service with no revision serves nothing")
+	}
 }
 
 // checkConsumers checks that got is checkout's two collectors, sorted by
@@ -95,7 +120,7 @@ func TestUseConsumersNameTenantAndAdmission(t *testing.T) {
 func checkConsumers(t *testing.T, name string, got []UseConsumer, tenant string, want *bool) {
 	t.Helper()
 	if len(got) != 2 || got[1].Via != "tracing.backend" || got[0].Service != NewServiceKeyDomain(acme, "checkout") || got[0].Via != "telemetry.backend" ||
-		got[0].Serves != "otlp" || got[0].Environment != "dev" || got[0].Cluster != "B" || got[0].Tenant != tenant {
+		got[0].Serves != "otlp" || got[0].Environment != "dev" || got[0].Cluster != "B" || got[0].Tenant != tenant || got[0].Label != "payments/checkout" {
 		t.Errorf("%s: %+v", name, got)
 		return
 	}

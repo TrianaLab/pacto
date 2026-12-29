@@ -41,6 +41,25 @@
   "check": "sum"
  },
  {
+  "id": "services.error=domains",
+  "kind": "partition",
+  "key": "services.error",
+  "on": "view",
+  "says": "the fleet's erring services are its domains' erring services, with the ones of no domain and of an unknown domain",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "guards": [
+   "examples/demo.TestFactsUIFixture"
+  ]
+ },
+ {
+  "id": "services.warning=domains",
+  "kind": "partition",
+  "key": "services.warning",
+  "on": "view",
+  "says": "the fleet's services with a warning at worst are its domains', with the ones of no domain and of an unknown domain",
+  "guard": "examples/demo.TestRelatedFactsAgree"
+ },
+ {
   "id": "services.problem=sum",
   "kind": "sum",
   "key": "services.problem",
@@ -285,7 +304,7 @@
   "kind": "pristine",
   "on": "flow",
   "says": "a field shows an error only after input or submit; a default passes the server's validator",
-  "guard": "pkg/dashboard.TestAcceptVulnerabilityReasonIsThePlans",
+  "guard": "pkg/dashboard.TestEveryPlanFieldReachesThePlanEmpty",
   "check": "pristine"
  },
  {
@@ -293,7 +312,11 @@
   "kind": "review-from-plan",
   "on": "flow",
   "says": "the Review states only what the plan does: what it resolves is the plan's own answer",
-  "guard": "pkg/block.TestPlanResolves"
+  "guard": "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops",
+  "guards": [
+   "pkg/block.TestPlanSaysWhatItDoes",
+   "src/app/views/arrives/Combined.test.ts: plans the combine as one change"
+  ]
  },
  {
   "id": "landing",
@@ -320,6 +343,18 @@
   "check": "once"
  },
  {
+  "id": "ladders.service\u003cladders",
+  "kind": "within",
+  "key": "ladders",
+  "parts": [
+   "ladders"
+  ],
+  "on": "service-slice",
+  "says": "the ladders a service follows are ladders the platform map publishes, one set on its page, its Stage page and Delivery",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "oneword"
+ },
+ {
   "id": "delivery.waiting=\u003eaddressed",
   "kind": "addressed",
   "key": "delivery.waiting",
@@ -332,6 +367,9 @@
   "id": "drafts.review=\u003eaddressed",
   "kind": "addressed",
   "key": "drafts.review",
+  "parts": [
+   "drafts.pending"
+  ],
   "on": "person",
   "says": "your own figure is said to you, never drawn as the fleet's",
   "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
@@ -368,6 +406,9 @@
   "id": "stages.waiting=\u003eaddressed",
   "kind": "addressed",
   "key": "stages.waiting",
+  "parts": [
+   "delivery.stages"
+  ],
   "on": "person",
   "says": "your own figure is said to you, never drawn as the fleet's",
   "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",

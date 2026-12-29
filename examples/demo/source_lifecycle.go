@@ -59,7 +59,10 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		return pl, err
 	}
 	if pl, ok, err := demoNewService(c, p.q(), func(ref string) *contract.Bundle { return p.byRef[ref] }); ok {
-		return pl, err
+		if err != nil || c.Edit == nil || len(c.Edit.Set) == 0 {
+			return pl, err
+		}
+		return p.newWithEdit(pl, c)
 	}
 	if c.Start == nil && envChange(c) {
 		return p.planEnvironments(c)
@@ -76,6 +79,27 @@ func (p demoServicePlanner) Plan(ctx context.Context, c block.Change) (block.Pla
 		return pl, err
 	}
 	return p.untaken(pl, c)
+}
+
+// newWithEdit is new service pl with c's edit applied as a request is
+// (requestDraft): one change that creates the service with its blocks,
+// attachments and golden path, as a live host plans a blank start with an
+// edit, at the version the new service starts at.
+func (p demoServicePlanner) newWithEdit(pl block.Plan, c block.Change) (block.Plan, error) {
+	ct, _, err := contract.ParseDocument(pl.Declarations)
+	if err != nil {
+		return pl, err
+	}
+	edit := *c.Edit
+	edit.Set = p.q().GatewayAddresses(c.Name, c.Edit.Set) // each block through a gateway answers at the new service's address in each environment
+	c.Edit = &edit
+	d, err := requestDraft(pl.Files, c, p.q().Attachments(), nil)
+	if err != nil {
+		return d, err
+	}
+	d.Files[contractFile], _ = producer.SetYAML(d.Files[contractFile], []string{"service", "version"}, ct.Service.Version) // the draft parsed: its service is a mapping
+	d.Declarations, d.IntentDigest = d.Files[contractFile], filesDigest(d.Files)
+	return d, nil
 }
 
 // untaken is the lifecycle draft pl of the service c names as the tab
@@ -150,7 +174,7 @@ func (p demoServicePlanner) newestRelease(service string) *contract.Bundle {
 		if b == nil || b.Contract == nil || b.Contract.Service.Name != service {
 			continue
 		}
-		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+		if fleet.TriedVersion(b.Contract.Service.Version) {
 			continue
 		}
 		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
@@ -310,9 +334,32 @@ func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
 	return demoBlockKey(q, block.KindService, name)
 }
 
+// demoRepository is the tab's organization index (block.Options.Repository): the repository a contract block the
+// change names lives at, its newest release's, read off the declared block the fleet shows under the name
+// (demoBlockKey); "" for a block the fleet holds none of, which the dashboard's registry takes. A plan reads its head
+// there and the tab publishes its revision there (requestRevision), so an edit, a request or a preview of a story
+// service never lands beside it as a second service of the same name.
+func demoRepository(q func() *fleet.Query) func(context.Context, block.Change) string {
+	return func(_ context.Context, c block.Change) string {
+		if q == nil || !slices.Contains([]block.Kind{block.KindService, block.KindOffering, block.KindGoldenPath, block.KindInterface, block.KindAdapter}, c.Kind) {
+			return ""
+		}
+		key, ok := demoBlockKey(q(), c.Kind, c.Name)
+		if !ok {
+			return ""
+		}
+		if rev := q().ProviderCurrentRevision(key); rev != nil {
+			repo, _, _ := strings.Cut(strings.TrimPrefix(rev.ResolvedRef, contract.OCIScheme), "@")
+			return repo
+		}
+		return ""
+	}
+}
+
 // demoBlockKey is the key of the declared block of kind the fleet shows
 // under name: an interface or adapter is the service Build classified as
-// that kind, any other kind a service it did not.
+// that kind, any other kind a service it did not, never one only a preview
+// tried (fleet ServiceRecord.Tried).
 func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKey, bool) {
 	canonical := fleet.EntityKind("")
 	if kind == block.KindInterface || kind == block.KindAdapter {
@@ -320,7 +367,7 @@ func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKe
 	}
 	var keys []fleet.ServiceKey
 	for k, s := range q.SnapshotForSerialization().Services {
-		if s.Name == name && !s.Inferred() && s.Canonical == canonical {
+		if s.Name == name && !s.Inferred() && !s.Tried() && s.Canonical == canonical {
 			keys = append(keys, k)
 		}
 	}

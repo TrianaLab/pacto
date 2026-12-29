@@ -743,7 +743,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const was = await name.inputValue();
     await name.fill(''); await name.press('Tab');
     // R15-forms: the server's name rule says it (validation.NameRefusal, POST /api/field-check), as every write does
-    await expect(view(page).locator('[data-cb-name-err]')).toContainText('give the service a name');
+    await expect(view(page).locator('[data-cb-name-err]')).toContainText('Give the service a name.');
     await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Editing ${was}`);
     await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
     await name.fill('payments-notify'); await name.press('Tab');

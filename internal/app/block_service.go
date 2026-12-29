@@ -54,7 +54,7 @@ func (pl servicePlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return planLifecycle(ctx, pl.s, c)
 	case w != nil && c.Start == nil && c.Edit == nil:
 		return planBundle(ctx, pl.s, *w)
-	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "":
+	case c.Edit != nil && len(c.Edit.Set) > 0 && !editsRevision(c) && c.Preview == "" && !blankEdit(c):
 		return block.Plan{}, editBeforeItExists(c)
 	case editsRevision(c):
 		if r := mixedLifecycleEdit(c); r != nil {
@@ -221,7 +221,11 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 		if err := block.CheckInterfaces("start.scratch.interfaces", ifaces); err != nil {
 			return block.Plan{}, err
 		}
-		return blankContract(c)
+		p, err := blankContract(c)
+		if err != nil || !blankEdit(c) {
+			return p, err
+		}
+		return s.editBlank(ctx, c, p)
 	}
 	if st, err := os.Stat(dir); err != nil || !st.IsDir() { // never scaffold a folder that is not there (unified audit R7-33)
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", "no folder "+dir+": scratch:<folder> reads an existing service folder; "+
@@ -248,6 +252,44 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 	files[DefaultContractPath], _ = producer.SetYAML(files[DefaultContractPath], []string{"service", "version"}, cmp.Or(nc.Service.Version, firstVersion))
 	files[DefaultContractPath], _ = producer.SetYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
 	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// blankEdit says c starts a blank contract (a scratch start with no
+// folder) and sets fields on it: the new service is planned, and later
+// published, as one change with its configurations, attachments and
+// template, so its one plan says what it holds and what uses what.
+func blankEdit(c block.Change) bool {
+	return c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && c.Edit != nil && len(c.Edit.Set) > 0 && !accepts(c)
+}
+
+// editBlank is plan p of c's blank contract with c's edit applied by
+// pacto_edit's engine, as an edit of a published revision applies it: each
+// block that sends through a gateway given its address in each environment
+// the edit declares (fleet GatewayAddresses), each bare offering name
+// pinned, each attachment written and every other field set in a folder of
+// its own.
+func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (block.Plan, error) {
+	caller := BlockCallerOf(ctx)
+	if caller.EditContract == nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no contract: plan the new service with no edit, then edit it once it is published")
+	}
+	set := c.Edit.Set
+	if caller.Declare.Fleet != nil {
+		// each block that sends through a gateway answers at the new service's address in each environment it declares
+		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
+	}
+	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), set)
+	if err != nil {
+		return block.Plan{}, err
+	}
+	files, set, err := s.attachInto(ctx, subjectRepo(c, caller.Declare.Registry), p.Files, named)
+	if err != nil {
+		return block.Plan{}, err
+	}
+	if files, _, err = editInFolder(ctx, caller, c.Name, files, set); err != nil {
+		return block.Plan{}, err
+	}
+	return block.Plan{Name: c.Name, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
 }
 
 // blankContract is the smallest contract that publishes and delivers: the

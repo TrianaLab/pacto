@@ -8,8 +8,8 @@ import { possessive } from '../../kit/words.ts';
 import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
-import { sigOf, drawnAs, NEW_LADDER, gateName, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
-import { api, isServiceDetail } from '../../../lib/api.ts';
+import { sigOf, drawnAs, NEW_LADDER, gateName, gateLabel, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
+import { api, isServiceDetail, ApiError, type BlockPlan } from '../../../lib/api.ts';
 import type { components } from '../../../lib/generated/schema';
 import { readAuditAbout } from './audit.ts';
 import { cached, soft } from '../core.ts';
@@ -355,7 +355,7 @@ export type MapGate = { type: string; label: string; steps: number; rule: RuleWo
 // rules: which services follow each ladder, by its slug, as the published map's assignments say (one rule per ladder)
 // doc is the published platform map's own document (its limits, interfaces and maxLifetime stay as published unless the
 // draft changes them); bvals the values of each gate block by name, the rule its Edit gate opens with
-export type PlatformMap = { rungs: Rung[]; tiers?: Record<string, string>; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
+export type PlatformMap = { rungs: Rung[]; tiers?: Record<string, string>; ladders: MapLadder[]; gates: MapGate[]; gateHolds?: Record<string, number | 'unknown'>; asOf: string; avail?: Record<string, string[]>; rules?: Record<string, EdRule>; blocks?: Record<string, string>; labels?: Record<string, string>; doc?: Record<string, unknown>; bvals?: Record<string, Record<string, unknown>>; was?: NonNullable<PlatformMap> } | null;
 // doc is the newest published platform map: a ladder or an environment it declares that no Stage follows yet is drawn too
 // (its gates the map's, none run yet), so Path to production draws the map a person published and a publish never drops
 // one; blocks types its gate blocks (gateBlocksOf).
@@ -382,7 +382,7 @@ export function mapOf(env: Parameters<typeof graphOf>[0], hub = '', doc?: Record
 }
 const readEnv = () => readEnvironments({});
 // soft outside the cache: a read that failed is asked again next time, never remembered as unknown
-export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
+export const readMap = (): Promise<PlatformMap> => soft(cached('arr:map', async () => { const [env, pm, j, pol] = await Promise.all([readEnv(), soft(Promise.resolve().then(() => api.blockList({ kind: 'ladder', pageSize: 10 }))), soft(Promise.resolve().then(() => readClusters())), soft(Promise.resolve().then(() => api.blockList({ kind: 'policy', pageSize: 200 })))]); const doc = pm?.blocks?.find((b) => b.name === 'platform-map')?.values; return { ...mapOf(env, j?.hub?.name ?? '', doc, gateBlocksOf(pol?.blocks ?? null)), avail: availOf(pm?.blocks ?? null), rules: rulesOf(pm?.blocks ?? null), blocks: gateBlocksOf(pol?.blocks ?? null), labels: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.label).reverse().map((b) => [b.name, b.label!])), doc, bvals: Object.fromEntries((pol?.blocks ?? []).filter((b) => b.values).reverse().map((b) => [b.name, b.values!])) }; }));
 // The rule each ladder of the newest published platform map is assigned by (its assignments: default, a domain, a team
 // or a label), by ladder name; undefined when none was read
 // The ladder a new service follows, in words, from the published platform map's assignments: the default ladder and how
@@ -447,10 +447,9 @@ export const readCatalog = (): Promise<Catalog | null> => soft(catalog());
 // read. A name the read gives in a form the document refuses (a ladder read from its Stages is "test → prod") is written
 // as its slug. Code mode shows it as YAML and Preview the impact plans it.
 export const slugName = (v: string) => v.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 63);
-// The name a form gives a gate block nobody named (<kind>-into-<environment>), and the rule that tells one: a page names
-// such a gate by its label, never this name
+// The name a form gives a gate block nobody named (<kind>-into-<environment>): a page names such a gate by its label, the
+// server's (a published gate block's label, facts.GateLabel), never this name
 export const madeGateName = (kind: string, to: string) => slugName(`${kind}-into-${to}`);
-export const MADE_NAME = /^[a-z]+-into-[a-z0-9-]+$/;
 // The gate block a step names for gate x: the block the published map names (the server's read keeps its own name), the
 // type's name for a gate this draft adds (the block it plans), none for a gate only the Stages set.
 // ponytail: with the map's gate blocks unread the type names stand in, as before the read named them; the plan shows them
@@ -511,7 +510,8 @@ export function mapChanges(G: NonNullable<PlatformMap>, d: EdDraft, runsOn: (sel
 // what only the whole map judges (a ladder that passes through an environment twice, two of one name, a step into an
 // environment the draft deleted, a gate twice on a step, a ladder services still follow). A panel shows the ones at its
 // fields through the one field validator (kit/fieldCheck.svelte.ts FieldCheck), never a judgement of its own.
-export const mapRefusals = (m: NonNullable<PlatformMap>, d: EdDraft) => { const G = edGraph(m, d); const values = mapDoc(G, d); return () => api.blockPlan({ kind: 'ladder', name: 'platform-map', values }).then((p) => p.refusals ?? []); };
+// seen: the plan as answered, refused or not (its stepGates: where each gate kind on each step stands)
+export const mapRefusals = (m: NonNullable<PlatformMap>, d: EdDraft, seen?: (p: BlockPlan) => void) => { const G = edGraph(m, d); const values = mapDoc(G, d); return () => api.blockPlan({ kind: 'ladder', name: 'platform-map', values }).then((p) => { seen?.(p); return p.refusals ?? []; }, (e: unknown) => { if (e instanceof ApiError && e.blockPlan) seen?.(e.blockPlan); throw e; }); };
 
 // A Runs on selector as [label, value], null when it is not label=value; and the clusters whose labels match it.
 export const selOf = (sel: string): [string, string] | null => { const m = sel.trim().match(/^([^=\s]+)=([^=\s]+)$/); return m ? [m[1], m[2]] : null; };
@@ -812,8 +812,9 @@ export function edDiff(m: NonNullable<PlatformMap>, d: EdDraft): string[] {
   const out: string[] = []; const nm = (id: string) => d.envs.find((e) => e.id === id)?.name ?? m.rungs.find((r) => r.id === id)?.name ?? id;
   // R16-14 (RC22): a gate reads by its label (the change window gate), never its block name: a name the form made up
   // (window-into-prod, checkBlockName) or a type key says nothing a person chose; a name a person gave stays beside it
-  const gateSaid = (t: string) => { const type = String(d.pol?.[t]?.type ?? m.blocks?.[t] ?? t); const label = `the ${gateName(type).toLowerCase()} gate`;
-    return t === type || drawnAs(t) === drawnAs(type) || MADE_NAME.test(t) ? label : `${label} ${t}`; };
+  // root review 18, item 14: a published gate block reads by the label the server serves (BlockView label, facts.GateLabel:
+  // its own name only when a person gave it one); a gate this draft adds has a name a form made, so it reads as its type
+  const gateSaid = (t: string) => m.labels?.[t] ?? gateLabel(String(d.pol?.[t]?.type ?? m.blocks?.[t] ?? t));
   // one edit, one sentence (audit r3 W02): a new environment put on a ladder says where, and that ladder's path change is
   // that insert alone, so it is not said again
   const isNew = (id: string) => !m.rungs.some((r) => r.id === id);

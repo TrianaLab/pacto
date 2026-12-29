@@ -474,7 +474,7 @@ func (g embedBlocks) Head(_ context.Context, repo string) (string, error) {
 		if !ok || b == nil || b.Contract == nil {
 			continue
 		}
-		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+		if fleet.TriedVersion(b.Contract.Service.Version) {
 			continue // a preview's prerelease is never a head (block.WithoutPreviews)
 		}
 		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {

@@ -64,7 +64,8 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
     reset,
     async preview() {
       reset();
-      const my = seq, body = o.body();
+      // a declaration that replaces a draft says so, so the server's after (a draft a person who may sign accepts) is the plan's
+      const sup = o.supersedes?.(), my = seq, plain = o.body(), body = { ...plain, ...(sup ? { supersedes: sup } : {}) };
       s.busy = true;
       let p: Planned;
       try {
@@ -80,8 +81,8 @@ export function createDeclareFlow(o: { kind: string; name: string; body: () => B
         p = a.refusal || !pl
           // R15-fields: an answer with no plan always carries its refusal (the route's planOrRefusal): shown as served
           ? { c, plan: null, refused: a.refusal! }
-          : { c, refused: null, plan: { intentDigest: pl.intentDigest, declarations: pl.contract?.text ?? '', notes: [...(pl.unchanged ? [`${pl.service} is already declared at ${pl.unchanged}: nothing changes.`] : []), ...(pl.notes ?? [])].map((message) => ({ message })), ...(off ? { notPublishable: off } : {}) } as unknown as BlockPlan };
-        planned = body;
+          : { c, refused: null, plan: { after: a.after, intentDigest: pl.intentDigest, declarations: pl.contract?.text ?? '', notes: [...(pl.unchanged ? [`${pl.service} is already declared at ${pl.unchanged}: nothing changes.`] : []), ...(pl.notes ?? [])].map((message) => ({ message })), ...(off ? { notPublishable: off } : {}) } as unknown as BlockPlan };
+        planned = plain; // the accept takes the declaration as planned; supersedes is only the plan's question
       } catch (e) { p = { c: { kind, name: o.name } as unknown as BlockChangeBody, plan: null, refused: refusalOf(e), error: e }; }
       if (my !== seq) return;
       s.plans = [p]; s.busy = false;

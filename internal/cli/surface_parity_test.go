@@ -131,7 +131,7 @@ func detailRows() []surfaceRow {
 
 func fleetRows() []surfaceRow {
 	return slices.Concat(
-		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "created-from", "environment", "cluster",
+		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "serves", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
 			"repository", "caller", "plan", "no-ci", "category", "family"),
@@ -682,6 +682,7 @@ func declareRows() []surfaceRow {
 			{"", "", plan + " body.intentDigest", "browser only: back from the dashboard's signing login, the plan the login was started for"},
 			{"", "", plan + " body.fromDraft", "person only: MCP callers are agents and never accept a draft; the dashboard names the draft by tag and the digest it showed"},
 			{"", "", accept + " body.fromDraft", "person only: MCP callers are agents and never accept a draft"},
+			{"", "", plan + " body.supersedes", "person only: the draft a person's re-declare replaces, so the plan's after names who accepts it; MCP callers are agents and never accept a draft"},
 			{"", "", accept + " body.mode", "covered by pacto_block_publish: an MCP caller writes a draft, the CLI publishes after a person's login unless --draft; the dashboard signs (mode sign) or saves a draft (mode draft)"},
 		},
 		alike("block plan", "", "", whyWorkload, "max-items", "call-window"),

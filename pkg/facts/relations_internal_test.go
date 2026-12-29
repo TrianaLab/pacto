@@ -52,7 +52,7 @@ func newHoldFixture(t *testing.T) *holdFixture {
 // holdOK is r.Hold over in at s, failing the test on a read error.
 func holdOK(t *testing.T, r Relation, in Input, s Scope) []string {
 	t.Helper()
-	bad, err := r.Hold(in, s)
+	bad, _, err := r.Hold(in, s)
 	if err != nil {
 		t.Fatalf("%s: %v", r.ID, err)
 	}
@@ -91,6 +91,23 @@ func TestRelationHoldRows(t *testing.T) {
 	}
 }
 
+// TestRelationHoldWithin holds a within relation: its part read over the scope (a service's ladders) against the same key
+// read over the whole fleet (every ladder): a row the fleet lacks is a violation, one it holds is not.
+func TestRelationHoldWithin(t *testing.T) {
+	f := newHoldFixture(t)
+	rows := map[string][]string{"": {"a", "b"}, "prod": {"a", "x"}, "test": {"b"}}
+	defs["t.scope"] = Def{Unit: "row", Scopes: []string{sEnv}, rows: func(_ Input, s Scope) ([]string, *float64, bool, error) { return rows[s.Env], nil, true, nil }}
+	liveKeys["t.scope"] = true
+	t.Cleanup(func() { delete(defs, "t.scope"); delete(liveKeys, "t.scope") })
+	in := Relation{ID: "w", Kind: RelWithin, Key: "t.scope", Parts: []string{"t.scope"}}
+	if bad := holdOK(t, in, f.in, Scope{Env: "prod"}); len(bad) != 1 || !strings.Contains(bad[0], `"x"`) {
+		t.Errorf("a ladder of the service the fleet does not publish: %v", bad)
+	}
+	if bad := holdOK(t, in, f.in, Scope{Env: "test"}); len(bad) != 0 {
+		t.Errorf("the service's ladders are the fleet's: %v", bad)
+	}
+}
+
 // TestRelationHoldReason holds a problem the caller may fix that their To do leaves out (and one they may not, which
 // needs no row), no caller, and a To do read that failed.
 func TestRelationHoldReason(t *testing.T) {
@@ -103,7 +120,7 @@ func TestRelationHoldReason(t *testing.T) {
 	// a To do that leaves out a problem the caller may fix: read through a key whose rows drop it
 	reason.Parts = []string{"t.p2"}
 	defs["t.p2"] = Def{Unit: "row", asks: defs["t.asks"].asks}
-	if bad, err := reason.Hold(in, Scope{}); err != nil || len(bad) != 0 {
+	if bad, _, err := reason.Hold(in, Scope{}); err != nil || len(bad) != 0 {
 		t.Errorf("t.p2 lists a, the problem the caller may fix: %v %v", bad, err)
 	}
 	defs["t.p2"] = Def{Unit: "row", asks: func(Input, Scope) ([]Asked, bool, error) {
@@ -117,10 +134,10 @@ func TestRelationHoldReason(t *testing.T) {
 		t.Errorf("no caller identified: %v", bad)
 	}
 	f.askErr = errors.New("unread")
-	if _, err := rowsOnly.Hold(in, Scope{}); err == nil {
+	if _, _, err := rowsOnly.Hold(in, Scope{}); err == nil {
 		t.Error("a To do read that failed is no agreement")
 	}
-	if _, err := holdReason(in, Scope{}, rowsOnly, "r2", Fact{}); err == nil {
+	if _, _, err := holdReason(in, Scope{}, rowsOnly, "r2", Fact{}); err == nil {
 		t.Error("holdReason over a To do read that failed")
 	}
 }
@@ -161,7 +178,7 @@ func TestRelationHoldDoesNotApply(t *testing.T) {
 		t.Errorf("a request the fact refuses: %v", bad)
 	}
 	f.fail = errors.New("boom")
-	if _, err := sum.Hold(f.in, Scope{}); err == nil {
+	if _, _, err := sum.Hold(f.in, Scope{}); err == nil {
 		t.Error("a read that failed is no agreement")
 	}
 	if got := Relations(); len(got) != len(relations)+len(addressed()) || &got[0] == &relations[0] {
@@ -188,7 +205,7 @@ func TestRelationHoldAddressed(t *testing.T) {
 		t.Errorf("a fleet fact drawn as the reader's own: %v", bad)
 	}
 	for _, r := range addressed() {
-		if d, _ := Lookup(r.Key); !d.PersonScoped() || (fleetOf[r.Key] != "") != (len(r.Parts) == 1) {
+		if d, _ := Lookup(r.Key); !d.PersonScoped() || (d.fleet != OwnFigure) != (len(r.Parts) == 1) {
 			t.Errorf("addressed %+v", r)
 		}
 	}
@@ -197,9 +214,66 @@ func TestRelationHoldAddressed(t *testing.T) {
 // holdReasonOver is holdReason with asked as the caller's rows (a To do that lists none of them).
 func holdReasonOver(t *testing.T, r Relation, in Input, asked []string) []string {
 	t.Helper()
-	bad, err := holdReason(in, Scope{}, r, r.ID, Fact{Rows: asked})
+	bad, _, err := holdReason(in, Scope{}, r, r.ID, Fact{Rows: asked})
 	if err != nil {
 		t.Fatal(err)
 	}
 	return bad
+}
+
+// TestRelationHoldJudged: Hold says it judged a scope only when it checked something there; a scope a key does not take,
+// an unknown fact, a refused request, unknown asks, a flow relation and a kind with no rule are no scope it held over.
+func TestRelationHoldJudged(t *testing.T) {
+	f := newHoldFixture(t)
+	judged := func(r Relation, s Scope) bool {
+		t.Helper()
+		_, ok, err := r.Hold(f.in, s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	sum := Relation{ID: "s", Kind: RelSum, Key: "t.whole", Parts: []string{"t.p1"}}
+	if !judged(sum, Scope{}) {
+		t.Error("a sum read over a known scope is judged")
+	}
+	if judged(Relation{ID: "sc", Kind: RelSum, Key: "t.whole", Parts: []string{"t.scoped"}}, Scope{Team: "team:web"}) {
+		t.Error("a scope a key does not take is judged")
+	}
+	if judged(Relation{ID: "k", Kind: "nobody", Key: "t.whole", Parts: []string{"t.p1"}}, Scope{}) || judged(Relation{ID: "f", Kind: RelOnce}, Scope{}) {
+		t.Error("a kind with no rule, or a flow relation, is judged")
+	}
+	reason := Relation{ID: "r", Kind: RelReason, Key: "t.whole", Parts: []string{"t.asks"}}
+	if !judged(reason, Scope{}) {
+		t.Error("a reason over known asks is judged")
+	}
+	defs["t.p2"] = Def{Unit: "row", asks: func(Input, Scope) ([]Asked, bool, error) { return nil, false, nil }}
+	if _, ok, _ := holdReason(f.in, Scope{}, Relation{ID: "r", Kind: RelReason, Key: "t.whole", Parts: []string{"t.p2"}}, "r", Fact{}); ok {
+		t.Error("a reason over unknown asks is judged")
+	}
+	f.known = false
+	if judged(sum, Scope{}) {
+		t.Error("an unknown fact is judged")
+	}
+}
+
+// TestPersonScopedKeysDeclareTheirFleetFigure (rule 7, addressed): every person-scoped key declares its tie to the fleet's
+// figure on its Def: a fleet key that is no person-scoped one, or OwnFigure; a fleet fact declares none. A new
+// person-scoped key that declares nothing fails here, never quietly holding over nothing.
+func TestPersonScopedKeysDeclareTheirFleetFigure(t *testing.T) {
+	for _, k := range Keys() {
+		d := defs[k]
+		switch {
+		case !d.PersonScoped():
+			if d.fleet != "" {
+				t.Errorf("%s is the fleet's and declares a fleet figure %q", k, d.fleet)
+			}
+		case d.fleet == "":
+			t.Errorf("%s is person-scoped and declares no fleet figure: name the fleet key its rows are rows of, or OwnFigure", k)
+		case d.fleet != OwnFigure:
+			if f, ok := defs[d.fleet]; !ok || f.PersonScoped() {
+				t.Errorf("%s declares %q as its fleet figure, which is no fleet key", k, d.fleet)
+			}
+		}
+	}
 }

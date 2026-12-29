@@ -24,8 +24,9 @@ import { costSourceRead } from '../../data/facts.ts';
   const curs = $derived([...new Set((cost?.sources ?? []).flatMap((s) => s.currencies ?? []))]);
   const win = $derived([...new Set([cost?.window, ...read.map((s) => s.window)].map((w) => (w || '').replace(/^(\d+)d$/, (_, n) => (n === '1' ? 'day' : `${n} days`))).filter(Boolean))].join(' and ') || 'window the sources report');
   const asOf = $derived(asOfText(cost?.meta?.asOf));
-  // one currency's amount of a server sum (the server sums every row, idle and unallocated spend per currency)
-  const sum = (xs: readonly { currency: string; amount: number }[] | null | undefined, cur: string) => xs?.find((x) => x.currency === cur)?.amount ?? 0;
+  // one currency's amount of a server sum (the server sums every row, idle and unallocated spend per currency): a sum
+  // that lists no row in that currency spent none in it
+  const sum = (xs: readonly { currency: string; amount: number }[] | null | undefined, cur: string) => { const row = xs?.find((x) => x.currency === cur); return row ? row.amount : 0; };
   const srcOf = (cur: string) => (cost?.sources ?? []).filter((s) => s.currencies?.includes(cur)).map((s) => s.id.replace(/^opencost:/, '')).join(' and ');
   // per currency: the rows in that currency, the allocated total and the idle and unallocated shares of everything read
   const G = $derived(curs.map((cur) => {

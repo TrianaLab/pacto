@@ -453,3 +453,38 @@ func TestPreviewLifetimeAnswersOnlyForItself(t *testing.T) {
 		t.Fatalf("%+v", kept)
 	}
 }
+
+// TestPreviewRefusesACatalogContract: a service change whose contract is an offering, an interface or an adapter is a
+// catalog block, refused before the preview reads anything by the rule an offering kind is refused by, never later at
+// an environment its reviewer never wrote (a demo preview of postgresql said ContractInvalid at environments[0]).
+func TestPreviewRefusesACatalogContract(t *testing.T) {
+	edit := Change{Kind: KindService, Name: "postgresql", Edit: &Edit{Set: map[string]any{"summary": "x"}}}
+	for kind, decl := range map[string]string{
+		"offering":  "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.2.1, offering: postgresql}\n",
+		"adapter":   "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.2.1, implements: {ref: \"oci://r/i:1.0.0\", adapter: cnpg}}\n",
+		"interface": gatewayIface,
+	} {
+		err := CheckPreviewable([]Plan{{Change: edit, Declarations: []byte(decl)}})
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "changes[0]" || !strings.Contains(r.Message, kind+" postgresql publishes first") {
+			t.Errorf("%s: %v", kind, err)
+		}
+	}
+	if err := CheckPreviewable([]Plan{{Change: edit, Declarations: []byte("pactoVersion: \"2.6\"\nservice: {name: pay, version: 1.0.0}\n")}}); err != nil {
+		t.Errorf("a service previews: %v", err)
+	}
+}
+
+// TestPreviewPlanRefusesACatalogContract: the kernel plans every preview (each surface's reviewed plans carry no
+// declarations), so a preview change whose planner drafts a catalog contract is refused there by the same rule.
+func TestPreviewPlanRefusesACatalogContract(t *testing.T) {
+	decl := "pactoVersion: \"2.6\"\nservice: {name: postgresql, version: 1.2.1, offering: postgresql}\n"
+	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}})
+	cs, err := PreviewChanges([]Change{{Kind: KindService, Name: "postgresql", Edit: &Edit{Set: map[string]any{"summary": "x"}}}}, "ab12", map[string]any{"name": "preview-ab12"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = k.PlanChange(t.Context(), cs[0])
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(r.Message, "offering postgresql publishes first") {
+		t.Fatalf("%v", err)
+	}
+}

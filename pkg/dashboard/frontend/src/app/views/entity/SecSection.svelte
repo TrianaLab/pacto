@@ -32,7 +32,7 @@ import { scanTone } from '../../data/facts.ts';
   const scan = $derived(sec?.lastScan ? `last scan ${localStamp(sec.lastScan)}${sec.scanner ? ` by ${sec.scanner}` : ''}` : '');
   const vulnWord = $derived(!sec ? 'vulnerabilities unknown' : secState(sec) !== 'scanned' ? `vulnerabilities unknown (${sec.reason || 'no reason given'})` : counts || 'no open vulnerabilities');
   const summary = $derived(sec && secState(sec) === 'no-sbom' ? 'Unknown: no SBOM'
-    : [sec?.format || sbom ? `SBOM ${sec?.format || sbom?.format}` : '', sec || sbom ? plural(sec?.packages || sbom?.packages || 0, 'package') : '', vulnWord, scan].filter(Boolean).join(' · '));
+    : [sec?.format || sbom ? `SBOM ${sec?.format || sbom?.format}` : '', sec ? plural(sec.packages, 'package') : sbom ? (sbom.packages != null ? plural(sbom.packages, 'package') : 'packages unknown') : '', vulnWord, scan].filter(Boolean).join(' · '));
   // the VSEV strip and VTONE_D diagram tones: severity as colour
   const VSEV = [['critical', 'Critical'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']] as const;
   // an advisory's severity as its tone, the server's (pkg/facts States advisory.severity, RC06)

@@ -6,6 +6,7 @@
   import Empty from '../../kit/Empty.svelte';
   import Missing from '../../kit/Missing.svelte';
   import Act from '../../kit/Act.svelte';
+  import { W } from '../../kit/words.ts';
   import { EMPTY, availNone } from '../../data/flows/words.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { ladderCode } from '../delivery/delivery.ts';
@@ -103,7 +104,7 @@
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
 <PageHeader title="Path to production" code={map ? ladderCode(map) : null} ask={spec}>
-  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}New environment</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
+  {#snippet actions()}{#if !actor().agent}<a class="btn" data-mnewe="1" href={mFHref('new:env')}><span aria-hidden="true">+</span>{' '}{W.newEnvironment}</a><button type="button" class="btn" data-mnewl="1" onclick={newLadder}><span aria-hidden="true">+</span>{' '}New ladder</button>{/if}{/snippet}
 </PageHeader>
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: false, refused: true })}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
@@ -111,7 +112,7 @@
 <p class="more bk-plane" data-bk-plane="1">Also on the platform: <Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act> · <Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></p>
 
 {#if !map || !M}<Missing missing={['the environments']} what="the map" />
-{:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: 'New environment', href: mFHref('new:env') }} />
+{:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: W.newEnvironment, href: mFHref('new:env') }} />
 {:else}
   <!-- R17-01: who follows each ladder is the served ladders.services, the Review's and the drawing's one answer -->
   {#snippet legendFig(l: Ladder)}<FactFig f={fact('ladders.services', { object: l.name })} many={'services'} />{/snippet}
@@ -121,7 +122,7 @@
     <section class="mt-card" aria-labelledby="mtc-h"><a class="btn sm mt-close" href={mFHref(mUp(f))} data-mup="1" aria-label="Back to the map">← Map</a>
     {#if f.a.startsWith('ins:')}{@const ins = insOf(f.a)}<EnvCreate {map} draft={d} {onedit} lid={ins.lid} at={ins.at} />
     {:else if f.a === 'new:env'}<EnvCreate {map} draft={d} {onedit} />
-    {:else if f.a === 'new:gate'}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Add a gate: pick the step it guards</h3><p class="more">A gate is a check a version passes before it enters the next environment. Open a step, then Add a gate there.</p>{#if M!.ladders.some((x) => x.path.length > 1)}<ul class="rows" data-new-gate>{#each M!.ladders as l (l.id)}{#each l.path.slice(1) as b, i (`${i}:${b}`)}<li><a class="t1" href={mFHref(`env:${b}/gate:${l.id}:${l.path[i]}>${b}`)} data-new-gate-step="{l.id}|{l.path[i]}>{b}">{nmOf(l.path[i])} → {nmOf(b)}</a><span class="s">{l.name} · {plural(gatesAt(l, l.path[i], b).length, 'gate')}</span></li>{/each}{/each}</ul>{:else}<Empty title={EMPTY.steps.title} why={EMPTY.steps.why} act={{ label: 'New environment', href: mFHref('new:env') }} />{/if}
+    {:else if f.a === 'new:gate'}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">Add a gate: pick the step it guards</h3><p class="more">A gate is a check a version passes before it enters the next environment. Open a step, then Add a gate there.</p>{#if M!.ladders.some((x) => x.path.length > 1)}<ul class="rows" data-new-gate>{#each M!.ladders as l (l.id)}{#each l.path.slice(1) as b, i (`${i}:${b}`)}<li><a class="t1" href={mFHref(`env:${b}/gate:${l.id}:${l.path[i]}>${b}`)} data-new-gate-step="{l.id}|{l.path[i]}>{b}">{nmOf(l.path[i])} → {nmOf(b)}</a><span class="s">{l.name} · {plural(gatesAt(l, l.path[i], b).length, 'gate')}</span></li>{/each}{/each}</ul>{:else}<Empty title={EMPTY.steps.title} why={EMPTY.steps.why} act={{ label: W.newEnvironment, href: mFHref('new:env') }} />{/if}
     {:else if gseg}{#if gseg.r}<GateDialog place="card" X={X!} r={gseg.r} from={gseg.a} lad={gseg.lid} draft={d} {onedit} />{:else}<h3 class="h4 mt-ch" id="mtc-h" tabindex="-1">No step into {gseg.b} on the platform map</h3><p class="more">Pacto reads no ladder that moves a version into {gseg.b}. <a href={mFHref('')}>Back to the map</a></p>{/if}
     {:else if gb}<GateDialog place="card" draft={d} {onedit} X={X!} g={{ type: gb.type, label: gb.label, rule: gb.rule, state: '', stages: 0 }} /><AuditSection read objs={[gb.type]} ref="gate/{gb.type}" label={gb.type} fold />
     {:else if f.env === 'temporary'}<EnvPanel id="temporary" card {map} draft={d} {onedit} first="definition" />

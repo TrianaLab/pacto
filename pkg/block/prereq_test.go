@@ -338,3 +338,58 @@ func TestRetireDestroysWithoutRegistry(t *testing.T) {
 		t.Fatalf("%+v %v", p.Destroys, err)
 	}
 }
+
+// TestPlanResolvesIsTheHeadsFindingsItDrops (rule 7 review-from-plan, class-wide): over every pair of a published head and
+// a planned revision of orders drawn from routes to each gateway (one with a certificate, one with none, one whose
+// certificate covers another host, a service that owns no gateway and one nobody publishes), each public or internal,
+// what the plan resolves is exactly the head's own findings, by the same rule, that the planned revision no longer has:
+// never one it still has, never one the head never had, none left out. The Review states it from the plan alone.
+func TestPlanResolvesIsTheHeadsFindingsItDrops(t *testing.T) {
+	decls := map[string]string{} // a route's gateway and visibility -> orders declaring it
+	for _, gw := range []string{"edge-gw", "bare-gw", "cert-gw", "plain", "nobody-gw"} {
+		for _, vis := range []string{"internal", "public"} {
+			decls[vis+" through "+gw] = routeService(gw, vis)
+		}
+	}
+	registry := func() *fakeRegistry {
+		return gatewayRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/cert-gw", Digest: "sha256:cert-gw"}, Kind: KindService, Name: "cert-gw",
+			Files: map[string][]byte{"pacto.yaml": []byte(strings.Replace(gatewayService("cert-gw", "class: public"), "version: 1.0.0}", "version: 1.0.0, owner: {team: edge}}", 1) +
+				"  - {name: cert-gw-tls, ref: \"oci://reg.io/acme/certificate:1.0.0@sha256:cert\", values: {host: \"*.other.io\", issuer: letsencrypt}}\n")}})
+	}
+	ids := func(fs []prereq.Finding) []string {
+		var out []string
+		for _, f := range fs {
+			out = append(out, f.ID)
+		}
+		slices.Sort(out)
+		return out
+	}
+	plan := func(reg Resolver, decl string) (Plan, bool) {
+		p, err := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg}).PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"})
+		return p, err == nil // a refused plan has no Review to state anything in
+	}
+	some, pairs := 0, 0
+	for hn, head := range decls {
+		hp, ok := plan(registry(), head)
+		if !ok {
+			continue // a revision the plan refuses is never published, so it is no head
+		}
+		had := ids(hp.Prerequisites)
+		reg := registry().add(Block{Ref: Ref{Repo: "reg.io/acme/orders", Digest: "sha256:orders-head"}, Kind: KindService, Name: "orders", Files: map[string][]byte{"pacto.yaml": []byte(head)}})
+		for nn, next := range decls {
+			p, ok := plan(reg, next)
+			if !ok {
+				continue
+			}
+			pairs++
+			want := slices.DeleteFunc(slices.Clone(had), func(id string) bool { return slices.Contains(ids(p.Prerequisites), id) })
+			if got := ids(p.Resolves); !slices.Equal(got, want) {
+				t.Errorf("head %s, planned %s: resolves %v, the head's findings the plan drops are %v", hn, nn, got, want)
+			}
+			some += len(p.Resolves)
+		}
+	}
+	if some == 0 || pairs < 16 {
+		t.Fatalf("%d pairs planned, %d findings resolved: the property compares too little", pairs, some)
+	}
+}

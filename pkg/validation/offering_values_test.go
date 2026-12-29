@@ -202,9 +202,10 @@ func TestSecretReferenceHidesConstraint(t *testing.T) {
 	schema := decodeSchema(t, `{"type":"object","additionalProperties":false,"properties":{
 	  "keyAlgorithm":{"type":"string","enum":["RSA","ECDSA"]},
 	  "host":{"type":"string","writeOnly":true,"x-pacto-allowed":"domains"},
+	  "cert":{"type":"string","writeOnly":true,"x-pacto-dependency":"certificate"},
 	  "token":{"type":"string"}}}`)
 	ref := map[string]any{"secretKeyRef": map[string]any{"name": "s", "key": "k"}}
-	got := BlockFindings(schema, map[string]any{"keyAlgorithm": ref, "host": ref, "token": ref}, nil, nil, &AllowedLists{Domains: []string{"apps.acme.io"}})
+	got := BlockFindings(schema, map[string]any{"keyAlgorithm": ref, "host": ref, "token": ref, "cert": ref}, nil, nil, &AllowedLists{Domains: []string{"apps.acme.io"}})
 	var fields []string
 	for _, f := range got {
 		if f.Code != finding.CodeSecretValueUnchecked || !strings.Contains(f.Message, "Secret s, whose value Pacto never reads") {
@@ -212,7 +213,7 @@ func TestSecretReferenceHidesConstraint(t *testing.T) {
 		}
 		fields = append(fields, f.Field)
 	}
-	if !reflect.DeepEqual(fields, []string{"values.host", "values.keyAlgorithm"}) {
+	if !reflect.DeepEqual(fields, []string{"values.cert", "values.host", "values.keyAlgorithm"}) {
 		t.Fatalf("fields = %v", fields)
 	}
 }

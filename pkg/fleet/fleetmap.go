@@ -419,11 +419,15 @@ func (b *mapBuild) worstOf(k ServiceKey) int {
 }
 
 // domainGroup is the group of s by business domain. A service whose domain
-// Pacto cannot tell (an inferred one) declares none either, so it shares the
-// one No domain group, so the map draws a single catch-all; the
-// business-domain filters still tell the two apart.
+// Pacto cannot tell (an inferred one, an Invalid contract) is in the Domain
+// unknown group, apart from No domain: each group is the business-domain
+// filter of its key, so a group's figures are the ones its page counts
+// (relation services.error=domains).
 func (b *mapBuild) domainGroup(s *ServiceRecord) *mapGroupAcc {
-	if s.BusinessDomainUnknown || s.BusinessDomain == "" {
+	switch {
+	case s.BusinessDomainUnknown:
+		return b.group(UnknownBusinessDomain, "Domain unknown", MapKindUnknown)
+	case s.BusinessDomain == "":
 		return b.group(NoBusinessDomain, "No domain", MapKindNone)
 	}
 	return b.group(s.BusinessDomain, s.BusinessDomain, MapKindDomain)

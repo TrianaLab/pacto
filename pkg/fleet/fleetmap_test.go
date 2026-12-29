@@ -144,7 +144,7 @@ func TestMapByDomainDefault(t *testing.T) {
 	}
 	checkView(t, m, "shop", groupView{MapKindDomain, "shop", 2, 0, 0, counts(2, 0, 0, 0)})
 	checkView(t, m, "money", groupView{MapKindDomain, "money", 2, 0, 0, counts(1, 1, 0, 0)})
-	if want := (MapTotals{Services: 6, Inferred: 1, Targets: 5, Groups: 3, Ribbons: 1}); m.Totals != want {
+	if want := (MapTotals{Services: 6, Inferred: 1, Targets: 5, Groups: 4, Ribbons: 1}); m.Totals != want {
 		t.Errorf("totals %+v", m.Totals)
 	}
 	if r := ribbonOf(m, "shop", "money"); r == nil || r.Total != 2 {
@@ -162,15 +162,29 @@ func TestMapInvalidGroupBy(t *testing.T) {
 	}
 }
 
-func TestMapDomainNoneAndUnknownShareOneGroup(t *testing.T) {
+// TestMapDomainNoneAndUnknownAreTheirFilters: a service whose domain Pacto
+// cannot tell is in the Domain unknown group, apart from No domain, so each
+// group counts what its business-domain filter's page counts (relation
+// services.error=domains).
+func TestMapDomainNoneAndUnknownAreTheirFilters(t *testing.T) {
 	q := defaultMapFleet(t)
 	q.snap.Services[NewServiceKey("ledger")].BusinessDomainUnknown = true
 	m := mustMap(t, q, MapQuery{GroupBy: MapGroupByDomain})
-	checkView(t, m, NoBusinessDomain, groupView{MapKindNone, "No domain", 3, 1, 0, counts(2, 0, 1, 0)})
-	for _, g := range m.Groups {
-		if g.Key == UnknownBusinessDomain {
-			t.Errorf("a second catch-all group %+v", g)
+	for key, filter := range map[string]string{NoBusinessDomain: NoBusinessDomain, UnknownBusinessDomain: UnknownBusinessDomain} {
+		g := groupOf(m, key)
+		if g == nil {
+			t.Fatalf("no %s group: %+v", key, m.Groups)
 		}
+		n := 0
+		for k := range q.snap.Services {
+			n += b2i(q.serviceInBusinessDomain(string(k), filter))
+		}
+		if g.Services != n || n == 0 {
+			t.Errorf("group %s holds %d services, its filter %d", key, g.Services, n)
+		}
+	}
+	if g := groupOf(m, UnknownBusinessDomain); g.Kind != MapKindUnknown || g.Label != "Domain unknown" {
+		t.Errorf("unknown group %+v", g)
 	}
 	// Special groups are placed after every ordinary group.
 	if m.Groups[0].Kind != MapKindDomain {

@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { addNode, connect, changesOf, combinedCanvas, combinedWords, renamedCanvas, readCombined, keepCombined, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
+import { addNode, connect, combineOf, readCombined, keepCombined, type Canvas, type AttachPair, type CEdge } from './canvas.ts';
 import type { Off } from '../../data/api/offerings.ts';
 
-// Combine blocks (maintainer, 2026-12-17): the blocks a person selected become the draft of one new block teams request.
+// Combine blocks (maintainer, 2026-12-17): the blocks a person selected become the inputs of one new block teams request,
+// which the server plans as one change.
 const PAIRS: AttachPair[] = [{ attachable: 'backup', target: 'postgresql', input: 'backupBucket', hint: true }];
 const off = (n: string, tune: string[] = []): Off => ({
   n, key: `svc:${n}`, v: '1.0.0', prov: 'declared', pub: 'platform', src: '', xrd: true, fixed: [], life: '', consumers: 0, hidden: 0, requestable: true,
@@ -29,44 +30,33 @@ function shop(): { c: Canvas; ids: string[] } {
 describe('combine blocks into one offering', () => {
   beforeEach(() => sessionStorage.clear());
 
-  it('makes a new service that claims a copy of each selected block, with its values and the attachments between them', () => {
+  it('writes each selected block as drawn, its dependencies and the attachments between selected blocks, and names no relation', () => {
     const { c, ids } = shop();
-    const cc = combinedCanvas(c, ids, 'shop-blocks', 'payments', 'payments');
-    const svc = cc.nodes.find((n) => n.kind === 'service')!;
-    expect(svc).toMatchObject({ name: 'shop-blocks', owner: 'payments', domain: 'payments', start: { k: 'scratch' } });
-    expect(cc.nodes.filter((n) => n.kind === 'offering').map((n) => n.name)).toEqual(['shop-db', 'shop-store', 'nightly']);
-    expect(cc.nodes.every((n) => !n.pub)).toBe(true);
-    expect(cc.edges.filter((e) => e.kind === 'claim').every((e) => e.from === svc.id)).toBe(true);
-    expect(cc.edges.filter((e) => e.kind === 'attach')).toHaveLength(1);
-    // the copies are the canvas's own: editing one never edits the service the blocks came from
-    cc.nodes[1].values!.size = 'l';
-    expect(c.nodes.find((n) => n.name === 'shop-db')!.values!.size).toBe('m');
-  });
-
-  it('plans a create, then an edit that adds each block, and the kernel reads the needs from the values', () => {
-    const { c, ids } = shop();
-    const { now, later } = changesOf(combinedCanvas(c, ids, 'shop-blocks', 'payments'), OFFS, {});
-    expect(now).toEqual([expect.objectContaining({ kind: 'service', name: 'shop-blocks', owner: 'payments', start: { scratch: { interfaces: [] } } })]);
-    const add = (later[0].edit as { add_configuration_refs: { name: string; values?: Record<string, unknown> }[] }).add_configuration_refs;
-    expect(add.map((x) => x.name)).toEqual(['shop-db', 'shop-store', 'nightly']);
+    const x = combineOf(c, ids, OFFS);
+    expect(x.blocks).toEqual(['shop-db · postgresql', 'shop-store · bucket', 'nightly · backup']);
+    const add = x.edit.add_configuration_refs as { name: string; values?: Record<string, unknown> }[];
+    expect(add.map((a) => a.name)).toEqual(['shop-db', 'shop-store', 'nightly']);
     expect(add[0].values).toMatchObject({ size: 'm', backupBucket: 'shop-store' });
+    expect(x.edit.attach).toEqual([{ attachable: 'nightly', target: 'shop-db' }]);
+    expect(JSON.stringify(x)).not.toMatch(/ uses /);
   });
 
-  it('says what the block is made of: each block and what one uses of another', () => {
-    const { c, ids } = shop();
-    const w = combinedWords(combinedCanvas(c, ids, 'shop-blocks', 'payments'));
-    expect(w.blocks).toEqual(['shop-db · postgresql', 'shop-store · bucket', 'nightly · backup']);
-    expect(w.uses).toEqual(['shop-db uses shop-store', 'nightly attaches to shop-db']);
+  it('declares where the service runs for a block that sends through a gateway, with the hosts typed, and computes no address', () => {
+    const c: Canvas = { env: 'dev', scope: 'shop', nodes: [], edges: [] };
+    const web = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { gateway: 'edge' }, hosts: { prod: 'shop.acme.io' } });
+    const st = addNode(c, { kind: 'offering', name: 'store', offering: 'bucket', values: {} });
+    const x = combineOf(c, [web.id, st.id], OFFS, ['dev', 'prod']);
+    expect(x.edit.add_environments).toEqual([{ name: 'dev', file: 'environments/dev.yaml' }, { name: 'prod', file: 'environments/prod.yaml' }]);
+    expect(x.edit.set_environment_values).toEqual([{ environment: 'prod', configuration: 'web', values: { host: 'shop.acme.io' } }]);
+    expect((x.edit.add_configuration_refs as { values?: Record<string, unknown> }[])[0].values).toEqual({ gateway: 'edge' });
+    expect(combineOf(c, [st.id], OFFS, ['dev']).edit.add_environments, 'no block through a gateway: nothing to declare').toBeUndefined();
   });
 
-  it('renames the new block alone, and keeps the selection for the flow in this tab', () => {
+  it('keeps the selection for the flow in this tab', () => {
     const { c, ids } = shop();
-    const cc = renamedCanvas(combinedCanvas(c, ids, 'shop-blocks', 'payments'), 'monitoring');
-    expect(cc.scope).toBe('monitoring');
-    expect(cc.nodes.map((n) => n.name)).toEqual(['monitoring', 'shop-db', 'shop-store', 'nightly']);
     expect(readCombined()).toBeNull();
-    keepCombined('shop', cc);
-    expect(readCombined()).toMatchObject({ from: 'shop', canvas: { scope: 'monitoring' } });
+    keepCombined({ from: 'shop', name: 'shop-blocks', owner: 'payments', domain: '', ...combineOf(c, ids, OFFS) });
+    expect(readCombined()).toMatchObject({ from: 'shop', name: 'shop-blocks', owner: 'payments' });
     sessionStorage.setItem('pacto-combine', '{not json');
     expect(readCombined()).toBeNull();
   });

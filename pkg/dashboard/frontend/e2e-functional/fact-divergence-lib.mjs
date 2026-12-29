@@ -130,7 +130,8 @@ export const COLLECT = () => {
   const pristine = [...document.querySelectorAll('.ferr, [aria-invalid=true], [data-act-why], [data-form-why]')].filter((x) => vis(x) && !x.closest('.cm-editor, code, pre') && (x.getAttribute('aria-invalid') === 'true' || (x.matches('.ferr') && T(x)) || PRISTINE.test(T(x))))
     .map((x) => ({ text: (x.getAttribute('aria-invalid') === 'true' ? `field "${x.getAttribute('aria-label') || x.getAttribute('name') || x.dataset.field || x.tagName.toLowerCase()}" marked invalid` : T(x)).slice(0, 140), where: head(x) }));
   // rule 7 landing: the next steps the page offers (a drill's, the builder's, a Result's), followed by the walk
-  const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), where: head(a) }));
+  // role: data-next-role, act when the step asks an operation of its reader where it lands, look when it opens a page to read
+  const nexts = [...document.querySelectorAll('[data-dc-next], [data-cb-nextact], [data-cf-next]')].filter((a) => vis(a) && a.getAttribute('href')?.startsWith('#/')).map((a) => ({ href: a.getAttribute('href'), text: T(a).slice(0, 100), role: a.dataset.nextRole || '', where: head(a) }));
   // rule 7 once: a sentence a page says twice (a notice, a restriction, a reason) and an action offered twice to the same place
   // (two buttons or links of one label and one address), outside a list of rows, where repeating is the list's job
   // an open modal dialog or drawer is what the reader is in: its own repeats count, the page behind it is out of reach
@@ -339,7 +340,8 @@ export function judge(pages, ctx = {}) {
     if (!l.focused) add(7, route, 'landing', `the next step "${l.text}" names ${l.focus} and its page focuses nothing of it`, l.from);
     // a step worded as something to do lands where the reader can do it, or names who does: a page whose every control is
     // refused to them is the wrong level
-    if (/^(Next: )?(Place|Choose|Fix|Declare|Serve|Set|Deliver|Approve|Add|Change|Plan)\b/.test(l.text) && l.acts.length && l.acts.filter((x) => x.ask).length && !l.acts.some((x) => x.ask && x.enabled)) add(7, route, 'landing', `the next step "${l.text}" lands on a page where every control is refused to the reader`, l.from);
+    if (l.role !== 'act' && l.role !== 'look') add(7, route, 'landing', `the next step "${l.text}" names no role (data-next-role act or look)`, l.from);
+    if (l.role === 'act' && l.acts.length && l.acts.filter((x) => x.ask).length && !l.acts.some((x) => x.ask && x.enabled)) add(7, route, 'landing', `the next step "${l.text}" lands on a page where every control is refused to the reader`, l.from);
   }
   // two pages that each draw the answer they read, read at two moments of the demo's clock, moved with time: never a
   // divergence; two surfaces of one page, or a surface that draws other than what it read, are

@@ -175,27 +175,27 @@ func init() {
 		// its held count or its freeze flag
 		"stages.paused":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("paused")))},
 		"stages.frozen":  {Unit: "Stage", Scopes: team, rows: live(stagesWhere(condition("frozen")))},
-		"stages.waiting": {Unit: "Stage", Scopes: team, asks: stagesAsked(condition("waiting"))},
+		"stages.waiting": {Unit: "Stage", Scopes: team, asks: stagesAsked(condition("waiting")), fleet: "delivery.stages"},
 		"settings.gated": {Unit: "environment", Scopes: nil, rows: live(gatedEnvironments)},
 		// RC02: what the caller may do on one Stage (object: <service>/<environment>), and what is refused and why
-		"person.actions": {Unit: "action", Scopes: obj, asks: offers(true)},
-		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false)), person: true},
+		"person.actions": {Unit: "action", Scopes: obj, asks: offers(true), fleet: OwnFigure},
+		"person.refused": {Unit: "action", Scopes: obj, rows: asking(offers(false)), person: true, fleet: OwnFigure},
 		// RC46: the pending drafts the caller sees, and those they may publish
 		// object, when named, keeps one object's drafts (<kind>/<name>), the kinds it lists (offering,golden-path) or
 		// every kind but those (!service,settings: Build's, with every nameless draft): Offerings' and Build's
 		// "Waiting for review", Settings' pending changes, the bar, the drawer and the palette read these
 		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: asking(drafts(false))},
-		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, asks: drafts(true)},
+		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, asks: drafts(true), fleet: "drafts.pending"},
 		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
 		// every To do row is an act its reader is asked to take (asks, RC02): each lists only what the caller may do
-		"todo.decide":     {Unit: "decision", Scopes: todoScopes, asks: todoDecide},
-		"todo.fix":        {Unit: "problem", Scopes: todoScopes, asks: todoFix},
-		"todo.review":     {Unit: "review", Scopes: todoScopes, asks: todoReview},
-		"todo.view":       {Unit: "to-do", Scopes: todoScopes, asks: todoAll},
-		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: own(todoDecide)},
-		"todo.own.fix":    {Unit: "problem", Scopes: nil, asks: own(todoFix)},
-		"todo.own.review": {Unit: "review", Scopes: nil, asks: own(todoReview)},
-		"todo.own":        {Unit: "to-do", Scopes: nil, asks: own(todoAll)},
+		"todo.decide":     {Unit: "decision", Scopes: todoScopes, asks: todoDecide, fleet: "decisions.waiting"},
+		"todo.fix":        {Unit: "problem", Scopes: todoScopes, asks: todoFix, fleet: "problems.open"},
+		"todo.review":     {Unit: "review", Scopes: todoScopes, asks: todoReview, fleet: OwnFigure},
+		"todo.view":       {Unit: "to-do", Scopes: todoScopes, asks: todoAll, fleet: OwnFigure},
+		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: own(todoDecide), fleet: "decisions.waiting"},
+		"todo.own.fix":    {Unit: "problem", Scopes: nil, asks: own(todoFix), fleet: "problems.open"},
+		"todo.own.review": {Unit: "review", Scopes: nil, asks: own(todoReview), fleet: OwnFigure},
+		"todo.own":        {Unit: "to-do", Scopes: nil, asks: own(todoAll), fleet: OwnFigure},
 		// the decisions waiting for a person, whoever they wait for (an observation of the fleet, never the reader's To
 		// do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
 		// waiting promotion a newer version replaces

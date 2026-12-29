@@ -17,11 +17,12 @@ const held = (v: Record<string, string>) => { const s = $state(v); return s; };
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm: a field that names a service by what it serves (#452 composable blocks)', () => {
-  const schema: JsonSchema = { type: 'object', required: ['backend'], properties: { backend: { type: 'string', 'x-pacto-service': 'otlp' } } };
+  const schema: JsonSchema = { type: 'object', required: ['backend'], properties: { backend: { type: 'string' } } };
+  const slots = [{ path: 'backend', kind: 'use' as const, serves: 'otlp' }];
   it('offers the services that serve the name, from the lookup it is given', async () => {
     const served = vi.fn(async (n: string) => (n === 'otlp' ? ['obs-payments', 'obs-platform'] : []));
     const vals = held({});
-    const el = show({ schema, vals, check: null, unchecked: '', served });
+    const el = show({ schema, slots, vals, check: null, unchecked: '', served });
     for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
     expect(served).toHaveBeenCalledWith('otlp');
     const sel = el.querySelector<HTMLSelectElement>('select[name="p.backend"]')!;
@@ -30,7 +31,7 @@ describe('SchemaForm: a field that names a service by what it serves (#452 compo
     expect(vals.backend).toBe('obs-platform');
   });
   it('is a text field while no service serves it, never an empty list', async () => {
-    const el = show({ schema, vals: held({}), check: null, unchecked: '', served: async () => null });
+    const el = show({ schema, slots, vals: held({}), check: null, unchecked: '', served: async () => null });
     for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
     expect(el.querySelector('input[name="p.backend"]')).not.toBeNull();
   });
@@ -381,10 +382,10 @@ describe('SchemaForm', () => {
     expect(el.querySelector('.ferr[data-err="class"]')?.getAttribute('data-code')).toBe('ParameterRequired');
   });
   it('r5 C16: a field naming another block is a choice of the blocks that exist, with a real example, never "a value"', () => {
-    const backup: JsonSchema = { type: 'string', 'x-pacto-dependency': 'backup', pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' };
-    expect(exampleOf('backup', backup)).toBe('backup');
+    const backup: JsonSchema = { type: 'string', pattern: '^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$' };
+    expect(exampleOf('backup', backup, 'backup')).toBe('backup');
     expect([exampleOf('extensions', { type: 'object' }), exampleOf('readerAuthRef', { type: 'string' })]).toEqual(['{}', 'reader-auth-ref']);
-    const el = show({ schema: { type: 'object', properties: { backup, other: { ...backup, enum: ['nightly'] }, extensions: { type: 'object' } } }, vals: held({}), check: null });
+    const el = show({ schema: { type: 'object', properties: { backup, other: { ...backup, enum: ['nightly'] }, extensions: { type: 'object' } } }, slots: ['backup', 'other'].map((path) => ({ path, kind: 'need' as const, offering: 'backup' })), vals: held({}), check: null });
     expect(el.querySelector('select[name="p.backup"]'), 'none exists yet: still a choice, never free text').not.toBeNull();
     expect([...el.querySelector<HTMLSelectElement>('select[name="p.other"]')!.options].map((o) => o.value)).toEqual(['', 'nightly']);
     expect(el.innerHTML).not.toContain('a value');
@@ -422,10 +423,11 @@ describe('the starter catalog in the schema form', () => {
     });
   }
   it('cold test 13 C13: a reference field offers "Add a <kind>" in its own list, which adds one instead of setting a value', () => {
-    const schema: JsonSchema = { type: 'object', properties: { backupBucket: { type: 'string', 'x-pacto-dependency': 'bucket' } } };
+    const schema: JsonSchema = { type: 'object', properties: { backupBucket: { type: 'string' } } };
+    const slots = [{ path: 'backupBucket', kind: 'need' as const, offering: 'bucket' }];
     const added: string[] = [];
     const vals = held({});
-    const el = show({ schema, vals, check: null, unchecked: '', addable: (d: string) => d === 'bucket', adddep: (k: string, d: string) => added.push(`${k}:${d}`) });
+    const el = show({ schema, slots, vals, check: null, unchecked: '', addable: (d: string) => d === 'bucket', adddep: (k: string, d: string) => added.push(`${k}:${d}`) });
     const sel = el.querySelector<HTMLSelectElement>('select[name="p.backupBucket"]')!;
     const add = sel.querySelector<HTMLOptionElement>('[data-sf-adddep=bucket]')!;
     expect(add.textContent).toBe('Add a bucket…');
@@ -434,7 +436,7 @@ describe('the starter catalog in the schema form', () => {
     expect(vals.backupBucket ?? '', 'the option is no value').toBe('');
     expect(sel.value, 'the list goes back to what it held').toBe('');
     // a kind that cannot be added here offers no such option
-    const none = show({ schema, vals: held({}), check: null, unchecked: '', addable: () => false, adddep: () => {} });
+    const none = show({ schema, slots, vals: held({}), check: null, unchecked: '', addable: () => false, adddep: () => {} });
     expect(none.querySelector('[data-sf-adddep]')).toBeNull();
   });
 });
@@ -462,8 +464,8 @@ describe('cold test 14 C6: one glossary phrase for backups', () => {
     expect(h).toContain(BACKUP_GLOSSARY);
     expect(h).not.toContain('keeps no backup');
     // cold test 15 C6: picked from a list of blocks, so no rule about typing it
-    const dep = { type: 'string', pattern: '^[a-z0-9-]{1,63}$', 'x-pacto-dependency': 'bucket' } as JsonSchema;
-    expect(helpOf({ k: 'backupBucket', s: dep, required: false } as never, '', [])).not.toMatch(/Allows|characters/);
+    const dep = { type: 'string', pattern: '^[a-z0-9-]{1,63}$' } as JsonSchema;
+    expect(helpOf({ k: 'backupBucket', s: dep, required: false, slot: { path: 'backupBucket', kind: 'need', offering: 'bucket' } }, '', [])).not.toMatch(/Allows|characters/);
     expect(helpOf({ k: 'backupRetentionDays', s: { type: 'integer', description: 'How many days of backups and write-ahead log are kept' }, required: false } as never, '', [])).not.toContain('write-ahead');
   });
 });

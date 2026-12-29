@@ -18,7 +18,9 @@ import (
 // reason, whichever surface takes the value. A write refuses with them, the
 // CLI and MCP run them, and the dashboard's field check (POST
 // /api/field-check) serves them as a person types, so no surface keeps a
-// copy of its own.
+// copy of its own. Every message is a sentence that starts with a word (a
+// capital letter, never a quoted value) and ends with a full stop
+// (TestFieldMessagesAreSentences), so no surface reworks it.
 
 // FieldRule names one field rule.
 type FieldRule string
@@ -85,11 +87,11 @@ func NameRefusal(path, what, v string) *refusal.Refusal {
 	t := strings.TrimSpace(v)
 	switch {
 	case t == "":
-		return refusal.New(refusal.ParameterRequired, path, "give the "+what+" a name")
+		return refusal.New(refusal.ParameterRequired, path, "Give the "+what+" a name.")
 	case len(t) > k8sname.MaxLabel:
-		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("a %s name has at most %s, and this one has %d", what, words.Count(k8sname.MaxLabel, "character", "characters"), len(t)))
+		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("A %s name has at most %s, and this one has %d.", what, words.Count(k8sname.MaxLabel, "character", "characters"), len(t)))
 	case !k8sname.Label(t):
-		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("%q is no %s name: use lower-case letters, digits and dashes, starting and ending with a letter or digit", t, what))
+		return refusal.New(refusal.NameInvalid, path, fmt.Sprintf("The name %q is no %s name: use lower-case letters, digits and dashes, starting and ending with a letter or digit.", t, what))
 	}
 	return nil
 }
@@ -101,9 +103,9 @@ func ReasonRefusal(path, ask, v string) *refusal.Refusal {
 	t := strings.TrimSpace(v)
 	switch {
 	case t == "":
-		return refusal.New(refusal.ReasonRequired, path, "say "+ask+": the record keeps it")
+		return refusal.New(refusal.ReasonRequired, path, "Say "+ask+": the record keeps it.")
 	case utf8.RuneCountInString(t) > MaxReason:
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("say %s in at most %s", ask, words.Count(MaxReason, "character", "characters")))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("Say %s in at most %s.", ask, words.Count(MaxReason, "character", "characters")))
 	}
 	return nil
 }
@@ -114,7 +116,7 @@ func ReasonRefusal(path, ask, v string) *refusal.Refusal {
 func SelectorRefusal(path, what, v string) *refusal.Refusal {
 	label, value, ok := strings.Cut(strings.TrimSpace(v), "=")
 	if !ok || label == "" || value == "" || strings.Contains(value, "=") || strings.ContainsAny(label+value, " \t\n") {
-		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("name %s as label=value, such as region=eu, not %q", what, strings.TrimSpace(v)))
+		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("Name %s as label=value, such as region=eu, not %q.", what, strings.TrimSpace(v)))
 	}
 	return nil
 }
@@ -125,10 +127,10 @@ func SelectorRefusal(path, what, v string) *refusal.Refusal {
 func VersionRefusal(path, what, v string) *refusal.Refusal {
 	t := strings.TrimSpace(v)
 	if t == "" {
-		return refusal.New(refusal.VersionRequired, path, "give "+what+" a version: MAJOR.MINOR.PATCH, such as 1.0.0")
+		return refusal.New(refusal.VersionRequired, path, "Give "+what+" a version: MAJOR.MINOR.PATCH, such as 1.0.0.")
 	}
 	if sv, err := semver.Parse(t, semver.Strict); err != nil || sv.Prerelease() != "" || sv.Metadata() != "" {
-		return refusal.New(refusal.VersionConflict, path, fmt.Sprintf("%s is no release version: write MAJOR.MINOR.PATCH, such as 1.0.0", t))
+		return refusal.New(refusal.VersionConflict, path, fmt.Sprintf("The version %s is no release version: write MAJOR.MINOR.PATCH, such as 1.0.0.", t))
 	}
 	return nil
 }
@@ -139,7 +141,7 @@ func VersionRefusal(path, what, v string) *refusal.Refusal {
 func OCIRefRefusal(path, what, v string) *refusal.Refusal {
 	t := contract.TrimOCIScheme(strings.TrimSpace(v))
 	if _, err := contract.ParseOCIReference(t); err != nil || !strings.ContainsAny(t[:strings.Index(t, "/")], ".:") && !strings.HasPrefix(t, "localhost/") {
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("an OCI reference of %s names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not %q", what, t))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("An OCI reference of %s names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not %q.", what, t))
 	}
 	return nil
 }
@@ -156,7 +158,7 @@ func PinnedRefRefusal(path, what, v string) *refusal.Refusal {
 		return r
 	}
 	if t := strings.TrimSpace(v); !pinned.MatchString(t) {
-		return refusal.New(refusal.BlockRefNotPinned, path, fmt.Sprintf("name %s by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not %q: a tag may change what it resolves to", what, t))
+		return refusal.New(refusal.BlockRefNotPinned, path, fmt.Sprintf("Name %s by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not %q: a tag may change what it resolves to.", what, t))
 	}
 	return nil
 }
@@ -176,7 +178,7 @@ func RunsOnRefusal(path, v string) *refusal.Refusal {
 	case strings.Contains(t, "/"):
 		return PinnedRefRefusal(path, "the environment offering", t)
 	}
-	return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("write a cluster label as label=value, such as region=eu, or an environment offering pinned by digest, not %q", t))
+	return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("Write a cluster label as label=value, such as region=eu, or an environment offering pinned by digest, not %q.", t))
 }
 
 // quantity is a Kubernetes resource quantity: a signed decimal number and
@@ -188,7 +190,7 @@ var quantity = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([KMGTPE]i|
 // holds.
 func QuantityRefusal(path, what, v string) *refusal.Refusal {
 	if t := strings.TrimSpace(v); t != "" && !quantity.MatchString(t) {
-		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("%q is no quantity for %s: use a number with an optional unit, such as 4, 500m or 64Gi", t, what))
+		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("The value %q is no quantity for %s: use a number with an optional unit, such as 4, 500m or 64Gi.", t, what))
 	}
 	return nil
 }
@@ -200,7 +202,7 @@ var lifetime = regexp.MustCompile(`^[1-9][0-9]{0,3}d$`)
 // none. nil when it holds.
 func LifetimeRefusal(path, v string) *refusal.Refusal {
 	if t := strings.TrimSpace(v); t != "" && !lifetime.MatchString(t) {
-		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("write days, such as 14d, at most 9999d, not %q", t))
+		return refusal.New(refusal.ParameterOutOfRange, path, fmt.Sprintf("Write days, such as 14d, at most 9999d, not %q.", t))
 	}
 	return nil
 }
@@ -212,7 +214,7 @@ func ChartRepoRefusal(path, v string) *refusal.Refusal {
 	t := strings.TrimSpace(v)
 	loc, ok := strings.CutPrefix(t, contract.OCIScheme)
 	if ref, err := contract.ParseOCIReference(loc); !ok || err != nil || ref.Tag != "" || ref.Digest != "" || loc != strings.ToLower(loc) {
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("%q is no oci://<registry>/<path> in lowercase without a tag or digest: the chart is pushed as <path>/<name>:<version>", t))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("The address %q is no oci://<registry>/<path> in lowercase without a tag or digest: the chart is pushed as <path>/<name>:<version>.", t))
 	}
 	return nil
 }
@@ -241,7 +243,7 @@ func ChartRefRefusal(path, v string) *refusal.Refusal {
 // than MaxLabel characters. nil when it holds.
 func LabelRefusal(path, v string) *refusal.Refusal {
 	if n := utf8.RuneCountInString(strings.TrimSpace(v)); n > MaxLabel {
-		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("use at most %s, not %d", words.Count(MaxLabel, "character", "characters"), n))
+		return refusal.New(refusal.ArgumentInvalid, path, fmt.Sprintf("Use at most %s, not %d.", words.Count(MaxLabel, "character", "characters"), n))
 	}
 	return nil
 }
@@ -257,7 +259,7 @@ func SameName(a, b string) bool {
 // already (SameName). nil when it is free.
 func TakenRefusal(path, what, v string, held []string) *refusal.Refusal {
 	if i := slices.IndexFunc(held, func(h string) bool { return SameName(h, v) }); i >= 0 {
-		return refusal.New(refusal.NameTaken, path, fmt.Sprintf("%s already names another %s: pick a new name", strings.TrimSpace(held[i]), what))
+		return refusal.New(refusal.NameTaken, path, fmt.Sprintf("Another %s is called %s already: pick a new name.", what, strings.TrimSpace(held[i])))
 	}
 	return nil
 }
@@ -268,7 +270,7 @@ func EntityRefusal(path, what, v string, known []string) *refusal.Refusal {
 	if strings.TrimSpace(v) == "" || slices.ContainsFunc(known, func(k string) bool { return SameName(k, v) }) {
 		return nil
 	}
-	return refusal.New(refusal.NotFound, path, fmt.Sprintf("no %s is called %s: pick one Pacto reads", what, strings.TrimSpace(v)))
+	return refusal.New(refusal.NotFound, path, fmt.Sprintf("No %s is called %s: pick one Pacto reads.", what, strings.TrimSpace(v)))
 }
 
 // CheckField is rule's verdict on v, at path, for what (a name's subject or
@@ -305,7 +307,7 @@ func CheckField(rule FieldRule, path, what, v string, held ...string) []refusal.
 	case RuleLifetime:
 		r = LifetimeRefusal(path, v)
 	default:
-		r = refusal.New(refusal.ArgumentInvalid, "rule", fmt.Sprintf("%q is no field rule", rule))
+		r = refusal.New(refusal.ArgumentInvalid, "rule", fmt.Sprintf("The rule %q is no field rule.", rule))
 	}
 	if r == nil {
 		return nil

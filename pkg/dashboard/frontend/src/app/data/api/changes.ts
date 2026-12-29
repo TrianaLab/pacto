@@ -130,9 +130,10 @@ export async function landed(): Promise<ReturnType<typeof landedOf>> {
 // as unknown (never as compatible).
 export type Tally = { inc: number; unk: number; ok: number };
 export function tallyOf(imp: ProductImpact): Tally {
-  const by = Object.fromEntries((imp.consumers.byOutcome ?? []).map((b) => [b.key, b.count]));
-  if (imp.event) return { inc: by.breaks ?? 0, unk: (by['may-degrade'] ?? 0) + (by.attention ?? 0) + (by.unknown ?? 0), ok: 0 };
-  return { inc: by.incompatible ?? 0, unk: (by.unknown ?? 0) + (by.unclassified ?? 0), ok: by.compatible ?? 0 };
+  // an outcome the served tally lists no row for counts no consumer
+  const by = new Map((imp.consumers.byOutcome ?? []).map((b) => [b.key, b.count])), n = (k: string) => by.get(k) ?? 0;
+  if (imp.event) return { inc: n('breaks'), unk: n('may-degrade') + n('attention') + n('unknown'), ok: 0 };
+  return { inc: n('incompatible'), unk: n('unknown') + n('unclassified'), ok: n('compatible') };
 }
 // One consumer's lane: what the answer says about it, with unknown for anything it cannot affirm.
 export function verdictOf(c: Consumer, event: boolean): 'inc' | 'unk' | 'ok' {

@@ -97,7 +97,7 @@ func TestDemoExceptionEmptyReasonIsThePlansWords(t *testing.T) {
 	req.Header.Set("X-CSRF-Token", "browser-demo")
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
-	if got := rec.Body.String(); strings.Contains(got, "expected length") || !strings.Contains(got, "say why the vulnerability is accepted") || !strings.Contains(got, `"--reason"`) {
+	if got := rec.Body.String(); strings.Contains(got, "expected length") || !strings.Contains(got, "Say why the vulnerability is accepted") || !strings.Contains(got, `"--reason"`) {
 		t.Fatalf("an empty reason answers %d %s", rec.Code, got)
 	}
 }

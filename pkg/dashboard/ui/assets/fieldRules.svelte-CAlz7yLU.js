@@ -1,1 +1,0 @@
-import{Kl as e,Ol as t,Wl as n,Ws as r,ws as i}from"./index-D-hHoaeG.js";var a=e(null),o=null,s=()=>{if(!o){let e=r.fieldRules().then(t=>{o===e&&n(a,t,!0)},()=>{o===e&&(o=null)});o=e}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(n(a,null),o=null)});export{c as n,s as t};

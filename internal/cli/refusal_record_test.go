@@ -25,7 +25,7 @@ import (
 func TestEveryCodeReadsOneRecordOnTheCLI(t *testing.T) {
 	root := cli.NewRootCommand(app.NewService(nil, nil), cli.VersionInfo{Version: "test"})
 	cmd, _, _ := root.Find([]string{"block", "plan"})
-	takes := func(f string) bool { return cmd.Flags().Lookup(f) != nil }
+	inline := cli.InlineFlag(cmd)
 	samples := []struct {
 		argv []string
 		path string
@@ -35,6 +35,7 @@ func TestEveryCodeReadsOneRecordOnTheCLI(t *testing.T) {
 		{[]string{"block", "plan", "service/payments"}, "--registry"},
 		{[]string{"block", "plan", "service/payments"}, "registry"},
 		{[]string{"block", "plan", "service/payments"}, ""},
+		{[]string{"block", "plan", "service/payments"}, "values"},
 	}
 	for _, e := range refusal.Catalog() {
 		if e.Family == refusal.FamilyInfo {
@@ -45,11 +46,11 @@ func TestEveryCodeReadsOneRecordOnTheCLI(t *testing.T) {
 			if len(s.argv) > 3 {
 				registry = s.argv[4]
 			}
-			got := refusal.New(e.Code, s.path, "refused").AtRegistry(registry).ForCommand(s.argv, takes).CLI
+			got := refusal.New(e.Code, s.path, "refused").AtRegistry(registry).ForCommand(s.argv, inline).CLI
 			refused := "pacto " + strings.Join(s.argv, " ")
 			want := refusal.New(e.Code, s.path, "refused").AtRegistry(registry).CLI
-			if arg := refusal.ArgOf(s.path); s.path != "" && registry == "" && takes(refusal.FlagOf(arg)) {
-				want = refused + " --" + refusal.FlagOf(arg) + " " + refusal.ShellQuote(refusal.Placeholder(arg))
+			if arg := refusal.ArgOf(s.path); s.path != "" && registry == "" && inline(refusal.FlagOf(arg)) != "" {
+				want = refused + " --" + inline(refusal.FlagOf(arg)) + " " + refusal.ShellQuote(refusal.Placeholder(arg))
 			}
 			if got != want {
 				t.Errorf("%s at %q for %s: CLI next %q, want %q", e.Code, s.path, refused, got, want)
@@ -84,7 +85,8 @@ func checkNextCommandsRun(t *testing.T, root *cobra.Command, code refusal.Code, 
 // TestRefusedCommandPrintsItsOwnCommandCorrected (R5-35): a command
 // refused for a flag it left out prints, as its next step, the same
 // command with that flag, the call MCP's next step makes from the same
-// arguments.
+// arguments: here the listing's own call (listCommand), its placeholder
+// quoted as one shell word.
 func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 	t.Setenv("PACTO_REGISTRY", "")
 	t.Setenv("HOME", t.TempDir())
@@ -94,7 +96,7 @@ func TestRefusedCommandPrintsItsOwnCommandCorrected(t *testing.T) {
 	root.SetErr(&out)
 	err := cli.Execute(context.Background(), root, []string{"block", "list", "--kind", "offering"})
 	r, ok := refusal.As(err)
-	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --kind offering --registry '<host/path>'" {
+	if !ok || r.Code != refusal.NoRegistry || r.CLI != "pacto block list --registry '<host/path>' --kind offering" {
 		t.Fatalf("%v %+v", err, r)
 	}
 }

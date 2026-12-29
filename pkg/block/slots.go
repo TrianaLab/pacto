@@ -30,10 +30,26 @@ type EmptySlot struct {
 	Next          *refusal.Call `json:"next,omitempty"`
 }
 
-// NeedsAndServes are the needs of b's schema and the names its interface
+// Summary is a block's summary as every surface answers it: the needs of
+// its schema, the names its interface serves and the rows they read as.
+type Summary struct {
+	Needs  []Need
+	Serves []contract.InterfaceServe
+	Rows   []string
+}
+
+// Summary is b's summary, the one composition of its needs, its serves and
+// the rows they read as (SummaryRows) that the CLI, MCP and the dashboard
+// answer.
+func (k *Kernel) Summary(ctx context.Context, b Block) Summary {
+	needs, serves := k.needsAndServes(ctx, b)
+	return Summary{Needs: needs, Serves: serves, Rows: SummaryRows(NeedOfferings(needs), serves)}
+}
+
+// needsAndServes are the needs of b's schema and the names its interface
 // serves (b's own, or the one the offering b implements), each nil for
 // none.
-func (k *Kernel) NeedsAndServes(ctx context.Context, b Block) ([]Need, []contract.InterfaceServe) {
+func (k *Kernel) needsAndServes(ctx context.Context, b Block) ([]Need, []contract.InterfaceServe) {
 	var needs []Need
 	for _, s := range schemax.Slots(b.Params) {
 		if s.Kind == schemax.SlotNeed {

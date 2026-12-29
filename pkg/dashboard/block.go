@@ -18,16 +18,19 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // BlockView is one building block as the block routes answer it.
 type BlockView struct {
 	Kind      string        `json:"kind" doc:"The block's kind, such as service, offering or golden-path"`
 	Name      string        `json:"name" doc:"The name consumers know the block by"`
+	Label     string        `json:"label,omitempty" doc:"For a gate block (kind policy): the gate as every sentence names it, its type's one name and its own name only when a person gave it one (facts.GateLabel)"`
 	Ref       string        `json:"ref" doc:"The block's reference, repo:version@digest"`
 	Origin    string        `json:"origin,omitempty" doc:"Where the block's draft came from: authored, inferred, wrapped, catalog or imported"`
 	Signer    string        `json:"signer,omitempty" doc:"Who signed the block, set only when its signature verified"`
@@ -81,6 +84,9 @@ func blockViewOf(b block.Block) BlockView {
 		v.RendersOn = bind.RendersOn
 	}
 	v.Values = b.Values()
+	if t, ok := v.Values["type"].(string); ok && b.Kind == block.KindPolicy {
+		v.Label = facts.GateLabel(b.Name, t)
+	}
 	return v
 }
 
@@ -164,6 +170,7 @@ type BlockDetail struct {
 	BlockView
 	Schema       map[string]any         `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
 	InputSchema  map[string]any         `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	InputSlots   []schemax.Slot         `json:"inputSlots,omitempty" doc:"With detail input_schema: the fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords"`
 	Provider     string                 `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
 	Steps        string                 `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
 	AgentPrompt  string                 `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
@@ -275,7 +282,7 @@ type BlockAccept struct {
 // BlockAcceptVulnerability is one vulnerability a service owner accepts
 // until a date.
 type BlockAcceptVulnerability struct {
-	ID    string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	ID    string `json:"id" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001; an empty one is the plan's refusal"`
 	Until string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
 	// Reason has no minLength: an empty reason is the plan's own refusal
 	// (validation.ReasonRefusal), said in words at the reason field, never the
@@ -287,7 +294,7 @@ type BlockAcceptVulnerability struct {
 // BlockChangeInput is one change of a building block, as pacto block plan
 // and pacto_block_plan take it.
 type BlockChangeInput struct {
-	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Kind                string                    `json:"kind" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal"`
 	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
 	Action              string                    `json:"action,omitempty" enum:"create,edit,delete,retire" doc:"What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken"`
 	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
@@ -388,7 +395,11 @@ type BlockPlan struct {
 	Joins          *BlockDraftView     `json:"joins,omitempty" doc:"For POST /api/block/drafts/ask/plan: your open draft on the same block this change joins, so the plan holds both"`
 	Parts          map[string][]string `json:"parts,omitempty" doc:"For a service: each head configuration with the parts its needs name, sorted"`
 	Slots          []block.EmptySlot   `json:"slots,omitempty" doc:"For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it"`
+	Admits         []block.Admit       `json:"admits,omitempty" doc:"For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks"`
+	Says           []string            `json:"says,omitempty" doc:"For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone"`
 	Covers         []string            `json:"covers,omitempty" doc:"For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records"`
+	StepGates      []MapStepGate       `json:"stepGates,omitempty" doc:"For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too"`
+	After          *PlanAfter          `json:"after,omitempty" doc:"What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs"`
 	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
 
@@ -567,7 +578,9 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		}
 		p, ticket, err := w.Plan(requestFrom(ctx), subject, c)
 		out := planView(p, ticket)
-		out.NotPublishable = notPublishable(mayPublish(requestFrom(ctx), w, c))
+		refused := mayPublish(requestFrom(ctx), w, c)
+		out.NotPublishable, out.After = notPublishable(refused), s.blockPlanAfter(ctx, c, refused)
+		s.planMapGates(ctx, c, &out) // a refused map plan still says what it adds on each step
 		if err == nil && out.IntentDigest == "" && len(out.Refusals) == 0 {
 			// a plan publish cannot take always says why (R15-fields): the page reads this refusal, never words of its own
 			err = refusal.New(refusal.Unplannable, RequestPath, "Pacto planned no intent digest for this change, so nothing can publish it: plan it again")
@@ -679,7 +692,7 @@ func planChecks(p block.Plan) []block.Note {
 // planView is plan p as the routes answer it, with the ticket that starts
 // the person's signing login.
 func planView(p block.Plan, ticket string) BlockPlan {
-	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots}
+	out := BlockPlan{Kind: string(p.Kind), Name: p.Name, Declarations: string(p.Declarations), Impact: p.Impact, IntentDigest: p.IntentDigest, SignTicket: ticket, Render: p.Render, Refusals: p.Refusals, Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Grade: p.Grade(), Covers: p.Covers, Parts: p.Parts, Slots: p.Slots, Admits: p.Admits, Says: p.Says}
 	documentDetail(p.Detail, &out)
 	var why []string
 	for _, code := range p.NeedsPerson {
@@ -895,6 +908,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		}
 	case "input_schema":
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
+		out.InputSlots = schemax.Slots(out.InputSchema)
 	case "setup":
 		if err := readSetup(b, idx.Providers, in.Provider, &out); err != nil {
 			return nil, err
@@ -905,8 +919,8 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		out.Suite = b.Suite
 	case "":
 		out.Setup = idx.Providers
-		out.Needs, out.Serves = k.NeedsAndServes(ctx, b)
-		out.Rows = block.SummaryRows(block.NeedOfferings(out.Needs), out.Serves)
+		sum := k.Summary(ctx, b)
+		out.Needs, out.Serves, out.Rows = sum.Needs, sum.Serves, sum.Rows
 	}
 	return &blockGetOutput{Body: out}, nil
 }

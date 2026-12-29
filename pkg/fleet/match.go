@@ -200,7 +200,7 @@ func (q *Query) matchOf(keys iter.Seq[ServiceKey]) MatchTally {
 	in := map[ServiceKey]bool{}
 	var t MatchTally
 	for k := range keys {
-		if s := q.snap.Services[k]; s != nil && !s.Template {
+		if s := q.snap.Services[k]; s != nil && !s.Template && !s.tried { // a service only a preview tried matches nothing live
 			in[k] = true
 			t.Services.add(q.serviceMatch(s))
 		}
