@@ -34,7 +34,10 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
 // may not, what Pacto found running, and all of them: the sum of the three) over one interface category and family ('' every
 // one); null while read
 import { fact } from './fact.svelte.ts';
-export function offeringFacts(cat = '', fam = '') {
-  const o = cat || fam ? { object: `${cat}|${fam}` } : {};
+// offeringScope: the catalog figures' scope over Offerings' filters (pkg/facts offeringFilter): <category>|<family>, and
+// |<origin> once the Source filter names one (starter, own)
+export const offeringScope = (cat = '', fam = '', src = ''): { object?: string } => (cat || fam || src ? { object: src ? `${cat}|${fam}|${src}` : `${cat}|${fam}` } : {});
+export function offeringFacts(cat = '', fam = '', src = '') {
+  const o = offeringScope(cat, fam, src);
   return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o), all: fact('offerings.all', o) };
 }

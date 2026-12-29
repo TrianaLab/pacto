@@ -72,7 +72,6 @@ import { sourceTone } from '../../data/facts.ts';
   import { may, door, ownWant, objRef, editDoor } from '../../kit/acting.ts';
   import { scopeQuery } from '../../data/shell/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
-  import { keyName } from '../../data/shell/home.ts';
   import { attention, todoOf, nextOf, att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { live } from '../../../lib/live.svelte.ts';
@@ -185,15 +184,6 @@ import { sourceTone } from '../../data/facts.ts';
   // a served placement or observed environment in the page's words: its environment's display name, its Stage's page when a
   // Stage delivers it, else its (first) target's
   const placeAt = (env: string, key: string) => { const e = envName(env); return { env: e, href: stageHref({ env: e }) || targetOfRow(key).href }; };
-  // the service's cost row in each currency its OpenCost sources report; Unknown when no source reads it or no row names it
-  const costRows = $derived.by(() => {
-    const why = 'pods labelled pacto.trianalab.io/service=' + m.name, c = m.cost;
-    const row = (c?.items ?? []).find((r) => !r.unknown && (r.key === m.key || keyName(r.key.replace(/^service:/, '')) === m.name));
-    const am = row?.amounts ?? [];
-    if (!am.length) return [[`Workloads of ${m.name}`, null, why]] as [string, number | null, string, string?, string?][];
-    const srcOf = (cur: string) => (c?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
-    return am.map((a) => [`Workloads of ${m.name}${am.length > 1 ? ' in ' + a.currency : ''}`, a.amount, why, a.currency, srcOf(a.currency)]) as [string, number | null, string, string?, string?][];
-  });
   // every count of this page is served (pkg/facts service.*, over the service detail it renders): S(part) is its fact
   const so = $derived({ object: m.name });
   const S = (k: string) => fact(`service.${k}`, so);
@@ -322,8 +312,8 @@ import { sourceTone } from '../../data/facts.ts';
       {#if m.stages?.length}<p>{#each m.stages as e, i (e)}{i ? ' · ' : ''}<a href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(e)}">{i ? e : `${e} Stage history: what ran when`}</a>{/each}</p>{/if}
       {#if m.budgets && m.budgets.read !== 'not-read'}<p class="rowlab">{gateName('waves')} <span class="more">the error budget, as Pacto observed it{m.budgets.read !== 'read' ? `; ${m.budgets.read}: ${m.budgets.reason || 'some Stages could not be read'}, so a missing Stage is unknown` : ''}</span></p>{#if m.budgets.items?.length}<ul class="rows svc-budget">{#each m.budgets.items as b (b.stage)}<li><a class="t1" href="#/stages/{encodeURIComponent(m.name)}/{encodeURIComponent(b.environment)}">{b.environment}</a><span class="r" title={b.query ? `${b.source || b.sourceType || 'a source'}: ${b.query}` : undefined}>{#if b.completeness === 'complete' && b.remaining != null}<Sw status={b.remaining < 0 ? 'err' : b.remaining < 20 ? 'warn' : 'ok'} word={b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`} />{:else}<Sw status="unknown" word="Unknown" />{/if}</span><span class="s">{b.completeness === 'complete' ? `${b.source || b.sourceType || 'a source'}${b.asOf ? `, as of ${asOfText(b.asOf)}` : ''}` : b.why || 'no source answered'}</span></li>{/each}</ul>{:else if m.budgets.read === 'read'}<p class="more">No Stage of {m.name} reads an error budget.</p>{/if}{/if}
       <p class="rowlab">By Stage and cluster</p><FactList k="service.placements" at={so} per={12} page="tpp" label="where the targets of {m.name} run" tag="div" cls="agg">{#snippet row(r)}{@const g = placementOfRow(r)}{@const at = placeAt(g.env, g.key)}<a class="aggb" href={at.href}>{g.env ? `${m.stages?.includes(at.env) ? 'Stage' : 'Environment'} ${at.env}` : `Namespace ${g.ns}`} on cluster {g.cluster} <b>{g.n ?? 'unknown'}</b> {#each (['NonCompliant', 'Warning', 'Unknown'] as const).filter((c) => g.c[c] !== 0) as c (c)}<span class="g g-{TT(c)}">{glyphOf(TT(c))}</span>{g.c[c] ?? 'unknown'} {/each}</a>{/snippet}</FactList>
-      <div class="tfacets"><p class="rowlab">By state</p><Fsegs key="tgf" clear={['tgc']} opts={[['NonCompliant', '✕ not compliant', kn(S('targetsNonCompliant'))], ['Warning', '▲ warnings', kn(S('targetsWarning'))], ['Unknown', '? unknown', kn(S('targetsUnknown'))]]} />
-      <p class="rowlab">By cluster</p><FactList k="service.clusters" at={so} per={8} page="tcp" label="the clusters the targets of {m.name} run on" tag="div" cls="">{#snippet list(rows)}<Fsegs key="tgc" clear={['tgf']} opts={rows.map(rowText).map((c): [string, string, number | undefined] => [c, c, kn(fact('service.targetsOn', { object: `${m.name}@${c}` }))])} />{/snippet}</FactList></div>
+      <div class="tfacets"><p class="rowlab">By state</p><Fsegs key="tgf" clear={['tgc']} opts={[['NonCompliant', '✕ not compliant'], ['Warning', '▲ warnings'], ['Unknown', '? unknown']]} />
+      <p class="rowlab">By cluster</p><FactList k="service.clusters" at={so} per={8} page="tcp" label="the clusters the targets of {m.name} run on" tag="div" cls="">{#snippet list(rows)}<Fsegs key="tgc" clear={['tgf']} opts={rows.map(rowText).map((c): [string, string] => [c, c])} />{/snippet}</FactList></div>
       <FactList k={tKey} at={tAt} per={12} page="tgp" label="targets" cls="plist">{#snippet row(k)}{@const tr = targetOfRow(k)}{@const t = tOf.get(tr.key)}{#if !t}<li data-target-undressed={tr.key}><span class="k"><a href={tr.href} title={tr.key}>{tr.name}</a></span><span class="sub">open it for where it runs and whether it matches its contract</span></li>{:else}<li><span class="k"><a href={tr.href} title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/if}{/snippet}{#snippet none()}<Calm>No target of {m.name} matches this filter.</Calm>{/snippet}</FactList>
     </Fold>
     {#if m.envs || ((T0) => T0.state === 'known' && T0.total > 0)(S('environmentsObserved'))}<Fold id="s-envs" title="Environments" summary="where it runs and the environments its contract declares">
@@ -349,7 +339,7 @@ import { sourceTone } from '../../data/facts.ts';
 <AuditSection {...m.aud} ref="service/{m.name}" />
 <SvcChangeLog svc={m} kind={p.get('chg') || ''} />
 {:else}
-<CostSection scope={m.name} asOf={m.cost?.meta?.asOf || m.meta.asOf} rows={costRows} unknownWhy={(m.cost?.sources ?? []).length ? '' : 'Every figure stays Unknown until Pacto reads an OpenCost source; Pacto never estimates one.'} />
+<CostSection scope={m.name} by="service" />
 {/if}
 {/if}
 

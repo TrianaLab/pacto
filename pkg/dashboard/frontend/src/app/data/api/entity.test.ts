@@ -379,13 +379,13 @@ describe('the entity pages', () => {
     // the counts are served (pkg/facts contract.accepted, .acceptedBreaks: unknown when no source read the records)
     serveFacts({ 'contract.accepted': F(1, 'range', ['dependencies[ledger].compatibility']), 'contract.acceptedBreaks': F(1, 'break', ['ghcr.io/acme/ledger@3.0.0']) });
     const read = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
-    expect(read).toContain('1 range · 1 break');
+    // text diet: the fold's summary counts nothing; its list is the accepted records
     expect(read).toContain('Accepted breaks');
     expect(read).toContain('ledger 3.0.0');
     expect(read).toContain('2 more accepted breaks are hidden');
     serveFacts({ 'contract.accepted': F(0, 'range'), 'contract.acceptedBreaks': { total: 0, known: false, rows: [], unit: 'break' } });
     const unread = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
-    expect(unread).toContain('0 ranges · breaks unknown');
+    expect(unread).toContain('accepted breaks are unknown');
     expect(unread).not.toContain('Accepted breaks');
   });
 
@@ -410,7 +410,7 @@ describe('the entity pages', () => {
     expect(text('#c-prov summary .more')).toBe('unknown · attached records unavailable · no SBOM');
     // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
     await settle();
-    expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
+    expect(text('#c-fields summary .more')).toBe('declared · accepted · attested · inferred');
   });
 
   it('service: the golden path it was created from reads by name and version, never [object Object]', () => {
@@ -457,12 +457,13 @@ describe('the entity pages', () => {
     history.replaceState(null, '', '#/services/payments-service/cost');
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
-    expect(text('.cost-sec .r')).toBe('?Unknown');
+    // cost's one home is Metrics: the Cost tab links there with no amount
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=service');
     expect(text('.crumb')).toBe('Home›payments-service›Cost');
     history.replaceState(null, '', '#/');
   });
 
-  it('service: the cost section reads the OpenCost row that names the service, in the currency its source reports', () => {
+  it('service: the cost section links to the Cost lens in Metrics and draws no amount (one figure, one place)', () => {
     const m0 = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     const cost = { by: 'service', window: '30d', completeness: 'complete', managed: 'unknown', total: 1, meta: { asOf: '2026-12-01T10:00:00Z' }, sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }],
       items: [{ key: 'service:registry.example/' + m0.name, amounts: [{ amount: 1716, currency: 'EUR' }] }] };
@@ -470,8 +471,8 @@ describe('the entity pages', () => {
     app = mount(ViewService, { target: document.body, props: { m: { ...m0, cost: cost as never } } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(text('.cost-sec .r')).toMatch(/^EUR\s1,716$/);
-    expect(text('.cost-sec .s')).toContain('from OpenCost on eu-prod');
+    expect(text('.cost-sec')).not.toContain('1,716');
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=service');
   });
 
   it('inferred: what a contract would say, the ranges nobody proposed kept unknown', async () => {

@@ -11,8 +11,13 @@ export const TEXT_BUDGET = { row: 16, card: 40, chip: 4, caption: 14 } as const;
 export type TextKind = keyof typeof TEXT_BUDGET;
 // each kind's elements, as the detector finds them
 export const TEXT_KINDS: Record<TextKind, string> = {
-  row: '.mq-i, main li, #app li',
-  card: '.card, .tile, .plate',
+  row: '.mq-i, main li:not(.dcard, .card), #app li:not(.dcard, .card)',
+  card: '.card, .dcard, .tile, .plate',
   chip: '.chip, .pill, .badge',
   caption: '.iso-note, figcaption, .caption',
 };
+// each route's own budget (W1, spec 2026-12-29 section 8): the words a page shows by default in main, at its widest
+// fixture and width, counted as the text-budget job counts them. A route not named here holds to ROUTE_WORDS.
+export const ROUTE_WORDS = Infinity;
+export const ROUTE_BUDGET: Record<string, number> = {};
+export const routeBudget = (id: string): number => ROUTE_BUDGET[id] ?? ROUTE_WORDS;

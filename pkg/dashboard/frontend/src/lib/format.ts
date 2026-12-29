@@ -63,15 +63,16 @@ export function agoText(iso?: string, now = Date.now()): string {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
   return s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.round(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`;
 }
-/** How long since an ISO time, in words a person reads at a glance ("just now", "25 minutes ago", "7 weeks ago"): the text
+/** How long since (or until) an ISO time, in words a person reads at a glance ("just now", "25 minutes ago", "in 3 days"): the text
  *  diet's relative time (2026-12-29). kit/Ago.svelte draws it with the full stamp in its title and accessible name. */
 export function sinceText(iso?: string, now = Date.now()): string {
   const t = Date.parse(iso ?? '');
   if (Number.isNaN(t)) return iso ?? '';
-  const s = Math.max(0, (now - t) / 1000), D = 86400;
+  // a time still to come reads forward ("in 3 days"): an expiry, a schedule
+  const ahead = t > now + 60000, s = Math.abs(now - t) / 1000, D = 86400;
   const [n, u] = s < 3600 ? [s / 60, 'minute'] : s < D ? [s / 3600, 'hour'] : s < 14 * D ? [s / D, 'day'] : s < 61 * D ? [s / (7 * D), 'week'] : s < 730 * D ? [s / (30 * D), 'month'] : [s / (365 * D), 'year'];
   const k = Math.floor(n);
-  return k < 1 ? 'just now' : `${k} ${u}${k === 1 ? '' : 's'} ago`;
+  return k < 1 ? 'just now' : ahead ? `in ${k} ${u}${k === 1 ? '' : 's'}` : `${k} ${u}${k === 1 ? '' : 's'} ago`;
 }
 /** A chart bucket's age, newest last: weeks for weekly buckets, days for daily ones. */
 export const bucketAgo = (back: number, weekly: boolean): string => (weekly ? (back === 0 ? 'This week' : `${back}w ago`) : back === 0 ? 'Today' : `${back}d ago`);

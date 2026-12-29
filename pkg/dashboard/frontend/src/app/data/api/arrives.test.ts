@@ -150,7 +150,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).not.toContain('Publish the map');
     // the sticky bar names the unsaved changes and opens their Review and publish (#600 M16 phase 9)
     expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
-    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish (1)');
+    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish');
     (sessionStorage.clear(), localStorage.clear());
     unmount(app);
   });
@@ -637,7 +637,7 @@ describe('the arrives-with routes (M10)', () => {
     expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Save as a golden path']);
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
-    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/golden-paths\/$/);
+    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/offer-to-teams\/#golden-path$/);
     // a golden path's planner takes no starter catalog start, so its wizard offers none (round 9 B4)
     expect(document.body.querySelector('[data-cfgpgo="starter"]')).toBeNull();
     expect(document.body.querySelector('[data-cfgpgo="portal"]')?.textContent).toBe('Connect your portal');

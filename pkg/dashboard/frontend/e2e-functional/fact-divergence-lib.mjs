@@ -37,7 +37,8 @@
 //                                (FactFig, factAttrs, figAttrs, or a fact said in words): a bare number in visible text
 //                                (a chip, a legend, a plate, a path chip, a tab, a fold summary, a map label) is a
 //                                violation. A version, a date, a clock time, a duration, a name holding digits, a score
-//                                or threshold, a step of a wizard and a pager are values, never counts. And a figure drawn
+//                                or threshold, a step of a wizard and a pager are values, never counts; a spend in a
+//                                currency is a value only on its home, Metrics' Cost lens. And a figure drawn
 //                                away from its key's home (pkg/facts homes.go, testdata/facts-homes.json) is the identical
 //                                fact its home draws: the same key over the same scope, else it is a link with no number
 // A violation is { a, route, key, seen, where }; the walk adds fixture and persona.
@@ -180,7 +181,13 @@ export const COLLECT = () => {
   const VALUES = [/\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
     /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
     /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
-    /\b(?:readiness|minimum|min score|scores?|reaches|now)\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g];
+    /\b(?:readiness|minimum|min score|scores?|reaches|now)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
+    // a version series ("1.x"), a line of a file, a document's own version number, a range of scores ("80–100") and an
+    // observed error budget are values of one object, never a count of a population
+    /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b[Vv]ersion \d+\b/g, /\b\d+\s?[–-]\s?\d+\b/g, /\berror budget \d+%/gi,
+    // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
+    // a number with no fact anywhere else
+    ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? [/\b[A-Z]{3}[\s\u00a0]?[\d,.]+\b|\b[\d.,]+[\s\u00a0]?[A-Z]{3}\b/g] : [])];
   const strays = []; const tws8 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const said8 = (saidAll || []).map((sd) => String(sd.text));
   for (let nd = tws8.nextNode(); nd; nd = tws8.nextNode()) {
@@ -424,7 +431,8 @@ function related(obs, route, served, add, rels) {
     }
     // addressed: a figure of a person-scoped key stands in a sentence, or under a heading, addressed to its reader
     if (r.kind === 'addressed') for (const f of obs.figs) if (f.key === r.key && !ADDRESSED.test(`${f.sent ?? f.blk ?? ''} | ${f.where} | ${f.sec ?? ''}`)) add(7, route, f.key, `draws the reader's own ${f.key} (${f.n ?? f.text}) in words addressed to nobody: "${(f.sent || f.text).slice(0, 90)}" (${r.says})`, `${f.comp} "${f.where}"`);
-    if (r.kind === 'opens') for (const f of obs.figs) if (f.key === r.key && f.n && !f.link) add(7, route, r.key, `draws ${f.n} ("${(f.blk || '').slice(0, 60)}") with no way to open them (${r.says})`, `${f.comp} "${f.where}"`);
+    // a figure that heads its own rows (the served list of that key over that scope, drawn on the page) has opened them
+    if (r.kind === 'opens') for (const f of obs.figs) if (f.key === r.key && f.n && !f.link && !(obs.factLists || []).some((l) => l.key === f.key && norm(l.at) === norm(f.at) && l.rows)) add(7, route, r.key, `draws ${f.n} ("${(f.blk || '').slice(0, 60)}") with no way to open them (${r.says})`, `${f.comp} "${f.where}"`);
     if (r.kind === 'reason') for (const x of obs.nones || []) {
       if (!r.parts.includes(x.key) || x.reason) continue; const s = served[r.key + '|' + norm(x.at)];
       if (s?.known && s.total > 0) add(7, route, r.key, `says "${x.text}" while ${s.total} ${r.key} wait over ${norm(x.at) || 'no scope'}, naming nobody who fixes them (${r.says})`, `"${x.where}"`);

@@ -23,7 +23,9 @@ describe('the Security lens lists (M15l)', () => {
     await settle();
     expect([...b.querySelectorAll('[data-secadv] a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['CVE-2026-1', '#/vulnerabilities/CVE-2026-1'], ['CVE-2026-2', '#/vulnerabilities/CVE-2026-2']]);
     expect(b.querySelector('[data-secadv="CVE-2026-1"]')!.textContent).toContain('in jsonkit');
-    expect(b.querySelector('[data-secadv="CVE-2026-2"]')!.textContent).toContain('production unknown');
+    // text diet: a row is the advisory and its chips; how many services it reaches is its page's
+    expect(b.querySelector('[data-secadv="CVE-2026-1"] [data-secadv-prod]')?.textContent).toBe('in production');
+    expect(b.querySelector('[data-secadv="CVE-2026-2"] [data-secadv-prod]')).toBeNull();
     expect(b.querySelector('[data-secadv="CVE-2026-1"]')!.textContent, 'a row past the home read\'s first 100 draws its severity too').toContain('critical');
   });
   it('lists the exceptions in force, each opening its own exception, and filters the ones that expire soon or one service', async () => {
@@ -35,7 +37,8 @@ describe('the Security lens lists (M15l)', () => {
     await settle();
     expect(b.querySelector('#sec-exc-h')!.textContent).toContain('1 expires within 7 days');
     expect(b.querySelector('[data-secexc="pay"] a')!.getAttribute('href')).toBe('#/vulnerabilities/CVE-2026-3?do=exception&exc=update%3Apay');
-    expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('expires 2026-12-03 (in 2 days)');
+    // the expiry reads relative, its stamp in the tooltip (text diet)
+    expect(b.querySelector('[data-secexc="pay"] time')?.getAttribute('datetime')).toContain('2026-12-03');
     expect(b.querySelector('[data-secexc="pay"]')!.textContent).toContain('signed by ana · not reachable');
     unmount(app!); app = undefined; b = draw('soon');
     await settle();

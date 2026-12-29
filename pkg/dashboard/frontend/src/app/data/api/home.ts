@@ -97,10 +97,11 @@ export type HomeExtra = {
   sec?: Omit<NonNullable<ProductOverview['security']>, 'advisories' | 'exceptions' | 'carriers'> | null;
 };
 
-// readBlocks counts what Build draws (RenderOvLead reads it after the page draws, so Home never waits on it): environments, ladders and gates from Build's map read; offerings and golden paths
-// from the server's totals (limit=1 reads), never one detail read per offering; found are the ones Pacto inferred and
-// nobody declared yet. A read that fails leaves its kinds out.
-export type Blocks = { t: string; built: number; found: number }[] | null;
+// readBlocks names the kinds Build draws (RenderOvLead reads it after the page draws, so Home never waits on it):
+// environments, ladders and gates from Build's served facts, offerings and golden paths from the server's totals (limit=1
+// reads); found marks a kind with one Pacto inferred and nobody declared yet. How many of each is Build's (one figure, one
+// place). A read that fails leaves its kinds out.
+export type Blocks = { t: string; found: boolean }[] | null;
 export async function readBlocks(): Promise<Blocks> {
   const { readMap } = await import('./arrives.ts');
   const [m, off, inf, gp] = await Promise.all([
@@ -111,19 +112,19 @@ export async function readBlocks(): Promise<Blocks> {
     soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
   ]);
   if (!m && !off && !gp) return null;
-  const B: { t: string; built: number; found: number }[] = [];
+  const B: { t: string; found: boolean }[] = [];
   // R17-01 (RC12): the platform's environments, ladders and gates are the served facts Build counts (pkg/facts
   // platform.environments, ladders, platform.gates), never the map read's own lists (7 built here beside Build's 5); the
   // environments the map draws beyond the declared ones are found ones, said as found
   if (m) {
     const [E, L, G] = await Promise.all([factNow('platform.environments', {}), factNow('ladders', EVERY_TEAM), factNow('platform.gates', {})]);
     // a fact Pacto cannot tell is left out of the strip, never drawn as none built
-    if (E.state === 'known') B.push({ t: 'Environments', built: E.total, found: Math.max(0, m.rungs.length - E.total) });
-    if (L.state === 'known') B.push({ t: 'Ladders', built: L.total, found: 0 });
-    if (G.state === 'known') B.push({ t: 'Gates', built: G.total, found: 0 });
+    if (E.state === 'known') B.push({ t: 'Environments', found: m.rungs.length > E.total });
+    if (L.state === 'known') B.push({ t: 'Ladders', found: false });
+    if (G.state === 'known') B.push({ t: 'Gates', found: false });
   }
-  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
-  if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
+  if (off) B.push({ t: 'Offerings', found: !!inf && (inf.total ?? 0) > (inf.aggregate?.acceptedOfferings ?? 0) });
+  if (gp) B.push({ t: 'Golden paths', found: (gp.inferredTemplates?.total ?? 0) > 0 });
   return B;
 }
 

@@ -42,7 +42,7 @@ const TEAM_BY_HAND: Record<string, number> = {
   'views/entity/ViewOwner.svelte': 3,
   'views/entity/ViewService.svelte': 1,
   'views/offerings/ViewOffering.svelte': 1,
-  'views/offerings/ViewOfferings.svelte': 2,
+  'views/offerings/ViewOfferings.svelte': 1,
   'views/ops/ViewConnect.svelte': 4,
   'views/ops/ViewMetrics.svelte': 1,
 };

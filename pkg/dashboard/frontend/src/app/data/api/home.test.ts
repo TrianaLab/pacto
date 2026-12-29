@@ -88,7 +88,7 @@ describe('home data: sections', () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetClusters', 'fleetOverview', 'fleetStatus', 'deliveryEnvironments'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
     const blocks = await readBlocks();
     expect(detail).not.toHaveBeenCalled();
-    expect(blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', built: 300, found: 110 }, { t: 'Golden paths', built: 200, found: 7 }]);
+    expect(blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', found: true }, { t: 'Golden paths', found: true }]);
   });
 
   it('labels a decision by its operation type, never by how a change ended', () => {

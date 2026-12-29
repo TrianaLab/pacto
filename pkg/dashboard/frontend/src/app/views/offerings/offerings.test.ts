@@ -58,10 +58,11 @@ describe('the catalog pages', () => {
     // the fold's figures are the served catalog facts (pkg/facts offerings.*), as the Go handler answers the demo
     serveFacts({ 'offerings.declared': { total: 2, known: true, rows: ['postgresql', 'kafka'], unit: 'offering' }, 'offerings.requestable': { total: 1, known: true, rows: ['postgresql'], unit: 'offering' }, 'offerings.unavailable': { total: 1, known: true, rows: ['kafka'], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: ['found'], unit: 'offering' }, 'offerings.notAvailable': { total: 2, known: true, rows: ['kafka', 'k/xbucket'], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...cat.offerings, off({ n: 'kafka', key: 'kafka', owner: 'streaming', requestable: false })] }, mine: new Set(['gifts']) });
-    const cards = [...document.querySelectorAll('.offcards article')];
+    const cards = [...document.querySelectorAll('.offcards > li')];
     expect(cards.map((a) => a.querySelector('h3 a')?.textContent)).toEqual(['postgresql']);
     expect([...cards[0].querySelectorAll('.actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Request', '#/build/service?add=postgresql&from=offerings&back=%23%2Fofferings']]);
-    expect(cards[0].querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 8 services');
+    // text diet: a card is its name and one state chip; who runs it and Used by are its page's
+    expect(cards[0].querySelector('[data-used-by]')).toBeNull();
     expect(document.querySelector('.shape .opt.def')?.textContent).toBe('small');
     await settle();
     const fold = document.querySelector('[data-not-available]')!;
@@ -76,13 +77,12 @@ describe('the catalog pages', () => {
     expect([...document.querySelectorAll('.tabs a')].map((a) => a.textContent?.replace(/\s*\d+/g, ''))).toEqual(['Add to a service', 'Start a new service']);
   });
 
-  it('counts Used by the same on the card and the offering page, with yours only when every user is known', () => {
-    const o = off({ consumers: 2 });
-    show('#/offerings', { catalog: { ...cat, offerings: [o] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent).toBe('Run by team platform · Used by 2 services');
+  it('a card carries one state chip: nobody using it reads as a muted chip, a count of users is its page\'s (text diet)', () => {
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 2 })] }, mine: new Set(['gifts']) });
+    expect(document.querySelector('[data-used-by]')).toBeNull();
     unmount(app!); app = undefined; document.body.innerHTML = '';
-    show('#/offerings', { catalog: { ...cat, offerings: [{ ...o, consumers: 9 }] }, mine: new Set(['gifts']) });
-    expect(document.querySelector('[data-used-by]')?.textContent, 'a preview short of every user counts no yours').toBe('Run by team platform · Used by 9 services');
+    show('#/offerings', { catalog: { ...cat, offerings: [off({ consumers: 0, hidden: 0 })] } });
+    expect(document.querySelector('.offcards .chip.muted[data-used-by]')?.textContent).toBe('Nobody uses it yet');
   });
 
   it('draws every category in one grid, each card led by its model with its category as a small label, filtered by category and then family (CI11, 13c)', () => {
@@ -90,17 +90,17 @@ describe('the catalog pages', () => {
     show('#/offerings', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql', envs: ['test', 'prod'] }), off({ n: 'redis', key: 'redis', envs: [], envsPartial: true }), off({ n: 'pacto', key: 'pacto' })], ifaces } });
     expect(document.querySelectorAll('.off-grp, .offcards h3.h5'), 'no heading per category').toHaveLength(0);
     expect(document.querySelectorAll('.offcards'), 'one grid').toHaveLength(1);
-    const cards = [...document.querySelectorAll('.offcards > article')];
+    const cards = [...document.querySelectorAll('.offcards > li')];
     expect(cards.map((c) => c.querySelector('[data-model]')?.getAttribute('data-model')), 'every card leads with its model, the neutral block where its kind has none').toEqual(['offering-database', 'offering-cache', 'offering']);
     expect(cards.every((c) => c.firstElementChild?.classList.contains('ocard-fig'))).toBe(true);
     // a card names its category only (flow audit C15: no unexplained family chip such as "key value")
     expect(cards[0].querySelector('[data-cat]')?.textContent).toBe('database');
-    expect(cards.map((c) => c.querySelector('[data-avail]')?.textContent ?? null)).toEqual(['Works in test · prod', 'Pacto sees it working in no environment yet', null]);
+    expect(cards.map((c) => c.querySelector('[data-avail]')), 'where it works is its page\'s').toEqual([null, null, null]);
     // what you can choose is folded on the card
     expect(cards[0].querySelector('details.ocard-ch > summary')?.textContent).toBe('What you can choose');
     expect(cards[0].querySelector('details.ocard-ch .shape')).not.toBeNull();
     // one filter row: the categories; a family only once its category is chosen
-    expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=cache', '#/offerings?cat=database']);
+    expect([...document.querySelectorAll('.off-filt a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=cache', '#/offerings?cat=database', '#/offerings?src=starter', '#/offerings?src=own']);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings?cat=database', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational' })], ifaces } });
     expect([...document.querySelectorAll('.off-filt .off-fam a')].map((a) => a.getAttribute('href'))).toEqual(['#/offerings?cat=database&fam=relational']);
@@ -151,7 +151,7 @@ describe('the catalog pages', () => {
     const sf = serveFacts({ 'offerings.requestable': { total: 200, known: true, rows: [], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: many, req: { offerings: many } } });
     await settle();
-    const cards = document.querySelectorAll('.offcards > article');
+    const cards = document.querySelectorAll('.offcards > li');
     expect(cards).toHaveLength(100);
     expect([...cards].every((c) => c.querySelector('svg.iso-mdl [class]'))).toBe(true);
     expect(document.querySelector('.pager')?.textContent).toMatch(/1–100 of 200 offerings you can request/);
@@ -163,7 +163,7 @@ describe('the catalog pages', () => {
     serveFacts({ 'offerings.declared': { total: 300, known: true, rows: [], unit: 'offering' }, 'offerings.requestable': { total: 2, known: true, rows: [], unit: 'offering' }, 'offerings.unavailable': { total: 298, known: true, rows: [], unit: 'offering' }, 'offerings.found': { total: 1, known: true, rows: [], unit: 'offering' }, 'offerings.notAvailable': { total: 299, known: true, rows: [], unit: 'offering' } });
     show('#/offerings', { catalog: { ...cat, offerings: [...no, cat.offerings[1]], offTotal: 300, inferredOff: 1, req: { offerings: [off({}), off({ n: 'redis', key: 'redis' })], total: 2 } } });
     await settle();
-    expect(document.querySelectorAll('.offcards > article')).toHaveLength(2);
+    expect(document.querySelectorAll('.offcards > li')).toHaveLength(2);
     expect(document.querySelector('.pager:not([data-key="nap"])'), 'no pager of cards; the fold pages its own rows (audit r3 W31)').toBeNull();
     expect(document.querySelector('[data-not-available] summary')?.textContent).toBe('Not available to you: 299 offerings (298 declared, 1 Pacto found running)');
     // the fold lists the served offerings.notAvailable rows, paged on the server: the 299 it counts, never the 100 read here
@@ -185,7 +185,7 @@ describe('the catalog pages', () => {
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [...cat.golden, { n: 'agent-service', key: 'agent-service', v: '', prov: 'declared', pub: 'platform', shape: 'agent' }, { n: 'springboot', key: 't', v: '', prov: 'inferred', pub: 'Backstage' }] } });
     expect(document.body.textContent).toContain(GP_IS); // audit r3 W18: the one definition
     expect([...document.querySelectorAll('.gpcards .actions a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([['Start from it', '#/build/service?gp=http-service&from=offerings'], ['Start from it', '#/build/service?gp=agent-service&from=offerings']]);
-    expect([...document.querySelectorAll('.gpcards > article.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
+    expect([...document.querySelectorAll('.gpcards > li.ocard [data-model]')].map((m) => m.getAttribute('data-model')), 'the same card, led by the shape of the service it starts, the generic path where its row names none').toEqual(['golden-path', 'golden-path-agent']);
   });
 
   it('describes each golden path on its card, with no Agent fold of its own (cold test 2, M1; flow audit C4)', () => {
@@ -277,11 +277,11 @@ describe('the catalog pages', () => {
     providers: { items: [{ service: { kind: 'service', key: 'postgresql', label: 'postgresql' }, consume: { ref: 'oci://r/postgresql', yaml: 'dependencies: []\n' }, currentRevision: { version: '17.0.0' } }] } } };
   const page = (o: Partial<Off> = {}, d: unknown = detail, record?: string) => ({ o: off(o), d, record, engines: [{ name: 'Crossplane', cluster: 'production', status: 'available', inferred: true }], audit, catalog: cat });
 
-  it('an offering page prices its resources from the OpenCost row that names it, in its source currency', () => {
+  it('an offering page links to its cost in Metrics and draws no amount (one figure, one place)', () => {
     const p0 = page();
     show('#/offerings/postgresql', { page: { ...p0, cost: { items: [{ key: 'offering:postgresql', amounts: [{ amount: 42, currency: 'EUR' }] }], sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }], meta: {} } } });
-    expect(document.querySelector('.cost-sec .r')?.textContent).toMatch(/^EUR\s42$/);
-    expect(document.querySelector('.cost-sec .s')?.textContent).toMatch(/^from OpenCost on eu-prod/);
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=offering');
+    expect(document.querySelector('.cost-sec')?.textContent).not.toContain('42');
   });
 
   it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', () => {
@@ -297,23 +297,13 @@ describe('the catalog pages', () => {
     const block = { rows: ['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui'] };
     show('#/offerings/acme-telemetry', { page: { ...page({ n: 'acme-telemetry', key: 'acme-telemetry' }), block } });
     expect([...document.querySelectorAll('[data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
-    unmount(app!); app = undefined; document.body.innerHTML = '';
-    // its card in Offerings reads the same rows from block get of the reference a service consumes it by
-    const get = vi.spyOn((await import('../../../lib/api.ts')).api, 'blockGet').mockResolvedValue(block as never);
-    show('#/offerings', { catalog: { ...cat, offerings: [off({ n: 'acme-telemetry', key: 'acme-telemetry', snippet: { yaml: '', ref: 'oci://r/acme-telemetry', digest: 'sha256:ab' } })] } });
-    await settle();
-    expect(get).toHaveBeenCalledWith({ ref: 'oci://r/acme-telemetry:17.0.0@sha256:ab' });
-    expect([...document.querySelectorAll('[data-ent="off:acme-telemetry"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Serves: otlp (to services you allow) · ui']);
-    get.mockRestore();
+    // text diet: its card in Offerings draws no rows; they are its page's
   });
 
-  it('golden path card lists stacks with Behind', async () => {
+  it('a golden path\'s page lists its stacks with Behind, its card only its name and summary (text diet)', async () => {
     const t = { requirements: { items: [] }, createdServices: { total: 2, items: [] }, rows: ['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind'] };
-    detailRead.mockResolvedValue({ entity: { kind: 'service', key: 'gp:acme-stack', label: 'acme-stack', template: true }, service: { template: t } });
     show('#/offerings?tab=start', { catalog: { ...cat, golden: [{ n: 'acme-stack', key: 'gp:acme-stack', v: '1.1.0', prov: 'declared', pub: 'platform', sig: 'signed', created: 2 }] } });
-    await settle();
-    expect(detailRead).toHaveBeenCalledWith('service', 'gp:acme-stack');
-    expect([...document.querySelectorAll('[data-ent="gp:acme-stack"] [data-block-row]')].map((x) => x.textContent)).toEqual(['Needs: a postgresql and a bucket', 'Stacks: obs-platform 1.0.0 · obs-payments 1.0.0 Behind']);
+    expect(document.querySelectorAll('[data-ent="gp:acme-stack"] [data-block-row]')).toHaveLength(0);
     unmount(app!); app = undefined; document.body.innerHTML = '';
     // its page reads the same rows from its template
     show('#/golden-paths/acme-stack', { gp: { ...gp, d: { ...gp.d, service: { ...gp.d.service, template: { ...gp.d.service.template, ...t } } } } });
@@ -351,10 +341,10 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', 'postgresql versions 0 versions', expect.stringMatching(/^Cost last 30 days/)]);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses postgresql, and where do its resources run?', 'postgresql versions 0 versions', 'Cost']);
     // V07: the one versions list sits on the Overview, below the drawing (it draws once answered, and never moves the drawing)
     expect(document.querySelector('.chg-vers')).not.toBeNull();
-    expect(document.querySelector('.cost-sec .r')?.textContent).toContain('Unknown');
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=offering');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql?tab=history', { page: page() });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Metrics', expect.stringMatching(/^Audit log (events )?about postgresql/), 'What Pacto writes on every object it creates for offering/postgresql']);
@@ -455,10 +445,6 @@ describe('the catalog pages', () => {
   });
 
   it('names the starter catalog as the publisher of a starter offering, and the platform\'s own of the same name replaces it (13b-2)', () => {
-    show('#/offerings', { catalog: { ...cat, offerings: [off({}), off({ n: 'queue', key: 'starter/queue', from: ['starter-catalog'] })] } });
-    expect(document.querySelector('[data-starter="queue"]')?.textContent).toBe('· from the Pacto starter catalog');
-    expect(document.querySelector('[data-starter="postgresql"]')).toBeNull();
-    unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page() });
     expect(document.querySelector('[data-starter-note]')?.textContent).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -467,22 +453,28 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.ph .tag')?.textContent).toContain('signed by the Pacto starter catalog');
   });
 
+  it('filters by where an offering comes from, its figures over the same filter (text diet: provenance is a filter)', () => {
+    const ifaces = [{ n: 'cache', key: 'cache', v: '1.0.0', cat: 'cache', fam: 'keyValue', adapters: [], offerings: ['cache'] }];
+    show('#/offerings?src=starter', { catalog: { ...cat, offerings: [off({}), off({ n: 'cache', key: 'starter/cache', from: ['starter-catalog'] })], ifaces } });
+    expect(document.querySelector('[data-off-src] a[aria-current="true"]')?.getAttribute('href'), 'picking it again clears it').toBe('#/offerings');
+    expect(document.querySelector('[data-off-counts]')?.getAttribute('data-fig'), 'the count sentence is the served figure over the filter').toBe('offerings.requestable');
+  });
+
   it('says who the catalog adds to, labels its filter rows, names each setting in words and lays the cards in one grid (C6)', () => {
     const ifaces = [{ n: 'postgresql', key: 'postgresql', v: '1.0.0', cat: 'database', fam: 'relational', adapters: [], offerings: ['postgresql'] }, { n: 'cache', key: 'cache', v: '1.0.0', cat: 'cache', fam: 'keyValue', adapters: [], offerings: ['cache'] }];
     const tune = [{ k: 'backupRetentionDays', kind: 'range' as const, range: [1, 35] as [number, number], def: '7' }, { k: 'egressCIDRs', kind: 'any' as const, type: 'array' }];
     show('#/offerings?tab=add&for=gifts', { catalog: { ...cat, offerings: [off({ cat: 'database', fam: 'relational', iface: 'postgresql', tune, fixed: ['engine'] }), off({ n: 'cache', key: 'cache', cat: 'cache', fam: 'keyValue', iface: 'cache', from: ['starter-catalog'] })], ifaces } });
     expect(document.querySelector('[data-adding-to]')?.textContent).toContain('Adding to gifts');
     // a family row shows once its category is chosen
-    expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category']);
+    expect([...document.querySelectorAll('.off-filt .off-fl')].map((x) => x.textContent)).toEqual(['Category', 'Source']);
     // no row of empty squares on a card: its parts show only on the offering page, with their names
     expect(document.querySelector('.offcards .shape .cells')).toBeNull();
     expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tnk')].map((x) => [x.textContent, x.getAttribute('title')])).toEqual([['Backup retention (days)', 'Backup retention (days) · parameter backupRetentionDays'], ['Outbound address ranges', 'Outbound address ranges · parameter egressCIDRs']]);
     // a field says what it takes in words, never its schema type (cold test 2, M1)
     expect([...document.querySelectorAll('[data-ent="off:postgresql"] .tn .more')].map((x) => x.textContent)).not.toEqual(expect.arrayContaining(['array', 'object', 'string']));
-    expect(document.querySelector('[data-starter="cache"]')!.closest('p')!.textContent).toContain('Run by team platform · from the Pacto starter catalog');
     // one grid for every card, so they fill the width
     expect(document.querySelectorAll('.offcards').length).toBe(1);
-    expect(document.querySelectorAll('.offcards > article').length).toBe(2);
+    expect(document.querySelectorAll('.offcards > li').length).toBe(2);
     expect(document.querySelector('[data-partial] a')?.getAttribute('href')).toBe('#/sources');
   });
 

@@ -33,6 +33,8 @@
   import Shape from './Shape.svelte';
   import PubChip from './PubChip.svelte';
   import Sw from '../../kit/Sw.svelte';
+  import CostSection from '../entity/CostSection.svelte';
+  import { figAttrs } from '../../data/figures.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import KdHist from './KdHist.svelte';
@@ -43,7 +45,7 @@
   import { labelOf } from '../../kit/SchemaForm.svelte';
   import StepDown from '../../kit/StepDown.svelte';
   import type { DelItem } from '../../kit/del.ts';
-  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, money, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
+  import { plural, withQ, detailHref, asOfText, complianceTone, complianceWord, pageParam, stepDownCrumb, stepDownHref, levelOf } from '../../kit/kit.ts';
   import { copyText, type CodeSpec } from '../../ui.svelte.ts';
   import type { Route } from '../../router.ts';
 
@@ -66,8 +68,6 @@
   // where it works, in the card's wording: its bindings first, then where it was seen available
   const works = $derived(o ? worksIn(o) : 'unknown');
   // the offering's 30-day cost in each currency an OpenCost source reports for it (none: every figure Unknown)
-  const costAm = $derived((page?.cost?.items ?? []).find((r) => !r.unknown && o && (r.key === o.key || r.key.replace(/^offering:/, '').split('/').pop() === o.n))?.amounts ?? []);
-  const costSrc = (cur: string) => (page?.cost?.sources ?? []).filter((x) => x.currencies?.includes(cur)).map((x) => x.id.replace(/^opencost:/, '')).join(' and ');
   const prov = $derived(d?.providers.items?.[0]);
   const engine = $derived((page?.engines ?? []).find((e) => /crossplane/i.test(e.name)));
   // the reference a person copies: the declared offering's published one, or the record an inferred one was read from
@@ -104,6 +104,9 @@
 
 </script>
 
+<!-- Used by is this page's own figure (offering.consumers' home): drawn as that fact, said in words -->
+{#snippet usedVerdict()}<span {...figAttrs('offering.consumers', name)} data-fig-value={o?.consumers}>{usedByText(o!, mine)}.</span>{/snippet}
+
 <!-- V17 (RC49): each service's request of this offering has one lasting page, linked from every row -->
 {#snippet reqCell(c: (typeof cs)[number])}<a href={requestResultHref(c.consumer.label, name)} data-req-result={c.consumer.label}>Is it ready?</a>{/snippet}
 
@@ -115,7 +118,7 @@
 {:else}
   <Crumb parts={edit ? [['Build', '#/build'], ...stepDownCrumb(route.query, name)] : [['Offerings', '#/offerings'], [name]]} level={edit ? lv : undefined} />
   {#if edit && tab !== 'history' && !inferred && impl0}<!-- R12-33 (RC90): the one How is this made? step down on the offering's overview too, never only behind its tab --><!-- the level shown and its step down stay in view while its part is scrolled to --><div class="lv-bar" data-lv-bar={lv}><StepDown n={lv} what={lvWhat} href={lv < 5 ? stepDownHref(name, back, from, lv + 1) : ''} /></div>{/if}
-  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} drafts={edit ? undefined : false} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} decides={offeringDecides(o)} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? `${usedByText(o, mine)}.` : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<Act action={ownWant('edit', `request ${name}`)} class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</Act>{:else if !inferred}<!-- R8-11 (RC02): the ask is a working one, a request to a named member of the owning team (WhoCan), never a page that says nothing was sent --><span class="more" data-ask-why data-ask-access={name}>You cannot request {name} yet: team {offeringOwner(o)} grants access.</span> <WhoCan owner={offeringOwner(o)} what="grant me access to {name}" bare />{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if inferred}<!-- R11-29 (RC37): a found offering is offered where every found item is brought in (data/flows/found.ts foundHome), from its own page for every reader: off team platform the offer is a draft they sign --><Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: name })} class="btn" href={foundHome('offering', name)} data-edit-build={name}>{FOUND_VERB.offering} in Build</Act>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
+  <PageHeader title={name} hClass={inferred ? 'inferred-h' : undefined} drafts={edit ? undefined : false} owner={inferred ? undefined : offeringOwner(o)} claims={inferred ? undefined : o.owners} decides={offeringDecides(o)} verdict={inferred ? 'Not available to request until a person accepts it.' : d ? usedVerdict : undefined} {code} dels={edit?.dels ?? []} tabs={{ items: [['Overview', withQ(base, { tab: '' }), null, 'overview'], ['How it is built', withQ(base, { tab: 'built' }), null, 'built'], ['History', withQ(base, { tab: 'history' }), null, 'history']], cur: tab }}>{#snippet status()}<PubChip {o} />{/snippet}{#snippet sub()}offering{/snippet}{#snippet primary()}{#if edit}{@render edit.primary?.()}{:else if !inferred && o.requestable}<Act action={ownWant('edit', `request ${name}`)} class="btn primary" href={requestHref(name, route.query.get('for') ?? route.query.get('svc') ?? '')} data-request={name} title="Adds {name} to one of your services">Request</Act>{:else if !inferred}<!-- R8-11 (RC02): the ask is a working one, a request to a named member of the owning team (WhoCan), never a page that says nothing was sent --><span class="more" data-ask-why data-ask-access={name}>You cannot request {name} yet: team {offeringOwner(o)} grants access.</span> <WhoCan owner={offeringOwner(o)} what="grant me access to {name}" bare />{/if}{/snippet}{#snippet actions()}{#if edit}<a class="btn" href={seeHref} data-see-teams={name}>See it as teams see it</a>{:else if inferred}<!-- R11-29 (RC37): a found offering is offered where every found item is brought in (data/flows/found.ts foundHome), from its own page for every reader: off team platform the offer is a draft they sign --><Act action={writeDoor({ owner: PLATFORM, verb: 'publish', what: name })} class="btn" href={foundHome('offering', name)} data-edit-build={name}>{FOUND_VERB.offering} in Build</Act>{:else if mayEdit}<a class="btn" href={editHref} data-edit-build={name}>Edit in Build</a>{/if}{/snippet}{#snippet more()}{#if !inferred}<a class="ovm-i" href="#/changes?offering={encodeURIComponent(name)}&event=unavailable" title="Who breaks if every provider of {name} goes down at once">Impact if unavailable</a>{/if}{@render edit?.more?.()}{#if ref}<button type="button" class="ovm-i" data-copyref={ref} onclick={() => copyText(ref, 'Reference copied')}>Copy reference</button>{/if}{/snippet}</PageHeader>
   {#if starter}<p class="more" data-starter-note={name}>{starter}</p>{/if}
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
@@ -144,7 +147,7 @@
     {#if prov?.service}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} offering={name} />{/if}
     <Tv><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{o.tune.length ? 'the parameters below; anything else is refused' : 'nothing: the platform fixes every value'}{/snippet}<Shape {o} big /></Fold></div>
-    {#if !inferred}<section class="sec cost-sec" aria-labelledby="cost-h-{name}"><h2 class="h4" id="cost-h-{name}">Cost <span class="more">last 30 days · from OpenCost{d ? ' · as of ' + asOfText(page?.cost?.meta?.asOf || d.availability.asOf || page?.d?.meta.asOf) : ''}</span></h2><ul class="rows">{#each costAm as a (a.currency)}<li><span class="t1">Resources of {name}{costAm.length > 1 ? ' in ' + a.currency : ''}</span><span class="r">{money(a.amount, a.currency)}</span><span class="s">from OpenCost on {costSrc(a.currency)}{page?.cost?.meta?.asOf ? ' · as of ' + asOfText(page.cost.meta.asOf) : ''}</span></li>{:else}{#each envs as e (e.environment)}<li><span class="t1">{e.environment || 'no environment named'} · {plural(e.targets, 'target')}</span><span class="r"><Sw status="unknown" word="Unknown" /></span><span class="s">OpenCost has no price for it</span></li>{/each}{/each}</ul><p class="more">{costAm.length ? 'A figure OpenCost does not report stays Unknown' : 'Every figure is Unknown until OpenCost prices it'}, and Pacto never estimates one. Managed services stay Unknown until <a href="#/settings">Cloud costs</a> is configured.</p></section>{/if}
+    {#if !inferred}<CostSection scope={name} by="offering" />{/if}
   {/if}
 {/if}
 

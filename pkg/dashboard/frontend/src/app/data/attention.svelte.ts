@@ -173,9 +173,9 @@ export function rowItem(r: FactRow, group: Group): AttItem {
   if (v.type === 'preview') return previewItem(v.preview);
   if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
   // R11-01: the services in scope Pacto found running with no contract: the only one opens its declare door, several open
-  // Home's found-running lens (the count is the row's, served)
+  // Home's found-running lens (how many is the lens's own figure: a to-do title carries no count, one figure one place)
   if (v.type === 'found') return v.svcKey ? { key: v.key, group, svc: v.name, title: `Declare ${v.name}, which Pacto found running with no contract`, why: FOUND_WHY, href: declareHref({ name: v.name, key: v.svcKey }), acts: [] }
-    : { key: v.key, group, svc: '', title: v.n != null ? `Declare the ${plural(v.n, 'service')} Pacto found running with no contract` : 'Declare the services Pacto found running with no contract', why: FOUND_WHY, href: hrefFor('/', { show: 'all', lens: 'inferred' }), acts: [] };
+    : { key: v.key, group, svc: '', title: 'Declare the services Pacto found running with no contract', why: FOUND_WHY, href: hrefFor('/', { show: 'all', lens: 'inferred' }), acts: [] };
   const { kind, name } = draftOfRow(r);
   return { key: todoKeyOfRow('review', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
 }

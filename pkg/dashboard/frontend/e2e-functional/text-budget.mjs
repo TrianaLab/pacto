@@ -14,7 +14,7 @@ import fs from 'fs';
 import path from 'path';
 import * as ENV from './env.mjs';
 import { routes, finish, shardOf } from './paths-lib.mjs';
-import { TEXT_BUDGET, TEXT_KINDS } from '../src/app/kit/textBudget.ts';
+import { TEXT_BUDGET, TEXT_KINDS, routeBudget } from '../src/app/kit/textBudget.ts';
 
 const FIX = { default: '', scale1000: 'scale=1000', empty: 'empty=1', long: 'state=long' };
 const fixtures = (process.env.FIXTURES || Object.keys(FIX).join(',')).split(',');
@@ -59,7 +59,7 @@ const READ = ({ budget, kinds, history }) => {
     for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !/\b\d{4}-\d{2}-\d{2}\b/.test(n.nodeValue || '') || p.closest('table, [data-history], code, pre, input, textarea, select, .cm-editor, script, style') || !vis(p)) continue;
       const blk = p.closest('p, li, dd, td, summary, span, div') || p; if (seen.has(blk)) continue; seen.add(blk);
       out.push({ rule: 'stamp', el: label(blk), msg: `absolute time outside a tooltip: "${T(blk).slice(0, 110)}"` }); } }
-  return out;
+  return { out, words: words(shown(main, null)) };
 };
 
 const settle = (p, cap) => p.evaluate((cap) => new Promise((res) => { const t0 = Date.now(); let last = Date.now();
@@ -69,7 +69,7 @@ const settle = (p, cap) => p.evaluate((cap) => new Promise((res) => { const t0 =
 
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const { memServe } = await import('./serve-mem.mjs');
-const b = await chromium.launch(); const findings = new Map(); const errs = []; const combos = fixtures.flatMap((f) => widths.map((w) => [f, w])).filter((_, i) => i % SN === SH);
+const b = await chromium.launch(); const findings = new Map(); const counts = {}; const errs = []; const combos = fixtures.flatMap((f) => widths.map((w) => [f, w])).filter((_, i) => i % SN === SH);
 for (const [fx, w] of combos) {
   const c = await b.newContext({ viewport: { width: w, height: w > 600 ? 900 : 844 } }); await memServe(c); const p = await c.newPage();
   const cap = fx === 'scale1000' ? 60000 : 15000;
@@ -78,7 +78,12 @@ for (const [fx, w] of combos) {
     await p.waitForFunction(() => typeof window.__pactoServe === 'function' && !!document.querySelector('main h1, #app h1, #app h2'), null, { timeout: 240000, polling: 100 }).catch(() => {});
     for (const r of R) {
       try { await p.evaluate((h) => { location.hash = h; }, r.hash); await p.waitForTimeout(60); await settle(p, cap);
-        for (const f of await p.evaluate(READ, { budget: TEXT_BUDGET, kinds: TEXT_KINDS, history: HISTORY.test(r.hash) })) {
+        const got = await p.evaluate(READ, { budget: TEXT_BUDGET, kinds: TEXT_KINDS, history: HISTORY.test(r.hash) });
+        // the route's own budget: the words the page shows by default, at its widest fixture and width (one figure a route)
+        const rb = routeBudget(r.id); const key = r.id;
+        if (!(key in counts) || got.words > counts[key].n) counts[key] = { n: got.words, at: `${fx}@${w}`, hash: r.hash, budget: rb };
+        if (got.words > rb) { const k = `${r.id} words ${fx}@${w}`; findings.set(k, `${r.id} ${r.hash} ${fx}@${w} words: main · ${got.words} words, route budget ${rb}`); }
+        for (const f of got.out) {
           const k = `${r.id} ${f.rule} ${f.el} ${f.msg.replace(/\d+ words/, '# words').slice(0, 80)}`; if (!findings.has(k)) findings.set(k, `${r.id} ${r.hash} ${fx}@${w} ${f.rule}: ${f.el} · ${f.msg}`); }
       } catch (e) { errs.push(`${fx}@${w} ${r.id}: not read (${e.message.split('\n')[0].slice(0, 100)})`); }
     }
@@ -87,8 +92,9 @@ for (const [fx, w] of combos) {
 }
 await b.close();
 const all = [...findings.values()].sort();
-const rules = ['budget', 'restates', 'stamp'].map((x) => `${x}=${all.filter((f) => f.includes(` ${x}: `)).length}`).join(' ');
+const rules = ['budget', 'restates', 'stamp', 'words'].map((x) => `${x}=${all.filter((f) => f.includes(` ${x}: `)).length}`).join(' ');
 fs.writeFileSync(path.join(ENV.ART, `text-budget-${SH}.txt`), all.join('\n') + '\n');
+fs.writeFileSync(path.join(ENV.ART, `text-words-${SH}.json`), JSON.stringify(counts, null, 1) + '\n');
 for (const e of errs) console.log('FAIL ' + e);
 if (errs.length) process.exit(1);
 finish('text-budget', all, `${R.length} routes, ${combos.length} fixture-widths, ${rules}`, SH);

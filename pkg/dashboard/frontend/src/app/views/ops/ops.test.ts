@@ -135,7 +135,7 @@ describe('Metrics', () => {
     flushSync();
     expect([...document.querySelectorAll('.cost-v [data-cur]')].map((x) => x.getAttribute('data-cur'))).toEqual(['EUR', 'USD']);
     expect(document.querySelector('.cost-v [data-cur="EUR"]')?.textContent).toMatch(/EUR\s?500/);
-    expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
+    expect([...document.querySelectorAll('.cost-bars[data-cur="EUR"] .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
     // idle is a share of everything the EUR source read: 100 of 600
     expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
     // the window is the person's to pick, the same four as every Metrics tab (R9-02: the Cost tab dropped This month, which

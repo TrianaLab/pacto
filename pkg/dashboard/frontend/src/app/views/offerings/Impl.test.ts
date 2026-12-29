@@ -40,14 +40,13 @@ it('How it is built: one node per adapter with where it serves and what it write
   expect(rows[1]).toContain('aws-rdsHow it is provided: Override for prod');
   expect(t.querySelector('[data-impl-adapters] li:nth-child(2) .stn:nth-child(3)')!.className, 'an unjudged adapter is never conformant').toContain('st-unknown');
   expect(rows[1]).toContain('no proof read');
-  expect(t.querySelector('#impl-h')!.textContent).toContain('1 interface · the adapters below');
+  expect(t.querySelector('#impl-h')!.textContent, 'the heading names the section and counts nothing (text diet)').toBe('How it is built');
   const cs = [...t.querySelectorAll('[data-portability] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
   expect(cs[0]).toContain('portable');
   expect(cs[1]).toContain('tied to cloudnativepg');
   expect(t.querySelector('[data-portability] li:nth-child(2) .stw')!.getAttribute('title')).toContain('EXTENSION_NOT_PORTABLE');
-  // the Offerings page draws it read only: no editor, and its owner changes it in Build (#600 M16 phase 13b-2)
+  // the Offerings page draws it read only: no editor (#600 M16 phase 13b-2)
   expect(t.querySelectorAll('button, [data-canon], [data-bind-edit]')).toHaveLength(0);
-  expect(t.querySelector('#impl-h')!.textContent).toContain('its owner changes it in Build');
 });
 
 it('plans the binding of one environment with its edit path and publishes the reviewed plan', async () => {
