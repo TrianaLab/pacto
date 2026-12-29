@@ -15,7 +15,7 @@
   import { may, actMay, canAct, when, mayAsk, type Want, type ObjRef, type May } from './acting.ts';
   // WhoCan loads with the first denied action (kit/Chunk), so the shell's first load never carries the ask's reads
   import Chunk from './Chunk.svelte';
-  import { CHECKING } from './fieldCheck.svelte.ts';
+  import { CHECKING } from './words.ts';
   const whoCan = () => import('./WhoCan.svelte');
   // ref (R11-16, R13-01): the object the action is on (kit/acting.ts ObjRef), required: the server reads its owner, so the
   // page passes none; null says the page names no object, which a shared dashboard offers nobody
@@ -26,7 +26,7 @@
   type OpWant = { op: string; ref: ObjRef | null | undefined; what?: string; off?: string; refused?: string; phase?: string; by?: string };
   type Props = Omit<HTMLButtonAttributes, 'disabled' | 'onclick' | 'children'> & { action: Want | ActWant | OpWant; why?: string; whyId?: string; whyShared?: boolean; busy?: boolean; href?: string; onclick?: (e: MouseEvent) => void; children: Snippet };
   let { action, why: given = '', whyId = '', whyShared = false, busy: busyGiven = false, href = '', onclick, children, ...rest }: Props = $props();
-  // a field check still running (kit/fieldCheck CHECKING, alone or as the end of a page's own words) is no refusal: the
+  // a field check still running (kit/words CHECKING, alone or as the end of a page's own words) is no refusal: the
   // control is busy for a moment (aria-busy), keeps the click and runs it once the check answers, never disabled with
   // "Pacto is checking these values." as the reason a person reads or a wait that reads as refused
   const checking = $derived(given.endsWith(CHECKING));

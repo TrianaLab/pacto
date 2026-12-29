@@ -87,3 +87,7 @@ export const withArticle = (w: string): string => `${article(w)} ${w}`;
 export const capFirst = (s: string): string => s.replace(/^\s*\S/, (c) => c.toUpperCase());
 export const isApple = (nav: { platform?: string; userAgent?: string } = globalThis.navigator ?? {}): boolean => /Mac|iPhone|iPad|iPod/.test(nav.platform || nav.userAgent || '');
 export const modKey = (nav?: { platform?: string; userAgent?: string }): string => (isApple(nav) ? '⌘' : 'Ctrl');
+
+// the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered: busy, never refused. Here, not
+// in kit/validation.ts, so the shell's Act reads it without pulling the form kit into the first load (TestFirstLoadBudget)
+export const CHECKING = 'Pacto is checking these values.';
