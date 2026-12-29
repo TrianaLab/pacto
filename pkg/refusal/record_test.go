@@ -52,7 +52,12 @@ func entryRecordDefects(e Entry) []string {
 // placeholder MCP's corrected call uses, only when the caller left it out
 // and the command takes it; a corrected or unrelated refusal keeps its own.
 func TestForCommandIsTheCorrectedCommand(t *testing.T) {
-	takes := func(f string) bool { return f == "registry" || f == "on-behalf-of" }
+	takes := func(f string) string {
+		if f == "registry" || f == "on-behalf-of" {
+			return f
+		}
+		return ""
+	}
 	argv := []string{"block", "plan", "service/payments", "--set", "summary=a b"}
 	for path, want := range map[string]string{
 		"--registry":   "pacto block plan service/payments --set 'summary=a b' --registry '<host/path>'",

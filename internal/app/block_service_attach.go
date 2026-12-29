@@ -84,7 +84,7 @@ func (s *Service) attachInto(ctx context.Context, repo string, files map[string]
 			r.Path = at
 			if len(out) == 0 {
 				if ok := sc.accepting(a, e.Attachable); len(ok) > 0 {
-					r.CLI = "attach it to one of: " + strings.Join(ok, ", ")
+					r.WithCLI("attach it to one of: " + strings.Join(ok, ", "))
 				}
 			}
 			return nil, nil, r
