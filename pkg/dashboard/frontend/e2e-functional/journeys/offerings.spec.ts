@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, offerFound } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, pickOwner, offerFound } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -181,8 +181,7 @@ test.describe('UC-GP-CREATE', () => {
     const side = view(page).locator('.cb-side');
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
-    const owner = side.locator('[name="svc.owner"]');
-    if (await owner.count() && !(await owner.inputValue())) await owner.selectOption('payments', { force: true });
+    await pickOwner(side);
     await click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });

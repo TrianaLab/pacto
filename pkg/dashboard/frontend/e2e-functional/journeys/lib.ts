@@ -210,6 +210,14 @@ export async function signInAgain(page: Page) {
   await expect(s).toBeHidden();
 }
 // publishes(page, button): click a publish button and sign in again, as every publish asks
+// pickOwner(scope, team): the owner a new service names. A person on several teams has no owner default (/api/me owner,
+// 0a22349c59), so the form starts on Choose one and a journey picks the team from the known teams (U04), as a person does;
+// a form that already names an owner keeps it.
+export async function pickOwner(scope: Locator, team = 'payments') {
+  const o = scope.locator('[name="svc.owner"]');
+  if (await o.count() && !(await o.inputValue())) await o.selectOption(team, { force: true });
+}
+
 export async function publishes(page: Page, button: Locator, o?: Parameters<Locator['click']>[0]) {
   await button.click(o);
   await signInAgain(page);

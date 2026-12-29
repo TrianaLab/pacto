@@ -1608,8 +1608,9 @@
   function setOwn(n: CNode, k: string, raw: string) {
     const v = raw.trim();
     if (k === 'name') return rename(n, v);
-    // a new service whose domain is still its team's default follows its new team's
-    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === teamDomain(n.owner ?? '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
+    // a new service whose domain is still its team's default follows its new team's; with no team yet (no single team is
+    // the person's, so they pick one) the empty domain is that default
+    if (k === 'owner') edit(() => { if (n.start?.k === 'scratch' && (n.domain ?? '') === (n.owner ? teamDomain(n.owner) : '')) { n.domain = teamDomain(v) || undefined; svcV.domain = n.domain ?? ''; } n.owner = v; });
     if (k === 'domain') edit(() => { n.domain = v || undefined; });
   }
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers

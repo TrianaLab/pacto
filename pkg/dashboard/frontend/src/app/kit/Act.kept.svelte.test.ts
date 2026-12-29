@@ -1,0 +1,39 @@
+// R4-13 first click acts, and its class: a click kept while an action is busy runs after everything the answer that freed
+// it lands in the same flush (the builder's rename is an edit that resets the change flow), so the click is never undone
+// by the edit it waited for (journeys: Review and publish pressed while the name check ran opened nothing).
+import { it, expect, afterEach } from 'vitest';
+import { mount, unmount, flushSync, createRawSnippet } from 'svelte';
+import Act from './Act.svelte';
+
+let app: ReturnType<typeof mount> | undefined;
+afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
+const label = createRawSnippet(() => ({ render: () => '<span>Review</span>' }));
+
+it('a kept click runs after the flush that freed the action, so an edit landing with the answer never undoes it', async () => {
+  const log: string[] = [];
+  const p = $state({ busy: true, action: 'local', children: label, onclick: () => log.push('click') });
+  // the page's own reaction (made after the control, so it runs after it in a flush) to the same answer: it edits (and resets its flow) in the flush that frees the action
+  app = mount(Act, { target: document.body, props: p as never });
+  const stop = $effect.root(() => { $effect(() => { if (!p.busy) log.push('edit'); }); });
+  flushSync();
+  document.querySelector('button')!.click();
+  expect(log, 'busy: the click is kept, not run').toEqual([]);
+  p.busy = false; flushSync();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['edit', 'click']);
+  stop();
+});
+
+it('busy again before its turn, the kept click waits for the next time the action is free', async () => {
+  const log: string[] = [];
+  const p = $state({ busy: true, action: 'local', children: label, onclick: () => log.push('click') });
+  app = mount(Act, { target: document.body, props: p as never });
+  flushSync();
+  document.querySelector('button')!.click();
+  p.busy = false; flushSync(); p.busy = true; flushSync();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual([]);
+  p.busy = false; flushSync();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['click']);
+});

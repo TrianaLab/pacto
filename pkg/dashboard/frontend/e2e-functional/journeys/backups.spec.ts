@@ -43,7 +43,7 @@ test.describe('UC-BACKUP', () => {
     await d.locator('input[data-opf=pitr]').fill(`${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}T${pad(t.getHours())}:00`);
     // cold test 13 C11: a moment the record refuses closes the button, and the record's words say why as it is typed
     await expect(d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ })).toBeDisabled();
-    await expect(d.locator('[data-pit-check]'), 'refused with the record\'s words, as the gate refuses it').toContainText('The earliest moment it can return to is');
+    await expect(d.locator('[data-pit-check]'), 'refused with the record\'s words, as the gate refuses it').toContainText(/the earliest moment it can return to is/i);
   });
 
   test('[UC-BACKUP] edge: cold test 12 B1 and B3 the window is inclusive at both ends, judged as typed, and a request outlives a reload', async ({ page }) => {
@@ -63,7 +63,7 @@ test.describe('UC-BACKUP', () => {
     }
     const before = new Date(new Date(min!).getTime() - 864e5), pad = (n: number) => String(n).padStart(2, '0');
     await at.fill(`${before.getFullYear()}-${pad(before.getMonth() + 1)}-${pad(before.getDate())}T${pad(before.getHours())}:${pad(before.getMinutes())}`);
-    await expect(d.locator('[data-pit-check]'), 'refused as it is typed, before anything is pressed').toContainText('The earliest moment it can return to is');
+    await expect(d.locator('[data-pit-check]'), 'refused as it is typed, before anything is pressed').toContainText(/the earliest moment it can return to is/i);
     await at.fill(max!);
     await d.getByRole('button', { name: /^(Restore|Ask for restore|Send for approval)$/ }).click();
     await expect(page.locator('#toast')).toContainText(/Restore of database/, { timeout: 20_000 });

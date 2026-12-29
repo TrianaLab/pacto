@@ -1,7 +1,7 @@
 // Cold test round 5, lane F: the regressions of the shared action rules. Each test reproduces a finding as a person met
 // it, so it fails on the build the testers used (bace7c09d) and passes once the shared rule holds.
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, inMore, signInAgain, acceptGates } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, pickOwner, inMore, signInAgain, acceptGates } from './lib';
 
 // disabled with its reason: the control is disabled and names, through aria-describedby, a visible sentence beside it
 const disabledWithWhy = async (page: Page, ctl: Locator, why: RegExp) => {
@@ -19,7 +19,7 @@ async function publishedService(page: Page, name: string) {
   await open(page, '#/build/service?env=test');
   await view(page).locator('[data-cb-start="scratch"]').click();
   await view(page).locator('[name="svc.name"]').fill(name); await view(page).locator('[name="svc.name"]').press('Tab');
-  await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
+  await pickOwner(view(page)); // U04: picked from the known teams
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -122,7 +122,7 @@ test.describe('cold test round 5, lane F', () => {
     const envs = view(page).locator('.svc-lad [role=list] a').filter({ hasText: /^(dev|test|staging|prod)$/ });
     await expect(envs).toHaveText(['dev', 'test', 'staging', 'prod']);
     // one wording for a missing domain, in the header and in the drawing
-    await expect(view(page).getByText(/no domain/).first()).toBeVisible();
+    await expect(view(page).getByText(/no domain/i).first()).toBeVisible();
     await expect(view(page).getByText('domain unknown')).toHaveCount(0);
   });
 
@@ -269,6 +269,8 @@ test.describe('cold test round 5, lane F', () => {
     await open(page, '#/build/service?env=test');
     await view(page).locator('[data-cb-start="scratch"]').click();
     const side = view(page).locator('.cb-side');
+    // Alice is on several teams, so no owner is picked for her (/api/me owner, 0a22349c59): the domain follows the team she picks
+    await pickOwner(side);
     await expect(side.locator('[name="svc.domain"]'), 'the domain comes from the owning team').not.toHaveValue('');
     // the shared dropdown drawn for the select shows the protocol whole (it read "HT…")
     const proto = side.locator('select[aria-label="Protocol"] + .dd .dd-v').first();

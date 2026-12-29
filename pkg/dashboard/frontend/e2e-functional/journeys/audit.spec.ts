@@ -3,7 +3,7 @@
 // API, and names the DEFECTS.md row of the finding it catches. Titled per use case so gate.mjs counts them.
 import { isTeamKey, teamKey } from '../../src/lib/team.ts';
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, api, settled, title, act as actIn, publishes, offerFound } from './lib';
+import { test, expect, open, view, api, settled, title, act as actIn, publishes, pickOwner, offerFound } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
 const btn = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).or(view(page).getByRole('link', { name })).first();
@@ -167,8 +167,7 @@ test.describe('UC-GP-CREATE', () => {
     const side = view(page).locator('.cb-side');
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill('invoice-runs'); await side.locator('[name="svc.name"]').press('Tab');
-    const owner = side.locator('[name="svc.owner"]');
-    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('billing'); await owner.press('Tab'); }
+    await pickOwner(side, 'billing');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -326,7 +325,7 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.locator('#mq-decide ~ ol .mq-i [data-mq-review]').first(), 'a decision opens its page (flow audit C2)').toBeVisible();
     // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
     await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
-    await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first()).toBeVisible();
+    await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
     // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
     await expect(view(page).locator('summary', { hasText: 'Problems' }).first()).toHaveText(/\d+ findings? in all, worst first(; those on the to do list are not repeated)?$/);
