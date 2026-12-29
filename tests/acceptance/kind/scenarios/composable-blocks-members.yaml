@@ -70,7 +70,7 @@ vars:
   POLICY_REPO: acme/delivery-policy
   # The trust the member's promoter verifies the hub's reports under.
   HUB_TRUST: hub-evidence-trust
-  OTEL_ARGS: --version 0.131.0 -n opentelemetry-operator-system --create-namespace --set manager.collectorImage.repository=otel/opentelemetry-collector-contrib --wait --timeout 600s
+  OTEL_ARGS: --version 0.131.0 -n opentelemetry-operator-system --create-namespace --set manager.collectorImage.repository=otel/opentelemetry-collector-contrib --set-json manager.extraArgs=["--labels-filter=pacto.trianalab.io/service","--labels-filter=to.pacto.trianalab.io/*"] --wait --timeout 600s
   STACK_XR_KINDS: lgtms.${GROUP},postgresqls.${GROUP},buckets.${GROUP},routes.${GROUP},grpcroutes.${GROUP},tlscertificates.${GROUP},dnsrecords.${GROUP},oidcauths.${GROUP}
 clusters:
   member: ${VC_KUBECONFIG}
