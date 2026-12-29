@@ -134,7 +134,7 @@ func fleetRows() []surfaceRow {
 		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "serves", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
-			"repository", "caller", "plan", "no-ci", "category", "family"),
+			"repository", "caller", "plan", "no-ci", "category", "family", "origin"),
 		[]surfaceRow{
 			{"fleet repositories", "", "", "alias of pacto fleet entities --kind repository; agents and the dashboard use pacto_fleet_entities and GET /api/fleet/entities with kind repository; " +
 				"README badges are served at GET /badge/<service>/<metric>.svg outside the OpenAPI document"},
@@ -146,6 +146,7 @@ func fleetRows() []surfaceRow {
 			{"fleet entities --kind", "pacto_fleet_entities.kind", "GET /api/fleet/entities?kinds", "the route takes several kinds, the CLI and MCP one"},
 			{"fleet offerings --consumable", "pacto_fleet_entities.consumable", "GET /api/fleet/entities?consumable", ""},
 			{"fleet offerings --category", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same category on pacto_fleet_entities and GET /api/fleet/entities"},
+			{"fleet offerings --origin", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same origin on pacto_fleet_entities and GET /api/fleet/entities"},
 			{"fleet offerings --family", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same family on pacto_fleet_entities and GET /api/fleet/entities"},
 			{"", "pacto_fleet_get.offering", "", "an agent's one-call offering read; the CLI and the dashboard read the same detail with pacto fleet entity offering <name> and GET /api/fleet/entities/offering"},
 			{"fleet entities [text]", "pacto_fleet_entities.text", "GET /api/fleet/entities?text", ""},

@@ -1090,6 +1090,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"no_ci":             {Type: "boolean", Description: "Repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository when kind is empty)"},
 			"category":          {Type: "string", Description: "Interfaces, adapters and implementing offerings of this interface category (lists those three kinds when kind is empty)", Enum: taxonomyCategories()},
 			"family":            {Type: "string", Description: "Interfaces, adapters and implementing offerings of this interface family: " + fleet.TaxonomyText()},
+			"origin":            {Type: "string", Description: "Offerings imported from the Pacto starter catalog (starter) or the platform's own (own)", Enum: []string{fleet.OriginStarter, fleet.OriginOwn}},
 			"limit":             {Type: "integer", Description: deprecatedPaging + "Maximum results (bounded)"},
 			"offset":            {Type: "integer", Description: deprecatedPaging + "Number of results to skip, for paging"},
 		}), nil),
@@ -1138,6 +1139,7 @@ type fleetEntitiesArgs struct {
 	NoCI            bool   `json:"no_ci"`
 	Category        string `json:"category"`
 	Family          string `json:"family"`
+	Origin          string `json:"origin"`
 	Limit           int    `json:"limit"`
 	Offset          int    `json:"offset"`
 	pageArgs
@@ -1169,7 +1171,7 @@ func fleetEntitiesHandler(q *fleet.Query, link bool, installation func(context.C
 			HasNonCompliant: a.HasNonCompliant, SourceKind: a.SourceKind, Lifecycle: a.Lifecycle, Failed: a.Failed,
 			Capability: a.Capability, Domain: a.Domain, Service: a.Service, Source: a.Source,
 			Scope: a.Scope, Readiness: a.Readiness, SourceHealth: a.SourceHealth, Class: a.Class, OutsideContract: a.OutsideContract, NeedsSomeone: a.NeedsSomeone, Linked: a.Linked, Consumable: a.Consumable,
-			Repository: a.Repository, Caller: a.Caller, Plan: a.Plan, NoCI: a.NoCI, Category: a.Category, Family: a.Family,
+			Repository: a.Repository, Caller: a.Caller, Plan: a.Plan, NoCI: a.NoCI, Category: a.Category, Family: a.Family, Origin: a.Origin,
 		}
 		if a.Consumable {
 			f.Installations = fleet.DeclaredInstallations(ctx, installation)

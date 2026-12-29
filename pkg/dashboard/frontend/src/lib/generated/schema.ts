@@ -20812,6 +20812,8 @@ export interface operations {
                 category?: string;
                 /** @description Keeps the interfaces, adapters and implementing offerings of this interface family; with no kinds it lists those three kinds */
                 family?: string;
+                /** @description Keeps the offerings imported from the Pacto starter catalog (starter) or the platform's own (own) */
+                origin?: string;
                 /** @description Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key */
                 sort?: "name" | "health" | "services" | "nonCompliant" | "rate" | "created" | "failed" | "consumers" | "gaps";
                 /** @description Max entities to return (negatives rejected; excessive values capped) */
