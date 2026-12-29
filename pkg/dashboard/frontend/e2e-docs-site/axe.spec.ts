@@ -18,9 +18,9 @@ const PAGES = [
   '/',
   // Long-form prose with admonitions, tabbed blocks and many inline links.
   '/quickstart/',
-  '/installation/',
-  // The densest table in the site, and the most code-block-heavy page.
-  '/contract-reference/validation/',
+  // The densest tables in the site, and the most code-block-heavy page: every
+  // contract reference section on one page.
+  '/contract-reference/',
   // Assembled into the site by the integration hook, not authored under docs/.
   '/integrations/kubernetes/installation/',
   // Generated from the CRD schema, and the only page wide enough to overflow its

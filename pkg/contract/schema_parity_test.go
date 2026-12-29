@@ -71,32 +71,36 @@ func modelTopLevelFields() map[string]bool {
 	return out
 }
 
-// sectionCatalogue is every contract-reference page that documents top-level
-// contract sections as H2s. It outgrew one page under the documentation word
-// budget, so all of them are read together: a field documented on the wrong one
-// of them would otherwise read as undocumented. publish.md, checks.md and
-// environments.md each carry a single H2 (`## publish`, `## checks`,
-// `## environments`), and nothing else, because the second half of the parity
-// check rejects any H2 on these pages that is not a field.
-// The other pages in that directory (index, validation, overrides, diff) are
-// excluded deliberately — their H2s are concepts.
-var sectionCatalogue = []string{"sections.md", "configuration-and-policy.md", "dependencies-and-state.md", "readiness.md", "publish.md", "checks.md", "environments.md", "interface.md"}
+// The contract reference catalogues the top-level contract sections as H3s
+// between "## Contract sections" and "## Interfaces and adapters" of
+// docs/contract-reference/index.md, one per field, each written `name` or
+// `name` field with an optional {#id}. Every H3 in that range must be a field,
+// because the second half of the parity check rejects any that is not.
+const sectionsStart, sectionsEnd = "\n## Contract sections", "\n## Interfaces and adapters"
 
-var h2Pattern = regexp.MustCompile(`(?m)^## (.+)$`)
+var h3Pattern = regexp.MustCompile(`(?m)^### (.+)$`)
 
-// docH2Headings returns every `## <name>` heading (backticks stripped) across the
-// contract-reference pages that catalogue the top-level sections.
+// docH2Headings returns the field name of every section heading in the contract
+// reference's catalogue of top-level sections.
 func docH2Headings(t *testing.T, root string) []string {
 	t.Helper()
+	doc, err := os.ReadFile(filepath.Join(root, "docs", "contract-reference", "index.md"))
+	if err != nil {
+		t.Fatalf("read contract reference: %v", err)
+	}
+	text := string(doc)
+	a, b := strings.Index(text, sectionsStart), strings.Index(text, sectionsEnd)
+	if a < 0 || b < a {
+		t.Fatalf("docs/contract-reference/index.md has no %q ... %q range", sectionsStart[1:], sectionsEnd[1:])
+	}
 	var out []string
-	for _, name := range sectionCatalogue {
-		doc, err := os.ReadFile(filepath.Join(root, "docs", "contract-reference", name))
-		if err != nil {
-			t.Fatalf("read %s: %v", name, err)
+	for _, m := range h3Pattern.FindAllStringSubmatch(text[a:b], -1) {
+		h := strings.TrimSpace(m[1])
+		if i := strings.Index(h, "{"); i >= 0 {
+			h = strings.TrimSpace(h[:i])
 		}
-		for _, m := range h2Pattern.FindAllStringSubmatch(string(doc), -1) {
-			out = append(out, strings.Trim(strings.TrimSpace(m[1]), "`"))
-		}
+		h = strings.TrimSuffix(h, " field")
+		out = append(out, strings.Trim(h, "`"))
 	}
 	return out
 }

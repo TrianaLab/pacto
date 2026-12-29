@@ -2,7 +2,7 @@
 # impact --running` on the Freight's contract bundle after each promotion,
 # and the Freight verifies only when no consumer that runs breaks.
 #
-# The template and the reader role integrations/kubernetes/docs/gitops-kargo.md
+# The template and the reader role integrations/kubernetes/docs/delivery-operations.md
 # publishes are the thing under test: they are applied verbatim from
 # fixtures/gitops/, the template with exactly two lines changed (the image,
 # the locally built Pacto image, and PACTO_INSECURE_REGISTRIES).

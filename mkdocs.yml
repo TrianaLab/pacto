@@ -190,6 +190,7 @@ plugins:
         integrations/kubernetes/delivery-evals.md: integrations/kubernetes/delivery-setup.md#delivery-evals
         integrations/kubernetes/delivery-health.md: integrations/kubernetes/delivery-setup.md#delivery-health
         integrations/kubernetes/delivery-identity.md: integrations/kubernetes/delivery-setup.md#delivery-identity
+        integrations/kubernetes/delivery-idp.md: integrations/kubernetes/delivery-setup.md#delivery-platform
         integrations/kubernetes/delivery-platform.md: integrations/kubernetes/delivery-setup.md#delivery-platform
         integrations/kubernetes/delivery-reach.md: integrations/kubernetes/delivery-setup.md#delivery-reach
         integrations/kubernetes/delivery-record-keys.md: integrations/kubernetes/delivery-setup.md#delivery-record-keys

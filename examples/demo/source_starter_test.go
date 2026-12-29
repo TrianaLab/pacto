@@ -95,8 +95,8 @@ func checkStarterExpiry(t *testing.T, q *fleet.Query) {
 	if len(expiring) != 1 || expiring[0].Severity != "warning" || expiring[0].Service != "gift-cards" || !strings.Contains(expiring[0].Label, "expires "+when) {
 		t.Errorf("PROVISIONING_EXPIRING items = %+v, want one warning on gift-cards expiring %s", expiring, when)
 	}
-	if doc, err := os.ReadFile("../../docs/operational-graph-tallies.md"); err != nil || !strings.Contains(string(doc), "`PROVISIONING_EXPIRING`") {
-		t.Errorf("docs/operational-graph-tallies.md lists no PROVISIONING_EXPIRING (%v)", err)
+	if doc, err := os.ReadFile("../../docs/operational-graph-reference.md"); err != nil || !strings.Contains(string(doc), "`PROVISIONING_EXPIRING`") {
+		t.Errorf("docs/operational-graph-reference.md lists no PROVISIONING_EXPIRING (%v)", err)
 	}
 }
 
