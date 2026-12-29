@@ -41,6 +41,17 @@ describe('combine blocks into one offering', () => {
     expect(JSON.stringify(x)).not.toMatch(/ uses /);
   });
 
+  it('declares where the service runs for a block that sends through a gateway, with the hosts typed, and computes no address', () => {
+    const c: Canvas = { env: 'dev', scope: 'shop', nodes: [], edges: [] };
+    const web = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { gateway: 'edge' }, hosts: { prod: 'shop.acme.io' } });
+    const st = addNode(c, { kind: 'offering', name: 'store', offering: 'bucket', values: {} });
+    const x = combineOf(c, [web.id, st.id], OFFS, ['dev', 'prod']);
+    expect(x.edit.add_environments).toEqual([{ name: 'dev', file: 'environments/dev.yaml' }, { name: 'prod', file: 'environments/prod.yaml' }]);
+    expect(x.edit.set_environment_values).toEqual([{ environment: 'prod', configuration: 'web', values: { host: 'shop.acme.io' } }]);
+    expect((x.edit.add_configuration_refs as { values?: Record<string, unknown> }[])[0].values).toEqual({ gateway: 'edge' });
+    expect(combineOf(c, [st.id], OFFS, ['dev']).edit.add_environments, 'no block through a gateway: nothing to declare').toBeUndefined();
+  });
+
   it('keeps the selection for the flow in this tab', () => {
     const { c, ids } = shop();
     expect(readCombined()).toBeNull();

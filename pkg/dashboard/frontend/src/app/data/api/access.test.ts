@@ -50,12 +50,15 @@ it('no app source computes the composed, access or owner facts the server serves
     [/\[a-z0-9-\]\+\\\/\(\[a-z0-9-\]\+\)/, 'parses an allow entry (the plan serves admits)'],
     [/serves\s*\?\?\s*\[\]\)\.some/, 'asks a block who serves a name (fleet entities serves answers it)'],
     [/Object\.values\([^)]*values[^)]*\)[^\n]*\.has\(/, 'reads a value naming a block as a use on the client (the plan says what uses what: plan.says)'],
+    [/text: `Combine \$\{/, 'writes a Review sentence the plan did not say (said: the shared planning state until plan.says answers)'],
     [/export (function|const) combined(Words|Canvas)\b/, 'builds a combined block\'s draft or words on the client (one change, planned by the server)'],
     [/\bself\??\.owner\b/, 'reads a second owner default (/api/me owner, scope.owner, is the one)'],
     [/\b(owner|value)\s*=\s*(untrack\(\(\) => )?scope\.teams\[0\]/, 'starts an owner on the person\'s first team (scope.owner is the one owner default)'],
     [/actor\(\)\.teams\[0\]/, 'picks an owner from the person\'s first team (session self.owner serves it)'],
     [/\.businessDomain\b[\s\S]{0,120}`\$\{\w+\}\/\$\{\w+\}`/, 'builds a <domain>/<name> label (fleet sendsHere label serves it)'],
   ];
-  const hits = files.flatMap((f) => { const t = readFileSync(f, 'utf8'); return banned.filter(([re]) => re.test(t)).map(([, why]) => `${f.slice(root.length + 1)}: ${why}`); });
+  // a flow whose plan says its sentences (ChangeFlow said) writes none of its own beside them
+  const said = files.filter((f) => (readFileSync(f, 'utf8').match(/<ChangeFlow\b[^>]*>/g) ?? []).some((tag) => /\bsaid=\{/.test(tag) && !/\bsentences=\{\[\]\}/.test(tag))).map((f) => `${f.slice(root.length + 1)}: writes sentences beside the plan's own (said)`);
+  const hits = [...said, ...files.flatMap((f) => { const t = readFileSync(f, 'utf8'); return banned.filter(([re]) => re.test(t)).map(([, why]) => `${f.slice(root.length + 1)}: ${why}`); })];
   expect(hits).toEqual([]);
 });

@@ -90,6 +90,9 @@ func (p demoServicePlanner) newWithEdit(pl block.Plan, c block.Change) (block.Pl
 	if err != nil {
 		return pl, err
 	}
+	edit := *c.Edit
+	edit.Set = p.q().GatewayAddresses(c.Name, c.Edit.Set) // each block through a gateway answers at the new service's address in each environment
+	c.Edit = &edit
 	d, err := requestDraft(pl.Files, c, p.q().Attachments(), nil)
 	if err != nil {
 		return d, err

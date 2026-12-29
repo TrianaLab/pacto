@@ -293,7 +293,11 @@
   "kind": "review-from-plan",
   "on": "flow",
   "says": "the Review states only what the plan does: what it resolves is the plan's own answer",
-  "guard": "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops"
+  "guard": "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops",
+  "guards": [
+   "pkg/block.TestPlanSaysWhatItDoes",
+   "src/app/views/arrives/Combined.test.ts: plans the combine as one change"
+  ]
  },
  {
   "id": "landing",

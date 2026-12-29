@@ -5,7 +5,7 @@
   // and, offered, its golden path) planned and published like any block: its plan says what it holds and what uses what
   // (plan.says), and the Review states those sentences alone (review-from-plan). Arrived with nothing selected (the Build
   // home card, the palette, a golden path's Your own), it says how to select and opens the builder.
-  import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
+  import ChangeFlow from '../../kit/ChangeFlow.svelte';
   import EntityPick from '../../kit/EntityPick.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { scope as reader } from '../../kit/scope.ts';
@@ -35,9 +35,6 @@
   const change = $derived<BlockChangeBody | null>(got && v.ok ? { kind: 'service', name: name.trim(), owner: owner.trim(), start: { scratch: got.domain ? { domain: got.domain } : {} },
     edit: { ...got.edit, ...(offer ? { template: {} } : {}) }, origin: 'canvas' } as BlockChangeBody : null);
   const flow = createBlockFlow(() => (change ? [change] : []), { set: true });
-  // the Review's sentences are the plan's own (plan.says); before it is planned the change is named once, as what Review plans
-  const said = $derived(flow.plans.flatMap((p) => p.plan?.says ?? []));
-  const sentences = $derived<Sentence[]>(!change ? [] : said.length ? said.map((text) => ({ text, of: change.name })) : [{ text: `Combine ${andList(got!.blocks)} into ${change.name}`, of: change.name }]);
 </script>
 
 {#snippet fields()}<div class="form" use:form={v}>
@@ -66,6 +63,6 @@
       <li data-cmb-defaults><span class="t1">The values you set</span><span class="s more">the defaults teams start from</span></li>
       <li data-cmb-open><span class="t1">The fields you left open</span><span class="s more">what teams fill when they request it</span></li>
     </ul>
-    <ChangeFlow {flow} owner={PLATFORM} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} {sentences} edit={fields} />
+    <ChangeFlow {flow} owner={PLATFORM} kind="service" name={name.trim() || 'the new block'} home={hrefFor('/build/catalog')} sentences={[]} said={change ? 1 : 0} edit={fields} />
   </section>
 {/if}

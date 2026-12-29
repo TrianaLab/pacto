@@ -43,8 +43,10 @@ func TestRelationsAreEnforced(t *testing.T) {
 		if r.Check != "" && !strings.Contains(lib, "'"+r.Check+"'") {
 			t.Errorf("relation %s: rule 7 runs no check %q", r.ID, r.Check)
 		}
-		if bad := guardMissing(root, r, read); bad != "" {
-			t.Error(bad)
+		for _, g := range append([]string{r.Guard}, r.Guards...) {
+			if bad := guardMissing(root, facts.Relation{ID: r.ID, Guard: g}, read); bad != "" {
+				t.Error(bad)
+			}
 		}
 	}
 }

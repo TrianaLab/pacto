@@ -68,7 +68,10 @@ type Relation struct {
 	On    string `json:"on"`
 	Says  string `json:"says"`
 	Guard string `json:"guard"`
-	Check string `json:"check,omitempty"`
+	// Guards are the further tests that hold the relation on the flows its
+	// Guard does not run, each named as Guard names its test.
+	Guards []string `json:"guards,omitempty"`
+	Check  string   `json:"check,omitempty"`
 }
 
 // The relation kinds.
@@ -163,7 +166,8 @@ var relations = []Relation{
 	{ID: "pristine", Kind: RelPristine, On: "flow", Says: "a field shows an error only after input or submit; a default passes the server's validator",
 		Guard: "pkg/dashboard.TestEveryPlanFieldReachesThePlanEmpty", Check: RelPristine},
 	{ID: "review-from-plan", Kind: RelReviewFromPlan, On: "flow", Says: "the Review states only what the plan does: what it resolves is the plan's own answer",
-		Guard: "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops"},
+		Guard:  "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops",
+		Guards: []string{"pkg/block.TestPlanSaysWhatItDoes", "src/app/views/arrives/Combined.test.ts: plans the combine as one change"}},
 	{ID: "landing", Kind: RelLanding, On: "flow", Says: "every next step lands on a route at the reader's level, focused on what it names",
 		Guard: "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix", Check: RelLanding},
 	{ID: "refresh", Kind: RelRefresh, On: "flow", Says: "a background refresh never unmounts, resets or re-validates an open drawer or form",
