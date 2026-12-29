@@ -27,6 +27,7 @@
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, ORDER, decisionHref } from '../../kit/kit.ts';
   import { type OwnerModel } from '../../data/shell/entity.ts';
   import Empty from '../../kit/Empty.svelte';
+  import { W as WORDS } from '../../kit/words.ts';
   import { listState, filtered } from '../../kit/readState.ts';
   import { BUILD_GOALS } from '../../kit/vocab.ts';
   import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
@@ -90,7 +91,7 @@
   type Rl = { owner?: string; label?: string; dependencies?: number };
   // the Owner unknown node's calls: the served team.unknownDependencies on that side (pkg/facts, the edges the relations sum)
   const UC = $derived(fact('team.unknownDependencies', { object: `${tk}|callers` })), UE = $derived(fact('team.unknownDependencies', { object: `${tk}|callees` }));
-  const merged = (L: Rl[], U: typeof UC) => [...L.filter((l) => l.owner).map(tn), ...(L.some((l) => !l.owner) ? [{ label: 'Owner unknown', sub: 'no owner declared', tone: 'unknown', edge: { label: factSaid(U) } }] : [])];
+  const merged = (L: Rl[], U: typeof UC) => [...L.filter((l) => l.owner).map(tn), ...(L.some((l) => !l.owner) ? [{ label: WORDS.ownerUnknown, sub: 'no owner declared', tone: 'unknown', edge: { label: factSaid(U) } }] : [])];
   const spec = $derived({ center: { label: m.name, sub: sev ? `${factSaid(S)} · ✕ ${sev.err} ▲ ${sev.warn}` : factSaid(S), tone: !sev ? 'unknown' : sev.err ? 'err' : 'accent', ent: teamOwnerKey(m.name) }, lt: 'Teams that call it', rt: 'It depends on', left: merged(rel?.callers ?? [], UC).slice(0, 6), right: merged(rel?.callees ?? [], UE).slice(0, 6) });
 </script>
 
