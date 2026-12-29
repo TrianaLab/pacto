@@ -229,7 +229,8 @@ export const COLLECT = () => {
     // a drawing that declares the key it draws (kit/Fig fig=, data-fig-home): at that key's home its numbers are its figures
     strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk), home: el.closest('[data-fig-home]')?.getAttribute('data-fig-home') || '' });
   }
-  return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, strays, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
+  // landed: the address the page settled on (a route that redirects, #/clusters to #/sources/clusters, is judged where it landed)
+  return { landed: location.hash, figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, strays, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 
 // LANDED: what a next step's page offers once it settled (rule 7 landing), read in the page. focus: the focus the address
@@ -424,8 +425,8 @@ export function judge(pages, ctx = {}) {
   }
   // 8 one figure, one place: a bare number is no figure; a figure away from its home is the fact its home draws
   const homeAt = new Set(); const homeWalked = new Map();
-  for (const { route, obs } of pages) for (const f of obs.figs) if (atHome(f.key, route, f.at)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); }
-  for (const { route, obs } of pages) {
+  for (const { route: asked, obs } of pages) { const route = obs.landed || asked; for (const f of obs.figs) if (atHome(f.key, route, f.at)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); } }
+  for (const { route: asked, obs } of pages) { const route = obs.landed || asked;
     // a declared family ("impact") is at home where any key of it is, as pkg/facts Home falls back to a key's prefix
     const famHome = (k) => atHome(k, route) || Object.entries(HOMES).some(([kk, h]) => kk.startsWith(k + '.') && homeRx(h.replace(/\/$/, '') || '#').test(pathOfRoute(route)));
     for (const x of obs.strays || []) if (!(x.home && x.home.split(' ').some(famHome))) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);

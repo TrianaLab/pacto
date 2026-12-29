@@ -97,6 +97,8 @@ const CASES = [
   [8, 'a version, a date, a duration and a score are no counts', [{ route: '#/delivery', html: '<p>payments 1.3.0 since 2026-11-09 12:35 GMT+1, 7 weeks, raise readiness from 50 to 80 in eu-west-1</p>' }], {}, false],
   [8, 'a figure away from its home over a scope its home never draws', [{ route: '#/', html: `<p>${fig('services.error', 32)}</p>` }, { route: '#/delivery', html: `<p>${fig('services.error', 31, '{"team":"payments"}')}</p>` }], {}, true],
   [8, 'a figure away from its home is the identical fact its home draws', [{ route: '#/', html: `<p>${fig('services.error', 32, '{"team":"payments"}')}</p>` }, { route: '#/delivery', html: `<p>${fig('services.error', 32, '{"team":"payments"}')}</p>` }], {}, false],
+  [8, 'a figure is judged where its route landed: #/clusters lands on the clusters home', [{ route: '#/clusters', landed: '#/sources/clusters', html: `<p>${fig('clusters.listed', 6)}</p>` }], {}, false],
+  [8, 'a figure on a route that lands away from its home is still a stray', [{ route: '#/clusters', landed: '#/delivery', html: `<p>${fig('clusters.listed', 6, '{"team":"payments"}')}</p>` }], {}, true],
   [8, 'a population over one object is at home on that object\'s page', [{ route: '#/domains/payments', html: `<p>${fig('services.error', 4, '{"domain":"payments"}')}</p>` }], {}, false],
   [8, 'a drawing that declares its key draws its numbers at that key\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, false],
   [8, 'a drawing that declares its key draws bare numbers away from that key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, true],
@@ -108,7 +110,7 @@ for (const [rule, name, pages, ctx, fires] of CASES) {
   for (const x of pages) {
     await pg.setContent(`<div id="app">${x.html}</div>`);
     await pg.evaluate((said) => { window.__pactoFactsSaid = () => said; }, x.said || []);
-    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.refreshLost = x.refreshLost || []; if (x.landing) obs.landing = x.landing;
+    const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.refreshLost = x.refreshLost || []; if (x.landing) obs.landing = x.landing; obs.landed = x.landed || x.route;
     // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)
     const served = x.served || {}; for (const [k, at] of queries(obs, x.route)) if (!(k + '|' + at in served)) served[k + '|' + at] = { known: true, total: obs.figs.find((f) => f.key === k)?.n ?? 0, rows: [] };
     read.push({ route: x.route, obs, served });
