@@ -392,7 +392,7 @@ func TestApproveRefusesANameAnotherMemberHolds(t *testing.T) {
 	approveRefused(t, func(e *clusterEnv) {
 		o := newJoinMember("bbbb0000-0000-4000-8000-00000000000b", "us-west")
 		e.publish(t, o, o.key)
-	}, "us-west already names another cluster", 0, "--name", "US-West")
+	}, "Another cluster is called us-west already", 0, "--name", "US-West")
 }
 
 func TestApproveNoSignersConfigured(t *testing.T) {

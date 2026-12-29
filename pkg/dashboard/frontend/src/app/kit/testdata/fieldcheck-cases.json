@@ -171,7 +171,7 @@
     },
     "code": "NameInvalid",
     "path": "name",
-    "message": "\"Bad_Name\" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+    "message": "The name \"Bad_Name\" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "a trusted publisher identity left empty",
@@ -194,7 +194,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "edit.core.properties.retention-days",
-    "message": "\"retention-days\" is no field name: start with a letter, then letters or digits, at most 63 characters"
+    "message": "The name \"retention-days\" is no field name: start with a letter, then letters or digits, at most 63 characters."
   },
   {
     "name": "a default its type does not hold",
@@ -205,7 +205,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "edit.core.properties.retentionDays.default",
-    "message": "the default of retentionDays is no integer: give a whole number"
+    "message": "The default of retentionDays is no integer: give a whole number."
   },
   {
     "name": "a cluster name that is no name",
@@ -215,7 +215,7 @@
     },
     "code": "NameInvalid",
     "path": "nm",
-    "message": "\"EU West\" is no cluster name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+    "message": "The name \"EU West\" is no cluster name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "a rejection with no reason",
@@ -225,7 +225,7 @@
     },
     "code": "ReasonRequired",
     "path": "reason",
-    "message": "say why you reject it: the record keeps it"
+    "message": "Say why you reject it: the record keeps it."
   },
   {
     "name": "a VEX reason past the bound",
@@ -235,7 +235,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "why",
-    "message": "say the owner's reason in at most 500 characters"
+    "message": "Say the owner's reason in at most 500 characters."
   },
   {
     "name": "an agent access name that is no name",
@@ -245,7 +245,7 @@
     },
     "code": "NameInvalid",
     "path": "name",
-    "message": "\"Agents!\" is no agent access name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+    "message": "The name \"Agents!\" is no agent access name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "an environment name that is no name",
@@ -255,7 +255,7 @@
     },
     "code": "NameInvalid",
     "path": "name",
-    "message": "\"Pr 42\" is no environment name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+    "message": "The name \"Pr 42\" is no environment name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "a Runs on that is no selector",
@@ -265,7 +265,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "sel",
-    "message": "name the clusters it runs on as label=value, such as region=eu, not \"region\""
+    "message": "Name the clusters it runs on as label=value, such as region=eu, not \"region\"."
   },
   {
     "name": "an expiry past the ceiling",
@@ -287,7 +287,7 @@
     },
     "code": "ReasonRequired",
     "path": "--reason",
-    "message": "say why the vulnerability is accepted: the record keeps it"
+    "message": "Say why the vulnerability is accepted: the record keeps it."
   },
   {
     "name": "a Freeze with no reason",
@@ -297,7 +297,7 @@
     },
     "code": "ReasonRequired",
     "path": "reason",
-    "message": "reason: say why it is frozen: the record keeps it"
+    "message": "reason: Say why it is frozen: the record keeps it."
   },
   {
     "name": "an outside system's owner team Pacto does not read",
@@ -310,7 +310,7 @@
     },
     "code": "NotFound",
     "path": "owner",
-    "message": "no team is called nope: pick one Pacto reads"
+    "message": "No team is called nope: pick one Pacto reads."
   },
   {
     "name": "a team Pacto does not read",
@@ -323,7 +323,7 @@
     },
     "code": "NotFound",
     "path": "v",
-    "message": "no team is called nope: pick one Pacto reads"
+    "message": "No team is called nope: pick one Pacto reads."
   },
   {
     "name": "no provider",
@@ -363,7 +363,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "ref",
-    "message": "an OCI reference of the adapter names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not \"acme/postgres\""
+    "message": "An OCI reference of the adapter names its registry and repository, such as ghcr.io/acme/adapters/postgresql@sha256:…, not \"acme/postgres\"."
   },
   {
     "name": "a combined block named with a space",
@@ -373,7 +373,7 @@
     },
     "code": "NameInvalid",
     "path": "name",
-    "message": "\"shop blocks\" is no service name: use lower-case letters, digits and dashes, starting and ending with a letter or digit"
+    "message": "The name \"shop blocks\" is no service name: use lower-case letters, digits and dashes, starting and ending with a letter or digit."
   },
   {
     "name": "a block renamed to a name the drawing holds",
@@ -386,7 +386,7 @@
     },
     "code": "NameTaken",
     "path": "name",
-    "message": "db already names another block: pick a new name"
+    "message": "Another block is called db already: pick a new name."
   },
   {
     "name": "a chart repository with a tag",
@@ -396,7 +396,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "repo",
-    "message": "\"oci://ghcr.io/acme/charts:1.0.0\" is no oci://\u003cregistry\u003e/\u003cpath\u003e in lowercase without a tag or digest: the chart is pushed as \u003cpath\u003e/\u003cname\u003e:\u003cversion\u003e"
+    "message": "The address \"oci://ghcr.io/acme/charts:1.0.0\" is no oci://\u003cregistry\u003e/\u003cpath\u003e in lowercase without a tag or digest: the chart is pushed as \u003cpath\u003e/\u003cname\u003e:\u003cversion\u003e."
   },
   {
     "name": "a saved view name another view holds",
@@ -409,7 +409,7 @@
     },
     "code": "NameTaken",
     "path": "name",
-    "message": "prod already names another saved view: pick a new name"
+    "message": "Another saved view is called prod already: pick a new name."
   },
   {
     "name": "a new offering under a name the catalog holds",
@@ -422,7 +422,7 @@
     },
     "code": "NameTaken",
     "path": "name",
-    "message": "cache already names another offering: pick a new name"
+    "message": "Another offering is called cache already: pick a new name."
   },
   {
     "name": "a moment before the database existed",
@@ -497,7 +497,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "lim.pods",
-    "message": "\"lots\" is no quantity for pods: use a number with an optional unit, such as 4, 500m or 64Gi"
+    "message": "The value \"lots\" is no quantity for pods: use a number with an optional unit, such as 4, 500m or 64Gi."
   },
   {
     "name": "a ladder renamed to a name another ladder holds",
@@ -510,7 +510,7 @@
     },
     "code": "NameTaken",
     "path": "#name",
-    "message": "main already names another ladder: pick a new name"
+    "message": "Another ladder is called main already: pick a new name."
   },
   {
     "name": "a Runs on offering named by a tag",
@@ -521,7 +521,7 @@
     },
     "code": "BlockRefNotPinned",
     "path": "sel",
-    "message": "name the environment offering by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not \"ghcr.io/acme/offerings/vcluster:1.0.0\": a tag may change what it resolves to"
+    "message": "Name the environment offering by its digest, such as registry.example.com/offerings/vcluster@sha256:…, not \"ghcr.io/acme/offerings/vcluster:1.0.0\": a tag may change what it resolves to."
   },
   {
     "name": "a second gate of one kind on a step",

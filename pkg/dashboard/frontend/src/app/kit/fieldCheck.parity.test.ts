@@ -231,7 +231,7 @@ async function iface(c: Case, answer: Case | null): Promise<Seen> {
   typeIn(g.querySelector<HTMLInputElement>('[data-iff="name"]')!, String(c.input.name));
   typeIn(g.querySelector<HTMLInputElement>('[data-iff="default"]')!, String(c.input.default));
   await checked();
-  const at = answer?.message.startsWith('the default') || c.message.startsWith('the default') ? 'default' : 'name';
+  const at = answer?.message.startsWith('The default') || c.message.startsWith('The default') ? 'default' : 'name';
   const f = g.querySelector<HTMLInputElement>(`[data-iff="${at}"]`)!;
   return { said: shownText(g.querySelector(at === 'name' ? '#iff-bad' : '#iff-bad-d')), invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: g.querySelector<HTMLButtonElement>('[data-cf-review]')!.disabled };
 }

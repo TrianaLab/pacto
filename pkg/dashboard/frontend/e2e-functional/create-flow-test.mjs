@@ -101,8 +101,8 @@ await p.fill('[data-cff="name"]', 'Bad Name'); await p.press('[data-cff="name"]'
 await p.waitForFunction(() => !!document.getElementById('cf-e-name')?.dataset.code, null, { timeout: 15000 }).catch(() => {});
 // the sentence is the server's refusal message: it opens with a capital, or with the quoted value it refuses ("Bad Name" is
 // no offering name: ...), and its code stays in data-code, off the text
-const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); const t = e?.textContent.trim() ?? ''; return [!!e && !e.hidden && /^("[^"]+" )?[A-Za-z]/.test(t) && /^[A-Z"]/.test(t) && t.split(' ').length >= 5 && !!e.dataset.code && !t.includes(e.dataset.code) && !/\b[A-Z][a-z]+[A-Z]\w*\b/.test(t), t]; });
-ok(rf[0], `refusalSentenceFirst: a plain sentence at the field, the code kept off the label (flow audit B6): "${rf[1]}"`);
+const rf = await p.evaluate(() => { const e = document.getElementById('cf-e-name'); const t = e?.textContent.trim() ?? ''; return [!!e && !e.hidden && /^[A-Z][a-z]/.test(t) && /\.$/.test(t) && t.split(' ').length >= 5 && !!e.dataset.code && !t.includes(e.dataset.code) && !/\b[A-Z][a-z]+[A-Z]\w*\b/.test(t), t]; });
+ok(rf[0], `refusalSentenceFirst: a sentence at the field (a word first, a full stop last: pkg/validation TestFieldMessagesAreSentences), the code kept off the label (flow audit B6): "${rf[1]}"`);
 
 // an unknown goal, or one whose kind is edited on its own page now, opens Build (#600 M16 phase 9)
 await p.go('#/build/new?goal=nope'); ok(/^#\/build(\/path)?$/.test(await p.hash()), `unknownKindNotFallback: an unknown goal opens Build (${await p.hash()})`);
