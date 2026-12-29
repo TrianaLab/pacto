@@ -164,6 +164,9 @@ export function adoptedWorkload(adopt: string, k: readonly string[] = []): strin
   const wl = adopt.startsWith('k8s:') ? adopt.slice(adopt.indexOf('/') + 1) : adopt;
   return wl.includes('/') ? wl : k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : '';
 }
+// workloadOfKey: the namespace/kind/name a found service's key names, '' when it names none (an external system, a
+// service read from a registry): the one rule of which found services a workload start may adopt
+export const workloadOfKey = (key: string): string => (key.startsWith('k8s:') ? adoptedWorkload('', decodeURIComponent(key.slice(4)).split('/')) : '');
 export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
   const { resolve, detail } = await import('./entity.ts');
   const { api } = await import('../../../lib/api.ts');

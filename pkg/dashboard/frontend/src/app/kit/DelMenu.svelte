@@ -11,7 +11,7 @@
   // into the same "⋯".
   import type { Snippet } from 'svelte';
   import AgentPrompt from '../AgentPrompt.svelte';
-  import Copyable from './Copyable.svelte';
+  import Identifier from './Identifier.svelte';
   import OwnerLine from './OwnerLine.svelte';
   import MenuButton from './MenuButton.svelte';
   import { getContext, untrack } from 'svelte';
@@ -108,7 +108,7 @@
   {#if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{/if}
   <!-- the one Review and publish: the removal in a sentence, what it reaches, its refusals, who signs it and its result -->
   {#if x.change}<ChangeFlow {flow} kind={x.kind} name={x.name} home={location.hash} sentences={[{ text: delTitle(x) }]} edit={again} next="Confirm: {x.label.toLowerCase()}" notes={[...(p && personSaid(p, x) ? [personSaid(p, x)] : []), `${delTitle(x)}: this cannot be undone from here.`]} done={doneSaid(x)} after={away(x)} />{/if}
-  <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <span class="mono">{plan()?.intentDigest}</span></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={x.cli} /></dd></dl></details>{/if}
+  <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <Identifier full={plan()?.intentDigest ?? ''} /></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Identifier full={x.cli} /></dd></dl></details>{/if}
   <div class="actions"><AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}
 <!-- Keep editing goes back to what the removal takes away (above), with nothing to edit: its review plans it again -->

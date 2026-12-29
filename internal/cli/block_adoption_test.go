@@ -58,7 +58,7 @@ func adoptionCluster(extra ...runtime.Object) func() (dynamic.Interface, error) 
 			adoptObj("delivery.pacto.trianalab.io/v1", "Stage", "payments", "payments-staging", map[string]any{
 				"spec": map[string]any{"service": map[string]any{"name": "payments"}, "environment": "staging", "applyRef": map[string]any{"kind": "Application", "name": "payments"}}}),
 			adoptObj("delivery.pacto.trianalab.io/v1", "Operation", "payments", "payments-staging-adopt-1", map[string]any{
-				"spec": map[string]any{"type": delivery.TypeAdopt, "stage": "payments-staging", "facet": "source", "reason": "add pacto.trianalab.io/delivery: oci to Application payments/payments",
+				"spec": map[string]any{"type": delivery.TypeAdopt, "stage": "payments-staging", "facet": "source", "reason": "add pacto.trianalab.io/delivery: oci to Application payments in namespace payments",
 					"source": map[string]any{"from": map[string]any{"kind": "git", "url": "https://git.acme.internal/payments.git", "revision": "main", "path": "deploy/"},
 						"to": map[string]any{"kind": "oci", "url": "oci://ghcr.io/acme/payments-deploy", "revision": adoptCLIDigest, "path": "."}}},
 				"status": map[string]any{"phase": "Held", "plan": map[string]any{"objects": map[string]any{"addedCount": int64(0), "unchanged": int64(1), "completeness": "complete"}}}}),

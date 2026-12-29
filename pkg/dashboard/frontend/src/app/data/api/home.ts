@@ -85,7 +85,7 @@ export type HomeExtra = {
   inflight: { decisions: Decision[] } | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[] } | null;
   teams: string[];
-  clusters: { hub: string; members: number; pending: string } | null;
+  clusters: { hub: string; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
@@ -97,10 +97,11 @@ export type HomeExtra = {
   sec?: Omit<NonNullable<ProductOverview['security']>, 'advisories' | 'exceptions' | 'carriers'> | null;
 };
 
-// readBlocks counts what Build draws (RenderOvLead reads it after the page draws, so Home never waits on it): environments, ladders and gates from Build's map read; offerings and golden paths
-// from the server's totals (limit=1 reads), never one detail read per offering; found are the ones Pacto inferred and
-// nobody declared yet. A read that fails leaves its kinds out.
-export type Blocks = { t: string; built: number; found: number }[] | null;
+// readBlocks names the kinds Build draws (RenderOvLead reads it after the page draws, so Home never waits on it):
+// environments, ladders and gates from Build's served facts, offerings and golden paths from the server's totals (limit=1
+// reads); found marks a kind with one Pacto inferred and nobody declared yet. How many of each is Build's (one figure, one
+// place). A read that fails leaves its kinds out.
+export type Blocks = { t: string; found: boolean }[] | null;
 export async function readBlocks(): Promise<Blocks> {
   const { readMap } = await import('./arrives.ts');
   const [m, off, inf, gp] = await Promise.all([
@@ -111,19 +112,19 @@ export async function readBlocks(): Promise<Blocks> {
     soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
   ]);
   if (!m && !off && !gp) return null;
-  const B: { t: string; built: number; found: number }[] = [];
+  const B: { t: string; found: boolean }[] = [];
   // R17-01 (RC12): the platform's environments, ladders and gates are the served facts Build counts (pkg/facts
   // platform.environments, ladders, platform.gates), never the map read's own lists (7 built here beside Build's 5); the
   // environments the map draws beyond the declared ones are found ones, said as found
   if (m) {
     const [E, L, G] = await Promise.all([factNow('platform.environments', {}), factNow('ladders', EVERY_TEAM), factNow('platform.gates', {})]);
     // a fact Pacto cannot tell is left out of the strip, never drawn as none built
-    if (E.state === 'known') B.push({ t: 'Environments', built: E.total, found: Math.max(0, m.rungs.length - E.total) });
-    if (L.state === 'known') B.push({ t: 'Ladders', built: L.total, found: 0 });
-    if (G.state === 'known') B.push({ t: 'Gates', built: G.total, found: 0 });
+    if (E.state === 'known') B.push({ t: 'Environments', found: m.rungs.length > E.total });
+    if (L.state === 'known') B.push({ t: 'Ladders', found: false });
+    if (G.state === 'known') B.push({ t: 'Gates', found: false });
   }
-  if (off) B.push({ t: 'Offerings', built: off.total ?? 0, found: inf ? (inf.total ?? 0) - (inf.aggregate?.acceptedOfferings ?? 0) : 0 });
-  if (gp) B.push({ t: 'Golden paths', built: gp.total ?? 0, found: gp.inferredTemplates?.total ?? 0 });
+  if (off) B.push({ t: 'Offerings', found: !!inf && (inf.total ?? 0) > (inf.aggregate?.acceptedOfferings ?? 0) });
+  if (gp) B.push({ t: 'Golden paths', found: (gp.inferredTemplates?.total ?? 0) > 0 });
   return B;
 }
 
@@ -159,7 +160,7 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
     inflight: inf && { decisions: (inf.decisions ?? []).map(decisionOf) },
     externals: ext && { rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
-    clusters: cl ? { hub: cl.hub?.name ?? '', members: (cl.clusters ?? []).length, pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
+    clusters: cl ? { hub: cl.hub?.name ?? '', pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
     done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? null }),
     sec: ov?.security ?? null,
@@ -173,7 +174,8 @@ type MapGrp = NonNullable<MapAns['groups']>[number];
 const SPECIAL_KINDS = new Set(['external', 'unowned', 'none', 'unknown', 'other']);
 // a team row; errors and warnings are null (unknown) when the map nests teams in their domain and tallies only the domain
 export type TeamRow = { _muted?: boolean; key: string; k: string; n: number; err: number | null; warn: number | null; dom: string; worst: string };
-export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? `${label(g.attention.worst[0].category)} ${fmt(g.attention.worst[0].count)}` : '');
+// one figure, one place (2026-12-29): a group's worst problem is named, never counted (its page counts it)
+export const worstOf = (g: MapGrp, label: (c: string) => string) => (g.attention?.worst?.[0] ? label(g.attention.worst[0].category) : '');
 export function teamRows(map: MapAns, label: (c: string) => string): TeamRow[] {
   const gs = (map.groups ?? []).filter((g) => !SPECIAL_KINDS.has(g.kind));
   const rows = map.nested

@@ -52,10 +52,14 @@ func adoptStageObj(conds ...any) *unstructured.Unstructured {
 	})
 }
 
-// adoptOp is a source switch of the Application payments/payments.
+// adoptOp is a source switch of the Application payments/payments, its
+// reason the declaration sentence the operator raises it with
+// (delivery.PlanAdoption), never a copy of its words.
 func adoptOp(name, typ, phase string, applied bool, created string) *unstructured.Unstructured {
+	reason := delivery.PlanAdoption(delivery.AdoptionInput{Object: delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments", Name: "payments"},
+		Obj: adoptApp(nil).Object, Step: delivery.AdoptionOCI}).Declaration
 	u := obj(DeliveryGroup+"/v1", "Operation", "payments", name, map[string]any{
-		"spec": map[string]any{"type": typ, "stage": "payments-staging", "facet": "source", "reason": "add pacto.trianalab.io/delivery: oci to Application payments/payments",
+		"spec": map[string]any{"type": typ, "stage": "payments-staging", "facet": "source", "reason": reason,
 			"source": map[string]any{"from": map[string]any{"kind": "git", "url": "https://git.acme.internal/payments.git", "revision": "main", "path": "deploy/"},
 				"to": map[string]any{"kind": "oci", "url": "oci://ghcr.io/acme/payments-deploy", "revision": adoptDigest, "path": "."}}},
 		"status": map[string]any{"phase": phase, "applied": applied, "plan": map[string]any{"objects": map[string]any{"unchanged": int64(1), "completeness": "complete"}}},
@@ -161,7 +165,9 @@ func TestAdoptPlanRevertNamesTheRecordedSource(t *testing.T) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	rel := adoptOp("payments-staging-release-1", delivery.TypeRelease, "Held", false, "2026-11-23T10:00:00Z")
-	_ = unstructured.SetNestedField(rel.Object, "remove pacto.trianalab.io/delivery from Application payments/payments, keep pacto.trianalab.io/gate: impact", "spec", "reason")
+	release := delivery.PlanAdoption(delivery.AdoptionInput{Object: delivery.DeclaredObject{Kind: delivery.KindApplication, Namespace: "payments", Name: "payments"},
+		Obj: adoptApp(ociAnnotation).Object, Step: delivery.AdoptionGate}).Declaration
+	_ = unstructured.SetNestedField(rel.Object, release, "spec", "reason")
 	_ = unstructured.SetNestedMap(rel.Object, map[string]any{"kind": "git", "url": "https://git.acme.internal/back.git", "revision": "main"}, "spec", "source", "to")
 	app.SetAnnotations(map[string]string{delivery.AnnotationGate: "impact"})
 	d, _ = adoptFixture(t, app, adoptStageObj(), rel)

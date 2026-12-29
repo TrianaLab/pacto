@@ -377,7 +377,7 @@ func TestContractHostRefusal(t *testing.T) {
 	r := ContractHostRefusal(claim, ct, fsys, in.To.ConfigRefs)
 	// one cause in the message, one next step (the catalog's): never the two glued (R16-10)
 	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
-		r.Message != "host "+host+" is held by billing in production" || r.CLI != "use another host, or release it where it is served now: the message names that service and environment, your own included" {
+		r.Message != "The host "+host+" is held by billing in production." || r.CLI != "use another host, or release it where it is served now: the message names that service and environment, your own included" {
 		t.Fatalf("got %+v", r)
 	}
 	if r := ContractHostRefusal(HostClaim{Service: "invoices", Snapshot: in.Snapshot}, ct, fsys, in.To.ConfigRefs); r == nil || !strings.Contains(r.Message, "held by another service") {
@@ -455,7 +455,7 @@ func TestContractHostRefusalJudgesItsOwnEnvironments(t *testing.T) {
 	}
 	r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs)
 	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
-		r.Message != "host "+host+" is asked for in both production and staging, which share a cluster: each environment of invoices serves its own host" {
+		r.Message != "The host "+host+" is asked for in both production and staging, which share a cluster: each environment of invoices serves its own host." {
 		t.Fatalf("got %+v", r)
 	}
 	// one cluster known in the fleet: shared whatever the targets say
@@ -484,5 +484,35 @@ func TestContractHostRefusalJudgesItsOwnEnvironments(t *testing.T) {
 	unread["route"] = r0
 	if r := ContractHostRefusal(claim, bare, fstest.MapFS{}, unread); r != nil {
 		t.Fatalf("an unread schema: %+v", r)
+	}
+}
+
+// TestHostRuleJudgesOnlyGatewayHosts (r16-builder B1): the host rule judges
+// only a host a gateway serves publicly. A route's host, and a certificate's
+// a route carries, shared by two environments on one cluster is HostHeld; a
+// name inside the cluster, and a certificate on a block the app connects to
+// or on none, refuses nothing, whatever both environments ask for.
+func TestHostRuleJudgesOnlyGatewayHosts(t *testing.T) {
+	const host = "invoices.apps.acme.io"
+	in := exposureIn(map[string]any{"host": host}, acmeLists)
+	onClusters(&in, map[string]string{"staging": "hub", "production": "hub"})
+	ref := in.To.Bundle.Contract.Configurations[0].Ref
+	claim := HostClaim{Service: "invoices", Viewer: true, Snapshot: in.Snapshot}
+	cert := map[string]any{"host": host, "issuer": "letsencrypt"}
+	for name, c := range map[string]struct {
+		cfgs []contract.Configuration
+		held bool
+	}{
+		"a route's host":                 {[]contract.Configuration{{Name: "route", Ref: ref, Values: map[string]any{"host": host}}}, true},
+		"a certificate a route carries":  {[]contract.Configuration{{Name: "route", Ref: ref, Values: cert}, {Name: "web", Ref: ref, Values: map[string]any{"gateway": "public", "certificate": "route"}}}, true},
+		"a name inside the cluster":      {[]contract.Configuration{{Name: "route", Ref: ref, Values: map[string]any{"host": "postgresql"}}}, false},
+		"a certificate on a database":    {[]contract.Configuration{{Name: "route", Ref: ref, Values: cert}, {Name: "db", Ref: ref, Values: map[string]any{"tls": "route"}}}, false},
+		"a certificate no block carries": {[]contract.Configuration{{Name: "route", Ref: ref, Values: cert}}, false},
+		"a cluster name under svc":       {[]contract.Configuration{{Name: "route", Ref: ref, Values: map[string]any{"host": "db.payments.svc"}}}, false},
+	} {
+		r := ContractHostRefusal(claim, &contract.Contract{Configurations: c.cfgs}, fstest.MapFS{}, in.To.ConfigRefs)
+		if got := r != nil && r.Code == refusal.HostHeld; got != c.held {
+			t.Errorf("%s: held %v, got %+v", name, c.held, r)
+		}
 	}
 }

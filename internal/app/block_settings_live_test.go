@@ -151,3 +151,16 @@ func TestSelfAdoptionPublishesNoSecret(t *testing.T) {
 		}
 	}
 }
+
+// TestLiveValuesLeaveHelmOnlyKeysToHelm: a release run with the solo
+// profile sets zot's upstream chart values, which a settings declaration
+// never holds; the live values keep zot.enabled and drop the rest, so the
+// installation adopts its own release.
+func TestLiveValuesLeaveHelmOnlyKeysToHelm(t *testing.T) {
+	dyn := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme(),
+		helmSecret("pacto", "1", "deployed", `{"profile":"platform","zot":{"enabled":true,"configFiles":{"config.json":"{}"}}}`))
+	live, err := ReadLiveValues(t.Context(), dyn, "pacto-system", "pacto")
+	if err != nil || len(live.Values["zot"].(map[string]any)) != 1 || live.Values["profile"] != "platform" {
+		t.Fatalf("live = %+v, %v", live, err)
+	}
+}

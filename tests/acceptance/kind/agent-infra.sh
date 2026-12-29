@@ -170,6 +170,8 @@ trap 'rc=$?; [ $rc -ne 0 ] && { dump_diag "$NS"; dump_starter; [ -z "${AGENT_LOG
 
 section "STEP 1 (install): the cluster, its images and one helm install with profile platform"
 TIMING_PHASE=install
+# PERSON_B signs as a person only through their own login (idp_person_up).
+IDP_PERSON="$PERSON_B@acme.test:person-b-password"
 idp_starter_install
 idp_starter_platform
 
@@ -498,30 +500,29 @@ applied() {
   eventually 300 waits_or_concluded "$1" || fail "$1 was never applied: $(field "$APP_NS" "$1" phase) $(field "$APP_NS" "$1" reason): $(field "$APP_NS" "$1" message)"
 }
 
-# person_sigstore — PERSON_B's private Sigstore, whose Fulcio issues for the
-# token's subject: started once, it serves until the run ends and sets
-# FULCIO_URL and TSA_URL. Call it directly, not in $(...).
-person_sigstore() {
-  [ -z "${PERSON_SIGSTORE_UP:-}" ] || return 0
-  "$SIGN_BIN" -root "$WORK/person-root.json" -serve "$WORK/person-sigstore.env" >"$WORK/person-sigstore.log" 2>&1 &
-  # shellcheck disable=SC2329  # eventually runs it
-  person_sigstore_up() { [ -s "$WORK/person-sigstore.env" ]; }
-  eventually 30 person_sigstore_up || fail "the person's private Sigstore never served: $(cat "$WORK/person-sigstore.log")"
-  # shellcheck disable=SC1091  # written by keylesssign -serve above
-  . "$WORK/person-sigstore.env"
-  PERSON_SIGSTORE_UP=1
+# targets_trust — $WORK/targets-trust.yaml, the trust config that verifies
+# the operator's signed target snapshots (the key the detected ConfigMap
+# advertises, scoped to this cluster), so a person's publish reads the
+# verified owner policy that names PERSON_B a default approver.
+targets_trust() {
+  [ ! -s "$WORK/targets-trust.yaml" ] || return 0
+  local key uid
+  key="$(kubectl -n "$NS" get configmap pacto-operator-detected -o 'jsonpath={.data.detected\.json}' | jq -r '.installation.snapshotKey // empty')"
+  uid="$(kubectl get namespace kube-system -o jsonpath='{.metadata.uid}')"
+  [ -n "$key" ] && [ -n "$uid" ] || fail "the detected ConfigMap advertises no installation.snapshotKey"
+  jq -n --arg k "$key" --arg u "$uid" \
+    '{keys: [{name: ("installation-" + $u[0:8]), publicKey: ("-----BEGIN PUBLIC KEY-----\n" + ([$k | scan(".{1,64}")] | join("\n")) + "\n-----END PUBLIC KEY-----\n"), streams: [$u + "/pacto-targets/snapshot"]}]}' \
+    > "$WORK/targets-trust.yaml"
 }
 
 # person_publish ARGS... — pacto block publish ARGS under the organization's
-# registry as PERSON_B, signed keyless through person_sigstore; prints its
-# JSON. Call person_sigstore first.
+# registry as PERSON_B, signed keyless after PERSON_B's own login
+# (keylesssign -as, idp_person_up); prints its JSON (the login prompt and
+# any error go to $WORK/person-publish.log).
 person_publish() {
-  local token
-  # The token names PERSON_B's email: a subject with no "@" reads as no
-  # person, and a person's settings (agent access, the platform map) need one.
-  token="e30.$(printf '{"sub":"%s@acme.test","email":"%s@acme.test","email_verified":"true","iss":"https://idp-person.acme.test"}' "$PERSON_B" "$PERSON_B" | base64 | tr -d '=\n' | tr '/+' '_-').sig"
-  (cd "$WORK" && reg env SIGSTORE_ID_TOKEN="$token" "$PACTO" block publish "$@" --registry "$REG_HOST/acme" \
-    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$WORK/person-root.json" -o json 2>&1)
+  targets_trust
+  (cd "$WORK" && reg "$SIGN_BIN" -as "$IDP_PERSON" -login "$WORK/person-sigstore.env" "$PACTO" block publish "$@" --registry "$REG_HOST/acme" --oidc-issuer-url "$OIDC_ISSUER" \
+    --fulcio-url "$FULCIO_URL" --timestamp-url "$TSA_URL" --rekor-url "" --trusted-root "$KEYS/person-root.json" --delivery-trust "$WORK/targets-trust.yaml" -o json 2>>"$WORK/person-publish.log")
 }
 
 # person_publishes_pending ID — PERSON_B finds the agent's pending draft ID
@@ -532,20 +533,10 @@ person_publishes_pending() {
   out="$(reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>&1)" || fail "pacto block drafts failed: $out"
   jq -e --arg id "$1" 'any(.drafts[]; .id == $id and .actorClass == "agent" and (.author // "") != "" and (.intentDigest | startswith("sha256:")))' <<<"$out" >/dev/null \
     || fail "pacto block drafts does not list the agent's pending draft $1: $out"
-  person_sigstore
   out="$(person_publish --pending "$1")" || fail "$PERSON_B could not publish the agent's pending draft $1: $out"
   ref="$(jq -r '.ref // empty' <<<"$out")"
-  [ -n "$ref" ] || fail "publishing the pending draft $1 wrote nothing: $out"
+  [ -n "$ref" ] && [[ "$ref" != *:draft-* ]] || fail "publishing the pending draft $1 wrote no version: $out"
   echo "$ref" > "$HS/PUBLISHED"
-  # A contract signed with an ambient OIDC token, as this run's person signs,
-  # is a draft again: the pending draft stays pending, its accept command
-  # unchanged, until a person's own login publishes it.
-  if [[ "$ref" == *:draft-* ]]; then
-    jq -e --arg id "$1" '(.pending // []) | index($id)' <<<"$out" >/dev/null \
-      || fail "the pending draft $1 was drafted again but is no longer pending: $out"
-    pass "$PERSON_B's ambient token drafted the agent's pending draft $1 again: $ref; it stays pending for a person's login"
-    return
-  fi
   ! reg "$PACTO" block drafts --registry "$REG_HOST/acme" -o json 2>/dev/null | jq -e --arg id "$1" 'any(.drafts[]; .id == $id)' >/dev/null \
     || fail "the published draft $1 is still pending"
   pass "$PERSON_B published the agent's pending draft $1 with their own signature: $ref; it is no longer pending"
@@ -773,7 +764,6 @@ phase_baseline() {
   # port-forward may have dropped.
   agent_identity "$AGENT_NS" "$AGENT_SA" > "$TOKEN_FILE"
   port_open "$LOCAL_MCP_PORT" || mcp_forward "$LOCAL_MCP_PORT"
-  person_sigstore
 
   section "case_break_glass_hands_over_an_expiring_token"
   approver "$PERSON_A"

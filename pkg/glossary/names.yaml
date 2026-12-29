@@ -762,6 +762,17 @@
   name: spending budget
   glossary: spending-budget
 
+- id: bootstrap
+  concept: "From nothing to a Pacto installation, from a signed recipe"
+  name: bootstrap
+  glossary: bootstrap
+  cli: [bootstrap]
+
+- id: starting-point
+  concept: "Where a person begins with Pacto: laptop, free cloud or credits"
+  name: starting point
+  glossary: starting-point
+
 - id: profile
   concept: "What Pacto may write: observe, govern or platform"
   name: profile

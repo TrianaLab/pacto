@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Cache on Upstash",
+  "description": "The upstash extensions. The offering's binding sets the primary region; a consumer sets none.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "primaryRegion": {
+      "type": "string",
+      "description": "The region the database's primary runs in, the one nearest the cluster: us-east-1, us-west-1, us-west-2, eu-central-1, eu-west-1, sa-east-1, ap-southeast-1 or ap-southeast-2.",
+      "pattern": "^(us|eu|sa|ap)-[a-z]+-[0-9]$",
+      "maxLength": 16,
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    }
+  }
+}

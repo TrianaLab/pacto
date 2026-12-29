@@ -77,7 +77,7 @@ test.describe('unified audit round 9: builder drafts, pending and doors', () => 
 
   test('[UC-SERVICE-BUILD] edge: R9-13 a door opened on a filtered Offerings page returns to that page', async ({ page }) => {
     await open(page, '#/offerings?cat=database');
-    const req = view(page).locator('.offcards article .actions a', { hasText: 'Request' }).first();
+    const req = view(page).locator('.offcards > li .actions a', { hasText: 'Request' }).first();
     await expect(req).toHaveAttribute('href', /back=%23%2Fofferings%3Fcat%3Ddatabase/, { timeout: 30_000 });
     await req.click();
     const back = view(page).locator('.crumb a', { hasText: 'Offerings' }).first();

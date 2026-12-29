@@ -7,6 +7,7 @@ import { route } from '../../router.ts';
 import { session } from '../../../lib/session.svelte.ts';
 import type { Route } from '../../router.ts';
 import { api } from '../../../lib/api.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -46,7 +47,7 @@ it('R5-12: an empty or invalid name draws no command, no Copy and no cluster cal
   expect(document.querySelector('[data-install-wait]')).not.toBeNull();
   for (const [val, ok] of [['Bad Name!', false], ['Payments Asia_1', false], ['payments-asia-1', true]] as const) {
     inp.value = val; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    await checksIdle(); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
     expect(check).toHaveBeenLastCalledWith({ rule: 'name', what: 'cluster', value: val, path: 'nm', new: true });
     expect(!!copy(), val).toBe(ok);
     expect(!!document.querySelector('[data-install-cmd]'), val).toBe(ok);
@@ -84,7 +85,7 @@ it('R6-27: an installed member draws no install command, and its name typed agai
   const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
   inp.value = 'ap-dev'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
   expect(document.querySelector('[data-install-cmd]')).toBeNull();
-  await new Promise((r) => setTimeout(r, 300)); flushSync();
+  await checksIdle(); flushSync();
   expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ rule: 'name', what: 'cluster', value: 'ap-dev', new: true }));
   expect(document.body.textContent).toContain('ap-dev already names another cluster');
   check.mockRestore();
@@ -112,7 +113,7 @@ it('R11-30: the kubeconfig context is its own field, defaulting to the name and 
   vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
   app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?nm=eu-staging') } });
   flushSync();
-  await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+  await checksIdle(); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
   const cmd = () => document.querySelector('[data-install-cmd]')!.textContent;
   expect(cmd()).toContain('--kube-context eu-staging --namespace');
   const ctx = document.querySelector<HTMLInputElement>('[data-cl-ctx]')!;
@@ -130,7 +131,7 @@ it('the cluster the page waits on fills the name without refusing it as taken', 
   session.loaded = true;
   const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'ap-dev' && b.new ? [{ code: 'NameTaken', path: b.path ?? 'value', message: 'Another cluster is called ap-dev already: pick a new name.' }] : [] }) as never);
   app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
-  flushSync(); await new Promise((r) => setTimeout(r, 300)); flushSync();
+  flushSync(); await checksIdle(); flushSync();
   expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ value: 'ap-dev' }));
   expect(check.mock.lastCall?.[0]).not.toHaveProperty('new');
   expect(document.querySelector('[data-f="nm"][aria-invalid="true"]')).toBeNull();

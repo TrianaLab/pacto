@@ -331,7 +331,7 @@ type Door struct {
 // Doors are the three Build doors, in the order Build shows them: a task's
 // Door names one by ID.
 var Doors = []Door{
-	{"service", "A service", "Start a new service or change one: what it uses, its data, routes and certificates."},
-	{"platform", "The platform", "Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there."},
-	{"catalog", "The catalog", "What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:"},
+	{"service", "A service", "Start a new service or change one."},
+	{"platform", "The platform", "Where services run and under which rules."},
+	{"catalog", "The catalog", "What teams can use, as deep as you need:"},
 }

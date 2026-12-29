@@ -33,7 +33,7 @@ export const pages = [
     match: (r) => offerings(r) && !name(r), view: ViewOfferings,
     load: async (r) => {
       const pk = pageParam('pk', Infinity, r.query);
-      const [c, req, ifaces, mine] = await Promise.all([catalogWithFacts(), requestablePage(pk, r.query.get('cat') ?? '', r.query.get('fam') ?? '').catch(() => null), readInterfaces(), myServices()]);
+      const [c, req, ifaces, mine] = await Promise.all([catalogWithFacts(), requestablePage(pk, r.query.get('cat') ?? '', r.query.get('fam') ?? '', r.query.get('src') ?? '').catch(() => null), readInterfaces(), myServices()]);
       // a card the catalog already read keeps its facts
       const byK = new Map(c.offerings.map((o) => [o.key, o]));
       return { catalog: { ...c, ifaces, req: req && { ...req, offerings: req.offerings.map((o) => byK.get(o.key) ?? o) } }, mine };

@@ -348,3 +348,18 @@ func mustDecode(t *testing.T, body string) *Scenario {
 	}
 	return sc
 }
+
+// A JSONPath that reads empty fails with the whole output, which says why
+// (a refusal in place of the plan); a value that reads fails with the value.
+func TestExpectJSONEmptyShowsTheOutput(t *testing.T) {
+	want := "op-1"
+	out := `{"refusal":{"code":"NothingToChange"}}`
+	err := expectJSON(JSONExpect{Path: "{.detail.operation}", Equals: &want}, out)
+	if err == nil || !strings.Contains(err.Error(), "NothingToChange") {
+		t.Fatalf("an empty value hid the output: %v", err)
+	}
+	err = expectJSON(JSONExpect{Path: "{.detail.operation}", Equals: &want}, `{"detail":{"operation":"op-2"},"noise":"x"}`)
+	if err == nil || !strings.HasSuffix(err.Error(), ": got op-2") {
+		t.Fatalf("a value that reads: %v", err)
+	}
+}

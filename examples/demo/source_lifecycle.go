@@ -103,7 +103,10 @@ func (p demoServicePlanner) newWithEdit(pl block.Plan, c block.Change) (block.Pl
 		return pl, err
 	}
 	edit := *c.Edit
-	edit.Set = p.q().GatewayAddresses(c.Name, c.Edit.Set) // each block through a gateway answers at the new service's address in each environment
+	var r *refusal.Refusal
+	if edit.Set, r = p.q().GatewayAddresses(c.Name, c.Edit.Set); r != nil { // each block through a gateway answers at the new service's address in each environment
+		return pl, r
+	}
 	c.Edit = &edit
 	d, err := requestDraft(pl.Files, c, p.q().Attachments(), nil)
 	if err != nil {
@@ -257,7 +260,7 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string][]byte, error) {
 	switch {
 	case strings.TrimSpace(ref) == "":
-		return nil, refusal.New(refusal.ParameterRequired, "implements", "the offering implements no interface: import the interface from a reference, or pick another interface")
+		return nil, refusal.New(refusal.ParameterRequired, "implements", "The offering implements no interface: import the interface from a reference, or pick another interface.")
 	case c.Owner == "":
 		return nil, block.OwnerRequiredFirst(c.Name, "offered")
 	}

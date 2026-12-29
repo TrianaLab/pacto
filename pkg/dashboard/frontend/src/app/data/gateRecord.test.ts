@@ -109,15 +109,15 @@ describe('U12: every day-2 operation reads as an operation, never a promotion', 
   });
 });
 
-// cold test 17 C3: an environment card reads the open to-dos the runtime tile counts, so it never says plain compliant
-// beside a tile that names a finding
-describe('the ladder cards read the one finding list', () => {
-  it('says the open to-dos beside the compliance of an environment, and nothing where none is open', async () => {
+// one figure, one place (2026-12-29): an environment card says its compliance and version; how many to-dos are open is the
+// To do's own figure, never a second count on the card
+describe('the ladder cards count no to-do of their own', () => {
+  it('says the compliance and version of an environment, and no to-do count', async () => {
     // the cards are a page of the served service.environments (kit/FactList)
     serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' } });
-    const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } }, todos: { test: '1 open to-do' } });
+    const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
     await settle();
-    expect(d.querySelector('[data-rung="test"]')!.textContent).toContain(', 1 open to-do');
-    expect(d.querySelector('[data-rung="prod"]')!.textContent).not.toContain('open to-do');
+    expect(d.querySelector('[data-rung="test"] .sub')!.textContent).toBe('v1.9.0 · unknown');
+    for (const e of ['test', 'prod']) expect(d.querySelector(`[data-rung="${e}"]`)!.textContent).not.toMatch(/to-do/);
   });
 });

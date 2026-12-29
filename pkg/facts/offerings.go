@@ -15,7 +15,8 @@ import (
 
 func init() {
 	obj := []string{sObject}
-	// object, when named, keeps one interface category and family: <category>|<family> (either may be empty)
+	// object, when named, keeps one interface category, family and origin: <category>|<family>|<origin> (any may be
+	// empty; origin is starter or own, Offerings' Source filter)
 	for k, d := range map[string]Def{
 		"offerings.declared":    {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsDeclared)},
 		"offerings.requestable": {Unit: "offering", Scopes: obj, AnyObject: true, rows: count(offeringsRequestable)},
@@ -35,10 +36,11 @@ func init() {
 	}
 }
 
-// offeringFilter is the offering rows of s's interface category and family.
+// offeringFilter is the offering rows of s's interface category, family and origin.
 func offeringFilter(s Scope) fleet.EntityFilter {
-	cat, fam, _ := strings.Cut(s.Object, "|")
-	return fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Category: cat, Family: fam}
+	cat, rest, _ := strings.Cut(s.Object, "|")
+	fam, origin, _ := strings.Cut(rest, "|")
+	return fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Category: cat, Family: fam, Origin: origin}
 }
 
 func offeringsDeclared(q *fleet.Query, s Scope) ([]string, error) {

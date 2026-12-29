@@ -7,7 +7,7 @@
     },
     "code": "NotFound",
     "path": "values.provider",
-    "message": "the provider zzz-nobody is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is"
+    "message": "The provider zzz-nobody is not one of delivery.gates.providers in Settings: add it there first (a person does), or name one that is."
   },
   {
     "name": "a provider while Settings cannot be read",
@@ -17,7 +17,7 @@
     },
     "code": "RegistryUnreadable",
     "path": "values.provider",
-    "message": "the Settings declaration cannot be read (no credentials), so Pacto cannot tell whether secur is one of delivery.gates.providers: it is not taken until Settings reads"
+    "message": "The Settings declaration cannot be read (no credentials), so Pacto cannot tell whether secur is one of delivery.gates.providers: it is not taken until Settings reads."
   },
   {
     "name": "no provider",
@@ -27,7 +27,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.provider",
-    "message": "values.provider is required by this policy and has no value"
+    "message": "The field values.provider is required by this policy and has no value."
   },
   {
     "name": "replicas past the operation's bound",
@@ -38,7 +38,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "replicas",
-    "message": "replicas must be between 0 and 1000, not 99999"
+    "message": "Replicas must be between 0 and 1000, not 99999."
   },
   {
     "name": "replicas past the pod quota's room",
@@ -49,7 +49,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "replicas",
-    "message": "replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more"
+    "message": "Replicas must be between 0 and 10, not 15: the namespace's pod quota leaves room for no more."
   },
   {
     "name": "a host another environment holds on the cluster",
@@ -59,7 +59,7 @@
     },
     "code": "HostHeld",
     "path": "configurations.route.values.host",
-    "message": "host web.example.com is held by shop in staging, which shares a cluster with the default environment"
+    "message": "The host web.example.com is held by shop in staging, which shares a cluster with the default environment."
   },
   {
     "name": "a change window that holds nothing",
@@ -71,7 +71,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.days",
-    "message": "a change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze"
+    "message": "A change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze."
   },
   {
     "name": "an approval nobody gives",
@@ -83,7 +83,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.approvers",
-    "message": "values.approvers is outside this policy's parameters: use a value of type array, with at least 1 item, with at most 20 items"
+    "message": "The field values.approvers is outside this policy's parameters: use a value of type array, with at least 1 item, with at most 20 items."
   },
   {
     "name": "a readiness above the scale",
@@ -94,7 +94,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.minScore",
-    "message": "values.minScore is outside this policy's parameters: use a value of type integer, \u003e= 0, \u003c= 100"
+    "message": "The field values.minScore is outside this policy's parameters: use a value of type integer, \u003e= 0, \u003c= 100."
   },
   {
     "name": "a policy bundle by a tag",
@@ -105,7 +105,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.bundle",
-    "message": "values.bundle is outside this policy's parameters: use a value of type string, at most 512 characters long, matching ^oci://[^\\s@]+@sha256:[0-9a-f]{64}$"
+    "message": "The field values.bundle is outside this policy's parameters: use a value of type string, at most 512 characters long, matching ^oci://[^\\s@]+@sha256:[0-9a-f]{64}$."
   },
   {
     "name": "waves whose first covers nothing",
@@ -117,7 +117,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.sizes.0",
-    "message": "values.sizes.0 is outside this policy's parameters: use a value of type string, matching ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$"
+    "message": "The field values.sizes.0 is outside this policy's parameters: use a value of type string, matching ^([1-9][0-9]{0,3}|[1-9][0-9]?%)$."
   },
   {
     "name": "a host the service's two environments on one cluster both ask for",
@@ -127,7 +127,7 @@
     },
     "code": "HostHeld",
     "path": "configurations.route.values.host",
-    "message": "host web.example.com is asked for in both test and prod, which share a cluster: each environment of web2 serves its own host"
+    "message": "The host web.example.com is asked for in both test and prod, which share a cluster: each environment of web2 serves its own host."
   },
   {
     "name": "a template that is no namespace/name",
@@ -137,7 +137,7 @@
     },
     "code": "NameInvalid",
     "path": "template:My Template!",
-    "message": "template:My Template! names no golden path: a catalog template is template:\u003cnamespace\u003e/\u003cname\u003e"
+    "message": "The subject template:My Template! names no golden path: a catalog template is template:\u003cnamespace\u003e/\u003cname\u003e."
   },
   {
     "name": "a template the catalog does not hold",
@@ -147,7 +147,7 @@
     },
     "code": "TemplateNotFound",
     "path": "template:default/payments-api-template",
-    "message": "no template default/payments-api-template in the catalog at catalog.acme.io"
+    "message": "The catalog at catalog.acme.io holds no template default/payments-api-template."
   },
   {
     "name": "a registry that is no registry and path",
@@ -159,7 +159,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "values.ref",
-    "message": "Registry: use a registry and path, such as ghcr.io/acme"
+    "message": "Registry takes a registry and path, such as ghcr.io/acme."
   },
   {
     "name": "a name that is no name",
@@ -183,7 +183,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.identity",
-    "message": "Trusted publisher identity is required"
+    "message": "Trusted publisher identity is required."
   },
   {
     "name": "a field name that is no parameter name",
@@ -276,7 +276,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "--until",
-    "message": "the exception ends after today and at most 30 days ahead: 2027-02-01 is outside that"
+    "message": "The exception ends after today and at most 30 days ahead: 2027-02-01 is outside that."
   },
   {
     "name": "an exception with no reason",
@@ -297,7 +297,7 @@
     },
     "code": "ReasonRequired",
     "path": "reason",
-    "message": "reason: Say why it is frozen: the record keeps it."
+    "message": "Say why it is frozen: the record keeps it."
   },
   {
     "name": "an outside system's owner team Pacto does not read",
@@ -333,7 +333,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.provider",
-    "message": "values.provider is required by this policy and has no value"
+    "message": "The field values.provider is required by this policy and has no value."
   },
   {
     "name": "no provider",
@@ -343,7 +343,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.provider",
-    "message": "values.provider is required by this policy and has no value"
+    "message": "The field values.provider is required by this policy and has no value."
   },
   {
     "name": "no provider",
@@ -353,7 +353,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.provider",
-    "message": "values.provider is required by this policy and has no value"
+    "message": "The field values.provider is required by this policy and has no value."
   },
   {
     "name": "an import reference with no registry",
@@ -432,7 +432,7 @@
     },
     "code": "RestoreNotAllowed",
     "path": "pointInTime",
-    "message": "pointInTime 2026-12-17T05:00:00Z is no moment database can return to: the earliest moment it can return to is 2026-12-18T04:00:00Z: it recorded no changes before then"
+    "message": "The configuration database cannot return to 2026-12-17T05:00:00Z: the earliest moment it can return to is 2026-12-18T04:00:00Z: it recorded no changes before then."
   },
   {
     "name": "a running workload left unnamed",
@@ -443,7 +443,7 @@
     },
     "code": "ParameterRequired",
     "path": "start.workload",
-    "message": "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing"
+    "message": "Name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing."
   },
   {
     "name": "a catalog reference that is no OCI reference",
@@ -456,7 +456,7 @@
     },
     "code": "ParameterOutOfRange",
     "path": "values.ref",
-    "message": "values.ref is outside this catalog's parameters: use a value of type string, at least 1 character long, at most 512 characters long, matching ^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$"
+    "message": "The field values.ref is outside this catalog's parameters: use a value of type string, at least 1 character long, at most 512 characters long, matching ^(oci://)?[^\\s@]+(:[A-Za-z0-9_][A-Za-z0-9_.-]{0,127})?(@sha256:[a-f0-9]{64})?$."
   },
   {
     "name": "an adoption step there is none of",
@@ -466,7 +466,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "values.step",
-    "message": "no step bogus: use gate, oci or revert"
+    "message": "There is no step bogus: use gate, oci or revert."
   },
   {
     "name": "a producer package whose tag is no version",
@@ -476,7 +476,7 @@
     },
     "code": "ContractInvalid",
     "path": "version",
-    "message": "producer provider-aws declares version \"1\", which is no semver version"
+    "message": "The producer provider-aws declares version \"1\", which is no semver version."
   },
   {
     "name": "a platform map with no environments",
@@ -486,7 +486,7 @@
     },
     "code": "ParameterRequired",
     "path": "values.environments",
-    "message": "values.environments is required by this ladder and has no value"
+    "message": "The field values.environments is required by this ladder and has no value."
   },
   {
     "name": "a limit that is no quantity",
@@ -531,7 +531,7 @@
     },
     "code": "GateAlreadyOnStep",
     "path": "ladders.web.gates.dev\u003eprod",
-    "message": "managers is a approval gate and approval is already the approval gate on this step: a step holds one gate of each type, so edit approval"
+    "message": "The gate managers is an approval gate and approval is already the approval gate on this step: a step holds one gate of each type, so edit approval."
   },
   {
     "name": "a range that is no semver range",
@@ -541,7 +541,7 @@
     },
     "code": "ContractInvalid",
     "path": "dependencies[0].compatibility",
-    "message": "the contract pay is not valid at dependencies[0].compatibility: invalid compatibility range \"not a range\": invalid semver range \"not a range\": improper constraint: \"not a range\"; fix dependencies[0].compatibility and plan again"
+    "message": "The contract pay is not valid at dependencies[0].compatibility: invalid compatibility range \"not a range\": invalid semver range \"not a range\": improper constraint: \"not a range\"; fix dependencies[0].compatibility and plan again."
   },
   {
     "name": "a domain and a responsible person in one change",
@@ -552,7 +552,7 @@
     },
     "code": "ArgumentInvalid",
     "path": "edit.service.owner.dri",
-    "message": "service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own"
+    "message": "The field service.owner.dri is set by the contract's next version alone, apart from domain: set it in a change of its own."
   },
   {
     "name": "a first offering with no owner",
@@ -562,7 +562,7 @@
     },
     "code": "OwnerRequired",
     "path": "owner",
-    "message": "name the team that owns web: it is offered for the first time"
+    "message": "Name the team that owns web: it is offered for the first time."
   },
   {
     "name": "a chart reference Pacto cannot read",

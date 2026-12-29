@@ -49,9 +49,10 @@ type Binding struct {
 	// (pacto block plan offering --start wrap drafts it): what Pacto adopted
 	// outlives a removal, so its provisions are always kept on delete.
 	Adopts bool `json:"adopts,omitempty" yaml:"adopts,omitempty" doc:"True when the offering's claims adopt a workload that already runs; its provisions are always kept on delete"`
-	// Cost is what the producers say an instance costs: none, or unset,
+	// Cost is what the producers say an instance costs: none, a monthly
+	// price per class and the free allowance it draws from, or unset,
 	// which is a cost.
-	Cost      string  `json:"cost,omitempty" yaml:"cost,omitempty" doc:"none when an instance costs nothing; unset is a cost"`
+	Cost      Cost    `json:"cost,omitzero" yaml:"cost,omitempty" doc:"none when an instance costs nothing, or a monthly price and the free allowance it draws from per class; unset is a cost"`
 	RendersOn string  `json:"rendersOn,omitempty" yaml:"rendersOn,omitempty" doc:"workload (the default) or control-plane"`
 	Creates   []GVK   `json:"creates,omitempty" yaml:"creates,omitempty" doc:"The object kinds the producer may create for a claim, by group and kind"`
 	Outputs   Outputs `json:"outputs,omitzero" yaml:"outputs,omitempty" doc:"What a claim gives the consuming workload"`
@@ -433,6 +434,9 @@ func (b Binding) validParts() error {
 	if err := b.Outputs.valid(b.IsAdapter()); err != nil {
 		return err
 	}
+	if err := b.Cost.valid(b.Classes); err != nil {
+		return err
+	}
 	return b.validEntries()
 }
 
@@ -548,7 +552,7 @@ func (b Binding) Allows(account string) bool {
 
 func secretStoreRequired() refusal.Refusal {
 	return *refusal.New(refusal.ParameterRequired, "outputs.secretStore",
-		"a control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead")
+		"A control-plane offering's connection keys never cross the member link: name the secrets-store offering they land in, or give an identity output instead.")
 }
 
 // checkImplementing is CheckBinding of an offering that binds adapters.

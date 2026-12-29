@@ -150,7 +150,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).not.toContain('Publish the map');
     // the sticky bar names the unsaved changes and opens their Review and publish (#600 M16 phase 9)
     expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
-    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish (1)');
+    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish');
     (sessionStorage.clear(), localStorage.clear());
     unmount(app);
   });
@@ -375,7 +375,7 @@ describe('the arrives-with routes (M10)', () => {
     const hist = b.querySelector('details[data-sg="history"]')!;
     expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
-    expect(hist.querySelector('button')).toBeNull();
+    expect(hist.querySelector('button:not(.cpb)'), 'no write control: only the revision reference\'s copy').toBeNull();
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
@@ -464,7 +464,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(await drawn('#/settings/safety')).toContain('Pacto cannot tell the environments a vulnerability gate guards');
     serveGated({ 'settings.gated': { total: 1, known: true, rows: ['prod'], unit: 'environment' } });
     expect(await drawn('#/settings/safety', { gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: 'r' }] })).toContain('Into prod');
-    expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries CVE-1');
+    expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries it');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
       { service: '<b>r</b>', serviceKey: 'service:r', revision: { key: 'r@1', version: '1.0.0' }, status: 'affected', severity: 'critical', fixedIn: '1.9.4', packages: [{ name: 'jsonkit', version: '1.9.1' }], runsIn: [{ target: 't', environment: 'prod' }], production: true, runsInTotal: 1, owner: 'pay', consumers: { items: [], total: 0 },
@@ -485,7 +485,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
-    expect(repo).toContain('What does r publish, and for whom?');
+    expect(repo).toContain('What does it publish, and for whom?');
     expect(repo).toContain('Move to trianalab/pacto@v5');
     // badges: who may show one is dashboard.badges, linked, never a toggle of the address (#600 M15l P11)
     expect(repo).not.toContain('Turn badges');
@@ -637,7 +637,7 @@ describe('the arrives-with routes (M10)', () => {
     expect([...document.body.querySelectorAll('.crumb a, .crumb span[aria-current]')].map((x) => x.textContent)).toEqual(['Build', 'The catalog', 'Save as a golden path']);
     (document.body.querySelector('[data-cftab="own"]') as HTMLButtonElement).click(); flushSync();
     expect(document.body.querySelector('[data-cfgpown]')?.textContent).toContain('a template: a starter repository');
-    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/golden-paths\/$/);
+    expect(document.body.querySelector('[data-cfgpnone] a[target="_blank"]')?.getAttribute('href')).toMatch(/^https:\/\/pacto\.run\/[^/]+\/offer-to-teams\/#golden-path$/);
     // a golden path's planner takes no starter catalog start, so its wizard offers none (round 9 B4)
     expect(document.body.querySelector('[data-cfgpgo="starter"]')).toBeNull();
     expect(document.body.querySelector('[data-cfgpgo="portal"]')?.textContent).toBe('Connect your portal');
@@ -937,7 +937,7 @@ describe('the arrives-with routes (M10)', () => {
 
   it('names the starter catalog an offering came from, and the platform\'s own one of a starter\'s name replaces it (13b-2)', () => {
     expect(starterNote({ n: 'queue', prov: 'declared', from: ['starter-catalog'] }), 'its chip names the catalog').toBe('');
-    expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
+    expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own: it replaces the Pacto starter catalog's one.");
     expect(starterNote({ n: 'redis', prov: 'declared' })).toBe('');
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });

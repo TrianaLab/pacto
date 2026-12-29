@@ -987,6 +987,7 @@ func printSeenPlan(w io.Writer, p block.Plan, seen *app.BlockSeen) bool {
 		// only a declare plan the engine finished: one refused half way names
 		// no repository, and a half header reads as a plan (unified audit R12-34)
 		printDeclarePlan(w, seen.DeclarePlan)
+		printNotes(w, p.Notes) // the kernel's own notes (a budget held for a person) are not the engine's
 	case seen.AcceptPlan != nil:
 		printAcceptPlan(w, seen.AcceptPlan)
 	case seen.Environment != nil:

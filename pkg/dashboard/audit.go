@@ -298,28 +298,41 @@ func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, er
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
-	s.auditObjectKinds(ctx, &p)
+	s.auditFromFleet(ctx, p.Events)
 	return &auditOutput{Body: p}, nil
 }
 
-// auditObjectKinds sets each event's ObjectKind from the sources of the
-// caller's view of the fleet: what an object that is no service is, so no
-// page guesses it from the shape of its name.
-func (s *Server) auditObjectKinds(ctx context.Context, p *auditlog.Page) {
+// auditFromFleet sets what the caller's view of the fleet knows of each
+// event: its ObjectKind from the fleet's sources (what an object that is no
+// service is, so no page guesses it from the shape of its name), and the
+// version of a revision its tags do not name, from the fleet's one revision
+// index by digest (auditlog.NameRevisions).
+func (s *Server) auditFromFleet(ctx context.Context, events []auditlog.Event) {
 	if s.opts.Fleet == nil {
+		auditlog.NameRevisions(events, func(string) string { return "" })
 		return
 	}
 	_, view, err := s.fleetQueries(ctx)
 	if err != nil {
-		return // ponytail: no fleet read, no kind: the page links the object as a service, as for any name it does not know
+		// ponytail: no fleet read, no kind and no version from the index: the page links the object as a service and names it alone
+		auditlog.NameRevisions(events, func(string) string { return "" })
+		return
 	}
+	snap := view.SnapshotForSerialization()
 	kinds := map[string]string{}
-	for _, st := range view.SnapshotForSerialization().Sources {
+	for _, st := range snap.Sources {
 		kinds[st.ID] = map[bool]string{true: "cluster", false: "source"}[st.Kind == fleet.SourceKindTargetSnapshot]
 	}
-	for i := range p.Events {
-		p.Events[i].ObjectKind = kinds[p.Events[i].Object]
+	versions := map[string]string{}
+	for _, r := range snap.Revisions {
+		if r.Digest != "" && r.Version != "" {
+			versions[r.Digest] = r.Version
+		}
 	}
+	for i := range events {
+		events[i].ObjectKind = kinds[events[i].Object]
+	}
+	auditlog.NameRevisions(events, func(d string) string { return versions[d] })
 }
 
 func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditExportOutput, error) {
@@ -331,6 +344,7 @@ func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditE
 	if err != nil { // only ErrExportTooLarge
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	s.auditFromFleet(ctx, events)
 	var b bytes.Buffer
 	_ = auditlog.Write(&b, in.Format, events) // a buffer never fails, and the enum admits only the two formats
 	ct := "application/x-ndjson"

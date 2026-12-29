@@ -111,7 +111,8 @@ export const BUILD_LEVELS: [name: string, changes: string][] = [
 export const accountsLine = (list: readonly string[]) => `Cloud accounts it may use: ${list.length ? list.join(', ') : 'any (not restricted)'}`;
 // R18-19: an offering's catalog badge in plain words: 'published' (a signed bundle in the catalog) and owners who disagree
 export const PUB_WORD = 'published';
-export const claimWords = (n: number) => `${n} teams say they own it`;
+// an ownership conflict on a chip: the claimants are named on the owner line beside it, so the chip counts nothing
+export const CLAIM_WORDS = 'teams disagree on its owner';
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 
@@ -235,14 +236,14 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
 export const GATE_ID = /(?<![\w.\/-])pacto\.(?!(?:ya?ml|lock|json|run)\b)([a-z][a-zA-Z]*)\b(?!\.[a-z])/;
 // The pacto commands a CLI line starts with (docs/cli-reference.md, vocab.test.ts keeps them in step): the cli rule
 // matches 'pacto <command>', so an entity named pacto (the starter catalog's Pacto offering) followed by a word is no CLI.
-export const PACTO_COMMANDS = ['agent', 'block', 'ci', 'cluster', 'completion', 'dashboard', 'delivery', 'diff', 'doc', 'evidence', 'explain', 'export', 'fleet', 'generate', 'graph',
+export const PACTO_COMMANDS = ['agent', 'block', 'bootstrap', 'ci', 'cluster', 'completion', 'dashboard', 'delivery', 'diff', 'doc', 'evidence', 'explain', 'export', 'fleet', 'generate', 'graph',
   'impact', 'init', 'key', 'lock', 'login', 'logout', 'mcp', 'migrate', 'otel', 'pack', 'publish', 'pull', 'push', 'run', 'skills', 'stats', 'update', 'validate', 'version'];
 // Machine strings: allowed only inside { } Code or a Details fold.
 export const MACHINE: readonly (readonly [rule: string, re: RegExp])[] = [
   ['digest', /sha256:/],
   ['service-account', /system:serviceaccount:/],
   // a literal (PACTO_COMMANDS, vocab.test.ts checks they agree), so the list never ships in the first load
-  ['cli', /\bpacto (?:agent|block|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
+  ['cli', /\bpacto (?:agent|block|bootstrap|ci|cluster|completion|dashboard|delivery|diff|doc|evidence|explain|export|fleet|generate|graph|impact|init|key|lock|login|logout|mcp|migrate|otel|pack|publish|pull|push|run|skills|stats|update|validate|version)\b/],
   ['tool', /\bpacto_[a-z_]+/],
   ['code', /\b[A-Z][A-Z0-9]*_[A-Z0-9_]*[A-Z0-9]\b/],
   // a refusal code read as a label (flow audit B6: ParameterRequired, HostNotAllowed, ErrorBudgetLow): kit/Refusal says

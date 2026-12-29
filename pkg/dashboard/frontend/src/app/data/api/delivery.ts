@@ -30,8 +30,8 @@ import type { components } from '../../../lib/generated/schema';
 import { envOrder, envOrderOf } from './envOrder.ts';
 import { live } from '../../../lib/live.svelte.ts';
 import { session, actor } from '../../../lib/session.svelte.ts';
-import { localStamp, localTime, plural, decisionHref, short, complianceWord } from '../../kit/kit.ts';
-import { actorWord } from '../../../lib/format.ts';
+import { localStamp, localTime, plural, decisionHref, complianceWord } from '../../kit/kit.ts';
+import { actorWord, sinceText } from '../../../lib/format.ts';
 import { decisionRecord, kindPlan, whoDecides } from '../flows/decisionKind.ts';
 import { promptOf, decSpec } from '../../kit/prompts.ts';
 import { WHO_APPROVES, LEXICON } from '../../kit/vocab.ts';
@@ -490,9 +490,10 @@ export function modelOf(env: Env, inbox: DeliveryInbox | null, more: { inflight?
 // a member cluster joined this one, the services and the one version they all run, applied once
 // every Stage verified it.
 export function pactoLine(p: NonNullable<DlvModel['pacto']>): string {
-  const svcs = new Set(p.stages.map((s) => s.service)).size, vers = [...new Set(p.stages.map((s) => s.version || '?'))];
+  // one figure, one place (2026-12-29): the fold lists its services; the line names the version they run, never counts them
+  const vers = [...new Set(p.stages.map((s) => s.version || '?'))];
   const ver = vers.length > 1 ? `versions ${vers.join(', ')}` : vers[0] === '?' ? 'version unknown' : `${vers[0]} ${p.stages.every((s) => s.verified) ? 'applied' : 'not verified yet'}`;
-  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${plural(svcs, 'service')}, ${ver}`;
+  return `Pacto itself${p.hub ? `, on hub ${p.hub}` : ''} · ${ver}`;
 }
 
 // The artifact's pull reference, as Copy copies it: '' unless the repository and digest are known, the tag only
@@ -736,7 +737,7 @@ type PlanWaves = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['waves
 type Budget = NonNullable<Awaited<ReturnType<typeof api.deliveryPlan>>['errorBudget']>;
 export const wavesText = (w: PlanWaves) => `wave ${w.current} of ${(w.waves ?? []).length}: ` + (w.waves ?? []).map((x) => `${x.number} ${wordOf('wave.state', x.state)} (${plural((x.stages ?? []).length, 'Stage')})`).join(', ');
 export const budgetText = (b: Budget) => b.completeness === 'complete' && b.remaining != null
-  ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} at ${localStamp(b.asOf)}`
+  ? `${b.remaining < 0 ? `overspent by ${-b.remaining}%` : `${b.remaining}% left`}, observed by ${b.source || b.sourceType || 'a source'} ${sinceText(b.asOf)}`
   : `Unknown: ${b.why || 'no source answered'}`;
 export const waveFacts = (pl: { waves?: PlanWaves; errorBudget?: Budget }): [string, string][] => [
   ...(pl.waves?.waves?.length ? [['Waves', wavesText(pl.waves)] as [string, string]] : []),

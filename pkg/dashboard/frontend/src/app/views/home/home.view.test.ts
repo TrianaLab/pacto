@@ -60,13 +60,14 @@ describe('Home', () => {
     flushSync();
   };
 
-  it('says how many data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
+  // one figure, one place (2026-12-29): the header links to Data sources, the home of how many did not answer, with no number
+  it('says data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
     const { frame } = await import('../../data/frame.svelte.ts');
     frame.sources = { current: 10, total: 12, down: 2 };
     try {
       show(mapAnswer('s1', {} as never), attention());
       const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
-      expect(a.textContent).toBe('2 of 12 data sources did not answer');
+      expect(a.textContent).toBe('Some data sources did not answer');
       expect(a.getAttribute('href')).toBe('#/sources');
     } finally { frame.sources = null; }
   });
@@ -90,7 +91,7 @@ describe('Home', () => {
     frame.sources = { current: 10, total: 12, down: 2, affects: ['workloads'] } as never;
     try {
       show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
-      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('2 of 12 data sources did not answer');
+      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('Some data sources did not answer');
     } finally { frame.sources = null; }
   });
 
@@ -106,7 +107,7 @@ describe('Home', () => {
     expect(document.querySelector('h1')?.textContent).toBe('Home');
     expect(document.querySelector('#home-stopped')?.textContent, 'the closing line waits for its read').not.toMatch(/breaking/);
     done(full); await later; await settle();
-    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/2 breaking changes stopped/);
+    expect(document.querySelector('#home-stopped')?.textContent).toMatch(/stopped breaking changes before prod/); // its count is Metrics' (one figure, one place)
   });
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
@@ -115,17 +116,11 @@ describe('Home', () => {
     const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
-    // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
-    const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
-    expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['12', 'services: 10 declared, 2 inferred; they call 3 outside systems'],
-      ['87%', 'of what Pacto can observe matches its contract'],
-      ['40%', 'of judged services fully described'],
-    ]);
-    expect(document.querySelector('#cmp-tile .kf-sub')?.textContent).toBe('4 of 10 judged services. Most missing: configuration schema 3 · readiness 2');
-    // a figure is one step from what lies behind it, and that page offers the way back to Home
-    const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
+    // fleet size, match and completeness are Metrics' (one figure, one place): Home links there with no number, and the way back is Home
+    expect(document.querySelectorAll('#tiles > .kf-r')).toHaveLength(0);
+    const svcs = new URLSearchParams(document.querySelector('#tiles [data-kf-metrics] a')!.getAttribute('href')!.split('?')[1]);
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
+    expect(document.querySelector('#tiles [data-kf-metrics]')?.textContent).not.toMatch(/\d/);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
     expect(document.querySelector('#answer')?.textContent).toMatch(/^1 service has an error and 2 services a warning/);
     // the problems beside the drawing
@@ -137,8 +132,6 @@ describe('Home', () => {
     serveFacts({ match: pct, complete: pct });
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
     await settle();
-    expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
-    expect(document.querySelector('#cmp-tile .kf-n')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });
@@ -168,7 +161,7 @@ describe('Home', () => {
     expect(document.querySelector('.home-grid > #mapwrap > .fv-rail > #tiles + #me-queue'), 'the key figures top the to do rail (feedback 6)').not.toBeNull();
     expect(document.querySelector('#mapwrap > .fv-rail + .fv-main .graph'), 'the drawing beside the rail').not.toBeNull();
     expect(document.querySelector('#ov-ext .cdot.unc bdi')?.textContent).toBe('stripe');
-    expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: 2 breaking changes stopped before prod. Open Delivery');
+    expect(document.querySelector('#home-stopped')?.textContent).toBe('Last 24 h: Pacto stopped breaking changes before prod. Open Delivery');
   });
 
   it('draws the controls over the drawing, never above the to do list (home-11)', () => {
@@ -364,7 +357,7 @@ describe('Home', () => {
   });
   it('ends the whole fleet on the pillars with their links and More details, and Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
     const items = [{ fixKey: 'range:orders', severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', members: 2, pending: 'ap-dev' } });
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', pending: 'ap-dev' } });
     const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
     expect(links['Compare revisions']).toBe('#/services/orders/changes');
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');

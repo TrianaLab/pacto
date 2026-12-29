@@ -207,6 +207,23 @@ func taxonomyMatches(r EntityRef, f EntityFilter) bool {
 	return (f.Category == "" || r.Category == f.Category) && (f.Family == "" || r.Family == f.Family)
 }
 
+// The offering origins [EntityFilter.Origin] keeps.
+const (
+	OriginStarter = "starter"
+	OriginOwn     = "own"
+)
+
+func validOrigin(v string) bool { return v == OriginStarter || v == OriginOwn }
+
+// originMatches keeps an offering row of the origin asked: imported from the
+// Pacto starter catalog, or the platform's own; an unset origin keeps every row.
+func originMatches(r EntityRef, origin string) bool {
+	if origin == "" {
+		return true
+	}
+	return slices.ContainsFunc(r.ImportedFrom, func(c string) bool { return strings.Contains(c, StarterCatalog) }) == (origin == OriginStarter)
+}
+
 // TaxonomyText is the closed table as one line, for flag help and errors:
 // "database (relational, document, ...); cache (keyValue); ...".
 func TaxonomyText() string {

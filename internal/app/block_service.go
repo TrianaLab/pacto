@@ -181,13 +181,13 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 	switch c.Start.Name() {
 	case "workload":
 		if strings.TrimSpace(*c.Start.Workload) == "" {
-			return req, refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+			return req, refusal.New(refusal.ParameterRequired, "start.workload", "Name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing.")
 		}
 		req.Service = *c.Start.Workload
 	case "external":
 		x := c.Start.External
 		if strings.TrimSpace(x.Identity) == "" {
-			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "name the external system to claim, such as stripe")
+			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "Name the external system to claim, such as stripe.")
 		}
 		req.Service, req.Name, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, x.Offering, x.Interfaces
 		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
@@ -259,7 +259,7 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 // published, as one change with its configurations, attachments and
 // template, so its one plan says what it holds and what uses what.
 func blankEdit(c block.Change) bool {
-	return c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && c.Edit != nil && len(c.Edit.Set) > 0 && !accepts(c)
+	return c.Start.Name() == "scratch" && c.Start.Scratch.Dir == "" && len(block.EditSet(c)) > 0 && !accepts(c)
 }
 
 // editBlank is plan p of c's blank contract with c's edit applied by
@@ -273,10 +273,13 @@ func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (
 	if caller.EditContract == nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "edit", "this surface edits no contract: plan the new service with no edit, then edit it once it is published")
 	}
-	set := c.Edit.Set
+	set := block.EditSet(c) // the preview adds its own environment once (planScratch)
 	if caller.Declare.Fleet != nil {
 		// each block that sends through a gateway answers at the new service's address in each environment it declares
-		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
+		var r *refusal.Refusal
+		if set, r = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set); r != nil {
+			return block.Plan{}, r
+		}
 	}
 	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), set)
 	if err != nil {

@@ -6,13 +6,11 @@
   // could not read said Unknown. Only the figures that fit the object: a data store counts its service's changes, never
   // gate or delivery figures; promotions are named the deploy frequency. With no run records repository the section is
   // not drawn at all.
-  import { fmt } from './kit.ts';
   import Waiting from './Waiting.svelte';
   import { drill } from './drill.ts';
   import { latest } from './resource.svelte.ts';
   import { frame } from '../data/frame.svelte.ts';
-  import { figuresOf, chipsOf, figureShown, type Obj } from '../data/metrics.ts';
-  import { metricFact } from '../data/facts.registry.ts';
+  import { figuresOf, chipsOf, metricLabel, DEPLOY_FREQUENCY, type Obj } from '../data/metrics.ts';
   // service: the service the records name; env: one environment (a Stage page passes both); services: a group's services
   // (a team, domain, cluster or offering page counts its own, flow audit C11); label: the object's name; kind: data for a
   // data store, whose figures are its service's changes
@@ -24,7 +22,6 @@
   type Of = { team: string; domain?: never; cluster?: never; services?: never } | { domain: string; team?: never; cluster?: never; services?: never } | { cluster: string; team?: never; domain?: never; services?: never } | { team?: never; domain?: never; cluster?: never; services?: string[] | null };
   type Props = Of & { service?: string; env?: string; label: string; kind?: '' | 'data'; box?: string };
   let { service = '', env = '', services = null, team = '', domain = '', cluster = '', label, kind = '', box = '' }: Props = $props();
-  const WEEKS = 90 / 7;
   // a group's figures are the served metrics over its team, domain or cluster scope; services only narrow its drill
   const obj = $derived<Obj>({ service, env, services, team, domain, cluster, kind, box, ...(team ? { scope: { scope: 'teams' as const, teams: team } } : {}) });
   // a group with no services has no records of its own: no section, rather than the whole fleet's figures
@@ -32,7 +29,6 @@
   const read = latest(() => (on ? figuresOf(obj) : null), () => `${service}\n${env}\n${team}\n${domain}\n${cluster}\n${kind}\n${box}`);
   // R11-02 (RC13): the environment chip is the set the server counted the delivery figures over (their chain end)
   const chips = $derived(chipsOf(obj, '90', label, read.value?.find((f) => f.envs.length)?.envs ?? []));
-  const promoted = $derived(read.value?.find((f) => f.metric === 'promotions')?.n);
   const hid = $derived('metm-' + `${service}-${env}-${label}`.replace(/[^A-Za-z0-9_-]+/g, '-'));
 </script>
 
@@ -40,5 +36,7 @@
   <h2 class="h4" id={hid}>Metrics</h2>
   <p class="hchips" data-metrics-chips>{#each chips as c (c)}<span class="tag">{c}</span>{/each}</p>
   {#if read.value === undefined}<Waiting say="Reading the run records" />{:else}
-  <ul class="met-strip">{#each read.value ?? [] as f (f.metric)}<li><a href={drill(f.href, { label })} data-metric={f.metric}><b data-fact={metricFact(f.metric)} data-fact-of={metricFact(f.metric) ? `${service}|${env}|${services?.join(',') ?? ''}|${kind}` : undefined} data-fact-value={f.n ?? undefined}>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'None' : figureShown(f.metric, f.n)}</b> <span>{f.metric === 'leadTime' && f.n == null && promoted === 0 ? 'lead time: no promotion' : f.label}{#if f.metric === 'promotions' && f.n != null} · about {fmt(Math.round((f.n / WEEKS) * 10) / 10)} a week{/if}</span></a></li>{/each}</ul>{/if}
+  <!-- one figure, one place (2026-12-29): a page's metrics are counted in Metrics, their home; here each is a way there,
+       over this object's scope and window, with no number of its own (R18-09: a page's 221 beside Metrics' 120) -->
+  <ul class="met-strip">{#each read.value ?? [] as f (f.metric)}<li><a href={drill(f.href, { label })} data-metric={f.metric}>{metricLabel(f.metric, true)}{f.metric === 'promotions' ? ` (${DEPLOY_FREQUENCY})` : ''}</a></li>{/each}</ul>{/if}
 </section>{/if}

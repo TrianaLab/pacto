@@ -133,14 +133,14 @@ func TestCoreFieldError(t *testing.T) {
 		want string
 	}{
 		{"retentionDays", map[string]any{"type": "integer", "default": 7.0}, ""},
-		{"retention-days", map[string]any{"type": "integer"}, `The name "retention-days" is no field name`},
-		{"1st", map[string]any{"type": "string"}, `The name "1st" is no field name`},
-		{"days", map[string]any{"type": "integer", "default": "seven"}, "The default of days is no integer"},
-		{"days", map[string]any{"type": "integer", "default": 1.5}, "The default of days is no integer"},
+		{"retention-days", map[string]any{"type": "integer"}, `the name "retention-days" is no field name`},
+		{"1st", map[string]any{"type": "string"}, `the name "1st" is no field name`},
+		{"days", map[string]any{"type": "integer", "default": "seven"}, "the default of days is no integer"},
+		{"days", map[string]any{"type": "integer", "default": 1.5}, "the default of days is no integer"},
 		{"days", map[string]any{"type": "integer", "default": json.Number("7")}, ""},
 		{"days", map[string]any{"type": "integer", "default": int64(7)}, ""},
-		{"on", map[string]any{"type": "boolean", "default": "yes"}, "The default of on is no boolean"},
-		{"who", map[string]any{"type": "string", "default": 3.0}, "The default of who is no string"},
+		{"on", map[string]any{"type": "boolean", "default": "yes"}, "the default of on is no boolean"},
+		{"who", map[string]any{"type": "string", "default": 3.0}, "the default of who is no string"},
 		{"who", map[string]any{"type": "string", "default": nil}, ""},
 		{"any", map[string]any{"type": "object", "default": 3.0}, ""},
 	} {

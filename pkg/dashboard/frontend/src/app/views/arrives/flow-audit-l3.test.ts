@@ -13,11 +13,12 @@ import { api } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { forget } from '../../data/core.ts';
 import { DOOR_TITLE } from '../../kit/doors.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; session.data = null; ui.dialog = null; forget(); vi.restoreAllMocks(); });
 // R15-forms: a form's field check (the server's rule) answers after CHECK_MS, so a settle waits it out
-const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } await checksIdle(); for (let i = 0; i < 6; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const at = (h: string) => { const r = parse(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
 const pat = () => { session.data = { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] } as never; };
 const frame = () => { const f = document.createElement('div'); document.body.append(f); apps.push(mount(Frame, { target: f, props: { version: '5.0.0', user: { email: 'a@b.c', name: 'a' }, level: 'platform', attention: null, inbox: 0, sources: { current: 1, total: 1 } } })); };
@@ -140,7 +141,7 @@ describe('the environment form (B10)', () => {
     set('[data-envc-name]', 'pr-43'); await settle();
     expect(why()).toBe('Give the service that declares it.');
     // the service is judged by the server's entity rule (POST /api/field-check) after CHECK_MS
-    set('[data-envc-svc]', 'payments'); await new Promise((r) => setTimeout(r, 300)); await settle();
+    set('[data-envc-svc]', 'payments'); await checksIdle(); await settle();
     expect(why()).toBe('Give its expiry.');
   });
 

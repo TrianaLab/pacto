@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // editsCanonical says c edits a published interface or adapter revision:
@@ -129,7 +130,7 @@ func canonicalEditor(kind block.Kind, set map[string]any) fileEditor {
 				if errors.As(err, &sub) {
 					at += sub.at // the part of the value it refuses (a property's default)
 				}
-				return nil, nil, refusal.New(refusal.ArgumentInvalid, at, err.Error())
+				return nil, nil, refusal.New(refusal.ArgumentInvalid, at, validation.Sentence(err.Error())) // a field message is a sentence
 			}
 		}
 		return files, nil, nil
@@ -202,7 +203,7 @@ func setCore(files map[string][]byte, segs []string, v any) error {
 // rule, never a copy of it). nil when it holds.
 func coreFieldError(name string, v any) error {
 	if !schemax.ValidPropertyName(name) {
-		return fmt.Errorf("The name %q is no field name: start with a letter, then letters or digits, at most 63 characters.", name)
+		return fmt.Errorf("the name %q is no field name: start with a letter, then letters or digits, at most 63 characters", name)
 	}
 	node, _ := v.(map[string]any)
 	d, set := node["default"]
@@ -218,7 +219,7 @@ func coreFieldError(name string, v any) error {
 		"string":  {func(x any) bool { _, ok := x.(string); return ok }, "text"},
 	}
 	if t, _ := node["type"].(string); holds[t].ok != nil && !holds[t].ok(d) {
-		return fieldAt{".default", fmt.Errorf("The default of %s is no %s: give %s.", name, t, holds[t].said)}
+		return fieldAt{".default", fmt.Errorf("the default of %s is no %s: give %s", name, t, holds[t].said)}
 	}
 	return nil
 }

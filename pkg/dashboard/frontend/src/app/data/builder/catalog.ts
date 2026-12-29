@@ -6,6 +6,7 @@
 import { STARTER, type Starter } from '../api/arrives.ts';
 import type { Catalog, Off, Gp } from '../api/offerings.ts';
 import { api, type BlockDraftList } from '../../../lib/api.ts';
+import { cached } from '../core.ts';
 import type { Fact } from '../factRegistry.ts';
 import { pendingAll, waits, sending, type Pending } from '../write.ts';
 import { running } from '../interaction.ts';
@@ -52,7 +53,8 @@ export const FACT: Fact = { id: 'builder-catalog', kind: 'count', selector: 'dat
 // every address the service would answer at through it. fits: the server's answer per gateway ('' offered, else why not;
 // absent while it is read). A gateway whose answer is still read is not offered: unknown never reads as fits.
 // gatewayFit: the server's answer for one shared gateway and the service it would route to ('' offered, else why not)
-export const gatewayFit = (svc: string, gateway: string, envs: readonly string[]): Promise<string> => api.fleetGatewayFit(svc, gateway, envs).then((r) => r.why ?? '');
+// read once per snapshot and question (data/core cached): the builder asks it again on every redraw of its candidates
+export const gatewayFit = (svc: string, gateway: string, envs: readonly string[]): Promise<string> => cached(`gwfit:${svc}\n${gateway}\n${envs.join(',')}`, () => api.fleetGatewayFit(svc, gateway, envs)).then((r) => r.why ?? '');
 // certHost (cold test 15 B1 and 3 C4, R15-fields): what the server suggests for a certificate: its host (pkg/prereq
 // CertHost, '' none), the issuer it is given when none is picked and each allowed issuer in words; none of it when unread
 export type CertAnswer = { host: string; issuer: string; issuers: { name: string; internal: boolean; hint: string }[] };

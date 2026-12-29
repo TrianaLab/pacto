@@ -8,6 +8,7 @@ import { forget } from '../../data/core.ts';
 import { route, type Route } from '../../router.ts';
 vi.mock('../../data/builder/reads.ts', async (orig) => ({ ...(await orig<object>()), catalogWithFacts: async () => ({ offerings: [{ n: 'cache', key: 'offering:cache', v: '1.0.0', prov: 'declared', pub: 'platform', src: '', xrd: false, requestable: true, tune: [] }], offTotal: 1, inferredOff: 0, golden: [], gpTotal: 0, ifaces: [] }) }));
 import ServiceBuilder from './ServiceBuilder.svelte';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; forget(); vi.restoreAllMocks(); localStorage.clear(); sessionStorage.clear(); location.hash = ''; });
@@ -25,7 +26,7 @@ describe('the add intent reaches a new service (R18-10)', () => {
     apps.push(mount(ServiceBuilder, { target: host, props: { route: route(at) as unknown as Route } }));
     await settle();
     document.querySelector<HTMLButtonElement>('[data-cb-start="scratch"]')!.click();
-    await settle(); await new Promise((r) => setTimeout(r, 300)); await settle();
+    await settle(); await checksIdle(); await settle();
     const said = document.querySelector('[data-cb-msg]')?.textContent ?? '';
     const drawn = [...document.querySelectorAll('[data-cb-node], [data-node], .cb-change, [data-cb-change]')].map((e) => e.textContent).join(' | ');
     expect(`${said} ${drawn}`, 'the add intent was dropped').toMatch(/cache/);

@@ -202,7 +202,7 @@ func TestCheckOpenOfferingRefusesEveryValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(res.Errors) != 1 || res.Errors[0].Code != string(refusal.OfferingSchemaOpen) || res.Errors[0].Path != "configurations[database].values" ||
-		!strings.HasPrefix(res.Errors[0].Message, "configuration database of offering postgresql 16.1.0: the offering's configuration schema is open at schema") {
+		!strings.HasPrefix(res.Errors[0].Message, "configuration database of offering postgresql 16.1.0: The offering's configuration schema is open at schema") {
 		t.Fatalf("got %+v", res.Errors)
 	}
 }

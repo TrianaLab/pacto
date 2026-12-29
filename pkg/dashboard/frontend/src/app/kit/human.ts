@@ -55,8 +55,21 @@ export function operationName(name: string): string {
   return m ? `${actionNoun(m[2])} of ${m[1]}` : name;
 }
 
-// digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
-export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
+// digest (maintainer finding 2026-12-29): a content digest in words names no revision a person reads, cut short or whole:
+// a name@digest reads as its name, and a digest alone as the revision it is, never named. The digest itself is drawn only
+// by the one id component (kit/Identifier.svelte), in a Digest field, a copy control or a tooltip.
+// The digest names the version the fleet's revision index holds for it (nameRevisions, from every read that serves the
+// index, as the server's auditlog.NameRevisions does); one it holds none for is "an unnamed revision", a noun phrase that
+// reads in any sentence ("the record of an unnamed revision"), and a name@digest reads as its name alone.
+export const REV_UNNAMED = 'an unnamed revision';
+const revVersions = new Map<string, string>();
+export const nameRevisions = (vs: Readonly<Record<string, string>> | null | undefined) => { for (const [d, v] of Object.entries(vs ?? {})) if (d && v) revVersions.set(d, v); };
+const versionOfDigest = (d: string) => { const h = d.replace(/…$/, ''); if (revVersions.has(h)) return revVersions.get(h)!; for (const [k, v] of revVersions) if (k.startsWith(h)) return v; return ''; };
+const DIG = '(sha256:[0-9a-f]{6,}…?)';
+export const digest = (d: string) => d
+  .replace(new RegExp('@' + DIG, 'g'), (_, x: string) => { const v = versionOfDigest(x); return v ? ` ${v}` : ''; })
+  .replace(new RegExp('\\bthe (\\w+) ' + DIG, 'g'), (_, w: string, x: string) => { const v = versionOfDigest(x); return v ? `the ${w} of ${v}` : `the ${w} of ${REV_UNNAMED}`; })
+  .replace(new RegExp('\\b' + DIG, 'g'), (_, x: string) => versionOfDigest(x) || REV_UNNAMED);
 
 // gateIdWord (R10-23, RC22): a gate's id (pacto.errorbudget, pacto.readiness, pacto.provisionTarget) or its bare type
 // (person, vuln) in the gate's own name, the one the Build map, the gate panel and a Stage say; an id no table names reads

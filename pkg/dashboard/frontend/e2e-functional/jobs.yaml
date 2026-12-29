@@ -381,6 +381,17 @@ jobs:
       first. Runs in its own CI leg (FN_LEG=facts, one part a job, FD_PARTS parts in run.sh); no baseline, no allowlist
     routes:
       - every route of route-map.yaml and extra-routes.yaml
+  - job: text-budget
+    file: text-budget.mjs
+    class: generic
+    checks: >-
+      the text diet (maintainer 2026-12-29): every route of the route map and the extra flow routes, under the default
+      fleet, ?scale=1000, ?empty=1 and ?state=long at 1440 and 390, once settled: a list row, card, chip and caption shows
+      at most its words of src/app/kit/textBudget.ts (one config); no visible sentence repeats the page's own heading or
+      scope; no absolute timestamp is shown outside a tooltip or a history table. Will ratchet on its known-defects.yaml jobs:
+      entry; run by hand (node e2e-functional/text-budget.mjs) until its first CI baseline lands
+    routes:
+      - every route of route-map.yaml and extra-routes.yaml
   - job: goal-divergence
     file: goal-divergence.mjs
     class: generic
@@ -503,6 +514,104 @@ jobs:
       beside it, leaving a dead area; a sticky column (or a sticky part running the row's height) travels beside its
       sibling and leaves none; a drawing's own columns are left out (vqa-detect.js dead-column, CAT=dead-column), the
       page as it opens, at 1280, 1440 and 1920 (maintainer finding 2026-12-26: the hole under Home's map). Part 2 of 2 (SHARD=1/2)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-0
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 1 of 6 (SHARD=0/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-1
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 2 of 6 (SHARD=1/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-2
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 3 of 6 (SHARD=2/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-3
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 4 of 6 (SHARD=3/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-4
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 5 of 6 (SHARD=4/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: overflow-5
+    file: layout-cats.mjs
+    class: generic
+    checks: >-
+      no text, or an inline child's text, runs outside the box a person sees it in (the nearest ancestor that paints a
+      border on every side, a background or a shadow, or clips, up to the first that scrolls), a clipping box cuts no text
+      where no ellipsis paints, a painted box's content never runs past it with overflow visible, and no identifier (a
+      digest, a name@ref, a registry path, an id with digits) breaks inside itself between two letters or digits
+      (vqa-detect.js overflow, CAT=overflow), under the default, scale=1000, state=long and empty=1 fixtures, folds and
+      menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29: the chain view's digests ran out of their cards). Part 6 of 6 (SHARD=5/6)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: raw-id-0
+    file: raw-id.mjs
+    class: generic
+    checks: >-
+      no visible text shows a raw form of kit/rawforms.ts (vqa-detect.js raw-id); a digest whole or cut short is drawn
+      only by the one id component (kit/Identifier.svelte), mono or code no excuse, under the default, scale=1000,
+      state=long and empty=1 fixtures, folds and menus open, at 1440 (maintainer finding 2026-12-29). Part 1 of 4 (SHARD=0/4)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: raw-id-1
+    file: raw-id.mjs
+    class: generic
+    checks: >-
+      no visible text shows a raw form of kit/rawforms.ts (vqa-detect.js raw-id); a digest whole or cut short is drawn
+      only by the one id component (kit/Identifier.svelte), mono or code no excuse, under the default, scale=1000,
+      state=long and empty=1 fixtures, folds and menus open, at 1440 (maintainer finding 2026-12-29). Part 2 of 4 (SHARD=1/4)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: raw-id-2
+    file: raw-id.mjs
+    class: generic
+    checks: >-
+      no visible text shows a raw form of kit/rawforms.ts (vqa-detect.js raw-id); a digest whole or cut short is drawn
+      only by the one id component (kit/Identifier.svelte), mono or code no excuse, under the default, scale=1000,
+      state=long and empty=1 fixtures, folds and menus open, at 1440 (maintainer finding 2026-12-29). Part 3 of 4 (SHARD=2/4)
+    routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: raw-id-3
+    file: raw-id.mjs
+    class: generic
+    checks: >-
+      no visible text shows a raw form of kit/rawforms.ts (vqa-detect.js raw-id); a digest whole or cut short is drawn
+      only by the one id component (kit/Identifier.svelte), mono or code no excuse, under the default, scale=1000,
+      state=long and empty=1 fixtures, folds and menus open, at 1440 (maintainer finding 2026-12-29). Part 4 of 4 (SHARD=3/4)
     routes: route-map.yaml and extra-routes.yaml (every route)
   - job: label-occlusion
     file: label-occlusion.mjs

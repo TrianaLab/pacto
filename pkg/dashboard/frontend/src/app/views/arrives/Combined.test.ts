@@ -5,6 +5,7 @@ import Combined from './Combined.svelte';
 import { keepCombined } from './canvas.ts';
 import { api } from '../../../lib/api.ts';
 import { forget } from '../../data/core.ts';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; sessionStorage.clear(); vi.restoreAllMocks(); forget(); });
@@ -42,7 +43,7 @@ it('plans the combine as one change and its Review states the plan\'s sentences 
   const plan = vi.spyOn(api, 'blockPlan').mockImplementation(() => new Promise((f) => { answer = f; }) as never);
   keepCombined(COMBINE);
   app = mount(Combined, { target: document.body });
-  await settle(); await new Promise((f) => setTimeout(f, 400)); await settle(); // the field checks answer after CHECK_MS
+  await settle(); await checksIdle(); await settle(); // the field checks answer after CHECK_MS
   document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
   await settle();
   // until the plan answers, the Review shows the shared planning state and no sentence the page wrote

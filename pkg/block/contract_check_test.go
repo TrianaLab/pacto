@@ -24,7 +24,7 @@ func TestPlanRefusesAnInvalidContract(t *testing.T) {
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "notify"})
 	r, _ := refusal.As(err)
 	if r == nil || r.Code != refusal.ContractInvalid || r.Path != "service.origin" || len(p.Refusals) != 1 ||
-		!strings.Contains(r.Message, "digest") || !strings.HasSuffix(r.Message, "fix service.origin and plan again") {
+		!strings.Contains(r.Message, "digest") || !strings.HasSuffix(r.Message, "fix service.origin and plan again.") {
 		t.Fatalf("%+v %v", p.Refusals, err)
 	}
 	pinned := ref + `, digest: "sha256:` + strings.Repeat("0", 64) + `"`

@@ -2,6 +2,7 @@
 // and keeps each change beside its plan; publish() sends exactly the changes that were planned, each with its own intent
 // digest, so an edit after the preview can never publish new declarations under an old digest. A preview that answers
 // after a newer one started is dropped. After a publish the cache empties and the page reads again.
+import { holdCheck } from './checks.ts';
 import { api, type BlockChangeBody, type BlockPlan, type BlockPublished, type BlockPublishedSet } from '../../lib/api.ts';
 import { refusalOf, type Refusal } from './errors.ts';
 import { draftSaid, publishedSaid as said } from '../kit/vocab.ts';
@@ -119,7 +120,7 @@ async function laterRefusals(cs: readonly BlockChangeBody[]): Promise<Refusal[]>
   return each.flat();
 }
 export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal | Hold, o: { named?: boolean; set?: boolean; then?: (done: BlockPublishedSet) => BlockChangeBody[] | Promise<BlockChangeBody[]>; propose?: () => string; owner?: () => string } = {}) {
-  let seq = 0;
+  let seq = 0, soon: ReturnType<typeof setTimeout> | undefined, endSoon = () => {};
   const s: FlowState = $state({ plans: [] as Planned[], refused: null as Refusal | null, hold: null as Hold | null, error: undefined as unknown, busy: false, published: [] as BlockPublished[], steps: null as BlockPublishedSet | null, unconfirmed: [] as string[], later: [] as Refusal[] });
   // the team the changes go to as a draft: the flow's own rule, else the one decision over the owner of every change it
   // planned (cs: the changes a preview is about to plan, before any plan exists)
@@ -169,7 +170,11 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal | Hol
     },
     get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && !s.later?.length && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,
+    // previewSoon: the plan of the changes as they are typed, ms after the last key; the wait counts as a check on its way
+    // (data/checks.ts), so nothing reads the form as settled before its answer lands
+    previewSoon(ms: number) { reset(); clearTimeout(soon); endSoon(); const end = (endSoon = holdCheck()); soon = setTimeout(() => void this.preview().finally(end), ms); },
     async preview() {
+      const end = holdCheck(); try {
       reset();
       const my = seq;
       let cs: BlockChangeBody[] | Refusal | Hold;
@@ -190,6 +195,7 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal | Hol
       // R14-08 (RC46): one action is one request. A proposal of exactly these changes already waits (sent before a reload,
       // which laid its values over the page again): the flow reads as sent to that team, never as a change to send again
       if (proposing && snap.every((c) => waitingLike('blockDraftAsk', [c]))) s.published = snap.map((c) => ({ ref: c.name ?? c.kind, draft: true }) as BlockPublished);
+      } finally { end(); }
     },
     // signedIn: the person signed in again for this action already (the step a deletion publishes right after it)
     async publish(signedIn = false): Promise<boolean> {

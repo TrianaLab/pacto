@@ -13,8 +13,13 @@ let snapshot = '';
 // until the engine never caught up. Its answer lands, and the next move reads it again.
 const cleared: ((hard: boolean, moved: boolean) => void)[] = [];
 export const onClear = (f: (hard: boolean, moved: boolean) => void) => { cleared.push(f); };
-// asking: the cached reads still being answered
+// asking: the cached reads still being answered. Each one is a read on its way like a fact or a field check, so it holds
+// the page's one busy signal (__pactoFactsBusy, as data/checks.ts registers the checks): a control that waits on a read
+// (WhoCan's Ask them reading the team) never reads as settled while the read runs, on every page and at every scale
 const asking = new Set<Promise<unknown>>();
+{ const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => unknown[]; said: () => unknown[] }>; __pactoFactsBusy?: () => boolean };
+  (g.__pactoFactsHooks ??= new Set()).add({ busy: () => asking.size > 0, answers: () => [], said: () => [] });
+  g.__pactoFactsBusy ??= () => [...g.__pactoFactsHooks!].some((h) => h.busy()); }
 const clear = (hard = false, moved = false) => {
   if (moved) { for (const [k, p] of cache) if (!asking.has(p)) cache.delete(k); } else cache.clear();
   for (const f of cleared) f(hard, moved);

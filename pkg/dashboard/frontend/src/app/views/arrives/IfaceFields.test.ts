@@ -23,7 +23,7 @@ it('adds a field teams fill, in place, as one sentence of the interface\'s next 
   expect(document.querySelector('#iff-bad')?.textContent).toMatch(/is no field name: start with a letter/);
   type('name', 'retentionDays'); await checked();
   expect(document.querySelector('#iff-bad')).toBeNull();
-  expect(document.querySelector('[data-cf-review]')?.textContent).toBe('Review and publish (1)');
+  expect(document.querySelector('[data-cf-review]')?.textContent).toBe('Review and publish');
   type('default', '');
   expect(document.querySelector('[data-cf-review]')?.textContent, 'a field with no default plans nothing').toBe('Nothing to publish');
 });

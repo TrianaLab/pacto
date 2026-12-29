@@ -11,13 +11,13 @@ import (
 	"time"
 )
 
-// The GitOps steps of batch 2 (adoption-lib.sh git_server_*, argocd-lib.sh
+// The GitOps steps of batch 2 (the adoption Git host, argocd-lib.sh
 // install_argocd_core and the Flux installs gitops-flux.sh and
 // adoption-flux.sh made): the in-cluster Git host, the vendored Flux and the
 // pinned Argo CD core install, typed.
 
-// gitServerStep is the in-cluster smart-HTTP Git host (adoption-lib.sh
-// git_server_image and git_server_up): Source built static for the node's
+// gitServerStep is the in-cluster smart-HTTP Git host (the former
+// git_server_image and git_server_up of the adoption lib): Source built static for the node's
 // platform, in an image of Dockerfile on Base, loaded into Cluster and run
 // as Deployment and Service gitserver:8080 in Namespace, rolled out.
 //

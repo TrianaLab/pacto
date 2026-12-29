@@ -56,9 +56,11 @@ describe('P5: every validated form reads the live input', () => {
     flushSync();
     t.querySelector('button')!.click();
     expect(n, 'nothing runs while busy').toBe(0);
-    props.busy = false; flushSync();
+    // the kept click runs a task after the flush that freed it (9d9e6fe709, Act.kept.svelte.test.ts)
+    const task = () => new Promise((r) => setTimeout(r, 0));
+    props.busy = false; flushSync(); await task();
     expect(n, 'the kept click runs once').toBe(1);
-    props.busy = true; flushSync(); props.busy = false; flushSync();
+    props.busy = true; flushSync(); props.busy = false; flushSync(); await task();
     expect(n, 'and only once').toBe(1);
     unmount(c);
   });

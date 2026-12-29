@@ -214,19 +214,19 @@ func DraftVersion(change, pkg, head string) string {
 func Check(d Doc) []refusal.Refusal {
 	var out []refusal.Refusal
 	if _, err := semver.Parse(d.Version, semver.Strict); err != nil {
-		out = append(out, *refusal.New(refusal.ContractInvalid, "version", fmt.Sprintf("producer %s declares version %q, which is no semver version", d.Name, d.Version)))
+		out = append(out, *refusal.New(refusal.ContractInvalid, "version", fmt.Sprintf("The producer %s declares version %q, which is no semver version.", d.Name, d.Version)))
 	}
 	out = append(out, typeAndPackage(d.Spec)...)
 	for i, p := range d.Spec.Dependencies {
 		out = append(out, pin("spec.dependencies["+strconv.Itoa(i)+"].package", p.Package)...)
 	}
 	if len(d.Spec.Install) == 0 {
-		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "producer "+d.Name+" names no member to install on: set install to [{member: <a member cluster's name or UID>}], as pacto cluster list or pacto_fleet_clusters names it"))
+		out = append(out, *refusal.New(refusal.ParameterRequired, "spec.install", "The producer "+d.Name+" names no member to install on: set install to [{member: <a member cluster's name or UID>}], as pacto cluster list or pacto_fleet_clusters names it."))
 	}
 	for i, id := range d.Spec.Identity {
 		if id.Source == SourceSecret && id.SecretRef == "" {
 			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.identity["+strconv.Itoa(i)+"].secretRef",
-				"identity source Secret on "+id.Member+" names no secrets-store reference: Pacto never holds the credential"))
+				"The identity source Secret on "+id.Member+" names no secrets-store reference: Pacto never holds the credential."))
 		}
 	}
 	return out
@@ -241,7 +241,7 @@ func typeAndPackage(s Spec) []refusal.Refusal {
 			out = append(out, *refusal.New(refusal.ContractInvalid, "spec.package", "a hosted producer is published with its files and names no package"))
 		}
 		if s.Hosted == nil {
-			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.hosted", "a hosted producer names its base and files in spec.hosted"))
+			out = append(out, *refusal.New(refusal.ParameterRequired, "spec.hosted", "A hosted producer names its base and files in spec.hosted."))
 		}
 		return out
 	}

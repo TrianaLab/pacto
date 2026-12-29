@@ -24,7 +24,8 @@ export const figAttrs = (id: FigId, key = '') => ({ 'data-fig': id, 'data-fact':
 // nothing to observe yet, said so, never "part of the fleet could not be read (0% of what was read)"
 export function coverageSaid(coverage: number | null | undefined, partial: boolean, sources: { total: number; down: number } | null | undefined, read?: number): string {
   if (read === 0 && !sources?.down) return 'nothing to observe yet: Pacto reads no service here';
-  if (sources?.down) return `observed coverage unknown: ${sources.down} of ${sources.total} data ${sources.total === 1 ? 'source' : 'sources'} did not answer`;
+  // one figure, one place (2026-12-29): which sources did not answer, and how many, is Data sources' (its home)
+  if (sources?.down) return 'observed coverage unknown: some data sources did not answer';
   if (coverage == null) return 'observed coverage unknown';
   return partial ? `observed coverage unknown: part of the fleet could not be read (${coverage}% of what was read)` : `${coverage}% observed coverage`;
 }
@@ -33,7 +34,10 @@ export function coverageSaid(coverage: number | null | undefined, partial: boole
 // may not, what Pacto found running, and all of them: the sum of the three) over one interface category and family ('' every
 // one); null while read
 import { fact } from './fact.svelte.ts';
-export function offeringFacts(cat = '', fam = '') {
-  const o = cat || fam ? { object: `${cat}|${fam}` } : {};
+// offeringScope: the catalog figures' scope over Offerings' filters (pkg/facts offeringFilter): <category>|<family>, and
+// |<origin> once the Source filter names one (starter, own)
+export const offeringScope = (cat = '', fam = '', src = ''): { object?: string } => (cat || fam || src ? { object: src ? `${cat}|${fam}|${src}` : `${cat}|${fam}` } : {});
+export function offeringFacts(cat = '', fam = '', src = '') {
+  const o = offeringScope(cat, fam, src);
   return { declared: fact('offerings.declared', o), requestable: fact('offerings.requestable', o), unavailable: fact('offerings.unavailable', o), found: fact('offerings.found', o), all: fact('offerings.all', o) };
 }

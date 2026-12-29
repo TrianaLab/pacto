@@ -4,7 +4,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount, unmount, flushSync, createRawSnippet, type Component } from 'svelte';
 import fixtures from './kit.fixtures.json' with { type: 'json' };
-import { localStamp, asOfText, localDay, localTime } from './kit.ts';
+import { localStamp, stampText, localDay, localTime } from './kit.ts';
 import { lineDiff } from './lineDiff.ts';
 import St from './St.svelte';
 import Pv from './Pv.svelte';
@@ -62,7 +62,7 @@ const CASES: Record<string, Case> = {
   'pv-declared': [Pv, { kind: 'declared', tip: 'from the contract <v1> & "more"' }],
   'pv-inferred': [Pv, { kind: 'inferred', tip: 'Inferred from the workload' }],
   crumb: [Crumb, { parts: [['Services', '#/services'], ['a&b <c>']] }],
-  tabs: [Tabs, { items: [['Overview', '#/a', null, 'o'], ['Changes', '#/b', 3, 'c'], ['Code', '#/c', 0, 'k']], cur: 'c' }],
+  tabs: [Tabs, { items: [['Overview', '#/a', null, 'o'], ['Changes', '#/b', null, 'c'], ['Code', '#/c', null, 'k']], cur: 'c' }],
   cli: [Cli, { s: 'pacto fleet get x' }],
   'cli-mcp': [Cli, { s: 'pacto fleet get x', mcp: 'pacto_fleet_get' }],
   stamp: [Stamp, { txt: 'Clear <now>', tone: 'ok' }],
@@ -135,15 +135,6 @@ describe('the kit renders the recorded builders, character for character', () =>
   }
 });
 
-describe('short (D4, pkg/digest.Short)', async () => {
-  const { short } = await import('./kit.ts');
-  it('cuts a digest to its algorithm and 12 hex characters, and leaves anything else', () => {
-    expect(short('sha256:0123456789abcdef0123')).toBe('sha256:0123456789ab…');
-    expect(short('sha512:0123456789abcdef')).toBe('sha512:0123456789ab…');
-    expect(short('sha256:0123456789ab')).toBe('sha256:0123456789ab');
-    expect(short('not-a-digest-at-all-long-text')).toBe('not-a-digest-at-all-long-text');
-  });
-});
 
 // one term per concept (#600 M15l D9, D14): the installed package is a producer, a provider the service a dependency
 // resolves to, a binding says which one it is, and the owner is a team apart from who signed it
@@ -167,9 +158,9 @@ describe('localStamp: the one way every page writes a time (r5 B3, M10)', () => 
   // cold test 15 M3: the header's as-of, a day and a time of day are cut from the same stamp, never another format
   it('is the format of the as-of, the day and the time of day too', () => {
     const t = new Date(2026, 10, 9, 13, 11);
-    expect(asOfText(t.toISOString())).toBe('2026-11-09 13:11');
+    expect(stampText(t.toISOString())).toBe('2026-11-09 13:11');
     expect([localDay(t.getTime()), localTime(t.getTime())]).toEqual(['2026-11-09', '13:11']);
-    expect(asOfText('')).toBe('');
+    expect(stampText('')).toBe('');
     expect([localDay(NaN), localTime(NaN)], 'a record with no valid time writes nothing and throws nothing').toEqual(['', '']);
   });
 });

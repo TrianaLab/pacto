@@ -1,0 +1,58 @@
+# The gcpCloudSql adapter of the postgresql interface: a Cloud SQL for
+# PostgreSQL instance through the Crossplane GCP SQL provider. It honours
+# every core field and guarantee of the interface but backupBucket: Cloud
+# SQL keeps its own backups. The offering's binding sets its region and VPC
+# network (platform-owned extensions); a consumer may set tier, which makes
+# it non-portable.
+pactoVersion: "2.6"
+service:
+  name: postgresql-gcp-cloud-sql
+  version: 1.0.0
+  summary: PostgreSQL on Cloud SQL, with automated backups and point-in-time recovery
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0
+    adapter: gcpCloudSql
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-gcp-project readiness claim checks it.
+  - name: gcp-project
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 30
+      description: What the adapter composes, the network the binding sets, how the provider authenticates and what an instance costs
+    - id: point-in-time-recovery
+      type: document
+      category: backup-recovery
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 60
+      description: Automated daily backups and the transaction log, kept for backupRetentionDays, backups kept on delete and deletion protection
+    - id: setup-gcp-project
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The GCP SQL provider runs with a workload identity and the binding names the region and network; the check at the end of the setup steps passes

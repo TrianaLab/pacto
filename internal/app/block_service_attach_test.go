@@ -291,7 +291,7 @@ func TestServiceEditRefusesOneHostInTwoEnvironments(t *testing.T) {
 	two := map[string]any{"summary": "web2"}
 	_, err := e.attach(t, "web2", two)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
-		r.Message != "host web.example.com is asked for in both test and prod, which share a cluster: each environment of web2 serves its own host" {
+		r.Message != "The host web.example.com is asked for in both test and prod, which share a cluster: each environment of web2 serves its own host." {
 		t.Fatalf("got %v", err)
 	}
 	e.fleet.Clusters = []fleet.ClusterRecord{{Cluster: fleet.Cluster{ID: "hub"}}, {Cluster: fleet.Cluster{ID: "eu"}}}

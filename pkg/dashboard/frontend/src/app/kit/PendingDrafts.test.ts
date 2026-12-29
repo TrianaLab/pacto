@@ -42,7 +42,8 @@ it('says who publishes a pending draft before it lapses, never that a person sig
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
   await settle();
-  const line = a.querySelector('[data-draft="d1"] .s')!.textContent!;
+  // text diet: the row says a draft and when it lapses; who publishes it before then is its tooltip
+  const line = a.querySelector('[data-draft="d1"] .s')!.getAttribute('title')!;
   expect(line).not.toContain('signs it');
   expect(line).toMatch(/lapses on .+ unless team payments publishes it/);
 });
@@ -60,8 +61,9 @@ it('names an agent author as the agent, never its raw service account', async ()
   const a = document.createElement('div'); document.body.append(a);
   apps.push(mount(PendingDrafts, { target: a, props: { kind: 'service', name: 'pay' } }));
   await settle();
-  expect(a.textContent).toContain('planned by pay-agent (agent)');
-  expect(a.textContent).not.toContain('system:serviceaccount');
+  const tip = a.querySelector('[data-draft="d1"] .s')!.getAttribute('title')!;
+  expect(tip).toContain('planned by pay-agent (agent)');
+  expect(tip + a.textContent).not.toContain('system:serviceaccount');
 });
 
 // cold test 14 B1: the proposer opens their own draft (Review and publish is not theirs) and reads what it changes against
@@ -116,6 +118,6 @@ it('offers Withdraw to the author only and names the person an agent drafted for
     expect(a.querySelector('[data-draft="d1"] [data-act="draft-withdraw:d1"]')?.getAttribute('data-act-by'), 'her own draft: Withdraw, asked of her').toBe('alice');
     expect(a.querySelector('[data-draft="d2"] [data-act="draft-withdraw:d2"]'), 'an agent\'s draft: no Withdraw she cannot use').toBeNull();
     expect(asked.some((o) => o.endsWith('|pay-agent')), 'the agent\'s draft is asked of its author').toBe(true);
-    expect(a.querySelector('[data-draft="d2"]')!.textContent).toMatch(/for alice/);
+    expect(a.querySelector('[data-draft="d2"] .s')!.getAttribute('title')).toMatch(/for alice/);
   } finally { g.__pactoTestMay = prev; }
 });

@@ -180,8 +180,8 @@ func TestPlanRefusalsServed(t *testing.T) {
 	for _, r := range PlanRefusals(p) {
 		got = append(got, string(r.Code)+"@"+r.Path+"|"+r.Message)
 	}
-	want := []string{"PointerMoved@|from is \"a\" but the Stage runs \"b\"", "ArgumentInvalid@replicas|replicas must be between 0 and 10, not 15", "Unplannable@|an info code",
-		"Unplannable@|weekend", "Unplannable@|Pacto cannot tell the revision running in prod yet: reading", "GateFailed@reason|reason: say why", "Unplannable@|the scan failed"}
+	want := []string{"PointerMoved@|from is \"a\" but the Stage runs \"b\"", "ArgumentInvalid@replicas|Replicas must be between 0 and 10, not 15.", "Unplannable@|an info code",
+		"Unplannable@|weekend", "Unplannable@|Pacto cannot tell the revision running in prod yet: reading", "GateFailed@reason|Say why.", "Unplannable@|the scan failed"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("%q", got)
 	}

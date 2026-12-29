@@ -70,7 +70,9 @@ describe('fleet map render', () => {
     expect(share?.args[4]).toBeCloseTo(-Math.PI / 2 + Math.PI * 1.5);
     // Pills carry a glyph and a count, so severity never reads by colour alone.
     const texts = ctx.calls.filter((c) => c.name === 'fillText').map((c) => c.args[0]);
-    expect(texts).toEqual(expect.arrayContaining(['✕ 2', '▲ 3', 'Payments', 'Checkout', '3 services', '50% match']));
+    expect(texts).toEqual(expect.arrayContaining(['✕ 2', '▲ 3', 'Payments', 'Checkout']));
+    // text diet (2026-12-29): a bubble names its group; its count and match are its tip's and its page's
+    expect(texts.some((t) => /\bservices?$|% match$/.test(String(t)))).toBe(false);
     expect(ctx.calls.filter((c) => c.name === 'roundRect')).toHaveLength(2);
     expect(res.nodes).toBe(0);
     expect(res.labels.every((l) => l.size >= MIN_FONT)).toBe(true);
@@ -144,7 +146,8 @@ describe('fleet map render', () => {
     const nodes = Array.from({ length: 12 }, (_, i) => ({ x: (i % 4) * 8 - 12, y: 36 - Math.floor(i / 4) * 3, version: '1.2.3' }));
     const ctx = recordingContext();
     const res = render(ctx, withNodes(k, nodes, { reserved: [[0, top - 14, 800, top + 14]] }));
-    expect(res.labels.map((l) => l.text).some((t) => t.startsWith('Payments · '))).toBe(true);
+    // text diet (2026-12-29): the caption is the group's name and its marks, never its count
+    expect(res.labels.map((l) => l.text).some((t) => t === 'Payments')).toBe(true);
   });
   it('draws no label under the HUD or over the canvas edge', () => {
     const ctx = recordingContext();
@@ -159,7 +162,7 @@ describe('fleet map render', () => {
     const res = render(ctx, withNodes(K2, nodes));
     const names = res.labels.filter((l) => /^payments-\d+$/.test(l.text));
     expect(names.length).toBeGreaterThan(0);
-    expect(names.length).toBeLessThan(40);
+    expect(names.length).toBeLessThanOrEqual(40); // names alone (text diet): every one may fit
     for (const [i, a] of res.labels.entries()) {
       expect(a.size).toBeGreaterThanOrEqual(MIN_FONT);
       expect(a.x).toBeGreaterThanOrEqual(0);
@@ -230,11 +233,11 @@ describe('fleet map render', () => {
     expect(fills.some((c) => c.fillStyle === 'text3' && c.globalAlpha <= 0.3)).toBe(true);
     expect(fills.some((c) => c.fillStyle === 'err' && c.globalAlpha === 1)).toBe(true);
     expect(fills.some((c) => c.fillStyle === 'warn' && c.globalAlpha === 1)).toBe(true);
-    // At the Groups level a group with nothing wrong fades and its third line counts problems.
+    // At the Groups level a group with nothing wrong fades (text diet, 2026-12-29: its name alone, no count of its problems).
     const l0 = recordingContext();
     const big = mapAnswer().groups!.map((g) => ({ ...g, x: g.x * 2, r: g.r * 2 }));
     const res = render(l0, scene(0.8, { groups: big, mode: { kind: 'problems' } }));
-    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['5 flagged', '0 flagged']));
+    expect(texts(l0.calls)).toEqual(expect.arrayContaining(['has problems', 'no problems'])); // a state in words, never '5 flagged'
     expect(res.labels.length).toBeGreaterThan(0);
     const checkout = l0.calls.find((c) => c.name === 'fillText' && c.args[0] === 'Checkout');
     expect(checkout?.globalAlpha).toBeLessThan(1);
@@ -292,7 +295,7 @@ describe('fleet map render', () => {
     ] as MapGroup[];
     const ctx = recordingContext();
     render(ctx, scene(0.8, { groups, ribbons: [], groupBy: 'environment' }));
-    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', '5 running', 'prod', '3 running']));
+    expect(texts(ctx.calls)).toEqual(expect.arrayContaining(['Previews (2)', 'prod']));
   });
 
   it('wraps a dashed team name after its middle dash rather than dropping it (home-18)', () => {

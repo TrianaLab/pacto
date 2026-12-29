@@ -173,6 +173,23 @@ func PreviewChanges(changes []Change, id string, entry map[string]any) ([]Change
 	return out, nil
 }
 
+// EditSet is c's edit as its author set it: a preview's own environment
+// (add_environments, which PreviewChanges adds) is preview metadata, never
+// an edit of the block, so every reader of an edit (its shape, a blank
+// start's edit) reads the same fields and the preview's environment is
+// added once, by the preview.
+func EditSet(c Change) map[string]any {
+	if c.Edit == nil {
+		return nil
+	}
+	if c.Preview == "" {
+		return c.Edit.Set
+	}
+	set := maps.Clone(c.Edit.Set)
+	delete(set, previewEnvironmentsKey)
+	return set
+}
+
 // previewStarts are the starts of a new service a preview runs.
 var previewStarts = []string{"scratch", "workload", "external"}
 

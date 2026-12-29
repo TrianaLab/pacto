@@ -47,7 +47,7 @@ test.describe('unified audit round 3: builder, levels and drawings', () => {
     await expect(view(page).locator('[data-impl-adapters]'), 'the adapters are the next level').toHaveCount(0);
     await view(page).locator('[data-iff="name"]').fill('retentionDays');
     await view(page).locator('[data-iff="default"]').fill('7');
-    await expect(view(page).locator('[data-iface-fields] [data-cf-review]')).toHaveText('Review and publish (1)');
+    await expect(view(page).locator('[data-iface-fields] [data-cf-review]')).toHaveText('Review and publish');
     // the golden-path wizard names a golden path, never the offering
     await open(page, '#/build/new?goal=golden-path&step=1');
     await expect(view(page).locator('[data-bk-level]')).toHaveText('Here: the golden path');

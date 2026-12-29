@@ -72,8 +72,11 @@
   // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
   // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
+  // The kept click runs a task after the action is free, never inside the flush that freed it: the answer that ends the
+  // wait also lands what it waited for (a rename the name check passed is an edit, which resets the change flow), so a
+  // click run in that flush is undone by the edit it waited for. Busy again by then, it stays kept for the next free.
   let kept: { e: MouseEvent; at: number } | null = null;
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; if (!why && Date.now() - k.at < 4000) onclick?.(k.e); });
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (!why && Date.now() - k.at < 4000) onclick?.(k.e); }); });
   const press = (e: MouseEvent) => { if (busy) { kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 

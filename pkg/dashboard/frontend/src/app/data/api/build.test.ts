@@ -150,3 +150,15 @@ describe('adoptedWorkload', async () => {
     expect(adoptedWorkload('legacy-billing')).toBe('');
   });
 });
+
+// paths r2 (path-graph-9): the builder's "pick one Pacto found running" listed an external system (elasticache-redis),
+// whose adopt planned an empty workload; a workload start adopts only a found service whose key names a workload
+describe('workloadOfKey', async () => {
+  const { workloadOfKey } = await import('./build.ts');
+  it('names the workload of a Kubernetes key and nothing for any other found service', () => {
+    expect(workloadOfKey('k8s:hub/shop/Deployment/legacy-billing')).toBe('shop/Deployment/legacy-billing');
+    expect(workloadOfKey('k8s:hub%2Fshop%2FDeployment%2Flegacy-billing')).toBe('shop/Deployment/legacy-billing');
+    expect(workloadOfKey('external:elasticache-redis')).toBe('');
+    expect(workloadOfKey('elasticache-redis')).toBe('');
+  });
+});

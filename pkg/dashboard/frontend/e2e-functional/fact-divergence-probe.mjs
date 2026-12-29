@@ -28,6 +28,8 @@ const CASES = [
   [7, 'a To do says nothing to do with no open problem', [{ route: '#/services/a', html: `<p data-none="todo.fix" data-fact-at='{"service":"a"}'>Nothing to do on a.</p>`, served: { 'problems.open|{"service":"a"}': known(0) } }], {}, false],
   [7, 'an environment draws Stages to look at with no way to them', [{ route: '#/delivery', html: `<p>${fig('environment.attention', 13, '{"object":"prod"}')} to look at</p>` }], {}, true],
   [7, 'an environment draws Stages to look at as a link to them', [{ route: '#/delivery', html: `<p><a href="#/delivery?focus=env:prod">${fig('environment.attention', 13, '{"object":"prod"}')} to look at</a></p>` }], {}, false],
+  [7, 'a heading draws Stages to look at over its own list of links to each', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention"><li><a href="#/stages/a/prod">a</a></li><li><a href="#/stages/b/prod">b</a></li></ul></section>` }], {}, false],
+  [7, 'a heading draws Stages to look at over rows that open nothing', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention"><li>a</li><li>b</li></ul></section>` }], {}, true],
   [7, 'one request reads two states on two pages', [{ route: '#/offerings/requests', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Creating">cache · Creating, step 3 of 4</span></li></ul>' }, { route: '#/services/a', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">Claimed, not created</span></li></ul>' }], {}, true],
   [7, 'one request reads one state on two pages', [{ route: '#/offerings/requests', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">x</span></li></ul>' }, { route: '#/services/a', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">y</span></li></ul>' }], {}, false],
   [7, 'a canvas disc shows part of its domain without saying so', [{ route: '#/', html: `<canvas data-groups='[{"key":"payments","kind":"domain","n":29,"of":32,"said":"29 services"}]'></canvas>` }], {}, true],
@@ -90,6 +92,14 @@ const CASES = [
   [7, 'a person-scoped figure drawn as the fleet\'s', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('todo.decide', 3)} wait at a gate.</p></article>` }], {}, true],
   [7, 'a person-scoped figure addressed to its reader', [{ route: '#/', html: `<article class="card"><h3>Delivery</h3><p>${fig('todo.own.decide', 3)} for you</p></article>` }], {}, false],
   [7, 'a fleet figure on a fleet card', [{ route: '#/', html: `<article class="card"><h3>Breaking-change impact</h3><p>${fig('decisions.waiting', 3)} wait at a gate.</p></article>` }], {}, false],
+  // rule 8 (one figure, one place, 2026-12-29): a bare count on a chip, and a figure away from its home over another scope
+  [8, 'a chip draws a bare count', [{ route: '#/delivery', html: '<p><span class="chip">dev → staging → prod 12 services</span></p>' }], {}, true],
+  [8, 'a version, a date, a duration and a score are no counts', [{ route: '#/delivery', html: '<p>payments 1.3.0 since 2026-11-09 12:35 GMT+1, 7 weeks, raise readiness from 50 to 80 in eu-west-1</p>' }], {}, false],
+  [8, 'a figure away from its home over a scope its home never draws', [{ route: '#/', html: `<p>${fig('services.error', 32)}</p>` }, { route: '#/delivery', html: `<p>${fig('services.error', 31, '{"team":"payments"}')}</p>` }], {}, true],
+  [8, 'a figure away from its home is the identical fact its home draws', [{ route: '#/', html: `<p>${fig('services.error', 32, '{"team":"payments"}')}</p>` }, { route: '#/delivery', html: `<p>${fig('services.error', 32, '{"team":"payments"}')}</p>` }], {}, false],
+  [8, 'a population over one object is at home on that object\'s page', [{ route: '#/domains/payments', html: `<p>${fig('services.error', 4, '{"domain":"payments"}')}</p>` }], {}, false],
+  [8, 'a drawing that declares its key draws its numbers at that key\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, false],
+  [8, 'a drawing that declares its key draws bare numbers away from that key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, true],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

@@ -579,7 +579,7 @@ describe('a data box\'s restore and backup dialogs', () => {
   });
 
   // R15-forms: a moment is judged by the restore gate (the plan's pacto.restore verdict), never by a copy of its rule here
-  const EARLY = 'pointInTime 2026-11-20T00:00:00.000Z is no moment database can return to: the earliest moment it can return to is 2026-12-01T00:00:00Z';
+  const EARLY = 'The configuration database cannot return to 2026-11-20T00:00:00.000Z: the earliest moment it can return to is 2026-12-01T00:00:00Z.';
   const gate = (plan: { mockImplementation: (f: (b: { restore?: { pointInTime?: string } }) => Promise<unknown>) => unknown }) => plan.mockImplementation(async (b) => ((b.restore?.pointInTime ?? '9') < '2026-12-01' ? { predicted: 'Rejected', verdicts: [{ gate: 'pacto.restore', result: 'Fail', message: EARLY, citation: { code: 'RestoreNotAllowed' } }], refusals: [{ code: 'RestoreNotAllowed', path: 'pointInTime', message: EARLY }] } : { intentDigest: 'sha256:r', predicted: 'Approve' }));
   it('cold test 11 B3: the restore gate refuses a moment outside the recovery record at the field, and the picker is bounded by it', async () => {
     const { open, plan } = await box([{ name: 'db-0200', kind: 'Backup.postgresql.cnpg.io', at: '2026-12-04T02:00:00Z', status: 'succeeded' }]);

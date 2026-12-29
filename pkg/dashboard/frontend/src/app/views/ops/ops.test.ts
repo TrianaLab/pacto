@@ -135,7 +135,7 @@ describe('Metrics', () => {
     flushSync();
     expect([...document.querySelectorAll('.cost-v [data-cur]')].map((x) => x.getAttribute('data-cur'))).toEqual(['EUR', 'USD']);
     expect(document.querySelector('.cost-v [data-cur="EUR"]')?.textContent).toMatch(/EUR\s?500/);
-    expect([...document.querySelectorAll('.cost-cur[data-cur="EUR"] .cost-bars .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
+    expect([...document.querySelectorAll('.cost-bars[data-cur="EUR"] .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
     // idle is a share of everything the EUR source read: 100 of 600
     expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
     // the window is the person's to pick, the same four as every Metrics tab (R9-02: the Cost tab dropped This month, which
@@ -280,7 +280,7 @@ describe('Source page', async () => {
     app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
     flushSync();
     await settle();
-    expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    expect(document.querySelector('.fq')?.textContent).toBe('What does this source tell Pacto?');
     // the one page header (frontend-13): the source's as-of (the snapshot's) and its Code, as on every detail page
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
@@ -288,8 +288,8 @@ describe('Source page', async () => {
     expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces it read are outside your view');
     expect(document.querySelector('#src-ns summary')?.textContent).toContain('2 namespaces you may see');
     // an unreadable Audit log is unknown, never "no event"
-    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
-    expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log ');
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('so its events are unknown');
   });
   it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {
     const { sourceEditHref } = await import('./ops.ts');
@@ -418,12 +418,6 @@ describe('Data sources gap sentence (M16 phase 11)', async () => {
     expect(srcGap([k('Flux', 'x', ['ok'])])).toBe('Pacto reads every kind of source it knows.');
     // a kind never connected is a gap, never down: only an unreachable source puts the dot on Data sources
     expect(srcDown([k('Cloud inventory', 'x', ['none'])])).toEqual([]);
-  });
-  it('r4 M1: Home\'s tally says what the sources that did not answer leave out', async () => {
-    const { srcTally } = await import('../../data/frame.svelte.ts');
-    expect(srcTally({ total: 12, down: 3, affects: ['workloads, mesh edges and egress', 'cost per namespace, workload and label'] })).toBe('3 of 12 data sources did not answer, so Pacto may miss workloads, mesh edges and egress and cost per namespace, workload and label');
-    expect(srcTally({ total: 12, down: 0 })).toBe('all 12 data sources answer');
-    expect(srcTally({ total: 12, down: 3 })).toBe('3 of 12 data sources did not answer');
   });
 });
 

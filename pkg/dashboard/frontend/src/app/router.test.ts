@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { guardLeave, leaveAsk, route, pageKey, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
+import { guardLeave, leaveAsk, route, pageKey, samePage, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
 import { navKey } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
@@ -89,6 +89,18 @@ describe('the port router', () => {
     expect(route('#/fleet/services/gifts?declare=1')).toEqual({ kind: 'redirect', to: '#/build/service?adopt=gifts&declare=1&from=service%3Agifts' });
     expect(route('#/build?focus=env:prod')).toEqual({ kind: 'redirect', to: '#/build/path?focus=env%3Aprod' });
     expect(route('#/build?mode=code')).toEqual({ kind: 'redirect', to: '#/build/advanced' });
+  });
+
+  // D-168: a link never points at the page it is on; a tab's own path (a service's /history) is that page too, so every
+  // "is this the page I am on" reads samePage, never a hand comparison of two addresses (the audit row of a service's
+  // History tab linked to the service page it was on)
+  it('reads the tabs of one page as that page, and no source compares two addresses by hand', () => {
+    expect(samePage('#/services/a', '#/services/a/history?x=1')).toBe(true);
+    expect(samePage('#/services/a?tab=history', '#/services/a/cost')).toBe(true);
+    expect(samePage('#/services/a', '#/services/b')).toBe(false);
+    const files: string[] = []; const walk = (d: string) => { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (/\.(ts|svelte)$/.test(f) && !/\.test\.ts$/.test(f)) files.push(p); } }; walk(join(__dirname, '..'));
+    const hand = /split\('\?'\)\[0\]\s*[!=]==?\s*location\.hash\.split\('\?'\)\[0\]|location\.hash\.split\('\?'\)\[0\]\s*[!=]==?\s*\w+\.split\('\?'\)\[0\]/;
+    expect(files.filter((f) => hand.test(readFileSync(f, 'utf8'))).map((f) => f.slice(f.indexOf('src/')))).toEqual([]);
   });
 
   it('keys a page without its drill', () => {

@@ -26,7 +26,6 @@ const TEAM_BY_HAND: Record<string, number> = {
   'kit/ChangeFlow.svelte': 2,
   'kit/Declare.svelte': 2,
   'kit/OwnerLine.svelte': 1,
-  'kit/PendingDrafts.svelte': 1,
   'kit/WhoCan.svelte': 11,
   'kit/acting.ts': 6,
   'kit/kit.ts': 1,
@@ -42,7 +41,7 @@ const TEAM_BY_HAND: Record<string, number> = {
   'views/entity/ViewOwner.svelte': 3,
   'views/entity/ViewService.svelte': 1,
   'views/offerings/ViewOffering.svelte': 1,
-  'views/offerings/ViewOfferings.svelte': 2,
+  'views/offerings/ViewOfferings.svelte': 1,
   'views/ops/ViewConnect.svelte': 4,
   'views/ops/ViewMetrics.svelte': 1,
 };

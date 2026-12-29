@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
 import type { Locator } from '@playwright/test';
-import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, offerFound } from './lib';
+import { test, expect, open, view, title, api, ctl, act, unknownEntity, refusedWithReason, codeOf, settled, fx, signInAgain, publishes, pickOwner, offerFound } from './lib';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROUTES = ['route-map.yaml', 'extra-routes.yaml'].flatMap((f) => (yaml.load(fs.readFileSync(path.join(HERE, '..', f), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes);
@@ -20,10 +20,13 @@ test.describe('UC-OFFER-REQUEST', () => {
   const counter = () => { let n = 0; return { n: () => n, click: async (l: Locator) => { n++; await l.click(); } }; };
   const NO_PG = 'payments-webhooks'; // the seeded payments-team service that uses no PostgreSQL (seed_spec_test.go)
   // the demo seeds every starter catalog offering (#600 M16 phase 13b-2): Offerings lists them with their categories,
-  // each named as from the Pacto starter catalog, and Build names them the same way
+  // the Source filter keeps the Pacto starter catalog's, and Build names them the same way
   test('[UC-OFFER-REQUEST] edge: the starter catalog offerings are listed with their own categories, from the Pacto starter catalog', async ({ page }) => {
     await open(page, '#/offerings');
-    await expect(view(page).locator('[data-starter="agent-sandbox"]'), 'agent-sandbox is from the starter catalog').toHaveText(/from the Pacto starter catalog/);
+    // where an offering comes from is a filter (text diet): the starter catalog's keeps agent-sandbox
+    await view(page).locator('[data-off-src] a', { hasText: 'The Pacto starter catalog' }).click();
+    await expect(view(page).locator('[data-ent="off:agent-sandbox"]'), 'agent-sandbox is from the starter catalog').toBeVisible();
+    await open(page, '#/offerings');
     await expect(view(page).getByRole('link', { name: 'ai', exact: true }), 'its category ai is a filter').toBeVisible();
     // what you can choose folds on each card (13c), and what you cannot request folds under the grid, counted whole (13e)
     // each offering draws its family's model (13c): an agent sandbox is drawn as its own model, not as an environment
@@ -181,8 +184,7 @@ test.describe('UC-GP-CREATE', () => {
     const side = view(page).locator('.cb-side');
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
-    const owner = side.locator('[name="svc.owner"]');
-    if (await owner.count() && !(await owner.inputValue())) await owner.selectOption('payments', { force: true });
+    await pickOwner(side);
     await click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });

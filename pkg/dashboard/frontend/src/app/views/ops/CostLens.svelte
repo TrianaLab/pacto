@@ -57,17 +57,18 @@ import { costSourceRead } from '../../data/facts.ts';
     <div class="kpi"><div class="l">Managed services</div><div class="v">{cost.managed === 'unknown' ? 'Unknown' : cost.managed}</div><div class="s">{#if cost.managed === 'unknown'}no cloud billing export is read; <a href="#/settings">configure Cloud costs</a>{:else}from the cloud bill{/if}</div></div>
   </div>
   {#if costMonthSaid(route.query.get('window'))}<p class="more" data-cost-month>{costMonthSaid(route.query.get('window'))}</p>{/if}
-  {#each G as g, gi (g.cur)}
-    <div class="grid g2 cost-cur" data-cur={g.cur}>
+  <div class="grid g2 cost-cur">
+    <div>{#each G as g, gi (g.cur)}
       <Fig question="Who spends what in {g.cur}, by {group}?" answer="The largest, last {win}, from OpenCost on {g.src} · as of {asOf}.">
         {#if !gi}<div class="bar cost-by"><span class="seg" role="group" aria-label="Group cost by">{#each COST_BY as [k] (k)}<a class="segb" href={withQ(pathOf(), { by: k })} aria-current={group === k ? 'true' : undefined}>{k[0].toUpperCase() + k.slice(1)}</a>{/each}</span></div>{/if}
-        <ol class="bars hb cost-bars">{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
+        <ol class="bars hb cost-bars" data-cur={g.cur}>{#each g.top as r (r.key)}<li><span class="t1"><bdi>{label(r.key, r.unknown)}</bdi></span><span class="hb-b"><span style="inline-size:{Math.max(2, (r.x / g.mx) * 100)}%"></span></span><span class="r">{money(r.x, g.cur)} <span class="visually-hidden">from OpenCost on {g.src} · as of {asOf}</span></span></li>{/each}</ol>
       </Fig>
-      <Fig question="Is spending in {g.cur} going up?" answer="Each OpenCost source reports one window of spend.">
-        <Empty title="No spending over time" why="OpenCost on {g.src} reports the last {win} as one figure, with no figure per day or week." act={{ label: 'See its data source', href: '#/sources' }} />
-      </Fig>
-    </div>
-  {/each}
+    {/each}</div>
+    <!-- one trend answer for every currency: each source reports one window, so spending over time is unknown once, not per currency -->
+    <Fig question="Is spending going up?" answer="Each OpenCost source reports one window of spend.">
+      <Empty title="No spending over time" why="OpenCost on {G.map((g) => g.src).join(' and ')} reports the last {win} as one figure, with no figure per day or week." act={{ label: 'See its data source', href: '#/sources' }} />
+    </Fig>
+  </div>
   <Cli s="pacto fleet cost --by {apiBy} --window {cost.window}{own.map((o) => ' --owner ' + o).join('')}" mcp="pacto_fleet_cost" />
   <div class="actions"><AgentPrompt spec={promptOf(costSpec(`the fleet by ${group}`, `from OpenCost on ${G.map((g) => g.src).join(' and ')} · as of ${asOf}`, `pacto fleet cost --by ${apiBy} --window ${cost.window}${own.map((o) => ' --owner ' + o).join('')}`, `pacto_fleet_cost {by: ${apiBy}, window: ${cost.window}${own.length ? `, owner: ${JSON.stringify(own)}` : ''}}`))} /></div>
 {/if}

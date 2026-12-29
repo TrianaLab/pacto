@@ -188,11 +188,13 @@ func entityFilterFromCmd(cmd *cobra.Command, text string) fleet.EntityFilter {
 }
 
 // addTaxonomyFlags adds --category and --family, the interface taxonomy
-// filters (MQ7) the entity and offering lists share.
+// filters (MQ7) the entity and offering lists share, and --origin, where an
+// offering comes from (Offerings' Source filter).
 func addTaxonomyFlags(cmd *cobra.Command) {
 	f := cmd.Flags()
 	f.String("category", "", "interfaces, adapters and implementing offerings of this interface category; the table: "+fleet.TaxonomyText())
 	f.String("family", "", "interfaces, adapters and implementing offerings of this interface family, from the same table")
+	f.String("origin", "", "offerings imported from the Pacto starter catalog ("+fleet.OriginStarter+") or the platform's own ("+fleet.OriginOwn+")")
 	_ = cmd.RegisterFlagCompletionFunc("category", staticCompletions(slices.Sorted(maps.Keys(validation.InterfaceTaxonomy()))...))
 }
 
@@ -200,6 +202,7 @@ func addTaxonomyFlags(cmd *cobra.Command) {
 func taxonomyFilterFromCmd(cmd *cobra.Command, f *fleet.EntityFilter) {
 	f.Category, _ = cmd.Flags().GetString("category")
 	f.Family, _ = cmd.Flags().GetString("family")
+	f.Origin, _ = cmd.Flags().GetString("origin")
 }
 
 // addRepositoryFlags adds the filters that keep repositories only.

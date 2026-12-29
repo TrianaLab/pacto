@@ -374,12 +374,12 @@ steps:
     do:
       - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
         save: PACK
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       # One Configuration per package the plan installs, never a count
       # pinned here.
       - platformJQ:
           run: [cat, "${WORK}/catalog-plan.json"]
-          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-(aws-rds|gcp-cloud-sql|azure-flexible-server)$") | not)) | length'
         save: CFGS
       - platformJQ:
           run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]
@@ -612,9 +612,10 @@ steps:
       - run: [helm, upgrade, pacto-operator, "${EXT_CHART}", -n, "${NS}", --reuse-values, -f, "${WORK}/attester-values.yaml", --wait, --timeout, 300s]
         because: helm upgrade listing the organization's CI as an adapter attester rolls out
       # The binding: staging takes acme-postgres, every other environment
-      # keeps the starter default. Staging hosts no production and the
-      # adapter writes the interface's own composite kind, so no person is
-      # needed (D16).
+      # keeps the starter default. A binding that changes what any
+      # environment binds asks a person (BindingNeedsPerson, RC62), even an
+      # adapter of the interface's own composite kind in an environment that
+      # hosts no production: carol publishes it as herself.
       - platformJQ:
           pacto: [block, plan, offering/postgresql, --registry, "${REG_HOST}/acme", --set, "adapters.staging.ref=${ACME_REF}", --detected, "k8s:${NS}/${DETECTED}",
             --trusted-root, "${KEYS}/trusted_root.json", --delivery-trust, "${WORK}/targets-trust.yaml", -o, json]
@@ -624,8 +625,8 @@ steps:
         because: pacto block plan offering/postgresql --set adapters.staging.ref plans
       - platformJQ:
           input: ${BIND_PLAN}
-          filter: '[.needsPerson[]?] | index("BindingNeedsPerson") | not'
-        because: binding staging to an adapter of the interface's own kind needs no person
+          filter: '[.needsPerson[]?] | index("BindingNeedsPerson")'
+        because: binding staging to another adapter asks a person (BindingNeedsPerson)
       - platformJQ:
           input: ${BIND_PLAN}
           filter: '[.notes[]? | .code] | index("ADAPTER_PARTIAL_COVERAGE")'
@@ -658,7 +659,7 @@ steps:
           raw: true
         save: PG_BOUND
         because: the binding publish names a version
-      - pass: "acme-postgres is attested by ${CI_SUBJECT} and bound in staging: postgresql ${PG_BOUND} (partial coverage noted, no person needed)"
+      - pass: "acme-postgres is attested by ${CI_SUBJECT} and bound in staging: postgresql ${PG_BOUND} (partial coverage noted, published by a person)"
       # reports sets a cloudnativepg extension: in staging, where
       # acme-postgres is bound, the provision renders without it
       # (EXTENSION_NOT_APPLIED) and the composite picks the organization's

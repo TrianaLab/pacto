@@ -42,7 +42,7 @@ func checkProviderReferences(t *testing.T, doc []byte, with func(map[string]any,
 	if rs := CheckReferences(doc, ext, with(nil, "down")); len(rs) != 1 || rs[0].Code != refusal.RegistryUnreadable || !strings.Contains(rs[0].Message, "(down)") {
 		t.Fatalf("settings unreadable: %+v", rs)
 	}
-	if rs := CheckReferences(doc, ext, with(settings, "")); len(rs) != 1 || !strings.Contains(rs[0].Message, "the provider nobody is not one of delivery.gates.providers") {
+	if rs := CheckReferences(doc, ext, with(settings, "")); len(rs) != 1 || !strings.Contains(rs[0].Message, "The provider nobody is not one of delivery.gates.providers") {
 		t.Fatalf("a provider settings lacks: %+v", rs)
 	}
 	if rs := CheckReferences(doc, map[string]any{"type": "external", "provider": "scan"}, with(settings, "")); rs != nil {
@@ -69,7 +69,7 @@ func checkApproverReferences(t *testing.T, doc []byte, with func(map[string]any,
 	if rs := CheckReferences(doc, approval, with(map[string]any{}, "")); rs != nil {
 		t.Fatalf("teams settings lists none of: %+v", rs)
 	}
-	if rs := CheckReferences(doc, approval, with(settings, "")); len(rs) != 1 || !strings.Contains(rs[0].Message, "the team release is not one of declare.teams") {
+	if rs := CheckReferences(doc, approval, with(settings, "")); len(rs) != 1 || !strings.Contains(rs[0].Message, "The team release is not one of declare.teams") {
 		t.Fatalf("a team settings lacks: %+v", rs)
 	}
 }

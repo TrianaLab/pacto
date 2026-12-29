@@ -37,7 +37,7 @@ export function offlineService(d: Details): ServiceModel {
     callers: { key: 'service.callers', object: d.name }, hiddenConsumers: null, deps: depsOf(d), targets: [], completeness: [], sources: [{ key: d.source, label: d.source, status: 'unknown' }],
     capabilities: [], limitations: [], offering: d.offering, problems: [], code: codeOf(d),
     envs: envs(d), claims: [], sbom: null, aud: NONE, wins: [],
-    workload: '', observed: null, stages: null, ladders: null, budgets: null, cost: null, obsUrl: '', security: null,
+    workload: '', observed: null, stages: null, ladders: null, budgets: null, obsUrl: '', security: null,
   };
 }
 

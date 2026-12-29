@@ -6,6 +6,7 @@ import { loaded, machineFactor } from './page';
 import { overlapCheck } from './iso-overlap';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { itemPk } from '../src/app/data/api/findings';
+import { HOMES, homeRx } from '../e2e-functional/fact-divergence-lib.mjs';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1280x800,
@@ -147,22 +148,39 @@ const LABELS = 'h1,h2,h3,h4,h5,h6,summary,caption,legend,label,th,dt,dd,button,a
 /** totalProblems: every read the server paged states its true total in an element that labels a list (LABELS, or an
  *  aria-label), shown, as a whole number: 12 is never read off 120, 2026-12-01, 09:12 or 1.2k. The page's text and the reads are taken
  *  in one task, so a live refresh between them cannot pair one answer with another's text, and a read asked again (the
- *  demo's promoter refreshes every 9 s) owes only its newest answer. */
+ *  demo's promoter refreshes every 9 s) owes only its newest answer.
+ *  One figure, one place (maintainer 2026-12-29): a read of a population the fact registry homes (READ_KEY, pkg/facts
+ *  homes.go through testdata/facts-homes.json) owes its total only at that home; any other page owes a shown link there
+ *  that states no number (the Audit log section's Open in Audit log), never the total. */
+// READ_KEY: the registry fact whose population a paged read lists, by its operation: the Audit log's events, the open
+// findings, the services with a contract and the ones only found running
+const READ_KEY: [RegExp, string][] = [[/^GET \/api\/audit\?/, 'audit.events'], [/^GET \/api\/fleet\/attention\?/, 'findings.open'],
+  [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=declared\b/, 'services.declared'], [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=inferred\b/, 'services.inferred']];
+const pathOf = (h: string) => h.replace(/^[^#]*/, '').split('?')[0].replace(/\/$/, '') || '#';
+const homeOfRead = (p: string): string => { const k = READ_KEY.find(([re]) => re.test(p))?.[1]; return k ? (HOMES as Record<string, string>)[k] ?? '' : ''; };
+
 async function totalProblems(page: Page, mark: number): Promise<string[]> {
-  const { labels, served } = await page.evaluate(({ m, sel }) => {
+  const { labels, links, here, served } = await page.evaluate(({ m, sel }) => {
     const shown = (el: Element) => (el as HTMLElement).offsetParent !== null || el.closest('details') !== null;
     const out: string[] = [];
     // Chromium lays a closed fold's body out of view, so its innerText is empty: a fold's body is read as its text
     for (const el of document.querySelectorAll(sel)) if (shown(el)) out.push((el.closest('details:not([open])') ? el.textContent : (el as HTMLElement).innerText) ?? '');
     // a hidden element's label states nothing to anyone: only a shown element's aria-label counts
     for (const el of document.querySelectorAll('[aria-label]')) if (shown(el)) out.push(el.getAttribute('aria-label') ?? '');
-    return { labels: out, served: (window as unknown as Win).__served!.slice(m) };
+    // the page's own links (never the sidebar's), each with whether it states a number
+    const links = [...document.querySelectorAll('main a[href]')].filter(shown).map((a) => ({ href: a.getAttribute('href') ?? '', bare: !/\d/.test(a.textContent ?? '') }));
+    return { labels: out, links, here: location.hash, served: (window as unknown as Win).__served!.slice(m) };
   }, { m: mark, sel: LABELS });
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
   const out: string[] = [];
   for (const r of newest.values()) {
     if (r.total === undefined || POLLS.has(r.path) || JOINED.test(r.path)) continue;
     const n = r.total;
+    const home = homeOfRead(r.path);
+    if (home && !homeRx(home.replace(/\/$/, '') || '#').test(pathOf(here))) {
+      if (!links.some((l) => l.bare && homeRx(home.replace(/\/$/, '') || '#').test(pathOf(l.href)))) out.push(`${r.path} lists part of what ${home} counts, and no link there with no number leads to it`);
+      continue;
+    }
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
     const whole = forms.map((f) => new RegExp(`(^|[^\\d.,:/-])${f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\d]|[.,:/-]\\d)`));
     if (!labels.some((t) => whole.some((re) => re.test(t)))) out.push(`${r.path} answers a total of ${n} that no list label states`);
@@ -193,7 +211,10 @@ async function factProblems(page: Page, across?: Map<string, Map<string, string>
       if (!shown(el)) continue;
       const v = (el.getAttribute('data-fact-value') ?? el.getAttribute('data-fig-value') ?? el.textContent ?? '').match(/\d[\d,.]*/)?.[0]?.replace(/,/g, '');
       const sc = el.getAttribute('data-fig-scope') ?? '';
-      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : 'page');
+      // the fact's identity is its key over its object and its scope (data-fact-at), as fact-divergence rule 1 reads it:
+      // services.error over each domain disc of Home's map is one fact per domain, never one page figure
+      const at = el.getAttribute('data-fact-at') ?? '';
+      const of = el.getAttribute('data-fact-of') ?? (sc.includes(':') ? sc.slice(sc.indexOf(':') + 1) : at && at !== '{}' ? at : 'page');
       if (v) add(`fact ${el.getAttribute('data-fact')} (${of})`, v);
       if (v && el.hasAttribute('data-fact-of')) objects.push([`${el.getAttribute('data-fact')} of ${el.getAttribute('data-fact-of')}`, v]);
     }

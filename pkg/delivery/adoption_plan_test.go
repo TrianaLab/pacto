@@ -326,3 +326,23 @@ func TestPlanAdoptionReleaseOfASwitchedSourceReturns(t *testing.T) {
 		t.Fatalf("an object that applied from OCI before Pacto moves a source: %+v", p.Source)
 	}
 }
+
+// Every declaration sentence names its object as NamedIn reads it, and no
+// other object: a switch's reason is that sentence, and the CLI finds the
+// switch of an object by it, so the words that write it and the words that
+// read it can never drift apart.
+func TestDeclarationSentenceIsNamedIn(t *testing.T) {
+	steps := []AdoptionStep{AdoptionObserve, AdoptionGate, AdoptionOCI}
+	for _, o := range []DeclaredObject{{Kind: KindApplication, Namespace: "payments", Name: "payments"}, {Kind: KindKustomization, Namespace: "flux-system", Name: "a"}} {
+		other := o
+		other.Name += "-other"
+		for _, current := range steps {
+			for _, step := range steps {
+				s := declarationSentence(o, current, step)
+				if !o.NamedIn(s) || other.NamedIn(s) {
+					t.Errorf("%s -> %s: %q names %v: %t, %v: %t", current, step, s, o, o.NamedIn(s), other, other.NamedIn(s))
+				}
+			}
+		}
+	}
+}

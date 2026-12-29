@@ -401,7 +401,7 @@ describe('the found-running to-do', () => {
   });
   it('counts several and opens the found-running lens', () => {
     const [x] = review('review:found 3');
-    expect(x.title).toBe('Declare the 3 services Pacto found running with no contract');
+    expect(x.title).toBe('Declare the services Pacto found running with no contract');
     expect(x.href).toContain('lens=inferred');
   });
 });

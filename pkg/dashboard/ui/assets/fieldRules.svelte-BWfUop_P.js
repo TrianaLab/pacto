@@ -1,1 +1,0 @@
-import{Jl as e,Js as t,Ml as n,Os as r,Xl as i}from"./index-DgLJmcLA.js";var a=i(null),o=null,s=()=>{if(!o){let n=t.fieldRules().then(t=>{o===n&&e(a,t,!0)},()=>{o===n&&(o=null)});o=n}return n(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;r(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};

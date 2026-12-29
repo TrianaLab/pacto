@@ -4,7 +4,7 @@
 // connection, preview with Extend and publish, and start a new service from a golden path. Each journey counts its clicks;
 // a layout pass checks both themes at three sizes, and a geometry pass checks the drawing.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, signInAgain, inMore } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, pickOwner, signInAgain, inMore } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
@@ -464,7 +464,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await c.click(gp);
     await expect(view(page).locator('h1'), 'the new service is the one it builds').toHaveText(/^New service /);
     await view(page).locator('[name="svc.name"]').fill('e2e-gp-svc'); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
+    await pickOwner(view(page)); // U04: picked from the known teams
     await expect(view(page).locator('h1')).toHaveText('New service e2e-gp-svc');
     await c.click(view(page).locator('[data-cf-review]'));
     const d = page.locator('[data-cf-drawer]');
@@ -515,7 +515,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
     await view(page).locator('[name="svc.name"]').fill(NAME); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
+    await pickOwner(view(page)); // U04: picked from the known teams
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -733,13 +733,15 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 20_000 });
   });
 
-  test('[UC-SERVICE-BUILD] edge: B7 an empty name says so at the field and keeps the draft; C10 a golden-path draft is named after it and owned by your team', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: B7 an empty name says so at the field and keeps the draft; C10 a golden-path draft is named after it and its owner is the person\'s pick', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="golden-path"]').first().click();
     const name = view(page).locator('[name="svc.name"]');
     await expect(name, 'the name takes the focus').toBeFocused();
-    await expect(name, 'named after the team and the template, never svc').toHaveValue(/^payments-/);
-    await expect(view(page).locator('[name="svc.owner"]'), 'owned by your team').toHaveValue('payments');
+    // Alice is on two teams, so no owner is picked for her (/api/me owner, 0a22349c59): the draft is named after the golden
+    // path alone and its owner waits for her pick
+    await expect(name, 'named after the template, never svc').toHaveValue(/^http-service/);
+    await expect(view(page).locator('[name="svc.owner"]'), 'no team picked for a person on two').toHaveValue('');
     const was = await name.inputValue();
     await name.fill(''); await name.press('Tab');
     // R15-forms: the server's name rule says it (validation.NameRefusal, POST /api/field-check), as every write does

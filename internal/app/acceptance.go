@@ -576,16 +576,16 @@ func checkException(v delivery.AcceptedVulnerability, now time.Time) error {
 	field, msg := "", ""
 	switch {
 	case !vulnerabilityID.MatchString(v.ID) && v.Withdrawn:
-		field, msg = "--withdraw-vulnerability", "name the vulnerability whose exception you withdraw by its id, such as CVE-2026-0001"
+		field, msg = "--withdraw-vulnerability", "Name the vulnerability whose exception you withdraw by its id, such as CVE-2026-0001."
 	case !vulnerabilityID.MatchString(v.ID):
-		field, msg = "--accept-vulnerability", "name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
+		field, msg = "--accept-vulnerability", "Name the vulnerability you accept by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx."
 	case v.Withdrawn && v.Until != "":
-		field, msg = "--until", "a withdrawal ends the exception now: drop --until"
+		field, msg = "--until", "A withdrawal ends the exception now: drop --until."
 	case v.Withdrawn:
 	case err != nil:
-		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)
+		field, msg = "--until", "The last day the exception covers is a YYYY-MM-DD date, not "+strconv.Quote(v.Until)+"."
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %s ahead: %s is outside that", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
+		field, msg = "--until", fmt.Sprintf("The exception ends after today and at most %s ahead: %s is outside that.", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
 	default:
 	}
 	if field == "" {

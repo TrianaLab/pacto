@@ -134,7 +134,7 @@ func fleetRows() []surfaceRow {
 		alike("fleet entities", "pacto_fleet_entities", "GET /api/fleet/entities", "", "business-domain", "consumes", "serves", "created-from", "environment", "cluster",
 			"has-non-compliant", "limit", "offering", "offset", "owner", "owner-key", "ownership", "phase", "sort", "source-kind", "status", "template",
 			"declaration", "group", "capability", "domain", "readiness", "scope", "service", "source", "source-health", "failed", "lifecycle", "gap", "class", "outside-contract", "needs-someone", "linked",
-			"repository", "caller", "plan", "no-ci", "category", "family"),
+			"repository", "caller", "plan", "no-ci", "category", "family", "origin"),
 		[]surfaceRow{
 			{"fleet repositories", "", "", "alias of pacto fleet entities --kind repository; agents and the dashboard use pacto_fleet_entities and GET /api/fleet/entities with kind repository; " +
 				"README badges are served at GET /badge/<service>/<metric>.svg outside the OpenAPI document"},
@@ -146,6 +146,7 @@ func fleetRows() []surfaceRow {
 			{"fleet entities --kind", "pacto_fleet_entities.kind", "GET /api/fleet/entities?kinds", "the route takes several kinds, the CLI and MCP one"},
 			{"fleet offerings --consumable", "pacto_fleet_entities.consumable", "GET /api/fleet/entities?consumable", ""},
 			{"fleet offerings --category", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same category on pacto_fleet_entities and GET /api/fleet/entities"},
+			{"fleet offerings --origin", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same origin on pacto_fleet_entities and GET /api/fleet/entities"},
 			{"fleet offerings --family", "", "", "pacto fleet offerings is pacto fleet entities --kind offering; MCP and the dashboard take the same family on pacto_fleet_entities and GET /api/fleet/entities"},
 			{"", "pacto_fleet_get.offering", "", "an agent's one-call offering read; the CLI and the dashboard read the same detail with pacto fleet entity offering <name> and GET /api/fleet/entities/offering"},
 			{"fleet entities [text]", "pacto_fleet_entities.text", "GET /api/fleet/entities?text", ""},
@@ -558,6 +559,9 @@ func authoringRows() []surfaceRow {
 			{"", "pacto_schema.path", "", "the CLI has no schema command; the JSON Schema is published with the docs, whole"},
 			{"", "pacto_capabilities", "GET /api/capabilities", "the CLI is the local user with every command; MCP and the dashboard report what they serve"},
 			{"", "", "GET /api/agent-tools", "covered by pacto_capabilities: the dashboard reads which tools this version registers, an agent reads them from tools/list and pacto_capabilities"},
+			{"", "", "GET /api/door", "covered by pacto_capabilities: its door, on a server that reaches no installation, and pacto bootstrap with no target give the same door.Answers"},
+			{"", "", "GET /api/door?where", "covered by pacto_capabilities: it takes no input and answers every Where; pacto bootstrap --where picks one"},
+			{"", "", "GET /api/door?budget", "covered by pacto_capabilities: it takes no input and answers a fresh installation's 0 USD budget; pacto bootstrap --budget sets another"},
 		},
 		alike("validate", "", "", "checks of pacto validate that pacto_check runs through its suggestions; the dashboard validates nothing", "closure", "readiness", "set", "values"),
 		alike("validate", "", "", whyProfile, "profile"),
@@ -1095,6 +1099,7 @@ const whyInstall = "person only: a person installs members; an agent reads candi
 // the reason. Every other command has rows in surfaceRows, so a new command
 // forces a choice: map it, or add it here with a reason.
 var excludedFromSurfaces = map[string]string{
+	"bootstrap":                "runs a signed recipe's commands on this machine, which only a person confirms at a terminal; an agent writes the plan with --plan and hands it over",
 	"block starter":            "the operator's own install-time Job, signed with the installation key; people and agents copy a catalog with pacto block plan --start catalog, which every surface maps",
 	"agent":                    "a long-running host daemon that reports what runs on its node; the other surfaces read what it reports",
 	"delivery targets publish": "signs with a local key and pushes a target snapshot, a pipeline step the other surfaces never take",

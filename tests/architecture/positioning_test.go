@@ -37,7 +37,7 @@ const chartTail = " This chart installs the operator that checks running workloa
 
 var promiseLines = []promiseLine{
 	{"integrations/kubernetes/charts/pacto-operator/Chart.yaml", "description: ", positioning.Tagline + " " + positioning.Lead + chartTail},
-	{"action.yml", "description: ", positioning.Tagline + " Plan every Pacto contract in a pull request, show who a change breaks and publish on merge."},
+	{"action.yml", "description: ", positioning.Tagline + " Plan Pacto contracts in pull requests, show who a change breaks and publish on merge."},
 	{"mkdocs.yml", "site_description: ", `"` + positioning.Lead + `"`},
 }
 

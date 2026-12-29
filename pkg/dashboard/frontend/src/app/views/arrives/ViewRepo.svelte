@@ -14,7 +14,7 @@
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
   import Pmk from '../entity/Pmk.svelte';
-  import Copyable from '../../kit/Copyable.svelte';
+  import Identifier from '../../kit/Identifier.svelte';
   import PagedList from '../../kit/PagedList.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
@@ -47,10 +47,10 @@
   <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
 {:else}
   <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
-  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Copyable full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance} tip={provTip} /> {wordOf('repository.provenanceLine', f.provenance)}</span>{/snippet}</PageHeader>
+  <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Identifier full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance} tip={provTip} /> {wordOf('repository.provenanceLine', f.provenance)}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
-  <Fig question="What does {name} publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
+  <Fig question="What does it publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
   <div class="folds">
     <Fold id="r-runs" title="Publish and CI runs" summary={rows.length ? 'oldest to newest' : 'none read'} open>
       <!-- R5-23 (RC40, dashboard: no tables by default): the runs are drawn first, one mark per run oldest to newest, each
@@ -64,7 +64,7 @@
     <!-- who may show a badge is the installation's dashboard.badges setting: this fold gives the snippet and links there (#600 M15l) -->
     <Fold id="r-badges" title="Badges" summary={badges.length ? 'services that may show a badge' : 'no badge served'} open={q().has('badges')}>
       <p class="more">Which services may show a badge without sign-in is the installation's <code>dashboard.badges</code> setting. <a href="#/settings?q=dashboard.badges" data-badgeset="1">Change who may show badges</a></p>
-      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span>{' '}<span class="bv bv-{toneOf('tone.chip', toneOf('ciPlan.state', plan))}">{pw}</span></span><span class="more">{svc}</span></div><Copyable full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
+      {#if badges.length}{#each badges as svc (svc)}<div class="hchips"><span class="bdg"><span class="bl">Pacto plan</span>{' '}<span class="bv bv-{toneOf('tone.chip', toneOf('ciPlan.state', plan))}">{pw}</span></span><span class="more">{svc}</span></div><Identifier full={badgeLine(base, svc, key, badges.length === 1)} shown="{svc}: README Markdown" />{/each}<p class="more">Badges read the same answers as this page; unknown is never green.</p>
       {:else}<p class="more">The installation serves no badges for its services.</p>{/if}
     </Fold>
     <Fold id="r-ci" title="CI connection" summary={callerWord(f.caller)} open={f.caller !== 'workflow'}>

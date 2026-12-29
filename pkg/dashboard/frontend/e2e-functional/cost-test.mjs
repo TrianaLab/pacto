@@ -10,15 +10,12 @@ await p.go('#/metrics?lens=cost&window=30');
 const kpi = (await p.locator('#app .kpi').allInnerTexts()).join('\n');
 ok(/[A-Z]{3}[\s ][\d,.]+/.test(kpi) && /from OpenCost · as of/.test(kpi) && !SYM.test(kpi), `Metrics: allocated cost in a currency code, from OpenCost with its as-of time (${kpi.slice(0, 60).replace(/\s+/g, ' ')})`);
 ok(/Idle/.test(kpi) && /Unallocated/.test(kpi) && /Managed services\s*Unknown/.test(kpi), 'Metrics: idle and unallocated shares, managed services Unknown (no cloud bill read)');
-const curs = await p.$$eval('#app .cost-cur', (x) => x.map((g) => g.dataset.cur)); ok(curs.length > 0 && curs.every((c) => /^[A-Z]{3}$/.test(c)), `Metrics: one group per source currency (${curs.join(', ')})`);
-await p.go('#/metrics?lens=cost&window=30&by=service');
-const row = await p.evaluate(() => { const t = document.querySelector('#app')?.innerText || ''; const m = /payments-service\s*([A-Z]{3}[\s ][\d,.]+)/.exec(t); return m ? m[1].replace(/\s/g, ' ') : ''; });
-await p.go('#/services/payments-service?tab=cost'); /* the service's Cost tab */
-const sv = await txt('#app .cost-sec');
-ok(!!row && sv.replace(/\s/g, ' ').includes(row) && /from OpenCost on /.test(sv) && !SYM.test(sv), `service page: the figure Metrics lists for payments-service, from its OpenCost source (${row || 'no Metrics row'})`);
-await p.go('#/offerings/postgresql');
-const of = await txt('#app .cost-sec');
-ok(/Cost\s*last 30 days · from OpenCost/.test(of) && (/[A-Z]{3}[\s ][\d,.]+/.test(of) || /Unknown/.test(of)) && !SYM.test(of) && !/\b0(\.00)?\b/.test(of.replace(/30 days|as of[^\n]*/g, '')), 'offering page: a sourced figure or Unknown, never 0 and never a symbol');
+const curs = await p.$$eval('#app .cost-bars[data-cur]', (x) => x.map((g) => g.dataset.cur)); ok(curs.length > 0 && curs.every((c) => /^[A-Z]{3}$/.test(c)), `Metrics: one group per source currency (${curs.join(', ')})`);
+// cost's one home is Metrics (one figure, one place): a service's and an offering's page link to the Cost lens with no amount
+for (const [r, by] of [['#/services/payments-service/cost', 'service'], ['#/offerings/postgresql', 'offering']]) {
+  await p.go(r); const sec = await txt('#app .cost-sec');
+  ok(!!sec && !/[A-Z]{3}[\s ][\d,.]+/.test(sec) && (await p.getAttribute('#app .cost-sec a', 'href')) === `#/metrics?lens=cost&by=${by}`, `${r}: links to the Cost lens by ${by}, no amount (${sec.slice(0, 60).replace(/\s+/g, ' ')})`);
+}
 await p.go('#/sources?focus=src:opencost');
 ok(/OpenCost/.test(await txt('main')), 'Data sources: the OpenCost source is listed');
 for (const r of ['#/metrics?lens=cost&window=30', '#/services/payments-service', '#/offerings/postgresql']) { await p.go(r); await p.scan(r); }

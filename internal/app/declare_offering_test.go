@@ -352,7 +352,7 @@ func TestAcceptOfferingOwnerRequiredFirstTime(t *testing.T) {
 	req.Owner = ""
 	// the owner field, in the words the demo and every first offering answer
 	if de := w.planRefusal(t, req); de.Code != refusal.OwnerRequired || !strings.Contains(de.CLI, "pacto block plan offering/xbucket") ||
-		de.Path != "owner" || de.Message != "name the team that owns xbucket: it is accepted for the first time" {
+		de.Path != "owner" || de.Message != "Name the team that owns xbucket: it is accepted for the first time." {
 		t.Fatalf("%+v", de)
 	}
 }

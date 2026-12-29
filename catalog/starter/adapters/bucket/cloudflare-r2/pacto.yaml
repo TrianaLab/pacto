@@ -1,0 +1,59 @@
+# The cloudflareR2 adapter of the bucket interface: a Cloudflare R2 bucket
+# and an API token scoped to it, created through the Crossplane Terraform
+# provider with Cloudflare's own Terraform provider. It honours every core
+# field and guarantee of the interface except quotaGi, which R2 cannot cap.
+# The offering's binding sets the account (accountId, a platform-owned
+# extension) and may set the location hint.
+pactoVersion: "2.6"
+service:
+  name: bucket-cloudflare-r2
+  version: 1.0.0
+  summary: S3-compatible buckets on Cloudflare R2, inside its free monthly allowance
+  owner:
+    team: platform
+  implements:
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    adapter: cloudflareR2
+interfaces:
+  - name: s3
+    type: openapi
+    ref: interfaces/s3.yaml
+    visibility: internal
+    guarantees:
+      idempotent: true
+      timeout: 30s
+state:
+  type: stateful
+  persistence:
+    scope: shared
+    durability: persistent
+  dataCriticality: high
+configurations:
+  - name: extensions
+    schema: configuration/extensions.schema.json
+    required: false
+dependencies:
+  # Set up once per installation: docs/setup/generic.md, then the
+  # setup-cloudflare-account readiness claim checks it.
+  - name: cloudflare-account
+    external: true
+    required: true
+    version: any
+readiness:
+  minScore: 80
+  expires: "2027-12-01"
+  claims:
+    - id: docs
+      type: document
+      category: documentation
+      status: done
+      evidence: docs/setup/generic.md
+      weight: 90
+      description: What the adapter creates in the Cloudflare account, the token the provider uses and the free allowance a bucket draws from
+    - id: setup-cloudflare-account
+      type: document
+      category: infrastructure
+      status: not-done
+      evidence: docs/setup/generic.md
+      weight: 10
+      description: The Terraform provider holds a Cloudflare token for R2 and the binding names the account; the check at the end of the setup steps passes

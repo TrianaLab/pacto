@@ -61,7 +61,7 @@ describe('personName and actorWord', () => {
 });
 
 // R10-36 and R10-34: the one joiner and the one duration formatter
-import { joinParts, hoursText, bucketAgo, agoText } from './format.ts';
+import { joinParts, hoursText, bucketAgo, agoText, sinceText } from './format.ts';
 describe('joinParts drops an empty or repeated-unknown part with its separator (R10-36)', () => {
   it.each([
     [['version unknown', 'unknown'], 'version unknown'],
@@ -80,6 +80,14 @@ describe('the one duration formatter (R10-34)', () => {
     expect(bucketAgo(2, false)).toBe('2d ago');
     expect(agoText(undefined)).toBe('never');
     expect(agoText(new Date(Date.now() - 7200e3).toISOString())).toBe('2 h ago');
+  });
+  // the text diet's relative time (2026-12-29): a glance, the stamp in the tooltip (kit/Ago.svelte)
+  it('says how long since a time in words', () => {
+    const now = Date.parse('2026-12-29T09:00:00Z'), at = (s: number) => new Date(now - s * 1000).toISOString();
+    expect([at(20), at(60), at(25 * 60), at(3600), at(5 * 3600), at(86400), at(3 * 86400), at(50 * 86400), at(90 * 86400), at(800 * 86400)].map((x) => sinceText(x, now)))
+      .toEqual(['just now', '1 minute ago', '25 minutes ago', '1 hour ago', '5 hours ago', '1 day ago', '3 days ago', '7 weeks ago', '3 months ago', '2 years ago']);
+    expect(sinceText('not a time', now)).toBe('not a time');
+    expect(sinceText(undefined, now)).toBe('');
   });
 });
 

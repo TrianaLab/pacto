@@ -21,7 +21,7 @@ const P = {
   entity: ['accept', 'ask', 'cff', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'focus', 'fpv', 'lcp', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
   // domain and team: the picked group (FleetMap reads p.get(group)); ctx: the linked selection (kit/selection.ts)
   home: ['ctx', 'df', 'dk', 'domain', 'exc', 'fold', 'full', 'gap', 'group', 'layer', 'only', 'owner', 'q', 'table', 'team'],
-  offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'svc', 'tab'],
+  offerings: ['cat', 'draft', 'fam', 'for', 'ref', 'settings', 'src', 'svc', 'tab'],
   ops: ['act', 'approve', 'auth', 'box', 'by', 'cl', 'clu', 'did', 'dom', 'draft', 'edit', 'env', 'envs', 'ep', 'fig', 'focus', 'group', 'install', 'kind', 'metric', 'name', 'nm', 'obj', 'offering', 'problems', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'run', 'scl', 'scope', 'secret', 'sig', 'sns', 'step', 'svc', 'svcs', 'to', 'verdict', 'view', 'week', 'window'],
 } as const;
 export const PARAMS: Record<string, readonly string[]> = P;
@@ -183,6 +183,9 @@ export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?'
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
 // The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
 export const pageKey = (path: string) => path.replace(/^\/services\/([^/]+)\/(history|cost)\/?$/, '/services/$1').replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/^\/settings\/[a-z]+\/?$/, '/settings').replace(/^\/sources\/(touched|clusters|repositories)\/?$/, '/sources').replace(/\/$/, '');
+// samePage: whether address a shows the page address b shows (its tabs, its query aside): the one test of "a link to the
+// page it is on" (D-168), so a tab's own path (a service's /history) never reads as another page
+export const samePage = (a: string, b = location.hash) => pageKey(pathOf(a)) === pageKey(pathOf(b));
 // The address without what never changes the page's data (an open drill): the same key reads the same data.
 export const viewKey = (hash = location.hash) => {
   const p = queryOf(hash);

@@ -1,5 +1,5 @@
 name: Pacto Contract CI
-description: Let agents change your platform safely. Plan every Pacto contract in a pull request, show who a change breaks and publish on merge.
+description: Let agents change your platform safely. Plan Pacto contracts in pull requests, show who a change breaks and publish on merge.
 author: TrianaLab
 
 branding:
