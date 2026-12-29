@@ -188,3 +188,40 @@ func TestStageEvaluationDecisionsUnread(t *testing.T) {
 		t.Fatalf("stage.evaluation with decisions unread = %v, want %v", err, boom)
 	}
 }
+
+// TestStageEvaluationRunning: a step that names no running version serves
+// what runs there from the read status.perEnv names (a Stage there applied
+// it), newest first, so no page picks between two facts; with nothing read
+// it serves no running at all (unknown), never an empty name.
+func TestStageEvaluationRunning(t *testing.T) {
+	now := time.Date(2026, 11, 20, 9, 0, 0, 0, time.UTC)
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }},
+		fleet.NewMemorySource("g", fleet.SourceKindKubernetes, fleetgen.Collection(4, 1, now)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var name string
+	for _, sv := range snap.Services {
+		name = sv.Name
+		break
+	}
+	live := &facts.Live{Offers: func(string) ([]facts.Stage, error) {
+		return []facts.Stage{{Service: name, Environment: "lab", Namespace: "a", Name: "p", Version: "1.1.0"},
+			{Service: name, Environment: "lab", Namespace: "b", Name: "q", Version: "1.2.0"}}, nil
+	}, Steps: func(string) ([]facts.Step, error) {
+		return []facts.Step{{Service: name, Environment: "lab", Namespace: "a", Name: "p", Condition: "verified"},
+			{Service: name, Environment: "lab-2", Namespace: "a", Name: "r", Condition: "verified"},
+			{Service: "ghost", Environment: "lab", Namespace: "a", Name: "g", Condition: "verified"}}, nil
+	}}
+	in := facts.Input{Q: fleet.NewQuery(snap), Live: live}
+	for obj, want := range map[string]string{name + "/lab": "1.2.0, 1.1.0", name + "/lab-2": "", "ghost/lab": ""} {
+		f, err := facts.Compute(in, "step.evaluation", facts.Scope{Object: obj})
+		if err != nil || !f.Known {
+			t.Fatalf("%s = %+v, %v", obj, f, err)
+		}
+		v, _ := url.ParseQuery(f.Rows[0])
+		if v.Get("running") != want || (want == "" && v.Has("running")) {
+			t.Errorf("%s running = %q (present %v), want %q", obj, v.Get("running"), v.Has("running"), want)
+		}
+	}
+}

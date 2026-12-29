@@ -694,7 +694,9 @@ export function stageExists(S: Pick<StageM, 'found' | 'hist' | 'env'>, svc: { dl
 export type StageM = {
   // the served resolved status record of the Stage's environment (pkg/facts status.perEnv), null while unread
   status?: import('../status.ts').Resolved | null;
-  svc: string; env: string; asOf: string; completeness: string; running: string; tone: string; headline: string;
+  svc: string; env: string; asOf: string; completeness: string; tone: string; headline: string;
+  // running: what runs in the environment, as step.evaluation serves it; null when Pacto cannot name it (unknown)
+  running: string | null;
   // frozen: a person froze the Stage (nothing promotes into it until Unfreeze); null when Pacto reads no Stage
   frozen: boolean | null;
   // targets: each Stage of the service here with its tone (stage.targets); null when Pacto cannot tell them, never none
