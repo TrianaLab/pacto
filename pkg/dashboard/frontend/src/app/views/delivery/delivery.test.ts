@@ -9,6 +9,7 @@ import { mount, unmount, flushSync, tick } from 'svelte';
 import { askedOf, blockedToks, needTitle, frozenOf, modelOf, graphOf, mapGatesOf, gateLabel, needsOf, planOf, decisionPlan, ladderNeed, ladderPlan, confirmOf, setHeld, refused, leftBoard, toYaml, pactoLine, reachOf, readAutonomy, undoPlan, needsYou, clusterLabels, waveFacts, budgetText, undoWrite, outcomeOf, outcomeTone, type DeliveryHistory } from '../../data/api/delivery.ts';
 import { ladderDecision, locate, decisionOf, stageOf, lifeOf, refusedOn, handoverOf, withHandover } from '../../data/api/decision.ts';
 import { localStamp } from '../../kit/kit.ts';
+import { sinceText } from '../../../lib/format.ts';
 import DlvDecision from './DlvDecision.svelte';
 import ActionConfirm from '../../kit/ActionConfirm.svelte';
 import ViewStage from './ViewStage.svelte';
@@ -977,7 +978,8 @@ describe('waves and the error budget (D-82.3, D-82.4)', () => {
     const budget = { asOf: '2026-12-07T10:00:00Z', completeness: 'complete' as const, provenance: 'observed' as const, remaining: 12, source: 'prometheus' };
     expect(waveFacts({ waves, errorBudget: budget })).toEqual([
       ['Waves', 'wave 2 of 2: 1 ✓ verified (1 Stage), 2 ⧗ pending (2 Stages)'],
-      ['Error budget', `12% left, observed by prometheus at ${localStamp('2026-12-07T10:00:00Z')}`],
+      // times read relative everywhere (W1 batch 3, 0f2dfdef82): the stamp is on hover, the words say how long ago
+      ['Error budget', `12% left, observed by prometheus ${sinceText('2026-12-07T10:00:00Z')}`],
     ]);
     expect(budgetText({ ...budget, remaining: -3 })).toMatch(/^overspent by 3%/);
     expect(budgetText({ asOf: '', completeness: 'unknown', provenance: 'observed', why: 'prometheus: 503' })).toBe('Unknown: prometheus: 503');

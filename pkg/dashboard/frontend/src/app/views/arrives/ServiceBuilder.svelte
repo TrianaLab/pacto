@@ -1625,7 +1625,7 @@
   $effect(() => {
     const f = followDomain; if (!f) return;
     const d = teamDomain(f.team); if (d === undefined) return;
-    untrack(() => { followDomain = null; const n = c.nodes.find((x) => x.id === f.id); if (n && n.owner === f.team && !n.domain && d) edit(() => { n.domain = d; if (selN?.id === n.id) svcV.domain = d; }); });
+    untrack(() => { followDomain = null; const n = c.nodes.find((x) => x.id === f.id); if (n && sameTeam(n.owner, f.team) && !n.domain && d) edit(() => { n.domain = d; if (selN?.id === n.id) svcV.domain = d; }); });
   });
   // backups: an attachable whose interface family is backup, attached to a block that holds state; a block with none offers
   // Add a backup. Backing up and restoring live on the box's own page only (backlog item 9): the canvas shows the mark

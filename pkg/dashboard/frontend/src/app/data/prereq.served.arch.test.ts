@@ -71,12 +71,23 @@ const chainHasSnake = (e: ts.Expression): boolean => {
 };
 
 // fromDomain: an identifier a declaration in its file reads from a domain (const d = domains.find(...))
+// fromDomain: e names a variable read from a domain. The declaration it reads is the one in scope at e (the nearest
+// enclosing block, function or file that declares its name), never one of the same name in another function: a builder
+// field key `${i}.${f}` in a template is no host because an effect elsewhere declares const f = followDomain
 const fromDomain = (e: ts.Expression): boolean => {
   if (!ts.isIdentifier(e)) return false;
-  let found = false;
-  const look = (n: ts.Node): void => { if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === e.text && n.initializer && /domain/i.test(n.initializer.getText())) found = true; else ts.forEachChild(n, look); };
-  look(e.getSourceFile());
-  return found;
+  for (let s: ts.Node | undefined = e.parent; s; s = s.parent) {
+    let decl: ts.VariableDeclaration | ts.ParameterDeclaration | undefined;
+    const own = (n: ts.Node): void => {
+      if (decl) return;
+      if ((ts.isVariableDeclaration(n) || ts.isParameter(n)) && ts.isIdentifier(n.name) && n.name.text === e.text) { decl = n; return; }
+      if (n !== s && (ts.isFunctionLike(n) || ts.isBlock(n) || ts.isSourceFile(n))) return;
+      ts.forEachChild(n, own);
+    };
+    own(s);
+    if (decl) return ts.isVariableDeclaration(decl) && !!decl.initializer && /domain/i.test(decl.initializer.getText());
+  }
+  return false;
 };
 // derived: every value a prerequisite stands on, computed here, by its role
 function derived(sf: ts.SourceFile): string[] {
@@ -158,6 +169,12 @@ const s = { code: 'NoBackup', text: 'x' };`;
   expect(hits.filter((h) => h.startsWith('answers ')), 'waitsOn and answersIn').toHaveLength(2);
   expect(hits.filter((h) => h.startsWith('host ')), 'the host template and its environment test').toHaveLength(3);
   expect(builtFindings(parsed('app/x.ts', pre))).toHaveLength(1);
+  // the name a template reads is the one in scope: a same-named domain variable inside another function is not it
+  const scoped = `
+$effect(() => { const f = followDomain; });
+const key = (i: number, f: string) => \`\${i}.\${f}\`;
+const near = () => { const f = baseDomain(); return \`\${i}.\${f}\`; };`;
+  expect(derived(parsed('app/x.svelte', scoped)).filter((h) => h.startsWith('host ')), 'only the template whose f is read from a domain').toHaveLength(1);
   // ConnectionEnv's example value and the builder's prefixed name suggestion (canvas envSuggest)
   const ce = `
 const ex = (k: string) => (/^(uri|url|dsn)$/.test(k) ? \`\${offering}://app:<password>@\${cfgName || offering}\${port ? ':' + port : ''}\${/postgres|mysql|maria/.test(offering) ? '/' + db : ''}\` : '');

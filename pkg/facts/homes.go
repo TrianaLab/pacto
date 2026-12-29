@@ -88,18 +88,6 @@ var homeOf = map[string]string{
 	"registry":              "#/audit",
 }
 
-// scopeHomes: a population taken over ONE object's scope is counted on that object's own page, whatever its key's
-// home (a domain's services on the domain page, a Stage's to-dos on the Stage page). The scope dimensions joined by "+"
-// name the object together; the dashboard's divergence detector reads them from testdata/facts-scope-homes.json.
-var scopeHomes = map[string]string{
-	"domain":      "#/domains/:domain",
-	"team":        "#/teams/:team",
-	"service":     "#/services/:service/*",
-	"env+service": "#/stages/:service/:env",
-	"cluster":     "#/clusters/*",
-	"object":      "#/*/:object/*",
-}
-
 // Home is key's home route, and whether it has one.
 func Home(key string) (string, bool) {
 	for k := key; k != ""; {
