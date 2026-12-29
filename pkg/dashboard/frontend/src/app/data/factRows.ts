@@ -2,6 +2,7 @@
 // row through these, never with a split of its own, so a row format changes in one place.
 import { keyName, parseDrill } from './api/findings.ts';
 import { toneOf, wordOf } from './states.ts';
+import { detailHref } from '../kit/kit.ts';
 import type { Fact, FactKnown, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
@@ -136,10 +137,11 @@ export const checkedRow = (r0: Row) => {
 // and how a reader sees it, served with it (RC10: no page dresses a caller from a read of its own): the route it calls
 // through, whether a contract declares the call, a source observed it or both, its compliance tone (inferred when Pacto
 // only inferred it, unknown when unread), its business domain and the range its contract accepts
-export type Caller = { name: string; how: string; state: string; recon?: 'both' | 'declared' | 'observed'; domain?: string; compatibility?: string; inferred: boolean };
+// href: the caller's page, by the fleet key the row carries when its name is a label (an inferred workload's), else its name
+export type Caller = { name: string; href: string; how: string; state: string; recon?: 'both' | 'declared' | 'observed'; domain?: string; compatibility?: string; inferred: boolean };
 export const callerOfRow = (r: Row): Caller => {
   const v = new URLSearchParams(txt(r)), route = v.get('route') ?? '', inferred = v.get('inferred') === 'true';
-  return { name: v.get('name') ?? '', how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
+  return { name: v.get('name') ?? '', href: detailHref('svc', v.get('key') || (v.get('name') ?? '')), how: route ? `route ${route}` : '', state: inferred ? 'inferred' : toneOf('compliance.status', v.get('status')), inferred,
     ...(v.get('recon') ? { recon: v.get('recon') as Caller['recon'] } : {}), ...(v.get('domain') ? { domain: v.get('domain')! } : {}), ...(v.get('compatibility') ? { compatibility: v.get('compatibility')! } : {}) };
 };
 // asksPersonOfRow: whether a step.evaluation record (query-encoded, gate=<type>:<result> per gate) asks a person on this

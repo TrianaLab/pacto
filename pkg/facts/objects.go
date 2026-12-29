@@ -66,7 +66,9 @@ func service(q *fleet.Query, s Scope) (*fleet.ServiceRecord, error) {
 // (Recon), the caller's compliance status, business domain, the range its
 // contract accepts and whether Pacto only inferred it.
 type ServiceCaller struct {
-	Name, Route                          string
+	// Key is the caller's fleet record key when it differs from Name (an
+	// inferred workload's label is no key): the key its page is found by
+	Name, Key, Route                     string
 	Recon, Status, Domain, Compatibility string
 	Inferred                             bool
 }
@@ -144,6 +146,9 @@ func (cs *callerSet) add(name string, key fleet.ServiceKey, recon string, inferr
 	cs.at[name] = len(cs.out)
 	c := ServiceCaller{Name: name, Route: cs.routes[name], Recon: recon, Inferred: inferred}
 	if sv := cs.snap.Services[key]; sv != nil {
+		if string(key) != name {
+			c.Key = string(key)
+		}
 		c.Status, c.Domain = sv.Status, sv.BusinessDomain
 		c.Inferred = c.Inferred || sv.Declaration == fleet.DeclarationInferred
 		c.Compatibility = declaredCompatibility(cs.q, key, cs.to)
@@ -183,7 +188,7 @@ func reconOf(provenance string) string {
 // its fields as a query string (name first), each one it has written.
 func callerRow(c ServiceCaller) string {
 	v := url.Values{"name": {c.Name}}
-	for k, x := range map[string]string{"route": c.Route, "recon": c.Recon, "status": c.Status, "domain": c.Domain, "compatibility": c.Compatibility} {
+	for k, x := range map[string]string{"key": c.Key, "route": c.Route, "recon": c.Recon, "status": c.Status, "domain": c.Domain, "compatibility": c.Compatibility} {
 		if x != "" {
 			v.Set(k, x)
 		}
