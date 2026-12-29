@@ -132,8 +132,7 @@ import { memberState } from '../../data/facts.ts';
   }
   const verOf = (n: string) => det[n]?.version ?? '';
   // the upgrade plans again a moment after the package changes, so what it shows is always the plan of what is typed
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const replan = () => { ed.reset(); clearTimeout(timer); timer = setTimeout(() => void ed.preview(), 400); };
+  const replan = () => ed.previewSoon(400);
   // Code: every producer declaration as published (pacto block get --detail code), shown by the header's Code button
   async function readCode(blocks: NonNullable<BlockList['blocks']>) {
     const texts = await Promise.all(blocks.map((b) => readBlock({ ref: b.ref, detail: 'code' }).then((d) => d.declarations ?? '', () => `# Pacto could not read ${b.ref}, so its declaration is unknown here.`).then((t) => `# ${b.ref}\n${t.trim()}`)));

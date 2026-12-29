@@ -3,6 +3,7 @@ import { zoneName } from '../../lib/format.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import SchemaForm, { leaves, valuesOf, flat, CHECK_MS, unitOf, labelOf, exampleOf, choicesOf, choiceLabel, allowsOf, ruleOf, plainRefusal, rawOf, cronWords, itemsOf, type JsonSchema, type Refusal } from './SchemaForm.svelte';
 import rows from './conformance-form.fixtures.json' with { type: 'json' };
+import { checksIdle } from './fieldCheck.testkit.ts';
 
 // The form column of the conformance table (pkg/block/testdata/conformance.yaml), as POST /api/block/check answered each
 // row: pkg/dashboard TestConformanceForm writes the fixture from the route itself and fails when it goes stale.
@@ -40,7 +41,7 @@ describe('SchemaForm: a field that names a service by what it serves (#452 compo
     const ask = vi.spyOn(access, 'askForAccess').mockResolvedValue('');
     const r: Refusal = { code: 'UseNotAllowed', path: 'values.backend', message: 'obs-platform does not allow payments/cart', next: { draft: 'service/obs-platform', set: 'lgtm.ingest.allow+=payments/cart', service: 'obs-platform', entry: 'payments/cart', edit: '{"remove_configuration_refs":["lgtm"]}' } };
     const el = show({ schema, vals: held({ backend: 'obs-platform' }), check: null, unchecked: '', served: async () => ['obs-platform'], given: [r] });
-    await new Promise((f) => setTimeout(f, 300)); // the one validator answers after CHECK_MS
+    await checksIdle(); // the one validator answers after CHECK_MS
     for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
     const box = el.querySelector('[data-ask-access="obs-platform"]')!;
     // the server's refusal is the field's, said by the one refusal renderer; Ask for access stands beside it

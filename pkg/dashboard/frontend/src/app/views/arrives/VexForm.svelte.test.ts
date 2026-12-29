@@ -4,10 +4,11 @@ import { it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import VexForm from './VexForm.svelte';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
-const checked = async () => { await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
+const checked = async () => { await checksIdle(); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const item = { service: 'pay', serviceKey: 'pay', revision: { key: 'pay@1.0.0', version: '1.0.0' }, targets: [] } as never;
 
 it('R6-19: a reason the rule refuses keeps Download off and says why at the field', async () => {

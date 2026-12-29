@@ -7,6 +7,7 @@ import { ApiError, refusalOf, whyText } from '../data/errors.ts';
 import type { FieldCheckBody } from '../../lib/api.ts';
 import { checkField } from '../data/flows/reads.ts';
 import { validation, CHECKING, type Rule, type Validation } from './validation.ts';
+import { holdCheck } from '../data/checks.ts';
 
 export type FieldRefusal = { code: string; path?: string; message: string };
 // the plan check of the values held now: the refusals it answers ([] when the values hold)
@@ -54,8 +55,9 @@ export class FieldCheck {
       const plan = job(), my = ++this.#seq;
       if (!plan) { this.refusals = []; this.failed = ''; this.#pending = false; return; }
       this.#pending = true;
-      const t = setTimeout(() => void answer(plan).then((a) => { if (my !== this.#seq) return; this.#pending = false; if ('failed' in a) { this.failed = a.failed; this.refusals = []; } else { this.failed = ''; this.refusals = a.refusals; } }), CHECK_MS);
-      return () => clearTimeout(t);
+      const done = holdCheck();
+      const t = setTimeout(() => void answer(plan).then((a) => { done(); if (my !== this.#seq) return; this.#pending = false; if ('failed' in a) { this.failed = a.failed; this.refusals = []; } else { this.failed = ''; this.refusals = a.refusals; } }), CHECK_MS);
+      return () => { clearTimeout(t); done(); };
     });
   }
   get pending() { return this.#pending; }

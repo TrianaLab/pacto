@@ -61,7 +61,6 @@
   const src = $derived(draft ?? (M ? mapYaml(M, d) : ''));
   // R15-fields: with the map unread the page says Unknown above and plans nothing, never a refusal of its own
   const flow = createBlockFlow(() => (M ? [ladderChange(M, d, src)] : []));
-  let checkT: ReturnType<typeof setTimeout> | undefined;
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
     steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
 </script>
@@ -74,7 +73,7 @@
   <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{listed.length ? 'The blocks that match are listed below' : 'Pacto finds no block that matches'}</p>
   <!-- audit r3 W31 (RC39): the list is paged (kit/PagedList) --><PagedList items={listed} key="bap" per={50} label="blocks" cls="rows">{#snippet row(b)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a></span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/snippet}</PagedList></section>
 <section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code</h2><p class="more">The platform map as declarations.</p>
-  {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" aria-invalid={fieldResult('src', flow.errs).invalid('src')} value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.reset(); clearTimeout(checkT); checkT = setTimeout(() => void flow.preview(), 600); }}></textarea></div>
+  {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" aria-invalid={fieldResult('src', flow.errs).invalid('src')} value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.previewSoon(600); }}></textarea></div>
     <ul id="cv-errs" class="cv-errs" aria-live="polite">{#each flow.errs as e (e.code + e.message)}<li data-code={e.code}><span class="g g-err" aria-hidden="true">✕</span> {e.message}</li>{:else}{#if flow.plan}<li class="ok"><span class="g g-ok" aria-hidden="true">✓</span> Valid</li>{:else}<li class="more">{flow.busy ? 'Checking…' : 'Not checked yet: edit the declarations to check them.'}</li>{/if}{/each}</ul>
   <!-- R10-06 (RC64): Code shows the whole planned change: the gate checks the draft sets are blocks of their own, published
        with the map in the same Review, each as the declarations it plans (a window's blocked days and hours among them) -->

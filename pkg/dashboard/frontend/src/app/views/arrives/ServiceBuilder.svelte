@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { holdCheck } from '../../data/checks.ts';
   import { sameTeam } from '../../../lib/team.ts';
   import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -375,7 +376,7 @@
     const k = flow.proposed && flow.published.length && !flow.refused ? flow.published.map((p) => p.ref).join(',') + flow.joined : '';
     if (!k || k === sentFor) { if (!k) sentFor = ''; return; }
     sentFor = k;
-    untrack(() => { const team = flow.proposed, was = scope; clearTimeout(timer); probe.reset(); sel = ''; if (model && model.name === was) reopen(env, was, undefined, true); else { scope = ''; reopen(env, ''); } say(`${proposedSaid({ team }, flow.joined)} It is listed under Pending drafts, where you can see or withdraw it.`); });
+    untrack(() => { const team = flow.proposed, was = scope; cancelPlan(); probe.reset(); sel = ''; if (model && model.name === was) reopen(env, was, undefined, true); else { scope = ''; reopen(env, ''); } say(`${proposedSaid({ team }, flow.joined)} It is listed under Pending drafts, where you can see or withdraw it.`); });
   });
 
   // ── the changes: the platform map and every block that plans now; a new service's edges wait until its first revision
@@ -576,7 +577,7 @@
     const claimed = c.edges.filter((e) => !e.pub && e.kind === 'claim' && e.from === me?.id).map((e) => node(c, e.to)?.offering ?? '').filter(Boolean);
     // the live check planned the draft before it was published: planned again now it would refuse what is already there
     // cold test 12 m5: what is published is no step Undo takes back, so Undo is disabled with 0 changes after a publish
-    untrack(() => { clearTimeout(timer); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) delete c.avail; published = publishedWords(flow.steps?.steps ?? [], claimed); if (published.ver) c.rev = published.ver; pvSaid = ''; keep(); say(published.text); });
+    untrack(() => { cancelPlan(); probe.reset(); markPublished(c, flow.refused ? c.nodes.filter((n) => made.includes(n.name)).map((n) => n.id) : []); undo.length = 0; if (mapDirty) delete c.avail; published = publishedWords(flow.steps?.steps ?? [], claimed); if (published.ver) c.rev = published.ver; pvSaid = ''; keep(); say(published.text); });
   });
   // what a publish says: each service and the version it published, whether a running preview keeps running, and a
   // link that follows each offering it asked for to Ready
@@ -604,10 +605,13 @@
 
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
   const probe = createBlockFlow(changes, { named: true });
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let timer: ReturnType<typeof setTimeout> | undefined, endQ = () => {};
   // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
   let stale = $state(false);
-  const queuePlan = () => { clearTimeout(timer); stale = true; timer = setTimeout(() => { stale = false; if (nChanges) void probe.preview(); else probe.reset(); }, 400); };
+  // the queued check counts as a check on its way from the edit to its answer (data/checks.ts), so nothing reads the
+  // drawing as settled meanwhile; cancelPlan drops it
+  const cancelPlan = () => { clearTimeout(timer); endQ(); };
+  const queuePlan = () => { cancelPlan(); const end = (endQ = holdCheck()); stale = true; timer = setTimeout(() => { stale = false; if (nChanges) void probe.preview().finally(end); else { probe.reset(); end(); } }, 400); };
   // the field of the block's panel a refusal names: a start's workload, folder or identity, or one of its values
   const fieldOf = (r: Refusal) => { const p = r.path ?? ''; const st = p.match(/^start\.(workload|scratch\.dir|external\.identity)$/); if (st) return `[data-cb-${({ workload: 'workload', 'scratch.dir': 'dir', 'external.identity': 'identity' } as Record<string, string>)[st[1]]}]`;
     const v = p.match(/^values\.(.+)$/); if (v) return `[name="p.${CSS.escape(v[1])}"]`;
@@ -1354,7 +1358,7 @@
     try {
       // the plans of the canvas as it is now: a block still being read, or a plan a newer one replaced, is waited for, so
       // Try never says there is nothing to try right after a block is placed (cold test 6, B4)
-      for (let tries = 0; tries < 75; tries++) { clearTimeout(timer); await probe.preview(); if (!probe.busy && probe.hold?.hold !== 'reading') break; await new Promise((r) => setTimeout(r, 200)); }
+      for (let tries = 0; tries < 75; tries++) { cancelPlan(); await probe.preview(); if (!probe.busy && probe.hold?.hold !== 'reading') break; await new Promise((r) => setTimeout(r, 200)); }
       if (probe.refused) throw probe.refused;
       const svc = probe.plans.filter((p) => p.c.kind === 'service' && p.plan?.intentDigest);
       // a service change whose plan is refused says that refusal (its fix), never Nothing to try (path-graph: Services to call);

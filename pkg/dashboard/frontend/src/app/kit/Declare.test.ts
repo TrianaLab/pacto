@@ -10,7 +10,7 @@ import { api } from '../../lib/api.ts';
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); ui.dialog = null; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 // a field check (the owner's entity rule, the version rule) answers after CHECK_MS, so settling waits it out once
-const settle = async () => { await new Promise((r) => setTimeout(r, 260)); for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
+const settle = async () => { await checksIdle(); for (let i = 0; i < 30; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 const set = (el: HTMLInputElement, v: string) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
 const draftHost = { write: { available: true }, signing: { mode: 'draft', reason: 'no signing login' } };
 
@@ -69,6 +69,7 @@ it('an edited draft saves a new draft and withdraws the one it supersedes, with 
 // result with its links, never a centred modal or a raw digest
 import fs from 'fs';
 import path from 'path';
+import { checksIdle } from './fieldCheck.testkit.ts';
 describe('every publish reviews in the drawer', () => {
   it('a signed write opens a slide panel and links its result', () => {
     const app = path.join(__dirname, '..');

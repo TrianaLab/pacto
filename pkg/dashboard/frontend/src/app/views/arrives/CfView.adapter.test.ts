@@ -3,6 +3,7 @@
 // field, never one already filled.
 import { it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
+import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 const AD = 'oci://reg/adapters/postgresql-aws-rds:1.1.0@sha256:bb';
 const schema = { type: 'object', properties: { region: { type: 'string', 'x-pacto-owner': 'platform' }, securityGroups: { type: 'string', 'x-pacto-owner': 'platform' }, subnetGroup: { type: 'string', 'x-pacto-owner': 'platform' } } };
 // the field check (POST /api/field-check: the name, the version, the owner) and the draft's plan as it is typed (R16-08:
@@ -14,7 +15,7 @@ const { CF_GOALS, cfNew } = await import('../../data/api/arrives.ts');
 const { save } = await import('../../data/draftStore.ts');
 
 // a field check answers after CHECK_MS
-const settle = async () => { await new Promise((r) => setTimeout(r, 260)); for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
+const settle = async () => { await checksIdle(); for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r)); await tick(); } flushSync(); };
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 

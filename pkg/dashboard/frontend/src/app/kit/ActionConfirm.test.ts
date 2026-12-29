@@ -5,6 +5,7 @@ import { api } from '../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ActionConfirm from './ActionConfirm.svelte';
 import { ui } from '../ui.svelte.ts';
+import { checksIdle } from './fieldCheck.testkit.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
@@ -40,13 +41,13 @@ describe('the confirm step accepts each gate it cannot tell', () => {
   it('asks no gate on a Reject, only why, and Reject is on once the reason holds', async () => {
     const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value.trim() ? [] : [{ code: 'ReasonRequired', path: 'reason', message: 'say why you reject it: the record keeps it' }] }) as never);
     const d = put('hold:payments/op-1');
-    await new Promise((r) => setTimeout(r, 300)); flushSync();
+    await checksIdle(); flushSync();
     expect(d.querySelectorAll('[data-accept-gate]')).toHaveLength(0);
     const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
     expect(btn.disabled).toBe(true);
     const t = d.querySelector<HTMLTextAreaElement>('[data-reject-note]')!;
     t.value = 'readiness must reach 80 first'; t.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-    await new Promise((r) => setTimeout(r, 300)); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
+    await checksIdle(); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
     expect(check).toHaveBeenLastCalledWith({ rule: 'reason', what: 'why you reject it', value: 'readiness must reach 80 first', path: 'reason' });
     expect(btn.disabled).toBe(false);
     vi.restoreAllMocks();
