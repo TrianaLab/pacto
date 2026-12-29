@@ -1,6 +1,7 @@
 package architecture
 
 import (
+	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -45,18 +46,26 @@ type vocabText struct {
 
 func vocabulary(t *testing.T) vocabDoc {
 	t.Helper()
+	doc, err := loadVocabulary()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doc
+}
+
+func loadVocabulary() (vocabDoc, error) {
+	var doc vocabDoc
 	raw, err := os.ReadFile(filepath.Join("testdata", "vocabulary.yaml"))
 	if err != nil {
-		t.Fatalf("read vocabulary.yaml: %v", err)
+		return doc, fmt.Errorf("read vocabulary.yaml: %w", err)
 	}
-	var doc vocabDoc
 	if err := yaml.Unmarshal(raw, &doc); err != nil {
-		t.Fatalf("parse vocabulary.yaml: %v", err)
+		return doc, fmt.Errorf("parse vocabulary.yaml: %w", err)
 	}
 	for i := range doc.Rules {
 		doc.Rules[i].re = regexp.MustCompile(doc.Rules[i].Forbid)
 	}
-	return doc
+	return doc, nil
 }
 
 // valeTokens are the existence tokens of the Markdown prose rules Vale
@@ -166,8 +175,9 @@ func constString(e ast.Expr) (string, bool) {
 var fence = regexp.MustCompile("(?m)^ *(```|~~~)")
 
 // A URL is an address, not copy: its path keeps the page's own slug. So is a docs page's file name
-// (ref('building-blocks.md', ...)), which the app turns into that URL.
-var vocabURL = regexp.MustCompile(`https?://[^\s"'<>)]+|[\w./-]+\.md\b`)
+// (ref('building-blocks.md', ...)), which the app turns into that URL, a link's #anchor and an anchor a
+// page declares (<a id="gitlessops"></a>, which keeps an old link landing).
+var vocabURL = regexp.MustCompile(`https?://[^\s"'<>)]+|[\w./-]+\.md(#[\w-]+)?\b|\(#[\w-]+\)|<a id="[^"]*"></a>`)
 
 // mdTexts are a Markdown file's paragraphs outside fenced code, each read as
 // one line so a list wrapped across lines is read whole.
@@ -200,9 +210,17 @@ func lineTexts(surface, file, src string) []vocabText {
 // vocabTexts is every user-facing text of the tracked files under root.
 func vocabTexts(t *testing.T, root string, skip []string) []vocabText {
 	t.Helper()
+	texts, err := vocabTextsAt(root, skip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return texts
+}
+
+func vocabTextsAt(root string, skip []string) ([]vocabText, error) {
 	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
 	if err != nil {
-		t.Fatalf("git ls-files: %v", err)
+		return nil, fmt.Errorf("git ls-files: %w", err)
 	}
 	var texts []vocabText
 	for _, file := range nulFields(out) {
@@ -223,13 +241,26 @@ func vocabTexts(t *testing.T, root string, skip []string) []vocabText {
 			texts = append(texts, lineTexts(surface, file, string(raw))...)
 		}
 	}
-	return texts
+	return texts, nil
 }
 
-// vocabProblems lists every text a rule that applies to its surface finds a
-// forbidden name in.
-func vocabProblems(rules []vocabRule, texts []vocabText) []string {
-	var out []string
+// vocabHit is one forbidden name a rule finds: where, the rule, the words
+// it matched and the line of text they stand on with their offset in it.
+type vocabHit struct {
+	file      string
+	line, col int
+	rule      vocabRule
+	hit, text string
+}
+
+func (h vocabHit) String() string {
+	return h.file + ":" + strconv.Itoa(h.line) + ": " + h.rule.ID + ": " + strconv.Quote(h.hit) + "; write " + h.rule.Word
+}
+
+// vocabHits lists every forbidden name a rule that applies to its text's
+// surface finds.
+func vocabHits(rules []vocabRule, texts []vocabText) []vocabHit {
+	var out []vocabHit
 	flat := make([]string, len(texts))
 	for i, x := range texts {
 		flat[i] = vocabURL.ReplaceAllStringFunc(strings.ReplaceAll(x.text, "\n", " "), func(u string) string { return strings.Repeat(" ", len(u)) })
@@ -240,11 +271,27 @@ func vocabProblems(rules []vocabRule, texts []vocabText) []string {
 				continue
 			}
 			for _, loc := range r.re.FindAllStringIndex(flat[i], -1) {
-				line := x.line + strings.Count(x.text[:loc[0]], "\n")
-				hit := strings.TrimSpace(strings.ReplaceAll(x.text[loc[0]:loc[1]], "\n", " "))
-				out = append(out, x.file+":"+strconv.Itoa(line)+": "+r.ID+": "+strconv.Quote(hit)+"; write "+r.Word)
+				start := strings.LastIndex(x.text[:loc[0]], "\n") + 1
+				end := strings.Index(x.text[loc[0]:], "\n")
+				if end < 0 {
+					end = len(x.text)
+				} else {
+					end += loc[0]
+				}
+				out = append(out, vocabHit{x.file, x.line + strings.Count(x.text[:loc[0]], "\n"), loc[0] - start, r,
+					strings.TrimSpace(strings.ReplaceAll(x.text[loc[0]:loc[1]], "\n", " ")), x.text[start:end]})
 			}
 		}
+	}
+	return out
+}
+
+// vocabProblems lists every text a rule that applies to its surface finds a
+// forbidden name in.
+func vocabProblems(rules []vocabRule, texts []vocabText) []string {
+	var out []string
+	for _, h := range vocabHits(rules, texts) {
+		out = append(out, h.String())
 	}
 	return out
 }
@@ -267,7 +314,13 @@ func TestVocabulary(t *testing.T) {
 }
 
 func TestVocabularyRulesCatchTheirExamples(t *testing.T) {
-	for _, r := range vocabulary(t).Rules {
+	checkRuleExamples(t, vocabulary(t).Rules)
+}
+
+// checkRuleExamples holds every rule to its own catches and spares.
+func checkRuleExamples(t *testing.T, rules []vocabRule) {
+	t.Helper()
+	for _, r := range rules {
 		if r.Word == "" || r.Why == "" || len(r.Catches) == 0 || len(r.Spares) == 0 {
 			t.Errorf("%s: a rule states its word, why and at least one catch and one spare", r.ID)
 		}
@@ -307,10 +360,14 @@ func TestVocabularyReadsEverySurface(t *testing.T) {
 		t.Errorf("Markdown skips fences and reads a wrapped list whole: %v", got)
 	}
 	var blockWord []vocabRule
-	for _, r := range vocabulary(t).Rules {
-		if r.ID == "block-word" {
+	rules, _ := nameRules()
+	for _, r := range rules {
+		if r.ID == "building-block/block-word" {
 			blockWord = append(blockWord, r)
 		}
+	}
+	if len(blockWord) != 1 {
+		t.Fatal("the glossary's building-block/block-word rule moved")
 	}
 	got = vocabProblems(blockWord, lineTexts("dashboard", "v.svelte", `<a href="https://pacto.run/latest/contract-reference/#building-blocks">Reference</a> a building block`))
 	if len(got) != 1 {

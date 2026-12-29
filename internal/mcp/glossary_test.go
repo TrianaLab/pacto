@@ -2,33 +2,31 @@ package mcp
 
 import (
 	"encoding/json"
-	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/trianalab/pacto/v5/pkg/glossary"
 )
 
 // TestToolsUseTheGlossary (unified audit R14-21, RC42): every tool of
 // every server variant says its description and its arguments in the
-// dashboard's one glossary record (kit/vocab.ts BANNED): Emergency access
+// glossary's names (pkg/glossary, the words the dashboard's copy checks hold too): Emergency access
 // never break-glass, Take ownership never claiming an external system,
 // gate never release check, as pacto's help and refusals do
 // (internal/cli TestCLIAndRefusalsUseTheGlossary). A wire value (the
 // operation type, the actor class read as "break-glass") is no prose.
 func TestToolsUseTheGlossary(t *testing.T) {
-	raw, err := os.ReadFile("../../pkg/dashboard/frontend/src/app/kit/vocab.ts")
-	if err != nil {
-		t.Fatal(err)
-	}
 	rules := map[string]*regexp.Regexp{}
-	for _, m := range regexp.MustCompile(`\['(break-glass|take-ownership|release-path)', /(.+?)/(i?)\]`).FindAllStringSubmatch(string(raw), -1) {
-		flags := ""
-		if m[3] == "i" {
-			flags = "(?i)"
+	for _, r := range glossary.Rows() {
+		for _, w := range r.Retired {
+			if slices.Contains([]string{"break-glass", "take-ownership", "release-path", "release-check"}, w.ID) {
+				rules[w.ID] = w.Regexp()
+			}
 		}
-		rules[m[1]] = regexp.MustCompile(flags + m[2])
 	}
-	if len(rules) != 3 {
+	if len(rules) != 4 {
 		t.Fatalf("the glossary's rules moved: %v", rules)
 	}
 	wire := strings.NewReplacer("trianalab.io/break-glass", "", `\"break-glass\"`, "", `"break-glass"`, "", "type: break-glass", "", ", break-glass,", ",", "externals.unclaimed", "")
