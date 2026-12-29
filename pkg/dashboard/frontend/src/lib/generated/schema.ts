@@ -3418,6 +3418,8 @@ export interface components {
             signTicket?: string;
             /** @description For a service: each required need a configuration leaves unset, with the offering it needs and the call that fills it */
             slots?: components["schemas"]["Block.EmptySlot"][] | null;
+            /** @description For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too */
+            stepGates?: components["schemas"]["MapStepGate"][] | null;
         };
         BlockPreviewDiscardInput: {
             /** @description The change set every discard publish names; a fresh one when absent */
@@ -6219,6 +6221,8 @@ export interface components {
             slots?: components["schemas"]["Block.EmptySlot"][] | null;
             /** Format: int64 */
             status: number;
+            /** @description For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too */
+            stepGates?: components["schemas"]["MapStepGate"][] | null;
             subject?: string;
         };
         DeliveryLadder: {
@@ -13002,6 +13006,19 @@ export interface components {
             ref?: string;
             source?: string;
             version?: string;
+        };
+        MapStepGate: {
+            /** @description The gate kind as a step draws it */
+            kind: string;
+            /** @description The ladder, by its name in the map */
+            ladder: string;
+            /**
+             * @description published: the published map sets it; added: only this plan adds it; asked: your open ask holds it too
+             * @enum {string}
+             */
+            state: "published" | "added" | "asked";
+            /** @description The step, <from>><to> by environment name in the map */
+            step: string;
         };
         MeAnswer: {
             identity: components["schemas"]["MeIdentity"];

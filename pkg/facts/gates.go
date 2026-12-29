@@ -98,6 +98,13 @@ func GateLabel(name, t string) string {
 	return label + " " + name
 }
 
+// GateKindOf is the gate kind a gate block named name draws as when no published block says its type: the kind a form
+// made the name from (<kind>-into-<environment>), else the name itself (a gate type a step names directly).
+func GateKindOf(name string) string {
+	kind, _, _ := strings.Cut(name, "-into-")
+	return GateDrawnAs(kind)
+}
+
 // GateGroup is the one gate a gate type (or gate block type) is part of, by GateKinds: the ladder step merges the Stages
 // a group runs on by it, the step evaluation folds a group's results by it and every list draws one gate per group by it.
 func GateGroup(t string) string {

@@ -398,6 +398,7 @@ type BlockPlan struct {
 	Admits         []block.Admit       `json:"admits,omitempty" doc:"For a service: each allow-list entry the change adds to what its published head admits, with the service it admits (a sending service's label); what an ask for access on it asks"`
 	Says           []string            `json:"says,omitempty" doc:"For a service: what the change does, one plain sentence each (the service it creates with its owner, each configuration it adds with the offering it claims, what each head uses, the golden path it offers): what a Review states, from the plan alone"`
 	Covers         []string            `json:"covers,omitempty" doc:"For a vulnerability exception: the revisions (by version) its record covers, the one scope its review names and the Audit log records"`
+	StepGates      []MapStepGate       `json:"stepGates,omitempty" doc:"For the platform map: each gate kind on each step it writes, published, only this plan adding it, or held by your open ask too"`
 	After          *PlanAfter          `json:"after,omitempty" doc:"What follows the change once it is sent: its review by the team it goes to as a draft, a service's delivery, or nothing more; decided by the permission check the publish runs"`
 	Scopes         *block.SourceScopes `json:"scopes,omitempty" doc:"For an applier source planned with scopes: each offered scope another applier source claims and the first one free, from the instances the plan judges ApplierOverlap against"`
 }
@@ -579,6 +580,7 @@ func (s *Server) registerBlockWrites(api huma.API, w BlockWriter) {
 		out := planView(p, ticket)
 		refused := mayPublish(requestFrom(ctx), w, c)
 		out.NotPublishable, out.After = notPublishable(refused), s.blockPlanAfter(ctx, c, refused)
+		s.planMapGates(ctx, c, &out) // a refused map plan still says what it adds on each step
 		if err == nil && out.IntentDigest == "" && len(out.Refusals) == 0 {
 			// a plan publish cannot take always says why (R15-fields): the page reads this refusal, never words of its own
 			err = refusal.New(refusal.Unplannable, RequestPath, "Pacto planned no intent digest for this change, so nothing can publish it: plan it again")

@@ -16,7 +16,7 @@ export type { StepEvaluation } from './api/steps.ts';
 // the platform map and its editor (the one draft of the map a person edits before Review and publish)
 export { blockFor, edAddEnvFrom, edDeleteEnv, edDeleteLadder, edDiff, edDropGate, edGraph, edLadderPath, edLadderRule, edLimit, edLoad, edMaxLifetime, edPlace, edRenameEnv, edRenameLadder, edRetireEnv, edRetireLadder, edRunsOn, edSave, edUnplace, gateEdit, gateLift, limitOf, limitWords, mapRefusals, plcName, readClusterLabels, readClusterNames, readEnvOfferings, readMap, selMatch, selOf, slugName } from './api/arrives.ts';
 export type { EdDraft, EdRule, EditRule, LimKey, PlatformMap } from './api/arrives.ts';
-export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, envNameCheck, followsLine, ruleValues, checkBlockName } from './api/build.ts';
+export { NEW_RULE, approversOf, checkKinds, edCheck, edInsertStep, effectiveOf, envNameCheck, followsLine, ruleValues, checkBlockName, type MapStepGate } from './api/build.ts';
 export { vulnWords, sevWords, scanAgeWords } from './api/vulns.ts';
 // the Audit log's page of one object, the Stage operations and what each says
 export { AUD_PER, STAGE_OPS_SAID, auditQuery, readAuditPage } from './api/ops.ts';
