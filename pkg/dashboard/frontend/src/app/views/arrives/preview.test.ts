@@ -12,6 +12,14 @@ it('gives each action on the temporary environment one control (W07)', () => {
   expect(src).not.toMatch(/data-cb-pvdiscard/);
 });
 
+it('asks one permission for every action on the temporary environment, the one its start asks (pvWant)', () => {
+  // a person on several teams has no owner default (/api/me owner ''): a preview of a new service with no owner started
+  // through the reader's own permission, and an Extend or Discard asked of the preview's empty team was refused as unowned
+  const acts = [...src.matchAll(/<Act action=\{([^]*?)\}\s[^>]*>/g)].map((m) => m[1]).filter((a) => /temporary environment'/.test(a));
+  expect(acts.length, 'start, update, extend and discard').toBeGreaterThanOrEqual(4);
+  for (const a of acts) expect(a, 'an action on the temporary environment').toMatch(/^pvWant\('(create|edit|remove)', '(a|the) temporary environment'\)$/);
+});
+
 it('reads every connection and address detail from the environment the drawing shows (W07)', () => {
   expect(src).toMatch(/<ConnectionEnv [^\n]*env=\{shownEnv\} envs=\{shownEnvs\}/);
   // each Public address gives way to the temporary environment's own address while the drawing shows it

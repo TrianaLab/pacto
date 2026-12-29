@@ -1,0 +1,1 @@
+import{t}from"./EntityPage-CZSaX-B2.js";import{Er as e}from"./index-D25fwa9k.js";import{o as n}from"./entity-CXgC_Fsp.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};
