@@ -547,7 +547,7 @@ YAML
   # IDP_PERSON set: the install takes the person's identity provider as an
   # approver signer and the person as a default approver of a service's
   # first owner, so the person's own login may sign (idp_person_up).
-  local person=() who="${IDP_PERSON%%:*}"
+  local person=() who="${IDP_PERSON:-}"; who="${who%%:*}"
   [ -z "${IDP_PERSON:-}" ] || person=(--set-json "delivery.identities.signers=$(jq -nc --arg i "$OIDC_ISSUER" --rawfile r "$KEYS/person-root.json" \
     '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
     --set-json "declare.defaultApprovers.bootstrap=$(jq -nc --arg i "$OIDC_ISSUER" --arg w "$who" \
