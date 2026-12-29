@@ -28,7 +28,7 @@
   import type { Route } from '../../router.ts';
   import { kindWord, type Catalog, cfHref, repoPath, type RegistryData, type Repo, type RepoEvents, type Runs } from '../../data/flows/reads.ts';
   import type { DelItem } from '../../kit/del.ts';
-  import { plural, asOfText } from '../../kit/kit.ts';
+  import { asOfText } from '../../kit/kit.ts';
   import Identifier from '../../kit/Identifier.svelte';
   import { promptOf } from '../../kit/prompts.ts';
 
@@ -63,7 +63,7 @@
 <p class="purpose">Every signed artifact in your registry.</p>
 <Fig question="What is in your registry?" answer="One repository per kind of artifact. Versions are signed; records and evidence attach to them." key={false}>
   {#if registry}<div class="flow regflow">{#each regs as r (r.registry)}{@const rs = registryState(r)}<Station name={r.registry} sub={rs.sub} state={rs.tone} />{:else}<Empty title={EMPTY.registry.title} why={EMPTY.registry.why} act={{ label: 'Connect a registry', href: hrefFor('/sources/connect', { kind: 'oci', step: 2 }) }} />{/each}
-    {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{isCur(r.k) ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={isCur(r.k) ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.q ? `${r.q} · ` : ''}{r.k === 'records' ? 'attached records' : plural(r.count, 'signed version')}{r.k === 'offering' && cat ? ` · ${plural(cat.offTotal, 'offering')} declared` : ''}</span></a>{/each}</span>{/if}</div>
+    {#if repos.length}<span class="arrow" aria-hidden="true"></span><span class="fork">{#each repos as r (r.k)}<a class="stn st-{isCur(r.k) ? 'ok' : 'unknown'} reglink" href={href(r.k)} aria-current={isCur(r.k) ? 'true' : undefined}><b>{r.t}</b><span class="sub">{r.q || (r.k === 'records' ? 'attached records' : r.count ? 'signed versions' : 'no signed version yet')}</span></a>{/each}</span>{/if}</div>
     {#if registry.completeness !== 'complete'}<p class="more">Partial: an artifact Pacto did not read is unknown, not missing.</p>{/if}
     {#if registry.hidden}<p class="more">Some events name a service outside your view.</p>{/if}
   {:else}<p class="more">Pacto could not read the registry index: unknown, not empty.</p>{/if}

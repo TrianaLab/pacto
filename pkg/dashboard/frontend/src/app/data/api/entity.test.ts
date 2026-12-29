@@ -19,7 +19,7 @@ import ViewService from '../../views/entity/ViewService.svelte';
 import ViewTarget from '../../views/entity/ViewTarget.svelte';
 import ViewOwner from '../../views/entity/ViewOwner.svelte';
 import ViewContract from '../../views/entity/ViewContract.svelte';
-import { asOfText } from '../../kit/kit.ts';
+import { stampText } from '../../kit/kit.ts';
 import { removeCommand } from '../../../lib/clusters.ts';
 import { serveFacts, settle } from '../facts.testkit.ts';
 import { memberDel } from '../../views/ops/ops.ts';
@@ -175,7 +175,7 @@ describe('the entity pages', () => {
     expect(text('.plist .k a')).toBe('payments-service');
     expect(text('.plist')).toContain('Namespace prod on production');
     expect(document.body.textContent).not.toContain(UID);
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
     expect(document.querySelector('.ph .code-btn')).not.toBeNull();
   });
 
@@ -277,8 +277,9 @@ describe('the entity pages', () => {
     // text diet (2026-12-29): the order is the heading's tooltip, never a second line of words
     expect(text('#s-lad')).toBe('Where it runs 2 environments');
     expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('In the order a new version moves through them');
-    expect(text('.lad-gate')).toBe('✓ 7 gates pass');
-    expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
+    expect(text('.lad-gate')).toBe('✓ gates');
+    expect(document.querySelector('.lad-gate')?.getAttribute('title'), 'how they fare is in the tooltip').toContain('7 gates pass');
+    expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 7 gates pass; 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
@@ -296,11 +297,11 @@ describe('the entity pages', () => {
     // the not-compliant word is a problem mark for the service it runs (the drill opens its findings); no Code: a target declares nothing
     expect(document.querySelector('.ph [data-ent="svc:payments-service"] .g-err')).not.toBeNull();
     expect(document.querySelector('.ph .code-btn')).toBeNull();
-    expect(text('#t-rt summary .more')).toContain('Deployment · 6 replicas · as of');
+    expect(text('#t-rt summary .more')).toBe('Deployment · 6 replicas');
     await settle();
     expect(text('#t-find summary .more'), 'the summary counts in words; the codes are in the rows').toBe('1 finding of 1 kind');
     expect(text('.ph .asof')).toContain('Deployment in production/prod');
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
 
   it('owner: counts come from the same answer the cards draw, and nothing invents a member', async () => {
@@ -312,7 +313,7 @@ describe('the entity pages', () => {
     expect(text('.ph .asof')).toContain('2 services · payments');
     expect(document.querySelectorAll('.scard')).toHaveLength(2);
     expect(text('.teamcard')).toContain('membership is unknown');
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
     // one figure, one place (2026-12-29): a fold names what it holds; its count is its list's
     expect(repos()?.querySelector('summary')?.textContent).toBe('Repositoriesthat publish its contracts');
@@ -351,7 +352,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('payments-service 2.1.0');
     expect(text('figure h2.fq')).toBe('What does this version offer, and what does it need?');
     expect(m.code.files[0].text).toBe(yaml); // the Code view shows the server's document byte for byte
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
 
   it('contract: a ?dep= that names no dependency is said through the one notice (R9-34, RC52)', async () => {
@@ -493,7 +494,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('legacy-billing');
     expect(document.body.textContent).not.toContain(UID);
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
     // an undeclared service has no Stage, so it offers no operation (flow audit B5); Restore and Back up live on a data box
     // audit r3 W17: nor an Operations card with nothing in it
     // the card shows while its Stage read is in flight, so wait for the read to settle rather than a fixed 50ms a loaded runner overruns
@@ -514,7 +515,7 @@ describe('the entity pages', () => {
     expect(text('.ph .asof')).toContain('contributed by acme-idp');
     expect(text('figure h2.fq')).toBe('Who told Pacto about this service?');
     expect(text('.flow')).toContain('calls payments');
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
 
   it('external: consumers as the server sees them, unclaimed when nobody owns it', () => {
@@ -524,7 +525,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('Stripe');
     expect(text('.ph .tag.dash')).toBe('No owner');
     expect(text('figure .fa, figure details p.fa')).toContain('The services on the left call it. Nobody has claimed it');
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
   it('external: U43 a contract owned by the vendor reads Run by its vendor, never Unclaimed, and claims nothing', () => {
     const m = { kind: 'external', name: 'stripe', label: 'Stripe', cls: 'vendor-api', meta, consumers: [], owner: { state: 'known', team: null }, vendor: { owner: 'external/stripe', service: 'stripe-api' }, sources: [], change: null, code };
@@ -614,7 +615,7 @@ describe('the entity pages', () => {
     expect(text('h1')).toBe('james.wilson');
     expect(text('figure .fa, figure details p.fa')).toContain('Member of payments-team.');
     expect(document.querySelector('.cards')).toBeNull();
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
 
   // R17-20 (RC38): a person page draws its teams with no team's problem mark, so loading it reads no problems
@@ -635,7 +636,7 @@ describe('the entity pages', () => {
     await settle();
     expect(text('.ph .asof')).toContain('2 services · ✕ 1');
     expect([...document.querySelectorAll('.folds .chipl')].map((a) => a.textContent)).toEqual(['✕orders-service']);
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
   });
 
   it('cluster: by its name, never its uid, and an unreachable member reads so', async () => {
@@ -657,7 +658,7 @@ describe('the entity pages', () => {
     expect(text('.fold summary')).toBe('Coverage by kind of evidenceevidence');
     expect(evidenceOf(['mesh', 'kubernetes-workloads', 'weird', 'traces', 'weird'])).toEqual(['workloads', 'edges', 'traces', 'weird']);
     expect(document.querySelector('.fold a[href="#/sources/targets-eu"]')).not.toBeNull();
-    expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
+    expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);

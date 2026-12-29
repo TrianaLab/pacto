@@ -284,9 +284,11 @@ describe('the catalog pages', () => {
     expect(document.querySelector('.cost-sec')?.textContent).not.toContain('42');
   });
 
-  it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', () => {
+  it('counts the services that request it once each, the same number as Used by (cold test 2, C10)', async () => {
+    serveFacts({ 'offering.consumers': { total: 2, known: true, rows: [], unit: 'service' } });
     const d3 = { ...detail, offering: { ...detail.offering, consumers: { total: 3, items: [...detail.offering.consumers.items, { compatibility: '^17.0.0', consumer: { label: 'billing', status: 'Compliant' } }] } } };
     show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
+    await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2 services.');
     expect(document.body.textContent).toContain('2 services request it');
     expect(document.body.textContent).not.toContain('3 services request it');
@@ -310,9 +312,11 @@ describe('the catalog pages', () => {
     expect(document.body.textContent).toContain('obs-payments 1.0.0 Behind');
   });
 
-  it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', () => {
+  it('flow audit B1, C15: Used by reads the server\'s distinct services; nobody using it reads so; an offering you cannot request asks for access', async () => {
+    serveFacts({ 'offering.consumers': { total: 64, known: true, rows: [], unit: 'service' } });
     // the served user count (the offering's consumers fact, each service once), never the rows the detail lists
     show('#/offerings/postgresql', { page: { ...page({}, detail), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 64, hidden: 0 } } });
+    await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64 services.');
     expect(document.body.textContent).toContain('64 services request it');
     unmount(app!); app = undefined; document.body.innerHTML = '';
@@ -328,7 +332,7 @@ describe('the catalog pages', () => {
 
   it('draws an offering page in three tabs: Overview for a consumer, How it is built and History (M16 phase 10)', async () => {
     // the engine's versions are its provider service's, served (pkg/facts service.versionStates): none published yet
-    const sf = serveFacts({ 'service.versionStates': { total: 0, known: true, rows: [], unit: 'version' } });
+    const sf = serveFacts({ 'service.versionStates': { total: 0, known: true, rows: [], unit: 'version' }, 'offering.consumers': { total: 2, known: true, rows: [], unit: 'service' } });
     show('#/offerings/postgresql', { page: { ...page(), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } }, mine: new Set(['billing']) });
     await settle();
     expect(document.querySelector('h1')?.textContent).toBe('postgresql');

@@ -39,9 +39,8 @@
   void readPending().then((l) => (waits = waitingOfferings(l)));
   // the platform map's ladders and environments: the served facts (pkg/facts ladders, platform.environments)
   const FL = $derived(fact('ladders', homeScope()));
-  const FE = $derived(fact('platform.environments', {}));
   const blocks = $derived<Blk[]>(map ? [
-    { n: 'Path to production', gt: 'Environments and ladders', gives: FL.state !== 'known' ? `${factSaid(FL)} ladders over ${factSaid(FE)}` : FL.total ? `${factSaid(FL)} over ${factSaid(FE)}` : 'a path with no ladder yet', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
+    { n: 'Path to production', gt: 'Environments and ladders', gives: 'its environments and ladders', h: '#/build/path' }, // R6-40: the rows below name each environment; this row names each ladder once, never every ladder's steps again
     ...map.rungs.map((r) => ({ n: r.name, gt: 'Environments and ladders', gives: 'an environment', h: '#/build/path?' + new URLSearchParams({ focus: 'env:' + r.id }) })),
     { n: 'Temporary environments', gt: 'Environments and ladders', gives: 'per pull request environments that expire on their own', h: '#/build/path?focus=env:temporary' },
     ...(cat?.offerings ?? []).map((o) => (o.prov === 'inferred' && waits.has(o.n) ? { n: o.n, gt: 'Offerings', gives: foundSaid(o, waits), h: hrefFor(`/build/offer/${encodeURIComponent(o.n)}`) } : o.prov === 'inferred' ? { n: o.n, gt: 'Offerings', gives: foundSaid(o), h: cfAcceptHref('offer', o.n), found: true } : { n: o.n, gt: 'Offerings', gives: o.src || `published by ${o.pub || 'your platform team'}`, h: '#/offerings/' + encodeURIComponent(o.n) })),
@@ -49,7 +48,7 @@
     { n: 'Interfaces and adapters', gt: 'Interfaces and adapters', gives: 'what services ask for and how this platform builds it', h: '#/build/catalog?open=adapters' },
     { n: 'Producers', gt: 'Producers', gives: 'the packages that create the resources behind offerings', h: '#/sources?focus=src:crossplane' },
     { n: 'Imported catalogs', gt: 'Catalogs', gives: "other installations' signed catalogs of offerings and golden paths", h: cfGoalHref('catalog') },
-    ...map.gates.map((g) => ({ n: gateName(g.type), gt: 'Gates', gives: `on ${plural(g.steps, 'step')}`, h: '#/build/path?' + new URLSearchParams({ focus: 'gb:' + g.type }) })),
+    ...map.gates.map((g) => ({ n: gateName(g.type), gt: 'Gates', gives: g.steps ? 'on the path to production' : 'on no step yet', h: '#/build/path?' + new URLSearchParams({ focus: 'gb:' + g.type }) })),
     { n: 'Agent access', gt: 'Agent access', gives: 'which agent identities may read or propose changes', h: '#/settings?open=set-agents' },
     ...(ints ?? []).map((x) => ({ n: x.name, gt: 'Integrations', gives: x.usedFor.join(', ') || 'detected at install', h: '#/sources' })),
   ] : []);

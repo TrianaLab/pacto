@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -48,5 +49,23 @@ func TestHomesGolden(t *testing.T) {
 	}
 	if want, err := os.ReadFile(homesPath); err != nil || !bytes.Equal(want, got) {
 		t.Fatalf("%s is not facts.Homes (%v): run PACTO_UPDATE_FACTS=1 go test ./pkg/facts -run TestHomesGolden", homesPath, err)
+	}
+}
+
+// TestScopeHomesGolden keeps scopeHomesPath the homes of one object's populations: PACTO_UPDATE_FACTS=1 writes it.
+func TestScopeHomesGolden(t *testing.T) {
+	got, err := json.MarshalIndent(facts.ScopeHomes(), "", " ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = append(got, '\n')
+	p := strings.Replace(homesPath, "facts-homes.json", "facts-scope-homes.json", 1)
+	if os.Getenv("PACTO_UPDATE_FACTS") == "1" {
+		if err := os.WriteFile(p, got, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if want, err := os.ReadFile(p); err != nil || !bytes.Equal(want, got) {
+		t.Fatalf("%s is not facts.ScopeHomes (%v): run PACTO_UPDATE_FACTS=1 go test ./pkg/facts -run TestScopeHomesGolden", p, err)
 	}
 }
