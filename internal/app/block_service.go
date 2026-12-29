@@ -276,7 +276,10 @@ func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (
 	set := block.EditSet(c) // the preview adds its own environment once (planScratch)
 	if caller.Declare.Fleet != nil {
 		// each block that sends through a gateway answers at the new service's address in each environment it declares
-		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
+		var r *refusal.Refusal
+		if set, r = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set); r != nil {
+			return block.Plan{}, r
+		}
 	}
 	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), set)
 	if err != nil {
