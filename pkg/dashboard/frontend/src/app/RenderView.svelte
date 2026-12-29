@@ -20,7 +20,9 @@
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
-  import { unknownParams, without, newRead, refusedParams, refuseParam, onRefused, missingNamed } from './data/urlParams.ts';
+  import { unknownParams, without, newRead, refusedParams, refuseParam, onRefused, missingNamed, unknownFocus } from './data/urlParams.ts';
+  // the platform map's environments and ladders a focus names (R18-10), read only when a focus names one
+  const focusNames = async () => (await import('./data/api/arrives.ts')).readMap();
   import { badValues, badFocus, hrefFor } from './router.ts';
   import { human } from './kit/human.ts';
   import { patchState } from './data/keepSame.ts';
@@ -81,6 +83,7 @@
       for (const [k, ok] of badValues(pg?.values, r.route.query)) refuseParam(k, `it takes ${ok.split(', ').map((x) => human(x)).join(', ')}, so the page shows its default`);
       // R7-10 (RC52): a focus token of a kind the page does not open is said, never read as an object of another kind
       if (badFocus(r.route.path, r.route.query)) refuseParam('focus', 'it names nothing this page opens, so the page shows its map');
+      else { const why = await unknownFocus(r.route.path, r.route.query, focusNames); if (why) refuseParam('focus', why); }
       // R6-09 (RC52): an object the address names that the fleet does not hold is the one NotFound before the page reads
       const named = await missingNamed(r.route.path, r.route.query);
       const p = named ? {} : pg?.load ? await pg.load(r.route) : {};

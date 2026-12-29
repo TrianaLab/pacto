@@ -559,6 +559,20 @@ describe('the entity pages', () => {
     const r = await loadExternal('stripe');
     expect((r as { model: { owner: unknown } }).model.owner).toEqual({ state: 'known', team: 'billing' });
   });
+  // R18-12 (RC84): the system's one record names every object it is known by, and its Audit log reads them all: after Take
+  // ownership the page's log said "0 events in all" while #/audit listed "Alice claimed stripe-api 2024.1.4"
+  it('external: R18-12 a claim is an event of the system\'s own Audit log', async () => {
+    serveFacts({ 'object.owner': { total: 1, known: true, rows: ['payments'], unit: 'team' } } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ meta, entity: { kind: 'external', key: 'stripe', label: 'Stripe' }, external: { external: { label: 'Stripe', claim: { service: 'stripe-api', owner: 'payments' } }, consumers: [] } } as never);
+    vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [] } as never);
+    const ev = { object: 'stripe-api', subject: 'service/stripe-api', action: 'claimed', time: AS_OF, digest: 'sha256:c', registry: 'r', repository: 'stripe-api', actor: 'alice' };
+    const audit = vi.spyOn(api, 'audit').mockImplementation((async (q: { object?: string[] }) => ({ events: (q.object ?? []).includes('stripe-api') ? [ev] : [], total: (q.object ?? []).includes('stripe-api') ? 1 : 0, registries: [] })) as never);
+    const { loadExternal } = await import('./entity.ts');
+    const r = (await loadExternal('stripe')) as { model: { objs: string[] } };
+    expect(r.model.objs).toEqual(['stripe', 'stripe-api']);
+    app = mount(ViewExternal, { target: document.body, props: { m: r.model as never } });
+    await vi.waitFor(() => expect(audit.mock.calls.some(([q]) => ((q as { object?: string[] }).object ?? []).includes('stripe-api')), 'the page asks the log for the contract that claims it').toBe(true));
+  });
   // survivor 5: an owner read Pacto cannot tell (or that failed) is unknown, never "no owner": the page offers no claim
   it('external: an unknown or failed owner read is unknown, never nobody', async () => {
     vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ meta, entity: { kind: 'external', key: 'stripe', label: 'Stripe' }, external: { external: { label: 'Stripe' }, consumers: [] } } as never);

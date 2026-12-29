@@ -116,3 +116,17 @@ export async function missingNamed(path: string, q = new URLSearchParams(), exis
 // percent-encoded is decoded before it is encoded again, so a link never carries %252F
 export const once = (v: string): string => { if (!/%[0-9A-Fa-f]{2}/.test(v)) return v; try { return decodeURIComponent(v); } catch { return v; } };
 export const seg = (v: string): string => encodeURIComponent(once(String(v)));
+
+// R18-10 (RC52): a focus whose kind the page opens (badFocus holds the kind) that names an environment or a ladder the
+// platform map does not hold is said through the one notice, never a panel titled with the bogus name over the real
+// environments (#/delivery?focus=env:nosuch). Its words, when it names nothing; '' when it names one or the map is unread
+// (a read that failed is no answer).
+export type MapNames = () => Promise<{ rungs: readonly { id: string; name: string }[]; ladders: readonly { id: string; name: string }[] } | null>;
+export async function unknownFocus(path: string, q: URLSearchParams, names: MapNames): Promise<string> {
+  const { FOCUS_TOKENS } = await import('../router.ts');
+  const v = FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : '', [kind, name] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
+  if (kind !== 'env' && kind !== 'ladder') return '';
+  const m = await names().catch(() => null);
+  const held = m && (kind === 'env' ? m.rungs : m.ladders).some((x) => x.id === name || x.name === name);
+  return !m || held ? '' : `it names no ${kind === 'env' ? 'environment' : 'ladder'} called ${name}, so the page shows every one`;
+}

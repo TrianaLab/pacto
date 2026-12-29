@@ -56,8 +56,10 @@ export const eventsAbout = (events: readonly AuditEvent[], s: Subject, objs: str
 // signatures and what it points to), o.obj and o.env keep the object and environment the log was narrowed to. Never a
 // free-text search. auditLinks.arch.test.ts fails any Audit log address with a q key, and any that opens a record (a focus
 // with a value) built anywhere but here.
+// R18-10 (RC52): opening a record keeps the reader's Showing: the record is looked up by its id whatever the Showing
+// (ops/area.ts reads it outside the filtered view), so the link never switches the log to Everything under the reader
 export const recordHref = (id: string, from?: { label: string; href?: string }, o: { chain?: boolean; obj?: string; env?: string } = {}) => {
-  const h = hrefFor('/audit', { view: o.chain ? 'chain' : '', focus: id, show: 'all', obj: o.obj, env: o.env });
+  const h = hrefFor('/audit', { view: o.chain ? 'chain' : '', focus: id, obj: o.obj, env: o.env });
   return from ? drill(h, from) : h;
 };
 

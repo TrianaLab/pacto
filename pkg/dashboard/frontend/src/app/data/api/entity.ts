@@ -512,6 +512,13 @@ export async function loadService(name: string) {
   if (!r || 'candidates' in r) return { name, candidates: r && 'candidates' in r ? r.candidates : [] };
   const d = await detail('service', r.key);
   if (!d || !isServiceDetail(d)) return { name, candidates: [] };
+  // R18-10 (RC52): an address that names a service by its key (a registry path, registry.pacto.demo%2Fstory/checkout) is
+  // read as the service's own name wherever its name names it alone: its Stages, Audit and Code are asked of checkout,
+  // never of the path, and the page answers on #/services/checkout (entity.ts canonical)
+  if (d.entity.label && d.entity.label !== name) { const own = await resolve('service', d.entity.label).catch(() => null); if (own && 'key' in own && own.key === r.key) name = d.entity.label; }
+  return { name, ...(await serviceAt(name, r, d)) };
+}
+async function serviceAt(name: string, r: { key: string; ref?: ProductEntityRef }, d: ServiceEntityDetail) {
   if (d.entity.declaration === 'inferred' && d.service.contribution) return { model: contributedModel(d, name, arrivesCode(name, `pacto fleet get service:${d.entity.key}`)) };
   if (d.entity.declaration === 'inferred') {
     // the declaration plan writes nothing: it is what a contract would say, and the Code view shows its YAML
@@ -821,7 +828,12 @@ export async function loadTarget(seg: string[]) {
 // ExternalOwner: the object.owner fact of the system as the page reads it: known with a team, known with nobody (team null:
 // the one state that offers Take ownership) or unknown (the read failed or Pacto cannot tell), never collapsed into ''
 export type ExternalOwner = { state: 'known'; team: string | null } | { state: 'unknown' };
-export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec };
+export type ExternalModel = { kind: 'external'; name: string; label: string; cls: string; meta: Meta; consumers: (Row & { name: string; prov: string; state: string })[]; owner: ExternalOwner; vendor: { owner: string; service: string } | null; sources: { kind: string; service: string; prov: string; match: string }[]; change: { from: string; to: string; checked: boolean } | null; code: CodeSpec; objs: string[] };
+// R18-12 (RC84): the one record of an outside system names every object it is known by: its identity (stripe), the
+// declared contract that claims it (stripe-api, after Take ownership) and its vendor's contract. Its Audit log, timeline
+// and counts read these names, so a signed claim is an event of the system's own page, never only of #/audit.
+export const externalObjects = (name: string, e: { claim?: { service?: string }; vendor?: { service?: string } }): string[] =>
+  [...new Set([name, e.claim?.service ?? '', e.vendor?.service ?? ''].filter(Boolean))];
 // an entity's findings by kind and key (an external system, a source), read for the page's Why? and its drill
 export const drillEntAttention = (kind: string, key: string) => cached(`drill:att:${kind}:${key}`, () => api.fleetAttention({ kind: kind as never, key, limit: 100 }));
 // R16-11 (RC52): an external system's address is its key (stripe); its label (Stripe) resolves to that key like every
@@ -833,7 +845,7 @@ export async function loadExternal(seg: string) {
   // owner line and permission reads, never a field of the detail read beside it
   const [d, own] = await Promise.all([detail('external', name).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), factNow('object.owner', { object: `external:${name}` }).catch(() => null), drillEntAttention('external', name).catch(() => null)]);
   if (!d || d.entity.kind !== 'external') return { name, candidates: [] };
-  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
+  const x = d.external as unknown as { external?: { label?: string; class?: string; sources?: { kind?: string; service?: string; provenance?: string; match?: string }[]; vendor?: { owner?: string; service?: string }; claim?: { service?: string }; provider?: { change?: { from?: string; to?: string; checked?: boolean } } }; consumers?: { service?: Ref; provenance?: string }[] };
   const e = x.external ?? {};
   const ch = e.provider?.change;
   const owner: ExternalOwner = own?.state === 'known' ? { state: 'known', team: own.rows[0] ? rowText(own.rows[0]) : null } : { state: 'unknown' };
@@ -844,6 +856,7 @@ export async function loadExternal(seg: string) {
     owner, vendor: e.vendor?.owner ? { owner: e.vendor.owner, service: e.vendor.service ?? '' } : null,
     sources: (e.sources ?? []).map((s) => ({ kind: s.kind ?? '', service: s.service ?? '', prov: s.provenance ?? '', match: s.match ?? '' })),
     change: ch?.from && ch.to ? { from: ch.from, to: ch.to, checked: !!ch.checked } : null, code: entityCode('external', name, `pacto fleet get external:${name}`, [['kind', 'ExternalSystem'], ['name', name], ...(e.class ? [['class', e.class] as [string, string]] : []), ['owner', owner.state === 'known' ? owner.team ?? 'nobody' : 'unknown'], ...(e.vendor?.owner ? [['vendor', e.vendor.owner] as [string, string]] : []), ['consumers', (x.consumers ?? []).map((c) => refName(c.service))]]),
+    objs: externalObjects(name, e),
   };
   return { model };
 }

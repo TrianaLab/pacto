@@ -117,7 +117,8 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
     const text = `# The audit log is a referrers query over every connected registry (OCI 1.1 referrers API)\n# 1. list the repositories Pacto writes\nGET https://${e.registry}/v2/_catalog\n# 2. for each artifact, list what refers to it\nGET https://${e.registry}/v2/${e.repository}/referrers/${e.digest}\n\n# the same with oras\noras discover --format json ${ref}\n\n# the same with Pacto (all registries, filters as on the page)\n${cmd}`;
     return { title: 'audit referrers query', ref, digest: e.digest, cmd: 'pacto fleet audit --format ndjson', mcp: 'pacto_fleet_audit', files: [{ name: 'referrers-query.http', kind: 'query', text }] };
   });
-  $effect(() => { void ev; if (ev) requestAnimationFrame(zoomUnder); });
+  // R18-10: the record opened lands in view, never below the fold under the filters
+  $effect(() => { void ev; if (ev) requestAnimationFrame(() => { zoomUnder(); document.querySelector('.aud-zoom')?.scrollIntoView?.({ block: 'start' }); }); });
   // each filter written by its own key (RC33: a computed key could be q or focus), clearing the page and the record open
   const setRange = (v: string) => (location.hash = withQ('#/audit', { range: v, ap: '', focus: '' }));
   const setFrom = (v: string) => (location.hash = withQ('#/audit', { from: v, ap: '', focus: '' }));

@@ -690,7 +690,9 @@
   // list's search in focus (Try waits for a change, so it cannot take the focus yet)
   $effect(() => { if (qp.get('try') && pqEl && !once.has('try')) untrack(() => { once.add('try'); tryDoor = true; reveal(() => pqEl); }); });
   $effect(() => {
-    const a = qp.get('add'); if (!a || !me || !read || seeded !== scope || once.has('add:' + a)) return;
+    // R18-10 (RC52): the intent is the service's the builder edits, whichever branch started it: a published one waits for its
+    // live claims (seeded), a new one (a golden path, from scratch, a workload) has none to wait for, so add= lands on it too
+    const a = qp.get('add'); if (!a || !me || !read || (me.pub && seeded !== scope) || once.has('add:' + a)) return;
     // R14-01 (RC85): the intent waits in the address while the permission loads (read here, so it runs again once it lands)
     const step = intentStep(drawMay, scope);
     if (step.k === 'wait') return;

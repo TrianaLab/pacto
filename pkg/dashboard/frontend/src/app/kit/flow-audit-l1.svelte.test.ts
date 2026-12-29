@@ -28,7 +28,7 @@ const settle = async () => { for (let i = 0; i < 6; i++) { await tick(); await P
 describe('figure targets (B8)', () => {
   it('builds the figure and event targets in one place', () => {
     expect(figHref('leadTime', { svc: 'orders' })).toBe('#/metrics/runs?metric=leadTime&window=90&svc=orders');
-    expect(recordHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab&show=all');
+    expect(recordHref('sha256:ab')).toBe('#/audit?focus=sha256%3Aab');
   });
 });
 

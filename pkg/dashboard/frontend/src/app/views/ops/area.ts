@@ -16,7 +16,7 @@ import { page, type Route } from '../../router.ts';
 import type { AuditQuery } from '../../../lib/api.ts';
 
 import { frame } from '../../data/frame.svelte.ts';
-import { bucketLabels } from './ops.ts';
+import { bucketLabels, SRC_DOC } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';
 
 
@@ -122,7 +122,8 @@ export const pages = [
       return { src, install: { argocd: argo.t, flux: flux.t }, installErr: argo.err || flux.err };
     },
   }),
-  page({ match: at('sources', (s) => s === 'connect'), view: ViewConnect, load: async () => ({ src: await readSources() }) }),
+  // R18-10 (RC52): a kind Pacto does not connect is said through the one notice, never a silent list of every kind
+  page({ match: at('sources', (s) => s === 'connect'), view: ViewConnect, load: async () => ({ src: await readSources() }), values: { kind: Object.keys(SRC_DOC) } }),
   page({
     match: at('sources'), view: ViewSource,
     load: async (r) => {

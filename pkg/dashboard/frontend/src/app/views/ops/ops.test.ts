@@ -52,7 +52,7 @@ describe('ops helpers', () => {
     expect((audSupersededBy(ev('sha256:1', '2026-12-01'), [ev('sha256:1', '2026-12-01'), ev('sha256:3', '2026-12-04'), ev('sha256:2', '2026-12-02'), ev('sha256:x', '2026-12-03', 'other')]) as unknown as { digest: string }).digest).toBe('sha256:2');
     expect(audSupersededBy(ev('sha256:3', '2026-12-04'), [ev('sha256:1', '2026-12-01')])).toBeUndefined();
     expect(audObjHref({ kind: 'application/vnd.pacto.settings.v1+yaml', object: 'pacto-settings', repository: 'pacto-settings' } as never)).toBe('#/settings');
-    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As&show=all');
+    expect(audObjHref({ kind: 'application/vnd.dev.sigstore.bundle.v0.3+json', object: 'pacto-settings', repository: 'pacto-settings', digest: 'sha256:s', subject: 'sha256:d' } as never)).toBe('#/audit?view=chain&focus=sha256%3As');
   });
 });
 

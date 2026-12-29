@@ -14,7 +14,7 @@ describe('AudRow', () => {
     location.hash = '#/audit';
     expect(href()).toBe('#/offerings/postgresql');
     location.hash = '#/offerings/postgresql';
-    expect(href(), 'the one exact record link (recordHref)').toBe('#/audit?focus=sha256%3Aabc&show=all');
+    expect(href(), 'the one exact record link (recordHref)').toBe('#/audit?focus=sha256%3Aabc');
   });
   it("opens the object its name names in a per-view log as in the global one (R16-11, RC52)", () => {
     location.hash = '#/teams/data';
