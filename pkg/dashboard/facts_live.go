@@ -324,24 +324,30 @@ func (s *Server) factDelivery(ctx context.Context) (deliveryFacts, error) {
 		out.moving = append(out.moving, facts.Decision{Namespace: m.Namespace, Name: m.Name, Service: m.Service, Environment: m.Environment, Type: m.Type, State: m.State})
 	}
 	for _, o := range ops {
-		st := byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)]
-		if st != nil {
-			for _, a := range o.Status.Approvals {
-				out.approvals = append(out.approvals, facts.Approval{Service: st.Spec.Service.Name, Environment: st.Spec.Environment,
-					Version: planVersion(o.Status.Plan), Digest: o.Spec.Params.To, By: a.By, Decision: string(a.Decision)})
-			}
-		}
-		if o.Status.Phase != delivery.PhaseHeld || st == nil || o.Metadata.Cluster != "" { // another cluster's change is read-only here
-			continue
-		}
-		d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type),
-			AsksCaller: asks[o.Metadata.Namespace+"/"+o.Metadata.Name]}
-		if p := o.Status.Plan; p != nil {
-			d.Version, d.Asked = p.ToVersion, p.Floor.Owners // the teams the inbox asks (inboxItem), never the service's owner alone
-		}
-		out.decisions = append(out.decisions, d)
+		out.addOperation(o, byStage[delivery.StageKey(o.Metadata, o.Spec.Stage)], asks)
 	}
 	return out, nil
+}
+
+// addOperation adds the approvals of operation o on Stage st (nil when the
+// caller reads no such Stage) and, when o is held for a person on this
+// cluster, its decision; asks holds the changes asked of the caller.
+func (out *deliveryFacts) addOperation(o delivery.OperationObject, st *delivery.StageObject, asks map[string]bool) {
+	if st != nil {
+		for _, a := range o.Status.Approvals {
+			out.approvals = append(out.approvals, facts.Approval{Service: st.Spec.Service.Name, Environment: st.Spec.Environment,
+				Version: planVersion(o.Status.Plan), Digest: o.Spec.Params.To, By: a.By, Decision: string(a.Decision)})
+		}
+	}
+	if o.Status.Phase != delivery.PhaseHeld || st == nil || o.Metadata.Cluster != "" { // another cluster's change is read-only here
+		return
+	}
+	d := facts.Decision{Namespace: o.Metadata.Namespace, Name: o.Metadata.Name, Service: st.Spec.Service.Name, Environment: st.Spec.Environment, Type: string(o.Spec.Type),
+		AsksCaller: asks[o.Metadata.Namespace+"/"+o.Metadata.Name]}
+	if p := o.Status.Plan; p != nil {
+		d.Version, d.Asked = p.ToVersion, p.Floor.Owners // the teams the inbox asks (inboxItem), never the service's owner alone
+	}
+	out.decisions = append(out.decisions, d)
 }
 
 // factStepsOf is the steps GET /api/delivery/steps answers for in (deliverySteps), as facts read them.
