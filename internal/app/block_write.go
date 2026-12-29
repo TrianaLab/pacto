@@ -95,6 +95,15 @@ func (s *Service) declareBinding(files map[string][]byte, c signerChoice) error 
 	return nil
 }
 
+// nameDeclarer writes into files, a binding draft whose planned
+// declaration validated (declareBinding), the person c logged in as in
+// place of the planned asker: only who declares changes.
+func nameDeclarer(files map[string][]byte, c signerChoice) {
+	rec, _ := contract.ReadInferredRecord(mapFS(files)) // declareBinding wrote and validated it
+	rec.Declaration = declaredBy(*rec.Declaration, c)
+	files[contract.InferredRecordFile] = rec.Marshal()
+}
+
 // writeDraft writes the declaration as the next draft-<n> tag: its asker is
 // whoever signed (nobody for an unsigned draft), the ranges it would accept
 // are requests, and the plan names the command a person accepts it with.

@@ -49,6 +49,7 @@ type bindingDraft struct {
 	oldContract         []byte       // the contract file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
 	declares            bool         // a person's declaration: from is the newest accepted version
+	record              []byte       // the record of the edit before any declaration, nil for none
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -165,13 +166,16 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	if sc.Source == signerNone {
 		return block.Ref{}, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published: an offering binding is signed by you, and "+sc.Why).WithCLI(signCatalogCLI)
 	}
-	if planned != nil && !(sc.Source == signerLogin && sc.MayDeclare) {
+	switch {
+	case planned != nil && sc.Source == signerLogin && sc.MayDeclare:
+		nameDeclarer(d.files, sc) // the planned declaration, now naming who logged in
+	case planned != nil:
 		// A login the signer policy does not cover declares nothing: its
-		// version is a draft (pushVersionOrDraft), never a declaration.
-		if d, err = pl.draft(ctx, p.Change, nil); err != nil {
-			return block.Ref{}, err
+		// version is a draft (pushVersionOrDraft) with the record it edits.
+		d.files[contract.InferredRecordFile] = d.record
+		if d.record == nil {
+			delete(d.files, contract.InferredRecordFile)
 		}
-		planned = nil
 	}
 	reg := pl.s.store(caller.Declare)
 	switch head, err := reg.Head(ctx, d.repo+":"+d.version); {
@@ -179,11 +183,6 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, d.repo, "reading "+d.repo+":"+d.version+": "+err.Error())
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
-	}
-	if planned != nil { // the planned declaration, now naming who logged in
-		if err := pl.s.declareBinding(d.files, sc); err != nil {
-			return block.Ref{}, err
-		}
 	}
 	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
@@ -224,7 +223,7 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change, declarer *si
 	if err := validBinding(d.files); err != nil {
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
-	if declarer != nil {
+	if d.record = d.files[contract.InferredRecordFile]; declarer != nil {
 		return d, pl.s.declareBinding(d.files, *declarer)
 	}
 	return d, nil
