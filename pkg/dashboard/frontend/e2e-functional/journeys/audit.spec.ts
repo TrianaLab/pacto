@@ -330,8 +330,9 @@ test.describe('UC-OWNERS', () => {
     await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first()).toBeVisible();
     await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
     // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
-    // the fold is named for its population, open findings (f087b69082), paged from the served fact (38b02e6fdc)
-    await expect(view(page).locator('summary', { hasText: 'Open findings' }).first()).toHaveText(/\d+ (open )?findings? open, worst first$/);
+    // the fold is named for its population, open findings (f087b69082), and its summary counts nothing: the figure has one
+    // home (one figure, one place, 29993e3e62)
+    await expect(view(page).locator('summary', { hasText: 'Open findings' }).first()).toHaveText(/^\D*worst first$/);
     await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
