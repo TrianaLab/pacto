@@ -1095,7 +1095,7 @@ dash marks a surface without the answer; the note says where it lives.
 | How healthy is the organization and how much do we know? | `pacto fleet overview` | `pacto_fleet_overview` | `GET /api/fleet/overview` | |
 | What did Pacto detect in my cluster, and what does it use each for? | `pacto fleet providers` | `pacto_fleet_status` (`providers`) | `GET /api/fleet/providers` | No separate tool; the status answer carries the rows |
 | What is this service or target? | `pacto fleet get` | `pacto_fleet_get` | `GET /api/fleet/service`, `GET /api/fleet/target` | |
-| What backs up this data box, and what can I restore? | | `pacto_fleet_get` with `backups` | `GET /api/fleet/backups` | Runs Pacto cannot read are never listed; `unread` says why ([guide](restore-a-backup.md)) |
+| What backs up this data box, and what can I restore? | | `pacto_fleet_get` with `backups` | `GET /api/fleet/backups` | Runs Pacto cannot read are never listed; `unread` says why ([guide](offer-to-teams.md#restore-a-backup)) |
 | How does my preview run, and where do I try it? | | `pacto_fleet_get` with `environment` | `GET /api/block/preview/state` | Each box reads ready, provisioning, failed or unknown, a route carries its address and each connection says whether it works; a state the fleet cannot read is unknown |
 | How has this contract changed over its versions? | `pacto fleet entity revision` | `pacto_fleet_entity` | `GET /api/fleet/history` | The dashboard reads a long history in windows; the CLI and MCP read one revision at a time |
 | What changed between these two revisions, and which version made each change? | `pacto diff` | - | `GET /api/fleet/compare` | The CLI compares two contracts; only the dashboard names the version behind each change |
