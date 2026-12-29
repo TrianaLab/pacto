@@ -104,6 +104,34 @@ func CertHost(target, service string, onService bool, issuer string, domains []s
 	return HostFor(target, service, domains[i])
 }
 
+// CertHosts is the host a certificate suggests in each of envs (R18-06,
+// RC05): distinct in every environment, so environments that share a cluster
+// never ask for one host twice (the rule delivery.HostsHeld refuses): an
+// issuer trusted only inside the platform names the block in each
+// environment (<target>.<env>, its name there), any other the block under the
+// service by the host rule per environment (HostFor). None when CertHost
+// suggests none, and with one environment or none, CertHost's one host.
+func CertHosts(target, service string, onService bool, issuer string, domains, envs []string) []Address {
+	one := CertHost(target, service, onService, issuer, domains)
+	if one == "" || len(envs) < 2 {
+		return nil
+	}
+	out := make([]Address, 0, len(envs))
+	for _, e := range envs {
+		h := target + "." + e
+		if !validation.InternalIssuer(issuer) {
+			i := slices.IndexFunc(domains, func(d string) bool { return d != "" && !strings.Contains(d, "*") })
+			base := domains[i]
+			if !onService {
+				base = service + "." + base
+			}
+			h = HostFor(target, e, base)
+		}
+		out = append(out, Address{Env: e, Host: h})
+	}
+	return out
+}
+
 // Issuer is an issuer a certificate may be signed by, in a person's words
 // (cold test 3 C4, R15-fields): Internal when it signs certificates trusted
 // only inside the platform (validation.InternalIssuer), and Hint, what it is

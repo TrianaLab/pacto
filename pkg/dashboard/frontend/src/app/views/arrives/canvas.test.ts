@@ -1421,3 +1421,20 @@ it('a database\'s form drops the field naming its backup, and from required (R11
   const none = { properties: { size: { type: 'string' } } };
   expect(noBackupField(none)).toBe(none);
 });
+
+// R18-06 (RC05): a block with a host of its own in each environment (a certificate the builder preset per environment
+// from the server's suggestion) writes the first once and the other environment's in that environment's values, so two
+// environments sharing a cluster never ask for one host
+describe('a block with a host per environment', () => {
+  it('writes the first host once and each other environment\'s apart', () => {
+    const c = empty(); c.scope = 'api';
+    const api = svc(c, 'api');
+    const cert = offering(c, 'postgresql-certificate', 'certificate');
+    cert.values = { host: 'postgresql.test' }; cert.hosts = { test: 'postgresql.test', prod: 'postgresql.prod' };
+    c.edges.push({ id: `claim:${api.id}:${cert.id}`, kind: 'claim', from: api.id, to: cert.id });
+    const CERT = OFFS.map((o) => (o.n === 'certificate' ? { ...o, tune: [...o.tune, { k: 'host', kind: 'any' as const, p: { tier: 'tunable' } as never }] } : o));
+    const ed = changesOf(c, CERT, {}, { envs: ['test', 'prod'], declared: ['test', 'prod'], gws: {} }).now[0].edit as Record<string, Record<string, unknown>[]>;
+    expect(JSON.stringify(ed.add_configuration_refs)).toContain('postgresql.test');
+    expect(ed.set_environment_values).toEqual([{ environment: 'prod', configuration: 'postgresql-certificate', values: { host: 'postgresql.prod' } }]);
+  });
+});

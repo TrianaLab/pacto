@@ -51,6 +51,7 @@ func (s *Server) registerFieldRules(api huma.API) {
 	}, func(_ context.Context, in *hostSuggestionInput) (*hostSuggestionOutput, error) {
 		issuer := cmp.Or(in.Issuer, prereq.DefaultIssuer(in.Issuers, in.InCluster))
 		return &hostSuggestionOutput{Body: HostSuggestion{Host: prereq.CertHost(in.Target, in.Service, in.OnService, issuer, in.Domains),
+			Hosts:  prereq.CertHosts(in.Target, in.Service, in.OnService, issuer, in.Domains, in.Environments),
 			Issuer: prereq.DefaultIssuer(in.Issuers, in.InCluster), Issuers: prereq.IssuersOf(in.Issuers)}}, nil
 	})
 }
@@ -63,14 +64,17 @@ type hostSuggestionInput struct {
 	Domains   []string `query:"domains" maxItems:"100" doc:"The domains the installation allows hosts under, as the certificate offering's input schema lists them (comma-separated)"`
 	Issuers   []string `query:"issuers" maxItems:"100" doc:"The issuers the installation allows, as the certificate offering's input schema lists them (comma-separated)"`
 	InCluster bool     `query:"inCluster" doc:"The block is one the app reaches inside the cluster, so an internal issuer is picked"`
+	// Environments: where the service runs, so each gets a host of its own (prereq.CertHosts)
+	Environments []string `query:"environments" maxItems:"100" doc:"The environments the service runs in (comma-separated): each gets a host of its own, so two that share a cluster never ask for one host"`
 }
 
 // HostSuggestion is the host a certificate suggests, "" when none, the
 // issuer it is given when none is picked and each allowed issuer in words.
 type HostSuggestion struct {
-	Host    string          `json:"host" doc:"The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none"`
-	Issuer  string          `json:"issuer" doc:"The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits"`
-	Issuers []prereq.Issuer `json:"issuers" nullable:"false" doc:"Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for"`
+	Host    string           `json:"host" doc:"The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none"`
+	Hosts   []prereq.Address `json:"hosts,omitempty" doc:"With two or more environments, the host suggested in each: distinct, so two that share a cluster never ask for one host"`
+	Issuer  string           `json:"issuer" doc:"The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits"`
+	Issuers []prereq.Issuer  `json:"issuers" nullable:"false" doc:"Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for"`
 }
 
 type hostSuggestionOutput struct{ Body HostSuggestion }

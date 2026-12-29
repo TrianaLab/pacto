@@ -78,3 +78,24 @@ func TestIssuers(t *testing.T) {
 		}
 	}
 }
+
+// TestCertHosts (R18-06, RC05): a certificate's host suggestion is distinct in every environment, so environments that
+// share a cluster never ask for one host twice: the block's name in each environment for an internal issuer, the block
+// under the service by the host rule otherwise; with one environment, or none suggested, there is none per environment.
+func TestCertHosts(t *testing.T) {
+	envs := []string{"test", "prod"}
+	in := CertHosts("postgresql", "webhooks", false, "cluster-internal", nil, envs)
+	if len(in) != 2 || in[0].Host == in[1].Host || in[0] != (Address{Env: "test", Host: "postgresql.test"}) {
+		t.Fatalf("internal: %+v", in)
+	}
+	out := CertHosts("postgresql", "webhooks", false, "letsencrypt", []string{"apps.example.io"}, envs)
+	if len(out) != 2 || out[1] != (Address{Env: "prod", Host: "postgresql.prod.webhooks.apps.example.io"}) {
+		t.Fatalf("public: %+v", out)
+	}
+	if on := CertHosts("webhooks", "webhooks", true, "letsencrypt", []string{"apps.example.io"}, envs); on[0].Host != "webhooks.test.apps.example.io" {
+		t.Fatalf("on the service: %+v", on)
+	}
+	if CertHosts("postgresql", "webhooks", false, "letsencrypt", []string{"apps.example.io"}, envs[:1]) != nil || CertHosts("", "w", false, "x", nil, envs) != nil {
+		t.Error("one environment or no suggestion: none per environment")
+	}
+}

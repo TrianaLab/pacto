@@ -12070,6 +12070,8 @@ export interface components {
         HostSuggestion: {
             /** @description The suggested host, signed by the issuer given or else the one picked; empty when Pacto suggests none */
             host: string;
+            /** @description With two or more environments, the host suggested in each: distinct, so two that share a cluster never ask for one host */
+            hosts?: components["schemas"]["Prereq.Address"][] | null;
             /** @description The issuer a certificate is given when none is picked (pkg/prereq DefaultIssuer); empty when none fits */
             issuer: string;
             /** @description Each allowed issuer: whether it signs certificates trusted only inside the platform, and what it is for */
@@ -17409,6 +17411,8 @@ export interface operations {
                 issuers?: string[] | null;
                 /** @description The block is one the app reaches inside the cluster, so an internal issuer is picked */
                 inCluster?: boolean;
+                /** @description The environments the service runs in (comma-separated): each gets a host of its own, so two that share a cluster never ask for one host */
+                environments?: string[] | null;
             };
             header?: never;
             path?: never;
