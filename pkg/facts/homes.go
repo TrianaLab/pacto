@@ -16,9 +16,19 @@ import "strings"
 // behavioural detector (fact-divergence rule 8) share this one list.
 var homeOf = map[string]string{
 	// the reader's to-dos and the fleet map's populations: Home
-	"todo":                  "#/",
-	"todo.repositories":     "#/",
-	"services":              "#/",
+	"todo":              "#/",
+	"todo.repositories": "#/",
+	// fleet size is Metrics' (spec #706 4.1: Metrics is the home of fleet size, match and completeness); the populations
+	// the map draws stay Home's
+	"services":              "#/metrics",
+	"services.declared":     "#/",
+	"services.error":        "#/",
+	"services.external":     "#/",
+	"services.inferred":     "#/",
+	"services.noRepository": "#/",
+	"services.problem":      "#/",
+	"services.unowned":      "#/",
+	"services.warning":      "#/",
 	"services.staged":       "#/delivery",
 	"findings":              "#/",
 	"fleet":                 "#/",

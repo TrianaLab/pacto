@@ -186,7 +186,7 @@
  "service.uses": "#/services/:service",
  "service.versionStates": "#/services/:service",
  "service.versions": "#/services/:service",
- "services": "#/",
+ "services": "#/metrics",
  "services.declared": "#/",
  "services.error": "#/",
  "services.external": "#/",

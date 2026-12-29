@@ -37,7 +37,8 @@
 //                                (FactFig, factAttrs, figAttrs, or a fact said in words): a bare number in visible text
 //                                (a chip, a legend, a plate, a path chip, a tab, a fold summary, a map label) is a
 //                                violation. A version, a date, a clock time, a duration, a name holding digits, a score
-//                                or threshold, a step of a wizard and a pager are values, never counts; a spend in a
+//                                or threshold, a step of a wizard and a pager are values, never counts; a drawing that
+//                                declares its keys (data-fig-home, kit/Fig fig=) draws their figures at their home; a spend in a
 //                                currency is a value only on its home, Metrics' Cost lens. And a figure drawn
 //                                away from its key's home (pkg/facts homes.go, testdata/facts-homes.json) is the identical
 //                                fact its home draws: the same key over the same scope, else it is a link with no number
@@ -200,7 +201,8 @@ export const COLLECT = () => {
     for (const re of VALUES) t = t.replace(re, ' ');
     const m = t.match(/(?<![\w./-])\d[\d,]*(?:\.\d+)?%?(?![\w/-])/g); if (!m) continue;
     const blk = el.closest('li, tr, p, h1, h2, h3, h4, summary, button, a, label, td, dd, .chip, text, div') || el;
-    strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk) });
+    // a drawing that declares the key it draws (kit/Fig fig=, data-fig-home): at that key's home its numbers are its figures
+    strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk), home: el.closest('[data-fig-home]')?.getAttribute('data-fig-home') || '' });
   }
   return { figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, strays, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
@@ -399,7 +401,7 @@ export function judge(pages, ctx = {}) {
   const homeAt = new Set(); const homeWalked = new Map();
   for (const { route, obs } of pages) for (const f of obs.figs) if (atHome(f.key, route)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); }
   for (const { route, obs } of pages) {
-    for (const x of obs.strays || []) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);
+    for (const x of obs.strays || []) if (!(x.home && x.home.split(' ').some((k) => atHome(k, route)))) add(8, route, '', `draws ${x.n} with no fact`, `${x.comp} "${x.where}": ${x.text}`);
     const off = new Set();
     for (const f of obs.figs) {
       if (atHome(f.key, route) || homeAt.has(f.key + '|' + norm(f.at))) continue;

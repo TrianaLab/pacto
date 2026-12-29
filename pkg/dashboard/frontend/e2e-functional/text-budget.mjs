@@ -5,7 +5,8 @@
 //              config): detail sits on expand, on hover or on the object's page. A control's label, a nested list, code and
 //              what only the accessible name says are not counted
 //   restates   no visible sentence repeats the page's own heading or scope: the name its h1 or its Showing names, said again
-//              in plain text ("Asked of team payments." on team payments). A link names another place and is not counted
+//              in the page's own prose ("Asked of team payments." on team payments). A link, a row, a chip, a crumb, a name
+//              inside a longer identifier or path and the server's own words the page quotes ([data-served-text]) are not counted
 //   stamp      no absolute timestamp ("2026-11-09 12:35", "2026-11-09") is shown outside a tooltip or a history table (the
 //              Audit log, Delivery's History, a run list): a time reads relative ("7 weeks ago"), its stamp in its title
 // Findings are one line per route, rule and element. FIXTURES=default,long picks fixtures; WIDTHS=1440 picks widths;
@@ -50,9 +51,12 @@ const READ = ({ budget, kinds, history }) => {
   const names = [...new Set([h1, showing].map((x) => x.trim()).filter((x) => x && x.length >= 3 && !/\s/.test(x) && !/^(Home|Delivery|Build|Offerings|Metrics|Settings|everything|all)$/i.test(x)))];
   const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const seen = new Set();
-  if (names.length) { const re = new RegExp(`(?<![\\w.-])(?:${names.map(esc).join('|')})(?![\\w-])`, 'i');
+  // the name said as itself in the page's own prose: never inside a longer identifier or path (golden-path/http-service,
+  // "hub-eu-west / prod / orders-service"), never in a row (a row's budget is its own), a crumb, a chip or a station, and never
+  // in the words the server wrote that the page quotes ([data-served-text]: a finding, a refusal)
+  if (names.length) { const re = new RegExp(`(?<![\\w./-])(?<!/ )(?:${names.map(esc).join('|')})(?![\\w/-])(?! /)`, 'i');
     const tw = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
-    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, nav, label, select, option, input, code, pre, .mono, .crumb, [role=tab], [role=dialog], table, .cm-editor, svg') || !vis(p)) continue;
+    for (let n = tw.nextNode(); n; n = tw.nextNode()) { const p = n.parentElement; if (!p || !re.test(n.nodeValue || '') || p.closest('a, button, h1, nav, label, select, option, input, code, pre, .mono, .crumb, .iso-crumb, [role=tab], [role=dialog], table, .cm-editor, svg, li, tr, .tag, .chip, .pill, .stn, [data-served-text]') || !vis(p)) continue;
       const blk = p.closest('p, li, dd, td, summary, h2, h3, h4, span, div') || p; if (seen.has(blk)) continue; seen.add(blk);
       out.push({ rule: 'restates', el: label(blk), msg: `repeats the page's "${names.join('", "')}": "${T(blk).slice(0, 110)}"` }); } }
   if (!history) { const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

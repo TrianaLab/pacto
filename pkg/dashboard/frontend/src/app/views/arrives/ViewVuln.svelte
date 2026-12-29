@@ -141,7 +141,7 @@
   </section>
   {/snippet}{#snippet drawing()}
   {#snippet drawn(cons: Cons)}<VRing {id} {line} {pkg} {fix} {sev} sevTone={sevTone} hits={ring} {cons} href={(focus) => vHref({ focus })} /><div class="vfocus-w"><Focus spec={specOf(cons)} /></div>{/snippet}
-  <Fig question="Who does {id} affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
+  <Fig question="Whom does it affect, where does it run, and who depends on it?" answer="{line}. Select a box, a dot or a line for details." key={false}>
     <FactList k="cve.consumers" at={{ object: id }} per={12} page="vcp" label="who depends on the revisions that carry {id}">{#snippet list(rows)}{@render drawn(consOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   <!-- the counts stand under the figure, so the isometric drawing (which hides the 2D body) keeps them on screen -->

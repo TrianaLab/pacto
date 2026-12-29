@@ -66,7 +66,7 @@
     dels?: DelItem[]; delOwner?: string;
     // drafts: false where the page has no control that sends a draft (V03): the owner line then promises none
     drafts?: boolean;
-    primary?: Snippet; ask?: PromptSpec | null; more?: Snippet; tabs?: { items: [string, string, string | number | null | undefined, string][]; cur: string };
+    primary?: Snippet; ask?: PromptSpec | null; more?: Snippet; tabs?: { items: [string, string, null, string][]; cur: string };
   };
   let { drafts, title, n, asOf, purpose, code = null, actions, actions2, mid, status, sub, tail, lead, heading, bdi = false, hClass, hId, focusable = false, stamp = true, verdict, todo, owner, claims, decides, primary, ask, more, tabs, dels = [], delOwner: dOwner }: Props = $props();
   const dOwn = $derived(dels.length ? delOwnerOf(dels, dOwner) : '');

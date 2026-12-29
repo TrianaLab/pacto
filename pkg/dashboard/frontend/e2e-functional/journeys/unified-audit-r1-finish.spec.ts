@@ -231,8 +231,8 @@ test.describe('UC-HOME', () => {
     // one figure, one place (2026-12-29): a fold names what it holds; its count is its list's, inside
     await expect(view(page).locator('#ov-ext > summary').first()).toContainText('External systems');
     await expect(view(page).locator('#ov-ext > summary').first()).not.toContainText(/\d/);
-    const sub = view(page).locator('#kpi-sub');
-    if (await sub.getAttribute('data-kpi-partial')) await expect(sub).toContainText(/from the sources that answered|unknown/);
+    // fleet size, match and completeness are Metrics' figures: Home links there with no number
+    await expect(view(page).locator('[data-kf-metrics] a')).not.toContainText(/\d/);
     await open(page, '#/teams/payments');
     // text diet (2026-12-29): the team page's To decide counts what waits on the team without saying the page's own team again
     await expect(view(page).locator('[data-decide-n]').first()).toHaveText(/^\d+$/);

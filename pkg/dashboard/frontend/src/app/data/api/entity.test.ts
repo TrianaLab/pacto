@@ -349,7 +349,7 @@ describe('the entity pages', () => {
     app = mount(ViewContract, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('payments-service 2.1.0');
-    expect(text('figure h2.fq')).toBe('What does payments-service 2.1.0 offer, and what does it need?');
+    expect(text('figure h2.fq')).toBe('What does this version offer, and what does it need?');
     expect(m.code.files[0].text).toBe(yaml); // the Code view shows the server's document byte for byte
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
@@ -644,7 +644,7 @@ describe('the entity pages', () => {
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
-    expect(text('.aud-mini h2')).toBe('Audit log events about eu-prod');
+    expect(text('.aud-mini h2')).toBe('Audit log');
     expect(document.body.textContent).not.toContain(UID);
     // the newest object's chain under its rows: each block opens its record; a referrer whose subject the filters hide is a ghost
     expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service@1.2.0');
@@ -730,7 +730,7 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toContain('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
     await settle();
-    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
+    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around it, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -761,8 +761,8 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(heads()).toContain('Audit log about payments-service');
-    expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
+    expect(heads()).toContain('Audit log');
+    expect(text('.aud-mini')).toContain('No event in the connected registries yet.');
   });
 
   it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', async () => {
@@ -776,7 +776,7 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(text('.aud-mini')).toContain('events about payments-service are unknown');
+    expect(text('.aud-mini')).toContain('so its events are unknown');
   });
 
   it('owner: a waiting change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', async () => {
@@ -789,7 +789,7 @@ describe('the frame on every entity page', () => {
     // Delivery counts the team's Stages beside what is held, and opens each Stage
     expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Deliveryits Stages and the decisions waiting on them'); // a fold names what it holds (one figure, one place)
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
-    expect(heads()).toContain('Audit log events about payments-team');
+    expect(heads()).toContain('Audit log');
   });
 
   it("contract of an inferred service: says it has no contract yet and offers Describe it in a contract, never not found", () => {
@@ -812,7 +812,7 @@ describe('the frame on every entity page', () => {
     for (const a of ['Accept', 'Edit', 'Describe it in a contract', 'Withdraw draft']) expect(b).toContain(a);
     // the declaration's entry is Build a service (D3): Declare this service opens only from a draft's Accept or Edit
     expect(document.querySelector('[data-declare-fold]')).toBeNull();
-    expect(heads()).toContain('Audit log about legacy-billing');
+    expect(heads()).toContain('Audit log');
     unmount(app);
     // the one Declare dialog (M15l services P3): Edit marks the draft the new one supersedes; Declare plans with the
     // fields kept on the page, saves a draft where the host cannot sign, then withdraws the draft it supersedes
@@ -852,7 +852,7 @@ describe('the frame on every entity page', () => {
     flushSync();
     expect(heads()).toContain('How has this contract changed over time?');
     expect(heads()).toContain('Compare two revisions');
-    expect(heads()).toContain('Audit log about payments-service 2.1.0');
+    expect(heads()).toContain('Audit log');
     expect([...document.querySelectorAll('.pick')].map((b) => b.getAttribute('aria-label'))).toEqual(['A/B: pick 2.1.0 for compare', 'A/B: pick 2.0.0 for compare']);
     document.querySelector<HTMLInputElement>('form.hcmp input[name=a]')!.value = '2.0.0';
     document.querySelector<HTMLInputElement>('form.hcmp input[name=b]')!.value = '2.1.0';

@@ -47,9 +47,10 @@ describe('HomeFigs', () => {
     for (const f of [figMatch(), figComplete()]) { expect(f.value).toBe('None yet'); expect(f.label).not.toMatch(/unknown|could not read/i); }
   });
 
-  it('is where every Home figure drills to', () => {
+  it('is where Home\'s link to fleet size, match and completeness drills to', () => {
     const src = readFileSync(join(process.cwd(), 'src/app/views/home/ViewHome.svelte'), 'utf8');
-    for (const id of HOME_FIGS) expect(src, id).toContain(`figSection('${id}')`);
+    expect(src).toContain(`figSection('services')`);
+    expect(HOME_FIGS).toEqual(['services', 'match', 'complete']);
     expect(figSection('match')).toBe('#/metrics?fig=match');
   });
 });

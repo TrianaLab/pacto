@@ -6,15 +6,16 @@
 //   row      a To do or list row: what, plus a state chip or icon, and one short meta line at most
 //   card     a card, tile or plate's own words (its rows are rows)
 //   chip     a chip, pill or badge: a word or two
-//   caption  the line under a drawing (a drawing's how-to-read sits in its Legend, never under it)
-export const TEXT_BUDGET = { row: 16, card: 40, chip: 4, caption: 14 } as const;
+//   caption  the line under a drawing, its answer (its question is its heading; a longer answer and the drawing's
+//            how-to-read sit in How to read it, kit/Fig.svelte, which reads this budget)
+export const TEXT_BUDGET = { row: 16, card: 40, chip: 4, caption: 12 } as const;
 export type TextKind = keyof typeof TEXT_BUDGET;
 // each kind's elements, as the detector finds them
 export const TEXT_KINDS: Record<TextKind, string> = {
   row: '.mq-i, main li:not(.dcard, .card), #app li:not(.dcard, .card)',
   card: '.card, .dcard, .tile, .plate',
   chip: '.chip, .pill, .badge',
-  caption: '.iso-note, figcaption, .caption',
+  caption: '.iso-note, figcaption .fa, .caption',
 };
 // each route's own budget (W1, spec 2026-12-29 section 8): the words a page shows by default in main, at its widest
 // fixture and width, counted as the text-budget job counts them. A route not named here holds to ROUTE_WORDS.

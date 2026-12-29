@@ -169,7 +169,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     app = mount(PageHeader, { target: document.body, props: {
       title: 'payments-service', actions: html('<a class="btn" href="#/a">Own</a>'), primary: html('<a class="btn primary" href="#/p">Fix it</a>'),
       ask: { goal: 'Fix payments-service', text: 'x' }, more: html('<div><button type="button" class="ovm-i" data-del="d">Retire</button></div>'),
-      tabs: { items: [['Overview', '#/o', null, 'o'], ['Changes', '#/c', 2, 'c']], cur: 'c' },
+      tabs: { items: [['Overview', '#/o', null, 'o'], ['Changes', '#/c', null, 'c']], cur: 'c' },
     } });
     flushSync();
     const row = document.querySelector('.ph-actions')!;
@@ -177,7 +177,7 @@ describe('PageHeader, the shell slots (#600 M16 phase 4)', () => {
     expect(row.querySelector('.ph-more > button')?.textContent).toBe('More');
     expect(row.querySelector('.ph-more [data-del]')?.textContent).toBe('Retire');
     const tabs = document.querySelector('.ph + nav.tabs')!;
-    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes 2');
+    expect(tabs.querySelector('[aria-current=page]')?.textContent).toBe('Changes');
   });
 });
 

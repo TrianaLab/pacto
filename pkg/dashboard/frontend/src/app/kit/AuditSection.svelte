@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Calm from './Calm.svelte';
   import { figAttrs } from '../data/figures.ts';
 import { regsDown } from '../data/facts.ts';
   import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
@@ -30,7 +31,8 @@ import { regsDown } from '../data/facts.ts';
   // the events this section holds about its object, its one held figure (the Audit log counts the whole log)
   const L = $derived(vis.slice(0, 3));
   const down = $derived(regsDown(page?.registries).map((r) => r.registry));
-  const sub = $derived(vis.length ? `events about ${label}${vis.length > L.length ? ', the newest three shown' : ''}` : `about ${label}`);
+  // the section sits on its object's page: its words never name that object again (text diet)
+  const sub = $derived(vis.length > L.length ? 'the newest three' : '');
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here
@@ -46,10 +48,10 @@ import { regsDown } from '../data/facts.ts';
 {#snippet body()}
   {#if waiting.length}<ul class="rows aud-pending" aria-label="Not in the log yet">{#each waiting as p (p.id)}<li data-aud-pending={p.op}><span class="tag">pending</span> <span class="more">{pendingSaid(p)}</span></li>{/each}</ul>{/if}
   {#if page === undefined}<p class="more">Reading the Audit log…</p>
-  {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
+  {:else if page === null}<p class="more">Pacto could not read the Audit log, so its events are unknown.</p>
   {:else if L.length}<Timeline events={L} mini {home} back={label} label="Events about {label}" />
-  {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
-  {#if page?.hidden}<p class="more aud-hid">Some events about {label} are hidden: your role may not read them.</p>{/if}
+  {:else}<Calm>No event in the connected registries yet.</Calm>{/if}
+  {#if page?.hidden}<p class="more aud-hid">Some events are hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
   <!-- one figure, one place (2026-12-29): the events are counted in the Audit log, their home; here is the way there -->
   <p class="more aud-all"><a {href}>Open in Audit log</a></p>

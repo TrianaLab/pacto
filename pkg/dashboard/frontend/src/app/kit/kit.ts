@@ -1,6 +1,7 @@
 import { glyphOf, toneOf, wordOf } from '../data/states.ts';
 // The kit logic (#600, phase M2): the vocabulary, number formats, hash links and layout math its
 // builders share. Same names and bodies, typed; markup lives in the kit's components.
+import { TEXT_BUDGET } from './textBudget.ts';
 import { teamHref } from '../data/shell/identity.ts';
 import { teamKey, teamSaid, uniqueTeams } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
@@ -198,7 +199,8 @@ export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n ==
 } as Record<string, string>)[k] || '#/';
 
 // Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "How to read it".
-export const figShort = (a: string) => (a || '').split(/\s+/).filter(Boolean).length <= 12;
+// a figure's answer is short when it fits the caption budget (kit/textBudget.ts): a longer one moves behind How to read it
+export const figShort = (a: string) => (a || '').split(/\s+/).filter(Boolean).length <= TEXT_BUDGET.caption;
 
 
 // Squarified treemap in a 1000 x 560 box; positions become percentages so the drawing is fluid.

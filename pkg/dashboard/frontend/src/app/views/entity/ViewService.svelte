@@ -291,7 +291,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if certs.length}<section class="sec" aria-labelledby="s-cert-h" data-svc-certs><h2 class="h4" id="s-cert-h">Certificates</h2><ul class="rows">{#each certs as x (x.name)}<li data-svc-cert={x.name}><span class="t1">{x.name}</span><span class="r"><Sw status={x.tone} word={x.word} /></span><span class="s">for <code class="mono">{x.host}</code> on {x.on}</span></li>{/each}</ul></section>{/if}
 {#if prereqs.length}<section class="sec" aria-labelledby="s-pre-h" data-svc-prereqs={prereqs.length}><h2 class="h4" id="s-pre-h" tabindex="-1">Needs something Pacto does not make</h2><Prereqs ps={prereqs} /></section>{/if}
 {#if m.undelivered && next}<NextStep n={next} here="#/services/{enc}" />{/if}
-<div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around {m.name}, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
+<div id="svc-todo"></div><TodoRail model={owners} probs={m.problems} of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet drawing()}<div id="svc-map"><Fig cls="fig-fleet" question="What is around it, and does every version fit?" {answer}><FleetMap svc={m} scope={scopeQuery()} /></Fig></div>{/snippet}</TodoRail>
 <SendsHere svc={m.name} sends={m.sendsHere} />
 <!-- V07 (RC06): the one versions list, under the to-do rail and its drawing so 'Is it OK?' and Data stay above the fold (#600 M16 phase 7, cold test 12 C12) -->
 <Versions of={m.name} more={`#/services/${enc}/contract`} />

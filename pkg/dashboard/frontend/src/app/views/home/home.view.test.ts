@@ -112,18 +112,11 @@ describe('Home', () => {
     const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
-    // the key figures card (direction A): each figure with its words beside it, services first, then match and completeness
-    const fig = (r: Element) => [r.querySelector('.kf-n')?.textContent, r.querySelector('.kf-l')?.textContent];
-    expect([...document.querySelectorAll('#tiles > .kf-r')].map(fig)).toEqual([
-      ['12', 'services: 10 declared, 2 inferred; they call 3 outside systems'],
-      ['87%', 'of what Pacto can observe matches its contract'],
-      ['40%', 'of judged services fully described'],
-    ]);
-    // one figure, one place (2026-12-29): the tile names what is most missing; how many is Metrics'
-    expect(document.querySelector('#cmp-tile .kf-sub')?.textContent).toBe('Most missing: configuration schema, readiness');
-    // a figure is one step from what lies behind it, and that page offers the way back to Home
-    const svcs = new URLSearchParams(document.querySelector('#tiles .kf-r a.kf-f')!.getAttribute('href')!.split('?')[1]);
+    // fleet size, match and completeness are Metrics' (one figure, one place): Home links there with no number, and the way back is Home
+    expect(document.querySelectorAll('#tiles > .kf-r')).toHaveLength(0);
+    const svcs = new URLSearchParams(document.querySelector('#tiles [data-kf-metrics] a')!.getAttribute('href')!.split('?')[1]);
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
+    expect(document.querySelector('#tiles [data-kf-metrics]')?.textContent).not.toMatch(/\d/);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
     expect(document.querySelector('#answer')?.textContent).toMatch(/^1 service has an error and 2 services a warning/);
     // the problems beside the drawing
@@ -135,8 +128,6 @@ describe('Home', () => {
     serveFacts({ match: pct, complete: pct });
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
     await settle();
-    expect(document.querySelector('#kpi-v')?.textContent).toMatch(/^Unknown/);
-    expect(document.querySelector('#cmp-tile .kf-n')?.textContent).toMatch(/^Unknown/);
     expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
     expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
   });

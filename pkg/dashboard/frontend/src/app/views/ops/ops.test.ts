@@ -280,7 +280,7 @@ describe('Source page', async () => {
     app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
     flushSync();
     await settle();
-    expect(document.querySelector('.fq')?.textContent).toBe('What does mesh-a tell Pacto?');
+    expect(document.querySelector('.fq')?.textContent).toBe('What does this source tell Pacto?');
     // the one page header (frontend-13): the source's as-of (the snapshot's) and its Code, as on every detail page
     expect(document.querySelector('.ph .asof .asoflbl')?.textContent).toMatch(/^as of /);
     expect(document.querySelector('.ph .ph-actions [data-code]')).not.toBeNull();
@@ -288,8 +288,8 @@ describe('Source page', async () => {
     expect(document.querySelector('#src-ns .fold-b')?.textContent).toContain('More namespaces it read are outside your view');
     expect(document.querySelector('#src-ns summary')?.textContent).toContain('2 namespaces you may see');
     // an unreadable Audit log is unknown, never "no event"
-    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log about mesh-a');
-    expect(document.querySelector('.aud-mini')?.textContent).toContain('events about mesh-a are unknown');
+    expect(document.querySelector('.aud-mini h2')?.textContent).toBe('Audit log ');
+    expect(document.querySelector('.aud-mini')?.textContent).toContain('so its events are unknown');
   });
   it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {
     const { sourceEditHref } = await import('./ops.ts');

@@ -62,7 +62,7 @@ const CASES: Record<string, Case> = {
   'pv-declared': [Pv, { kind: 'declared', tip: 'from the contract <v1> & "more"' }],
   'pv-inferred': [Pv, { kind: 'inferred', tip: 'Inferred from the workload' }],
   crumb: [Crumb, { parts: [['Services', '#/services'], ['a&b <c>']] }],
-  tabs: [Tabs, { items: [['Overview', '#/a', null, 'o'], ['Changes', '#/b', 3, 'c'], ['Code', '#/c', 0, 'k']], cur: 'c' }],
+  tabs: [Tabs, { items: [['Overview', '#/a', null, 'o'], ['Changes', '#/b', null, 'c'], ['Code', '#/c', null, 'k']], cur: 'c' }],
   cli: [Cli, { s: 'pacto fleet get x' }],
   'cli-mcp': [Cli, { s: 'pacto fleet get x', mcp: 'pacto_fleet_get' }],
   stamp: [Stamp, { txt: 'Clear <now>', tone: 'ok' }],

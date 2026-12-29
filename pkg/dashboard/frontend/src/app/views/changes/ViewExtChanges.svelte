@@ -38,7 +38,7 @@
 
 <Crumb parts={[['External systems', '#/?fold=externals'], [name, detailHref('ext', name)], ['Changes']]} /><PageHeader title="{name} · Changes" asOf={imp?.meta.asOf} purpose="Who a change to {name} reaches." />
 {#if ext && imp}
-  <Fig question="Who does a change to {name} reach?" {answer}>
+  <Fig question="Who does a change to it reach?" {answer}>
     {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.key)} data-ent="svc:{c.service.label}" title="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}" aria-label="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}">{c.service.label}</a>{/each}</div>{/snippet}
     <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} />
     <!-- R7-06: the partial note says what it hides, and never sits beside a count that says nothing is unknown -->

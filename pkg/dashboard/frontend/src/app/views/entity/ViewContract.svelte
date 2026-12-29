@@ -143,11 +143,11 @@ import { signatureTone, envCheck, acceptanceTone, checkStage } from '../../data/
 <Strip4 name={m.name} status={m.status} />
 {#if m.digest || m.prov.sig?.signer || m.pactoVersion}<Fold title="Details" summary={m.prov.sig?.signer ? `signed by ${actorWord(m.prov.sig.signer)}` : m.digest ? 'digest' : 'contract format'}><dl class="kvg">{#if m.pactoVersion}<dt>contract format</dt><dd>Pacto {m.pactoVersion}</dd>{/if}{#if m.digest}<dt>digest</dt><dd><Copyable full={m.digest} /></dd>{/if}{#if m.prov.sig?.signer}<dt>signer</dt><dd><Copyable full={m.prov.sig.signer} /></dd>{/if}</dl></Fold>{/if}
 {#if !m.valid && errs.length}<div class="banner err"><Sw status="err" word="invalid" /> <FactFig f={C('errors')} />. <a href="{withQ(pathOf(), { vfp: '' })}#c-validation">First finding: {errs[0].message}</a></div>{/if}
-<Fig question="What does {m.name} {m.version} offer, and what does it need?" {answer}>
+<Fig question="What does this version offer, and what does it need?" {answer}>
   <Focus {spec} />
   {#snippet aside()}<FactList k="contract.sections" at={o} per={24} page="csp" label="the sections of the contract" cls="rlist">{#snippet row(k_)}{@const k = rowText(k_)}{@const s = sectionOf.get(k) ?? 'unknown'}<li><span class="g g-{toneOf('completeness.section', s)}" data-drill={is('completeness.section', s, 'gap') && k === firstGap ? `gap:${m.name}` : undefined}>{glyphOf(toneOf('completeness.section', s))}</span><a href="#{SEC[k] ?? 'c-fields'}">{secName(k)}</a> <span class="more">{s}</span></li>{/snippet}</FactList><p class="more">Each section above says whether the contract declares it. Completeness counts what the contract declares; whether readiness passes is part of Contract valid above.</p>{/snippet}
 </Fig>
-{#if m.svc && rev}<Fig cls="fig-fleet" question="What is around {m.name} {m.version}?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
+{#if m.svc && rev}<Fig cls="fig-fleet" question="What is around this version?" answer="The services that call it and the ones it calls, with this revision at the centre."><FleetMap svc={m.svc} revision={rev} scope={scopeQuery()} /></Fig>{/if}
 {#if m.hread}<HistorySection name={m.name} read={m.hread} curVer={m.version} focus={m.current ? [] : [m.version]} />{/if}
 <div class="folds">
   <Fold id="c-ifaces" title="Interfaces and operations" summary="its interfaces and their operations" open={anyQ('opi', 'opq', 'opm', 'opp')}>

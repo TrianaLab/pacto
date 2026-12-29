@@ -57,7 +57,6 @@
   // the category and family the page filters by apply to Not available too (U37, RC32: one filter state for the page)
   const inFilter = (o: Off) => (!fcat || o.cat === fcat) && (!ffam || o.fam === ffam) && (!fsrc || fromStarter(o) === (fsrc === 'starter'));
   const G = $derived(catalog.golden.filter((g) => g.prov === 'declared'));
-  const GF = $derived(fact('catalog.golden'));
   // R5-01 (RC03): a publish that waits for a person, or is not read back yet, is listed here as pending with who accepts
   // it, from the one write path's registry, until the catalog lists it live
   // and a change asked of the platform (the server's drafts, which every person and tab reads), listed once by name
@@ -122,7 +121,7 @@
 {#if tab === 'start'}<p class="more off-foot" data-foot="start">To offer a golden path to other teams, go to Build: <a href="#/build/catalog?open=golden">Manage golden paths in Build</a></p>{:else}<p class="more off-foot" data-foot="add">To offer something to other teams, go to Build: <a href="#/build/catalog">Manage offerings in Build</a></p>{/if}
 <p class="more" data-goal="my-requests"><a href={goalHref('my-requests')}>Your requests</a>: what your services asked for and where each stands</p>
 {#if !noSuch}<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} label={fcat || ffam ? fcat || famLabel(ffam) : ''} /></p>{/if}
-<Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), OF.requestable.state === 'known' ? OF.requestable.total : null, 'add', 'offerings.requestable'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), GF.state === 'known' ? GF.total : null, 'start', 'catalog.golden']]} cur={tab} />
+<Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), null, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), null, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
 {#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
 {#if tab === 'start'}
