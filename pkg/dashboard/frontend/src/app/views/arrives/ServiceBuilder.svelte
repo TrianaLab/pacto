@@ -2,7 +2,7 @@
   import { sameTeam } from '../../../lib/team.ts';
   import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
-  import { possessive, withArticle, W, CHECKING } from '../../kit/words.ts';
+  import { possessive, withArticle, W } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
   import LearnMore from '../../kit/LearnMore.svelte';
   import { LEVELS } from '../../kit/docs.ts';
@@ -1581,7 +1581,7 @@
   // (refused as taken, NameTaken): never judged here
   const rc = new FieldCheck(() => { const r = renaming; return r ? ruleCheck('name', 'service', r.v, 'name', { held: c.nodes.filter((x) => x.id !== r.id).map((x) => x.name) }) : null; });
   const nameErr = $derived(renaming ? rc.of('name') || rc.failed : '');
-  // a rename waits on the name check; Review waits with it (ChangeFlow blocked: CHECKING), so it never opens over an edit
+  // a rename waits on the name check; Review waits with it (ChangeFlow blocked: the name check's own result), so it never opens over an edit
   // that lands after it and closes it
   const rename = (n: CNode, v: string) => { renaming = { id: n.id, v, apply: true }; };
   // renamed: n takes the name v the check passed (a service's, here; a block's, its BlockName field)
@@ -1748,7 +1748,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={svcTeam ? { owner: svcTeam, verb: 'create', what: 'a temporary environment' } : ownWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={renaming ? CHECKING : ''} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={rc.result.why} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->
