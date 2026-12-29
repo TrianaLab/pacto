@@ -154,8 +154,11 @@ IMAGE_LINE = re.compile(r"^[ \t]*!\[[^\]]*\]\([^)]*\)[ \t]*$")
 
 
 def prose(text: str) -> str:
-    """Drop front matter, HTML comments and fenced code: what is left is prose."""
+    """Drop front matter, generated blocks, HTML comments and fenced code: what is left is prose."""
     text = FRONT_MATTER.sub("", text)
+    # The promise block is pkg/positioning's, written by tests/architecture/positioning_test.go:
+    # it counts on no page's word budget or link count.
+    text = re.sub(r"<!-- (pacto:[\w-]+) -->.*?<!-- /\1 -->", "", text, flags=re.S)
     text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
     # The details markup of an interactive diagram: its text counts, its tags do not.
     text = re.sub(r"^[ \t]*</?(?:div|section)\b[^>]*>[ \t]*$", "", text, flags=re.M)
@@ -971,7 +974,9 @@ def check_guided(rows: list[dict]) -> None:
 # at most NARRATIVE_MAX start, guide and concept pages exist. The page total
 # (PAGES_MAX hand-written pages in scope) and the nav total bind once the
 # reference is consolidated (REFERENCE_CONSOLIDATED, set by phase P5k).
-NAV_MAX, GROUP_MAX, NARRATIVE_MAX, PAGES_MAX = 30, 8, 18, 45
+# Product review #706 (section 4.3) adds Run Pacto alone or as a small team
+# (W0a); W10 revisits these numbers with the rest of its Docs IA.
+NAV_MAX, GROUP_MAX, NARRATIVE_MAX, PAGES_MAX = 30, 8, 19, 45
 REFERENCE_CONSOLIDATED = True
 
 
@@ -1014,12 +1019,12 @@ def numbers_violations(tabs: list[tuple[str, list]], rows: list[dict], files: li
 def selftest_numbers() -> None:
     tabs = [("Home", ["index.md"]), ("Use", [{"Jobs": [f"j{i}.md" for i in range(8)]}]),
             ("Reference", [{"Big": [f"r{i}.md" for i in range(9)]}])]
-    rows = [{"path": f"n{i}.md", "type": "guide"} for i in range(18)]
+    rows = [{"path": f"n{i}.md", "type": "guide"} for i in range(NARRATIVE_MAX)]
     yes = lambda p: True
     assert numbers_violations(tabs, rows, ["a.md"], False, yes) == [], "numbers leg rejects a good nav"
     got = numbers_violations(tabs + [("Changelog", ["c.md"])], rows + [{"path": "x.md", "type": "concept"}],
                              [f"f{i}.md" for i in range(46)], True, yes)
-    for want in ["Changelog is a tab", "'Big' has 9 entries", "19 narrative pages", "hand-written pages"]:
+    for want in ["Changelog is a tab", "'Big' has 9 entries", f"{NARRATIVE_MAX + 1} narrative pages", "hand-written pages"]:
         assert any(want in g for g in got), f"numbers leg missed {want!r}: {got!r}"
     many = [("Use", [f"p{i}.md" for i in range(8)]), ("More", [f"q{i}.md" for i in range(8)]),
             ("Most", [f"s{i}.md" for i in range(8)]), ("Last", [f"t{i}.md" for i in range(7)])]

@@ -351,6 +351,7 @@ nav:
   - Get started:
       - Try the demo: examples/dashboard-demo.md
       - Quickstart: quickstart.md
+      - Run alone or as a small team: run-alone-or-small-team.md
       - Connect an agent: mcp-integration.md
   - Use Pacto:
       - Describe a service: developers.md

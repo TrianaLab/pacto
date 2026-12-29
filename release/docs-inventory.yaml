@@ -317,6 +317,27 @@
   done: true
   pending: 515-S12 P6a (TODO(494-rebase) marker for the core 5.x line)
   interactive: true
+- path: docs/run-alone-or-small-team.md
+  type: start
+  audience: newcomer
+  job: 'The small-team door every entry point offers (product review #706, section 2): start on your laptop, then add CI or one small node.'
+  duplicates:
+  - docs/quickstart.md
+  decision: keep
+  to: null
+  canonical_for: []
+  pinned_by:
+  - pkg/positioning/positioning.go
+  - tests/architecture/positioning_test.go
+  claims_moved_to: null
+  anatomy: false
+  max_words: 600
+  llms_full: false
+  phase: W0a
+  done: true
+  pending: W10 (B16) writes the full page
+  reason: W0a creates the door target; W10 writes its content
+  interactive: true
 - path: docs/ask-your-organization.md
   type: guide
   audience: all
