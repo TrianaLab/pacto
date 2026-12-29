@@ -109,7 +109,8 @@ describe('the environment form (B10)', () => {
     const set = (sel: string, v: string) => { const i = document.querySelector<HTMLInputElement>(sel)!; i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); };
     set('[data-envc-svc]', 'payments'); set('[data-envc-exp]', '2099-01-02T03:04'); set('[data-envc-owner]', 'payments-leads'); flushSync(); await settle();
     expect(document.querySelector('[data-envc-cluster]'), 'a temporary environment is no platform map placement').toBeNull();
-    const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /Review/.test(b.textContent ?? ''))!;
+    // R17-25: the temporary flow's primary names what it adds, as the lasting one's does
+    const review = [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => /^Add pr-42/.test(b.textContent?.trim() ?? ''))!;
     review.click();
     await settle();
     expect(plan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'service', name: 'payments', edit: { add_environments: [expect.objectContaining({ name: 'pr-42', lifetime: 'temporary', expires: new Date('2099-01-02T03:04').toISOString().replace(/\.\d{3}Z$/, 'Z'), owner: { team: 'payments-leads' } })] } }));
