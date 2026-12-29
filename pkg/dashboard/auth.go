@@ -119,7 +119,6 @@ func (s *Server) authSummary(ctx context.Context) authSummary {
 type SessionSelf struct {
 	Agent bool     `json:"agent" doc:"Delivery classifies the caller as an agent"`
 	Teams []string `json:"teams" doc:"The caller's teams, each in the one form records key teams by (no team- prefix, no -team suffix)"`
-	Owner string   `json:"owner,omitempty" doc:"The team what the caller makes is owned by unless they choose another of their teams: their one team; absent when they have none or several, so they choose"`
 }
 
 type sessionOutput struct {
@@ -160,9 +159,6 @@ func (s *Server) session(ctx context.Context, _ *struct{}) (*sessionOutput, erro
 	}
 	if out.Body.Self.Teams == nil {
 		out.Body.Self.Teams = []string{}
-	}
-	if len(out.Body.Self.Teams) == 1 {
-		out.Body.Self.Owner = out.Body.Self.Teams[0]
 	}
 	if st.SignedIn {
 		s.remember(st.User, st.Name)

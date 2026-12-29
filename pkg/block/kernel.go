@@ -288,6 +288,9 @@ type Plan struct {
 	// Admits are, on a service plan, the allow-list entries it adds to
 	// what its published head admits (planAdmits), sorted.
 	Admits []Admit
+	// Says are, on a service plan, what it does in plain sentences
+	// (planSays): what a Review states, from the plan alone.
+	Says []string
 	// Detail is the planner's own plan when it says more than the
 	// declarations (an adoption's source switch and objects diff), which
 	// every surface answers whole; nil for none.
@@ -930,6 +933,7 @@ func (k *Kernel) checkPlanned(ctx context.Context, spec KindSpec, planned *Plan)
 	planned.Refusals = append(planned.Refusals, k.editedRefs(ctx, *planned)...)
 	k.planSlots(ctx, planned)
 	k.planAdmits(ctx, planned)
+	k.planSays(ctx, planned)
 	planned.Refusals = append(planned.Refusals, k.producerRules(ctx, planned)...)
 	planned.Refusals = append(planned.Refusals, k.contractRefusals(ctx, spec, *planned)...)
 	planned.Refusals = append(planned.Refusals, k.checkDraft(ctx, spec, planned)...)

@@ -22,7 +22,8 @@
   $effect(() => { const k = kind; void entityValues(k).then((v) => (read = v), () => (read = null)); });
   // a person's own teams exist whether or not they own a service yet
   const vals = $derived(kind === 'team' && read ? uniqueTeams([...read, ...scope.teams]).sort() : read);
-  $effect.pre(() => { if (kind === 'team' && !blank && !untrack(() => value)) value = scope.teams[0] ?? ''; });
+  // a team field starts on the one owner default (/api/me owner): none when no single team decides, so the person picks
+  $effect.pre(() => { if (kind === 'team' && !blank && !untrack(() => value)) value = scope.owner; });
   // R15-forms (RC05): whether the value names one is the server's entity rule (POST /api/field-check), judged against what
   // Pacto reads of the kind; a disabled field keeps the value it was given (an edit names what exists): it is never checked
   const fc = untrack(() => check) ?? new FieldCheck(() => (disabled || !value.trim() ? null : ruleCheck('entity', kind, value, 'v')));

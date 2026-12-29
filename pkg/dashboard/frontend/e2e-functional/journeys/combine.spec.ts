@@ -47,11 +47,12 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await from.locator('[data-cmb="name"]').fill('payments-stack');
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
+    // one change, said by its plan (plan.says): the new service, its blocks and the golden path it offers
+    await expect(d).toContainText('Create payments-stack');
     await expect(d).toContainText('Offer payments-stack to teams');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]'), 'planned with no refusal').toBeVisible({ timeout: 30_000 });
     await d.locator('[data-cf-publish]').click(); await signInAgain(page);
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 60_000 });
-    await expect(view(page).locator('[data-cmb-refused]'), 'the round that adds the blocks published too').toHaveCount(0);
     // teams find it: the new block is a golden path new services start from (a template in the fleet)
     await expect.poll(async () => (await api(page, 'GET', '/api/fleet/entities?name=payments-stack&limit=5')).body?.entities?.[0]?.template, { message: 'payments-stack is a golden path', timeout: 30_000 }).toBe(true);
   });

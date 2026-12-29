@@ -73,12 +73,12 @@ func TestMeTeamsFromRealSources(t *testing.T) {
 	}
 }
 
-// TestMeOwner: the owner a change of the person's names until they pick
-// another is served: the first team a session group or the owner policy
-// verifies, before a team only a contract names, so every form that asks
-// for an owner starts on the same team.
+// TestMeOwner: the one owner default is served: the single team a session
+// group or the owner policy verifies, before a team only a contract names;
+// none when two verified teams could own it, so the person chooses; and the
+// single team when none is verified.
 func TestMeOwner(t *testing.T) {
-	for policy, want := range map[bool]string{true: "growth", false: "b"} {
+	for policy, want := range map[bool]string{true: "", false: "b"} {
 		o := Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: carol}}
 		if policy {
 			o.OwnerPolicy = growthPolicy
@@ -94,6 +94,9 @@ func TestMeOwner(t *testing.T) {
 	getJSON(t, mapServer(t, Options{Fleet: fleetOf(teamsQuery(t)), Auth: &Auth{State: dri}})+"/api/me", http.StatusOK, &me)
 	if me.Owner != "a" {
 		t.Errorf("only a contract names a team: owner %q, want a", me.Owner)
+	}
+	if got := ownerDefault(nil, []string{"a", "b"}); got != "" {
+		t.Errorf("two unverified teams: owner %q, want none", got)
 	}
 }
 

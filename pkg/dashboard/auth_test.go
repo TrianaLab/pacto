@@ -142,7 +142,7 @@ func TestSignedOutSessionReadsNoFleet(t *testing.T) {
 		t.Fatalf("a signed-out session read the fleet %d times and the view %d times: %+v", fleets.Load(), views.Load(), out)
 	}
 	getJSON(t, serveOptions(t, opts(AuthState{SignedIn: true, User: "pat", Groups: []string{"payments"}}))+"/api/session", http.StatusOK, &out)
-	if !slices.Equal(out.Self.Teams, []string{"payments"}) || out.Self.Owner != "payments" {
+	if !slices.Equal(out.Self.Teams, []string{"payments"}) {
 		t.Fatalf("a signed-in session's teams = %v", out.Self.Teams)
 	}
 }

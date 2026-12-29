@@ -33,10 +33,8 @@ func SummaryRows(needs []string, serves []contract.InterfaceServe) []string {
 			switch n := by[o]; {
 			case n > 1:
 				said[i] = words.Count(n, o, o+"s")
-			case strings.ContainsAny(strings.ToLower(o[:1]), "aeiou"):
-				said[i] = "an " + o
 			default:
-				said[i] = "a " + o
+				said[i] = withArticle(o)
 			}
 		}
 		out = append(out, "Needs: "+prereq.AndList(said))
@@ -56,6 +54,14 @@ func SummaryRows(needs []string, serves []contract.InterfaceServe) []string {
 		out = append(out, "Serves: "+strings.Join(said, " · "))
 	}
 	return out
+}
+
+// withArticle is o with its indefinite article: "an otlp", "a bucket".
+func withArticle(o string) string {
+	if strings.ContainsAny(strings.ToLower(o[:1]), "aeiou") {
+		return "an " + o
+	}
+	return "a " + o
 }
 
 // NeedOfferings are the offerings needs name, in order.
