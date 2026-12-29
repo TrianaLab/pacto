@@ -27,7 +27,7 @@ func triedFleet(t *testing.T, versions ...string) (*Query, map[string]ServiceKey
 	}
 	for _, v := range versions {
 		c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "shop", Version: v}}
-		if isPreview(&ContractRevision{Version: v}) {
+		if TriedVersion(v) {
 			c.Configurations = []contract.Configuration{{Name: "cache", Ref: "oci://" + acme + "/cache@" + digest("cache7.0.0")}}
 			c.Dependencies = []contract.Dependency{{Name: "ledger", Ref: "oci://" + acme + "/ledger:1.0.0", Compatibility: "^1.0.0", Required: true}}
 		}

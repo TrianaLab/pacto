@@ -908,7 +908,7 @@ func (q *Query) candidateRefs(want map[EntityKind]bool, sourceHealth string, inf
 // preview's left out: a try in its own environment is no version.
 func (q *Query) revisionRefs(refs []EntityRef) []EntityRef {
 	for _, r := range q.snap.Revisions {
-		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !isPreview(r) {
+		if s := q.snap.Services[r.ServiceKey]; (s == nil || s.listed()) && !r.Tried() {
 			refs = append(refs, revisionEntityRef(r))
 		}
 	}
@@ -1168,7 +1168,7 @@ func (q *Query) owners() []string {
 		}
 	}
 	for _, r := range q.snap.Revisions {
-		if o := revisionClaim(q.snap, r).KeyString(); o != "" && q.populationService(r.ServiceKey) {
+		if o := revisionClaim(q.snap, r).KeyString(); o != "" && !r.Tried() && q.populationService(r.ServiceKey) {
 			seen[o] = true
 		}
 	}
