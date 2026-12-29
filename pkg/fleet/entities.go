@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -941,6 +942,12 @@ func (q *Query) askedOnlyRefs(want map[EntityKind]bool) []EntityRef {
 // serviceCandidates is one row per service; with inferredOfferings an
 // inferred offering's row carries its facts.
 func (q *Query) serviceCandidates(inferredOfferings bool) []EntityRef {
+	// one row per service per query, whatever filter asks: each population built them again (8 MiB at x1000). Clipped,
+	// so a caller's append (candidateRefs) copies and never writes into the memo.
+	return slices.Clip(q.Memo("fleet.serviceCandidates:"+strconv.FormatBool(inferredOfferings), func() any { return q.serviceCandidates0(inferredOfferings) }).([]EntityRef))
+}
+
+func (q *Query) serviceCandidates0(inferredOfferings bool) []EntityRef {
 	var accepted map[string]*ServiceRecord
 	if inferredOfferings {
 		accepted = q.acceptedOfferings()

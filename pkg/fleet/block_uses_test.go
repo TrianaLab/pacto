@@ -273,10 +273,10 @@ func TestBlockUsesCountsTheRoutesBehindAGateway(t *testing.T) {
 // it routes unknown; one that does not set it changes nothing.
 func TestServiceRefUsesUnreadSlotsArePartial(t *testing.T) {
 	snap := routesFleet(t, "")
-	if uses, why := serviceRefUses(snap, NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
+	if uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(uses) != 0 || !strings.Contains(why, "shop route-a") || strings.Contains(why, "shop db") {
 		t.Fatalf("%+v %q", uses, why)
 	}
-	if uses, why := serviceRefUses(snap, NewServiceKeyDomain("reg.io/acme", "nowhere")); len(uses) != 0 || why != "" {
+	if uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain("reg.io/acme", "nowhere")); len(uses) != 0 || why != "" {
 		t.Fatalf("%+v %q", uses, why)
 	}
 	for v, want := range map[string]bool{"edge-gw": true, "edge-gw@ops": true, "edge-gw/gateway": true, "edge-gwx": false, "x": false} {
@@ -363,7 +363,7 @@ func TestServiceRefUsesNameEnvironmentAndCluster(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	uses, why := serviceRefUses(snap, NewServiceKeyDomain(reg, "obs-platform"))
+	uses, why := serviceRefUses(NewQuery(snap), NewServiceKeyDomain(reg, "obs-platform"))
 	places := make([]string, len(uses))
 	for i, u := range uses {
 		places[i] = u.Place
@@ -380,12 +380,12 @@ func TestServiceRefUsesNameEnvironmentAndCluster(t *testing.T) {
 // sends to lists none.
 func TestRoutesBehind(t *testing.T) {
 	snap := routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`)
-	if got := routesBehind(snap, snap.Services[NewServiceKeyDomain("reg.io/acme", "edge-gw")]); !slices.Equal(got, []RouteBehind{{Service: "shop", Configuration: "route-a"}, {Service: "shop", Configuration: "route-b"}}) {
+	if got := routesBehind(NewQuery(snap), snap.Services[NewServiceKeyDomain("reg.io/acme", "edge-gw")]); !slices.Equal(got, []RouteBehind{{Service: "shop", Configuration: "route-a"}, {Service: "shop", Configuration: "route-b"}}) {
 		t.Errorf("gw routes %+v", got)
 	}
 	for key, rec := range snap.Services {
 		if rec.Name != "edge-gw" {
-			if got := routesBehind(snap, rec); got != nil {
+			if got := routesBehind(NewQuery(snap), rec); got != nil {
 				t.Errorf("%s lists %+v", key, got)
 			}
 		}

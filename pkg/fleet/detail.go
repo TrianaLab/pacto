@@ -1598,7 +1598,7 @@ func (q *Query) serviceDetail(key string) (*EntityDetail, error) {
 		HiddenDependencies: s.HiddenDependencies,
 		HiddenProviders:    q.hiddenResourceProviders(s.Key),
 		HiddenDependents:   s.HiddenDependents,
-		RoutesBehind:       routesBehind(q.snap, s),
+		RoutesBehind:       routesBehind(q, s),
 		SendsHere:          q.useConsumersOf(s),
 		Parts:              serviceStack(servicePartsOf(q.snap, NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })), consumed, cfgs.Items),
 		DependentsStatus:   q.statusTally(view.Dependents),

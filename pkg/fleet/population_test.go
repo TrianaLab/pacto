@@ -1,6 +1,8 @@
 package fleet
 
 import (
+	"maps"
+	"math/rand/v2"
 	"slices"
 	"testing"
 	"time"
@@ -113,6 +115,50 @@ func TestAffectedDependents(t *testing.T) {
 
 // TestQueryRoutesBehind: a gateway's routes are the uses that name it
 // (routesBehind over the service references), read by key.
+// TestWorstSeverityIsMarkOfEachService: WorstSeverity, folding each
+// service's worst item by index, is MarkOf over each service's items, on
+// generated items of every severity, category and unknown severity alike.
+func TestWorstSeverityIsMarkOfEachService(t *testing.T) {
+	r := rand.New(rand.NewPCG(1, 2))
+	sevs := []string{severityError, severityWarning, severityInfo, "odd", ""}
+	cats := append(AttentionCategoriesList(), "odd")
+	for range 200 {
+		items := make([]AttentionItem, r.IntN(40))
+		per := map[string][]AttentionItem{}
+		for i := range items {
+			items[i] = AttentionItem{Service: string(rune('a' + r.IntN(4))), Severity: sevs[r.IntN(len(sevs))], Category: cats[r.IntN(len(cats))]}
+			if r.IntN(6) == 0 {
+				items[i].Service = ""
+			}
+			if items[i].Service != "" {
+				per[items[i].Service] = append(per[items[i].Service], items[i])
+			}
+		}
+		want := map[string]string{}
+		for svc, its := range per {
+			if w := MarkOf(its); w != "" {
+				want[svc] = w
+			}
+		}
+		if got := WorstSeverity(items); !maps.Equal(got, want) {
+			t.Fatalf("WorstSeverity(%+v) = %v, want %v", items, got, want)
+		}
+	}
+}
+
+// TestRoutesBehindReadsTheMemo: a caller list reads a service's routes per
+// change consumer (pkg/facts Callers), so once the query has read the
+// service references, asking a service nothing sends to allocates nothing:
+// never every relationship and every service's newest revision again.
+func TestRoutesBehindReadsTheMemo(t *testing.T) {
+	q := NewQuery(routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`))
+	shop := NewServiceKeyDomain("reg.io/acme", "shop")
+	q.RoutesBehind(shop)
+	if n := testing.AllocsPerRun(10, func() { q.RoutesBehind(shop) }); n != 0 {
+		t.Errorf("RoutesBehind of a service nothing sends to allocated %v times per call", n)
+	}
+}
+
 func TestQueryRoutesBehind(t *testing.T) {
 	q := NewQuery(routesFleet(t, `{"properties":{"gateway":{"type":"string","x-pacto-service":"gateway"}}}`))
 	if got := q.RoutesBehind(NewServiceKeyDomain("reg.io/acme", "edge-gw")); len(got) != 2 || got[0].Service != "shop" {
