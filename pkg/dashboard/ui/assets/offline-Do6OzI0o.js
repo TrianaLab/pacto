@@ -1,0 +1,1 @@
+import{t}from"./EntityPage-DYNSynJr.js";import{Tr as e}from"./index-DCpfgSyV.js";import{o as n}from"./entity-BMpvVCO8.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};
