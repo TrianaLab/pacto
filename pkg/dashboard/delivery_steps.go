@@ -656,7 +656,7 @@ func decisionsOf(as []StepApproval) decided {
 // other from its verdicts and the decisions past them, else not run yet.
 func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) StepGateResult {
 	r := StepGateResult{Type: g.Type, Block: g.Block, Platform: g.Block != "", Rule: g.Rule, Result: StepNotRun, After: g.Type == GateTypeVerify || g.Type == GateTypeSoak}
-	done := g.Type == GateTypePerson && personResult(&r, d, j) || verdictResult(&r, tv, d) || g.Type == GateTypePerson && concludedPerson(&r, j.op)
+	done := g.Type == GateTypePerson && personResult(&r, d, j) || verdictResult(&r, tv, d, j.asked) || g.Type == GateTypePerson && concludedPerson(&r, j.op)
 	if !done {
 		r.Result, r.Reason = notRunResult(g, r, j)
 	}
@@ -736,7 +736,10 @@ func personResult(r *StepGateResult, d decided, j gateJudgement) bool {
 
 // verdictResult judges a gate from its verdicts: a fail or an unknown a person
 // decided past reads accepted; false with no verdict.
-func verdictResult(r *StepGateResult, tv typedVerdicts, d decided) bool {
+// A verdict that passed only in that it ran (delivery.CiteHolds: a breaking diff, an impact that breaks consumers) is no
+// pass while the change waits for a person: it waits with the change, and reads accepted once a person approved past it
+// (R18-03, RC10: a completed check is drawn by its verdict, never as ok because it ran).
+func verdictResult(r *StepGateResult, tv typedVerdicts, d decided, asked bool) bool {
 	past := func(by *StepApproval, why string) {
 		r.Result, r.By, r.At, r.Reason = StepAccepted, by.By, by.At, why+", accepted by "+by.By
 	}
@@ -749,6 +752,10 @@ func verdictResult(r *StepGateResult, tv typedVerdicts, d decided) bool {
 		past(cmp.Or(d.accepted, d.approved), cmp.Or(tv.unknown.Message, "Pacto could not tell"))
 	case tv.unknown != nil:
 		r.Result, r.Reason = StepUnknown, cmp.Or(tv.unknown.Message, "Pacto could not tell")
+	case tv.pass != nil && tv.pass.Holds() != "" && d.approved != nil:
+		past(d.approved, tv.pass.Holds())
+	case tv.pass != nil && tv.pass.Holds() != "" && asked:
+		r.Result, r.Reason = StepWaiting, tv.pass.Holds()+": waits for a person"
 	case tv.pass != nil:
 		r.Result, r.Reason = StepPass, tv.pass.Message
 	default:
@@ -1018,11 +1025,19 @@ func gatesState(ev StepEvaluation) (string, string) {
 	return "", ""
 }
 
+// asksNext is R18-03 (RC10): a person's gate that asks a person for the next promotion is one this Stage runs (never one
+// Not applicable here) and that its level does not let go on its own (a pass nobody gave: "No person was asked: the Stage's
+// level let it go on its own"). The Next sentence and the Stage's Who approves line read this one rule, so "Everything goes
+// on its own" never sits beside "The next promotion into prod waits for a person's approval".
+func asksNext(g StepGateResult) bool {
+	return g.Type == GateTypePerson && g.Result != StepNotHere && (g.Result != StepPass || g.By != "")
+}
+
 // restingState is the step's state with no change on its way: idle when
 // nothing ran here, else clear, saying what the next promotion waits for.
 func restingState(ev StepEvaluation) (string, string) {
 	env, ver := ev.Environment, cmp.Or(ev.Candidate, "the next version")
-	person := slices.ContainsFunc(ev.Gates, func(g StepGateResult) bool { return g.Type == GateTypePerson })
+	person := slices.ContainsFunc(ev.Gates, asksNext)
 	switch {
 	case ev.Running == "" && ev.Operation == "" && ev.Counts.Total == ev.Counts.After:
 		return "idle", "Nothing has moved into " + env + " yet."
