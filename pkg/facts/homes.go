@@ -1,7 +1,6 @@
 package facts
 
 import (
-	"maps"
 	"strings"
 )
 
@@ -101,9 +100,6 @@ var scopeHomes = map[string]string{
 	"object":      "#/*/:object/*",
 }
 
-// ScopeHomes is the home of a population taken over one object's scope, by its scope dimensions ("env+service").
-func ScopeHomes() map[string]string { return maps.Clone(scopeHomes) }
-
 // Home is key's home route, and whether it has one.
 func Home(key string) (string, bool) {
 	for k := key; k != ""; {
@@ -117,13 +113,4 @@ func Home(key string) (string, bool) {
 		k = k[:i]
 	}
 	return "", false
-}
-
-// Homes is every key's home, keyed by key.
-func Homes() map[string]string {
-	out := make(map[string]string, len(defs))
-	for _, k := range Keys() {
-		out[k], _ = Home(k) // TestEveryKeyHasAHome holds every key to one
-	}
-	return out
 }

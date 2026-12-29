@@ -207,7 +207,7 @@ func TestDeclareTemplateFoundInCatalog(t *testing.T) {
 func TestDeclareTemplateNotFound(t *testing.T) {
 	t.Parallel()
 	_, err := (&Service{}).InferredTemplate(t.Context(), backstageStub(t, 200, templatePage), "", "template:default/other")
-	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.Contains(de.Message, "no template default/other in the catalog at 127.0.0.1") ||
+	if de := refusalOf(t, err); de.Code != refusal.TemplateNotFound || !strings.HasPrefix(de.Message, "The catalog at 127.0.0.1") || !strings.Contains(de.Message, "holds no template default/other.") ||
 		strings.Contains(de.Message, "partial") || !strings.HasPrefix(de.CLI, "pacto fleet entities --template --backstage-url http://127.0.0.1") {
 		t.Fatalf("%+v", de)
 	}

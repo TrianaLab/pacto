@@ -61,6 +61,8 @@ const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S
 // a pinned oci:// reference) stays on the CLI and over MCP; the person's sentence names the field to fill in
 export const withoutAgentHints = (m: string) => m
   .replace(/;\s*the adapter's fields and their values:[^;]*?(?=;\s*also\b|$)/, '')
+  // the parameters hint a next step ends with (refusal.ParamsHint: "; pacto block get <ref> --detail input_schema lists the parameters")
+  .replace(/;\s*pacto block get \S+ --detail \S+[^;]*/g, '')
   .replace(/\s*\(pacto_[a-z_]+\s*\{[^}]*\}\)/g, '')
   .replace(/\boci:\/\/[^\s,;)]+/g, 'the block');
 export function refusalSaid(r0: RefusalLike): Said {

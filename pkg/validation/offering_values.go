@@ -65,7 +65,7 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 	compiled, code, why := closedSchema(schema)
 	if why != "" {
 		return []OfferingValueRefusal{{Code: code, Field: "values",
-			Message: "the offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it"}}
+			Message: "The offering's configuration schema is " + why + ": its owner fixes it before anyone consumes it."}}
 	}
 	c := valueCheck{doc: schema, schema: compiled, refs: refs, lists: lists, base: EffectiveValues(values, nil)}
 	c.check("values", values, false)
@@ -82,7 +82,27 @@ func BlockFindings(schema, values map[string]any, perEnv map[string]map[string]a
 		c.below("environments["+env+"].values", EffectiveValues(values, perEnv[env]))
 	}
 	slices.SortStableFunc(c.out, func(a, b OfferingValueRefusal) int { return strings.Compare(a.Field, b.Field) })
-	return c.out
+	return said(c.out)
+}
+
+// said words each finding's message as a sentence a form shows at its field
+// (maintainer decision 2): a message that opens with its field path opens
+// with "The field" instead, and every one ends with a full stop. Every
+// values check of this family returns through it, so a new message is a
+// sentence without its own wording (TestOfferingValueMessagesAreSentences).
+func said(fs []OfferingValueRefusal) []OfferingValueRefusal {
+	for i, f := range fs {
+		m := f.Message
+		switch {
+		case f.Field == "":
+		case strings.HasPrefix(m, f.Field+": "):
+			m = "About the field " + f.Field + ": " + strings.TrimPrefix(m, f.Field+": ")
+		case strings.HasPrefix(m, f.Field+" "):
+			m = "The field " + m
+		}
+		fs[i].Message = Sentence(m)
+	}
+	return fs
 }
 
 // typeAt is the JSON Schema type of the field at in doc (properties by

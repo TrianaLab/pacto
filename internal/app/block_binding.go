@@ -240,7 +240,7 @@ func nextPatch(version string) string {
 func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindingDraft, ref string) error {
 	if strings.TrimSpace(ref) == "" {
 		// what the dashboard sends when it read no published version of the interface
-		return refusal.New(refusal.ParameterRequired, implementsPath, "the offering implements no interface: import the interface from a reference, or pick another interface")
+		return refusal.New(refusal.ParameterRequired, implementsPath, "The offering implements no interface: import the interface from a reference, or pick another interface.")
 	}
 	if strings.ContainsAny(ref, ", ") {
 		// an offering of several interfaces is composition, which is not in

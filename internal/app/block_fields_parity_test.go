@@ -9,6 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"oras.land/oras-go/v2/registry/remote"
@@ -255,6 +257,13 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 		ruleCase(t, "a chart reference Pacto cannot read", "chart", map[string]any{"ref": "not a chart"}, validation.RuleChartRef, "ownRef", "the chart", "not a chart"),
 		ruleCase(t, "a chart reference with no version", "chart", map[string]any{"ref": "bitnami/redis"}, validation.RuleChartRef, "ownRef", "the chart", "bitnami/redis"),
 	)
+	// maintainer decision 2: every message a form shows at a field is a sentence, a capital letter first and a full stop
+	// last, the rule the field rules hold to (validation TestFieldMessagesAreSentences)
+	for _, c := range got {
+		if !isFieldSentence(c.Message) {
+			t.Errorf("%s (%s at %s): %q is no sentence: reword it where it is built", c.Name, c.Form, c.Path, c.Message)
+		}
+	}
 	body, _ := json.MarshalIndent(got, "", "  ")
 	body = append(body, '\n')
 	if os.Getenv("PACTO_UPDATE_FIELD_CASES") == "1" {
@@ -266,6 +275,13 @@ func TestFieldCheckCasesAreThePlanCheck(t *testing.T) {
 	if err != nil || string(want) != string(body) {
 		t.Fatalf("%s is not what the plan check answers; run PACTO_UPDATE_FIELD_CASES=1 go test ./internal/app -run TestFieldCheckCasesAreThePlanCheck (%v)\n%s", fieldCheckCasesFile, err, body)
 	}
+}
+
+// isFieldSentence is m as a field shows it: a capital letter first and a
+// full stop last.
+func isFieldSentence(m string) bool {
+	r, _ := utf8.DecodeRuneInString(m)
+	return unicode.IsUpper(r) && strings.HasSuffix(m, ".")
 }
 
 // scaleCase is a Scale override past a replica bound, by the delivery plan
@@ -341,7 +357,7 @@ func restoreMoment(t *testing.T, name, at string) fieldCase {
 	for _, v := range p.Verdicts {
 		if v.Gate == delivery.GateRestore && v.Result == delivery.Fail {
 			for _, r := range delivery.PlanRefusals(p) { // the served refusal of that verdict (R15-fields)
-				if r.Message == v.Message {
+				if r.Path == "pointInTime" && strings.Contains(v.Message, strings.TrimSuffix(r.Message, ".")) {
 					return fieldCase{Name: name, Form: "pitr", Input: map[string]any{"pitr": at}, Code: string(r.Code), Path: r.Path, Message: r.Message}
 				}
 			}

@@ -187,9 +187,9 @@ func templateInterfaces(rev *fleet.ContractRevision) []block.InlineInterface {
 func workloadStart(w string, q *fleet.Query) error {
 	switch {
 	case w == "":
-		return refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+		return refusal.New(refusal.ParameterRequired, "start.workload", "Name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing.")
 	case !foundWorkload(q, w):
-		return refusal.New(refusal.ClusterUnreachable, "start.workload", "the demo found no running "+w+": adopt one of the workloads it found, as namespace/kind/name")
+		return refusal.New(refusal.ClusterUnreachable, "start.workload", "The demo found no running "+w+": adopt one of the workloads it found, as namespace/kind/name.")
 	}
 	return nil
 }

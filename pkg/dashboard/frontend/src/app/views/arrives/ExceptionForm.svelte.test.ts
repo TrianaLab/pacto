@@ -10,7 +10,7 @@ let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 const checked = async () => { await new Promise((ok) => setTimeout(ok, 300)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 // the plan as the server answers it (internal/app checkException), for the dates and reasons these tests type
-const UNTIL = 'the exception ends after today and at most 30 days ahead: 2027-02-01 is outside that';
+const UNTIL = 'The exception ends after today and at most 30 days ahead: 2027-02-01 is outside that.';
 const REASON = 'say why the vulnerability is accepted: the record keeps it';
 const server = () => vi.spyOn(api, 'blockPlan').mockImplementation((async (c: { name: string; acceptVulnerability: { until?: string; reason: string } }) => ({ kind: 'service', name: c.name, declarations: 'x: 1\n', intentDigest: 'sha256:o',
   refusals: (c.acceptVulnerability.until ?? '') > '2026-12-31' ? [{ code: 'ArgumentInvalid', path: '--until', message: UNTIL }] : !c.acceptVulnerability.reason.trim() ? [{ code: 'ReasonRequired', path: '--reason', message: REASON }] : [] })) as never);

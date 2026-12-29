@@ -3,6 +3,8 @@ package fleet
 import (
 	"maps"
 	"slices"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // GatewayAddresses is set, the edit that creates the new service named
@@ -15,7 +17,14 @@ import (
 // one service. A host the edit already sets, once or for an environment,
 // is kept. set is not changed; with no environment or no such
 // configuration it is answered as it is.
-func (q *Query) GatewayAddresses(service string, set map[string]any) map[string]any {
+//
+// A gateway Pacto read that serves no domain in an environment gives the
+// configuration no address there: that is ParameterRequired at the
+// configuration's host (decision 2.4), so the combine flow never routes a
+// block to nowhere. A gateway it did not read refuses nothing here: its
+// address is unknown, and the route check says a gateway the registry does
+// not hold (GatewayUnknown).
+func (q *Query) GatewayAddresses(service string, set map[string]any) (map[string]any, *refusal.Refusal) {
 	var envs []string
 	for _, e := range asList(set["add_environments"]) {
 		if n, _ := asMap(e)["name"].(string); n != "" {
@@ -23,7 +32,7 @@ func (q *Query) GatewayAddresses(service string, set map[string]any) map[string]
 		}
 	}
 	if len(envs) == 0 {
-		return set
+		return set, nil
 	}
 	out := maps.Clone(set)
 	envVals := slices.Clone(asList(set["set_environment_values"]))
@@ -45,8 +54,16 @@ func (q *Query) GatewayAddresses(service string, set map[string]any) map[string]
 			continue
 		}
 		top := ""
-		for _, a := range q.GatewayFit(service, gw, envs, nil).Addresses {
-			if a.Host == "" || typed(a.Env, name) {
+		fit := q.GatewayFit(service, gw, envs, nil)
+		for _, a := range fit.Addresses {
+			if typed(a.Env, name) {
+				continue
+			}
+			if a.Host == "" {
+				if fit.Read {
+					return nil, refusal.New(refusal.ParameterRequired, "configurations."+name+".values.host",
+						"The gateway "+gw+" serves no domain in "+a.Env+", so "+name+" has no address there: set its host for "+a.Env+", or route it through a gateway that serves a domain there.")
+				}
 				continue
 			}
 			if top == "" {
@@ -62,7 +79,7 @@ func (q *Query) GatewayAddresses(service string, set map[string]any) map[string]
 	if len(envVals) > 0 {
 		out["set_environment_values"] = envVals
 	}
-	return out
+	return out, nil
 }
 
 // asList is v as a JSON list, nil for anything else.

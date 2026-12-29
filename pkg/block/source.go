@@ -439,9 +439,9 @@ func schemaRefusals(schema *jsonschema.Schema, fields map[string]SourceField, do
 				f, ok := fields[m]
 				if at[0] != "" || !ok {
 					// a part of a field (a Secret reference's key) is named under the field's label
-					msg := m + " is required"
+					msg := "The field " + m + " is required."
 					if top, labelled := fields[at[0]]; labelled {
-						msg = top.Title + ": " + msg
+						msg = "The field " + m + " of " + top.Title + " is required."
 					}
 					add(*refusal.New(refusal.ParameterRequired, "values"+strings.ReplaceAll(u.InstanceLocation, "/", ".")+"."+m, msg))
 					continue
@@ -450,19 +450,19 @@ func schemaRefusals(schema *jsonschema.Schema, fields map[string]SourceField, do
 				if f.Format != "" {
 					msg += ": give " + f.Format
 				}
-				add(*refusal.New(refusal.ParameterRequired, "values."+m, msg))
+				add(*refusal.New(refusal.ParameterRequired, "values."+m, validation.Sentence(msg)))
 			}
 			continue
 		}
 		path := "values" + strings.ReplaceAll(u.InstanceLocation, "/", ".")
-		msg := u.Error.String()
+		msg := "The field " + path + " is refused: " + u.Error.String()
 		if f, ok := fields[at[0]]; ok {
-			msg = f.Title + ": " + msg
+			msg = f.Title + " is refused: " + u.Error.String()
 			if f.Format != "" {
-				msg = f.Title + ": use " + f.Format
+				msg = f.Title + " takes " + f.Format
 			}
 		}
-		add(*refusal.New(refusal.ArgumentInvalid, path, msg))
+		add(*refusal.New(refusal.ArgumentInvalid, path, validation.Sentence(msg)))
 	}
 	return out
 }

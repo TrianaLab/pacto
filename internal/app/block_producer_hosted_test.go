@@ -289,7 +289,7 @@ spec:
 func TestProducerPlanUnregisteredStart(t *testing.T) {
 	w := "api"
 	_, err := hostedKernel(producerReg{}, nil).PlanChange(t.Context(), hostedChange(map[string]any{}, &block.Start{Workload: &w}))
-	if !isCodeErr(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "no workload start is registered for kind producer") {
+	if !isCodeErr(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "No workload start is registered for kind producer") {
 		t.Fatal(err)
 	}
 }

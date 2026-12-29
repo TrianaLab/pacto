@@ -5,7 +5,7 @@
 // A service created from a golden path is found by search the moment it is published, marked not delivered yet, and lands
 // in its owner team's domain on Home.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, api, LIVE, publishes, acceptGates } from './lib';
+import { test, expect, open, view, settled, api, LIVE, publishes, pickOwner, acceptGates } from './lib';
 
 const SVC = 'payments-webhooks';
 const named = (page: Page, prefix: string) => view(page).locator(`.cb-room .iso-n[data-name^="${prefix}"]`);
@@ -145,8 +145,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     await expect(side.locator('[name="svc.name"]')).toBeVisible({ timeout: 30_000 });
     await side.locator('[name="svc.name"]').fill(name); await side.locator('[name="svc.name"]').press('Tab');
-    const owner = side.locator('[name="svc.owner"]');
-    if (await owner.count() && !(await owner.inputValue())) { await owner.fill('payments'); await owner.press('Tab'); }
+    await pickOwner(side);
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });

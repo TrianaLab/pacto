@@ -1,1 +1,0 @@
-import{t}from"./EntityPage-CXtRUNVl.js";import{Tr as e}from"./index-dP-anMuz.js";import{o as n}from"./entity-C1BMXBPM.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};

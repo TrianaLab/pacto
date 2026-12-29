@@ -37,7 +37,7 @@ func TestEveryKeyHasAHome(t *testing.T) {
 
 // TestHomesGolden keeps homesPath every key's home: PACTO_UPDATE_FACTS=1 writes it.
 func TestHomesGolden(t *testing.T) {
-	got, err := json.MarshalIndent(facts.Homes(), "", " ")
+	got, err := json.MarshalIndent(homes(), "", " ")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,8 +48,17 @@ func TestHomesGolden(t *testing.T) {
 		}
 	}
 	if want, err := os.ReadFile(homesPath); err != nil || !bytes.Equal(want, got) {
-		t.Fatalf("%s is not facts.Homes (%v): run PACTO_UPDATE_FACTS=1 go test ./pkg/facts -run TestHomesGolden", homesPath, err)
+		t.Fatalf("%s is not every key's home (%v): run PACTO_UPDATE_FACTS=1 go test ./pkg/facts -run TestHomesGolden", homesPath, err)
 	}
+}
+
+// homes is every key's home, keyed by key, as the dashboard's registry reads it.
+func homes() map[string]string {
+	out := map[string]string{}
+	for _, k := range facts.Keys() {
+		out[k], _ = facts.Home(k) // TestEveryKeyHasAHome holds every key to one
+	}
+	return out
 }
 
 // TestScopeHomesGolden keeps scopeHomesPath the homes of one object's populations: PACTO_UPDATE_FACTS=1 writes it.

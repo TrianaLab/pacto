@@ -353,10 +353,10 @@ func TestStartNameAndRefs(t *testing.T) {
 func TestNoStart(t *testing.T) {
 	w := "x"
 	for c, want := range map[*Change]string{
-		{Kind: KindOffering, Start: &Start{Workload: &w}}: "no workload start is registered for kind offering; " +
-			"kind service takes it: plan kind service with start workload",
-		{Kind: KindService, Start: &Start{Workload: &w}}: "no workload start is registered for kind service",
-		{Kind: KindService}: "a change of kind service names where its draft starts",
+		{Kind: KindOffering, Start: &Start{Workload: &w}}: "No workload start is registered for kind offering; " +
+			"kind service takes it: plan kind service with start workload.",
+		{Kind: KindService, Start: &Start{Workload: &w}}: "No workload start is registered for kind service.",
+		{Kind: KindService}: "A change of kind service names where its draft starts.",
 	} {
 		if r, ok := refusal.As(NoStart(*c)); !ok || r.Code != refusal.ArgumentInvalid || r.Path != "start" || r.Message != want {
 			t.Errorf("%+v", r)

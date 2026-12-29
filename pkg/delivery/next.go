@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // PlanAnswer is a plan as the CLI and the MCP tools return it: the plan and,
@@ -69,6 +70,12 @@ func PlanRefusals(p Plan) []refusal.Refusal {
 			if path != "" {
 				c = refusal.ArgumentInvalid
 			}
+		}
+		if path != "" {
+			// a form shows it at the field path names (maintainer decision 2): the
+			// parameter the message opens with ("reason: ...") is the field, so the
+			// words after it are the sentence
+			message = validation.Sentence(strings.TrimPrefix(message, path+": "))
 		}
 		out = append(out, *refusal.New(c, path, message))
 	}

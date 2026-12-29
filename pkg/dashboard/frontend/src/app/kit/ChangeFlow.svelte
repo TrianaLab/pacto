@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { samePage } from '../router.ts';
   import { fact } from '../data/facts.registry.ts';
   import { callerOfRow } from '../data/factRows.ts';
   // changeFlow() (#600 M16 phase 5): every change ends the same way. Edit, then Review and publish (the drawer: the change in
@@ -118,7 +119,7 @@
   // the drawer is drawn on the page itself, so no box around the form (a sticky bar, a card) clips it under the top bar
   const toBody = (el: HTMLElement) => { document.body.append(el); return { destroy: () => el.remove() }; };
   // the result never links to the page the person is on
-  const away = (h: string) => h.split('?')[0] !== location.hash.split('?')[0];
+  const away = (h: string) => !samePage(h);
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so

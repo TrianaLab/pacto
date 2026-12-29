@@ -181,13 +181,13 @@ func serviceRequest(ctx context.Context, c block.Change) (DeclareRequest, error)
 	switch c.Start.Name() {
 	case "workload":
 		if strings.TrimSpace(*c.Start.Workload) == "" {
-			return req, refusal.New(refusal.ParameterRequired, "start.workload", "name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing")
+			return req, refusal.New(refusal.ParameterRequired, "start.workload", "Name the workload to adopt as namespace/kind/name, such as shop/Deployment/legacy-billing.")
 		}
 		req.Service = *c.Start.Workload
 	case "external":
 		x := c.Start.External
 		if strings.TrimSpace(x.Identity) == "" {
-			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "name the external system to claim, such as stripe")
+			return req, refusal.New(refusal.ParameterRequired, "start.external.identity", "Name the external system to claim, such as stripe.")
 		}
 		req.Service, req.Name, req.Offering, req.Interfaces = fleet.ExternalSubjectPrefix+x.Identity, c.Name, x.Offering, x.Interfaces
 		return req, block.CheckInterfaces("start.external.interfaces", x.Interfaces)
@@ -276,7 +276,10 @@ func (s *Service) editBlank(ctx context.Context, c block.Change, p block.Plan) (
 	set := block.EditSet(c) // the preview adds its own environment once (planScratch)
 	if caller.Declare.Fleet != nil {
 		// each block that sends through a gateway answers at the new service's address in each environment it declares
-		set = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set)
+		var r *refusal.Refusal
+		if set, r = fleet.NewQuery(caller.Declare.Fleet).GatewayAddresses(c.Name, set); r != nil {
+			return block.Plan{}, r
+		}
 	}
 	named, err := s.offeringNames(ctx, contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry)), set)
 	if err != nil {

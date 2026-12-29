@@ -162,7 +162,7 @@ func (c HostClaim) ownHostRefusal(cfg string, r validation.ResolvedConfigRef, va
 		if taken := heldOf(hosts, asked[other]); len(taken) > 0 {
 			h := taken[0]
 			return refusal.New(refusal.HostHeld, "configurations."+cfg+".values."+strings.Join(h.Path, "."),
-				"host "+h.Value+" is asked for in both "+environmentName(other)+" and "+environmentName(c.Environment)+", which share a cluster: each environment of "+c.Service+" serves its own host")
+				"The host "+h.Value+" is asked for in both "+environmentName(other)+" and "+environmentName(c.Environment)+", which share a cluster: each environment of "+c.Service+" serves its own host.")
 		}
 	}
 	asked[c.Environment] = hosts
@@ -277,7 +277,7 @@ func (c HostClaim) heldFindings(rep fleet.ProvisioningRecord, taken []validation
 	out := make([]HostFinding, 0, len(taken))
 	for _, h := range taken {
 		out = append(out, HostFinding{Held: true, Path: strings.Join(h.Path, "."), Next: "use another host, or ask the team of " + name + " to release it",
-			Message: "host " + h.Value + " is held by " + name + " in " + where})
+			Message: "The host " + h.Value + " is held by " + name + " in " + where + "."})
 	}
 	return out
 }

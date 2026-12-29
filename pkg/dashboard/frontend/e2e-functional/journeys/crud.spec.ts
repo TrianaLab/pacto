@@ -188,7 +188,7 @@ test.describe('CRUD: agent drafts', () => {
     // who may publish it: the seeded draft is an offering, which team platform publishes (cold test 12 B8)
     await open(page, '#/?show=all', { as: 'pat' });
     await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
-    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first();
     for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
     const row = view(page).locator('#me-queue [data-act^="draft-publish:"]').first();
     const id = (await row.getAttribute('data-act'))!.slice('draft-publish:'.length);
@@ -734,7 +734,7 @@ test.describe('CRUD: operations (Delivery decisions)', () => {
   const withdraw = async (page: Page) => {
     await open(page, '#/');
     await expect(view(page).locator('#me-queue [data-att]').first()).toBeVisible({ timeout: 20_000 });
-    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)$/ }).first();
+    const more = view(page).locator('#me-queue').getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first();
     for (let i = 0; i < 4 && (await more.isVisible()); i++) await more.click();
     const link = view(page).locator('a[href*="#/delivery/decisions/"][href*="payments-worker-rollback-"]').first();
     await expect(link, 'Home links payments-worker\'s held rollback').toBeAttached({ timeout: 15_000 });
