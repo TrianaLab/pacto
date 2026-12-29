@@ -1,6 +1,7 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
 import GATES from '../../lib/generated/gates.json' with { type: 'json' };
+import NAMES from '../../lib/generated/names.json' with { type: 'json' };
 import { builderHref, NEW_SERVICE_WORD } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];
@@ -181,19 +182,21 @@ export const LEXICON = {
 } as const satisfies Record<string, readonly [string, string]>;
 
 // The words people search the glossary with that are not the lexicon's own (#600 M16 phase 3): each lands on the
-// lexicon entry that replaced it, so searching 'rung' finds Step.
+// lexicon entry that replaced it. A retired name's search words come from the glossary's names (pkg/glossary,
+// mirrored in names.json); the rest are this lexicon's own.
 export const ALIASES: Record<string, keyof typeof LEXICON> = {
-  rung: 'step', environment: 'step', 'promotion order': 'ladder', 'release path': 'ladder', path: 'ladder', 'release check': 'gate',
-  hold: 'waiting', held: 'waiting', blocked: 'waiting', inbox: 'todo', 'needs you': 'todo', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
+  ...(NAMES.aliases as Record<string, keyof typeof LEXICON>),
+  environment: 'step', 'promotion order': 'ladder', path: 'ladder',
+  hold: 'waiting', held: 'waiting', blocked: 'waiting', attention: 'todo', autonomy: 'whoApproves', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
   unknown: 'cantTell', pause: 'freeze', resume: 'unfreeze',
   'argo cd': 'applier', flux: 'applier', 'write-ahead log': 'wal', 'point in time': 'wal',
-  'break glass': 'emergencyAccess', breakglass: 'emergencyAccess', 'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
+  'emergency': 'emergencyAccess', detach: 'removeConnection', disconnect: 'removeConnection',
   apiserver: 'apiserver', 'api server': 'apiserver', 'advise': 'whoApproves', autonomous: 'whoApproves', 'autonomy gate': 'whoApproves',
   // R13-19 (RC42): one idea, one entry: conformance is compliance; the scope's old names find Showing; a gate's type finds
   // its one name's entry through GLOSS_AKA (kit.ts)
   conformance: 'compliance', me: 'showing', 'my teams': 'showing', fleet: 'showing', everything: 'showing', scope: 'showing',
-  temporary: 'temporary', preview: 'temporary', 'team member': 'teamMember',
+  temporary: 'temporary', 'team member': 'teamMember',
   'managed by pacto': 'managed',
 };
 // R13-19: the scope control's words (Home's Showing listbox, kit/scope.ts), which the glossary's Showing entry says
@@ -201,30 +204,22 @@ export const SCOPE_WORDS = { label: 'Showing', all: 'Everything' } as const;
 
 // The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
 // and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
-export const SYNONYMS: readonly string[] = ['break glass', 'breakglass', 'break-glass', 'autonomy gate', 'detach', 'disconnect', 'apiserver', 'rung', 'release path', 'release check'];
+// The retired names among them come from the glossary's names (names.json synonyms).
+export const SYNONYMS: readonly string[] = [...NAMES.synonyms, 'autonomy gate', 'detach', 'disconnect', 'apiserver'];
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
-// up in review, and e2e/lexicon.spec.ts fails a demo route that renders one.
+// up in review, and e2e/lexicon.spec.ts fails a demo route that renders one. The retired names come first, from the
+// glossary's names (pkg/glossary, names.json banned: the words its copy checks hold); the rest are this lexicon's own.
 export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
-  ['idp', /\bIDPs?\b/],
+  ...NAMES.banned.map((b) => [b.rule, new RegExp(b.word, b.flags)] as const),
   ['hold', /\b(?:hold|holds|holding|held)\b/i],
   ['needs-you', /\bneeds attention\b|\bneeds someone\b|\bthings need you\b/i],
   ['mock', /\bmock-?ups?\b/i],
-  // the decision vocabulary 'release path' and 'release check' replaced ladder and gate in a draft; the product words stay
-  ['release-path', /\brelease (?:paths?|checks?)\b/i],
   ['confirm-placement', /\bconfirm (?:placement|perf)\b/i],
-  ['break-glass', /\bbreak-?glass\b/i],
   ['dri', /\bDRIs?\b/],
   ['successor', /\bsuccessors?\b/i],
   ['did-for-you', /\bwhat pacto did for you\b/i],
-  ['autonomy', /\bautonomy levels?\b/i],
   ['explain-cause', /\bexplain cause\b/i],
-  // R8-19 (RC38): one verb for owning what nobody owns, the button's Take ownership; 'claim' is the word of a request for
-  // an offering, so an external system is never Unclaimed or claimed
-  // R8-27 (RC42): the temporary environment has one name (TRY_WORD), never 'your preview'
-  ['temporary-environment', /\byour previews?\b/i],
-  // R17-18 (RC42): owning what nobody owns is Take ownership on every surface, never 'Claim them' or 'claim it for your team'
-  ['take-ownership', /\bunclaimed\b|\bclaim the external\b|\bClaim them\b|\bclaim it for your team\b/i],
   // R17-18 (RC42): what belongs to no domain is No domain, and a domain is never a 'domain group'
   ['domain', /\bdomain groups?\b/i],
   // R17-18 (RC42): a step's count names its gates (never 'N checks'), and the decisions waiting for you are To decide

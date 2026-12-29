@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
+	"github.com/trianalab/pacto/v5/pkg/glossary"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
 )
 
@@ -41,6 +43,37 @@ func TestPositioningMirror(t *testing.T) {
 		Tagline string `json:"tagline"`
 		Doors   []door `json:"doors"`
 	}{positioning.Tagline, doors})
+}
+
+// TestNamesMirror fails when the glossary's names (pkg/glossary) change and
+// the dashboard's copy does not: the labels a screen may show, the retired
+// words its copy checks hold and the words its glossary search still finds.
+func TestNamesMirror(t *testing.T) {
+	type banned struct {
+		Rule  string `json:"rule"`
+		Word  string `json:"word"`
+		Flags string `json:"flags"`
+	}
+	var labels, synonyms []string
+	for _, r := range glossary.Rows() {
+		labels = append(labels, r.Dashboard...)
+	}
+	var words []banned
+	for _, w := range glossary.CopyWords() {
+		flags := ""
+		if w.IgnoreCase {
+			flags = "i"
+		}
+		words = append(words, banned{w.ID, w.Word, flags})
+		synonyms = append(synonyms, w.Search...)
+	}
+	slices.Sort(labels)
+	mirror(t, "frontend/src/lib/generated/names.json", struct {
+		Labels   []string          `json:"labels"`
+		Banned   []banned          `json:"banned"`
+		Synonyms []string          `json:"synonyms"`
+		Aliases  map[string]string `json:"aliases"`
+	}{slices.Compact(labels), words, synonyms, glossary.Aliases()})
 }
 
 func mirror(t *testing.T, file string, v any) {

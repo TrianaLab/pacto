@@ -46,6 +46,8 @@ describe('one entry per idea (R5-21)', () => {
     expect(glossaryEntry('unknown')?.t).toBe("Can't tell");
     expect(GLOSSARY.filter((e) => e.t === 'Unknown')).toEqual([]);
     for (const k of ['installation', 'drift', 'keyless', 'brownfield', 'operationalTarget', 'podSpec', 'member', 'conformance']) expect(TERMS[k]?.[1], k).toBeTruthy();
-    for (const w of ['inbox', 'attention']) expect(glossaryEntry(w)?.k, w).toBe('todo');
+    // #706 section 3: the list waiting on a person is To decide, which the CLI's inbox is; an attention item is a to do
+    expect(glossaryEntry('inbox')?.k).toBe('toDecide');
+    expect(glossaryEntry('attention')?.k).toBe('todo');
   });
 });
