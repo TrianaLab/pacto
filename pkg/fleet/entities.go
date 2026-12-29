@@ -1328,12 +1328,21 @@ func (q *Query) offeringConsumersInPhase(offering, phase, env string) map[Servic
 // its words and its tone read it (facts service.claims).
 func (q *Query) ClaimPhase(svc ServiceKey, offering string) string {
 	var all []ProvisioningStatus
+	claimed, configured := false, false
 	for _, u := range q.usesOfOffering(offering) {
 		if ServiceKey(u.Consumer.Key) == svc {
 			all = append(all, u.Provisioning...)
+			claimed = true
+			configured = configured || u.Via == RelationshipConfigRef
 		}
 	}
-	return claimPhaseOf(all)
+	// R17-02: a claim no configuration of the service names is never created (only a configuration provisions), so it
+	// reads Claimed, not created on every surface, never Can't tell beside it nor Creating on the request's page
+	ph := claimPhaseOf(all)
+	if claimed && !configured && ph == PhaseBucketUnknown {
+		return PhaseBucketRequested
+	}
+	return ph
 }
 
 // claimWords is a phase bucket's tone and word.

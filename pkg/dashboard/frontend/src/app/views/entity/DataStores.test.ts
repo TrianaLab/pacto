@@ -8,6 +8,7 @@ vi.mock('../../data/api/databox.ts', async (orig) => ({
   storesOf: async () => [{ name: 'postgresql', offering: 'postgresql', status: 'no backup', tone: 'wait', backed: false }],
 }));
 const { default: DataStores } = await import('./DataStores.svelte');
+const { toneGlyph } = await import('../../kit/kit.ts');
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; });
@@ -81,12 +82,14 @@ describe('DataStores empty', () => {
 describe('DataStores claimed (U08)', () => {
   it('a claimed database the current revision names no configuration of is listed under Data, never "no database"', () => {
     const t = document.createElement('div'); document.body.append(t);
-    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'unknown', tone: 'unknown', word: "Can't tell", required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
+    apps.push(mount(DataStores, { target: t, props: { svc: 'fee', add: true, given: [], claimed: [{ offering: 'postgresql', provider: 'postgresql', phase: 'requested', tone: 'warn', word: 'Claimed, not created', required: true, compatibility: '', version: '17.2.0', range: 'in-range' }] } }));
     flushSync();
     expect(t.querySelector('[data-svc-nodata]')).toBeNull();
     expect(t.querySelector('[data-svc-data]')!.getAttribute('data-svc-data')).toBe('1');
     const li = t.querySelector('[data-svc-claimed="postgresql"]')!;
-    expect(li.textContent).toBe('postgresql○ Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.');
+    // the claim's state is the server's one word for it (pkg/fleet ClaimPhase, facts service.claims), never a second one here
+    expect(li.querySelector('[data-state-word]')!.getAttribute('data-state-word')).toBe('Claimed, not created');
+    expect(li.textContent).toBe(`postgresql${toneGlyph('warn')} Claimed, not createdfee claims postgresql (postgresql 17.2.0), and its current revision names no configuration of it, so Pacto creates and backs up nothing for it. Add it with Add a data store above.`);
   });
 });
 
