@@ -1829,6 +1829,9 @@ func (q *Query) gatherAttention() []AttentionItem {
 		items = append(items, q.targetAttention(t)...)
 	}
 	for _, r := range q.snap.Revisions {
+		if triedOnly(q.snap, r) {
+			continue // what only a preview tried is no live revision of its service: its findings are the trial's (R17-02)
+		}
 		items = append(items, q.revisionAttention(r)...)
 	}
 	items = append(items, q.healthAttention()...)

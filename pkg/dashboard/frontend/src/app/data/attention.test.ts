@@ -230,7 +230,7 @@ describe('the one attention count', () => {
   it('r4 B1: after a publish, one next step: the decision waiting for the version, else its delivery ahead', () => {
     const dec = { key: 'test/a', svc: 'pay', ver: '1.9.0', env: 'test', type: PROMOTE, title: '', why: '', href: '#/delivery/d/a', acts: [['approve', 'Approve']] as [string, string][] };
     const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [dec], drafts: [], ciGap: null })!;
-    expect(nextOf(A, 'pay', '1.9.0')).toEqual({ text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test' });
+    expect(nextOf(A, 'pay', '1.9.0')).toEqual({ text: 'Next: approve 1.9.0 into test.', href: '#/delivery/d/a', act: 'Approve 1.9.0 into test', acts: true });
     expect(nextOf(A, 'pay')!.href, 'with no version, the first decision').toBe('#/delivery/d/a');
     expect(nextOf(A, 'pay', '2.0.0')!.text).toContain('Publishing does not deliver it');
     expect(nextOf(A, 'pay', '2.0.0')!.act).toBe('Follow 2.0.0 to production');
@@ -404,4 +404,11 @@ describe('the found-running to-do', () => {
     expect(x.title).toBe('Declare the 3 services Pacto found running with no contract');
     expect(x.href).toContain('lens=inferred');
   });
+});
+
+// rule 7 landing: a next step says whether it asks an operation of its reader where it lands (data-next-role)
+it('a next step acts only when it asks its reader to approve or place, never to look or to ask someone', () => {
+  const A = attentionOf({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null })!;
+  expect(nextOf(A, 'pay', '1.9.0')!.acts, 'follow a version to production').toBe(false);
+  expect(nextOf(A, 'pay', '', [])!.acts, 'place it, or ask the platform team to').toBe(nextOf(A, 'pay', '', [])!.href === '#/build/path');
 });

@@ -131,7 +131,15 @@ type Def struct {
 	// previews): its answer depends on who reads it. Every other fact that asks no act is the fleet's, the same for every
 	// reader (R17-04, RC02: examples/demo TestFleetFactsIgnoreTheViewer holds it over every persona).
 	person bool
+	// fleet (rule 7, addressed): every person-scoped fact declares its tie to the fleet's figure, what a fleet card draws in
+	// its place: the fleet key every one of its rows is a row of (todo.fix is part of problems.open), or OwnFigure when
+	// the reader's figure has no fleet counterpart (the actions they may take on a Stage). A fleet fact declares none.
+	// TestPersonScopedKeysDeclareTheirFleetFigure fails a person-scoped key that declares neither.
+	fleet string
 }
+
+// OwnFigure is Def.fleet for a person-scoped fact no fleet figure counts: its figure is the reader's alone.
+const OwnFigure = "own"
 
 // PersonScoped reports whether d's answer depends on who reads it: its rows ask an act of their reader (asks), or it is
 // registered as the reader's own (person). Any other fact is the fleet's: the same rows for every reader.

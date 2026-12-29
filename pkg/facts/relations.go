@@ -109,10 +109,9 @@ const (
 	guardAddressed = "examples/demo.TestFleetFactsIgnoreTheViewer"
 )
 
-// fleetOf is the fleet's figure a person-scoped key is part of, where one is: what a fleet card draws in its place.
-var fleetOf = map[string]string{"todo.decide": "decisions.waiting", "todo.own.decide": "decisions.waiting", "todo.fix": "problems.open", "todo.own.fix": "problems.open"}
-
-// addressed is one addressed relation per person-scoped key, in key order.
+// addressed is one addressed relation per person-scoped key, in key order, with the fleet's figure its Def declares
+// (Def.fleet) as its part; a key that declares its figure its own has none. TestPersonScopedKeysDeclareTheirFleetFigure
+// fails a person-scoped key that declares neither.
 func addressed() []Relation {
 	var out []Relation
 	for _, k := range Keys() {
@@ -121,7 +120,7 @@ func addressed() []Relation {
 		}
 		r := Relation{ID: k + "=>addressed", Kind: RelAddressed, Key: k, Parts: []string{}, On: "person", Says: "your own figure is said to you, never drawn as the fleet's",
 			Guard: guardAddressed, Check: RelAddressed}
-		if f, ok := fleetOf[k]; ok {
+		if f := defs[k].fleet; f != OwnFigure {
 			r.Parts = []string{f}
 		}
 		out = append(out, r)
@@ -162,9 +161,9 @@ var relations = []Relation{
 	{ID: "sent-draft", Kind: RelSentDraft, On: "flow", Says: "a sent draft is never offered again until its publish reads back",
 		Guard: "src/app/data/draftStore.sent.property.test.ts: every draft kind has a value here"},
 	{ID: "pristine", Kind: RelPristine, On: "flow", Says: "a field shows an error only after input or submit; a default passes the server's validator",
-		Guard: "pkg/dashboard.TestAcceptVulnerabilityReasonIsThePlans", Check: RelPristine},
+		Guard: "pkg/dashboard.TestEveryPlanFieldReachesThePlanEmpty", Check: RelPristine},
 	{ID: "review-from-plan", Kind: RelReviewFromPlan, On: "flow", Says: "the Review states only what the plan does: what it resolves is the plan's own answer",
-		Guard: "pkg/block.TestPlanResolves"},
+		Guard: "pkg/block.TestPlanResolvesIsTheHeadsFindingsItDrops"},
 	{ID: "landing", Kind: RelLanding, On: "flow", Says: "every next step lands on a route at the reader's level, focused on what it names",
 		Guard: "src/app/views/home/cause.registry.test.ts: every conformance check names its own fix", Check: RelLanding},
 	{ID: "refresh", Kind: RelRefresh, On: "flow", Says: "a background refresh never unmounts, resets or re-validates an open drawer or form",
@@ -179,30 +178,32 @@ func Relations() []Relation {
 }
 
 // Hold is every way r fails over in at s, each a sentence; none when it
-// holds or does not apply (a key s does not scope). An error is a read that
-// failed.
-func (r Relation) Hold(in Input, s Scope) ([]string, error) {
+// holds or does not apply. judged is false when r does not apply at s (a key
+// s does not scope, a fact that refuses the request or an unknown fact, a
+// flow relation): nothing was checked there, so a property test never counts
+// that scope as held. An error is a read that failed.
+func (r Relation) Hold(in Input, s Scope) (bad []string, judged bool, err error) {
 	if r.IsFlow() {
-		return nil, nil // a flow relation computes no figure: its Guard and rule 7 hold it
+		return nil, false, nil // a flow relation computes no figure: its Guard and rule 7 hold it
 	}
 	got, ok, err := r.read(in, s)
 	if !ok || err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	at := fmt.Sprintf("%s over %+v", r.ID, s)
 	switch r.Kind {
 	case RelSum:
-		return holdSum(r, got, at), nil
+		return holdSum(r, got, at), true, nil
 	case RelSubset, RelShare, RelOpens, RelAddressed:
-		return holdRows(r, got, at), nil
+		return holdRows(r, got, at), true, nil
 	case RelOneWord:
-		return holdOneWord(got[r.Key], at), nil
+		return holdOneWord(got[r.Key], at), true, nil
 	case RelReason:
 		return holdReason(in, s, r, at, got[r.Parts[0]])
 	case RelNames:
-		return holdNames(got[r.Key], got[r.Parts[0]], at), nil
+		return holdNames(got[r.Key], got[r.Parts[0]], at), true, nil
 	}
-	return nil, nil
+	return nil, false, nil // a kind Hold has no rule for checks nothing
 }
 
 // read is r's key and parts computed at s, by name; not ok when r does not
@@ -272,12 +273,12 @@ func holdRows(r Relation, got map[string]Fact, at string) []string {
 	return out
 }
 
-// holdReason: every row of r.Key's asks the caller is not asked in asked is one MayOf refuses them.
-// Asks reads no row for a caller nobody identified (known false), so the caller below is always one.
-func holdReason(in Input, s Scope, r Relation, at string, asked Fact) ([]string, error) {
+// holdReason: every row of r.Key's asks the caller is not asked in asked is one MayOf refuses them; not judged when
+// the asks are unknown. Asks reads no row for a caller nobody identified (known false), so the caller below is always one.
+func holdReason(in Input, s Scope, r Relation, at string, asked Fact) ([]string, bool, error) {
 	all, _, known, err := defs[r.Parts[0]].Asks(in, s)
 	if err != nil || !known {
-		return nil, err
+		return nil, false, err
 	}
 	var out []string
 	for _, a := range all {
@@ -285,7 +286,7 @@ func holdReason(in Input, s Scope, r Relation, at string, asked Fact) ([]string,
 			out = append(out, fmt.Sprintf("%s: %q is an open problem the caller may fix, and no row of %s", at, a.Row, r.Parts[0]))
 		}
 	}
-	return out, nil
+	return out, true, nil
 }
 
 // holdNames: every "<version>\trunning\t<env,...>" row of versions is a "<env>: version=<version> ..." row of status.

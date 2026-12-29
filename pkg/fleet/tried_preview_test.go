@@ -107,3 +107,18 @@ func TestPreviewTryIsNotTheServicesState(t *testing.T) {
 		t.Errorf("a service only a preview published keeps what it declares: %v", got)
 	}
 }
+
+// TestPreviewTryRaisesNoAttention (R17-02, rule 7 unmoved): what only a preview tried is no live revision, so its findings
+// (no readiness assessment) are never the service's open problems while the service has a version of its own.
+func TestPreviewTryRaisesNoAttention(t *testing.T) {
+	q, _, rks := triedFleet(t, "1.0.0", "1.1.0-preview.ab12")
+	about := map[RevisionKey]bool{}
+	for _, it := range q.collectAttention() {
+		if it.Entity.Kind == KindRevision {
+			about[RevisionKey(it.Entity.Key)] = true
+		}
+	}
+	if about[rks["1.1.0-preview.ab12"]] || !about[rks["1.0.0"]] {
+		t.Errorf("attention is about the published revision only: %v", about)
+	}
+}

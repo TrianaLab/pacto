@@ -277,7 +277,7 @@ type BlockAccept struct {
 // BlockAcceptVulnerability is one vulnerability a service owner accepts
 // until a date.
 type BlockAcceptVulnerability struct {
-	ID    string `json:"id" minLength:"1" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001"`
+	ID    string `json:"id" maxLength:"128" doc:"The vulnerability, such as CVE-2026-0001; an empty one is the plan's refusal"`
 	Until string `json:"until,omitempty" maxLength:"10" doc:"The last day the exception covers, YYYY-MM-DD, after today and at most 30 days ahead; none on a withdrawal"`
 	// Reason has no minLength: an empty reason is the plan's own refusal
 	// (validation.ReasonRefusal), said in words at the reason field, never the
@@ -289,7 +289,7 @@ type BlockAcceptVulnerability struct {
 // BlockChangeInput is one change of a building block, as pacto block plan
 // and pacto_block_plan take it.
 type BlockChangeInput struct {
-	Kind                string                    `json:"kind" minLength:"1" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path"`
+	Kind                string                    `json:"kind" maxLength:"64" doc:"The block's kind, such as service, offering or golden-path; an empty one is the plan's refusal"`
 	Name                string                    `json:"name,omitempty" maxLength:"253" doc:"The block's name"`
 	Action              string                    `json:"action,omitempty" enum:"create,edit,delete,retire" doc:"What the change does to the block; edit when empty. create makes a new block: a data source whose name another holds is refused with NameTaken"`
 	Registry            string                    `json:"registry,omitempty" maxLength:"512" doc:"The registry the block is published under: the dashboard's (the default) or a path below it"`
