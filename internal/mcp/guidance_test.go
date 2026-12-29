@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 )
 
 // defaultModes is the server pacto mcp builds with no flag: the contract
@@ -95,9 +96,9 @@ func TestUnservedToolsNamedOnceWithOneRestartLine(t *testing.T) {
 	if n := strings.Count(instr, RestartCommand("<registry>")); n != 1 {
 		t.Errorf("the instructions name the restart command %d times:\n%s", n, instr)
 	}
-	// cold test 6, B5: the restart comes first, before the agent calls any tool
-	if !strings.HasPrefix(instr, "This server does not serve ") {
-		t.Errorf("the instructions do not open with the restart line:\n%s", instr)
+	// cold test 6, B5: the restart comes right after the promise, before the agent calls any tool
+	if !strings.HasPrefix(instr, positioning.Text()+"\n\nThis server does not serve ") {
+		t.Errorf("the restart line does not follow the promise:\n%s", instr)
 	}
 }
 

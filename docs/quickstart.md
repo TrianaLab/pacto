@@ -7,6 +7,18 @@ search:
 
 # Quickstart
 
+<!-- pacto:promise -->
+**Let agents change your platform safely.**
+
+Pacto is the control plane for what agents and people change in your platform. Every change goes through a contract and is planned and checked against who it affects before it applies.
+
+**See · Gate · Deliver.** See what runs and what it depends on. Gate every change on the services it breaks. Deliver it through your environments with a person deciding.
+
+Start on your laptop: `pacto impact` tells you which services a change breaks, with no account.
+
+**[Try it on your laptop (no account)](quickstart.md#step-5-of-5-find-the-affected-consumers)** · **[Start as a small team](run-alone-or-small-team.md)**
+<!-- /pacto:promise -->
+
 Catch a breaking change before it ships and see which consumer it breaks, in five short steps on your machine. You need no account, registry or cluster.
 
 You write a [contract](glossary.md#contract) for `orders`, give it two consumers, then break one of them and let Pacto name it. The same check runs in CI later, so a breaking change never reaches the teams that call you by surprise.

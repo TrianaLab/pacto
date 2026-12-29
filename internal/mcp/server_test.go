@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -129,7 +129,7 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
 		// The agent context sentence opens every server that serves the flow
 		// prompts (the publish server serves none); the remote text follows.
-		got := catalogSession(t, server).InitializeResult().Instructions
+		got := strings.TrimPrefix(catalogSession(t, server).InitializeResult().Instructions, positioning.Text()+"\n\n")
 		// the restart line, when the server lacks fleet reads or delivery, opens them (cold test 6, B5)
 		if strings.HasPrefix(got, "This server does not serve ") {
 			_, got, _ = strings.Cut(got, "\n\n")
@@ -172,13 +172,11 @@ func TestRemoteSchemaNamesNoFileTool(t *testing.T) {
 	}
 }
 
-// TestInstructionsDescribeDeliveryAsOptIn: the instructions open on
-// app.Tagline, the line every entry point leads with, and describe delivery as opt-in, promoting and gating within
-// approvals; delivery is out of Alpha, so no instruction says alpha.
+// TestInstructionsDescribeDeliveryAsOptIn: the instructions describe
+// delivery as opt-in, promoting and gating within approvals; delivery is out
+// of Alpha, so no instruction says alpha. The promise that opens them is
+// TestInstructionsOpenWithThePromise's.
 func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
-	if !strings.HasPrefix(stdioInstructions, app.Tagline+" "+app.SeeGateDeliver) {
-		t.Errorf("the instructions open %q, not app.Tagline and app.SeeGateDeliver", stdioInstructions[:80])
-	}
 	for _, want := range []string{"is opt-in", "delivery promotes", "within the approvals"} {
 		if !strings.Contains(contractIntro, want) {
 			t.Errorf("contractIntro lacks %q", want)

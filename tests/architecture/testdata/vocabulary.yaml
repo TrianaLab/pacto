@@ -53,6 +53,13 @@ rules:
     catches: ["Pacto gives agents organizational context", "organisational context"]
     spares: ["operational context", "an organization's context"]
 
+  - id: one-promise
+    word: the promise in pkg/positioning
+    forbid: '(?i)tells you which services a change breaks before it ships'
+    why: "product review #706 B1: one promise opens every entry point; who-breaks is the Gate example (positioning.WhoBreaks), never the headline"
+    catches: ["Pacto tells you which services a change breaks before it ships"]
+    spares: ["pacto impact tells you which services a change breaks, with no account"]
+
   - id: platform-not-idp
     word: platform
     forbid: '\bIDPs?\b'

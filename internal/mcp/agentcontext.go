@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
@@ -206,12 +207,12 @@ func writeRules(b *strings.Builder) {
 	}
 }
 
-const agentContextIntro = `# Pacto for agents
+// agentContextIntro opens the agent context with the promise
+// (positioning.Text) under its title.
+var agentContextIntro = "# Pacto for agents\n\n" + positioning.Text() + "\n\n" + agentContextSteps
 
-Pacto is the control plane for what agents and people change in your
-platform: every change goes through a contract and is planned and checked
-against who it affects before it applies. It is a contractual layer over the
-tools a platform already runs, in three steps:
+const agentContextSteps = `Pacto is a contractual layer over the tools a platform already runs, in
+three steps:
 
 - See: the operational context of each service (owners, domains, consumers,
   dependencies, offerings and environments), read from contracts,

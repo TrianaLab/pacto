@@ -12,6 +12,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
@@ -219,7 +220,7 @@ func schemaTool() *mcpsdk.Tool {
 		Description: "Returns how to describe a service and an AI agent, the documentation link and the parts " +
 			"of the Pacto contract JSON Schema, each with the path that reads it: pass path, a JSON pointer " +
 			"such as /properties/service, for that part. " +
-			"Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			positioning.Tagline + " " +
 			"Call this FIRST before creating or editing contracts to understand the format.",
 		InputSchema: inputSchema(map[string]property{
 			"path": {Type: "string", Description: "A JSON pointer into the contract JSON Schema, such as /properties/service; " +
@@ -271,7 +272,7 @@ func schemaHandler(remote bool) mcpsdk.ToolHandlerFor[schemaArgs, any] {
 	_ = json.Unmarshal(validation.SchemaBytes(), &doc) // the embedded schema always decodes (pkg/validation)
 	return func(_ context.Context, _ *mcpsdk.CallToolRequest, a schemaArgs) (*mcpsdk.CallToolResult, any, error) {
 		result := schemaResult{
-			Description: "Pacto tells you which services a change breaks before it ships, and checks what is actually running. " +
+			Description: positioning.Tagline + " " +
 				"A pacto.yaml file describes one service: who owns it (service.owner.team, a bare team name such as billing), " +
 				"its interfaces, the services it calls and the versions of each it accepts, its configuration, " +
 				"workload and state semantics, health and policies. The publish section is opt-in and only pacto publish reads it. " +
