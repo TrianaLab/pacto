@@ -80,6 +80,9 @@
   // starts over by design. Only the routes that change something are kept: a plan, an impact analysis or a check sent as
   // a POST changes nothing.
   var WRITES = /^\/api\/(block\/(publish(\/set)?|preview(\/discard|\/extend)?|drafts\/(ask|publish|withdraw))|delivery\/(ladder\/confirmation|operations(\/.*)?)|fleet\/(accept\/execute|declare\/accept|services\/accept|clusters\/[^/]+\/approval))$/;
+  // __pactoIsWrite(method, path) is this rule for whoever needs to tell a write from a read (the path-graph walker resets a
+  // page softly only while it made no write): one rule, so a read sent as a POST (a field check) never counts as a write
+  window.__pactoIsWrite = function (method, path) { return !/^(GET|HEAD)$/i.test(method || "GET") && WRITES.test(String(path).split("?")[0]); };
   function keptBuild() { return new URL(scriptURL).search; }
   // ?reset (round 2 housekeeping, before round 3): the demo starts over in this browser: every kept write (a publish, an
   // approver, a draft, a backup or restore request, an autonomy hold) and the kept start are dropped, then the page loads
