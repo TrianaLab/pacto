@@ -333,3 +333,38 @@ func TestAuditDidServesEveryVerb(t *testing.T) {
 		t.Fatal("an unknown verb filters")
 	}
 }
+
+// TestAuditObjectKind: an event about a data source or a member cluster's
+// target snapshot says so (objectKind), read from the fleet's sources and
+// never from the shape of its name; a service, a block or a name the fleet
+// holds no source of says nothing, and with no fleet read nothing is said.
+func TestAuditObjectKind(t *testing.T) {
+	reg := auditRegistry{"ghcr.io/acme/svc": {
+		"a": auditDesc("a", "published", "mesh-eu", ago(30)),
+		"b": auditDesc("b", "published", "targets-eu", ago(20)),
+		"c": auditDesc("c", "published", "orders", ago(10)),
+	}}
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return statsNowAt }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/svc"); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("mesh-eu", "mesh", &fleet.Collection{}),
+		fleet.NewMemorySource("targets-eu", fleet.SourceKindTargetSnapshot, &fleet.Collection{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := &auditlog.Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}
+	got := map[string]string{}
+	for _, e := range auditPage(t, Options{Audit: r, Fleet: fleetOf(fleet.NewQuery(snap))}, "").Events {
+		got[e.Object] = e.ObjectKind
+	}
+	if want := map[string]string{"mesh-eu": "source", "targets-eu": "cluster", "orders": ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("object kinds = %v, want %v", got, want)
+	}
+	broken := func(context.Context) (*fleet.Query, error) { return nil, errors.New("down") }
+	for _, e := range auditPage(t, Options{Audit: r, Fleet: broken}, "").Events {
+		if e.ObjectKind != "" {
+			t.Errorf("with no fleet read %s = %q", e.Object, e.ObjectKind)
+		}
+	}
+}

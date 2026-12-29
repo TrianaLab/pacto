@@ -27,7 +27,7 @@
   import { actor } from '../../lib/session.svelte.ts';
   import { isViewOnly, may, objRef, when, writeDoor } from '../data/flows/perm.ts';
   import { proposeVerb, proposedSaid } from './propose.ts';
-  import { attention, deliverWords } from '../data/attention.svelte.ts';
+  import { attention } from '../data/attention.svelte.ts';
   import { draftHref } from '../data/flows/reads.ts';
   // the flow ChangeFlow renders: a block flow (data/blockFlow.svelte.ts) or a declaration (data/flows/declareFlow.svelte.ts), the
   // same plan-then-publish lifecycle. whoSays: the flow's own Who publishes when its write is no publish of the person's
@@ -102,14 +102,13 @@
   const ready = $derived(verdictOf({ findings: checks, planNotes: plans.flatMap((p) => p.notes ?? []), next: then, sends: !!flow.proposeTo || !!flow.verb, refused: flow.errs.length > 0 || flow.hold?.hold === 'moved' }));
   // minor 6 (cold test 11): every review has the same sections, Next step included: the steps the checks name, else the
   // next step once it is published (after), else that Pacto names none
-  // W16 RC50: the step after a publish is projected from the planned change: a service's new version is delivered next
-  // (its Stages carry it, and a person approves where a gate asks), never "the change is done"
-  const newVer = $derived(ver || ((flow.plans[0]?.c as { version?: string } | undefined)?.version ?? ''));
-  const delivered = $derived(kind === 'service' && !!newVer && !commit && !flow.verb && !flow.proposeTo ? { code: 'deliver', text: `Deliver ${name} ${newVer}. ${deliverWords(null)}`, href: `#/services/${encodeURIComponent(name)}`, act: `Open ${name}` } : null);
-  // R6-01 (RC02): a change that goes to the owning team as a draft (or is saved as a draft a person accepts) is not done
-  // once sent: its next step is their review, never "once published, the change is done"
-  const waits = $derived(flow.proposeTo ? { code: 'review', text: `Team ${flow.proposeTo} reviews it in their Review: nothing changes until they publish it.` /* R16-11 (RC52): nothing waits before the send, so no link leaves the review for an empty list; the result's See the draft opens it once it waits */ } : flow.verb ? { code: 'review', text: 'A person who may sign accepts the draft: nothing changes until they do.' } : null);
-  const nextSteps = $derived<Step[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : [{ code: 'none', text: 'Pacto names no step after this one: once published, the change is done.' }]);
+  // root review 18, item 12: what follows the change once it is sent is the plan's own (BlockPlan after, decided by the
+  // permission check the publish runs): its review by the team it goes to as a draft (R6-01, RC02), or by a person who may
+  // sign, a service's new version delivered next (W16 RC50), or nothing more. One plan of a set that waits makes the set wait.
+  const served = $derived(plans.map((p) => p.after).find((a) => a?.code === 'review') ?? plans[0]?.after ?? null);
+  const waits = $derived(served?.code === 'review' ? { code: served.code, text: served.text } : null);
+  const delivered = $derived(served?.code === 'deliver' && served.service ? { code: served.code, text: served.text, href: `#/services/${encodeURIComponent(served.service)}`, act: `Open ${served.service}`, service: served.service, version: served.version ?? '' } : null);
+  const nextSteps = $derived<Step[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : served ? [{ code: served.code, text: served.text }] : []);
   const stops = $derived(isBlocked(ready));
   let useFrom = $state(false);
   // two identical options are no choice (cold test 6, M11): the change as planned now publishes, and the preview keeps
@@ -177,7 +176,7 @@
   <h4 class="h4">Before you {commit ? 'commit' : 'publish'}</h4>
   <ul class="rows" aria-label="Before you {commit ? 'commit' : 'publish'}" role={flow.errs.length || flow.hold?.hold === 'moved' ? 'alert' : undefined}>{#if flow.hold?.hold === 'reading'}<li data-tri="Checking" data-cf-checking aria-busy="true"><span class="g g-wait spin" aria-hidden="true">⧗</span> <span class="t1">Checking… {flow.hold.why}</span></li>{:else if flow.hold}<li data-tri="Problem" data-cf-moved><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {flow.hold.why}</span></li>{/if}{#if flow.errs.length}{#each flow.errs as r (r.code + r.message)}<li data-tri="Problem" data-refusal data-code={r.code}><span class="g g-err" aria-hidden="true">✕</span> <span class="t1">Problem: {refusalLine(r)}</span></li>{/each}{:else if plans.length}<li data-tri={wordOf('readiness.state', ready.state)} data-cf-verdict={ready.state}><span class="g g-{toneOf('readiness.state', ready.state)}" aria-hidden="true">{glyphOf(toneOf('readiness.state', ready.state))}</span> <span class="t1">{ready.text}</span></li>{/if}{#each ready.findings as w (w.text)}<li data-tri="Warning" data-cf-check={w.code}><span class="t1"><span class="g g-warn" aria-hidden="true">▲</span> {#each envParts(w.text) as p, i (i)}{#if i % 2}<code class="mono">{p}</code>{:else}{p}{/if}{/each}{#if w.fix}{' '}{#if w.href}<a class="btn sm" href={w.href} data-cf-fix={w.code}>{w.fix}</a>{:else}<b>Fix:</b> {w.fix}{/if}{/if}{#if w.run && w.act}{' '}<button type="button" class="btn sm" data-cf-act={w.code} onclick={w.run}>{w.act}</button>{/if}</span></li>{/each}</ul>
   <!-- R4-06: while a problem stops the publish, the only next step is its fix (Before you publish names it) -->
-  {#if !commit && !stops}<h4 class="h4">Next step</h4><ul class="rows" aria-label="Next step">{#each nextSteps as x (x.text)}<li data-cf-nextstep={x.code}><span class="t1"><span class="g g-wait" aria-hidden="true">→</span> {x.text}{#if x.href && x.act}{' '}<a href={x.href}>{x.act}</a>{/if}</span></li>{/each}</ul>{/if}
+  {#if !commit && !stops && nextSteps.length}<h4 class="h4">Next step</h4><ul class="rows" aria-label="Next step">{#each nextSteps as x (x.text)}<li data-cf-nextstep={x.code}><span class="t1"><span class="g g-wait" aria-hidden="true">→</span> {x.text}{#if x.href && x.act}{' '}<a href={x.href}>{x.act}</a>{/if}</span></li>{/each}</ul>{/if}
   {#if commit}{#if yaml}<details class="md" open><summary>What to commit (YAML)</summary><pre class="code">{yaml}</pre></details>{/if}
   <p data-cf-who>{commit}</p>{:else}{#if yaml}<details class="md"><summary>Show the change (YAML)</summary>{#if diff}<label class="more"><input type="checkbox" bind:checked={whole} data-cf-whole /> Show the whole file</label>{/if}<pre class="code" data-cf-yaml={diff && !whole ? 'diff' : 'file'}>{diff && !whole ? diff : yaml}</pre></details>{/if}
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
@@ -196,7 +195,7 @@
     <p class="actions"><a class="btn" href={draftHref({ kind, name: rName })} data-cf-review-link="1">See the draft</a></p></div>
 {:else if res}
   <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {mk.cls}"><span class="g g-{mk.published ? 'ok' : 'wait'}" aria-hidden="true">{mk.glyph}</span> {isChanging(kind, rName) ? `Changing: ${rName} is being published` : mk.published && rDone ? rDone : res.text}</p>{#if flow.note}<p class="more" data-cf-note-result>{flow.note}</p>{/if}{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
-    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" title={delivered.text}>Next: deliver {name} {newVer}</a>{/if}<a class="btn" href={objectAuditHref(res.object, res.digest ? { digest: res.digest } : {})} data-cf-audit="1">See in Audit log</a>{#if away(rHome)}<a class="btn" href={rHome} data-cf-home="1">Open {rName}</a>{/if}</p></div>
+    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" title={delivered.text}>Next: deliver {delivered.service} {delivered.version}</a>{/if}<a class="btn" href={objectAuditHref(res.object, res.digest ? { digest: res.digest } : {})} data-cf-audit="1">See in Audit log</a>{#if away(rHome)}<a class="btn" href={rHome} data-cf-home="1">Open {rName}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->

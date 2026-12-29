@@ -43,9 +43,6 @@ export const identity = (who: string): string => actorWord(who);
 const CLUSTER_SRC = /^targets-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 const clusterNames = new Map<string, string>();
 export const nameClusters = (cs: readonly { uid?: string; name?: string }[]) => { for (const c of cs) if (c.uid && c.name) clusterNames.set(c.uid, c.name); };
-export const isClusterSource = (name: string) => CLUSTER_SRC.test(name);
-// any other source a member cluster reports through (<kind>-<uid>: its workloads, mesh, traces, catalog)
-export const isMemberSource = (name: string) => /^[a-z]+-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(name);
 // the operation types an operation's generated name may end in: every action the server names an operation of (RC33);
 // inside prose, only the day-2 operations' (a promotion's name stays as written there)
 const alt = (ts: string[]) => ts.map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
