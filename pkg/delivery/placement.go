@@ -369,7 +369,7 @@ func serviceStage(stages []StageObject, in PlacementInput) (StageObject, bool) {
 // Places reports whether r places service in environment, whatever
 // clusters it names.
 func (r PlacementRule) Places(service, environment string) bool {
-	return servesService(r.Services, service) && (slices.Contains(r.Environments, environment) || slices.Contains(r.Environments, "*"))
+	return fleet.ServesService(r.Services, service) && (slices.Contains(r.Environments, environment) || slices.Contains(r.Environments, "*"))
 }
 
 // PlacedNamespace is the namespace the first rule of rules that places

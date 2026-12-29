@@ -223,7 +223,7 @@ func TestCheckOfferingsReadsTheSignerPolicy(t *testing.T) {
 		return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil
 	}
 	got := offeringSignatures(p)(t.Context(), []string{pinned})
-	if d := got[0].Declarers; d == nil || d.Allows(contract.InferredSigner{Subject: "carol@acme.com", Issuer: personIssuer}) != "" {
+	if d := got[0].Declarers; d == nil || d.Allows(contract.InferredSigner{Subject: "carol@acme.com", Issuer: personIssuer}, "pg") != "" {
 		t.Fatalf("declarers: %+v", d)
 	}
 }

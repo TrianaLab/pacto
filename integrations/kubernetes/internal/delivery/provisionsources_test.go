@@ -37,7 +37,7 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if s := got[0].Signature.Signature; got[0].Digest != accepted || s.Status != fleet.SignatureVerified || s.Source != "rule" || s.Signer != acmeSubject {
 		t.Errorf("accepted: %+v", got[0])
 	}
-	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers); reason != "" {
+	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, ""); reason != "" {
 		t.Errorf("the gate does not accept a rule-signed offering: %s", reason)
 	}
 	if s := got[1].Signature.Signature; s.Status != fleet.SignatureUnsigned {
@@ -81,12 +81,12 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
-	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, ""); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
 	}
-	w.p.Declarers = []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}
+	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}}
 	o = w.p.Offerings(t.Context(), []string{ref})[0]
-	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
+	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, ""); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
 		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
 	}
 }

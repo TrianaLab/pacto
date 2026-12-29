@@ -38,6 +38,13 @@ type ResolvedConfigRef struct {
 	// whose parameter rules the values follow, wherever its schema sits.
 	Offering   *contract.Contract
 	OfferingFS fs.FS
+	// OfferingRef is the ref the chain read OfferingFS at: the bundle whose
+	// signature and declaration a gate judges, which is not Ref when a
+	// later hop provides the offering. Hops is the ref of every hop the
+	// chain followed, Ref first: each must pin a digest, or a moved tag
+	// swaps what a pinned first hop leads to.
+	OfferingRef string
+	Hops        []string
 	// Interface is the canonical interface an implementing offering
 	// implements, read whole at the ref it pins, and Adapters the adapters
 	// its producers file binds, each read by its ref; both nil for an
@@ -189,7 +196,8 @@ func resolveConfigRef(ctx context.Context, version string, cfg contract.Configur
 			return fail("", "ref", false, "ref %q resolved to an empty bundle", entry.Ref)
 		}
 		p := bundle.Contract
-		r.note(hop, bundle)
+		r.Hops = append(r.Hops, entry.Ref)
+		r.note(hop, entry.Ref, bundle)
 		sel, code, why := SelectConfiguration(entry, p)
 		if code != "" {
 			field := "ref"
@@ -216,15 +224,15 @@ func resolveConfigRef(ctx context.Context, version string, cfg contract.Configur
 	return fail("", "ref", false, "ref %q chains through more than %d configuration refs", cfg.Ref, MaxConfigRefHops)
 }
 
-// note records what hop of the chain, bundle, says of r: the provider at hop
-// 0, and the first offering.
-func (r *ResolvedConfigRef) note(hop int, bundle *contract.Bundle) {
+// note records what hop of the chain, bundle read at ref, says of r: the
+// provider at hop 0, and the first offering with the ref it was read at.
+func (r *ResolvedConfigRef) note(hop int, ref string, bundle *contract.Bundle) {
 	p := bundle.Contract
 	if hop == 0 {
 		r.Provider, r.ProviderName, r.ProviderVersion = p, p.Service.Name, p.Service.Version
 	}
 	if r.Offering == nil && p.Service.Offering != "" {
-		r.Offering, r.OfferingFS = p, bundle.FS
+		r.Offering, r.OfferingFS, r.OfferingRef = p, bundle.FS, ref
 	}
 }
 

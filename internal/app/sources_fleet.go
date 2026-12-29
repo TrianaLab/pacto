@@ -161,7 +161,9 @@ func (s *Service) sourceVerifier(ctx context.Context, opts FleetOptions, facts b
 		}
 		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", repo, digest)
 		return slices.ContainsFunc(signers, func(id delivery.PublisherIdentity) bool {
-			return policy.Allows(contract.InferredSigner{Subject: id.Subject, Issuer: id.Issuer}) == ""
+			// A data source is no service: only a signer scoped to no
+			// services (every service) covers it.
+			return policy.Allows(contract.InferredSigner{Subject: id.Subject, Issuer: id.Issuer}, "") == ""
 		})
 	}
 }

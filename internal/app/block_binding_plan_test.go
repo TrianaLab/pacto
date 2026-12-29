@@ -495,23 +495,14 @@ func TestNewImplementingOfferingNamesItsOwner(t *testing.T) {
 
 // TestBindingPublishedByAPersonDeclaresIt: a person's binding version
 // carries a record whose declaration names that person as its asker
-// (declaredBy), so the installation signer policy accepts it; a key's
-// version writes none, and a later person's version keeps the record.
+// (declaredBy), so the installation signer policy accepts it, and a later
+// person's version keeps it; a key's version writes none.
 func TestBindingPublishedByAPersonDeclaresIt(t *testing.T) {
 	noAmbient(t)
 	e := newCanonEnv(t)
 	pl := offeringPlanner{e.svc}
-	publish := func(ctx context.Context, c block.Change, a block.Approval) *contract.InferredRecord {
+	record := func(ref block.Ref) *contract.InferredRecord {
 		t.Helper()
-		p, err := pl.Plan(ctx, c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		p.Change = c
-		ref, err := pl.Publish(ctx, p, a)
-		if err != nil {
-			t.Fatal(err)
-		}
 		b, err := e.reg.Pull(t.Context(), ref.Repo+"@"+ref.Digest)
 		if err != nil {
 			t.Fatal(err)
@@ -522,25 +513,23 @@ func TestBindingPublishedByAPersonDeclaresIt(t *testing.T) {
 		}
 		return rec
 	}
-	if rec := publish(e.bindingCtx(t, nil), bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}), block.Approval{}); rec != nil {
-		t.Fatalf("a key's version declared: %+v", rec)
+	if _, ref := publishBinding(t, e.bindingCtx(t, nil), pl, bindingChange("pg-key", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)})); record(ref) != nil {
+		t.Fatalf("a key's version declared: %+v", record(ref))
 	}
-	o := sigstoreRoot(t)
-	tok := personToken("carol@acme.com")
-	o.Login = func(context.Context) (string, error) { return tok, nil }
-	person := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing = o })
+	person := e.carolCtx(t)
 	want := contract.InferredSigner{Subject: "carol@acme.com", Issuer: personIssuer, Class: contract.SignerClassHuman}
-	for _, set := range []map[string]any{{"adapters.staging.ref": ociPinned(e.adapter)}, {"adapters.qa.ref": ociPinned(e.adapter)}} {
-		rec := publish(person, bindingChange("pg", set), block.Approval{})
-		if rec == nil || rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDeclared || rec.Declaration.Asker != want {
-			t.Fatalf("a person's version: %+v", rec)
+	for _, set := range []map[string]any{{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}, {"adapters.staging.ref": ociPinned(e.adapter)}, {"adapters.qa.ref": ociPinned(e.adapter)}} {
+		_, ref := publishBinding(t, person, pl, bindingChange("pg", set))
+		if rec := record(ref); rec == nil || rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDeclared || rec.Declaration.Asker != want {
+			t.Fatalf("a person's version %s: %+v", ref.Version, rec)
 		}
 	}
 }
 
-// TestDeclareBindingRefusals: a record that does not parse, or a bundle
-// that no longer validates with its declaration, is refused before
-// anything is signed.
+// TestDeclareBindingRefusals: a record that does not parse, a bundle that
+// no longer validates with its declaration, or an offering older than
+// pactoVersion 2.5 (which cannot carry the record a person's declaration
+// needs) is refused before anything is signed.
 func TestDeclareBindingRefusals(t *testing.T) {
 	s := &Service{}
 	c := signerChoice{Identity: delivery.PublisherIdentity{Subject: "carol@acme.com", Issuer: personIssuer}}
@@ -550,31 +539,8 @@ func TestDeclareBindingRefusals(t *testing.T) {
 	if err := s.declareBinding(map[string][]byte{DefaultContractPath: []byte("service: [")}, c); !isRefusal(err, refusal.ContractInvalid) {
 		t.Errorf("an invalid bundle: %v", err)
 	}
-}
-
-// TestPersonBindingOfAnOldOfferingIsRefused: an offering older than
-// pactoVersion 2.5 cannot carry the record a person's declaration needs,
-// so a person's binding of it is refused before anything is signed.
-func TestPersonBindingOfAnOldOfferingIsRefused(t *testing.T) {
-	noAmbient(t)
-	e := newCanonEnv(t)
-	files := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.4\"\nservice:\n  name: pg\n  version: 1.0.0\n  owner: {team: platform}\n  offering: pg\n")}
-	e.pushFiles(t, e.registry+"/pg", "1.0.0", files, e.vendor)
-	o := sigstoreRoot(t)
-	tok := personToken("carol@acme.com")
-	o.Login = func(context.Context) (string, error) { return tok, nil }
-	person := e.bindingCtx(t, func(bc *BlockCaller) { bc.Declare.Signing = o })
-	pl := offeringPlanner{e.svc}
-	c := bindingChange("pg", map[string]any{"adapter": ociPinned(e.adapter)})
-	p, err := pl.Plan(person, c)
-	if err != nil {
-		t.Fatal(err)
-	}
-	p.Change = c
-	if _, err := pl.Publish(person, p, block.Approval{}); !isRefusal(err, refusal.ContractInvalid) || !strings.Contains(err.Error(), "2.5") {
-		t.Fatalf("got %v", err)
-	}
-	if tags := e.tags(t, e.registry+"/pg"); len(tags) != 1 {
-		t.Errorf("a refused publish tagged %v", tags)
+	old := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.4\"\nservice:\n  name: pg\n  version: 1.0.0\n  owner: {team: platform}\n  offering: pg\n")}
+	if err := s.declareBinding(old, c); !isRefusal(err, refusal.ContractInvalid) || !strings.Contains(err.Error(), "2.5") {
+		t.Errorf("an old offering: %v", err)
 	}
 }

@@ -31,7 +31,7 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 	reg := p.Reg()
 	b := p.basisFor(ctx, reg, "", delivery.ServiceRef{}, nil)
 	tm, rootErr := p.root()
-	declarers := delivery.DeclarationSigners(p.Declarers, "")
+	declarers := delivery.DeclarationSigners(p.Identities, "")
 	out := make([]delivery.OfferingRevision, 0, len(refs))
 	for _, ref := range refs {
 		o := delivery.OfferingRevision{Ref: ref, Declarers: declarers}

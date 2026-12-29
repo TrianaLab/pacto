@@ -1,48 +1,117 @@
 package fleet
 
 import (
+	"path"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
-// DeclarationSignerPolicy is the reader's installation signer policy: the
+// DeclarationSignerPolicy is the reader's installation signer policy
+// (delivery.identities.signers, the identity policy the chart mounts): the
 // issuers whose people may declare a service, each with the anchored regular
-// expression a person's whole subject must match. Unread says why it could
-// not be read; then no declaration's cluster facts are shown.
+// expression a person's whole subject must match and the services it
+// covers, and the deprecated humanGroups allowlist. Unread says why it could
+// not be read; then no declaration's cluster facts are shown. It is the one
+// signer policy type end to end: approvals (delivery.ApproverIdentity) and
+// declarations read the same fields.
 type DeclarationSignerPolicy struct {
-	Signers []PolicySigner
-	Unread  string
+	Signers     []PersonSigner
+	HumanGroups []string
+	Unread      string
 }
 
-// PolicySigner is one issuer of a DeclarationSignerPolicy and the subjects
-// it allows.
-type PolicySigner struct {
-	Issuer   string
-	Subjects string
+// PersonSigner is one issuer whose keyless certificates may sign an
+// approval or a declaration, and how a client signs with it.
+type PersonSigner struct {
+	// Issuer is the OIDC issuer URL the certificate names.
+	Issuer string `json:"issuer"`
+	// ClientID is the OIDC client a person's client logs in with.
+	ClientID string `json:"clientID,omitempty"`
+	// UsernamePrefix is put before the certificate's email to name the
+	// Kubernetes user the approval is checked as.
+	UsernamePrefix string `json:"usernamePrefix,omitempty"`
+	// Subjects is the regular expression an approver's whole email must
+	// match (it is anchored at both ends); required, since an issuer vouches
+	// for addresses that are no approver.
+	Subjects string `json:"subjects"`
+	// Services are the service name patterns (path.Match) whose revisions
+	// this signer's people may declare, as a publisher rule's services
+	// scope what its CI may publish ([ServesService]); empty covers every
+	// service.
+	Services []string `json:"services,omitempty"`
+	// FulcioURL and TimestampURL are where a client gets its certificate
+	// and its signed timestamp.
+	FulcioURL    string `json:"fulcioURL,omitempty"`
+	TimestampURL string `json:"timestampURL,omitempty"`
+	// TrustedRoot is the Sigstore trusted_root.json the certificate chains to.
+	TrustedRoot string `json:"trustedRoot,omitempty"`
+}
+
+// Person is why s does not vouch for san as a person, "" when it does: the
+// one test of who a keyless certificate names as a person, which approvals
+// (delivery.ApproverIdentity) and declarations ([DeclarationSignerPolicy.Allows])
+// both ask. A URI subject (a CI workflow), a machine domain, a subject
+// outside s.Subjects or one that names a system user is no person, and
+// neither is anyone when the installation sets humanGroups: a certificate
+// names no group.
+func (s PersonSigner) Person(san string, humanGroups []string) string {
+	re, err := regexp.Compile("^(?:" + s.Subjects + ")$")
+	lower := strings.ToLower(san)
+	switch {
+	case s.Subjects == "" || err != nil:
+		return "the installation signer policy's subjects for " + s.Issuer + " vouch for nobody"
+	case san == "" || strings.Contains(san, "://") || strings.HasSuffix(lower, "gserviceaccount.com") || strings.Contains(lower, ".svc.id.goog"):
+		return "the signer " + san + " names a workload, not a person"
+	case !re.MatchString(san):
+		return "the signer matches none of the subjects the installation signer policy allows for " + s.Issuer
+	case strings.HasPrefix(s.UsernamePrefix+san, "system:"):
+		return "the signer " + san + " names a system user, not a person"
+	case len(humanGroups) > 0:
+		return "the installation counts only members of humanGroups as people, and a certificate names no group"
+	}
+	return ""
+}
+
+// ServesService reports whether service patterns (path.Match) cover name;
+// empty covers every service. It is the one scope rule: a publisher rule's
+// services and a person signer's services scope acceptance alike.
+func ServesService(patterns []string, name string) bool {
+	for _, p := range patterns {
+		if ok, _ := path.Match(p, name); ok {
+			return true
+		}
+	}
+	return len(patterns) == 0
 }
 
 // noSignerPolicy is why a build given no signer policy shows no
 // declaration's cluster facts.
 const noSignerPolicy = "no installation signer policy was given to this reader"
 
-// Allows is why s may not declare under p, "" when it may: an unread or
-// absent policy allows nobody, unknown is never positive.
-func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner) string {
+// Allows is why s may not declare a revision of service under p, "" when
+// it may: a person ([PersonSigner.Person]) of a listed issuer whose
+// services cover service ([ServesService]). An unread or absent policy
+// allows nobody: unknown is never positive.
+func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner, service string) string {
 	switch {
 	case p == nil:
 		return noSignerPolicy
 	case p.Unread != "":
 		return "the installation signer policy could not be read (" + p.Unread + ")"
 	}
-	i := slices.IndexFunc(p.Signers, func(ps PolicySigner) bool { return ps.Issuer == s.Issuer })
+	i := slices.IndexFunc(p.Signers, func(ps PersonSigner) bool { return ps.Issuer == s.Issuer })
 	if i < 0 {
 		return "the installation signer policy lists no issuer " + s.Issuer
 	}
-	if re, err := regexp.Compile("^(?:" + p.Signers[i].Subjects + ")$"); err != nil || !re.MatchString(s.Subject) {
-		return "the signer matches none of the subjects the installation signer policy allows for " + s.Issuer
+	if why := p.Signers[i].Person(s.Subject, p.HumanGroups); why != "" {
+		return why
+	}
+	if !ServesService(p.Signers[i].Services, service) {
+		return "the installation signer policy's signers of " + s.Issuer + " cover no service named " + strconv.Quote(service)
 	}
 	return ""
 }
@@ -64,7 +133,7 @@ func acceptDeclaration(rev *ContractRevision, rec *contract.InferredRecord, sign
 	if asker == nil {
 		return rec, nil, true
 	}
-	_, lim, ok := DeclarationAccepted(rev.Provenance, rec, signers)
+	_, lim, ok := DeclarationAccepted(rev.Provenance, rec, signers, rev.Service)
 	if lim.Code == LimitationDeclarationDraftIgnored {
 		return nil, []Limitation{{Code: lim.Code, Source: rev.Source,
 			Message: "revision " + rev.Service + " is a declaration draft, not a version, so it is left out until a person accepts it"}}, false
@@ -81,14 +150,16 @@ func acceptDeclaration(rev *ContractRevision, rec *contract.InferredRecord, sign
 }
 
 // DeclarationAccepted is the one declaration predicate: whether the
-// declarer of rec (which must carry a declaration) is accepted, a person
-// whose signature prov verified and whom policy allows. When it is not, the
-// limitation's code and message say why: a draft is never a version
-// (LimitationDeclarationDraftIgnored), no verified signature names the asker
-// as a person (LimitationDeclarationSignerUnverified), or policy does not
-// allow the asker (LimitationDeclarationSignerNotAllowed). Its Source is
-// left to the caller.
-func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy) (VerifiedSigner, Limitation, bool) {
+// declarer of rec (which must carry a declaration), a revision of service,
+// is accepted: a person whose signature prov verified and classified human
+// (the reader's own classification, never the record's claim: an ambient
+// or CI-classified signer never counts) and whom policy allows for service.
+// When it is not, the limitation's code and message say why: a draft is
+// never a version (LimitationDeclarationDraftIgnored), no verified
+// signature names the asker as a person (LimitationDeclarationSignerUnverified),
+// or policy does not allow the asker (LimitationDeclarationSignerNotAllowed).
+// Its Source is left to the caller.
+func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, service string) (VerifiedSigner, Limitation, bool) {
 	d := rec.Declaration
 	switch {
 	case d.State != contract.DeclarationDeclared:
@@ -96,7 +167,7 @@ func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, p
 	case !signedBy(prov, d.Asker):
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerUnverified, Message: "no signature this reader verified names its declarer as a person"}, false
 	}
-	if why := policy.Allows(d.Asker); why != "" {
+	if why := policy.Allows(d.Asker, service); why != "" {
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerNotAllowed, Message: why}, false
 	}
 	return VerifiedSigner{Subject: d.Asker.Subject, Issuer: d.Asker.Issuer, Class: contract.SignerClassHuman}, Limitation{}, true

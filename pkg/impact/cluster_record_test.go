@@ -45,7 +45,7 @@ func TestDeclaredClusterFactsNeverClearGate(t *testing.T) {
 	rev.Provenance = &fleet.BundleProvenance{Source: "test", Signers: []fleet.VerifiedSigner{{Subject: ana.Subject, Issuer: ana.Issuer, Class: ana.Class}}}
 	worker := svcContract("notification-worker", "1.0.0", contract.Owner{Team: "platform"})
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return evidenceNow },
-		DeclarationSigners: &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: ana.Issuer, Subjects: `.+@acme\.com`}}}},
+		DeclarationSigners: &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `.+@acme\.com`}}}},
 		fleet.NewMemorySource("test", "memory", &fleet.Collection{
 			Revisions: []fleet.RawRevision{{Bundle: mkBundle(worker), Digest: "sha256:worker"}, rev},
 			Targets:   []fleet.RawTarget{target("notification-worker", fresh()), target("newsletter", fresh())},

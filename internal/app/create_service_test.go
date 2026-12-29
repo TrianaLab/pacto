@@ -830,7 +830,7 @@ func TestCreatedDraftIsNotAVersion(t *testing.T) {
 	e := newCreateEnv(t, nil)
 	e.agentDraft(t, "ana@acme.com")
 	_, rec := e.pulled(t, "draft-1")
-	if _, lim, ok := fleet.DeclarationAccepted(nil, rec, nil); ok || lim.Code != fleet.LimitationDeclarationDraftIgnored {
+	if _, lim, ok := fleet.DeclarationAccepted(nil, rec, nil, ""); ok || lim.Code != fleet.LimitationDeclarationDraftIgnored {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 }

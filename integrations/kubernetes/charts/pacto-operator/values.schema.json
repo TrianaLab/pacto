@@ -3647,6 +3647,13 @@
                   "usernamePrefix": {
                     "type": "string"
                   },
+                  "services": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
                   "subjects": {
                     "type": "string",
                     "minLength": 1

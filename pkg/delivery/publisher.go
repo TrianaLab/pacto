@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -124,15 +123,12 @@ func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.V
 	return slices.Compact(out)
 }
 
-// DeclarationSigners is the installation signer policy signers make, the
-// one a person's declaration is judged with (fleet.DeclarationAccepted);
+// DeclarationSigners is the installation signer policy pol's signers and
+// humanGroups make, the one a person's declaration is judged with
+// (fleet.DeclarationAccepted) as its approvals are (ApproverIdentity);
 // unread says why they could not be read, and then it covers nobody.
-func DeclarationSigners(signers []PersonSigner, unread string) *fleet.DeclarationSignerPolicy {
-	p := &fleet.DeclarationSignerPolicy{Unread: unread}
-	for _, s := range signers {
-		p.Signers = append(p.Signers, fleet.PolicySigner{Issuer: s.Issuer, Subjects: s.Subjects})
-	}
-	return p
+func DeclarationSigners(pol ClassPolicy, unread string) *fleet.DeclarationSignerPolicy {
+	return &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, Unread: unread}
 }
 
 // ReadsAsDecision reports whether a record signed by class decides: only a
@@ -364,7 +360,7 @@ func sameSource(source, repository string) bool {
 // ruleCovering is the first rule that covers id for service, or nil.
 func ruleCovering(service ServiceRef, id PublisherIdentity, rules []PublisherRule) *PublisherRule {
 	for i, r := range rules {
-		if r.Issuer == id.Issuer && (r.Ref == "" || r.Ref == id.Ref) && servesService(r.Services, service.Name) &&
+		if r.Issuer == id.Issuer && (r.Ref == "" || r.Ref == id.Ref) && fleet.ServesService(r.Services, service.Name) &&
 			anchoredMatch(r.Subject, id.Subject) && anchoredMatch(r.Repository, id.Repository) {
 			return &rules[i]
 		}
@@ -379,16 +375,6 @@ func anchoredMatch(p, s string) bool {
 		return false
 	}
 	return regexp.MustCompile(p).MatchString(s) // PinnedPattern compiled it
-}
-
-// servesService reports whether a rule's service patterns cover name.
-func servesService(patterns []string, name string) bool {
-	for _, p := range patterns {
-		if ok, _ := path.Match(p, name); ok {
-			return true
-		}
-	}
-	return len(patterns) == 0
 }
 
 // PinFor is the pin of service that names id, or nil. Only a CI identity is
@@ -426,7 +412,7 @@ func stableSubject(subject, repository string) string {
 func refRuled(service ServiceRef, id PublisherIdentity, rules []PublisherRule) bool {
 	return slices.ContainsFunc(rules, func(r PublisherRule) bool {
 		return r.Issuer == id.Issuer && r.Ref != "" && r.Ref == id.Ref &&
-			servesService(r.Services, service.Name) && anchoredMatch(r.Repository, id.Repository)
+			fleet.ServesService(r.Services, service.Name) && anchoredMatch(r.Repository, id.Repository)
 	})
 }
 

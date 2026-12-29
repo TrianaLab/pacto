@@ -21,7 +21,7 @@ var ana = contract.InferredSigner{Subject: anaSubject, Issuer: anaIssuer, Class:
 
 // anaPolicy allows every acme.com person of anaIssuer.
 func anaPolicy() *DeclarationSignerPolicy {
-	return &DeclarationSignerPolicy{Signers: []PolicySigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}}}
+	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}}}
 }
 
 // anaSigned is a provenance whose verified signers include ana, a person.
@@ -200,9 +200,9 @@ func TestNonHumanSignerDropsClusterFacts(t *testing.T) {
 
 func TestDeclarationSignerNotInInstallationPolicyDropped(t *testing.T) {
 	for name, pol := range map[string]*DeclarationSignerPolicy{
-		"other issuer":  {Signers: []PolicySigner{{Issuer: "https://login.example", Subjects: ".*"}}},
-		"other subject": {Signers: []PolicySigner{{Issuer: anaIssuer, Subjects: `[^@]+@example\.com`}}},
-		"bad regexp":    {Signers: []PolicySigner{{Issuer: anaIssuer, Subjects: `(`}}},
+		"other issuer":  {Signers: []PersonSigner{{Issuer: "https://login.example", Subjects: ".*"}}},
+		"other subject": {Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@example\.com`}}},
+		"bad regexp":    {Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `(`}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			o := signedOpts(t)
@@ -427,11 +427,11 @@ func acceptedFixture(state, signerClass string) (*BundleProvenance, *contract.In
 	return prov, &contract.InferredRecord{Declaration: &contract.InferredDeclaration{State: state, Asker: asker}}
 }
 
-var anaSigners = &DeclarationSignerPolicy{Signers: []PolicySigner{{Issuer: "https://idp", Subjects: `.+@acme\.com`}}}
+var anaSigners = &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.+@acme\.com`}}}
 
 func TestDeclarationAcceptedHumanAsker(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassHuman)
-	s, lim, ok := DeclarationAccepted(prov, rec, anaSigners)
+	s, lim, ok := DeclarationAccepted(prov, rec, anaSigners, "")
 	if !ok || lim != (Limitation{}) || s != (VerifiedSigner{Subject: "ana@acme.com", Issuer: "https://idp", Class: contract.SignerClassHuman}) {
 		t.Fatalf("%+v %+v %v", s, lim, ok)
 	}
@@ -439,27 +439,27 @@ func TestDeclarationAcceptedHumanAsker(t *testing.T) {
 
 func TestDeclarationAcceptedDraftRefused(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDraft, contract.SignerClassHuman)
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners); ok || lim.Code != LimitationDeclarationDraftIgnored {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationDraftIgnored {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 }
 
 func TestDeclarationAcceptedOtherSigner(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassCI)
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners); ok || lim.Code != LimitationDeclarationSignerUnverified {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationSignerUnverified {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 	prov.Signers[0] = VerifiedSigner{Subject: "bob@acme.com", Issuer: "https://idp", Class: contract.SignerClassHuman}
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners); ok || lim.Code != LimitationDeclarationSignerUnverified {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationSignerUnverified {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 }
 
 func TestDeclarationAcceptedPolicyRefuses(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassHuman)
-	other := &DeclarationSignerPolicy{Signers: []PolicySigner{{Issuer: "https://idp", Subjects: `.+@other\.com`}}}
+	other := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.+@other\.com`}}}
 	for _, p := range []*DeclarationSignerPolicy{nil, other} {
-		if _, lim, ok := DeclarationAccepted(prov, rec, p); ok || lim.Code != LimitationDeclarationSignerNotAllowed || lim.Message == "" {
+		if _, lim, ok := DeclarationAccepted(prov, rec, p, ""); ok || lim.Code != LimitationDeclarationSignerNotAllowed || lim.Message == "" {
 			t.Fatalf("%+v %v", lim, ok)
 		}
 	}

@@ -152,7 +152,7 @@ func TestImpactSubjectReplacedByInferredFrom(t *testing.T) {
 		{Bundle: &contract.Bundle{Contract: auth, FS: fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}}}, Digest: "sha256:auth", Provenance: prov},
 		gwRev(authDep),
 	}
-	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
+	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return evidenceNow }, DeclarationSigners: policy},
 		fleet.NewMemorySource("test", "memory", &fleet.Collection{Revisions: revs}), legacyWorkloads())
 	if err != nil {
@@ -189,7 +189,7 @@ func TestHandoverInferredFieldsNeverClearGate(t *testing.T) {
 		{Bundle: mkBundle(svcContract("auth-service", "1.0.0", contract.Owner{Team: "platform"}))},
 		{Bundle: &contract.Bundle{Contract: inv, FS: fstest.MapFS{contract.InferredRecordFile: {Data: rec.Marshal()}}}, Digest: "sha256:inv", Provenance: prov},
 	}
-	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
+	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return evidenceNow }, DeclarationSigners: policy},
 		fleet.NewMemorySource("test", "memory", &fleet.Collection{Revisions: revs}), legacyWorkloads())
 	if err != nil {

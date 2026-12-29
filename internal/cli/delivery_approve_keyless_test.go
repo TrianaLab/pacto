@@ -276,13 +276,13 @@ func TestApproveRoute(t *testing.T) {
 	b := delivery.PersonSigner{Issuer: "https://b", Subjects: "x"}
 	st := &delivery.StageObject{}
 	st.Status.Stream.Approvals = "reg/approvals@sha256:x"
-	if s, why := approveRoute(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, st, "https://b"); why != "" || s != b {
+	if s, why := approveRoute(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, st, "https://b"); why != "" || s.Issuer != b.Issuer {
 		t.Fatalf("named issuer: %+v %q", s, why)
 	}
 	if _, why := approveRoute(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, st, ""); why == "" {
 		t.Fatal("two signers and no issuer picked one")
 	}
-	if s, why := approveRoute(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a}}, st, ""); why != "" || s != a {
+	if s, why := approveRoute(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a}}, st, ""); why != "" || s.Issuer != a.Issuer {
 		t.Fatalf("the only signer: %+v %q", s, why)
 	}
 }
@@ -290,10 +290,10 @@ func TestApproveRoute(t *testing.T) {
 func TestPickSigner(t *testing.T) {
 	a := delivery.PersonSigner{Issuer: "https://a", Subjects: "x"}
 	b := delivery.PersonSigner{Issuer: "https://b", Subjects: "x"}
-	if s, ok := pickSigner(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a}}, ""); !ok || s != a {
+	if s, ok := pickSigner(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a}}, ""); !ok || s.Issuer != a.Issuer {
 		t.Fatalf("the only signer: %+v %v", s, ok)
 	}
-	if s, ok := pickSigner(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, "https://b"); !ok || s != b {
+	if s, ok := pickSigner(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, "https://b"); !ok || s.Issuer != b.Issuer {
 		t.Fatalf("by issuer: %+v %v", s, ok)
 	}
 	if _, ok := pickSigner(delivery.ClassPolicy{Signers: []delivery.PersonSigner{a, b}}, ""); ok {

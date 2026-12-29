@@ -48,11 +48,12 @@ type bindingDraft struct {
 	old                 []byte       // the producers file of from, nil for new
 	oldContract         []byte       // the contract file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
+	declares            bool         // a person's declaration: from is the newest accepted version
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
 func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, error) {
-	d, err := pl.draft(ctx, c)
+	d, err := pl.draft(ctx, c, plannedDeclarer(ctx))
 	if err != nil {
 		return block.Plan{}, err
 	}
@@ -65,8 +66,46 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
 	}
 	p.Notes = append(p.Notes, d.dropped...)
+	if d.declares {
+		p.Notes = append(p.Notes, declarationNote(d))
+	}
 	pl.impact(ctx, c, d, &p)
 	return p, nil
+}
+
+// plannedDeclarer is the person whose declaration the binding a caller of
+// ctx plans is published as, as plannedSigner names them before any login
+// (their issuer, plannedAsker for the subject); nil when the signer
+// declareSigner would pick may not declare.
+func plannedDeclarer(ctx context.Context) *signerChoice {
+	bc := BlockCallerOf(ctx)
+	o := bc.Declare.Signing
+	if o.Login == nil {
+		o.Login = bc.Declare.Login
+	}
+	c, err := plannedSigner(ctx, o, bc.Declare.Agent)
+	if err != nil || !c.MayDeclare {
+		return nil
+	}
+	c.Identity.Subject = plannedAsker
+	return &c
+}
+
+// plannedAsker stands for the person in a planned declaration until they
+// log in: the plan shows it, its intent digest covers it, and the publish
+// writes the login's subject in its place once the digest holds.
+const plannedAsker = "you, once you log in"
+
+// declarationNote says what the declaration a person's binding version
+// writes stands on: the version it edits, the newest the installation
+// accepts. Its record, with every range it accepts, is in the plan's files
+// and its intent digest.
+func declarationNote(d bindingDraft) block.Note {
+	msg := "you declare this version as yours, so the installation signer policy accepts it; its record is " + contract.InferredRecordFile + " in this plan"
+	if d.from != "" {
+		msg += "; it edits " + d.from + ", the newest version the installation accepts"
+	}
+	return block.Note{Path: contract.InferredRecordFile, Message: msg}
 }
 
 // bindingPersonWhy says what of d a person decides: where it binds
@@ -104,7 +143,14 @@ func bindingScopeWords(changed []string, was, now producer.Binding) []string {
 // has p's intent digest; a version the repository already holds is
 // VersionConflict.
 func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Approval) (block.Ref, error) {
-	d, err := pl.draft(ctx, p.Change)
+	// A person's version declares the binding as theirs, so the
+	// installation signer policy, not a publisher rule, accepts it. Its
+	// base and its record are what the plan showed: the digest covers both.
+	var planned *signerChoice
+	if !a.Agent {
+		planned = plannedDeclarer(ctx)
+	}
+	d, err := pl.draft(ctx, p.Change, planned)
 	if err != nil {
 		return block.Ref{}, err
 	}
@@ -119,6 +165,14 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	if sc.Source == signerNone {
 		return block.Ref{}, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published: an offering binding is signed by you, and "+sc.Why).WithCLI(signCatalogCLI)
 	}
+	if planned != nil && !(sc.Source == signerLogin && sc.MayDeclare) {
+		// A login the signer policy does not cover declares nothing: its
+		// version is a draft (pushVersionOrDraft), never a declaration.
+		if d, err = pl.draft(ctx, p.Change, nil); err != nil {
+			return block.Ref{}, err
+		}
+		planned = nil
+	}
 	reg := pl.s.store(caller.Declare)
 	switch head, err := reg.Head(ctx, d.repo+":"+d.version); {
 	case err != nil:
@@ -126,9 +180,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case head != nil:
 		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
 	}
-	// A person's version declares the binding as theirs, so the
-	// installation signer policy, not a publisher rule, accepts it.
-	if !a.Agent && sc.Source == signerLogin && sc.MayDeclare {
+	if planned != nil { // the planned declaration, now naming who logged in
 		if err := pl.s.declareBinding(d.files, sc); err != nil {
 			return block.Ref{}, err
 		}
@@ -137,14 +189,18 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 }
 
 // draft is the offering c names with c's edit applied to its producers
-// file and its version raised: c's version, else the next patch.
-func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraft, error) {
+// file and its version raised: c's version, else the next patch. A draft
+// a person declares (declarer, as plannedDeclarer names them) starts from
+// the newest version the installation accepts and carries the declaration
+// it will publish, which names the person once they log in: the record is
+// part of what the plan shows and its intent digest covers.
+func (pl bindingPlanner) draft(ctx context.Context, c block.Change, declarer *signerChoice) (bindingDraft, error) {
 	caller := BlockCallerOf(ctx)
 	registry := contract.TrimOCIScheme(cmp.Or(c.Registry, caller.Declare.Registry))
 	if registry == "" {
 		return bindingDraft{}, refusal.New(refusal.NoRegistry, "--registry", "an offering binding is published to your registry: "+refusal.NameRegistry)
 	}
-	d := bindingDraft{repo: path.Join(registry, c.Name)}
+	d := bindingDraft{repo: path.Join(registry, c.Name), declares: declarer != nil}
 	if err := pl.current(ctx, c, &d); err != nil {
 		return d, err
 	}
@@ -167,6 +223,9 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change) (bindingDraf
 	}
 	if err := validBinding(d.files); err != nil {
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
+	}
+	if declarer != nil {
+		return d, pl.s.declareBinding(d.files, *declarer)
 	}
 	return d, nil
 }
@@ -193,15 +252,27 @@ func validBinding(files map[string][]byte) error {
 	return validDeclaration(&contract.Bundle{Contract: c, RawYAML: raw, FS: mapFS(files)})
 }
 
-// current reads into d the newest published version of the offering:
-// none, with implements set, starts a new offering.
+// current reads into d the version of the offering the edit starts from:
+// for a person's declaration the newest the installation accepts
+// (newestAccepted), else the newest published; none, with implements set,
+// starts a new offering.
 func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *bindingDraft) error {
-	from, _, b, err := newestPublished(ctx, pl.s.store(BlockCallerOf(ctx).Declare), d.repo, AcceptOptions{})
+	reg := pl.s.store(BlockCallerOf(ctx).Declare)
+	var from string
+	var b *contract.Bundle
+	var err error
+	if d.declares {
+		from, b, err = pl.newestAccepted(ctx, reg, d.repo)
+	} else {
+		from, _, b, err = newestPublished(ctx, reg, d.repo, AcceptOptions{})
+	}
 	var r *refusal.Refusal
 	switch {
 	case err == nil:
 		d.from, d.files = from, adapterkit.FilesOf(b.FS)
 		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
+	case errors.As(err, &r) && r.Code == refusal.OfferingNotAccepted:
+		return err
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
 	case c.Edit.Set[implementsPath] == nil:
@@ -210,6 +281,50 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 		d.files = map[string][]byte{}
 	}
 	return nil
+}
+
+// maxBaseCandidates bounds how many of an offering's newest final versions
+// newestAccepted checks for the installation's acceptance.
+// ponytail: a fixed bound; page the tags if an offering ever keeps more
+// unaccepted versions above its newest accepted one.
+const maxBaseCandidates = 16
+
+// newestAccepted is the newest final version of repo the installation
+// accepts as an offering, with its bundle: fleet.OfferingAcceptance, the one
+// rule the provision gate and the consumable list judge with, on its
+// signature checked under the installation's trust (BlockCaller.Accept.Trust)
+// and its own record. A version that is not accepted, or whose acceptance
+// is unknown, is passed over: a person's declaration never launders a
+// version nobody accepted. None accepted is OfferingNotAccepted, saying why
+// the newest is not.
+func (pl bindingPlanner) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, *contract.Bundle, error) {
+	bc := BlockCallerOf(ctx)
+	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
+	keep := func(string, *contract.Bundle) string { return "cannot be checked: the registry lists no signatures" }
+	if prov != nil {
+		// ponytail: one trusted root, the one the person signs with; a
+		// publisher's signature under another root reads unaccepted (refused,
+		// never accepted) until the checker takes a root per signer.
+		prov.TrustedRoot = bc.Declare.Signing.TrustedRoot
+		keep = func(digest string, b *contract.Bundle) string {
+			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
+			how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
+				rec, prov.DeclarationSigners(ctx), b.Contract.Service.Name)
+			if how != "" {
+				return ""
+			}
+			return "is not accepted: " + why
+		}
+	}
+	tag, _, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, maxBaseCandidates, keep)
+	switch {
+	case err != nil:
+		return "", nil, err
+	case tag == "":
+		return "", nil, refusal.New(refusal.OfferingNotAccepted, "name", "a person's binding version starts from the newest version of "+repo+
+			" the installation accepts, and none of its newest versions is: "+passed)
+	}
+	return tag, b, nil
 }
 
 // unchanged says the draft edits a published offering and sets nothing it

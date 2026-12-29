@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/digest"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -625,26 +626,9 @@ func (p ClassPolicy) EnvironmentFloor(open map[string]int) FloorOptions {
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an
-// approval, and how a client signs with it.
-type PersonSigner struct {
-	// Issuer is the OIDC issuer URL the certificate names.
-	Issuer string `json:"issuer"`
-	// ClientID is the OIDC client a person's client logs in with.
-	ClientID string `json:"clientID,omitempty"`
-	// UsernamePrefix is put before the certificate's email to name the
-	// Kubernetes user the approval is checked as.
-	UsernamePrefix string `json:"usernamePrefix,omitempty"`
-	// Subjects is the regular expression an approver's whole email must
-	// match (it is anchored at both ends); required, since an issuer vouches
-	// for addresses that are no approver.
-	Subjects string `json:"subjects"`
-	// FulcioURL and TimestampURL are where a client gets its certificate
-	// and its signed timestamp.
-	FulcioURL    string `json:"fulcioURL,omitempty"`
-	TimestampURL string `json:"timestampURL,omitempty"`
-	// TrustedRoot is the Sigstore trusted_root.json the certificate chains to.
-	TrustedRoot string `json:"trustedRoot,omitempty"`
-}
+// approval or a declaration (fleet.PersonSigner): one signer policy type,
+// end to end.
+type PersonSigner = fleet.PersonSigner
 
 // SignerFor is the configured signer of issuer.
 func (p ClassPolicy) SignerFor(issuer string) (PersonSigner, bool) {
@@ -672,14 +656,11 @@ func ApproverIdentity(issuer, san string, p ClassPolicy) (Identity, ClassSource,
 		return Identity{}, "", fmt.Errorf("the signer for %s has no subjects, so it vouches for nobody", issuer)
 	}
 	// Anchored: an unanchored @acme\.com would also take eve@acme.com.evil.io.
-	re, err := regexp.Compile("^(?:" + s.Subjects + ")$")
-	if err != nil {
+	if _, err := regexp.Compile("^(?:" + s.Subjects + ")$"); err != nil {
 		return Identity{}, "", fmt.Errorf("the subjects of the signer for %s: %w", issuer, err)
 	}
 	id := Identity{User: s.UsernamePrefix + san}
-	lower := strings.ToLower(san)
-	machine := strings.HasSuffix(lower, "gserviceaccount.com") || strings.Contains(lower, ".svc.id.goog")
-	if class, _ := p.ClassifyBy(id); strings.Contains(san, "://") || machine || !re.MatchString(san) || class != ClassHuman {
+	if class, _ := p.ClassifyBy(id); s.Person(san, p.HumanGroups) != "" || class != ClassHuman {
 		return id, ClassBySignerURI, nil
 	}
 	return id, ClassByUser, nil

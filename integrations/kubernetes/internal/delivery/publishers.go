@@ -82,11 +82,12 @@ type Publishers struct {
 	// block), nil when none is mounted: who may accept a vulnerability
 	// exception for a service, as the clients judge it.
 	OwnerPolicy *delivery.OwnerPolicy
-	// Declarers are the installation's person signers
-	// (delivery.identities.signers, the identity policy the chart mounts):
-	// a person's declaration of an offering is accepted only when one of
-	// them covers its verified signer. Empty covers nobody.
-	Declarers []delivery.PersonSigner
+	// Identities is the identity policy the chart mounts
+	// (delivery.identities): a person's declaration of an offering is
+	// accepted only when its signers (and humanGroups) cover its verified
+	// signer for the offering's service, as an approval is judged
+	// (delivery.DeclarationSigners). No signers covers nobody.
+	Identities delivery.ClassPolicy
 
 	mu       sync.Mutex
 	policies map[string]delivery.PublisherPolicy // verified in this process, by digest

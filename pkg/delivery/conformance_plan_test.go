@@ -156,7 +156,7 @@ func conformanceOffering(t *testing.T, dir string) (validation.ResolvedConfigRef
 	}
 	schema := string(readConformance(t, "conformance/"+dir+"/schema.json"))
 	fsys := fstest.MapFS{"schema.json": {Data: []byte(schema)}}
-	r := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@sha256:pg", Provider: o, Offering: o,
+	r := validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@sha256:pg", OfferingRef: "oci://reg.example/offerings/postgresql@sha256:pg", Provider: o, Offering: o,
 		OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "schema.json", Schema: compileSchema(schema)}
 	doc, why := validation.OfferingSchema(r)
 	if why != "" {

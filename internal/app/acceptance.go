@@ -81,11 +81,16 @@ func (s *Service) ownerRuled(st *acceptanceStore, prov *ProvenanceChecker) *acce
 // what trust reads, as the fleet does; nil for a registry that lists no
 // referrers.
 func acceptProvenance(env sysDeps, trust func(context.Context) (Installation, error)) *ProvenanceChecker {
-	reg, ok := env.publishRegistry().(provenanceRegistry)
+	return acceptProvenanceOver(env.publishRegistry(), trust)
+}
+
+// acceptProvenanceOver is acceptProvenance over reg.
+func acceptProvenanceOver(reg publish.Registry, trust func(context.Context) (Installation, error)) *ProvenanceChecker {
+	pr, ok := reg.(provenanceRegistry)
 	if !ok {
 		return nil
 	}
-	p := newProvenanceChecker(reg)
+	p := newProvenanceChecker(pr)
 	p.Trust = trust
 	return p
 }
@@ -750,25 +755,51 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 // newestPublished is repo's newest final version: its tag, manifest digest
 // and bundle. A repository with none is NotPublished.
 func newestPublished(ctx context.Context, reg publish.Registry, repo string, opts AcceptOptions) (string, string, *contract.Bundle, error) {
+	t, d, b, _, err := newestFinal(ctx, reg, repo, opts, 0, nil)
+	return t, d, b, err
+}
+
+// newestFinal is newestPublished of the newest final versions keep takes
+// (nil takes any): keep says why it passes a version over, "" to take it.
+// Past limit versions (0 for no limit) it stops; passed says why the newest
+// was passed over, and with none taken err is nil and the tag "".
+func newestFinal(ctx context.Context, reg publish.Registry, repo string, opts AcceptOptions, limit int,
+	keep func(digest string, b *contract.Bundle) string) (tag, digest string, b *contract.Bundle, passed string, err error) {
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
-		return "", "", nil, fmt.Errorf("listing the versions in %s: %w", repo, err)
+		return "", "", nil, "", fmt.Errorf("listing the versions in %s: %w", repo, err)
 	}
+	n := 0
 	for _, t := range semver.Filter(tags) {
 		if strings.Contains(t, "-") {
 			continue // a candidate is never what an acceptance attaches to
 		}
+		if n++; limit > 0 && n > limit {
+			break
+		}
 		head, err := reg.Head(ctx, repo+":"+t)
 		if err != nil || head == nil {
-			return "", "", nil, fmt.Errorf("reading %s:%s: %w", repo, t, cmp.Or(err, errdef.ErrNotFound))
+			return "", "", nil, "", fmt.Errorf("reading %s:%s: %w", repo, t, cmp.Or(err, errdef.ErrNotFound))
 		}
 		b, err := reg.Pull(ctx, repo+"@"+head.Digest)
 		if err != nil {
-			return "", "", nil, fmt.Errorf("reading %s:%s: %w", repo, t, err)
+			return "", "", nil, "", fmt.Errorf("reading %s:%s: %w", repo, t, err)
 		}
-		return t, head.Digest, b, nil
+		why := ""
+		if keep != nil {
+			why = keep(head.Digest, b)
+		}
+		if why == "" {
+			return t, head.Digest, b, passed, nil
+		}
+		if n == 1 {
+			passed = t + " " + why
+		}
 	}
-	return "", "", nil, refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
+	if n == 0 {
+		return "", "", nil, "", refusal.New(refusal.NotPublished, repo, repo+" holds no published version to attach an acceptance to").WithCLI("pacto ci --publish " + cmp.Or(opts.Dir, "."))
+	}
+	return "", "", nil, passed, nil
 }
 
 // acceptFields selects the fields a ranges acceptance accepts: every

@@ -360,14 +360,15 @@ func offeringSides(revs ...Revision) []Revision {
 	return out
 }
 
-// offeringRefs is every configuration reference of the revisions that
-// resolved to an offering, sorted and once each.
+// offeringRefs is the ref of every bundle that provides an offering a
+// configuration reference of revs resolved to (ResolvedConfigRef.OfferingRef,
+// the bundle whose signature is checked), sorted and once each.
 func offeringRefs(revs ...Revision) []string {
 	var out []string
 	for _, rev := range revs {
 		for _, r := range rev.ConfigRefs {
 			if r.Offering != nil && r.Err == nil {
-				out = appendNew(out, r.Ref)
+				out = appendNew(out, r.OfferingRef)
 			}
 		}
 	}

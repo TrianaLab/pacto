@@ -1292,7 +1292,9 @@ delivery:
     # entry has `issuer` (the OIDC issuer URL), `clientID` (the OIDC client the CLI logs in with),
     # `usernamePrefix` (put before the certificate's email to name the Kubernetes user),
     # `subjects` (required: a regular expression every approver's whole email must match, anchored
-    # at both ends, for example `[^@]+@acme\.com`), `fulcioURL`, `timestampURL` and `trustedRoot` (the Sigstore
+    # at both ends, for example `[^@]+@acme\.com`), `services` (service name patterns whose offering
+    # revisions these people may declare, as a publisher rule's services scope its CI; empty covers
+    # every service), `fulcioURL`, `timestampURL` and `trustedRoot` (the Sigstore
     # trusted_root.json the certificate chains to). Empty, keyless approvals never count and the
     # CLI records Approvals in the cluster. With a registry, these signers also verify a published
     # settings declaration, agent-access grant or adoption step, with delivery off too. Privacy: public-good Fulcio logs every certificate,

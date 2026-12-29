@@ -507,7 +507,7 @@ func (p *ProvenanceChecker) readInstallation(ctx context.Context) *installTrust 
 	}
 	cfg := in.Config
 	t := &installTrust{pins: in.Pins, source: delivery.PublisherSourceRule, unguarded: in.Unguarded, failed: in.Unguarded != "", operator: cfg.InferredSigner,
-		declare: delivery.DeclarationSigners(in.Signers, in.SignersUnread)}
+		declare: in.Declarers()}
 	if cfg.Policy != "" {
 		pol, err := verifiedPolicy(ctx, p.reg, cfg, "")
 		if in.PolicyDigest != "" && (err != nil || rfcTime(in.PolicyAt).After(rfcTime(pol.At))) {

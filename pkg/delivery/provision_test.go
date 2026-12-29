@@ -33,7 +33,8 @@ func offeringRef(digest, schema string, stateful bool) validation.ResolvedConfig
 		o.State = &contract.State{Type: contract.StateStateful}
 	}
 	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(schema)}}
-	return validation.ResolvedConfigRef{Name: "database", Ref: "oci://reg.example/offerings/postgresql@" + digest,
+	ref := "oci://reg.example/offerings/postgresql@" + digest
+	return validation.ResolvedConfigRef{Name: "database", Ref: ref, OfferingRef: ref,
 		Provider: o, Offering: o, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json", Schema: compileSchema(schema)}
 }
 

@@ -493,12 +493,12 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 	var out []delivery.OfferingRevision
 	for _, name := range slices.Sorted(maps.Keys(to.ConfigRefs)) {
 		r := to.ConfigRefs[name]
-		_, digest, ok := strings.Cut(contract.TrimOCIScheme(r.Ref), "@")
+		_, digest, ok := strings.Cut(contract.TrimOCIScheme(r.OfferingRef), "@")
 		if !ok || r.Offering == nil {
 			continue
 		}
 		subject := "https://github.com/trianalab/" + r.Offering.Service.Name + "/.github/workflows/publish.yml@refs/heads/main"
-		out = append(out, delivery.OfferingRevision{Ref: r.Ref, Digest: digest, Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{
+		out = append(out, delivery.OfferingRevision{Ref: r.OfferingRef, Digest: digest, Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{
 			Status: fleet.SignatureVerified, Source: "rule", Signer: subject, Issuer: "https://token.actions.githubusercontent.com", Bundles: 1,
 			Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"}}})
 	}

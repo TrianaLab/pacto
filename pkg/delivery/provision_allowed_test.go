@@ -28,7 +28,8 @@ const exposureSchema = `{"type":"object","additionalProperties":false,"propertie
 func exposureRef() validation.ResolvedConfigRef {
 	o := &contract.Contract{Service: contract.Service{Name: "http-route", Version: "1.0.0", Offering: "http-route"}}
 	fsys := fstest.MapFS{"configuration/schema.json": {Data: []byte(exposureSchema)}}
-	return validation.ResolvedConfigRef{Name: "route", Ref: "oci://reg.example/offerings/http-route@" + c3,
+	ref := "oci://reg.example/offerings/http-route@" + c3
+	return validation.ResolvedConfigRef{Name: "route", Ref: ref, OfferingRef: ref,
 		Provider: o, Offering: o, OfferingFS: fsys, ProviderFS: fsys, SchemaPath: "configuration/schema.json", Schema: compileSchema(exposureSchema)}
 }
 

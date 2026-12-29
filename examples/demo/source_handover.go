@@ -47,7 +47,7 @@ const handoverManifest = "kind: Deployment\nmetadata:\n  name: invoices\n"
 // every example.com person of the demo's simulated sign-in may claim an
 // external system in the tab.
 func demoHandoverSigners() *fleet.DeclarationSignerPolicy {
-	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: handoverIssuer, Subjects: `[^@]+@acme\.example`},
+	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: handoverIssuer, Subjects: `[^@]+@acme\.example`},
 		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`}}}
 }
 

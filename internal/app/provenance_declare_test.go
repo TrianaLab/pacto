@@ -42,7 +42,7 @@ func TestProvenanceDeclarationSigners(t *testing.T) {
 		t.Fatal("no Trust reader read a policy")
 	}
 	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, SignersUnread: ""}, nil)
-	want := &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`}}}
+	want := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`}}}
 	if got := pc.DeclarationSigners(t.Context()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("policy %+v", got)
 	}

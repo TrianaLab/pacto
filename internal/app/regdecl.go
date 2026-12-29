@@ -95,7 +95,7 @@ func declarationTrustFrom(ctx context.Context, trust func(context.Context) (Inst
 	case err != nil && !errors.Is(err, ErrNoInstallationTrust):
 		t.policy = &fleet.DeclarationSignerPolicy{Unread: err.Error()}
 	case len(in.Signers) > 0 || in.SignersUnread != "":
-		t.policy = delivery.DeclarationSigners(in.Signers, in.SignersUnread)
+		t.policy = in.Declarers()
 	default:
 		t.publicGood = true
 	}
@@ -138,7 +138,7 @@ func (t *declarationTrust) policyFor(asker contract.InferredSigner) *fleet.Decla
 	if t.policy != nil {
 		return t.policy
 	}
-	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PolicySigner{{Issuer: asker.Issuer, Subjects: regexp.QuoteMeta(asker.Subject)}}}
+	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: asker.Issuer, Subjects: regexp.QuoteMeta(asker.Subject)}}}
 }
 
 // countedDeclaration is repo@digest, read under tag, when it counts as a
@@ -182,7 +182,7 @@ func (t *declarationTrust) count(ctx context.Context, reg publish.Registry, want
 	if err != nil || why != "" {
 		return nil, why, err
 	}
-	signer, lim, ok := fleet.DeclarationAccepted(&fleet.BundleProvenance{Signers: signers}, rec, t.policyFor(asker))
+	signer, lim, ok := fleet.DeclarationAccepted(&fleet.BundleProvenance{Signers: signers}, rec, t.policyFor(asker), want.Name)
 	if !ok {
 		return nil, notAccepted(asker, signers, lim), nil
 	}

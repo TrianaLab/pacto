@@ -486,6 +486,9 @@ func (a *blockArgs) caller(cmd *cobra.Command, svc *app.Service, d deps, c block
 		}
 	}
 	if !accepting(c) {
+		// A person's binding version starts from the newest version the
+		// installation accepts, judged under its trust.
+		bc.Accept.Trust = publisherTrust(cmd, d, "")
 		return bc, nil
 	}
 	acc := a.acc

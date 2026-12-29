@@ -215,9 +215,11 @@ func offeringGate(in PlanInput, plan ProvisionPlan) Verdict {
 // offeringNotes judges the offering r resolved to.
 func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 	slug := r.Offering.Service.Offering
-	if _, _, digest := contract.SplitOCIRef(r.Ref); digest == "" {
-		return []note{{result: Unknown, code: refusal.OfferingRefNotPinned, next: "pacto lock",
-			msg: "configuration " + r.Name + " names offering " + slug + " by " + r.Ref + ", which pins no digest; run pacto lock"}}
+	for _, ref := range append([]string{r.Ref}, r.Hops...) {
+		if _, _, digest := contract.SplitOCIRef(ref); digest == "" {
+			return []note{{result: Unknown, code: refusal.OfferingRefNotPinned, next: "pacto lock",
+				msg: "configuration " + r.Name + " names offering " + slug + " through " + ref + ", which pins no digest; run pacto lock"}}
+		}
 	}
 	for _, fsys := range []fs.FS{r.OfferingFS, r.ProviderFS} {
 		if validation.UnacceptedOffering(fsys) {
@@ -230,18 +232,16 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 }
 
 // acceptanceNotes judges the offering r names with the consumable list's
-// acceptance rule (fleet.OfferingAcceptance): its signature check, the
-// declaration its own bundle carries and the installation signer policy
-// the signature checker read. Refused Fails, unknown asks a person.
+// acceptance rule (fleet.OfferingAcceptance) on the one bundle that
+// provides it (r.OfferingRef, offeringRevision): its signature check, the
+// declaration that bundle carries and the installation signer policy the
+// signature checker read. Refused Fails, unknown asks a person.
 func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
-	var o OfferingRevision
-	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return sameRef(o.Ref, r.Ref) }); i >= 0 {
-		o = in.Offerings[i]
-	}
+	o := offeringRevision(in, r)
 	// ponytail: an unreadable record was refused already (offeringNotes).
 	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers)
-	subject := "offering " + slug + " (" + short(r.Ref) + ")"
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, r.Offering.Service.Name)
+	subject := "offering " + slug + " (" + short(r.OfferingRef) + ")"
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		return []note{{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", subject + " is not accepted: " + why}}
@@ -249,6 +249,17 @@ func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) 
 		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + " is accepted: " + why}}
 	}
 	return nil
+}
+
+// offeringRevision is the signature check of the bundle that provides the
+// offering r resolved to, read at r.OfferingRef (the zero revision, which
+// nothing checked, when none was read): its signature and its declaration
+// are always one bundle's.
+func offeringRevision(in PlanInput, r validation.ResolvedConfigRef) OfferingRevision {
+	if i := slices.IndexFunc(in.Offerings, func(o OfferingRevision) bool { return r.OfferingRef != "" && sameRef(o.Ref, r.OfferingRef) }); i >= 0 {
+		return in.Offerings[i]
+	}
+	return OfferingRevision{}
 }
 
 // dependencyNotes judges the offering r resolved to against every

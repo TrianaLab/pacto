@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path"
+	"slices"
 	"strings"
 	"time"
 
@@ -69,15 +70,18 @@ func lockedRevision(src *EmbedSource, service, version string) delivery.Revision
 // refs resolved from src and pinned as lockedRevision pins them.
 func locked(src *EmbedSource, e *versionEntry, service string) delivery.Revision {
 	ref := demoRegistry + service + "@sha256:" + e.hash
-	refs, _ := validation.ResolveConfigRefs(context.Background(), e.bundle.Contract, e.bundle.FS, validation.ConfigRefOptions{Resolver: src})
+	// Pinned before they resolve, as delivery reads a revision: every hop
+	// of a chain, and the offering's own ref, carry the locked digest.
+	c := *e.bundle.Contract
+	c.Configurations = slices.Clone(c.Configurations)
 	if l, err := lock.ReadFS(e.bundle.FS); err == nil {
-		for _, r := range l.References {
-			if c, ok := refs[r.Name]; ok && r.Kind == "config" && r.From == "" {
-				c.Ref = r.Ref + "@" + r.Digest
-				refs[r.Name] = c
+		for i, cfg := range c.Configurations {
+			if r, ok := l.RootReference("config", cfg.Name); ok && r.Ref == cfg.Ref && r.Digest != "" {
+				c.Configurations[i].Ref = r.Ref + "@" + r.Digest
 			}
 		}
 	}
+	refs, _ := validation.ResolveConfigRefs(context.Background(), &c, e.bundle.FS, validation.ConfigRefOptions{Resolver: src})
 	return delivery.Revision{Digest: "sha256:" + e.hash, ContractRef: ref, Bundle: e.bundle, ConfigRefs: refs}
 }
 
