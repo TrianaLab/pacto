@@ -1,7 +1,7 @@
 // Cold test round 5, lane F: the regressions of the shared action rules. Each test reproduces a finding as a person met
 // it, so it fails on the build the testers used (bace7c09d) and passes once the shared rule holds.
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, inMore, signInAgain, acceptGates } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, pickOwner, inMore, signInAgain, acceptGates } from './lib';
 
 // disabled with its reason: the control is disabled and names, through aria-describedby, a visible sentence beside it
 const disabledWithWhy = async (page: Page, ctl: Locator, why: RegExp) => {
@@ -19,7 +19,7 @@ async function publishedService(page: Page, name: string) {
   await open(page, '#/build/service?env=test');
   await view(page).locator('[data-cb-start="scratch"]').click();
   await view(page).locator('[name="svc.name"]').fill(name); await view(page).locator('[name="svc.name"]').press('Tab');
-  await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true }); // U04: picked from the known teams
+  await pickOwner(view(page)); // U04: picked from the known teams
   await view(page).locator('[data-cf-review]').click();
   const d = page.locator('[data-cf-drawer]');
   await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
@@ -122,7 +122,7 @@ test.describe('cold test round 5, lane F', () => {
     const envs = view(page).locator('.svc-lad [role=list] a').filter({ hasText: /^(dev|test|staging|prod)$/ });
     await expect(envs).toHaveText(['dev', 'test', 'staging', 'prod']);
     // one wording for a missing domain, in the header and in the drawing
-    await expect(view(page).getByText(/no domain/).first()).toBeVisible();
+    await expect(view(page).getByText(/no domain/i).first()).toBeVisible();
     await expect(view(page).getByText('domain unknown')).toHaveCount(0);
   });
 
@@ -217,8 +217,8 @@ test.describe('cold test round 5, lane F', () => {
     // r4 C1: the change just published leads To decide; the older one waiting for the same service says a newer replaced it
     await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
     const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show all \d+$/ }).first();
-    // the replaced one is listed after the three Decide shows, under Show all (it counts nothing, so the fold is always drawn)
-    await more.click();
+    // the replaced one is a served decision like the others (todo.decide counts it): past the first three it sits under Show all
+    if (await more.count()) await more.click();
     await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, which ships its changes too: no separate approval needed`);
     await view(page).locator('#todo-rail .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
@@ -246,7 +246,7 @@ test.describe('cold test round 5, lane F', () => {
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to prod`, { timeout: 20_000 });
   });
 
-  test('r5 C12: a published service\'s owner, domain and interfaces are fields of its details panel, planned like any other change', async ({ page }) => {
+  test('r5 C12: a published service\'s interfaces are fields of its details panel, planned like any other change; its owner and domain have their one form on its page', async ({ page }) => {
     await open(page, '#/services/payments-webhooks?edit=1&env=test');
     const me = view(page).locator('.cb-room .iso-n[data-name="payments-webhooks"]').last();
     await expect(me).toBeVisible({ timeout: 30_000 });
@@ -254,13 +254,15 @@ test.describe('cold test round 5, lane F', () => {
     const side = view(page).locator('.cb-side');
     await expect(side, 'no "no fields here"').not.toContainText('no fields here');
     await expect(side.locator('[data-schemaform]'), 'the shared form').toBeVisible();
-    await expect(side.locator('[data-sf-help="owner"]'), 'with its field help').toBeVisible();
-    await expect(side.locator('[name="svc.owner"]')).toHaveValue('payments');
-    await expect(side.locator('[name="svc.name"]'), 'a published name is its registry address').toHaveCount(0);
-    await side.locator('[name="svc.domain"]').fill('e2e-finance'); await side.locator('[name="svc.domain"]').press('Tab');
+    // R13-14 (RC64, 3d5e315e84) and R17-12 (RC101, 1a399f8ff4): owner, domain and summary of a published service are one form,
+    // its page's Change owner; the panel draws none of them, says the owner and links there
+    for (const f of ['svc.owner', 'svc.domain', 'svc.name']) await expect(side.locator(`[name="${f}"]`), `no ${f} field of its own`).toHaveCount(0);
+    await expect(side.locator('[data-cb-owner]')).toContainText('Owned by team payments');
+    await expect(side.locator('[data-cb-owner-home]')).toHaveAttribute('href', /#\/services\/payments-webhooks$/);
+    const port = side.locator('[aria-label="Port"]').first();
     await expect(side.locator('[aria-label="Interface name"]').first()).toBeVisible();
+    await port.fill('8081'); await port.press('Tab');
     await view(page).locator('[data-cb-back]').click();
-    await expect(view(page).locator('[data-cb-changes]')).toContainText('payments-webhooks is in the domain e2e-finance');
     await view(page).locator('[data-cf-review]').click();
     await expect(page.locator('[data-cf-drawer] [data-cf-verdict="ok"], [data-cf-drawer] [data-cf-verdict="warn"]'), 'planned through the same review').toBeVisible({ timeout: 20_000 });
   });
@@ -270,6 +272,8 @@ test.describe('cold test round 5, lane F', () => {
     await open(page, '#/build/service?env=test');
     await view(page).locator('[data-cb-start="scratch"]').click();
     const side = view(page).locator('.cb-side');
+    // Alice is on several teams, so no owner is picked for her (/api/me owner, 0a22349c59): the domain follows the team she picks
+    await pickOwner(side);
     await expect(side.locator('[name="svc.domain"]'), 'the domain comes from the owning team').not.toHaveValue('');
     // the shared dropdown drawn for the select shows the protocol whole (it read "HT…")
     const proto = side.locator('select[aria-label="Protocol"] + .dd .dd-v').first();
@@ -291,7 +295,8 @@ test.describe('cold test round 5, lane F', () => {
     await expect(page.getByRole('menuitem'), 'the Create menu is the three doors (cold test 8 minor 16, flow audit C2)').toHaveCount(3);
     await page.getByRole('menuitem', { name: /^A service/ }).click();
     await expect(page).toHaveURL(/#\/build\/service\?from=build$/);
-    await expect(view(page).locator('h2').filter({ hasText: 'Which service?' })).toBeVisible();
+    // R8-21: the plain door starts a new service before it offers to change one (75bf8db21f)
+    await expect(view(page).locator('[data-cb-pickh]')).toHaveText('Start a new service');
     await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-start="golden-path"]').first()).toBeVisible();
     await open(page, '#/build');
@@ -406,7 +411,7 @@ test.describe('cold test round 5, lane F', () => {
       const el = view(page).locator(k).first();
       if (/^unknown/.test(await el.innerText())) await expect(el).not.toHaveClass(/\bmono\b/);
     }
-    await expect(view(page).locator('.rq-facts'), 'the Revision row with no ?ref, as after a reload').toContainText(/version \S+ of subscriptions's contract/, { timeout: 20_000 });
+    await expect(view(page).locator('.rq-facts'), 'the Revision row with no ?ref, as after a reload').toContainText(/version \S+ of subscriptions' contract/, { timeout: 20_000 });
   });
 
   test('r4 M9 and M18: the More menu opens at once with its items, and Is called by keeps one gap under its heading', async ({ page }) => {

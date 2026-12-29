@@ -31,7 +31,7 @@ test.describe('UC-INTERFACES', () => {
     await impl.locator('[data-bind-edit="test"]').click();
     // cold test 16 C17 and 17 C18: the dialog opens on what test binds now, with Plan off until a value differs
     await expect(dialog(page).locator('[data-cf-review]')).toBeDisabled();
-    await expect(dialog(page).locator('[data-act-why]')).toContainText('binds now: pick another adapter or change a value');
+    await expect(dialog(page).locator('[data-act-why]')).toHaveText('Add or change something first.');
     const pick = dialog(page).locator('[data-bind-pick]');
     await expect.poll(() => pick.locator('option').count()).toBeGreaterThan(1);
     const other = await pick.evaluate((s: HTMLSelectElement) => [...s.options].find((o) => !o.disabled && o.value !== s.value)!.value);
@@ -90,7 +90,7 @@ test.describe('UC-SERVICE error budgets', () => {
     const lad = view(page).locator('.svc-lad');
     await expect(lad.locator('#s-lad')).toContainText('in the order a new version moves through them', { timeout: 20_000 });
     await expect(lad, 'no ladder name or check split on the page').not.toContainText(/ladder main|platform gates \+/);
-    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ checks?\b/);
+    await expect(lad.locator('.lad-gate').first()).toHaveText(/\d+ gates?\b/);
     const row = view(page).locator('#svc-infra .rows li').first();
     await expect(row).toBeVisible();
     // Data sits above, in the one place every load draws it (cold test 13 B6): Uses shares its row with Is called by

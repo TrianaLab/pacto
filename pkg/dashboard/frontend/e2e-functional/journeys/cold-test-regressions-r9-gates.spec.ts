@@ -46,7 +46,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     await expect(chip).toBeVisible({ timeout: 20_000 });
     const n = (await chip.getAttribute('data-gates'))!.split(' ').length;
     // the strip says every gate's result from its record, never "6 checks pass" over a failing or accepted one
-    await expect(chip).toContainText(new RegExp(`^.*${n} checks?(:| pass)`));
+    await expect(chip).toContainText(new RegExp(`^.*${n} gates?(:| pass)`));
     const strip = (await chip.textContent()) ?? '';
     // cold test 15 (r14 M14): the header's Approve approves; the decision page opens from its address
     await open(page, (await view(page).locator('.ph [data-svc-decide]').getAttribute('data-href'))!);
@@ -58,7 +58,7 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     await expect(view(page)).not.toContainText('Waiting because a gate does not pass');
     // the decision and the strip say the same gates in the same words
     const said = (await list.locator('[data-gates-said]').textContent()) ?? '';
-    expect(strip, 'the strip says what the decision says').toContain(said.replace(/^\d+ checks?:? ?/, '').split(',')[0]);
+    expect(strip, 'the strip says what the decision says').toContain(said.replace(/^\d+ gates?:? ?/, '').split(',')[0]);
     // a gate that does not pass, wherever one is shown, says its value, its threshold and what makes it pass
     for (const row of await list.locator('[data-check][data-state="fail"]').all()) await expect(row.locator('[data-check-remedy]')).toBeVisible();
   });

@@ -92,12 +92,17 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
   });
 
-  test('[UC-SERVICE-BUILD] edge: r17 C14 a published service keeps its lifecycle action in the builder, the same item its page\'s More reads', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: r17 C14 a published service\'s lifecycle action has one home, its page\'s More, which the builder links to', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await named(page, SVC).click();
-    const act = view(page).locator(`.cb-blkacts [data-del^="retire:${SVC}@"]`);
-    await expect(act).toBeVisible({ timeout: 20_000 });
-    await expect(act).toHaveText(/^(Remove service|Retire version \S+)$/);
+    // R17-12 (RC101, 1a399f8ff4): one home per action; the builder draws no second removal, it links to the page
+    await expect(view(page).locator(`.cb-blkacts [data-del^="retire:${SVC}@"]`)).toHaveCount(0);
+    const home = view(page).locator('.cb-blkacts [data-cb-remove-home]');
+    await expect(home).toBeVisible({ timeout: 20_000 });
+    await home.click();
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}$`));
+    await view(page).locator('.ph-more > button').click();
+    await expect(page.locator(`[data-del^="retire:${SVC}@"]`).filter({ visible: true }).first()).toHaveText(/^(Remove service|Retire version \S+)$/);
   });
 
   // U28 goal divergence: "change how the database is made" has two entries, the service builder's step down and Build >

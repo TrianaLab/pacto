@@ -2,7 +2,7 @@
 // what a tester hit and passes now. Pinned without a browser as well: B1 in src/app/data/verdict.test.ts (the evaluation
 // record and its property test) and src/app/data/gateRecord.test.ts (every surface agrees); C9 in verdict.test.ts and
 // pkg/dashboard delivery_ladders_test.go; M10 in src/app/views/arrives/canvas.test.ts.
-import { test, expect, open, view, publishes, acceptGates, type Page } from './lib';
+import { test, expect, open, view, publishes, pickOwner, acceptGates, type Page } from './lib';
 
 // the gate rows a surface draws, by gate, with their state and words
 const gatesOf = async (page: Page, sel: string) => page.locator(`${sel} [data-check]`).evaluateAll((ls) => ls.map((l) => [l.getAttribute('data-check'), l.getAttribute('data-state'), (l.querySelector('.t1')?.textContent ?? '').trim()]));
@@ -51,7 +51,7 @@ test.describe('cold test round 17: gates and decisions', () => {
     await open(page, '#/build/service?env=test');
     await view(page).locator('[data-cb-start="scratch"]').click();
     await view(page).locator('[name="svc.name"]').fill('e2e-r17-new'); await view(page).locator('[name="svc.name"]').press('Tab');
-    await view(page).locator('[name="svc.owner"]').selectOption('payments', { force: true });
+    await pickOwner(view(page)); // U04: picked from the known teams
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });
