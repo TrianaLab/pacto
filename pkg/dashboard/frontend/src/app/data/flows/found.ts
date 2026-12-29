@@ -15,14 +15,14 @@ export function foundHome(kind: FoundKind, name: string): string {
 // pending draft proposes yet; convergence round 4, item 9), the very figure The catalog's Bring in draws, never counted here.
 
 // R9-24 (RC37): one status of a found offering, said alike wherever it is listed (The catalog, Advanced, the service
-// builder's Add list): proposed and waiting, else where it was found (a kind a producer defines, or a release that runs),
+// builder's Add list): proposed and waiting, else where it was found (a resource type Crossplane defines, or a release that runs),
 // not offered yet. Never two words for one state.
 export const PROPOSED = 'proposed, not published';
 export function foundSaid(o: { n: string; xrd: boolean; producer?: string; summary?: string }, waiting: ReadonlyMap<string, string> = new Map()): string {
   const w = waiting.get(o.n);
   if (w) return `${PROPOSED}: it ${w}`;
-  // the producer is named by its kind of producer, never its installation id (crossplane-5b0c…)
-  const where = o.xrd ? 'a kind a producer such as Crossplane defines' : 'found running';
+  // the producer is named by its type (Crossplane), never its installation id (crossplane-5b0c…)
+  const where = o.xrd ? 'a resource type Crossplane defines' : 'found running';
   return `${o.summary ? `${o.summary}: ` : ''}${where}, not offered yet`;
 }
 

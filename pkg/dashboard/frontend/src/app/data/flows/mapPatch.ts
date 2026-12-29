@@ -114,8 +114,10 @@ export function docChanges(doc: Doc | undefined, sent: Doc): DocChange[] {
           const gw = rec(w.gates), gx = rec(x.gates);
           for (const st of new Set([...Object.keys(gw), ...Object.keys(gx)])) {
             const a = strs(gw[st]), b = strs(gx[st]), add = b.filter((g) => !a.includes(g)), del = a.filter((g) => !b.includes(g));
-            if (add.length || del.length) out.push({ text: `Ladder ${n}, step ${arrow(st)}: ${[add.length ? `adds the gate ${add.join(', ')}` : '', del.length ? `takes off the gate ${del.join(', ')}` : ''].filter(Boolean).join('; ')}`, of });
-            else if (!same(a, b)) out.push({ text: `Ladder ${n}, step ${arrow(st)}: checks its gates in the order ${b.join(', ')}`, of });
+            // one sentence per gate, so each can be read (and removed from the draft) on its own
+            for (const g of add) out.push({ text: `Ladder ${n}, step ${arrow(st)}: adds the gate ${g}`, of });
+            for (const g of del) out.push({ text: `Ladder ${n}, step ${arrow(st)}: takes off the gate ${g}`, of });
+            if (!add.length && !del.length && !same(a, b)) out.push({ text: `Ladder ${n}, step ${arrow(st)}: checks its gates in the order ${b.join(', ')}`, of });
           }
           continue;
         }

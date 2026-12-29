@@ -658,7 +658,7 @@ jobs:
     class: data-bound
     checks: >-
       the create-flow acceptance checks the real flow carries: one menu of goals, an offering Pacto found in six
-      decisions through the Declare dialog, scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, two
+      decisions through the offer wizard (published by team platform, proposed by anyone else), scroll and focus, one prompt, budgets, rail, jargon, four steps, refusals, unknown goal, two
       checks on a step of Path to production, the mobile sheet
     routes:
       - build
