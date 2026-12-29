@@ -1120,6 +1120,7 @@
       },
       "solo-graduate": {
         "go": [
+          "catalog/starter",
           "cmd/gencatalogpack",
           "cmd/pacto",
           "tests/acceptance/kind/keylesssign",
