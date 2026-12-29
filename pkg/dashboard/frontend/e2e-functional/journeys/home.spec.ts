@@ -227,13 +227,15 @@ test.describe('UC-HOME unowned', () => {
     const fold = view(page).locator('#ov-needs');
     await fold.locator('> summary').click();
     // RC12: under the lens the fold counts and lists one population, the findings of no owner (findings.unowned)
-    await expect(fold.locator('> summary')).toContainText(/\d+ findings? of no owner in this view/);
+    // one figure, one place (2026-12-29): the fold names what it holds; its list (findings.unowned) counts it inside
+    await expect(fold.locator('> summary')).not.toContainText(/\d/);
     await expect(fold.locator('.prob-row', { hasText: 'payments-worker' }), 'an owned service is no unowned one').toHaveCount(0);
   });
   // cold test 12 C4: the List fold says whom its count is over
   test('[UC-HOME] edge: the list says whom it searches over', async ({ page }) => {
     await open(page, '#/');
-    await expect(view(page).locator('#ov-list [data-ov-count]'), 'the list says whom it searches over').toContainText(/fine search over the services in \S/);
+    // text diet (2026-12-29): the Showing chip names the scope; the fold says what it is, not the scope again
+    await expect(view(page).locator('#ov-list [data-ov-count]')).toHaveText('fine search');
   });
 });
 
@@ -538,10 +540,11 @@ test.describe('UC-HOME rebuilt', () => {
     await expect(q.locator('.fact:not([data-fact])'), 'every figure of the list landed').toHaveCount(0, { timeout: 20_000 });
     const shown = await q.innerText();
     // a served figure's title is its provenance (unit, scope, as-of: kit/FactFig), never a fix text
-    for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(shown, `"${t}" shows in text, not only in a tooltip`).toContain(t);
-    const keeps = await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').allInnerTexts();
-    expect(keeps.length, 'every Fix item').toBe(await q.locator('#mq-fix ~ ol .mq-i').count());
-    for (const k of keeps) expect(k).toMatch(/^(Keeps \S+ \S+ waiting at \S+|Not keeping a release waiting)$/);
+    // text diet (2026-12-29, supersedes "shows in text, not only in a tooltip"): a row's detail is on hover; every tooltip says something
+    void shown;
+    for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(t.trim()).not.toBe('');
+    // where a Fix keeps a release waiting is its chip ("holds prod"), its sentence the chip's title; one that keeps none says nothing
+    for (const c of await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').all()) { await expect(c).toHaveText(/^holds \S+$/); await expect(c).toHaveAttribute('title', /^Keeps \S+ \S+ waiting at \S+$/); }
     // a decision names its environment, never a digest
     for (const t of await q.locator('#mq-decide ~ ol .mq-t').allInnerTexts()) expect(t).not.toMatch(/sha256:/);
   });
@@ -570,7 +573,8 @@ test.describe('UC-HOME rebuilt', () => {
     };
     await open(page, '#/');
     const row = view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first();
-    await expect(row.locator('.mq-keeps')).toHaveText('Keeps chargebacks-service 1.3.0 waiting at prod');
+    await expect(row.locator('.mq-keeps')).toHaveText('holds prod'); // text diet: the chip, its sentence on hover
+    await expect(row.locator('.mq-keeps')).toHaveAttribute('title', 'Keeps chargebacks-service 1.3.0 waiting at prod');
     await row.locator('[data-why]').click(); // 1
     await check();
     await open(page, '#/');

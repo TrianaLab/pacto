@@ -466,6 +466,7 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .mq-main .g { grid-row: 1 / 3; font-size: var(--text-2xs); line-height: var(--lh-prose); } /* the status mark at dot size: its shape still tells a problem from a warning, never its colour alone */
 .mq-t { overflow-wrap: anywhere; } .mq-t b { font-weight: var(--weight-semibold); } .mq-main:hover .mq-t b { text-decoration: underline; }
 .mq-why { grid-column: 2; font: var(--weight-regular) var(--text-xs)/var(--lh-prose) var(--font-sans); color: var(--c-text-3); overflow-wrap: anywhere; }
+.mq-main .chip { grid-column: 2; justify-self: start; } /* text diet: a row's state is a chip beside its words, never a full-width bar */
 .mq-acts { position: relative; z-index: var(--z-base); display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--sp-2); align-items: center; }
 .mq-i > .mq-main:only-child { grid-column: 1 / -1; }
 /* the row's words keep at least 12rem: actions too wide beside them (Fix the range of payments) wrap under them, never
