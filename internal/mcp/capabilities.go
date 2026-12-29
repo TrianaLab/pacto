@@ -129,13 +129,11 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 		Description: "Report what this server serves: its modes (fleet, delivery, bundle or publish), the contract tools it offers, " +
 			"whether fleet, impact, observed edges and delivery are available, who you are to it (caller.user with callerSource " +
 			"reviewed, token or local; with delivery your class, whether the identity policy was read and classAsOf, when the class was read; " +
-			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether this server exposes any write: block drafts, " +
-			"pacto_publish, a bundle's mutating operations or delivery) with writesReason naming them or why there are none, " +
-			"caller.proposesDelivery (whether you may propose and cancel delivery operations, from your class; false without delivery), the transport " +
+			"fleetOnly, with a hint, when your token reads the fleet only), writes (whether it exposes any write) with writesReason naming them or why none, " +
+			"caller.proposesDelivery (whether you may propose and cancel delivery operations; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
-			"With no installation reachable, door answers \"I have nothing yet\" for each place to run at a 0 USD budget: the rung, the recipe, the estimate, the risks and the one primary command; a rung 1 primary only plans, and none runs a plan. " +
-			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
-			"null when this server knows none, and then ask the person for it. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
+			"With no installation reachable, door gives each place to run at 0 USD: rung, recipe, estimate, risks and the primary command, which only plans. " +
+			"registry is the one the block tools read when a call names none (registrySource); null when unknown: ask the person. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
 			"or no delivery, is the command to ask the person for. A null installation value is unknown, never a no. Read-only.",
 		InputSchema: map[string]any{"type": "object"},
 	}, func(ctx context.Context, req *mcpsdk.CallToolRequest, _ map[string]any) (*mcpsdk.CallToolResult, any, error) {
