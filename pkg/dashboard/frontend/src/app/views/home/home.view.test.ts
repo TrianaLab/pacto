@@ -127,6 +127,18 @@ describe('Home', () => {
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
 
+  // one figure, one place: Home is the open findings' home, and every lens dresses its rail and folds from the first page of
+  // the attention read, so every lens states the served total of what that page is the first part of (stress home-security)
+  it('states the open findings the attention read pages on every lens and every Showing', async () => {
+    for (const hash of ['#/', '#/?group=team', '#/?show=all', '#/?show=all&lens=security', '#/?show=all&lens=problems', '#/?show=all&lens=unowned', '#/?show=all&lens=inferred']) {
+      serveFacts({ 'findings.open': { total: 1481, known: true, rows: [], unit: 'finding' } });
+      show(mapAnswer(), attention({ total: 1481, truncated: true }), hash, { ...full, sec: { total: 0, critical: 0, services: 0, unknown: 0 } as never });
+      await settle();
+      expect(document.querySelector('[data-kf-findings] [data-fact="findings.open"]')?.textContent, hash).toBe('1,481 findings');
+      unmount(app!); app = undefined; document.body.innerHTML = '';
+    }
+  });
+
   it('says unknown when nothing is observable and never all clear on a partial view', async () => {
     const pct = { total: 0, known: false, rows: [], unit: 'percent' };
     serveFacts({ match: pct, complete: pct });
