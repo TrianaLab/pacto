@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/viper"
@@ -49,7 +50,7 @@ func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d dep
 	cmd := &cobra.Command{
 		Use:   "dashboard [sources...]",
 		Short: "Start the dashboard, where you see, gate and deliver changes",
-		Long: app.Tagline + " The dashboard is where you see, gate and deliver changes.\n\n" + `Launches an operational dashboard over the fleet snapshot: the same
+		Long: positioning.Tagline + " The dashboard is where you see, gate and deliver changes.\n\n" + `Launches an operational dashboard over the fleet snapshot: the same
 operational graph the CLI's ` + "`pacto fleet`" + ` commands query, served as a web UI.
 
 It shows the same contracts the CLI manages and the operator verifies: Home

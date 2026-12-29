@@ -77,6 +77,10 @@ net_resolve() { sc_dns_resolve "$@"; }
 net_otel_operator() {
   infra "install the OpenTelemetry Operator" kubectl apply --server-side \
     -f "https://github.com/open-telemetry/opentelemetry-operator/releases/download/$OTEL_OPERATOR_VERSION/opentelemetry-operator.yaml" >/dev/null
+  # Pacto's service labels stay off the collector's pods: only Pacto's
+  # placement of a service may set them (the pod-labels admission policy)
+  infra "filter Pacto's labels from the OpenTelemetry Operator's pods" kubectl -n "$NET_OTELNS" patch deploy/opentelemetry-operator-controller-manager --type json \
+    -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--labels-filter=pacto.trianalab.io/service"},{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--labels-filter=to.pacto.trianalab.io/*"}]' >/dev/null
   infra "roll out the OpenTelemetry Operator" kubectl -n "$NET_OTELNS" rollout status deploy/opentelemetry-operator-controller-manager --timeout=300s
   # Its webhook serves a little after the Deployment reads Available.
   sleep 5

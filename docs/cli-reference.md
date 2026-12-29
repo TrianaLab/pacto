@@ -1334,7 +1334,7 @@ code.
 
 With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
-USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+USD (0 when left out), the starting point, the recipe, the monthly estimate, the risks
 and the one command to start with. An unknown cost is a cost, so a target
 whose estimate passes the budget, or is unknown, is left out. With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
@@ -3081,6 +3081,7 @@ pacto fleet entities [text] [flags]
       --no-ci[=true|false]               repositories a declared service names as its source with no verified CI publish: the adoption gaps (lists kind repository)
       --offering string                  services that provide this platform offering, and the offering itself
       --offset int                       result offset for paging
+      --origin string                    offerings imported from the Pacto starter catalog (starter) or the platform's own (own)
       --outside-contract[=true|false]    external systems with a managed resource no offering produced (lists kind external)
       --owner string                     free-text owner search over team, DRI and contacts
       --owner-key string                 exact owner key, such as team:platform or dri:alice
@@ -3263,6 +3264,7 @@ pacto fleet offerings [flags]
       --inferred[=true|false]     list the inferred offerings producers contributed instead of the declared ones (pacto fleet entities --kind offering --declaration inferred)
       --limit int                 maximum results (0 = 100, capped at 500)
       --offset int                result offset for paging
+      --origin string             offerings imported from the Pacto starter catalog (starter) or the platform's own (own)
       --page-size int             items per page (0 = 50, at most 500); with --output-format json the answer's nextCursor continues the list
 ```
 

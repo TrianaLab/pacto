@@ -1,1 +1,0 @@
-import{Ds as e,Jl as t,Ml as n,Xl as r,qs as i}from"./index-CAUa-8CN.js";var a=r(null),o=null,s=()=>{if(!o){let e=i.fieldRules().then(n=>{o===e&&t(a,n,!0)},()=>{o===e&&(o=null)});o=e}return n(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(t(a,null),o=null)});export{c as n,s as t};

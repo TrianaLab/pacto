@@ -32,22 +32,15 @@
         {# This is the page's only <h1>. Material injects one when the rendered markdown
            has no h1, and here that lands as a meaningless "Home" below the hero.
            docs/index.md therefore opens with a `hidden` h1 whose only job is to suppress
-           it. Change the headline here and there together (tests/architecture/positioning_test.go
-           pins both). The headline is the promise, governed change; operational context
-           is the means and breaking-change detection a consequence, so both follow.
-           Everything above the fold (eyebrow, headline and the two taglines) stays
-           under 60 words: readers decide here whether to read on. #}
+           it. The headline and the two taglines are the promise in pkg/positioning
+           (Tagline, Lead, See · Gate · Deliver); tests/architecture/positioning_test.go
+           compares them, tags stripped, and fails on drift. #}
         <h1 class="pacto-hero__title">Let agents change your <em>platform</em> safely.</h1>
-        {# The lead sentence, identical in mkdocs.yml site_description, the first
-           paragraph of README.md, `pacto --help`, the MCP instructions and the
-           operator Chart.yaml; tests/architecture/positioning_test.go pins all six.
-           Change it everywhere at once. The operational context follows it. "Checks",
-           never "proves": the runtime checks have documented limits. #}
         <p class="pacto-hero__tagline">
-          Pacto is the control plane for what agents and people change in your platform: every change goes through a contract and is planned and checked against who it affects before it applies.
+          Pacto is the control plane for what agents and people change in your platform. Every change goes through a contract and is planned and checked against who it affects before it applies.
         </p>
         <p class="pacto-hero__tagline">
-          Operational context makes the checks possible: who owns what, who calls whom and what runs where.
+          <strong>See · Gate · Deliver.</strong> See what runs and what it depends on. Gate every change on the services it breaks. Deliver it through your environments with a person deciding.
         </p>
         {# The hero's one action (Decision 2 of the docs cut, #494). "Try the live demo"
            opens the running dashboard at /demo/ (built into the docs tree by `make docs`),

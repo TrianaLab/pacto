@@ -104,6 +104,23 @@ func (b *block) route() bool {
 	return gw || vis
 }
 
+// GatewayServes reports whether a gateway serves the host configuration
+// name of ct names (r16-builder B1): a route's own, or a certificate's
+// (certHost) attached to a route. A certificate on a block the app connects
+// to, or on none, names the host the app reaches, which no gateway serves,
+// so the host rule (delivery.HostsHeld) never counts it.
+func GatewayServes(ct *contract.Contract, name string) bool {
+	by := map[string]*block{}
+	for _, b := range blocksOf(ct, nil, nil) {
+		by[b.name] = b
+	}
+	b := by[name]
+	if b == nil || b.route() || b.values["host"] == "" || b.values["issuer"] == "" {
+		return true
+	}
+	return by[b.on].route()
+}
+
 // ValuesIn is how a contract's configuration name reads in env: its values
 // with env's file over them (contract.ClaimsOf), its own values when the
 // files do not read or env is "".

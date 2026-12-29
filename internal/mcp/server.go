@@ -10,16 +10,14 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
-// contractIntro opens every server's instructions: Pacto's promise, the path
-// every change takes and what a contract is (the Lead stays out of the
-// surface budget).
-const contractIntro = app.Tagline + " " + app.SeeGateDeliver + " " +
-	"A contract (pacto.yaml) describes one service: who owns it, what it offers, " +
+// contractIntro follows the promise (newBareServer) on every authoring
+// server: what a contract is and that delivery is opt-in.
+const contractIntro = "A contract (pacto.yaml) describes one service: who owns it, what it offers, " +
 	"which services it calls and which of their versions it accepts, its configuration, workload and state. " +
 	"Delivery (a publish section, signing and Stages) is opt-in. " +
 	"When it is on, delivery promotes the versions the contract graph clears and gates each promotion within the approvals the team set. "
@@ -111,7 +109,11 @@ type Authoring struct {
 // surface must stay read-only cannot go through newServer, because two of the
 // authoring tools write to the filesystem; it still comes through here so every
 // mode shares one implementation identity and one place options are set.
+//
+// It opens every server's instructions with the promise
+// (positioning.Text), so no server shape can lead with anything else.
 func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
+	opts.Instructions = positioning.Text() + "\n\n" + opts.Instructions
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "pacto", Version: version}, &opts)
 	server.AddReceivingMiddleware(argumentRefusals)
 	registerRefusals(server)

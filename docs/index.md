@@ -12,7 +12,11 @@ hide:
 
 ## See, gate, deliver { #see-gate-deliver }
 
-Every change an agent or a person makes takes the same path: see what it touches, gate it against who it breaks, then deliver it.
+<!-- pacto:promise-next -->
+Start on your laptop: `pacto impact` tells you which services a change breaks, with no account.
+
+**[Try it on your laptop (no account)](quickstart.md#step-5-of-5-find-the-affected-consumers)** · **[Start as a small team](run-alone-or-small-team.md)**
+<!-- /pacto:promise-next -->
 
 ```mermaid
 flowchart LR

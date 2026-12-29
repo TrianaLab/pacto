@@ -411,6 +411,7 @@ idp_starter_install() {
   PACTO="$(build_pacto)"
   SIGN_BIN="$WORK/keylesssign"
   (cd "$_PACTO_ROOT" && go build -o "$SIGN_BIN" ./tests/acceptance/kind/keylesssign) || fail "building keylesssign failed"
+  [ -z "${IDP_PERSON:-}" ] || idp_person_up
   ensure_cluster "${IDP_KIND_CONFIG:-}"
   # kind taints the control plane of a cluster with workers; it runs pods here
   # as on a single node, so its CPU counts too.
@@ -543,10 +544,33 @@ YAML
   # shortest window the apiserver issues a token for, 10 minutes.
   local bg=()
   [ -z "${IDP_BREAK_GLASS:-}" ] || bg=(--set delivery.breakGlass.enabled=true --set "delivery.breakGlass.namespaces[0]=$APP_NS" --set delivery.breakGlass.windowMinutes=10)
+  # IDP_PERSON set: the install takes the person's identity provider as an
+  # approver signer and the person as a default approver of a service's
+  # first owner, so the person's own login may sign (idp_person_up).
+  local person=() who="${IDP_PERSON:-}"; who="${who%%:*}"
+  [ -z "${IDP_PERSON:-}" ] || person=(--set-json "delivery.identities.signers=$(jq -nc --arg i "$OIDC_ISSUER" --rawfile r "$KEYS/person-root.json" \
+    '[{issuer: $i, usernamePrefix: "oidc:", subjects: "[^@]+@acme\\.test", trustedRoot: $r}]')"
+    --set-json "declare.defaultApprovers.bootstrap=$(jq -nc --arg i "$OIDC_ISSUER" --arg w "$who" \
+      '[{name: ($w | split("@")[0]), issuer: $i, subject: ("^" + ($w | gsub("\\."; "\\.")) + "$")}]')")
   idp_sets
-  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" -f "$WORK/values.yaml" "${IDP_SETS[@]}" "${push[@]}" "${bg[@]}" \
+  helm install "$IDP_RELEASE" "${IDP_CHART:-$PACTO_CHART}" -n "$NS" -f "$WORK/values.yaml" "${IDP_SETS[@]}" "${push[@]}" "${bg[@]}" "${person[@]}" \
     --wait --timeout 420s >/dev/null || fail "the one helm install with profile platform did not roll out"
   pass "one helm install of $IDP_RELEASE with profile platform, Dex, the allowed lists and the registry $REG_HOST/acme rolled out"
+}
+
+# idp_person_up — the private Sigstore and identity provider of IDP_PERSON
+# (EMAIL:PASSWORD, keylesssign -serve -person), serving until the run ends:
+# sets FULCIO_URL, TSA_URL and OIDC_ISSUER, its root in $KEYS/person-root.json.
+# The person signs only through their own login ($SIGN_BIN -as IDP_PERSON
+# -login $WORK/person-sigstore.env CMD opens the login CMD prints): an
+# ambient token is never a person, so what it signs is a draft.
+idp_person_up() {
+  "$SIGN_BIN" -root "$KEYS/person-root.json" -serve "$WORK/person-sigstore.env" -person "$IDP_PERSON" >"$WORK/person-sigstore.log" 2>&1 &
+  # shellcheck disable=SC2329  # eventually runs it
+  person_up() { [ -s "$WORK/person-sigstore.env" ]; }
+  eventually 30 person_up || fail "the person's private Sigstore never served: $(cat "$WORK/person-sigstore.log")"
+  # shellcheck disable=SC1091  # written by keylesssign -serve above
+  . "$WORK/person-sigstore.env"
 }
 
 # idp_sets — IDP_SETS, the helm arguments of that install beside its values

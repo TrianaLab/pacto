@@ -1057,7 +1057,7 @@ export interface paths {
         };
         /**
          * Start from nothing
-         * @description Where you want to run and a monthly budget give the rung, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.
+         * @description Where you want to run and a monthly budget give the starting point, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.
          */
         get: operations["door"];
         put?: never;
@@ -6369,8 +6369,7 @@ export interface components {
             primary: string;
             recipe?: string;
             risks?: string[] | null;
-            /** Format: int64 */
-            rung: number;
+            start: string;
             target?: string;
         };
         DraftRef: {
@@ -20812,6 +20811,8 @@ export interface operations {
                 category?: string;
                 /** @description Keeps the interfaces, adapters and implementing offerings of this interface family; with no kinds it lists those three kinds */
                 family?: string;
+                /** @description Keeps the offerings imported from the Pacto starter catalog (starter) or the platform's own (own) */
+                origin?: string;
                 /** @description Order: name (natural, so 2 before 10), health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings and external systems with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first); absent orders by kind then key */
                 sort?: "name" | "health" | "services" | "nonCompliant" | "rate" | "created" | "failed" | "consumers" | "gaps";
                 /** @description Max entities to return (negatives rejected; excessive values capped) */

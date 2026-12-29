@@ -76,6 +76,7 @@ fs_platform() {
   infra "install the OpenTelemetry Operator" helm install opentelemetry-operator opentelemetry-operator \
     --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version "$FS_OTEL_OPERATOR_VERSION" \
     -n opentelemetry-operator-system --create-namespace --set manager.collectorImage.repository=otel/opentelemetry-collector-contrib \
+    --set-json 'manager.extraArgs=["--labels-filter=pacto.trianalab.io/service","--labels-filter=to.pacto.trianalab.io/*"]' \
     --wait --timeout 600s
   kubectl get crd opentelemetrycollectors.opentelemetry.io instrumentations.opentelemetry.io >/dev/null \
     || sc_fail "the OpenTelemetry Operator serves no OpenTelemetryCollector or Instrumentation"

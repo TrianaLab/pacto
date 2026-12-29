@@ -3088,7 +3088,7 @@ changes nothing:
 
 ```console
 $ pacto block plan adoption/payments -n payments --step oci
-declaration   add pacto.trianalab.io/delivery: oci to Application payments/payments
+declaration   add pacto.trianalab.io/delivery: oci to Application payments in namespace payments
 plan          Stage payments-staging
   source      git https://git.acme.internal/payments.git@main path deploy/
            -> oci ghcr.io/acme/payments-deploy@sha256:9f2c...

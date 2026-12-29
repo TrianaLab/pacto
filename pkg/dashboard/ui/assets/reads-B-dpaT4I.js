@@ -1,1 +1,0 @@
-import{qs as e}from"./index-CAUa-8CN.js";import"./audit-Bu9UPs6J.js";import"./databox-DoT6HtX-.js";import"./prompts-Dp4atd3t.js";import"./sources-CcKOiVUC.js";var t=(t,n)=>e.deliveryLogs(t,n),n=(...t)=>e.fleetEntityDetail(...t),r=t=>e.blockGet(t),i=t=>e.blockList(t);export{t as i,r as n,n as r,i as t};

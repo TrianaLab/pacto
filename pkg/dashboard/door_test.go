@@ -24,7 +24,7 @@ func TestDoorRoute(t *testing.T) {
 	}
 	var one []door.Answer
 	getJSON(t, base+"/api/door?where=credits&budget=25", http.StatusOK, &one)
-	if len(one) != 1 || one[0].Where != door.Credits || one[0].Budget != 25 || one[0].Currency != "USD" || one[0].Doors[0].Rung != 2 {
+	if len(one) != 1 || one[0].Where != door.Credits || one[0].Budget != 25 || one[0].Currency != "USD" || one[0].Doors[0].Start != door.Credits {
 		t.Fatalf("%+v", one)
 	}
 	expectStatus(t, base+"/api/door?where=moon", http.StatusUnprocessableEntity)

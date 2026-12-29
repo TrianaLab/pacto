@@ -1,0 +1,180 @@
+{
+  "labels": [
+    "A service",
+    "Adapter",
+    "Add a cluster",
+    "Add a ladder",
+    "Add an adapter",
+    "Add an interface",
+    "Adoption",
+    "Approve",
+    "Audit log",
+    "Build",
+    "Checks",
+    "Combine blocks into one offering",
+    "Connect a data source",
+    "Contract",
+    "Control promotions",
+    "Create a service",
+    "Data sources",
+    "Delivery",
+    "Emergency access",
+    "Environment",
+    "Evidence",
+    "Findings",
+    "Fleet",
+    "Gates",
+    "Golden paths",
+    "Home",
+    "Import a catalog",
+    "Install a producer",
+    "Interfaces",
+    "Let agents act",
+    "Metrics",
+    "New environment",
+    "Offer to teams",
+    "Offering",
+    "Offerings",
+    "Owner",
+    "Policy",
+    "Producer",
+    "Promote",
+    "Registry",
+    "Reporters",
+    "Save as a golden path",
+    "Service",
+    "Settings",
+    "Stages",
+    "Take ownership",
+    "Targets",
+    "The catalog",
+    "The platform",
+    "To decide",
+    "Try in a temporary environment",
+    "Version"
+  ],
+  "banned": [
+    {
+      "rule": "gitlessops",
+      "word": "\\bGitlessOps\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "idp",
+      "word": "\\bIDPs?\\b",
+      "flags": ""
+    },
+    {
+      "rule": "offering-alias",
+      "word": "\\b(catalog items?|service catalog entr(y|ies)|platform products?)\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "golden-path-alias",
+      "word": "\\b(paved (road|path)s?|golden roads?|golden-path templates?)\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "goldenpath",
+      "word": "\\bgoldenpaths?\\b",
+      "flags": ""
+    },
+    {
+      "rule": "producer-alias",
+      "word": "\\boffering (backend|implementation)s?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "adapters-reporting",
+      "word": "\\bAdapters reporting\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "temporary-environment",
+      "word": "\\byour previews?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "ladder-document",
+      "word": "\\bladder (block|document)s?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "release-path",
+      "word": "\\brelease paths?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "rung",
+      "word": "\\brungs?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "stage-alias",
+      "word": "\\b(promotion|deployment|environment) stages?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "policy-gate",
+      "word": "\\b(gate or policy|policy gates?)\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "release-check",
+      "word": "\\brelease checks?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "autonomy",
+      "word": "\\bautonomy levels?\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "hold",
+      "word": "\\b(?:hold|holds|holding|held)\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "needs-you",
+      "word": "\\bneeds attention\\b|\\bneeds someone\\b|\\bthings need you\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "break-glass",
+      "word": "\\bbreak[- ]?glass\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "take-ownership",
+      "word": "\\bunclaimed\\b|\\bclaim the external\\b|\\bClaim them\\b|\\bclaim it for your team\\b",
+      "flags": "i"
+    },
+    {
+      "rule": "check-budget",
+      "word": "--check-budget\\b",
+      "flags": ""
+    }
+  ],
+  "synonyms": [
+    "release path",
+    "rung",
+    "release check",
+    "break glass",
+    "breakglass",
+    "break-glass"
+  ],
+  "aliases": {
+    "autonomy": "whoApproves",
+    "break glass": "emergencyAccess",
+    "break-glass": "emergencyAccess",
+    "breakglass": "emergencyAccess",
+    "held": "waiting",
+    "hold": "waiting",
+    "inbox": "toDecide",
+    "needs you": "toDecide",
+    "preview": "temporary",
+    "release check": "gate",
+    "release path": "ladder",
+    "rung": "step"
+  }
+}

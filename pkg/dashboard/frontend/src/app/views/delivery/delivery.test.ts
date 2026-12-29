@@ -981,6 +981,7 @@ describe('waves and the error budget (D-82.3, D-82.4)', () => {
     const budget = { asOf: '2026-12-07T10:00:00Z', completeness: 'complete' as const, provenance: 'observed' as const, remaining: 12, source: 'prometheus' };
     expect(waveFacts({ waves, errorBudget: budget })).toEqual([
       ['Waves', 'wave 2 of 2: 1 ✓ verified (1 Stage), 2 ⧗ pending (2 Stages)'],
+      // times read relative everywhere (W1 batch 3, 0f2dfdef82): the stamp is on hover, the words say how long ago
       ['Error budget', `12% left, observed by prometheus ${sinceText('2026-12-07T10:00:00Z')}`],
     ]);
     expect(budgetText({ ...budget, remaining: -3 })).toMatch(/^overspent by 3%/);

@@ -1,0 +1,13 @@
+{
+  "tagline": "Let agents change your platform safely.",
+  "doors": [
+    {
+      "label": "Try it on your laptop (no account)",
+      "url": "https://pacto.run/latest/quickstart/#step-5-of-5-find-the-affected-consumers"
+    },
+    {
+      "label": "Start as a small team",
+      "url": "https://pacto.run/latest/run-alone-or-small-team/"
+    }
+  ]
+}

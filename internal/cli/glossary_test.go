@@ -2,8 +2,8 @@ package cli_test
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -12,32 +12,30 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/pkg/glossary"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// glossaryRules are the rules of the dashboard's one glossary record
-// (kit/vocab.ts BANNED) that the agent surfaces keep too (unified audit
-// R14-21, RC42): one name per action, Emergency access never break-glass,
-// Take ownership never claiming an external system, gate never release
-// check. A wire value is no prose: the operation type
-// delivery.pacto.trianalab.io/break-glass, the actor class read as
-// "break-glass", an operation type a list or --type names and a fact key
-// are left out.
-func glossaryRules(t *testing.T, root string) map[string]*regexp.Regexp {
+// glossaryRules are the retired names (pkg/glossary) whose dashboard copy
+// checks the agent surfaces keep too (unified audit R14-21, RC42): one name
+// per action, Emergency access never break-glass, Take ownership never
+// claiming an external system, ladder and gate never release path or
+// release check. The name lint reads neither the CLI's help as one text nor
+// the refusals' sentences, so this test does. A wire value is no prose: the
+// operation type delivery.pacto.trianalab.io/break-glass, the actor class
+// read as "break-glass", an operation type a list or --type names and a
+// fact key are left out.
+func glossaryRules(t *testing.T, _ string) map[string]*regexp.Regexp {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, "pkg/dashboard/frontend/src/app/kit/vocab.ts"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	out := map[string]*regexp.Regexp{}
-	for _, m := range regexp.MustCompile(`\['(break-glass|take-ownership|release-path)', /(.+?)/(i?)\]`).FindAllStringSubmatch(string(raw), -1) {
-		flags := ""
-		if m[3] == "i" {
-			flags = "(?i)"
+	for _, r := range glossary.Rows() {
+		for _, w := range r.Retired {
+			if slices.Contains([]string{"break-glass", "take-ownership", "release-path", "release-check"}, w.ID) {
+				out[w.ID] = w.Regexp()
+			}
 		}
-		out[m[1]] = regexp.MustCompile(flags + m[2])
 	}
-	if len(out) != 3 {
+	if len(out) != 4 {
 		t.Fatalf("the glossary's rules moved: %v", out)
 	}
 	return out

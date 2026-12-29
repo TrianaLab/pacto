@@ -69,6 +69,20 @@ type DeclaredObject struct {
 	Name      string `json:"name"`
 }
 
+// Words is how o reads in a sentence (workloadmanager.ObjectWords): the one
+// way a switch's reason, the declaration sentence, names it.
+func (o DeclaredObject) Words() string {
+	return workloadmanager.ObjectWords(o.Kind, o.Namespace, o.Name)
+}
+
+// NamedIn reports whether sentence, a switch's reason, names o: it ends with
+// o's words or names them before a comma. It reads the sentence Words
+// writes, so a reader finds the switch of o whatever words name it.
+func (o DeclaredObject) NamedIn(sentence string) bool {
+	what := " " + o.Words()
+	return strings.HasSuffix(sentence, what) || strings.Contains(sentence, what+",")
+}
+
 // ParseDeclaration is the step o declares, from its annotations and whether
 // the chart's object-label selector (selected) or namespace-label selector
 // (namespaceSelected) matches it. The OCI switch wins over the gate, and only

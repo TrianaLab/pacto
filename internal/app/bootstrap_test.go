@@ -95,7 +95,7 @@ func TestStarterRecipeReadsTheReleasePack(t *testing.T) {
 	}
 }
 
-// TestLaptopPrimaryIsAWorkingInitFrom: the rung 0 primary the door hands a
+// TestLaptopPrimaryIsAWorkingInitFrom: the laptop primary the door hands a
 // person with nothing names an owner and a --from value init resolves to the
 // starter catalog's golden path at this binary's version, pinned by digest;
 // a folder of that name here is still read as the folder.

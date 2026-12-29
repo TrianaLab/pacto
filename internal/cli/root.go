@@ -33,6 +33,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/doc"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -172,8 +173,8 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 
 	root := &cobra.Command{
 		Use:   "pacto",
-		Short: app.Tagline,
-		Long: app.Positioning + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
+		Short: positioning.Tagline,
+		Long: positioning.Text() + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
 			"What you can build:\n" + block.TaskIndexCLI() + "\n" + pactomcp.ToolFamilyModes(),
 		SilenceUsage:  true,
 		SilenceErrors: true,

@@ -159,6 +159,26 @@ diagnostics:
     expect: {exit: any}
   - run: [kubectl, -n, "${DNS}", logs, deploy/pacto-operator-delivery, --tail=200]
     expect: {exit: any}
+  # inside the member: why a Route waits on its gateway ("Unready resources:
+  # gateway") and why Observability stalls, from the Gateway API objects, the
+  # composites and their composed resources, and the gateway controller
+  - run: [kubectl, get, "gatewayclasses.gateway.networking.k8s.io,gateways.gateway.networking.k8s.io,httproutes.gateway.networking.k8s.io", -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, get, composite, -A, -o, yaml]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, get, composite, -A, -o, yaml]
+    expect: {exit: any}
+  - run: [kubectl, get, managed, -A, -o, wide]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, get, "pods,services,events", -A, -o, wide]
+    cluster: member
+    expect: {exit: any}
+  - run: [kubectl, get, "helmreleases.helm.toolkit.fluxcd.io,configurations.pkg.crossplane.io,providers.pkg.crossplane.io,functions.pkg.crossplane.io", -A, -o, wide]
+    cluster: member
+    expect: {exit: any}
   - pacto: [cluster, list, --registry, "${REG_HOST}/acme", --detected, "k8s:${NS}/${DETECTED}", --output-format, json]
     dir: ${WORK}
     expect: {exit: any}

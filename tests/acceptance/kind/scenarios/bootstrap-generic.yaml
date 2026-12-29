@@ -17,8 +17,11 @@
 #      --kind settings lists the adopted revision and the installation's
 #      budget is the solo profile's 0 USD ceiling.
 #
-# The person's keyless signature comes from a private Sigstore
-# (keylesssign -serve), as the adopt steps of adoption-argocd sign. The
+# The person signs keylessly after their own login against a private
+# Sigstore and identity provider (keylesssign -serve -person): keylesssign
+# -as opens the login address the recipe's publish prints, as the person's
+# browser would. An ambient token is never a person, so a publish it signs
+# is only a draft, as the adopt steps of adoption-argocd sign too. The
 # bundled zot is reached as the cluster names it through a port-forward
 # that retries until the recipe has installed it.
 name: bootstrap-generic
@@ -47,9 +50,10 @@ vars:
   RECIPE_DIR: ${WORK}/recipe
   PLAN: ${WORK}/plan.json
   SIGN_ROOT: ${WORK}/settings-root.json
-  # A person's identity token the private Sigstore's Fulcio takes:
-  # {"email":"alice@acme.test","email_verified":"true","iss":"https://idp-settings.acme.test","sub":"alice@acme.test"}.
-  PERSON_TOKEN: e30.eyJlbWFpbCI6ImFsaWNlQGFjbWUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjoidHJ1ZSIsImlzcyI6Imh0dHBzOi8vaWRwLXNldHRpbmdzLmFjbWUudGVzdCIsInN1YiI6ImFsaWNlQGFjbWUudGVzdCJ9.sig
+  # The person and the password of their login at the private identity
+  # provider.
+  PERSON: alice@acme.test
+  PERSON_PW: alice-password
   HELM_ARGS: >-
     --set global.imageRegistry= --set image.repository=${OP_REPO} --set image.tag=${VER} --set image.pullPolicy=Never
     --set fullnameOverride=pacto-operator
@@ -149,8 +153,8 @@ steps:
   - name: person
     title: the person's private Sigstore, and the approver signer the install takes
     do:
-      - background: {name: sigstore, argv: ["${SIGN_BIN}", -root, "${SIGN_ROOT}", -serve, "${WORK}/sigstore.env"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL]}
-      - run: [bash, -c, "jq -n --rawfile root \"$$1\" '{delivery: {identities: {signers: [{issuer: \"https://idp-settings.acme.test\", usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${SIGN_ROOT}", "${WORK}/signers.json"]
+      - background: {name: sigstore, argv: ["${SIGN_BIN}", -root, "${SIGN_ROOT}", -serve, "${WORK}/sigstore.env", -person, "${PERSON}:${PERSON_PW}"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]}
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${SIGN_ROOT}", "${WORK}/signers.json", "${OIDC_ISSUER}"]
         because: the install's values name alice's Sigstore as an approver signer
       # The bundled zot exists only once the recipe installed it.
       - background: {name: zot, argv: [bash, -c, "until kubectl -n ${NS} port-forward svc/pacto-zot ${LOCAL_REG_PORT}:5000; do sleep 3; done"]}
@@ -165,7 +169,7 @@ steps:
       - run: ["${PACTO}", bootstrap, generic, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub",
           --input, "chart=${PACTO_CHART}", --input, "namespace=${NS}", --input, "registry=${ZOT}/acme", --input, "workdir=${WORK}",
           --input, "helmArgs=${HELM_ARGS}",
-          --input, "signArgs=--fulcio-url ${FULCIO_URL} --timestamp-url ${TSA_URL} --rekor-url= --trusted-root ${SIGN_ROOT}",
+          --input, "signArgs=--oidc-issuer-url ${OIDC_ISSUER} --fulcio-url ${FULCIO_URL} --timestamp-url ${TSA_URL} --rekor-url= --trusted-root ${SIGN_ROOT}",
           --plan, "${PLAN}"]
         env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
         expect: {contains: ["Nothing ran", "1. Install the chart with the solo profile", "keep the node's ports closed"]}
@@ -188,15 +192,17 @@ steps:
   - name: apply
     title: on a terminal the person answers y and the recipe runs every step
     do:
-      # script gives the run a pseudo-terminal; the recipe's steps call pacto from PATH.
-      - run: [bash, -c, 'PATH="$$1:$$PATH" exec script -qec "$$2" /dev/null', _, "${WORK}", "${PACTO} bootstrap --apply ${PLAN} --trust-key ${KEYS}/recipe.pub"]
+      # script gives the run a pseudo-terminal; the recipe's steps call pacto
+      # from PATH. keylesssign -as logs the person in when the publish asks.
+      - run: ["${SIGN_BIN}", -as, "${PERSON}:${PERSON_PW}", -login, "${WORK}/sigstore.env",
+          bash, -c, 'PATH="$$1:$$PATH" exec script -qec "$$2" /dev/null', _, "${WORK}", "${PACTO} bootstrap --apply ${PLAN} --trust-key ${KEYS}/recipe.pub"]
         stdin: "y\n"
         env:
           HTTP_PROXY: http://${LREG}
           NO_PROXY: ""
           no_proxy: ""
           PACTO_INSECURE_REGISTRIES: ${ZOT},${RECIPES}
-          SIGSTORE_ID_TOKEN: ${PERSON_TOKEN}
+          SIGSTORE_ID_TOKEN: ""
           GITHUB_ACTIONS: ""
           GITLAB_CI: ""
           ACTIONS_ID_TOKEN_REQUEST_URL: ""

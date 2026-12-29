@@ -3,6 +3,7 @@
   // phase 12b); the first is the long tour and keeps the Start button. Story chrome over a blank app; it renders before
   // the engine has landed.
   import Logo from './Logo.svelte';
+  import POSITIONING from '../lib/generated/positioning.json' with { type: 'json' };
   import type { Story } from './frames.types.ts';
 
   interface Props {
@@ -27,7 +28,7 @@
   <div class="sx-top"><span class="sx-brand"><Logo /> Pacto</span><span class="sx-tag">Demo</span></div>
   <div class="sx-body">
     <span class="sx-mark"><Logo /></span>
-    <h1>Let agents change your platform safely.</h1>
+    <h1>{POSITIONING.tagline}</h1>
     <p class="sx-lead">Pick what you want to see. Each demo walks the real dashboard a few steps, one step at a time, and you decide when to go on.</p>
     <h2 class="sx-menu-h" id="sx-menu-h">Show me how</h2>
     <ul class="sx-menu" aria-labelledby="sx-menu-h">

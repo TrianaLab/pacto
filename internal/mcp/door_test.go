@@ -28,7 +28,7 @@ func TestCapabilitiesDoorWhenNoInstallationReachable(t *testing.T) {
 	if len(answers) != 3 {
 		t.Fatalf("door = %#v", got["door"])
 	}
-	rungOne := 0
+	recipeDoors := 0
 	for _, a := range answers {
 		for _, d := range a.(map[string]any)["doors"].([]any) {
 			door := d.(map[string]any)
@@ -36,16 +36,16 @@ func TestCapabilitiesDoorWhenNoInstallationReachable(t *testing.T) {
 			if strings.Contains(primary, "--apply") {
 				t.Errorf("an agent is pointed at running a plan: %q", primary)
 			}
-			if door["rung"] == float64(1) {
-				rungOne++
+			if door["target"] != nil {
+				recipeDoors++
 				if primary != "pacto bootstrap generic --plan plan.json" {
-					t.Errorf("rung 1 primary %q", primary)
+					t.Errorf("recipe door primary %q", primary)
 				}
 			}
 		}
 	}
-	if rungOne != 2 {
-		t.Errorf("%d rung 1 doors, want generic under free-cloud and credits", rungOne)
+	if recipeDoors != 2 {
+		t.Errorf("%d recipe doors, want generic under free-cloud and credits", recipeDoors)
 	}
 }
 
