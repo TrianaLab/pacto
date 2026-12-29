@@ -30,7 +30,6 @@ const TEAM_BY_HAND: Record<string, number> = {
   'kit/WhoCan.svelte': 11,
   'kit/acting.ts': 6,
   'kit/kit.ts': 1,
-  'kit/propose.ts': 4,
   'views/arrives/CfView.svelte': 1,
   'views/arrives/ImplEdit.svelte': 2,
   'views/arrives/ServiceBuilder.svelte': 2,

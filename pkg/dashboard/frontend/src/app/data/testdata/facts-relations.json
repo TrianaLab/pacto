@@ -99,6 +99,7 @@
   "parts": [
    "audit.events.pub",
    "audit.events.ok",
+   "audit.events.op",
    "audit.events.warn",
    "audit.events.err",
    "audit.events.neutral"

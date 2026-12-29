@@ -173,7 +173,8 @@ it('vqa-detect.js scans every route for the one list of raw forms (R16-14)', () 
 import { human } from './kit/human.ts';
 import { labelOf } from './kit/labels.ts';
 it('a draft id, a kebab code and an acronym kind read in words (R11-21)', () => {
-  expect(humanText('saved as draft-1-saved-4')).toBe('saved as a saved draft');
+  // one rule for a draft's registry tag (R17-06): the draft it is, by its number
+  expect(humanText('saved as draft-1-saved-4')).toBe('saved as draft 1');
   expect(humanText('refused: no-record-store')).toBe('refused: no record store');
   expect(humanText('pushed to ghcr.io/acme/payments')).toBe('pushed to ghcr.io/acme/payments');
   expect(human('aws-rds_v1')).not.toMatch(/Aws|rds/);

@@ -205,8 +205,8 @@ export const humanText = (s: string): string => localClock(digest(actorWord(fiel
   // a camelCase enum mid-sentence ('the target is notFound') reads as words; a dotted or slashed key stays (it is a path)
   .replace(/(^|[\s(])([a-z]+(?:[A-Z][a-z]+)+)(?=[\s.,;:)]|$)/g, (_, pre: string, m: string) => pre + lower(m))
   .replace(/\bapplication\/[a-z0-9.-]+\+(?:json|yaml|tar|gzip)s?\b/gi, (m) => human(m))
-  // R11-21 (RC22): a draft id (draft-1-saved-4) reads as a saved draft, a kebab code (no-record-store) as words
-  .replace(/\bdraft-\d+-saved-\d+\b/g, 'a saved draft').replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
+  // R11-21 (RC22): a kebab code (no-record-store) reads as words (a draft id reads by the R17-06 rule above)
+  .replace(/\bno-([a-z]+(?:-[a-z]+)+)\b/g, (_, w: string) => `no ${w.replace(/-/g, ' ')}`)
   // a Go duration inside a sentence (1h0m0s, 168h) reads in units (W38)
   .replace(/\b(?:\d+h(?:\d+m)?(?:\d+s)?|\d+m\d+s)\b/g, (m) => durText(m))
   .replace(OP_IN_PROSE, operationName))));

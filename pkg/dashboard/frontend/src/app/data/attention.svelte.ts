@@ -345,7 +345,7 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // a platform page they can only read
   if (envs && !envs.length) return actor().teams.some((t) => sameOwner(t, PLATFORM))
     ? { text: `Next: place ${svc} on the Path to production. It runs nowhere until you do, and each place you choose waits for an approval.`, href: '#/build/path', act: `Place ${svc} on the Path to production`, acts: true }
-    : { text: `Next: team ${PLATFORM} places ${svc} on the Path to production. It runs nowhere until they do; ask them through their page.`, href: teamHref(PLATFORM), act: `Ask team ${PLATFORM} to place ${svc}`, acts: false };
+    : { text: `Next: ${teamSaid(PLATFORM)} places ${svc} on the Path to production. It runs nowhere until they do; ask them through their page.`, href: teamHref(PLATFORM), act: `Ask ${teamSaid(PLATFORM)} to place ${svc}`, acts: false };
   if (!ver) return null;
   return { text: `Next: deliver ${ver}. ${deliverWords(null).replace(/\.$/, '')}; it shows up on ${possessive(svc)} page and in Delivery.`, href: `#/services/${encodeURIComponent(svc)}`, act: `Follow ${ver} to production`, acts: false };
 }

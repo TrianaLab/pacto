@@ -2,7 +2,8 @@
 import { it, expect, vi, afterEach } from 'vitest';
 import { mount, unmount, flushSync, tick, createRawSnippet } from 'svelte';
 
-vi.mock('../data/attention.svelte.ts', () => ({
+vi.mock('../data/attention.svelte.ts', async (orig) => ({
+  ...(await orig<typeof import('../data/attention.svelte.ts')>()),
   attention: () => ({ decide: [
     { svc: 'pay', ver: '1.8.0', env: 'prod', acts: [['approve:ns/op-1', 'Approve']] },
     { svc: 'pay', ver: '1.7.0', env: 'test', acts: [['hold:ns/op-0', 'Reject']], newer: '1.8.0' },
