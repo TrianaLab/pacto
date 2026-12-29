@@ -665,7 +665,7 @@ describe('the arrives-with routes (M10)', () => {
       ['redis', 'Helm release redis in cache-ns', 'running', { wrap: { kind: 'helm', name: 'redis', namespace: 'cache-ns' } }],
       ['reports-api', 'Kubernetes objects reports-api in reports', 'running', { wrap: { kind: 'objects', name: 'reports-api', namespace: 'reports' } }],
       // R17-12: a found XRD is planned from its inferred record in the same wizard
-      ['xbucket', 'a kind a producer such as Crossplane defines, not offered yet', 'XRD', { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }]]);
+      ['xbucket', 'defined by Crossplane in your clusters, not offered yet', 'Crossplane', { inferred: 'ghcr.io/acme/xbucket@sha256:aa' }]]);
   });
   it('keys every Found card apart: several XRDs (each starts from {}) and one release read on two clusters (each_key_duplicate)', () => {
     const cat = { ...(CAT as object), offerings: [{ n: 'xbucket', key: 'xrd:a', prov: 'inferred', xrd: true }, { n: 'xqueue', key: 'xrd:b', prov: 'inferred', xrd: true }] };

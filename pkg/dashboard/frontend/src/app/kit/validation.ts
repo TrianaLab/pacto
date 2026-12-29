@@ -1,11 +1,13 @@
 import { guarded } from './keep.ts';
+import { CHECKING } from './words.ts';
 // One validation result per form (unified audit round 1, U05, RC05): the same result drives the inline message under each
 // field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Copyable given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
 // reason beside it (kit/Act.svelte).
 export type Rule = [field: string, failing: unknown, why: string];
-// the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered: busy, never refused
-export const CHECKING = 'Pacto is checking these values.';
+// the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered lives in kit/words.ts, so the
+// shell's Act reads it without this module (TestFirstLoadBudget)
+export { CHECKING };
 // invalid: a field's aria-invalid, from the same result, once shown (left, typed in or tried) (fields.arch.test.ts: no field states its invalidity any other way)
 export type Validation = { ok: boolean; why: string; of: (field: string) => string; invalid: (field: string, shown?: boolean) => 'true' | undefined; reasons: { field: string; why: string }[] };
 

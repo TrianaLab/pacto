@@ -99,16 +99,20 @@ func (q *Query) RepositoryOf() map[ServiceKey][]string {
 // once, at its worst finding: the one rule the facts services.error and
 // services.warning (pkg/facts) and the map's group marks ([MapAttention])
 // count by, so a team header, a map pill and a ranked row name one number.
+// It folds each service's worst item (the first [worseItem] ranks least, as
+// [MarkOf] picks it) by index, never copying an item: the per-service copies
+// allocated 25 MiB per call over the x1000 fleet's attention.
 func WorstSeverity(items []AttentionItem) map[string]string {
-	per := map[string][]AttentionItem{}
-	for _, it := range items {
-		if it.Service != "" {
-			per[it.Service] = append(per[it.Service], it)
+	worst := map[string]int{}
+	for i := range items {
+		svc := items[i].Service
+		if w, ok := worst[svc]; svc != "" && (!ok || worseItem(items[i], items[w]) < 0) {
+			worst[svc] = i
 		}
 	}
 	out := map[string]string{}
-	for svc, its := range per {
-		if w := MarkOf(its); w != "" {
+	for svc, i := range worst {
+		if w := MarkOf(items[i : i+1]); w != "" {
 			out[svc] = w
 		}
 	}

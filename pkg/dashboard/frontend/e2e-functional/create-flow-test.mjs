@@ -10,6 +10,8 @@ import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
 const JARGON = /\b(producer|XRD|Composition|binding|conformance|narrow-only|kind|tier|tunable|render|allowlist|claim|hub|member|OCI|schema|enum|lowerCamelCase|SubjectAccessReview|block)\b|spec\./i;
 const LABELS = ['What', 'Choices', 'Where and who', 'Review and publish'];
+// a golden path's four steps name what it asks (data/api/arrives.ts cfSteps): its version and who owns it
+const GP_LABELS = ['What', 'Version', 'Who owns it', 'Review and publish'];
 const p = await open(1440, 900);
 // a fresh page with no draft: a load (never a hash change on the same document), the drafts cleared, then a reload
 const fresh = async (h) => { await p.go(h); await p.evaluate(() => sessionStorage.clear()); await p.goto(`${ENV.PAGE}?live=0&n=${Math.random()}${h}`, { timeout: 30000 }); await ENV.loaded(p, 30000).catch(() => {}); await p.waitForTimeout(400); };
@@ -71,7 +73,7 @@ ok(!jargon.length, `noUnexplainedJargon: ${jargon.join('; ') || 'none'}`);
 const four = [], pre = [], prim = [];
 for (const g of ['offer', 'golden-path', 'agent']) for (const s of [1, 2, 3]) {
   await fresh(`#/build/new?goal=${g}&step=${s}`); await p.waitForFunction((n) => document.querySelectorAll('.cf-steps li .cf-lab').length === n, LABELS.length, { timeout: 15000 }).catch(() => {}); /* a slow runner draws the steps after the page */
-  const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(LABELS)) four.push(`${g}${s}`);
+  const labs = await p.$$eval('.cf-steps li .cf-lab', (L) => L.map((x) => x.textContent.trim())); if (JSON.stringify(labs) !== JSON.stringify(g === 'golden-path' ? GP_LABELS : LABELS)) four.push(`${g}${s}`);
   if (await p.locator('.cf-form .cf-err:not([hidden])').count()) pre.push(`${g}${s}`);
   prim.push(await p.locator('.cf-form .btn.primary:visible').count());
 }
@@ -95,7 +97,10 @@ await p.go('#/build/new?goal=environment'); ok((await p.hash()) === '#/build/pat
 await fresh('#/build/path'); const seg = await p.locator('[data-mgate]').first().getAttribute('data-mgate'); const to = seg.slice(seg.lastIndexOf(':') + 1).split('>')[1];
 await p.go('#/build/path?focus=' + encodeURIComponent(`env:${to}/gate:${seg}`));
 const free = await p.$$eval('.mt-card [data-gsel] option:not([disabled])', (O) => O.map((o) => o.value).filter((t) => ['runtime', 'window', 'impact', 'readiness'].includes(t)).slice(0, 2));
-for (const t of free) { await p.locator('.mt-card [data-gsel]').first().evaluate((e, x) => { e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, t); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(200); if (await p.locator('.mt-card [data-grmin]').count()) await p.fill('.mt-card [data-grmin]', '70'); if (await p.locator('.mt-card [data-gr-save]').count()) await p.locator('.mt-card [data-gr-save]').click(); await p.waitForTimeout(300); }
+for (const t of free) { await p.locator('.mt-card [data-gsel]').first().evaluate((e, x) => { e.value = x; e.dispatchEvent(new Event('change', { bubbles: true })); }, t); await p.locator('.mt-card [data-gadd]').first().click(); await p.waitForTimeout(200); if (await p.locator('.mt-card [data-grmin]').count()) await p.fill('.mt-card [data-grmin]', '70');
+  // a gate that needs its settings is completed as a person would (a window opens on a day), never saved empty: its Save waits
+  if (await p.locator('.mt-card [data-grule="window"] input[type=checkbox]').count()) await p.locator('.mt-card [data-grule="window"] input[type=checkbox]').first().check();
+  if (await p.locator('.mt-card [data-gr-save]').count()) { await p.waitForFunction(() => !document.querySelector('.mt-card [data-gr-save]')?.disabled, null, { timeout: 8000 }).catch(() => {}); await p.locator('.mt-card [data-gr-save]').click(); } await p.waitForTimeout(300); }
 const bar = Number(await p.locator('.bk-bar').getAttribute('data-bk-bar').catch(() => 0)); const on = await p.locator('.mt-card [data-gopen]').evaluateAll((E) => E.map((e) => e.dataset.gopen.split('|').pop()));
 ok(free.length === 2 && free.every((t) => on.includes(t)) && bar >= 2, `p3TwoChecksOnAStep: ${free.join(' + ')} on ${seg}, both listed on the step, ${bar} unsaved changes`);
 await p.evaluate(() => sessionStorage.clear());

@@ -515,9 +515,9 @@ test.describe('UC-HOME rebuilt', () => {
     await open(page, '#/');
     await expect(view(page).locator('#home-lead')).toHaveText(/^\d+ things? to do for team \S+\. Your team page$/) /* round 11: the lead names the team as every page does and links its page */;
     // the sum line is drawn once its served parts land (FactFig reads '…' until then)
-    await expect(view(page).locator('#mq-sum')).toHaveText(/^Decide \d+ \+ Fix \d+ \+ Review \d+ = \d+/, { timeout: 20_000 });
+    await expect(view(page).locator('#mq-sum')).toHaveText(/^To decide \d+ \+ \d+ things? you can fix \+ Review \d+ = \d+/, { timeout: 20_000 });
     const sum = await view(page).locator('#mq-sum').innerText();
-    const [, d, f, r, t] = sum.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!.map(Number);
+    const [, d, f, r, t] = sum.match(/^To decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/)!.map(Number);
     expect(d + f + r, 'the parts add up to the total').toBe(t);
     expect((await view(page).locator('#home-n').innerText()).trim(), 'the headline is the total').toBe(String(t));
     const first = view(page).locator('#me-queue .mq-acts > button, #me-queue .mq-acts > a').first();

@@ -33,7 +33,7 @@ test.describe('UC-HOME', () => {
     const sum = view(page).locator('#mq-sum');
     await expect(sum).toBeVisible({ timeout: 30_000 });
     const t = (await sum.textContent()) ?? '';
-    const m = t.match(/^Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/);
+    const m = t.match(/^To decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/);
     if (m) expect(+m[1] + +m[2] + +m[3], t).toBe(+m[4]);
     else expect(t).toContain('view-only');
   });
