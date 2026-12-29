@@ -234,9 +234,9 @@
    "key": "(none)",
    "label": "No domain",
    "kind": "none",
-   "services": 53,
+   "services": 45,
    "attention": {
-    "errors": 2,
+    "errors": 1,
     "warnings": 2
    }
   },
@@ -247,6 +247,16 @@
    "services": 0,
    "attention": {
     "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
+   "key": "(unknown)",
+   "label": "Domain unknown",
+   "kind": "unknown",
+   "services": 8,
+   "attention": {
+    "errors": 1,
     "warnings": 0
    }
   }
