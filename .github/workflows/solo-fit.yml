@@ -1,0 +1,83 @@
+name: Solo fit
+
+# The solo fit check (C.1 phase A0): does the solo profile
+# (values-solo.yaml), with one service and its PostgreSQL, fit a small VM? Each
+# leg runs tests/acceptance/kind/scenarios/solo-fit.yaml on a kind node capped
+# to the VM's shape and uploads fit.json. The arm64 legs build this build's
+# images on an arm64 runner and pull every other image for arm64, so a leg that
+# passes also proves the profile runs on the A1 shape's architecture. Nightly
+# and on demand only: it gates nothing.
+
+on:
+  schedule:
+    - cron: '45 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: solo-fit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fit:
+    name: fit (${{ matrix.leg }})
+    runs-on: ${{ matrix.runs-on }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {leg: 4g, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi}
+          - {leg: a1, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+      # The crossplane CLI builds the starter catalog's packages (gencatalogpack
+      # push). Crossplane's package cache, so no pinned package is fetched
+      # mid-run, is seeded on the amd64 legs; the arm64 legs fetch the
+      # packages in the cluster.
+      - name: Install the crossplane CLI
+        uses: ./.github/actions/setup-crossplane
+        with:
+          package-cache: ${{ runner.arch == 'X64' }}
+      # deliver tags the deploy artifact with oras.
+      - uses: oras-project/setup-oras@7aaaa39a92a58d993bf61fb110ec1fe52ce4b965 # v2
+      - name: Install kind (checksum-verified via GOSUMDB)
+        timeout-minutes: 5
+        run: make kind-install
+      - name: Install Helm
+        uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5
+      - name: solo-fit
+        timeout-minutes: 65
+        env:
+          FIT_MEMORY: ${{ matrix.memory }}
+          FIT_CPUS: ${{ matrix.cpus }}
+          FIT_MAX: ${{ matrix.max }}
+          KIND_SCENARIO_BUDGET: 62m
+          KIND_LAST: 'true'
+        run: FIT_OUT="$RUNNER_TEMP/fit/fit.json" bash scripts/ci/kind-scenario.sh solo-fit
+      - name: Upload fit.json
+        if: always()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: solo-fit-${{ matrix.leg }}
+          path: ${{ runner.temp }}/fit
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Upload logs and diagnostics
+        if: failure()
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: solo-fit-${{ matrix.leg }}-diagnostics
+          path: ${{ runner.temp }}/diagnostics
+          if-no-files-found: ignore
+          retention-days: 7

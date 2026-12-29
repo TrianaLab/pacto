@@ -8,7 +8,8 @@
 # catalog/starter with cmd/gencatalogpack and pushed to <registry>/upstream
 # signed with an upstream test key, as a publisher would; the installation
 # trusts the upstream key for interfaces and adapters and as their attester;
-# the awsRds adapter's package, which installs a cloud provider, is left out.
+# the packages of the awsRds, gcpCloudSql and azureFlexibleServer adapters,
+# which install a cloud provider, are left out.
 # pacto block plan --start catalog: plans the copy into <registry>/acme and
 # pacto block publish copies exactly that plan. The organization accepts the
 # copied offerings by signing them in its own CI (keylesssign, a private
@@ -381,10 +382,10 @@ setup:
           raw: true
         save: MISMATCH_MESSAGE
       - pass: "the same pack tagged 1.0.1 is refused: ${MISMATCH_MESSAGE}"
-      # The awsRds adapter's package installs the Crossplane AWS RDS
-      # provider, which no starter offering binds by default and a kind
-      # cluster has no cloud for.
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      # The packages of the awsRds, gcpCloudSql and azureFlexibleServer
+      # adapters install a cloud's Crossplane provider, which no starter
+      # offering binds by default and a kind cluster has no cloud for.
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       # Every entry lands at its own version: the interfaces, the adapters
       # and their packages, the offerings, the golden paths and the
       # interface packages.
@@ -393,7 +394,7 @@ setup:
       # pinned here.
       - platformJQ:
           run: [cat, "${WORK}/catalog-plan.json"]
-          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-(aws-rds|gcp-cloud-sql|azure-flexible-server)$") | not)) | length'
         save: CFGS
       - platformJQ:
           run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]

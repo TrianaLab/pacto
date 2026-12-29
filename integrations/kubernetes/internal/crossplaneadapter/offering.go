@@ -42,6 +42,9 @@ type offeringSchema struct {
 	// implements is the interface ref of an offering that implements one,
 	// "" for a standalone offering.
 	implements string
+	// cost is what the offering's producers file says an instance costs;
+	// unset, an unknown cost, with no file.
+	cost producer.Cost
 }
 
 // readOffering reads the configuration schemas the offering bundle b
@@ -83,6 +86,7 @@ func readOffering(b *contract.Bundle) (offeringSchema, error) {
 		if bind.Outputs.Identity != nil {
 			out.identityField = bind.Outputs.Identity.ServiceAccountField
 		}
+		out.cost = bind.Cost
 	}
 	return out, nil
 }

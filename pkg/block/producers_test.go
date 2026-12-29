@@ -342,3 +342,17 @@ func TestEnvironmentOfferingNameIsItsOffering(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestRequirementCostStaysNoneForScalarNone: cost: none reads as CostNone
+// on every requirement, so the sandbox rule keeps its meaning, and a priced
+// class with money in it reads as a cost.
+func TestRequirementCostStaysNoneForScalarNone(t *testing.T) {
+	reqs, err := ReadProducers([]byte("producers: {dev: r@sha256:d}\ncost: none\n"))
+	if err != nil || reqs[0].Cost != CostNone {
+		t.Fatalf("%v %+v", err, reqs)
+	}
+	reqs, err = ReadProducers([]byte("producers: {dev: r@sha256:d}\ncost: {classes: {default: {monthly: 5, currency: USD}}}\n"))
+	if err != nil || reqs[0].Cost != "" {
+		t.Fatalf("%v %+v", err, reqs)
+	}
+}

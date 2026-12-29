@@ -9,14 +9,20 @@ package admission
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"sigs.k8s.io/yaml"
 
+	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/crossplaneadapter"
+	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -24,6 +30,7 @@ import (
 // driver reads.
 type conformanceRow struct {
 	Name      string `json:"name"`
+	Fixture   string `json:"fixture"`
 	Admission string `json:"admission"`
 }
 
@@ -90,6 +97,56 @@ var admissionCases = map[string]func(t *testing.T) error{
 	},
 }
 
+// intentCases make each row's mistake as a provision intent signed by an
+// agent identity, built from the row's fixture (the offering's producers
+// file and the installation's budget), and return what the Crossplane
+// adapter answers before it writes anything: a signed intent never reaches
+// the apiserver as a request, so the adapter is its admission.
+var intentCases = map[string]bool{"over budget": true, "producer declares no cost": true}
+
+// intentMistake is the adapter's refusal of an agent's intent planning the
+// fixture's claim: its class, priced by the fixture's producers file, on top
+// of the claims the fixture's installation holds, under its budget.
+func intentMistake(t *testing.T, fixture string) error {
+	dir := filepath.Join("..", "..", "..", "..", "pkg", "block", "testdata", "conformance", fixture)
+	read := func(name string, into any) {
+		raw, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := yaml.Unmarshal(raw, into); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var inst struct {
+		Budget block.Budget  `json:"budget"`
+		Claims []block.Claim `json:"claims"`
+	}
+	read("budget.yaml", &inst)
+	var consumer struct {
+		Configurations []struct {
+			Values map[string]any `json:"values"`
+		} `json:"configurations"`
+	}
+	read("pacto.yaml", &consumer)
+	raw, err := os.ReadFile(filepath.Join(dir, "producers.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bind, err := producer.ParseBinding(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	class, _ := consumer.Configurations[0].Values["class"].(string)
+	c := delivery.ProvisionIntentChange{ProvisionChange: delivery.ProvisionChange{Action: delivery.ProvisionCreate, Offering: "pg", Class: class}}
+	p := delivery.ProvisionIntent{Environment: "staging", Changes: []delivery.ProvisionIntentChange{c},
+		RequestedBy: &delivery.PublisherIdentity{Issuer: "https://issuer.example", Subject: "agent@example.com", Class: delivery.ClassAgent}}
+	if why := crossplaneadapter.BudgetRefusal(p, c, bind.Cost, inst.Claims, inst.Budget, time.Now()); why != "" {
+		return errors.New(why)
+	}
+	return nil
+}
+
 // TestConformanceAdmission drives the admission column of the conformance
 // table against the rendered policies: each row the admission layer sees
 // is refused with a message that starts with the row's code and ends with
@@ -114,6 +171,9 @@ func TestConformanceAdmission(t *testing.T) {
 		}
 		t.Run(row.Name, func(t *testing.T) {
 			mistake, ok := admissionCases[row.Name]
+			if intentCases[row.Name] {
+				mistake, ok = func(t *testing.T) error { return intentMistake(t, row.Fixture) }, true
+			}
 			if !ok {
 				t.Fatalf("no admission case makes %q", row.Name)
 			}
@@ -123,7 +183,13 @@ func TestConformanceAdmission(t *testing.T) {
 				t.Fatalf("%s is not in the catalog", row.Admission)
 			}
 			err := mistake(t)
-			denied(t, err, "denied request: "+row.Admission+": ")
+			if intentCases[row.Name] {
+				if err == nil || !strings.HasPrefix(err.Error(), row.Admission+": ") {
+					t.Fatalf("the adapter answered %v, want a refusal naming %s", err, row.Admission)
+				}
+			} else {
+				denied(t, err, "denied request: "+row.Admission+": ")
+			}
 			if !strings.HasSuffix(strings.TrimSpace(err.Error()), ". Next: "+e.Next) {
 				t.Fatalf("%v does not end with the catalog's next step %q", err, e.Next)
 			}

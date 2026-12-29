@@ -1,0 +1,241 @@
+# pacto bootstrap on the generic target (C.1 phase C2): a person with a
+# kube context and nothing else plans, reviews and runs a signed recipe that
+# installs Pacto with the solo profile and adopts its own release.
+#
+#   1. a recipe publisher signs a recipe block with its key and pushes it to
+#      a registry outside the installation (the starter catalog's role). The
+#      recipe's generic steps install the chart with values-solo.yaml, wait
+#      for the operator and the bundled zot, then adopt the settings the
+#      release runs with through pacto block plan settings (adopt-live) and
+#      pacto block publish --plan, signed by the person;
+#   2. pacto bootstrap generic --plan writes the plan and runs nothing: no
+#      helm release exists after it;
+#   3. pacto bootstrap --apply with no terminal is refused ExecuteNeedsStdio;
+#   4. pacto bootstrap --apply on a pseudo-terminal (script) answers y and
+#      runs every step;
+#   5. the operator is Ready, the dashboard answers /health, pacto block list
+#      --kind settings lists the adopted revision and the installation's
+#      budget is the solo profile's 0 USD ceiling.
+#
+# The person's keyless signature comes from a private Sigstore
+# (keylesssign -serve), as the adopt steps of adoption-argocd sign. The
+# bundled zot is reached as the cluster names it through a port-forward
+# that retries until the recipe has installed it.
+name: bootstrap-generic
+summary: pacto bootstrap plans a signed recipe without running it, refuses to run it without a terminal, and on a confirmed run installs the solo profile and adopts its own settings
+budget: 40m
+vars:
+  CLUSTER: ${KIND_CLUSTER:-pacto-bootstrap}
+  NS: pacto-operator-system
+  OP_REPO: localhost:5001/pacto-operator/pacto-controller
+  OP_IMG: ${OP_REPO}:${VER}
+  DL_REPO: localhost:5001/pacto-delivery
+  DL_IMG: ${DL_REPO}:${VER}
+  DASH_IMG: localhost:5001/pacto-dashboard:${CORE}
+  KEYS: ${WORK}/keys
+  PACTO: ${WORK}/pacto
+  SIGN_BIN: ${WORK}/keylesssign
+  PACTO_CHART: ${WORK}/chart
+  ZOT: pacto-zot.${NS}.svc:5000
+  REG_HOST: ${ZOT}
+  LOCAL_REG_PORT: "5731"
+  LREG: 127.0.0.1:${LOCAL_REG_PORT}
+  RECIPE_PORT: "5732"
+  RECIPES: 127.0.0.1:${RECIPE_PORT}
+  LOCAL_DASH_PORT: "5733"
+  DASH: http://127.0.0.1:${LOCAL_DASH_PORT}
+  RECIPE_DIR: ${WORK}/recipe
+  PLAN: ${WORK}/plan.json
+  SIGN_ROOT: ${WORK}/settings-root.json
+  # A person's identity token the private Sigstore's Fulcio takes:
+  # {"email":"alice@acme.test","email_verified":"true","iss":"https://idp-settings.acme.test","sub":"alice@acme.test"}.
+  PERSON_TOKEN: e30.eyJlbWFpbCI6ImFsaWNlQGFjbWUudGVzdCIsImVtYWlsX3ZlcmlmaWVkIjoidHJ1ZSIsImlzcyI6Imh0dHBzOi8vaWRwLXNldHRpbmdzLmFjbWUudGVzdCIsInN1YiI6ImFsaWNlQGFjbWUudGVzdCJ9.sig
+  HELM_ARGS: >-
+    --set global.imageRegistry= --set image.repository=${OP_REPO} --set image.tag=${VER} --set image.pullPolicy=Never
+    --set fullnameOverride=pacto-operator
+    --set delivery.image.repository=${DL_REPO} --set delivery.image.tag=${VER} --set delivery.image.pullPolicy=Never
+    --set registry=${ZOT}/acme -f ${WORK}/signers.json
+
+templates:
+  recipe-contract: |
+    pactoVersion: "2.6"
+    service:
+      name: solo-recipe
+      version: 1.0.0
+      summary: A test recipe that installs Pacto on the current kube context
+      owner:
+        team: team-platform
+    workload: service
+  recipe-inputs: |
+    {"type":"object","properties":{
+      "chart":{"type":"string"},
+      "namespace":{"type":"string","default":"pacto-operator-system"},
+      "registry":{"type":"string"},
+      "helmArgs":{"type":"string","default":""},
+      "signArgs":{"type":"string","default":""},
+      "workdir":{"type":"string","default":"/tmp"}}}
+  recipe-generic: |
+    # Set up Pacto on your current kube context
+
+    1. Install the chart with the solo profile
+
+       ```bash
+       helm upgrade --install pacto-operator $${chart} -n $${namespace} --create-namespace -f $${chart}/values-solo.yaml $${helmArgs} --wait --timeout 600s
+       ```
+
+    1. Wait for the operator and the registry
+
+       ```bash
+       kubectl -n $${namespace} rollout status deploy/pacto-operator --timeout=300s
+       kubectl -n $${namespace} rollout status statefulset/pacto-zot --timeout=300s
+       ```
+
+    1. Adopt the settings the release runs with as the installation's first declaration
+
+       ```bash
+       pacto block plan settings --registry $${registry} --detected k8s:$${namespace}/pacto-operator -o json > $${workdir}/settings-plan.json || true
+       intent=$$(sed -n 's/^ *"intentDigest": *"\([^"]*\)".*/\1/p' $${workdir}/settings-plan.json | head -n 1)
+       pacto block publish settings --registry $${registry} --detected k8s:$${namespace}/pacto-operator --intent "$$intent" $${signArgs} -o json
+       ```
+
+    ## Risks
+
+    - The registry speaks plain HTTP inside the cluster: keep the node's ports closed.
+
+setup:
+  - name: cluster
+    title: the cluster, this build's images, pacto and keylesssign
+    do:
+      - run: [node, "${ROOT}/release/scripts/build-release-plan.mjs"]
+        dir: ${ROOT}
+        because: the release plan builds
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", kubernetes]
+        dir: ${ROOT}
+        save: VER
+      - run: [node, -e, "process.stdout.write(require(process.argv[1]).groups[process.argv[2]].version)", "${ROOT}/release/release-plan.json", core]
+        dir: ${ROOT}
+        save: CORE
+      - chart: {dir: "${PACTO_CHART}"}
+      - kindCluster: {name: "${CLUSTER}", start: true}
+      - images:
+          build: {operator: "${OP_IMG}", dashboard: "${DASH_IMG}", delivery: "${DL_IMG}", version: "${VER}"}
+          pull: ["${pin:PACTO_CROSSPLANE_IMAGE}"]
+      - run: [go, build, -o, "${PACTO}", ./cmd/pacto]
+        dir: ${ROOT}
+        because: pacto builds
+      - run: [go, build, -o, "${SIGN_BIN}", ./tests/acceptance/kind/keylesssign]
+        dir: ${ROOT}
+        because: keylesssign builds
+      - kindCluster: {name: "${CLUSTER}"}
+      - images: {cluster: "${CLUSTER}", flux: "${PACTO_CHART}", load: ["${OP_IMG}", "${DL_IMG}", "${DASH_IMG}", "${pin:PACTO_CROSSPLANE_IMAGE}"]}
+      - apply: {manifest: "{apiVersion: v1, kind: Namespace, metadata: {name: pacto-recipes}}"}
+      - registry: {namespace: pacto-recipes, cluster: "${CLUSTER}"}
+      - portForward: {namespace: pacto-recipes, target: svc/pacto-registry, local: "${RECIPE_PORT}", remote: "5000"}
+
+steps:
+  - name: recipe
+    title: a recipe publisher signs a recipe block and pushes it
+    do:
+      - keys: {dir: "${KEYS}", ed25519: [recipe]}
+      - write: {path: "${RECIPE_DIR}/pacto.yaml", template: recipe-contract}
+      - write: {path: "${RECIPE_DIR}/configuration/extensions.schema.json", template: recipe-inputs}
+      - write: {path: "${RECIPE_DIR}/docs/setup/generic.md", template: recipe-generic}
+      - run: ["${PACTO}", push, "oci://${RECIPES}/acme/recipes/solo:1.0.0", -p, "${RECIPE_DIR}", --sign-key, "${KEYS}/recipe.key"]
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        save: {var: RECIPE_DIGEST, regex: 'sha256:[0-9a-f]{64}'}
+        because: the signed recipe is pushed
+      - pass: the recipe is ${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}
+
+  - name: person
+    title: the person's private Sigstore, and the approver signer the install takes
+    do:
+      - background: {name: sigstore, argv: ["${SIGN_BIN}", -root, "${SIGN_ROOT}", -serve, "${WORK}/sigstore.env"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL]}
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" '{delivery: {identities: {signers: [{issuer: \"https://idp-settings.acme.test\", usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${SIGN_ROOT}", "${WORK}/signers.json"]
+        because: the install's values name alice's Sigstore as an approver signer
+      # The bundled zot exists only once the recipe installed it.
+      - background: {name: zot, argv: [bash, -c, "until kubectl -n ${NS} port-forward svc/pacto-zot ${LOCAL_REG_PORT}:5000; do sleep 3; done"]}
+
+  - name: plan
+    title: pacto bootstrap generic --plan writes the plan and runs nothing
+    do:
+      - run: ["${PACTO}", bootstrap, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub", -o, json]
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        expect: {json: [{path: "{[0].doors[0].primary}", equals: "pacto init my-service --from http-postgres --owner my-team"}, {path: "{[2].where}", equals: credits}, {path: "{[2].doors[0].rung}", equals: "2"}]}
+        because: with no target the door reads the verified recipe; its one target prices nothing, an unknown cost, so a 0 USD budget offers rung 0 and graduating only
+      - run: ["${PACTO}", bootstrap, generic, --recipe, "${RECIPES}/acme/recipes/solo:1.0.0@${RECIPE_DIGEST}", --trust-key, "${KEYS}/recipe.pub",
+          --input, "chart=${PACTO_CHART}", --input, "namespace=${NS}", --input, "registry=${ZOT}/acme", --input, "workdir=${WORK}",
+          --input, "helmArgs=${HELM_ARGS}",
+          --input, "signArgs=--fulcio-url ${FULCIO_URL} --timestamp-url ${TSA_URL} --rekor-url= --trusted-root ${SIGN_ROOT}",
+          --plan, "${PLAN}"]
+        env: {PACTO_INSECURE_REGISTRIES: "${RECIPES}"}
+        expect: {contains: ["Nothing ran", "1. Install the chart with the solo profile", "keep the node's ports closed"]}
+        because: the plan is written and printed
+      - run: [helm, status, pacto-operator, -n, "${NS}"]
+        expect: {exit: failure}
+        because: planning installed nothing
+
+  - name: no_terminal
+    title: with no terminal --apply is refused, so an agent only plans
+    do:
+      - run: ["${PACTO}", bootstrap, --apply, "${PLAN}", --trust-key, "${KEYS}/recipe.pub"]
+        stdin: "y\n"
+        expect: {exit: failure, contains: [ExecuteNeedsStdio]}
+        because: a run without a terminal is refused
+      - run: [helm, status, pacto-operator, -n, "${NS}"]
+        expect: {exit: failure}
+        because: the refused run installed nothing
+
+  - name: apply
+    title: on a terminal the person answers y and the recipe runs every step
+    do:
+      # script gives the run a pseudo-terminal; the recipe's steps call pacto from PATH.
+      - run: [bash, -c, 'PATH="$$1:$$PATH" exec script -qec "$$2" /dev/null', _, "${WORK}", "${PACTO} bootstrap --apply ${PLAN} --trust-key ${KEYS}/recipe.pub"]
+        stdin: "y\n"
+        env:
+          HTTP_PROXY: http://${LREG}
+          NO_PROXY: ""
+          no_proxy: ""
+          PACTO_INSECURE_REGISTRIES: ${ZOT},${RECIPES}
+          SIGSTORE_ID_TOKEN: ${PERSON_TOKEN}
+          GITHUB_ACTIONS: ""
+          GITLAB_CI: ""
+          ACTIONS_ID_TOKEN_REQUEST_URL: ""
+        timeout: 20m
+        expect: {contains: ["Create these resources? [y/N]", "Done: the recipe ran to step 3"]}
+        save: {var: SETTINGS_DIGEST, regex: '"ref": ?"[^"]*@(sha256:[0-9a-f]{64})"'}
+        because: the confirmed run installs Pacto and adopts its settings
+
+  - name: installation
+    title: the operator is Ready, the dashboard answers, the settings are adopted and the ceiling is 0 USD
+    do:
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-operator, --timeout=300s]
+        because: the operator is Ready
+      - wait:
+          timeout: 600s
+          check:
+            get: {kind: deploy, name: pacto-dashboard, namespace: "${NS}"}
+            because: the operator creates the dashboard
+      - run: [kubectl, -n, "${NS}", rollout, status, deploy/pacto-dashboard, --timeout=300s]
+        because: the dashboard is Ready
+      - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}
+      - wait:
+          timeout: 120s
+          check:
+            http: {url: "${DASH}/health"}
+            because: the dashboard answers /health
+      - pacto: [block, list, --kind, settings, --registry, "${ZOT}/acme", -o, json]
+        expect: {contains: ["${SETTINGS_DIGEST}"]}
+        because: the adopted settings are a published revision
+      - get: {kind: configmap, name: pacto-operator-blocks, namespace: "${NS}"}
+        expect: {json: [{path: '{.data.blocks\.yaml}', matches: 'budget:\s+currency: USD\s+mode: warn\s+monthly: 0'}]}
+        because: the installation starts with the solo profile's 0 USD ceiling
+      - pass: pacto bootstrap installed the solo profile and adopted settings ${SETTINGS_DIGEST}
+
+diagnostics:
+  - run: [kubectl, get, pods, -A, -o, wide]
+    expect: {exit: any}
+  - run: [cat, "${PLAN}"]
+    expect: {exit: any}
+  - dumpDiag: {namespace: "${NS}"}
+teardown:
+  - kindCluster: {name: "${CLUSTER}", teardown: true, namespace: "${NS}"}

@@ -1,0 +1,5 @@
+---
+"@pacto/starter-catalog": minor
+---
+
+The starter catalog gains three adapters with a stated monthly cost. `postgresql-gcp-cloud-sql` runs PostgreSQL on Cloud SQL with a private address, daily backups and point-in-time recovery; class `small` on `db-f1-micro` is priced at 7.67 USD a month, as of 2026-12-20. `postgresql-azure-flexible-server` runs PostgreSQL on an Azure Database for PostgreSQL flexible server in a delegated subnet; its classes carry no price, because Azure's pricing page shows none, so a plan counts them as unknown cost. `cache-upstash` creates an Upstash Redis database outside the cluster through the Crossplane Terraform provider, priced at 0 USD a month against Upstash's free allowance of 500,000 commands. The `secrets-store` offering ships steps for Oracle Cloud Vault through External Secrets Operator. `bucket-cloudflare-r2` now configures its Cloudflare provider inside each workspace, so its ClusterProviderConfig holds only credentials and serves the Upstash adapter too.

@@ -1,0 +1,67 @@
+suite: the solo profile
+templates:
+  - templates/deployment.yaml
+  - templates/blocks-configmap.yaml
+  - templates/dex-credentials.yaml
+  - templates/nodeagent-namespace.yaml
+  - templates/nodeagent-admission.yaml
+  - charts/zot/templates/configmap.yaml
+  - charts/zot/templates/statefulset.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+values:
+  - ../values-solo.yaml
+tests:
+  - it: renders the operator on profile platform
+    template: templates/deployment.yaml
+    asserts:
+      - isKind: {of: Deployment}
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --enable-probing=on
+
+  - it: runs zot as a StatefulSet that takes the starter catalog's Docker schema 2 packages
+    asserts:
+      - isKind: {of: StatefulSet}
+        template: charts/zot/templates/statefulset.yaml
+      - matchRegex:
+          path: 'data["config.json"]'
+          pattern: '"compat":\s*\[\s*"docker2s2"\s*\]'
+        template: charts/zot/templates/configmap.yaml
+
+  - it: runs no node agent
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-namespace.yaml
+      - hasDocuments: {count: 0}
+        template: templates/nodeagent-admission.yaml
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: --enable-node-agent
+        template: templates/deployment.yaml
+
+  # The A0 fit check measured Dex over 96 MiB on both shapes, so solo runs
+  # no Dex and people sign in with a token.
+  - it: runs no Dex and signs people in with a token
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/dex-credentials.yaml
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: --dashboard-token-login
+        template: templates/deployment.yaml
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[*]
+          pattern: ^--dashboard-oidc-
+        template: templates/deployment.yaml
+
+  - it: starts with a 0 USD ceiling a person confirms past and an agent never passes
+    template: templates/blocks-configmap.yaml
+    asserts:
+      - matchRegex:
+          path: 'data["blocks.yaml"]'
+          pattern: 'budget:\n  currency: USD\n  mode: warn\n  monthly: 0'

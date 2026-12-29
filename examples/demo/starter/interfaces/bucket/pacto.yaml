@@ -1,8 +1,8 @@
 # The bucket interface: the common core every bucket adapter honours. A
 # consumer sets the core (configuration/provisioning.schema.json) and reads
-# the outputs below on every adapter; the adapters (seaweedfs) live under
-# adapters/bucket. crossplane/xrd.yaml is the XRD the bucket package
-# installs.
+# the outputs below on every adapter; the adapters (seaweedfs and
+# cloudflareR2) live under adapters/bucket. crossplane/xrd.yaml is the XRD
+# the bucket package installs.
 pactoVersion: "2.6"
 service:
   name: bucket
@@ -26,6 +26,9 @@ interface:
     - {group: apps}
     - {group: "", kind: Service}
     - {group: networking.k8s.io}
+    # a Terraform workspace, through which an adapter creates the bucket
+    # outside the cluster
+    - {group: tf.m.upbound.io, kind: Workspace}
 interfaces:
   - name: s3
     type: openapi

@@ -494,6 +494,9 @@ func TestImportedBlockSameCodes(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(conformanceDir, "conformance", row.Fixture, "overlay.json")); !ok || row.MCP == "n/a" || err == nil {
 			continue
 		}
+		if _, err := os.Stat(filepath.Join(conformanceDir, "conformance", row.Fixture, "budget.yaml")); err == nil {
+			continue // a budget row is about the installation's budget and claims, not the values
+		}
 		n++
 		if ca, cb := codesOf(refusalsOf(k.CheckValues(a, e.src, values, envs))), codesOf(refusalsOf(k.CheckValues(b, copied, values, envs))); !slices.Equal(ca, cb) || len(ca) == 0 {
 			t.Errorf("%s: A %v, B %v", row.Name, ca, cb)

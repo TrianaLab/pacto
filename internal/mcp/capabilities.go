@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/door"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -57,6 +58,11 @@ type capabilitiesAnswer struct {
 	// DeliveryReason says why delivery is false on a server that serves the
 	// delivery tools (cold test 9, M19): the mode is on, the cluster has none.
 	DeliveryReason string `json:"deliveryReason,omitempty"`
+	// Door is the answer to "I have nothing yet" for every Where at a 0 USD
+	// budget, as pacto bootstrap and GET /api/door give it, on a server that
+	// reaches no installation; DoorError says why it could not be read.
+	Door      []door.Answer `json:"door,omitempty"`
+	DoorError string        `json:"doorError,omitempty"`
 	// Tasks is every task the builder does with the tool that does it and
 	// whether this server serves that tool, and ToolFamilies every tool
 	// family with the pacto mcp flag that serves it (cold test 9, B7).
@@ -127,6 +133,7 @@ func registerCapabilitiesTool(server *mcpsdk.Server, a Authoring, m Modes) {
 			"pacto_publish, a bundle's mutating operations or delivery) with writesReason naming them or why there are none, " +
 			"caller.proposesDelivery (whether you may propose and cancel delivery operations, from your class; false without delivery), the transport " +
 			"and how the installation runs (profile, registry, delivery and its appliers, provisioning engine, clusters and MCP, each with source and asOf). " +
+			"With no installation reachable, door answers \"I have nothing yet\" for each place to run at a 0 USD budget: the rung, the recipe, the estimate, the risks and the one primary command; a rung 1 primary only plans, and none runs a plan. " +
 			"registry is the registry pacto_block_list, pacto_block_get and pacto_block_plan read when a call names none, with registrySource; " +
 			"null when this server knows none, and then ask the person for it. writesSummary says what you may and may not write; restartAs, on a server with no fleet " +
 			"or no delivery, is the command to ask the person for. A null installation value is unknown, never a no. Read-only.",
@@ -184,6 +191,7 @@ func capabilities(ctx context.Context, req *mcpsdk.CallToolRequest, a Authoring,
 	unreachable := settleWrites(ctx, m, &out, writes)
 	whatToAsk(&out, m, unreachable)
 	out.ToolFamilies = ToolFamilyModes()
+	out.Door, out.DoorError = capabilitiesDoor(ctx, m)
 	return out, nil
 }
 
@@ -352,6 +360,20 @@ func registryUnreachable(ctx context.Context, k *block.Kernel, registry string) 
 		return refusal.Cause(ctx, err)
 	}
 	return ""
+}
+
+// capabilitiesDoor is the door of a server that reaches no installation (no
+// fleet, no delivery): every Where at a 0 USD budget, or why it could not
+// be read.
+func capabilitiesDoor(ctx context.Context, m Modes) ([]door.Answer, string) {
+	if m.Door == nil || m.Fleet != nil || m.Delivery != nil {
+		return nil, ""
+	}
+	out, err := door.Answers("", 0, door.Currency, func() ([]block.Block, error) { return m.Door(ctx) }, time.Now())
+	if err != nil {
+		return nil, err.Error()
+	}
+	return out, ""
 }
 
 // localWrites reports the writes that need no fleet or delivery: the block

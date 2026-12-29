@@ -29,8 +29,10 @@ const maxActorLabel = 64
 // User-Agent: agent-<tool>; else the class the apiserver review gave the
 // caller (WithCallerClass), such as agent for a service account, with the
 // User-Agent as the client name, since the stateless protocol keeps no
-// session's clientInfo; unknown otherwise. It only labels the audit line and
-// the write logs; it never grants or narrows anything.
+// session's clientInfo; unknown otherwise. It labels the audit line and the
+// write logs, and only ever narrows: any kind but human is an agent to the
+// budget rule (block.WithAgent), which never lets an agent confirm. It never
+// grants anything.
 func actorKindOf(ctx context.Context, req *mcpsdk.CallToolRequest) (kind, client, version, classifiedBy string) {
 	if name, ver, ok := clientInfoOf(req); ok {
 		return ActorAgent, actorLabel(name), actorLabel(ver), "client-info"

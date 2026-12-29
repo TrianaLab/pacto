@@ -41,6 +41,8 @@ type BlockPlanDoc struct {
 	// value scrubbed.
 	Render   []block.Object    `json:"render,omitempty"`
 	Refusals []refusal.Refusal `json:"refusals,omitempty"`
+	// Estimate is the monthly estimate the budget rule judged the plan by.
+	Estimate *block.Estimate `json:"estimate,omitempty"`
 	// Grade is how the declarations grade against the block's head, and
 	// GradeWhy the changes that give it.
 	Grade    string   `json:"grade,omitempty"`
@@ -143,7 +145,7 @@ func codeStrings(codes []refusal.Code) []string {
 func BlockPlanView(p block.Plan, seen *BlockSeen) BlockPlanDoc {
 	p = ShownPlan(p)
 	v := BlockPlanDoc{Kind: p.Kind, Name: p.Name, Change: redactedChange(p.Change), Declarations: string(p.Declarations), NeedsPerson: p.NeedsPerson,
-		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
+		Notes: p.Notes, Prerequisites: p.Prerequisites, Resolves: p.Resolves, Destroys: p.Destroys, Impact: p.Impact, IntentDigest: p.IntentDigest, Covers: p.Covers, Render: p.Render, Refusals: p.Refusals, Estimate: p.Estimate, Grade: p.Grade(), GradeWhy: p.GradeWhy(), Detail: p.Detail,
 		RemoveParts: p.RemoveParts, Parts: p.Parts, Slots: p.Slots, Next: BlockPlanNext(p)}
 	if seen != nil {
 		v.Declare, v.Accept, v.Environment = seen.DeclarePlan, seen.AcceptPlan, seen.Environment

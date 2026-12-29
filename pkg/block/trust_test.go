@@ -194,3 +194,40 @@ func TestTrustedRef(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTrustReadsBudget(t *testing.T) {
+	got, err := ParseTrust([]byte("budget: {monthly: 0, currency: EUR, mode: refuse}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := got.Budget; b.Monthly == nil || *b.Monthly != 0 || b.Currency != "EUR" || b.Mode != "refuse" {
+		t.Fatalf("got %+v", b)
+	}
+	if none, err := ParseTrust(nil); err != nil || none.Budget.Monthly != nil {
+		t.Fatalf("no budget is no ceiling: %+v %v", none.Budget, err)
+	}
+}
+
+func TestParseTrustBudgetDefaultsUSDWarn(t *testing.T) {
+	got, err := ParseTrust([]byte("budget: {monthly: 5}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := got.Budget; *b.Monthly != 5 || b.Currency != "USD" || b.Mode != "warn" {
+		t.Fatalf("got %+v", b)
+	}
+}
+
+func TestParseTrustRefusesUnknownBudgetMode(t *testing.T) {
+	for _, raw := range []string{
+		"budget: {monthly: 5, mode: block}",
+		"budget: {monthly: -1}",
+		"budget: {monthly: .nan}",
+		"budget: {monthly: 5, currency: usd}",
+		"budget: {monthly: 5, ceiling: 3}",
+	} {
+		if _, err := ParseTrust([]byte(raw)); err == nil || !strings.Contains(strings.ToLower(err.Error()), "budget") {
+			t.Errorf("%s: %v", raw, err)
+		}
+	}
+}

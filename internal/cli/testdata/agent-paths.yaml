@@ -56,6 +56,7 @@ delivery-refusals: {tool: pacto_delivery_refusals}
 delivery-steps: {tool: pacto_delivery_steps}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
+door: {tool: pacto_capabilities} # its door, on a server that reaches no installation; an agent then only plans with pacto bootstrap <target> --plan
 export-audit: {tool: pacto_fleet_audit}
 block-host-suggestion: {tool: pacto_block_plan} # the plan refuses a certificate host outside the allowed domains (HostNotAllowed) and answers the in-cluster name as the HostNeedsDnsRecord prerequisite's use
 field-rules: {tool: pacto_block_plan} # the bounds a form states as hints (a name's shape, a reason's length, an exception's last day, a source field's label) are the rules every plan applies and names its refusals by

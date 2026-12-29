@@ -1,0 +1,8 @@
+# checked is dated ahead so the row never ages past a year.
+classes: {small: pg-small}
+cost:
+  classes:
+    small:
+      monthly: 0
+      currency: USD
+      allowance: {provider: upstash, metric: commands, limit: 500000, uses: 300000, source: "https://upstash.com/pricing", checked: "2999-01-01"}

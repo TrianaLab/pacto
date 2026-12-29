@@ -374,12 +374,12 @@ steps:
     do:
       - catalogPush: {base: "${REG_HOST}/upstream", version: "${PACK_VERSION}", key: "${KEYS}/upstream.key"}
         save: PACK
-      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds]}
+      - catalogImport: {pack: "${PACK}", registry: "${REG_HOST}/acme", trustKey: "${KEYS}/upstream.pub", signKey: "${KEYS}/org.key", skipPackages: [postgresql-aws-rds, postgresql-gcp-cloud-sql, postgresql-azure-flexible-server]}
       # One Configuration per package the plan installs, never a count
       # pinned here.
       - platformJQ:
           run: [cat, "${WORK}/catalog-plan.json"]
-          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-aws-rds$") | not)) | length'
+          filter: '.declarations | split("\n---\n") | .[1:] | map(select(test("(?m)^kind: Configuration$")) | select(test("(?m)^  name: postgresql-(aws-rds|gcp-cloud-sql|azure-flexible-server)$") | not)) | length'
         save: CFGS
       - platformJQ:
           run: [kubectl, get, configurations.pkg.crossplane.io, -o, json]

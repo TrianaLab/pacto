@@ -1,0 +1,31 @@
+# The Configuration package of the gcpCloudSql adapter of the postgresql
+# interface: one Composition per class, each composing a Cloud SQL for
+# PostgreSQL instance, its database and its user through the Crossplane GCP
+# SQL provider, which the package declares. The provider's default
+# configuration authenticates by workload identity, never by a key file. It
+# depends on the postgresql package, which installs the interface's XRD.
+# Functions and the provider are pinned by digest; the comment names the
+# release the digest was read from.
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Configuration
+metadata:
+  name: postgresql-gcp-cloud-sql
+  annotations:
+    meta.crossplane.io/maintainer: Pacto
+    meta.crossplane.io/source: github.com/trianalab/pacto
+    meta.crossplane.io/description: PostgreSQL databases run by Cloud SQL
+spec:
+  crossplane:
+    version: ">=v2.0.0"
+  dependsOn:
+    - configuration: ghcr.io/trianalab/pacto/catalog/crossplane/postgresql
+      version: "2.0.0"
+    # v2.6.2
+    - provider: xpkg.upbound.io/upbound/provider-gcp-sql
+      version: sha256:5d4bc5c603346426e5205425496169c284db19f9ca5cecbf222339ea73827138
+    # v0.13.3
+    - function: xpkg.crossplane.io/crossplane-contrib/function-go-templating
+      version: sha256:583ec9f23a14bc4834e4dd4db9ea97fbe92b44828c30f7c79ed6443bca06008b
+    # v0.7.4
+    - function: xpkg.crossplane.io/crossplane-contrib/function-auto-ready
+      version: sha256:e036ffcff76f2603a003bb0e739bb7ea75e945cf7a59f71c66845b0dd7472558

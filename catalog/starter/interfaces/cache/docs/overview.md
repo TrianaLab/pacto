@@ -50,6 +50,10 @@ ephemeral, `dataCriticality: low`).
 - **valkey** (the starter offering's binding): valkey caches from the
   official chart, served from the service's namespace. Extensions: `tls`
   (the certificate configuration the cache serves TLS with).
+- **upstash**: an Upstash Redis database outside the cluster, through the
+  Crossplane Terraform provider, reached with TLS. The Upstash plan fixes
+  `memoryMiB`, `replicas` and `persistence`. The offering's binding sets
+  `primaryRegion`.
 
 The starter `cache` offering binds valkey in every environment; an
 environment binds another adapter under `adapters.<environment>` in the

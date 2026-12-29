@@ -1,0 +1,12 @@
+# The installation's budget and the claim it already holds: one more
+# instance of the same class passes the free allowance.
+budget: {monthly: 0, currency: USD, mode: warn}
+claims:
+  - adapter: postgresql
+    class: small
+    cost:
+      classes:
+        small:
+          monthly: 0
+          currency: USD
+          allowance: {provider: upstash, metric: commands, limit: 500000, uses: 300000, source: "https://upstash.com/pricing", checked: "2999-01-01"}

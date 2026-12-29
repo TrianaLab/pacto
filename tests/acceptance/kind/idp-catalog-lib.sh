@@ -159,10 +159,11 @@ dashboard_trusts() {
 
 # idp_configurations PLAN — the Crossplane Configurations a catalog plan names
 # for the packages it copies: every document after its first, the rows,
-# but the packages of IDP_SKIP_PACKAGES. The awsRds adapter's package
-# installs the Crossplane AWS RDS provider, which no starter offering binds
-# by default and a kind cluster has no cloud for.
-IDP_SKIP_PACKAGES=" postgresql-aws-rds "
+# but the packages of IDP_SKIP_PACKAGES. The packages of the awsRds,
+# gcpCloudSql and azureFlexibleServer adapters install a cloud's Crossplane
+# provider, which no starter offering binds by default and a kind cluster
+# has no cloud for.
+IDP_SKIP_PACKAGES=" postgresql-aws-rds postgresql-gcp-cloud-sql postgresql-azure-flexible-server "
 idp_configurations() {
   jq -r .declarations "$1" | awk -v skip="$IDP_SKIP_PACKAGES" '
     function flush() { if (doc != "" && !drop) printf "%s", doc; doc = ""; drop = 0 }

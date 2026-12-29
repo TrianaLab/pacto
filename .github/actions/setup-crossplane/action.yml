@@ -46,35 +46,40 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ runner.temp }}/crossplane-cli/crossplane-cli.tar.gz
-        # Bump with CROSSPLANE_VERSION and its checksum below.
-        key: crossplane-cli-v2.4.1-d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07
+        # Bump with CROSSPLANE_VERSION and its checksums below.
+        key: crossplane-cli-v2.4.1-${{ runner.arch == 'ARM64' && '69efd3c4d81ffa9535334c656bbd4756a5750900df877422f3e3d2dfe82d1c0f' || 'd533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07' }}
     - name: Install the crossplane CLI
       shell: bash
       env:
-        # Bump these two together, and the cache key above. The CLI
+        # Bump these three together, and the cache key above. The CLI
         # (github.com/crossplane/cli) ships
         # from cli.crossplane.io; releases.crossplane.io serves the core binary
         # under the same name, which has no xpkg. Install from the release
         # bundle and pin its published checksum (bundle/linux_amd64/
-        # crossplane-cli.tar.gz.sha256). The bare bin/ binary's .sha256 is
+        # crossplane-cli.tar.gz.sha256, and linux_arm64 for an arm64 runner). The bare bin/ binary's .sha256 is
         # computed in the nix postInstall, before fixup rewrites the binary,
         # so it never matches; the bundle checksum is taken after fixup.
         CROSSPLANE_VERSION: v2.4.1
         CROSSPLANE_BUNDLE_SHA256_AMD64: d533f5475aa1ea94f147b9abc0eda0c9575b4599cdc62f7ef25e496f2629fa07
+        CROSSPLANE_BUNDLE_SHA256_ARM64: 69efd3c4d81ffa9535334c656bbd4756a5750900df877422f3e3d2dfe82d1c0f
       run: |
         set -euo pipefail
-        [ "$(uname -m)" = x86_64 ] || { echo "::error::no pinned crossplane build for runner arch $(uname -m)"; exit 1; }
+        case "$(uname -m)" in
+          x86_64) arch=amd64 sum="$CROSSPLANE_BUNDLE_SHA256_AMD64" ;;
+          aarch64) arch=arm64 sum="$CROSSPLANE_BUNDLE_SHA256_ARM64" ;;
+          *) echo "::error::no pinned crossplane build for runner arch $(uname -m)"; exit 1 ;;
+        esac
         dir="$RUNNER_TEMP/crossplane-cli"
         mkdir -p "$dir"
         tgz="$dir/crossplane-cli.tar.gz"
         # A cached bundle that fails the checksum is fetched again.
-        if ! echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c --status - 2>/dev/null; then
+        if ! echo "$sum  $tgz" | sha256sum -c --status - 2>/dev/null; then
           # curl's own retries back off 1, 2, 4... seconds, capped at 5
           # minutes in all: a 403 or 5xx from the CDN clears within that.
           curl -sSfL --retry 8 --retry-all-errors --retry-max-time 300 --connect-timeout 15 --max-time 180 -o "$tgz" \
-            "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bundle/linux_amd64/crossplane-cli.tar.gz"
+            "https://cli.crossplane.io/stable/${CROSSPLANE_VERSION}/bundle/linux_${arch}/crossplane-cli.tar.gz"
         fi
-        echo "$CROSSPLANE_BUNDLE_SHA256_AMD64  $tgz" | sha256sum -c -
+        echo "$sum  $tgz" | sha256sum -c -
         tar -xzf "$tgz" -C "$dir" crossplane
         sudo install -m 0755 "$dir/crossplane" /usr/local/bin/crossplane
         crossplane version --client

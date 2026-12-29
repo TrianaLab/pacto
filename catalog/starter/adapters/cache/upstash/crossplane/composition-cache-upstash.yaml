@@ -1,0 +1,100 @@
+# The upstash adapter of the cache interface: one Terraform workspace of
+# the Crossplane Terraform provider that creates, with Upstash's own
+# Terraform provider, a Redis database named <namespace>-<name> with its
+# primary in the region the offering's binding sets (a platform-owned
+# extension), TLS on and automatic plan upgrades off. Eviction is on unless
+# evictionPolicy is noeviction. The workspace reads the account's email
+# and API key from the files the provider's ClusterProviderConfig default
+# writes (upstash-email, upstash-api-key) and writes the connection
+# Secret <name>-valkey-auth from its outputs: host, port and password. The
+# status carries the host and port once the workspace reports them.
+# Consumer input reaches Terraform only as variables, never as module
+# text. memoryMiB, replicas and persistence are fixed by the Upstash plan
+# and not enforced.
+apiVersion: apiextensions.crossplane.io/v1
+kind: Composition
+metadata:
+  name: cache-upstash
+spec:
+  compositeTypeRef: {apiVersion: catalog.pacto.trianalab.io/v1, kind: Cache}
+  mode: Pipeline
+  pipeline:
+    - step: compose
+      functionRef: {name: crossplane-contrib-function-go-templating}
+      input:
+        apiVersion: gotemplating.fn.crossplane.io/v1beta1
+        kind: GoTemplate
+        source: Inline
+        inline:
+          template: |
+            {{- /* the labelling contract Pacto wrote on the XR, as labels of every composed resource */}}
+            {{- $pactoLabels := pick (default (dict) .observed.composite.resource.metadata.labels) "app.kubernetes.io/managed-by" "pacto.trianalab.io/block" "pacto.trianalab.io/block-version" "pacto.trianalab.io/service" "pacto.trianalab.io/environment" }}
+            {{- $xr := .observed.composite.resource }}
+            {{- $name := $xr.metadata.name }}
+            {{- $ext := dig "extensions" "upstash" (dict) $xr.spec }}
+            {{- $out := dig "workspace" "resource" "status" "atProvider" "outputs" (dict) (default (dict) .observed.resources) }}
+            ---
+            apiVersion: tf.m.upbound.io/v1beta1
+            kind: Workspace
+            metadata:
+              name: {{ $name }}
+              labels: {{ toJson $pactoLabels }}
+              annotations:
+                gotemplating.fn.crossplane.io/composition-resource-name: workspace
+            spec:
+              writeConnectionSecretToRef: {name: {{ $name }}-valkey-auth}
+              forProvider:
+                source: Inline
+                vars:
+                  - {key: database, value: {{ printf "%s-%s" $xr.metadata.namespace $name | quote }}}
+                  - {key: primary_region, value: {{ $ext.primaryRegion | quote }}}
+                  - {key: eviction, value: {{ ne (default "allkeys-lru" $xr.spec.evictionPolicy) "noeviction" | toString | quote }}}
+                module: |
+                  terraform {
+                    required_providers {
+                      upstash = {
+                        source  = "upstash/upstash"
+                        version = "2.1.0"
+                      }
+                    }
+                  }
+                  provider "upstash" {
+                    email   = trimspace(file("upstash-email"))
+                    api_key = trimspace(file("upstash-api-key"))
+                  }
+                  variable "database" {
+                    type = string
+                  }
+                  variable "primary_region" {
+                    type = string
+                  }
+                  variable "eviction" {
+                    type = bool
+                  }
+                  resource "upstash_redis_database" "this" {
+                    database_name  = var.database
+                    region         = "global"
+                    primary_region = var.primary_region
+                    tls            = true
+                    eviction       = var.eviction
+                    auto_scale     = false
+                  }
+                  output "host" {
+                    value = upstash_redis_database.this.endpoint
+                  }
+                  output "port" {
+                    value = tostring(upstash_redis_database.this.port)
+                  }
+                  output "password" {
+                    value     = upstash_redis_database.this.password
+                    sensitive = true
+                  }
+            ---
+            apiVersion: catalog.pacto.trianalab.io/v1
+            kind: Cache
+            status:
+              host: {{ default "" (get $out "host") | quote }}
+              port: {{ default "6379" (get $out "port") | int }}
+              passwordSecretName: {{ $name }}-valkey-auth
+    - step: ready
+      functionRef: {name: crossplane-contrib-function-auto-ready}
