@@ -27,7 +27,7 @@ func (s *Server) registerDoorOperation(api huma.API) {
 	huma.Register(api, huma.Operation{
 		OperationID: "door", Method: http.MethodGet, Path: "/api/door", Tags: []string{"Installation"},
 		Summary:     "Start from nothing",
-		Description: "Where you want to run and a monthly budget give the rung, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.",
+		Description: "Where you want to run and a monthly budget give the starting point, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.",
 	}, func(ctx context.Context, in *doorInput) (*doorOutput, error) {
 		out, err := door.Answers(door.Where(in.Where), in.Budget, door.Currency, func() ([]block.Block, error) { return recipes(ctx) }, s.now())
 		if err != nil {

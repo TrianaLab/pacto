@@ -45,9 +45,9 @@ func priced(prices map[string]string) block.Block {
 	return b
 }
 
-func TestRecommendLaptopIsRungZero(t *testing.T) {
+func TestRecommendLaptopIsItsOwnStart(t *testing.T) {
 	doors := Recommend(Laptop, 0, "USD", []block.Block{starterRecipe(t)}, today)
-	if len(doors) != 1 || doors[0].Rung != 0 || doors[0].Target != "" || doors[0].Recipe != "" ||
+	if len(doors) != 1 || doors[0].Start != Laptop || doors[0].Target != "" || doors[0].Recipe != "" ||
 		doors[0].Primary != "pacto init my-service --from http-postgres --owner my-team" || doors[0].Estimate.Over(0) {
 		t.Fatalf("%+v", doors)
 	}
@@ -67,7 +67,7 @@ func TestRecommendFreeCloudAtZeroOffersOnlyZeroCostTargets(t *testing.T) {
 		t.Fatalf("%+v", doors)
 	}
 	d := doors[0]
-	if d.Rung != 1 || d.Target != "oracle" || d.Primary != "pacto bootstrap oracle --plan plan.json" || len(d.Risks) == 0 ||
+	if d.Start != FreeCloud || d.Target != "oracle" || d.Primary != "pacto bootstrap oracle --plan plan.json" || len(d.Risks) == 0 ||
 		d.Recipe != "ghcr.io/trianalab/pacto/catalog/adapters/pacto/k3s:1.0.0@sha256:k3s" || d.Estimate.Monthly != 0 ||
 		len(d.Estimate.Allowances) != 1 || d.Estimate.Allowances[0].Used != 8760 || d.Estimate.Allowances[0].Limit != 9000 {
 		t.Fatalf("%+v", d)
@@ -88,10 +88,10 @@ func TestRecommendOrdersByEstimateThenName(t *testing.T) {
 	}
 }
 
-func TestRecommendCreditsEndsWithTheGraduateRung(t *testing.T) {
+func TestRecommendCreditsEndsWithGraduating(t *testing.T) {
 	doors := Recommend(Credits, 0, "USD", []block.Block{starterRecipe(t)}, today)
 	last := doors[len(doors)-1]
-	if len(doors) != 2 || doors[0].Target != "oracle" || last.Rung != 2 || last.Primary != "pacto export helm -o pacto-installation" || !last.Estimate.Over(0) {
+	if len(doors) != 2 || doors[0].Target != "oracle" || last.Start != Credits || last.Primary != "pacto export helm -o pacto-installation" || !last.Estimate.Over(0) {
 		t.Fatalf("%+v", doors)
 	}
 }

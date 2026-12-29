@@ -1,5 +1,5 @@
 // Package door answers "I have nothing yet": where you want to run and a
-// monthly budget give the rung, the recipe, the estimate, the risks and one
+// monthly budget give the starting point, the recipe, the estimate, the risks and one
 // primary action. The CLI (pacto bootstrap), MCP (pacto_capabilities) and
 // the dashboard API (GET /api/door) all serve this one answer.
 package door
@@ -19,12 +19,12 @@ import (
 type Where string
 
 const (
-	// Laptop runs Pacto from the CLI and CI only: rung 0.
+	// Laptop runs Pacto from the CLI and CI only: the first starting point.
 	Laptop Where = "laptop"
-	// FreeCloud runs an installation on a cloud's free allowance: rung 1.
+	// FreeCloud runs an installation on a cloud's free allowance.
 	FreeCloud Where = "free-cloud"
-	// Credits runs an installation paid from cloud credits, with rung 2
-	// (graduating to a managed cluster) in reach.
+	// Credits runs an installation paid from cloud credits, with graduating
+	// to a managed cluster in reach.
 	Credits Where = "credits"
 )
 
@@ -34,12 +34,12 @@ var Wheres = []Where{Laptop, FreeCloud, Credits}
 // Currency is the currency of a fresh installation's budget.
 const Currency = "USD"
 
-// Door is one way in: the rung, the recipe and target it runs, what it costs
+// Door is one way in: its starting point, the recipe and target it runs, what it costs
 // a month, its risks and the one command that starts it.
 type Door struct {
-	Rung     int            `json:"rung"`             // 0, 1 or 2
-	Target   string         `json:"target,omitempty"` // a setup provider of the recipe; "" for rungs 0 and 2
-	Recipe   string         `json:"recipe,omitempty"` // the recipe's OCI ref with digest; "" for rungs 0 and 2
+	Start    Where          `json:"start"`            // the starting point it begins from: laptop, free-cloud or credits
+	Target   string         `json:"target,omitempty"` // a setup provider of the recipe; "" for laptop and graduating
+	Recipe   string         `json:"recipe,omitempty"` // the recipe's OCI ref with digest; "" for laptop and graduating
 	Estimate block.Estimate `json:"estimate"`         // what it costs a month
 	Risks    []string       `json:"risks,omitempty"`  // the recipe's risks for the target
 	Primary  string         `json:"primary"`          // the one command that starts it
@@ -54,14 +54,14 @@ type Answer struct {
 }
 
 // Recommend is the doors for where under a monthly ceiling in currency, the
-// primary first. Laptop is rung 0; FreeCloud is every rung 1 target of
+// primary first. Laptop is its own door; FreeCloud is every target of
 // recipes whose estimate is not Over the ceiling; Credits is the same plus
-// rung 2, graduating. No provider is favoured by name: targets order by
+// graduating to a managed cluster. No provider is favoured by name: targets order by
 // estimate, then by name. A target whose steps do not read is left out,
 // as a plan would refuse it.
 func Recommend(where Where, monthly float64, currency string, recipes []block.Block, today time.Time) []Door {
 	if where == Laptop {
-		return []Door{{Estimate: block.Estimate{Currency: currency}, Primary: "pacto init my-service --from http-postgres --owner my-team"}}
+		return []Door{{Start: Laptop, Estimate: block.Estimate{Currency: currency}, Primary: "pacto init my-service --from http-postgres --owner my-team"}}
 	}
 	if where != FreeCloud && where != Credits {
 		return nil
@@ -81,7 +81,7 @@ func Recommend(where Where, monthly float64, currency string, recipes []block.Bl
 			if e.Over(monthly) {
 				continue
 			}
-			doors = append(doors, Door{Rung: 1, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks,
+			doors = append(doors, Door{Start: where, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks,
 				Primary: "pacto bootstrap " + target + " --plan plan.json"})
 		}
 	}
@@ -89,7 +89,7 @@ func Recommend(where Where, monthly float64, currency string, recipes []block.Bl
 		return cmp.Or(cmp.Compare(a.Estimate.Monthly, b.Estimate.Monthly), cmp.Compare(a.Target, b.Target))
 	})
 	if where == Credits {
-		doors = append(doors, Door{Rung: 2, Primary: "pacto export helm -o pacto-installation",
+		doors = append(doors, Door{Start: Credits, Primary: "pacto export helm -o pacto-installation",
 			Estimate: block.Estimate{Currency: currency, Unknown: []string{"the managed cluster you graduate to: its provider prices it"}}})
 	}
 	return doors

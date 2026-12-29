@@ -1334,7 +1334,7 @@ code.
 
 With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
-USD (0 when left out), the rung, the recipe, the monthly estimate, the risks
+USD (0 when left out), the starting point, the recipe, the monthly estimate, the risks
 and the one command to start with. An unknown cost is a cost, so a target
 whose estimate passes the budget, or is unknown, is left out. With a target and
 --plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply

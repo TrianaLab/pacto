@@ -1057,7 +1057,7 @@ export interface paths {
         };
         /**
          * Start from nothing
-         * @description Where you want to run and a monthly budget give the rung, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.
+         * @description Where you want to run and a monthly budget give the starting point, the recipe, the monthly estimate, the risks and one primary action for each way in, the primary first. An unknown cost is a cost: a target whose estimate passes the budget, or is unknown, is left out.
          */
         get: operations["door"];
         put?: never;
@@ -6369,8 +6369,7 @@ export interface components {
             primary: string;
             recipe?: string;
             risks?: string[] | null;
-            /** Format: int64 */
-            rung: number;
+            start: string;
             target?: string;
         };
         DraftRef: {
