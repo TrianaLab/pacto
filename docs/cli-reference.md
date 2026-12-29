@@ -3091,6 +3091,7 @@ pacto fleet entities [text] [flags]
       --readiness string                 revisions by declared readiness (passing, below-threshold, expired, not-declared)
       --repository string                a repository URL or key: that repository and the services and revisions it publishes or that name it
       --scope string                     targets in this scope, such as a namespace
+      --serves string                    services whose newest revision has a configuration whose interface serves this name to the services that use it
       --service string                   this service and its revisions and targets, by service key
       --sort string                      order: name, health (least healthy first; owners and domains by non-compliant, failing, unknown, stale and gap services), services (owners with the most services first), nonCompliant (owners and domains with the most non-compliant services first), rate (owners and domains with the highest share of non-compliant services first), created (golden paths that created the most services first), failed (offerings with the most consumers with a failed provisioning request first), consumers (offerings with the most declared consumers first) or gaps (owners and domains with the most services that leave knowledge out first)
       --source string                    entities read from this fleet source, by source key
