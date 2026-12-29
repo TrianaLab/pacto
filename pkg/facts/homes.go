@@ -100,12 +100,3 @@ func Home(key string) (string, bool) {
 	}
 	return "", false
 }
-
-// Homes is every key's home, keyed by key.
-func Homes() map[string]string {
-	out := make(map[string]string, len(defs))
-	for _, k := range Keys() {
-		out[k], _ = Home(k) // TestEveryKeyHasAHome holds every key to one
-	}
-	return out
-}
