@@ -48,7 +48,8 @@
   export type From = { label: string; note: string; ready: boolean; publish: () => unknown; same?: boolean; removes?: string };
   // done: what the change became once it reads back (Published only), when the object's own words say it better than
   // 'X is published' (an exception accepted until a date): never shown before the read-back confirms it (R4-01, RC03)
-  // after: the next step once it is published (attention.svelte.ts nextOf), named and linked in the result
+  // after: the next step once it is published (attention.svelte.ts nextOf), named and linked in the result; acts when it asks
+  // an operation of its reader where it lands (nextOf's Approve or Place), else it is a page to read (data-next-role)
   // checks: what would be flagged after publishing, said before it (cold test 3, C9): a plain sentence and one fix each,
   // each a warning: what stops the publish is the plan's refusal alone (flow.errs), never a finding the page makes
   // next: a step that only happens after publishing, listed under Next step and never lowering the verdict (readiness.ts)
@@ -57,7 +58,7 @@
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
   // approve (R17-12, RC101): the review signs an approval (a member cluster's), its button that verb ('Approve and sign'):
   // Publish then asks person.may to decide the object, so a signature takes the same review and fresh sign-in as a publish
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string };
   let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '' }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
@@ -196,7 +197,7 @@
     <p class="actions"><a class="btn" href={draftHref({ kind, name: rName })} data-cf-review-link="1">See the draft</a></p></div>
 {:else if res}
   <div class="cf-result" role="status" data-cf-result={res.state}><p class="callout {mk.cls}"><span class="g g-{mk.published ? 'ok' : 'wait'}" aria-hidden="true">{mk.glyph}</span> {isChanging(kind, rName) ? `Changing: ${rName} is being published` : mk.published && rDone ? rDone : res.text}</p>{#if flow.note}<p class="more" data-cf-note-result>{flow.note}</p>{/if}{#if kept}<p class="more" data-cf-kept>{kept}</p>{/if}
-    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" title={delivered.text}>Next: deliver {name} {newVer}</a>{/if}<a class="btn" href={objectAuditHref(res.object, res.digest ? { digest: res.digest } : {})} data-cf-audit="1">See in Audit log</a>{#if away(rHome)}<a class="btn" href={rHome} data-cf-home="1">Open {rName}</a>{/if}</p></div>
+    <p class="actions">{#if after}<a class="btn primary" href={after.href} data-cf-next="1" data-next-role={after.acts ? 'act' : 'look'} title={after.text}>Next: {after.act}</a>{:else if delivered && away(delivered.href)}<a class="btn primary" href={delivered.href} data-cf-next="1" data-next-role="look" title={delivered.text}>Next: deliver {name} {newVer}</a>{/if}<a class="btn" href={objectAuditHref(res.object, res.digest ? { digest: res.digest } : {})} data-cf-audit="1">See in Audit log</a>{#if away(rHome)}<a class="btn" href={rHome} data-cf-home="1">Open {rName}</a>{/if}</p></div>
 {:else if step === 1 && !drawer}{@render review()}
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
