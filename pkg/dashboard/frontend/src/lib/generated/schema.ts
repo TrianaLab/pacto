@@ -3148,6 +3148,8 @@ export interface components {
             inputSchema?: {
                 [key: string]: unknown;
             };
+            /** @description With detail input_schema: the fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords */
+            inputSlots?: components["schemas"]["Schemax.Slot"][] | null;
             /** @description With detail install, for a producer: per member, whether it holds it, what installing it takes and its cloud identity, never a credential */
             install?: components["schemas"]["Block.InstallDetail"];
             /** @description The block's kind, such as service, offering or golden-path */
@@ -12969,6 +12971,8 @@ export interface components {
         MeAnswer: {
             identity: components["schemas"]["MeIdentity"];
             limitations?: components["schemas"]["Fleet.Limitation"][] | null;
+            /** @description The team a change of yours names as its owner until you pick another: the first of your teams a session group or the owner policy verifies, else the first of your teams; empty when you are on none */
+            owner: string;
             signedIn: boolean;
             /** @description Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one */
             teams: components["schemas"]["MeTeam"][] | null;
@@ -13138,7 +13142,15 @@ export interface components {
             meta: components["schemas"]["Fleet.ProductMeta"];
             /** @description Pass as cursor for the next page; absent on the last one */
             nextCursor?: string;
+            /** @description The teams in one sentence, the first three by name and the rest counted: what a page's header says */
+            said: string;
+            /** @description The teams a page draws, at most 7, in the order of every team the person belongs to */
             teams: components["schemas"]["PersonTeam"][] | null;
+            /**
+             * Format: int64
+             * @description The teams the person belongs to beyond teams
+             */
+            teamsMore: number;
             /**
              * Format: int64
              * @description The decisions over every page
@@ -15509,6 +15521,29 @@ export interface components {
             required?: boolean;
             type: string;
             value: string;
+        };
+        "Schemax.Slot": {
+            /** @description The adapter key, when read from an adapter's extensions schema */
+            adapter?: string;
+            /** @description The field's description in its schema */
+            description?: string;
+            /** @description A use: each sibling field the planner fills, with the status path of the used configuration's report it reads */
+            fills?: {
+                [key: string]: string;
+            };
+            /**
+             * @description need: the value names another configuration of the same service; use: the value names another service by what it serves
+             * @enum {string}
+             */
+            kind: "need" | "use";
+            /** @description A need: the offering the named configuration provides */
+            offering?: string;
+            /** @description The field's dotted path in the schema, such as storage or ui.route */
+            path: string;
+            /** @description The parent object requires the field */
+            required?: boolean;
+            /** @description A use: the name the named service serves */
+            serves?: string;
         };
         SegmentGate: {
             /** @description The gate block the published platform map names for this gate on this step; empty for a gate only the Stages' delivery declarations set */

@@ -42,6 +42,7 @@ type MeAnswer struct {
 	Identity    MeIdentity         `json:"identity"`
 	SignedIn    bool               `json:"signedIn"`
 	Teams       []MeTeam           `json:"teams" doc:"Derived from contracts, the owner policy and session groups only; a team the reader chooses in the browser is never one"`
+	Owner       string             `json:"owner" doc:"The team a change of yours names as its owner until you pick another: the first of your teams a session group or the owner policy verifies, else the first of your teams; empty when you are on none"`
 	Limitations []fleet.Limitation `json:"limitations,omitempty"`
 }
 
@@ -106,6 +107,7 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		me.Limitations = append(me.Limitations, *lim)
 	}
 	var asOf time.Time
+	ownerVerified := false // me.Owner is a verified team
 	if q != nil {
 		asOf = q.AsOf()
 	}
@@ -115,8 +117,12 @@ func (s *Server) personSelf(ctx context.Context, q *fleet.Query) self {
 		// Only verified membership decides a permission: a session group or an owner-policy signer rule. A
 		// contract naming the person DRI or contact is unverified metadata its author writes, so it labels the
 		// team on /api/me and scopes views, never grants its change rights (sec-c SEC-C3-AGENT-03).
-		if isTeam && out.caller != nil && slices.ContainsFunc(why[k], verifiedWhy) {
+		verified := slices.ContainsFunc(why[k], verifiedWhy)
+		if isTeam && out.caller != nil && verified {
 			out.caller.Teams = append(out.caller.Teams, k)
+		}
+		if isTeam && (me.Owner == "" || verified && !ownerVerified) {
+			me.Owner, ownerVerified = t.Label, verified
 		}
 		me.Teams = append(me.Teams, t)
 	}

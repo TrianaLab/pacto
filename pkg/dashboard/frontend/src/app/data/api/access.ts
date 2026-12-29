@@ -1,4 +1,4 @@
-// Access between services (#452 composable blocks): who may send to a service through a use (x-pacto-service), read from
+// Access between services (#452 composable blocks): who may send to a service through a use (a served use slot), read from
 // data only. servingServices lists the services that serve a name: the catalog offerings whose block get names it among
 // what they serve, then the services that use one of them. askForAccess stores a person's draft on the named service
 // with the edit a UseNotAllowed refusal's next step serves, which that service's owner reviews and publishes; accessAsks finds those drafts on a service and who each one admits.

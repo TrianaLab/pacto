@@ -617,24 +617,25 @@ export function withGateways(s: Sch, gws: readonly string[]): Sch {
   if (!gws.length || !s.properties?.gateway) return s;
   // the gateway first: the fields it covers depend on it (cold test 3, C8)
   const { gateway, ...rest } = s.properties;
-  // it names another block, a gateway service: a choice of the ones that exist, as every such field is (cold test 5 C16)
-  return { ...s, properties: { gateway: { ...gateway, enum: [...gws], 'x-pacto-dependency': 'gateway' }, ...rest } };
+  // it names another service by what it serves (the served slot says so): a choice of the ones that exist, as every
+  // such field is (cold test 5 C16)
+  return { ...s, properties: { gateway: { ...gateway, enum: [...gws] }, ...rest } };
 }
-// A field that names another configuration of the service (its schema's x-pacto-dependency, cold test 3 C8) picks from
-// the configurations of that offering that exist (namesOf); with none, it keeps the offering it needs, so the form can
-// offer to add one. Any offering's schema, never one field by name.
+// A field that names another configuration of the service (a need: its served parameter's dependency, cold test 3 C8)
+// picks from the configurations of that offering that exist (namesOf); with none, the form offers to add one (its served
+// slot names the offering). Any offering's schema, never one field by name.
 export function withDependencies(s: Sch, tune: readonly Tune[], namesOf: (offering: string) => string[]): Sch {
   for (const t of tune) {
     const dep = t.p?.dependency; if (!dep) continue;
     const ks = t.k.split('.'); let m: Sch | undefined = s;
     for (const k of ks.slice(0, -1)) m = m?.properties?.[k];
     const leaf = m?.properties?.[ks.at(-1)!]; if (!leaf) continue;
-    const ns = namesOf(dep);
-    m!.properties![ks.at(-1)!] = { ...leaf, 'x-pacto-dependency': dep, ...(ns.length ? { enum: ns } : {}) };
+    const ns = namesOf(dep); if (!ns.length) continue;
+    m!.properties![ks.at(-1)!] = { ...leaf, enum: ns };
   }
   return s;
 }
-// cold test 14 C6: a field that names another block (x-pacto-dependency) reads what is attached to its block: the attachment
+// cold test 14 C6: a field that names another block (a need) reads what is attached to its block: the attachment
 // writes it on publish, so the form shows that name as its one choice and says so, never "Not set" beside "Backed up by".
 // attached: the name of the block of that offering attached to it, '' for none. Any offering's schema, never one field by name.
 export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering: string) => string): Sch {
@@ -1425,12 +1426,16 @@ export function gwCovered(n: Pick<CNode, 'kind' | 'values'> | undefined): GwCove
   return { gw, fields: GW_COVERS.map((x) => x.field), attach: GW_COVERS.map((x) => x.attach), host: true,
     why: `${gw} is a shared gateway: it serves this route's ${andList(GW_COVERS.map((x) => x.said))}, so they are not asked here and nothing attaches them to this route. Its host is set for each environment under Public address below.` };
 }
-// R11-06 (RC64): noBackupField: a database's form without the field naming its backup (x-pacto-dependency: backup) when
-// Back up this database sets it, so one setting has one form, never a second Backup select and Add one beside the action
-export function noBackupField<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S): S {
-  const drop = new Set(Object.entries(sc.properties ?? {}).filter(([, f]) => (f as Record<string, unknown> | null)?.['x-pacto-dependency'] === 'backup').map(([k]) => k));
-  if (!drop.size) return sc;
-  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([k]) => !drop.has(k))), required: (sc.required ?? []).filter((k) => !drop.has(k)) };
+// R11-06 (RC64): noBackupField: a database's form without the field Back up this database sets, so one setting has one
+// form, never a second Backup select and Add one beside the action. input is the field the backup attachment lands on, as
+// the kernel's attach pair serves it (AttachPair.input), so a backup offering a person makes behaves like the starter one.
+type Obj = { properties?: Record<string, unknown>; required?: string[] };
+export function noBackupField<S extends Obj>(sc: S, input: string): S {
+  const [k, ...rest] = input.split('.');
+  const f = sc.properties?.[k] as Obj | undefined;
+  if (!k || !f) return sc;
+  if (rest.length) return { ...sc, properties: { ...sc.properties, [k]: noBackupField(f, rest.join('.')) } };
+  return { ...sc, properties: Object.fromEntries(Object.entries(sc.properties ?? {}).filter(([x]) => x !== k)), required: (sc.required ?? []).filter((x) => x !== k) };
 }
 // coveredSchema: a route's form without what its shared gateway covers (and its host, set under Public address)
 export function coveredSchema<S extends { properties?: Record<string, unknown>; required?: string[] }>(sc: S, cov: GwCovered | null): S {

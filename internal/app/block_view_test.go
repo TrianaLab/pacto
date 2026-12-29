@@ -3,12 +3,14 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // TestRedactedChange: a wrap start's sensitive values are redacted and the
@@ -59,7 +61,8 @@ func TestBlockPlanNext(t *testing.T) {
 // no parameters answers no input schema.
 func TestBlockDetail(t *testing.T) {
 	b := block.Block{Kind: block.KindOffering, Name: "pg", Ref: block.Ref{Repo: "r/pg", Version: "1.0.0"},
-		Params: map[string]any{"type": "object", "properties": map[string]any{"size": map[string]any{"type": "string"}}}}
+		Params: map[string]any{"type": "object", "properties": map[string]any{"size": map[string]any{"type": "string"},
+			"keep": map[string]any{"type": "string", "x-pacto-dependency": "bucket"}}}}
 	row := BlockRow(b)
 	if row.Name != "pg" || row.Params != nil || row.InputSchema != nil {
 		t.Fatalf("row %+v", row)
@@ -67,6 +70,10 @@ func TestBlockDetail(t *testing.T) {
 	d := BlockDetail(b, []string{"aws"})
 	if d.Params == nil || len(d.InputSchema) == 0 || len(d.Setup) != 1 {
 		t.Fatalf("detail %+v", d)
+	}
+	// the input schema's slots are served beside it, so no reader reads its keywords
+	if want := []schemax.Slot{{Path: "keep", Kind: schemax.SlotNeed, Offering: "bucket"}}; !reflect.DeepEqual(d.InputSlots, want) {
+		t.Fatalf("input slots %+v, want %+v", d.InputSlots, want)
 	}
 	if bare := BlockDetail(block.Block{Kind: block.KindOffering, Name: "x"}, nil); bare.InputSchema != nil {
 		t.Fatalf("no parameters, input schema %s", bare.InputSchema)

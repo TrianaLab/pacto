@@ -303,7 +303,7 @@ export function lifeOf(L: DeliveryLifecycle | null, ns: string, stage: string): 
 // Stage delivers the environment, its tone and the target that sets it, the freeze and its reason, the pause, the versions
 // it runs and each target's tone and why, all computed by the server; stageOf only words them.
 type Served = Fact | null | undefined;
-const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', running: v.get('running') ?? '' }; };
+const evalOf = (f: Served) => { const r = f?.state === 'known' ? f.rows[0] : undefined; if (!r) return null; const v = new URLSearchParams(r); return { found: v.get('found') === 'true', tone: v.get('tone') || 'unknown', bad: v.get('bad') ?? '', frozen: v.get('frozen') === 'true', running: v.get('running') }; };
 // null when Pacto cannot tell the Stage's targets (the read failed or is unknown): never no target
 const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r) => Object.fromEntries(new URLSearchParams(r)) as Record<'ns' | 'stage' | 'cluster' | 'tone' | 'why' | 'state' | 'version' | 'level', string>);
 // more.status: the served resolved record of this environment (pkg/facts status.perEnv), the one every view words;
@@ -311,9 +311,9 @@ const targetRows = (f: Served) => (f?.state === 'known' ? f.rows : null)?.map((r
 export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHistory | null, more: { life?: DeliveryLifecycle | null; progress?: DeliveryProgress | null; status?: Resolved | null; ev?: Served; tg?: Served } = {}): StageM {
   const rows = (env.environments ?? []).filter((r) => r.service === svc && r.environment === envName);
   const ev = evalOf(more.ev);
-  // what runs here: the step's own versions, else the served status record's (status.perEnv version=, the one read
-  // service.versionStates names), so the header never says "a version Pacto cannot name" beside a ladder naming it (R17-02)
-  const running = ev?.running || more.status?.running || '';
+  // what runs here: step.evaluation's running, which the server takes from the steps, else from the read status.perEnv
+  // names (R17-02); absent is unknown, drawn as such, never a second fact picked here
+  const running = ev?.running ?? null;
   const targets = targetRows(more.tg)?.map((r): StageTarget => {
     const i = LEVELS.indexOf(r.level ?? '');
     return { label: `${r.cluster || r.ns} · ${r.stage}`, sub: r.why || (more.status ? statusSaid(more.status, r.version || '') : `${r.version || 'a version Pacto cannot name'}: its status is still read`), tone: r.tone, ns: r.ns, stage: r.stage, level: i >= 0 ? r.level : '' };
@@ -334,7 +334,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     tone: ev?.tone ?? 'unknown', from, targets, hist, status: more.status ?? null,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
     code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
-    headline: !found ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running || 'a version Pacto cannot name'}, verified in every placed target`,
+    headline: !found ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running ?? 'a version Pacto cannot name'}, verified in every placed target`,
   };
 }
 export async function readStage(svc: string, envName: string): Promise<StageM> {

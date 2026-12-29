@@ -126,6 +126,7 @@ export async function loadFrame() {
   scopeReady = meRead.then((me) => {
     if (!me && scope.mine.length) return;
     scope.mine = (me?.teams ?? []).filter((t) => t.label).map((t) => ({ label: t.label, key: t.ownerKey }));
+    scope.owner = me?.owner ?? '';
   });
   // the person shows in the top bar as soon as the session names them, before the slower reads (cold test 5 M9)
   // R11-35 (RC74): a session read that failed is no answer: the person stays the one this tab last read (personKept), never

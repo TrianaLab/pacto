@@ -155,8 +155,8 @@ func TestBlockGetRoute(t *testing.T) {
 	}
 	want := map[string]any{}
 	_ = json.Unmarshal(block.InputSchema(testBlock(t, "x")), &want)
-	if d := get("&detail=input_schema"); !jsonEqual(d.InputSchema, want) {
-		t.Errorf("input schema = %v, want %v", d.InputSchema, want)
+	if d := get("&detail=input_schema"); !jsonEqual(d.InputSchema, want) || !reflect.DeepEqual(d.InputSlots, schemax.Slots(want)) {
+		t.Errorf("input schema = %v, slots %v, want %v", d.InputSchema, d.InputSlots, want)
 	}
 	if d := get("&detail=setup&provider=aws"); d.Steps != "steps" || d.Provider != "aws" {
 		t.Errorf("setup = %+v", d)

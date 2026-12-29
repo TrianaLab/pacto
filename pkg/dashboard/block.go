@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/prereq"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
 
 // BlockView is one building block as the block routes answer it.
@@ -164,6 +165,7 @@ type BlockDetail struct {
 	BlockView
 	Schema       map[string]any         `json:"schema,omitempty" doc:"With detail schema: the block's closed parameters, tiers included"`
 	InputSchema  map[string]any         `json:"inputSchema,omitempty" doc:"With detail input_schema: the JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
+	InputSlots   []schemax.Slot         `json:"inputSlots,omitempty" doc:"With detail input_schema: the fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords"`
 	Provider     string                 `json:"provider,omitempty" doc:"With detail setup and a provider: the provider"`
 	Steps        string                 `json:"steps,omitempty" doc:"With detail setup and a provider: its setup steps, as Markdown"`
 	AgentPrompt  string                 `json:"agentPrompt,omitempty" doc:"With detail setup and a provider: the prompt that has an agent do the steps"`
@@ -895,6 +897,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 		}
 	case "input_schema":
 		_ = json.Unmarshal(block.InputSchema(b), &out.InputSchema) // InputSchema is a JSON object
+		out.InputSlots = schemax.Slots(out.InputSchema)
 	case "setup":
 		if err := readSetup(b, idx.Providers, in.Provider, &out); err != nil {
 			return nil, err
