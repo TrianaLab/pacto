@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Ago from '../../kit/Ago.svelte';
   import { wordOf } from '../../data/states.ts';
   import { joinParts } from '../../../lib/format.ts';
   import { figAttrs } from '../../data/figures.ts';
@@ -60,7 +61,9 @@
 {#if !runs}
   <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}
-  {#snippet row(r: RunRecord)}<li><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{#if r.environment}{' in '}<span data-run-env>{r.environment}</span>{/if}{actor(r)}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more">{localStamp(r.recordedAt)} · <a href={recordHref(r.id)} data-run-audit>its Audit record</a></span><span class="sub">{sub(r)}{#if r.images?.[0]}{' · '}<Identifier full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Identifier full={r.to} shown="artifact" />{:else if /^sha256:/.test(r.newRevision || '')}{' · '}<Identifier full={r.newRevision!} shown="revision" />{/if}{#if r.ciRunUrl}{' · '}<Identifier full={r.ciRunUrl} shown="CI run" />{/if}</span></li>{/snippet}
+  <!-- text diet (2026-12-29): a run row is what ran, its verdict chip, where it ended, its value and when; who ran it, its
+       consumers, coverage, artifact and Audit record are its drawer's (?run=) -->
+  {#snippet row(r: RunRecord)}<li title={joinParts([actor(r).replace(/^ · /, ''), sub(r)])}><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{#if r.environment}{' in '}<span data-run-env>{r.environment}</span>{/if}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more"><Ago at={r.recordedAt} />{#if r.images?.[0]}{' · '}<Identifier full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Identifier full={r.to} shown="artifact" />{/if}</span></li>{/snippet}
   <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
     {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<!-- R14-13 (RC60): the empty state offers the wider window it names, never "widen the window" with no control --><Empty title="No run record makes up this figure" why={`The figure counts 0 ${windowWords(win)} in this scope.${win === '90' ? ' 90 days is the widest window Metrics offer.' : ' A wider window may hold older records.'}`} act={win === '90' ? null : { label: 'Show the last 90 days', href: wq(pathOf(), { window: '90', page: '' }) }} />{/if}
   </Fig>

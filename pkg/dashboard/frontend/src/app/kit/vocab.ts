@@ -70,9 +70,9 @@ export type Door = 'service' | 'platform' | 'catalog';
 // lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
 // Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
 export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
-  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one: what it uses, its data, routes and certificates.', h: builderHref({}, 'build'), lv: [1, 1] },
-  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there.', h: '#/build/path' },
-  { id: 'catalog', t: 'The catalog', says: 'What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
+  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one.', h: builderHref({}, 'build'), lv: [1, 1] },
+  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules.', h: '#/build/path' },
+  { id: 'catalog', t: 'The catalog', says: 'What teams can use, as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)

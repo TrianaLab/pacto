@@ -144,7 +144,7 @@
     {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
     <!-- V07 (RC06): the one versions list sits on the Overview, as on a service's: below the drawing, so the list, which draws
          once the server answers it, never pushes the drawing down after the page has drawn -->
-    {#if prov?.service}<Versions what="{name} versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} offering={name} />{/if}
+    {#if prov?.service}<Versions what="Versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} offering={name} />{/if}
     <Tv><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{o.tune.length ? 'the parameters below; anything else is refused' : 'nothing: the platform fixes every value'}{/snippet}<Shape {o} big /></Fold></div>
     {#if !inferred}<CostSection scope={name} by="offering" />{/if}

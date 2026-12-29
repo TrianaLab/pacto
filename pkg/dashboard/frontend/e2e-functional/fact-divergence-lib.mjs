@@ -51,7 +51,9 @@ export const RELATIONS = JSON.parse(fs.readFileSync(new URL('../src/app/data/tes
 export const HOMES = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-homes.json', import.meta.url), 'utf8'));
 // homeRx: a home route as a regex over a route's path (":name" one segment, a trailing "*" any rest); the query is the
 // page's filter, never its place
-export const homeRx = (h) => new RegExp('^' + h.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-z]+/g, '[^/?#]+').replace(/\/\*$/, '/.*') + '$');
+// a home's own sub-pages (its tabs and drills: Metrics' run records, a service's Changes tab) are the home; the root is
+// Home alone
+export const homeRx = (h) => new RegExp('^' + h.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/:[a-z]+/g, '[^/?#]+').replace(/\/\*$/, '/.*') + (h === '#' || h === '#/' ? '' : '(?:/[^?#]*)?') + '$');
 const pathOfRoute = (route) => route.split('?')[0].replace(/\/$/, '') || '#';
 // SCOPE_HOMES: a population taken over ONE object's scope is counted on that object's page (pkg/facts scopeHomes, written
 // to testdata/facts-scope-homes.json by TestScopeHomesGolden): its dimensions joined by "+", each ":name" its value
