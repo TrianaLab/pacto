@@ -787,6 +787,9 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 	}
 	planned, err := pl.Plan(ctx, c)
 	planned.Kind, planned.Change, planned.Name = c.Kind, c, cmp.Or(planned.Name, c.Name)
+	if err == nil && c.Preview != "" {
+		err = previewsCatalog(planned, "name")
+	}
 	planned.NeedsPerson = anypath.Unique(append(slices.Clone(p.NeedsPerson), planned.NeedsPerson...)) // the planner adds, never drops
 	planned.Notes = append(p.Notes, planned.Notes...)
 	if err != nil {
