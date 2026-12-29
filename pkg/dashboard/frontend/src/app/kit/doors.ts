@@ -120,3 +120,8 @@ export function declareHref(m: { name: string; key: string }): string {
   const workload = k.length >= 4 ? `${k[1]}/${k[2]}/${k.slice(3).join('/')}` : ''; // k8s:<cluster>/<ns>/<kind>/<name>, as workloadOf reads it
   return declareDoor(workload || m.name, workload ? { name: m.name } : {});
 }
+// R18-16 (RC101): a member cluster's join, its approval included, has one home: its join tracker on Add a cluster. Every
+// other place (the cluster page, the Data sources card, Home's platform list, a found cluster, the signed approval's next
+// step) links here in its current state, so no page offers the approval of its own and no link loops back to the page
+// it is on. joins.arch.test.ts fails a join address built anywhere else.
+export const clusterJoinHref = (name = ''): string => '#/sources/add-cluster' + (name ? '?cl=' + encodeURIComponent(name) : '');

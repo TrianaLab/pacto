@@ -38,7 +38,7 @@ export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
   gatesIn(s).map((g) => {
     const label = g.name ? gateLabel(g.name) : gateName(g.type);
     const state = wordOf('gate.result', g.result, g.result) as GateState;
-    return { gate: g.name || g.type, label, tri: triOf(g.result), state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(is('gate.result', g.result, 'waiting') ? { wait: true } : {}), ...(is('gate.result', g.result, 'notrun') ? { notRun: true } : {}) };
+    return { gate: g.name || g.type, label, tri: triOf(g.result), state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(is('gate.result', g.result, 'waiting') ? { wait: true } : {}), ...(is('gate.result', g.result, 'notrun') ? { notRun: true } : {}), ...(is('gate.result', g.result, 'nothere') ? { na: true } : {}), ...(is('gate.result', g.result, 'pass') && !g.by ? { own: true } : {}) };
   });
 
 

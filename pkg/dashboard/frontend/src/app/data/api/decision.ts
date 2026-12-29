@@ -78,7 +78,12 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // R10-12 (RC82): the kind's one record (data/flows/decisionKind.ts) titles the page and its confirm step alike
   const rec = decisionRecord({ type, svc, ver, env: where0, signer: op.spec.params?.publisher });
   const title = rec.title;
-  const mayDecide = may.has('approve') || may.has('accept-unknown');
+  // R18-04 (RC02): whether the reader decides is the served step evaluation's one answer (approve: a person's decision is
+  // asked, nothing holds the step and this reader's decision would count), read by the status line and the Approve offer
+  // alike: ladder-perf said "Waiting for you" beside an Approve disabled because no owner is known. With no step read
+  // (a decision that moves no version), the operation's own may.
+  const approves = more.step ? !!more.step.approve : may.has('approve');
+  const mayDecide = approves || may.has('accept-unknown');
   // cold test 16 C3: the ONE delivery-state record the headline, the attribution and the main action read: who approved it
   // (the person, never the promoter that proposed it), and while it moves "Moving test to 1.9.0, approved by Alice"
   // who approved, as the server's step evaluation records it (its person gate passed or accepted, by whom); the change's own
@@ -162,7 +167,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (waiting) remember({ namespace: ns, name, service: svc, stage, toVersion: ver, fromVersion: (plan?.from && A.versions?.[plan.from]) || undefined, to: plan?.to || op.spec.params?.to, from: plan?.from || op.spec.params?.from, question: s.question || plan?.question, reason: s.reason, consumers, owners: plan?.floor?.owners, type });
   const acts: [string, string][] = [];
   // home: decide (R17-12: Approve and Reject are offered on the decision page only; every other place links here)
-  if (waiting && may.has('approve')) acts.push([`approve:${key}`, 'Approve']);
+  if (waiting && approves) acts.push([`approve:${key}`, 'Approve']);
   if (waiting && may.has('accept-unknown')) acts.push([`accept:${key}`, 'Accept the unknown']);
   // R11-16 (RC02): Reject is offered with the decision it answers, never alone to a person who may not approve or accept it
   if (waiting && may.has('reject') && acts.length) acts.push([`hold:${key}`, 'Reject']);

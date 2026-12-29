@@ -126,7 +126,8 @@ describe('one figure per metric, object and window (R6-06, RC13)', () => {
     expect(runGateWord(r)).not.toMatch(/no gate verdict/);
     // R14-12 (RC33): the one exact record link by its id, never a free-text search or a time window
     const q = new URLSearchParams(recordHref(r.id).split('?')[1]);
-    expect([...q]).toEqual([['focus', r.id], ['show', 'all']]);
+    // R18-10 (RC52): the record opens under the reader's Showing (no show=all)
+    expect([...q]).toEqual([['focus', r.id]]);
   });
   it('a run row and its drawer name the environment the run counted in (R11-02)', () => {
     expect(runEnvWord({ kind: 'operation', type: 'promote', environment: 'production' })).toBe('production');

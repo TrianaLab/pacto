@@ -33,6 +33,7 @@
       "citation": {
         "classification": "BREAKING",
         "from": "oci://reg.example/pactos/payments@sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "holds": "Breaking: 2 contract changes",
         "to": "oci://reg.example/pactos/payments@sha256:2222222222222222222222222222222222222222222222222222222222222222"
       },
       "message": "Breaking: 2 contract changes"
@@ -44,6 +45,7 @@
       "citation": {
         "classification": "BREAKING",
         "completeness": "complete",
+        "holds": "breaks checkout",
         "impact": "sha256:ceefa57a1ab9c73c22fd4b1037662b591c871c63c1a034dd340938ae011c1fbd",
         "snapshot": "sha256:312e7f0250f6d67328d12c8f140a15d9f0f698820a3dd5021e58270dc3e7f75c"
       },

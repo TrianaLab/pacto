@@ -377,6 +377,7 @@ describe('the route record titles every state', () => {
     expect(routeTitle('/delivery/decisions/payments/pay-1-8-0')).toEqual({ title: 'Decision pay-1-8-0', parts: [['Delivery', '/delivery'], ['pay-1-8-0']] });
     expect(routeTitle('/services/legacy-billing').title).toBe('Service legacy-billing');
     expect(routeTitle('/stages/payments-service/prod').title).toBe('Stage payments-service prod');
+    expect(routeTitle('/services/subscriptions/data/database'), 'R18-11: a failed data box is titled by the box and its service').toEqual({ title: 'database of subscriptions', parts: [['subscriptions', '/services/subscriptions'], ['database']] });
     expect(routeTitle('/delivery').title).toBe('Delivery');
     expect(routeTitle('/').title).toBe('Home');
     for (const p of ['/delivery/decisions/a/b', '/build/offer/postgresql', '/clusters/eu-prod']) expect(routeTitle(p).title, p).not.toBe(routeTitle(p).parts[0]?.[0]);

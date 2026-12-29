@@ -54,8 +54,10 @@ const refuse = (_: unknown, r: Route): [string, string][] => { const c = r.query
 // R8-09 (RC52): a team or a cluster answers on one URL, its own name; another spelling (team:payments, a cluster's uid)
 // is replaced by it once the object resolved
 // RC84: a contract that stands for an outside system answers on the system's own address (#/externals/<identity>)
-const canonical = (p: { model?: { kind?: string; name?: string } }, r: Route): string | null =>
+const canonical = (p: { name?: string; model?: { kind?: string; name?: string } }, r: Route): string | null =>
   p.model?.kind === 'external' && r.seg[0] === 'services' ? detailHref('ext', p.model.name ?? '') + (r.query.size ? '?' + r.query : '')
   : p.model?.kind === 'external' && r.seg[0] === 'externals' ? canonicalOf(r, 'externals', p.model.name ?? '')
+  // R18-10 (RC52): a service reached by its key answers on its own name once that name names it alone (loadService)
+  : r.seg[0] === 'services' && r.seg.length === 2 && p.model && p.name ? canonicalOf(r, 'services', p.name)
   : p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
 export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

@@ -73,3 +73,67 @@ describe('every route that names an object checks the name index first (R6-09, R
 });
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+
+// R18-11 (RC60): a read that fails is never "not found": with every request refused, a page that checks its object
+// either fails its load (RenderView draws the one failed state with Try again) or names nothing missing. A failed read of
+// a service's revision drew "Database not found … Or create it: Add data" for a database that exists.
+describe('a failed read is never not found (R18-11, RC60)', () => {
+  it.each(OBJECTS)('%s with every read failing is the failed state', async (path) => {
+    const r = bogus(path);
+    const area = (r.seg.length > 2 && AREAS[`${r.seg[0]}/*/${r.seg[2]}`]) || AREAS[r.seg[0]];
+    const { pages } = await area();
+    const p = pages.find((x) => x.match(r))!;
+    if (!p.missing || !p.load) return;
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')));
+    try {
+      const props = await p.load(r).then((x) => x, () => null);
+      if (props) expect(p.missing(props, r), `${path}: a failed read drawn as not found`).toBeNull();
+    } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+// R18-10 (RC52): an address that names a service by its key (a registry path the search's server href carries) answers on
+// the service's own name: search opened checkout at #/services/registry.pacto.demo%252Fstory%2Fcheckout and its page said
+// "No Stage delivers registry.pacto.demo/story/checkout", asking its Stages of the path
+import { api } from '../lib/api.ts';
+import { forget } from './data/core.ts';
+describe('a service reached by its key answers on its name (R18-10)', () => {
+  it('#/services/<key> reads and canonicalises to #/services/checkout', async () => {
+    const key = 'registry.pacto.demo%2Fstory/checkout';
+    const ent = { kind: 'service', key, label: 'checkout', declaration: 'inferred' };
+    vi.spyOn(api, 'fleetEntities').mockImplementation((async (q: { name?: string }) => ({ entities: q.name === key || q.name === 'checkout' ? [ent] : [], total: 1 })) as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ meta: { asOf: '' }, entity: ent, service: { contribution: { producer: 'story', ref: 'registry.pacto.demo/story/checkout', repository: 'registry.pacto.demo/story', keyId: 'k' } } } as never);
+    try {
+      const r: Route = { path: '/services/' + encodeURIComponent(key), seg: ['services', key], query: new URLSearchParams() };
+      const { pages } = await AREAS.services();
+      const p = pages.find((x) => x.match(r))!;
+      const props = await p.load!(r);
+      expect(props.name, 'the page names the service, never its key').toBe('checkout');
+      expect(props.model.name).toBe('checkout');
+      expect(p.canonical!(props, r)).toBe('#/services/checkout');
+    } finally { vi.restoreAllMocks(); forget(); }
+  });
+});
+
+// R18-10 (RC52): an unknown value of a parameter is said, never silently ignored: #/sources/connect?kind=bogus listed every
+// kind with no word, and #/delivery?focus=env:nosuch opened a panel titled nosuch over the real environments
+import { badValues } from './router.ts';
+import { unknownFocus } from './data/urlParams.ts';
+describe('an unknown parameter value is said (R18-10)', () => {
+  it('Connect refuses a kind it does not connect', async () => {
+    const r: Route = { path: '/sources/connect', seg: ['sources', 'connect'], query: new URLSearchParams('kind=bogus') };
+    const p = (await AREAS.sources()).pages.find((x) => x.match(r))!;
+    expect(badValues(p.values, r.query).map(([k]) => k)).toEqual(['kind']);
+    expect(badValues(p.values, new URLSearchParams('kind=argocd'))).toEqual([]);
+  });
+  it('a focus naming no environment or ladder of the map is said; one it holds, or an unread map, is not', async () => {
+    const m = async () => ({ rungs: [{ id: 'prod', name: 'prod' }], ladders: [{ id: 'main', name: 'main' }] });
+    expect(await unknownFocus('/delivery', new URLSearchParams('focus=env:nosuch'), m)).toMatch(/no environment called nosuch/);
+    expect(await unknownFocus('/build/path', new URLSearchParams('focus=ladder:nope'), m)).toMatch(/no ladder called nope/);
+    expect(await unknownFocus('/delivery', new URLSearchParams('focus=env:prod'), m)).toBe('');
+    expect(await unknownFocus('/delivery', new URLSearchParams('focus=env:nosuch'), async () => null)).toBe('');
+  });
+  it('RenderView says it through the one notice', () => {
+    expect(readFileSync(join(__dirname, 'RenderView.svelte'), 'utf8')).toMatch(/await unknownFocus\(r\.route\.path, r\.route\.query, focusNames\); if \(why\) refuseParam\('focus', why\)/);
+  });
+});

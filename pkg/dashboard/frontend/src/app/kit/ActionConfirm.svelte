@@ -10,6 +10,7 @@
   import { actOf } from '../data/flows/ops.ts';
   import Act from './Act.svelte';
   import { promptCtx, acceptLine, type ActionPlan } from './prompts.ts';
+  import { toAccept } from '../data/verdict.ts';
   import { rejectNotes } from '../data/delivery.ts';
   import { reasonSaid } from '../data/flows/outcome.ts';
   import { form } from './validation.ts';
@@ -20,7 +21,7 @@
   // cold test 7 C1: a gate Pacto cannot tell or that fails is listed under the gates, and the person ticks each before
   // the change moves; cold test 15 M6: the gates come right after What will happen, above the facts, so they are never
   // below the fold behind the sticky footer; cold test 8 C2: in the dialog's own flow, never in the sticky foot's small scroll (a person's approval the change waits for is this decision itself)
-  const doubt = $derived(id.startsWith('approve:') ? (sp.checks ?? []).filter((c) => !c.wait && c.tri !== 'OK') : []);
+  const doubt = $derived(id.startsWith('approve:') ? (sp.checks ?? []).filter(toAccept) : []);
   let ok = $state<Record<string, boolean>>({});
   const accepted = $derived(doubt.every((c) => ok[c.gate]));
   // R7-07 (RC50): a Reject's reason is typed in its confirm step, the one place every Reject (the decision page, To decide,

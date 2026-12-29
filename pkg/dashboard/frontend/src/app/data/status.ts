@@ -10,7 +10,10 @@ import { is, toneOf, wordOf } from './states.ts';
 
 // fails, passes: a gate verdict's result as the server answers it (every verdict list reads it here)
 export const fails = (v: { result?: string }) => is('verdict.result', v.result, 'fails');
-export const passes = (v: { result?: string }) => is('verdict.result', v.result, 'passes');
+// R18-03 (RC10): a verdict that passed only in that it ran (citation holds, pkg/delivery CiteHolds: a breaking diff, an
+// impact that breaks consumers) never passes on any surface: holds says what it holds the change on
+export const holds = (v: { citation?: { holds?: string } | null }) => v.citation?.holds ?? '';
+export const passes = (v: { result?: string; citation?: { holds?: string } | null }) => is('verdict.result', v.result, 'passes') && !holds(v);
 export type Resolved = { env: string; published: Tri; approved: Tri; delivered: Tri; observed: Tri; conformant: Tri; running?: string };
 export const STATUS_PARTS = ['published', 'approved', 'delivered', 'observed', 'conformant'] as const;
 

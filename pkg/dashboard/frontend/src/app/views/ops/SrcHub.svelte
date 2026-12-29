@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { clusterJoinHref } from '../../kit/doors.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import FactFig from '../../kit/FactFig.svelte';
   import { fact, factSaid, factMore } from '../../data/facts.registry.ts';
@@ -157,7 +158,7 @@ import { clusterPending } from '../../data/facts.ts';
       <h2 class="h4 mt-ch" id="mtc-h" tabindex="-1">{f.slice(3)} <span class="more">{c ? clSub(c) : 'control plane'}</span></h2>
       <dl class="kv">{#if c}<dt>state</dt><dd>{c.state}{c.reason ? `: ${c.reason}` : ''}</dd><dt>last snapshot</dt><dd>{c.snapshotAsOf ? ago(c.snapshotAsOf) : 'Unknown'}</dd><dt>environments</dt><dd>{#each (c.environments ?? []).filter((e) => e.name) as e, i (e.name)}{#if i}, {/if}<a href={envHref(e.name!)}>{e.name}</a>{:else}none advertised{/each}</dd>{#if c.approver}<dt>approved by</dt><dd>{actorShort(c.approver)}</dd>{/if}{:else}<dt>members</dt><dd><FactFig f={fact('clusters.members')} /></dd><dt>join requests</dt><dd class="mono">{CL?.repository}</dd>{/if}</dl>
       <!-- R4-33 (RC37): a cluster's page is its one home: approve, remove and its services live there; this card links to it -->
-      <div class="actions"><a class="btn{clusterPending(c) ? ' primary' : ''}" href={detailHref('cl', f.slice(3))} data-cluster-home={f.slice(3)}>{clusterPending(c) ? `Review ${f.slice(3)} to approve it` : `Open ${f.slice(3)}`}</a>{#if !memberPending(c)}<a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/if}</div>
+      <div class="actions"><a class="btn{clusterPending(c) ? ' primary' : ''}" href={clusterPending(c) ? clusterJoinHref(f.slice(3)) : detailHref('cl', f.slice(3))} data-cluster-home={f.slice(3)}>{clusterPending(c) ? `Approve ${f.slice(3)} where it joins` : `Open ${f.slice(3)}`}</a>{#if !memberPending(c)}<a class="btn" href="#/sources/add-cluster">Add a cluster</a>{/if}</div>
       {#if hub}<p class="more">The hub runs Pacto itself; it leaves the fleet only when Pacto is uninstalled.</p>{/if}
       {#if clAud}<AuditSection {...clAud} ref="cluster/{f.slice(3)}" fold />{:else if clReading}<p class="more" aria-busy="true">Reading the Audit log…</p>{/if}
     {:else if f.startsWith('fed:')}{@const x = (byId.pacto?.I ?? []).find((y) => fedName(y.n) === f.slice(4))}

@@ -67,6 +67,9 @@ describe('cold test 14 C8: operation checks in plain sentences', () => {
     expect(opCheckLine({ gate: 'pacto.restore', result: 'Pass' })).toEqual({ text: 'It can be restored as asked.', tone: 'ok' });
     expect(opCheckLine({ gate: 'pacto.backup', result: 'Fail', message: 'not in 1.7.0', citation: { next: 'deliver 1.9.0 first' } })).toEqual({ text: 'It cannot be backed up as asked: not in 1.7.0. To fix: deliver 1.9.0 first.', tone: 'err' });
     expect(opCheckLine({ gate: 'pacto.provisionTarget', result: 'Unknown', message: 'no report' }).text).toBe("Provision target: can't tell, no report.");
+    // R18-03 (RC10): a check that passed only in that it ran (citation holds) says what it holds the change on, never ok
+    expect(opCheckLine({ gate: 'pacto.impact', result: 'Pass', message: 'breaks checkout, orders', citation: { holds: 'breaks checkout, orders' } })).toEqual({ text: 'Impact: breaks checkout, orders.', tone: 'warn' });
+    expect(opCheckLine({ gate: 'pacto.diff', result: 'Pass', message: 'Breaking: 10 contract changes', citation: { holds: 'Breaking: 10 contract changes' } }).tone).toBe('warn');
   });
 });
 
@@ -100,4 +103,23 @@ import { questionWords as qw } from './verdict.ts';
 it('a question in words drops the routing tail', () => {
   expect(qw('Move a to its signed OCI bundle? The applier keeps applying. Asked of: any person, because no team is declared. Declare service.owner to limit who may answer')).toBe('Move a to its signed OCI bundle? The applier keeps applying.');
   expect(qw('Approve sha256:93b2fbed75ea? Asked of: payments', '3.2.0')).toBe('Approve 3.2.0?');
+});
+
+// R18-03 (RC10): Approve asks a person to accept only a gate that failed or that Pacto could not tell; the Stage's Who
+// approves line reads the served person's gate as the Next sentence does (pkg/dashboard asksNext)
+import { toAccept, whoApprovesSaid } from './verdict.ts';
+describe('the served evaluation decides the accept ticks and the Who approves line (R18-03)', () => {
+  const c = (o: Record<string, unknown>) => ({ gate: 'vuln', label: 'Vulnerability check', tri: "Can't tell", text: '', ...o }) as never;
+  it('Not applicable, not run, a pass and a wait are never accepted', () => {
+    expect(toAccept(c({ state: 'none', na: true })), 'Not applicable here').toBe(false);
+    expect(toAccept(c({ state: 'notrun', notRun: true }))).toBe(false);
+    expect(toAccept(c({ state: 'waiting', wait: true }))).toBe(false);
+    expect(toAccept(c({ state: 'unknown' }))).toBe(true);
+    expect(toAccept(c({ state: 'fail', tri: 'Problem' }))).toBe(true);
+  });
+  it('a person gate the Stage does not run, or one its level let pass, asks nobody', () => {
+    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'none', na: true })], 'prod')).toBe('');
+    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'pass', tri: 'OK', own: true })], 'prod')).toBe('');
+    expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'notrun', notRun: true })], 'prod')).toMatch(/still asks a person/);
+  });
 });
