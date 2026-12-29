@@ -388,8 +388,8 @@ jobs:
       the text diet (maintainer 2026-12-29): every route of the route map and the extra flow routes, under the default
       fleet, ?scale=1000, ?empty=1 and ?state=long at 1440 and 390, once settled: a list row, card, chip and caption shows
       at most its words of src/app/kit/textBudget.ts (one config); no visible sentence repeats the page's own heading or
-      scope; no absolute timestamp is shown outside a tooltip or a history table. Ratchets on its known-defects.yaml jobs:
-      entry
+      scope; no absolute timestamp is shown outside a tooltip or a history table. Will ratchet on its known-defects.yaml jobs:
+      entry; run by hand (node e2e-functional/text-budget.mjs) until its first CI baseline lands
     routes:
       - every route of route-map.yaml and extra-routes.yaml
   - job: goal-divergence

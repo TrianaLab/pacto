@@ -612,7 +612,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#todo-rail [data-act]')).toBeNull();
     expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
-    expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
+    expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders'); // one figure, one place: Build counts the ladders
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
     // R6-04 (RC12): the key explains the badge without a sample number that reads as a count

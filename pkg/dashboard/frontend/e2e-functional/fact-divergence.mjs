@@ -11,7 +11,8 @@
 //            quiet; then the page is read (COLLECT) and held to the served answers the page itself read (ANSWERS), and to
 //            a fresh server read (SERVED) for a fact it drew without ever reading it
 // No allowlist and no baseline: every violation of rules 1 to 7 fails the job. Rule 8 (one figure, one place, 2026-12-29)
-// ratchets: its known-defects.yaml jobs: entry (fact-divergence-rule8) holds the count still red, one more fails the job. PROBE=1 runs the probes only; every run runs them first.
+// ratchets: its known-defects.yaml jobs: entry (fact-divergence-rule8) holds the count still red, one more fails the job;
+// with no entry yet it reports only. PROBE=1 runs the probes only; every run runs them first.
 // SHARD=i/n takes every n-th combo from the i-th; COMBOS=a,b picks combos by name; ROUTES=<regex> narrows the routes.
 // Output: ART/fact-divergence-<shard>.txt (every violation: rule, route, fixture, persona, key, values seen, where).
 import fs from 'fs';
@@ -120,7 +121,8 @@ const out = path.join(ENV.ART, `fact-divergence-${SH}.txt`);
 fs.writeFileSync(out, [`# fact-divergence ${new Date().toISOString()} · combos ${combos.map((c) => c.name).join(', ')} · ${ROUTES.length} routes`, '',
   '## per rule', ...Object.entries(RULE).map(([k, t]) => `rule ${k} (${t}): ${counts[k]}`), '', '## violations', ...all.map(line), '', '## pages read', ...log].join('\n') + '\n');
 // rule 8 ratchets (its jobs: entry, one cap per combo shard as the walk splits them); rules 1 to 7 never do
-const kd8 = (KD.jobs || []).find((j) => j.job === 'fact-divergence-rule8'); const cap8 = kd8 ? (Array.isArray(kd8.findings) ? kd8.findings[SH] ?? 0 : kd8.findings) : 0;
+// ponytail: until its first CI baseline lands (every combo measured), rule 8 with no jobs: entry reports and fails nothing
+const kd8 = (KD.jobs || []).find((j) => j.job === 'fact-divergence-rule8'); const cap8 = kd8 ? (Array.isArray(kd8.findings) ? kd8.findings[SH] ?? 0 : kd8.findings) : Infinity;
 const r8 = all.filter((v) => v.a === 8); const held8 = r8.length <= cap8; const fails = all.filter((v) => v.a !== 8 || !held8);
 for (const v of all) console.log((v.a === 8 && held8 ? 'red  ' : 'FAIL ') + line(v));
 if (kd8 && r8.length < cap8) console.log(`note fact-divergence-rule8: ${r8.length} findings, fewer than the baseline ${cap8}: lower findings: in its known-defects.yaml jobs: entry`);
