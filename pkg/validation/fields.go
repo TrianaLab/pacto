@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -21,6 +22,22 @@ import (
 // copy of its own. Every message is a sentence that starts with a word (a
 // capital letter, never a quoted value) and ends with a full stop
 // (TestFieldMessagesAreSentences), so no surface reworks it.
+
+// Sentence is m as a field message says it: its first letter a capital and
+// a full stop last. A refusal whose words come from an error (Go's errors
+// start lower-case and end bare) is said through it at the field.
+func Sentence(m string) string {
+	m = strings.TrimSpace(m)
+	if m == "" {
+		return m
+	}
+	r, n := utf8.DecodeRuneInString(m)
+	m = string(unicode.ToUpper(r)) + m[n:]
+	if !strings.HasSuffix(m, ".") {
+		m += "."
+	}
+	return m
+}
 
 // FieldRule names one field rule.
 type FieldRule string
