@@ -57,6 +57,19 @@ test.describe('UC-ENVIRONMENTS: Build journeys', () => {
     await expect(view(page).locator('.svc-lad [data-rung]'), `${where}: main reads test, staging, prod`).toHaveText([/test/, /staging/, /prod/]);
     await expect(view(page).locator('.svc-lad [data-checks]').last(), `${where}: 6 platform checks into prod`).toHaveAttribute('data-checks', '6');
   };
+  // R17-25 (RC69): one flow for people: the mode comes first, the same steps in both modes, and the line above the primary
+  // says where the change goes (the platform map for one that lasts, the service's contract for a temporary one)
+  test('[UC-ENVIRONMENTS] edge: a new environment is one flow in both modes, each saying where it goes', async ({ page }) => {
+    await open(page, '#/build/path?focus=new:env', { as: 'pat' });
+    const f = view(page).locator('[data-envc]');
+    await expect(f.locator('[data-envc-steps]'), 'the same steps in both modes').toContainText('How long it lasts');
+    await f.locator('[data-envc-name]').fill('perf-env');
+    await expect(f.locator('[data-envc-goes="persistent"]'), 'one that lasts goes to the platform map').toContainText('perf-env goes to team platform as a platform-map change');
+    await expect(f.locator('[data-envc-add]'), 'its primary names it').toHaveText('Add perf-env');
+    await f.locator('[data-envc-life="temporary"]').check();
+    await expect(f.locator('[data-envc-steps]'), 'the steps stay the same').toContainText('How long it lasts');
+    await expect(f.locator('[data-envc-goes="temporary"]'), 'a temporary one runs for its service').toContainText('perf-env runs for');
+  });
   test('[UC-ENVIRONMENTS] happy: J2 adds staging between test and prod on the main ladder and publishes it, checks staying into prod', async ({ page }) => {
     await open(page, '#/', { as: 'pat' });
     const c = counter(page);
