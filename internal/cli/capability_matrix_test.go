@@ -34,6 +34,12 @@ func (g gap) key() string { return g.Surface + ": " + g.Task + g.Command + g.Goa
 
 var workstream = regexp.MustCompile(`^(W([1-9]|1[0-3])|rule)$`)
 
+// gapSurfaces are the surfaces a test holds gaps.yaml to: cli, mcp and docs
+// (TestCapabilityBySurface), cli-group (TestRootHelpIsOneScreen) and
+// dashboard and dashboard-label (the dashboard's kit/tasks.test.ts). An entry
+// on any other surface no test would ever find stale, so it fails here.
+var gapSurfaces = []string{"cli", "mcp", "docs", "cli-group", "dashboard", "dashboard-label"}
+
 // readGaps reads the matrix's holes, each with an owner and a reason; under
 // PACTO_WAVE_FINAL=1 only the rule-kept holes remain.
 func readGaps(t *testing.T) []gap {
@@ -47,6 +53,9 @@ func readGaps(t *testing.T) []gap {
 		t.Fatal(err)
 	}
 	for _, g := range gaps {
+		if !slices.Contains(gapSurfaces, g.Surface) {
+			t.Errorf("%s: surface %q is none of %v, so no test holds the entry", g.key(), g.Surface, gapSurfaces)
+		}
 		if !workstream.MatchString(g.Owner) || g.Why == "" {
 			t.Errorf("%s: owner %q is no workstream W1-W13 or rule, or it says no why", g.key(), g.Owner)
 		}

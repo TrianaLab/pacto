@@ -7,7 +7,7 @@ import { teamKey, teamSaid, uniqueTeams } from '../../lib/team.ts';
 import { pathOf, nav } from '../ui.svelte.ts';
 import { HOST_KEYS, seg } from '../data/urlParams.ts';
 import { LEXICON, ALIASES, BUILD_LEVELS } from './vocab.ts';
-import { builderHref } from './doors.ts';
+import { builderHref, DOOR_TITLE } from './doors.ts';
 import { when as answer, type May } from './acting.ts';
 import { personName, zoneName, samePerson } from '../../lib/format.ts';
 import { noteShown } from '../../lib/live.svelte.ts';
@@ -180,7 +180,7 @@ export const stepDownCrumb = (q: URLSearchParams, offering = ''): [string, strin
   const back = q.get('back') ?? '', from = q.get('from') ?? '';
   // R5-26 (RC26): the trail is the path taken: a service's Edit (its page, then Edit), or the new service's builder
   const svcEdit = /^#\/services\/[^/?]+\?/.test(back);
-  const head: [string, string][] = back.startsWith('#/') && from ? (svcEdit ? [[from, `#/services/${encodeURIComponent(from)}`], ['Edit', back]] : [[from, back]]) : [['The catalog', '#/build/catalog']];
+  const head: [string, string][] = back.startsWith('#/') && from ? (svcEdit ? [[from, `#/services/${encodeURIComponent(from)}`], ['Edit', back]] : [[from, back]]) : [[DOOR_TITLE.catalog, '#/build/catalog']];
   if (!offering) return head;
   const lv = q.get('tab') === 'built' ? levelOf(q) : 2;
   const to = (n: number) => stepDownHref(offering, back.startsWith('#/') ? back : '', back.startsWith('#/') ? from : '', n);

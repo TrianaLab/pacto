@@ -255,3 +255,64 @@ func TestToolTableInDocs(t *testing.T) {
 		t.Error("a page with no markers took the table")
 	}
 }
+
+// TestToolFamiliesTableMatchesTheRegistry (W0c): the MCP reference's
+// hand-written "Tool families and their boundaries" table, under the
+// generated one, names in its Tools cells the tools Families holds: the
+// Authoring rows are Contract files and Building blocks, the Fleet query rows
+// are Fleet reads, and "Outside these families" names Catalog and This
+// server. W10 trims the section to its boundaries and deletes this copy and
+// this test; PACTO_WAVE_FINAL=1 fails while it is still there.
+func TestToolFamiliesTableMatchesTheRegistry(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/mcp-reference.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, sec, ok := strings.Cut(string(raw), "\n## Tool families and their boundaries\n")
+	if !ok {
+		t.Skip("the hand-written families table is gone (W10); delete this test")
+	}
+	if os.Getenv("PACTO_WAVE_FINAL") == "1" {
+		t.Error("docs/mcp-reference.md still copies the tool families by hand (owner W10)")
+	}
+	sec, _, _ = strings.Cut(sec, "\n## ")
+	tool := regexp.MustCompile("`(pacto_[a-z_]+)`")
+	named := func(s string) []string {
+		var out []string
+		for _, m := range tool.FindAllStringSubmatch(s, -1) {
+			out = append(out, m[1])
+		}
+		slices.Sort(out)
+		return slices.Compact(out)
+	}
+	of := func(names ...string) []string {
+		var out []string
+		for _, f := range Families {
+			if slices.Contains(names, f.Name) {
+				out = append(out, f.Tools...)
+			}
+		}
+		slices.Sort(out)
+		return out
+	}
+	cells := map[string]string{}
+	for _, l := range strings.Split(sec, "\n") {
+		if c := strings.Split(l, "|"); len(c) > 3 && strings.HasPrefix(strings.TrimSpace(c[1]), "**") {
+			fam := strings.Trim(strings.SplitN(strings.TrimSpace(c[1]), "**", 3)[1], "* ")
+			cells[fam] += c[2]
+		}
+		if rest, ok := strings.CutPrefix(l, "Outside these families:"); ok {
+			before, _, _ := strings.Cut(rest, "The publish and delivery tools")
+			cells["Outside"] = before
+		}
+	}
+	for row, want := range map[string][]string{
+		"Authoring":   of("Contract files", "Building blocks"),
+		"Fleet query": of("Fleet reads"),
+		"Outside":     of("Catalog", "This server"),
+	} {
+		if got := named(cells[row]); !slices.Equal(got, want) {
+			t.Errorf("docs/mcp-reference.md %q names %v, tasks.Families holds %v", row, got, want)
+		}
+	}
+}

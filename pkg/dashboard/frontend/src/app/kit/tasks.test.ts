@@ -4,7 +4,7 @@
 // pkg/tasks/testdata/gaps.yaml names the hole with the workstream that fills it (internal/cli TestCapabilityBySurface
 // holds the CLI, MCP and docs columns over the same file).
 import { it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import TASKS from '../../lib/generated/tasks.json' with { type: 'json' };
@@ -18,6 +18,21 @@ const key = (surface: string, what: string) => `${surface}: ${what}`;
 
 it('every Build door reads its title and line from the task registry', () => {
   expect(BUILD_DOORS.map((d) => [d.id, d.t, d.says])).toEqual(TASKS.doors.map((d) => [d.id, d.title, d.says]));
+});
+
+// a trail part, back link or origin is a [label, address] pair: one that names a door by hand keeps the old title when
+// the glossary renames it, so every such pair reads kit/doors.ts DOOR_TITLE
+it('names a Build door beside an address only through DOOR_TITLE', () => {
+  const src = join(__dirname, '../..');
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pair = new RegExp(`['"\`](${TASKS.doors.map((d) => esc(d.title)).join('|')})['"\`]\\s*,\\s*['"\`]#/`);
+  for (const d of TASKS.doors) expect(pair.test(`['${d.title}', '#/build']`), `the detector catches ${d.title} written by hand`).toBe(true);
+  const hits: string[] = [];
+  for (const f of readdirSync(src, { recursive: true }) as string[]) {
+    if (!/\.(ts|svelte)$/.test(f) || /\.test\.ts$|testkit|generated/.test(f)) continue;
+    readFileSync(join(src, f), 'utf8').split('\n').forEach((l, i) => { if (pair.test(l)) hits.push(`${f}:${i + 1}`); });
+  }
+  expect(hits).toEqual([]);
 });
 
 it('every task behind a door has a Build goal there, every goal names a task and its label is the task name, or a gap names the hole', () => {

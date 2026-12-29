@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -55,6 +56,28 @@ func TestTaskNamesUseTheGlossary(t *testing.T) {
 		}
 		if strings.TrimSpace(task.Name) == "" {
 			t.Error("a task with no name")
+		}
+	}
+}
+
+// TestDoorTitlesAreGlossaryNames (#706 B4, W0c): each Build door's title is a
+// dashboard label of the glossary row its ID names, so renaming a door in the
+// glossary (pkg/glossary, the name source) fails here until Doors follows; the
+// dashboard reads Doors through tasks.json (TestTasksMirror) and every trail
+// that names a door reads kit/doors.ts DOOR_TITLE (kit/tasks.test.ts).
+func TestDoorTitlesAreGlossaryNames(t *testing.T) {
+	rows := map[string]glossary.Row{}
+	for _, r := range glossary.Rows() {
+		rows[r.ID] = r
+	}
+	for _, d := range Doors {
+		r, ok := rows[d.ID]
+		if !ok {
+			t.Errorf("door %q names no glossary row", d.ID)
+			continue
+		}
+		if !slices.Contains(r.Dashboard, d.Title) {
+			t.Errorf("door %q is titled %q, which the glossary row %q does not list among its dashboard labels %v", d.ID, d.Title, d.ID, r.Dashboard)
 		}
 	}
 }

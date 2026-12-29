@@ -114,7 +114,7 @@
 - {rule: provisioning-reporter/provider-adapter, path: internal/mcp/, count: 3, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: provisioning-reporter/provider-adapter, path: pkg/detect/, count: 1, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: skills/pacto-skill, path: cmd/gendocs/, count: 1, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
-- {rule: skills/pacto-skill, path: docs/, count: 11, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
+- {rule: skills/pacto-skill, path: docs/, count: 11, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it (2 of the 11 are the generated tool table, rendered from tasks.Families, and its llms-full.txt copy)"}
 - {rule: skills/pacto-skill, path: internal/cli/, count: 1, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
 - {rule: skills/pacto-skill, path: internal/mcp/, count: 5, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
 - {rule: skills/pacto-skill, path: pkg/tasks/, count: 2, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; the tool families moved from internal/mcp to the task registry in W0c"}

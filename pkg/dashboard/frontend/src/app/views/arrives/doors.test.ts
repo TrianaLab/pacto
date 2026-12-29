@@ -5,6 +5,7 @@ import { serveFacts, settle } from '../../data/facts.testkit.ts';
 import { it, expect, afterEach, describe } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS } from '../../kit/vocab.ts';
+import { DOOR_TITLE } from '../../kit/doors.ts';
 import { CF_GOALS, CF_FLOWS, cfGoalHref } from '../../data/api/arrives.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
 import { route } from '../../router.ts';
@@ -96,7 +97,7 @@ it('draws the three doors on Build, each with its level and count, and no second
   const doors = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-door]')];
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
     // the service door's address is the one BUILD_DOORS names (R6-24: from=build once lane shell's vocab hunk lands)
-    ['service', BUILD_DOORS[0].h, 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
+    ['service', BUILD_DOORS[0].h, DOOR_TITLE.service], ['platform', '#/build/path', DOOR_TITLE.platform], ['catalog', '#/build/catalog', DOOR_TITLE.catalog]]);
   // cold test 13 C22: each door names every level it opens with that level's one line, from the shared glossary
   expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}`);
   expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch]) => `The ${n}: ${ch}`));

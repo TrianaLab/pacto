@@ -1,6 +1,10 @@
 import { withArticle } from './words.ts';
 // the Build doors' titles and lines are the task registry's (pkg/tasks Doors, mirrored by TestTasksMirror)
 import TASKS from '../../lib/generated/tasks.json' with { type: 'json' };
+// DOOR_TITLE (#706 B4): each Build door's one title, the task registry's (pkg/tasks Doors, held to the glossary's dashboard
+// labels by TestDoorTitlesAreGlossaryNames). Every trail, back link and origin that names a door reads it here;
+// kit/tasks.test.ts fails a door title written by hand beside an address.
+export const DOOR_TITLE = Object.fromEntries(TASKS.doors.map((d) => [d.id, d.title])) as Record<'service' | 'platform' | 'catalog', string>;
 // RC25 (audit r3 W33, B1), the builder door registry: every link or navigation into the service builder is built here,
 // from the intent it opens with and the origin it was opened from, so the builder always opens on that intent, keeps the
 // shell as the person left it, names the origin in its trail and returns there on Done and after a removal. views/arrives/doors.test.ts
@@ -14,7 +18,7 @@ import TASKS from '../../lib/generated/tasks.json' with { type: 'json' };
 export const BUILDER_ORIGINS = {
   build: ['Build', '#/build'],
   offerings: ['Offerings', '#/offerings?tab=start'],
-  catalog: ['The catalog', '#/build/catalog'],
+  catalog: [DOOR_TITLE.catalog, '#/build/catalog'],
   home: ['Home', '#/'],
   delivery: ['Delivery', '#/delivery'],
   vulnerabilities: ['Vulnerabilities', '#/?show=all&lens=security'],
@@ -49,7 +53,7 @@ export const DOOR_ONCE = new Set(['add', 'gp', 'adopt', 'declare', 'name', 'thro
 export const DOOR_UNTIL_DONE = new Set(['find', 'draft']);
 // doorSaid (R5-27, RC25): what the builder is doing, from the door's intent alone, the last part of its trail. scope: the
 // service it edits ('' before one is picked); inPlace: the trail already names that service (an edit on its page)
-export const NEW_SERVICE_WORD = TASKS.doors.find((d) => d.id === 'service')!.title;
+export const NEW_SERVICE_WORD = DOOR_TITLE.service;
 // R6-24 (RC25): the New service door's own words, the sidebar entry's: the plain door's title and the last part of its trail
 export const NEW_SERVICE_DOOR = 'New service';
 // fresh: the service it edits is a new one, started here and not published yet (never "Change <a name nobody published>")
