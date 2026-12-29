@@ -60,7 +60,7 @@ func blockUses(snap *FleetSnapshot, kind block.Kind, r block.Ref) ([]block.Use, 
 	case block.KindOffering:
 		out, partial = offeringUses(q, snap, providers)
 	case block.KindService:
-		out, partial = serviceRefUses(snap, providers[0])
+		out, partial = serviceRefUses(q, providers[0])
 	}
 	if kind != block.KindOffering {
 		names = blockConsumers(q, snap, providers, kind == block.KindService && r.Version != "", r.Version)
@@ -90,48 +90,28 @@ type RouteBehind struct {
 // routesBehind are the configurations that send to the service s through
 // a use (serviceRefUses), as its detail lists them; none when nothing
 // does.
-func routesBehind(snap *FleetSnapshot, s *ServiceRecord) []RouteBehind {
-	uses, _ := serviceRefUses(snap, s.Key)
+func routesBehind(q *Query, s *ServiceRecord) []RouteBehind {
 	var out []RouteBehind
-	for _, u := range uses {
+	for _, u := range q.refUses(s.Key) {
 		cfg, _, _ := strings.Cut(u.Via, ".")
 		out = append(out, RouteBehind{Service: u.Service, Configuration: cfg})
 	}
 	return out
 }
 
-// serviceRefUses is a use per service reference (RelationshipServiceRef)
-// to provider that the newest contract read of a service sets, sorted by
-// place: the configuration and path it sets (Via), the name it uses, and
-// the environment and cluster of the consumer's target in the edge's
-// cluster. A configuration of such a contract whose slots do not read,
-// and that names provider anywhere in its values, makes the answer
-// partial: whether it uses provider is unknown.
-func serviceRefUses(snap *FleetSnapshot, provider ServiceKey) ([]block.Use, string) {
-	var out []block.Use
+// serviceRefUses is refUses of provider, partial when a configuration of
+// a service's newest contract whose slots do not read names provider
+// anywhere in its values: whether it uses provider is unknown.
+func serviceRefUses(q *Query, provider ServiceKey) ([]block.Use, string) {
+	out := q.refUses(provider)
 	_, name := ParseServiceKey(provider)
-	newest := map[ServiceKey]*ContractRevision{}
-	for key, rec := range snap.Services {
-		newest[key] = NewestRevision(snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
-	}
-	for _, rel := range snap.Relationships {
-		rec := snap.Services[rel.FromService]
-		if rel.Type != RelationshipServiceRef || rel.ToService != provider || newest[rel.FromService] == nil || newest[rel.FromService].Key != rel.FromRevision {
-			continue
-		}
-		serves, _, _ := UsedName(snap, rel)
-		env, cluster := ConsumerPlace(snap, rec, rel.Cluster)
-		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
-	}
-	slices.SortFunc(out, func(a, b block.Use) int {
-		return cmp.Or(strings.Compare(a.Place, b.Place), strings.Compare(a.Via, b.Via))
-	})
 	var unread []string
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		rev := newest[key]
+	for _, key := range slices.Sorted(maps.Keys(q.snap.Services)) {
+		rec := q.snap.Services[key]
+		rev := NewestRevision(q.snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
 		for _, cfg := range revConfigurations(rev) {
-			if _, why := ConfigurationSlots(snap, rev, cfg.Name); why != "" && setsAnywhere(cfg.Values, name) {
-				unread = append(unread, snap.Services[key].Name+" "+cfg.Name+" ("+why+")")
+			if _, why := ConfigurationSlots(q.snap, rev, cfg.Name); why != "" && setsAnywhere(cfg.Values, name) {
+				unread = append(unread, rec.Name+" "+cfg.Name+" ("+why+")")
 			}
 		}
 	}
@@ -139,6 +119,54 @@ func serviceRefUses(snap *FleetSnapshot, provider ServiceKey) ([]block.Use, stri
 		return out, "the slots of " + strings.Join(unread, ", ") + " were not read, so whether they use " + name + " is unknown"
 	}
 	return out, ""
+}
+
+// refUses is a use per service reference to provider that the newest
+// contract read of a service sets (q.serviceRefs), sorted by place: the
+// configuration and path it sets (Via), the name it uses, and the
+// environment and cluster of the consumer's target in the edge's cluster.
+func (q *Query) refUses(provider ServiceKey) []block.Use {
+	var out []block.Use
+	for _, rel := range q.serviceRefs()[provider] {
+		rec := q.snap.Services[rel.FromService]
+		serves, _, _ := UsedName(q.snap, *rel)
+		env, cluster := ConsumerPlace(q.snap, rec, rel.Cluster)
+		out = append(out, block.Use{Service: rec.Name, Environment: env, Cluster: cluster, Serves: serves, Via: rel.Via, Place: usePlace(rec, env, cluster, rel.Via)})
+	}
+	slices.SortFunc(out, func(a, b block.Use) int {
+		return cmp.Or(strings.Compare(a.Place, b.Place), strings.Compare(a.Via, b.Via))
+	})
+	return out
+}
+
+// serviceRefs is every service reference (RelationshipServiceRef) the
+// newest contract read of a service sets, by provider, in relationship
+// order, once per query: each detail, caller list and use answer reads a
+// provider's own, never every relationship and every service's newest
+// revision again (a caller list per change consumer read them all, 32 MiB
+// per facts answer at x1000).
+func (q *Query) serviceRefs() map[ServiceKey][]*Relationship {
+	return q.Memo("fleet.serviceRefs", func() any { return q.buildServiceRefs() }).(map[ServiceKey][]*Relationship)
+}
+
+func (q *Query) buildServiceRefs() map[ServiceKey][]*Relationship {
+	out := map[ServiceKey][]*Relationship{}
+	newest := map[ServiceKey]*ContractRevision{}
+	for i := range q.snap.Relationships {
+		rel := &q.snap.Relationships[i]
+		if rel.Type != RelationshipServiceRef {
+			continue
+		}
+		rev, ok := newest[rel.FromService]
+		if !ok {
+			rev = NewestRevision(q.snap, q.snap.Services[rel.FromService], func(r *ContractRevision) bool { return r.Contract != nil })
+			newest[rel.FromService] = rev
+		}
+		if rev != nil && rev.Key == rel.FromRevision {
+			out[rel.ToService] = append(out[rel.ToService], rel)
+		}
+	}
+	return out
 }
 
 // usePlace names the use rec sets at via, in env and cluster:
@@ -432,7 +460,7 @@ func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
 	if s == nil {
 		return nil
 	}
-	return routesBehind(q.snap, s)
+	return routesBehind(q, s)
 }
 
 // LadderFollowers is who follows the ladder name under the platform map m

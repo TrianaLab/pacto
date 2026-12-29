@@ -16,6 +16,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -54,8 +55,36 @@ func reachDemoWith(t *testing.T, with func(*dashboard.Options, *storyWorld)) (*d
 	if with != nil {
 		with(&opts, w)
 	}
+	if opts.Now != nil {
+		// one clock for the dashboard and its delivery: a dashboard pinned to its fleet's instant (demoNow, when the
+		// package loaded) judges the promoter's heartbeat at that instant, so a delivery stamping it on the wall clock
+		// renewed its Lease in the future once the package had run 5 s, and every Stage read paused (the facts read
+		// before and after that edge disagreed: alone at random, always after the x1000 scale walk)
+		w.delivery.now = opts.Now
+	}
 	srv, h := demoDashboard(opts)
 	return srv, h, w
+}
+
+// TestReachDemoKeepsOneClock: a dashboard pinned to an instant an hour before the wall clock (a package run that long
+// past its load, where demoNow sits) reads its delivery's Stages as one pinned to the wall clock does: the promoter's
+// heartbeat is the dashboard's own instant, never one from its future that pauses every Stage.
+func TestReachDemoKeepsOneClock(t *testing.T) {
+	paused := func(at time.Time) int {
+		_, h, _ := reachDemoWith(t, func(o *dashboard.Options, w *storyWorld) {
+			w.delivery.wire(o)
+			o.Now = func() time.Time { return at }
+		})
+		var a facts.Answer
+		if code := call(t, h, "GET", "/api/facts?keys=stages.paused", "", &a); code != 200 || len(a.Facts) != 1 || !a.Facts[0].Known {
+			t.Fatalf("stages.paused at %v: %d %+v", at, code, a)
+		}
+		return a.Facts[0].Total
+	}
+	now := time.Now()
+	if wall, past := paused(now), paused(now.Add(-time.Hour)); wall != past || wall == 0 {
+		t.Errorf("an hour back the dashboard reads %v Stages paused, %v on the wall clock", past, wall)
+	}
 }
 
 // getJSON reads path through h into out.

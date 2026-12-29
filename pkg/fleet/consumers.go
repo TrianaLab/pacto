@@ -41,16 +41,10 @@ func (q *Query) UseConsumers(name string) []UseConsumer {
 func (q *Query) useConsumersOf(s *ServiceRecord) []UseConsumer {
 	provider := NewestRevision(q.snap, s, func(r *ContractRevision) bool { return r.Contract != nil })
 	var out []UseConsumer
-	for _, rel := range q.snap.Relationships {
-		if rel.Type != RelationshipServiceRef || rel.ToService != s.Key {
-			continue
-		}
+	for _, rel := range q.serviceRefs()[s.Key] {
 		rec := q.snap.Services[rel.FromService]
-		newest := NewestRevision(q.snap, rec, func(r *ContractRevision) bool { return r.Contract != nil })
-		if newest == nil || newest.Key != rel.FromRevision {
-			continue
-		}
-		serves, _, _ := UsedName(q.snap, rel)
+		newest := q.snap.Revisions[rel.FromRevision]
+		serves, _, _ := UsedName(q.snap, *rel)
 		env, cluster := ConsumerPlace(q.snap, rec, rel.Cluster)
 		c := UseConsumer{Service: rec.Key, Via: rel.Via, Serves: serves, Environment: env, Cluster: cluster}
 		c.Tenant, c.Admitted = q.admission(provider, s.Name, rec, newest, rel.Via, serves, env)
