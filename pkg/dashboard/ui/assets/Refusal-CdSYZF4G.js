@@ -1,0 +1,1 @@
+import{Ft as e,Uc as t}from"./index-C3Q3_VIV.js";function n(n,r){let i=t(r,`tone`,3,`err`),a=t(r,`owner`,3,``);e(n,{state:`refused`,get r(){return r.r},get tone(){return i()},get owner(){return a()}})}export{n as t};

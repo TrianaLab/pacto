@@ -1,1 +1,0 @@
-import{Ds as e,Yl as t,jl as n,ql as r,qs as i}from"./index-D39pezzl.js";var a=t(null),o=null,s=()=>{if(!o){let e=i.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return n(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};

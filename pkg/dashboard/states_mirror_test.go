@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // statesFile is the dashboard's copy of the server's state words
@@ -41,6 +42,28 @@ func TestPositioningMirror(t *testing.T) {
 		Tagline string `json:"tagline"`
 		Doors   []door `json:"doors"`
 	}{positioning.Tagline, doors})
+}
+
+// TestTasksMirror fails when the task registry's Build doors or the tasks
+// that start behind one (pkg/tasks) change and the dashboard's copy does
+// not: Build's door titles and lines, and app/kit/tasks.test.ts holds every
+// Build goal to a task.
+func TestTasksMirror(t *testing.T) {
+	type task struct {
+		Name string `json:"name"`
+		Door string `json:"door,omitempty"`
+		Goal string `json:"goal,omitempty"`
+	}
+	var out []task
+	for _, tk := range tasks.Tasks() {
+		if tk.Door != "" || tk.Goal != "" {
+			out = append(out, task{tk.Name, tk.Door, tk.Goal})
+		}
+	}
+	mirror(t, "frontend/src/lib/generated/tasks.json", struct {
+		Doors []tasks.Door `json:"doors"`
+		Tasks []task       `json:"tasks"`
+	}{tasks.Doors, out})
 }
 
 func mirror(t *testing.T, file string, v any) {

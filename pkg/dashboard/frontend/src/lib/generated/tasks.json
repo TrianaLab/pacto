@@ -1,0 +1,51 @@
+{
+  "doors": [
+    {
+      "id": "service",
+      "title": "A service",
+      "says": "Start a new service or change one: what it uses, its data, routes and certificates."
+    },
+    {
+      "id": "platform",
+      "title": "The platform",
+      "says": "Where services run and under which rules: environments, the order a version moves through them (its ladder), gates, data sources and agent permissions. It sits apart from the levels: each of them runs there."
+    },
+    {
+      "id": "catalog",
+      "title": "The catalog",
+      "says": "What teams can use: offer what you built, save it as a golden path or add one from a reference. Go as deep as you need:"
+    }
+  ],
+  "tasks": [
+    {
+      "name": "Create a service",
+      "door": "service",
+      "goal": "service"
+    },
+    {
+      "name": "Offer to teams",
+      "door": "catalog",
+      "goal": "offer"
+    },
+    {
+      "name": "Combine blocks into one offering",
+      "door": "catalog",
+      "goal": "combine"
+    },
+    {
+      "name": "Install a producer and limit its scope",
+      "door": "platform",
+      "goal": "producer"
+    },
+    {
+      "name": "Add an environment from an offering",
+      "door": "platform",
+      "goal": "environment"
+    },
+    {
+      "name": "Add a gate to a promotion step",
+      "door": "platform",
+      "goal": "gate"
+    }
+  ]
+}
