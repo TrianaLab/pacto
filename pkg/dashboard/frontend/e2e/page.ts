@@ -43,7 +43,7 @@ export async function settle(page: Page): Promise<void> {
 export async function loaded(page: Page) {
   await expect(page.locator('h1').first()).toBeVisible({ timeout: 30_000 });
   await expect.poll(() => page.evaluate(() =>
-    !document.querySelector('[aria-busy="true"]:not([data-after-draw])') &&
+    !document.querySelector('[aria-busy="true"]:not([data-after-draw], [data-after-draw] *)') &&
     ![...document.querySelectorAll('main *')].some((el) => /^Loading\b/.test((el.textContent ?? '').trim()) && (el as HTMLElement).offsetParent !== null && el.children.length === 0)),
   { timeout: 30_000, intervals: [25] }).toBe(true);
 }

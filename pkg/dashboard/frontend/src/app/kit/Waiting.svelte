@@ -55,7 +55,9 @@
   const again = () => { if (booting()) { location.reload(); return; } retried(); retryAll(); };
 </script>
 
-<div class="waiting" data-waiting {...rest}>
+<!-- a part still read is busy (aria-busy): the page has not drawn its answer while any part says it reads, so nothing
+     drawn moves when the part lands (the stress spec's layout shift after drawn) -->
+<div class="waiting" data-waiting aria-busy="true" {...rest}>
   <p class="more" role="status"><span class="spin" aria-hidden="true">◌</span> {load ? said(say) : say}{#if load}{' '}<span class="more" data-waiting-load>({load})</span>{/if}{#if secs >= 2}{' '}<span class="more" aria-hidden="true" data-waiting-secs>{secs} s</span>{/if}</p>
   {#if late && one}
     <p class="callout warn" role="alert" data-waiting-late>This is taking longer than usual. Pacto is still waiting for {waitingFor()}.
