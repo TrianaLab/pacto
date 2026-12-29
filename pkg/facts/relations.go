@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // Relations (unified audit round 17, rule 7 "related facts agree"): the rules
@@ -44,6 +45,9 @@ import (
 //     Key is a row of Parts[0], the fleet's figure a fleet card draws instead (todo.decide is part of decisions.waiting).
 //     Every other fact never reads its viewer (examples/demo TestFleetFactsIgnoreTheViewer). One per person-scoped key,
 //     made from the registry itself (R17-04: "3 decisions wait at a gate" for Alice and 0 for Val on one Everything view)
+//   - partition  Key over the whole fleet is Key over each business domain the fleet holds, plus the services with no domain
+//     (fleet.NoBusinessDomain) and those whose domain Pacto cannot tell (fleet.UnknownBusinessDomain): each service is in
+//     exactly one, so Home's figure is its domains' figures added up (an Invalid contract's service is of no known domain)
 //   - names    every environment service.versionStates names a running version in is one status.perEnv's record of
 //     names that version in: no surface says "a version Pacto cannot name" for a version the ladder names
 //
@@ -93,6 +97,7 @@ const (
 	RelOneWord   = "oneword"
 	RelAddressed = "addressed"
 	RelWithin    = "within"
+	RelPartition = "partition"
 
 	RelSentDraft      = "sent-draft"
 	RelPristine       = "pristine"
@@ -143,6 +148,8 @@ var relations = []Relation{
 	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
 	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.fix", "todo.own.review"}, On: "person", Says: "your To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
 	{ID: "services=sum", Kind: RelSum, Key: "services", Parts: []string{"services.declared", "services.inferred"}, On: "view", Says: "the services are the declared and the inferred ones", Guard: guardFacts, Check: RelSum},
+	{ID: "services.error=domains", Kind: RelPartition, Key: "services.error", On: "view", Says: "the fleet's erring services are its domains' erring services, with the ones of no domain and of an unknown domain", Guard: guardFacts, Guards: []string{"examples/demo.TestFactsUIFixture"}},
+	{ID: "services.warning=domains", Kind: RelPartition, Key: "services.warning", On: "view", Says: "the fleet's services with a warning at worst are its domains', with the ones of no domain and of an unknown domain", Guard: guardFacts},
 	{ID: "services.problem=sum", Kind: RelSum, Key: "services.problem", Parts: []string{"services.error", "services.warning"}, On: "view", Says: "a service with a problem has an error or a warning at worst, never both", Guard: guardFacts, Check: RelSum},
 	{ID: "offerings.declared=sum", Kind: RelSum, Key: "offerings.declared", Parts: []string{"offerings.requestable", "offerings.unavailable"}, On: "person", Says: "the declared offerings are the ones you can add and the ones you cannot", Guard: guardFacts, Check: RelSum},
 	{ID: "offerings.notAvailable=sum", Kind: RelSum, Key: "offerings.notAvailable", Parts: []string{"offerings.unavailable", "offerings.found"}, On: "person", Says: "Not available to you is the declared ones you cannot add and what Pacto found running", Guard: guardFacts, Check: RelSum},
@@ -216,6 +223,8 @@ func (r Relation) Hold(in Input, s Scope) (bad []string, judged bool, err error)
 		return holdReason(in, s, r, at, got[r.Parts[0]])
 	case RelNames:
 		return holdNames(got[r.Key], got[r.Parts[0]], at), true, nil
+	case RelPartition:
+		return holdPartition(in, r, s, got[r.Key], at)
 	}
 	return nil, false, nil // a kind Hold has no rule for checks nothing
 }
@@ -256,6 +265,33 @@ func (r Relation) read(in Input, s Scope) (map[string]Fact, bool, error) {
 		got[k] = f
 	}
 	return got, true, nil
+}
+
+// holdPartition: over the whole fleet, r.Key's total is r.Key's totals over
+// every business domain the fleet holds, no domain and an unknown one added
+// up. A narrower scope is no partition of the fleet: nothing is judged there.
+func holdPartition(in Input, r Relation, s Scope, whole Fact, at string) ([]string, bool, error) {
+	if s != (Scope{}) {
+		return nil, false, nil
+	}
+	doms := []string{fleet.NoBusinessDomain, fleet.UnknownBusinessDomain}
+	for _, sv := range in.Q.SnapshotForSerialization().Services {
+		if sv.BusinessDomain != "" && !slices.Contains(doms, sv.BusinessDomain) {
+			doms = append(doms, sv.BusinessDomain)
+		}
+	}
+	n := 0
+	for _, d := range doms {
+		f, err := Compute(in, r.Key, Scope{Domain: d})
+		if err != nil || !f.Known {
+			return nil, false, err // a domain unread is no disagreement
+		}
+		n += f.Total
+	}
+	if n != whole.Total {
+		return []string{fmt.Sprintf("%s: %s is %d over the fleet, over its domains (no domain and an unknown one with them) %d", at, r.Key, whole.Total, n)}, true, nil
+	}
+	return nil, true, nil
 }
 
 // holdSum: r.Key's total is its parts' totals added up.

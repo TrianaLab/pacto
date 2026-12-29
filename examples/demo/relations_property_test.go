@@ -218,8 +218,9 @@ func TestRelationsGolden(t *testing.T) {
 				t.Errorf("%s names %s, which no fact answers", r.ID, k)
 			}
 		}
-		// an addressed relation of a person-scoped key no fleet figure counts holds on the page alone (rule 7)
-		if r.ID == "" || r.Says == "" || (fmt.Sprint(r.Parts) == "[]" && r.Kind != facts.RelAddressed) {
+		// an addressed relation of a person-scoped key no fleet figure counts holds on the page alone (rule 7); a partition
+		// reads its one key over every domain
+		if r.ID == "" || r.Says == "" || (fmt.Sprint(r.Parts) == "[]" && r.Kind != facts.RelAddressed && r.Kind != facts.RelPartition) {
 			t.Errorf("relation %+v names no id, words or parts", r)
 		}
 	}

@@ -41,6 +41,25 @@
   "check": "sum"
  },
  {
+  "id": "services.error=domains",
+  "kind": "partition",
+  "key": "services.error",
+  "on": "view",
+  "says": "the fleet's erring services are its domains' erring services, with the ones of no domain and of an unknown domain",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "guards": [
+   "examples/demo.TestFactsUIFixture"
+  ]
+ },
+ {
+  "id": "services.warning=domains",
+  "kind": "partition",
+  "key": "services.warning",
+  "on": "view",
+  "says": "the fleet's services with a warning at worst are its domains', with the ones of no domain and of an unknown domain",
+  "guard": "examples/demo.TestRelatedFactsAgree"
+ },
+ {
   "id": "services.problem=sum",
   "kind": "sum",
   "key": "services.problem",
