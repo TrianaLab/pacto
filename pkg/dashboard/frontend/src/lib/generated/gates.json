@@ -28,5 +28,19 @@
     "verify": "Verification",
     "vuln": "Vulnerability check",
     "window": "Change window"
+  },
+  "labels": {
+    "check": "the contract check gate",
+    "external": "the external check gate",
+    "impact": "the impact check gate",
+    "person": "the approval gate",
+    "policy": "the policy gate",
+    "readiness": "the readiness minimum gate",
+    "rollout": "the progressive rollout gate",
+    "runtime": "the runtime match gate",
+    "soak": "the soak time gate",
+    "verify": "the verification gate",
+    "vuln": "the vulnerability check gate",
+    "window": "the change window gate"
   }
 }

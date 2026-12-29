@@ -4,7 +4,7 @@
 // Change allowed cloud accounts, Change owner and every other owner-only editor read it from here. An agent keeps its own
 // rule: it proposes, a person publishes (changeBlocked).
 import { possessive } from './words.ts';
-import { teamSaid } from '../data/api/identity.ts';
+import { teamSaid } from '../../lib/team.ts';
 import { planChange, type BlockChangeBody, type BlockPlan } from '../data/flows/reads.ts';
 import { actor } from '../../lib/session.svelte.ts';
 import { may, when, type May } from '../data/flows/perm.ts';

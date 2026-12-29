@@ -1056,7 +1056,7 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"business_domain":   {Type: "string", Description: "Exact business domain, " + fleet.NoBusinessDomain + " for none or " + fleet.UnknownBusinessDomain + " for unknown"},
 			"offering":          {Type: "string", Description: "Services that provide this platform offering, and the offering itself"},
 			"consumes":          {Type: "string", Description: "Services that depend on or reference a provider of this platform offering"},
-			"serves":            {Type: "string", Description: "Services whose newest revision has a configuration whose interface serves this name to the services that use it (interface serves[].name)"},
+			"serves":            {Type: "string", Description: "Serving this name"},
 			"phase":             {Type: "string", Description: "With consumes: only the consumers with a provisioning status of that offering in this phase", Enum: fleet.PhaseBuckets()},
 			"environment":       {Type: "string", Description: "With kind=target, the targets in this environment; otherwise it needs consumes and phase: only the consumers whose provisioning status in that phase is in this environment. A name no visible revision declares and no visible target reports is said so in the limitations"},
 			"cluster":           {Type: "string", Description: "Cluster UID as meta.clusters lists it: targets in that cluster, services with a target or an inferred workload there and revisions a target there runs. Other kinds ignore it, so with no kind it lists those three. An id no cluster has answers an empty list with a CLUSTER_FILTER_UNKNOWN limitation"},

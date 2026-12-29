@@ -291,6 +291,7 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 				return nil, err
 			}
 			out := planView(p, "")
+			out.After = s.askPlanAfter(ctx, c)
 			if open != nil {
 				v := draftView(*open)
 				out.Joins = &v
@@ -313,6 +314,7 @@ func (s *Server) registerBlockDrafts(api huma.API, st BlockDrafts) {
 			}
 			p, ticket, err := w.PlanPending(requestFrom(ctx), d.Change)
 			out := planView(p, ticket)
+			out.After = s.blockPlanAfter(ctx, d.Change, s.mayPublishDraft(ctx, d))
 			if err == nil {
 				err = s.draftBase(ctx, d, p, &out)
 			}

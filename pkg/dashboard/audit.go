@@ -298,7 +298,28 @@ func (s *Server) getAudit(ctx context.Context, in *auditInput) (*auditOutput, er
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity(err.Error())
 	}
+	s.auditObjectKinds(ctx, &p)
 	return &auditOutput{Body: p}, nil
+}
+
+// auditObjectKinds sets each event's ObjectKind from the sources of the
+// caller's view of the fleet: what an object that is no service is, so no
+// page guesses it from the shape of its name.
+func (s *Server) auditObjectKinds(ctx context.Context, p *auditlog.Page) {
+	if s.opts.Fleet == nil {
+		return
+	}
+	_, view, err := s.fleetQueries(ctx)
+	if err != nil {
+		return // ponytail: no fleet read, no kind: the page links the object as a service, as for any name it does not know
+	}
+	kinds := map[string]string{}
+	for _, st := range view.SnapshotForSerialization().Sources {
+		kinds[st.ID] = map[bool]string{true: "cluster", false: "source"}[st.Kind == fleet.SourceKindTargetSnapshot]
+	}
+	for i := range p.Events {
+		p.Events[i].ObjectKind = kinds[p.Events[i].Object]
+	}
 }
 
 func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditExportOutput, error) {

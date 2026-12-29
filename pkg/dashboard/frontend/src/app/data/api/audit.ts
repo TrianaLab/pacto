@@ -1,6 +1,6 @@
 // The Audit log vocabulary and the one read of an object's events (frontend-01): what an event is in words, when, who,
 // where its object lives and its signature, shared by the Audit log page and every page's Audit log section.
-import { identity, operationName, dayTwo, isClusterSource, isMemberSource } from '../../kit/human.ts';
+import { identity, operationName, dayTwo } from '../../kit/human.ts';
 import { eventSignature } from '../flows/states.ts';
 import { is, wordOf } from '../states.ts';
 import { actionIs } from '../actions.ts';
@@ -67,9 +67,11 @@ export function audObjHref(e: AuditEvent): string {
   // service, and a temporary cluster is gone once its environment ends
   if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
   if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
-  if (isClusterSource(e.object)) return '#/sources/clusters';
+  // what an object that is no service is, as the server reads it from the fleet's sources (Event objectKind): a member
+  // cluster's target snapshot opens the clusters, any other source its own page, never a service's
+  if (e.objectKind === 'cluster') return '#/sources/clusters';
   // any other source a member cluster reports through has its own source page, never a service's
-  if (isMemberSource(e.object)) return `#/sources/${o}`;
+  if (e.objectKind === 'source') return `#/sources/${o}`;
   return `#/services/${o}`;
 }
 // A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared

@@ -809,7 +809,7 @@ describe('the frame on every entity page', () => {
     expect(document.body.textContent).toContain('Declare saves a new draft that supersedes draft-3');
     document.querySelector<HTMLButtonElement>('[data-declare="k8s:x/shop/Deployment/legacy-billing"]')!.click(); flushSync();
     await vi.waitFor(() => expect(document.querySelector('[role=dialog] [data-cf-publish]')).toBeTruthy());
-    expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [] });
+    expect(declared).toHaveBeenCalledWith({ serviceKey: 'k8s:x/shop/Deployment/legacy-billing', accept: [], supersedes: { tag: 'draft-3', digest: 'sha256:d' } });
     document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.click();
     await vi.waitFor(() => expect(accepted).toHaveBeenCalledTimes(2));
     expect(accepted.mock.calls.map((c) => (c[0] as { mode: string }).mode)).toEqual(['draft', 'withdraw']);

@@ -235,7 +235,7 @@ type BlockView struct {
 	// block, with every sensitive value a Secret reference.
 	InputSchema json.RawMessage `json:"inputSchema,omitempty" doc:"The JSON Schema of the values a consumer sends, every sensitive value a Secret reference"`
 	// InputSlots are the fields of InputSchema that name another block.
-	InputSlots []schemax.Slot `json:"inputSlots,omitempty" doc:"The fields of the input schema that name another block (a need or a use), so no reader reads the schema's keywords"`
+	InputSlots []schemax.Slot `json:"inputSlots,omitempty" doc:"Input schema fields that name another block"`
 	// Needs and Serves are, on a get's summary, the needs of the block's
 	// schema and the names its interface serves (block.Kernel.Summary).
 	Needs  []block.Need              `json:"needs,omitempty" doc:"The offerings its configuration schema needs another block to provide, each at the field it is set"`

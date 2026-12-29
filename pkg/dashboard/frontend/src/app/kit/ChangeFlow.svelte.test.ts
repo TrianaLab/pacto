@@ -335,7 +335,7 @@ describe('ChangeFlow', () => {
 // never "once published, the change is done"
 describe('the projected next step', () => {
   it('names delivery for a new version of a service', async () => {
-    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x', intentDigest: 'sha256:o' } as never);
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x', intentDigest: 'sha256:o', after: { code: 'deliver', service: 'pay', version: '1.5.0', text: 'Deliver pay 1.5.0. Publishing does not deliver it.' } } as never);
     const { q, d } = put({ sentences: [{ text: 'Owner: a → b' }], ver: '1.5.0' });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(d.querySelector('[data-cf-nextstep="deliver"]')?.textContent).toContain('Deliver pay 1.5.0');

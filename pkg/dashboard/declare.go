@@ -87,6 +87,9 @@ type DeclareInput struct {
 	ServiceKey string    `json:"serviceKey" minLength:"1" doc:"The inferred service to declare, or external:<identity> to claim an external system, or template:<namespace>/<name> for a golden path a catalog holds"`
 	Accept     []string  `json:"accept,omitempty" maxItems:"64" doc:"The dependencies whose proposed range the declaration accepts, and service.owner or service.domain to accept the field a source proposes"`
 	FromDraft  *DraftRef `json:"fromDraft,omitempty" doc:"Plan accepting this draft instead: its own texts, what nothing backs and an intent digest that covers the draft digest"`
+	// Supersedes is a draft the declaration replaces: its accept saves a new
+	// draft, whatever the person may sign.
+	Supersedes *DraftRef `json:"supersedes,omitempty" doc:"A draft this declaration replaces: accepting it saves a new draft a person who may sign accepts, and the plan's after says so"`
 	// IntentDigest names the plan a signing login was started for.
 	IntentDigest string `json:"intentDigest,omitempty" doc:"The intent a signing login was started for: back from that login, the accepted ranges are the ones it was started with, whatever accept says"`
 	ClaimInput
@@ -275,6 +278,7 @@ type DeclareAnswer struct {
 	SignTicket  string          `json:"signTicket,omitempty" doc:"Starts the signing login once: /auth/sign?ticket=<signTicket>&return=<page>; present only with signing mode fresh-login"`
 	SignedIn    bool            `json:"signedIn,omitempty" doc:"Back from a signing login: the login for the intentDigest asked about is still live, unused and unexpired"`
 	Refusal     *DeclareRefusal `json:"refusal,omitempty"`
+	After       *PlanAfter      `json:"after,omitempty" doc:"What follows the declaration once it is sent: the review of the team it goes to as a draft, a draft a person who may sign accepts, the delivery of the service's version, or nothing more"`
 }
 
 // DeclareAcceptAnswer is what accepting a plan wrote, or why nothing was.
@@ -305,7 +309,7 @@ func (s *Server) registerDeclareOperations(api huma.API) {
 				"credentials: pacto.yaml, pacto.inferred.yaml, the version, the proposed ranges, the drafts waiting and whether " +
 				"the person can sign here. It writes nothing. Signed-in and local viewers only.",
 			Tags: []string{"Fleet"},
-		}, func(in *DeclareInput) string { return in.ServiceKey }, planOrRefusal(d.Plan),
+		}, func(in *DeclareInput) string { return in.ServiceKey }, s.withDeclareAfter(planOrRefusal(d.Plan)),
 		d.CanWrite(), huma.Operation{
 			OperationID: "fleet-declare-accept",
 			Method:      http.MethodPost,

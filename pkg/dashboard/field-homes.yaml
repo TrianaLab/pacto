@@ -2435,10 +2435,12 @@ api:
     "meta.sources": {today: "none", home: {page: person, section: header}}
     "meta.sourcesTruncated": {today: "none", home: {page: person, section: header}}
     "nextCursor": {today: "none", home: {page: person, section: decisions}}
+    "said": {today: "ViewPerson / header", home: {page: person, section: header}}
     "teams": {container: its fields have their own entries}
     "teams[].label": {today: "none", home: {page: person, section: teams}}
     "teams[].ownerKey": {today: "none", home: {page: person, section: teams}}
     "teams[].provenance": {today: "none", home: {page: person, section: teams}}
     "teams[].role": {today: "none", home: {page: person, section: teams}}
     "teams[].sources": {today: "none", home: {page: person, section: teams}}
+    "teamsMore": {today: "ViewPerson / teams", home: {page: person, section: teams}}
     "total": {today: "none", home: {page: person, section: decisions}}
