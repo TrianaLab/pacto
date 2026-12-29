@@ -1,1 +1,0 @@
-import{My as e,Ny as t,S_ as n,vy as r,z_ as i}from"./index-CdLyS1aY.js";var a=t(null),o=null,s=()=>{if(!o){let t=i.fieldRules().then(n=>{o===t&&e(a,n,!0)},()=>{o===t&&(o=null)});o=t}return r(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;n(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};
