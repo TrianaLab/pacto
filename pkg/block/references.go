@@ -54,11 +54,11 @@ func CheckReferences(doc []byte, values map[string]any, settings SettingsRead) [
 			continue // no Settings published, so none listed
 		}
 		if read == nil {
-			msg := "no Settings declaration is published under the registry, so " + list + " holds no " + strings.Join(names, ", ") + ": publish Settings with it first (a person does), then name it"
+			msg := "No Settings declaration is published under the registry, so " + list + " holds no " + strings.Join(names, ", ") + ": publish Settings with it first (a person does), then name it."
 			code := refusal.NotFound
 			if why != "" {
 				code = refusal.RegistryUnreadable
-				msg = "the Settings declaration cannot be read (" + why + "), so Pacto cannot tell whether " + strings.Join(names, ", ") + " is one of " + list + ": it is not taken until Settings reads"
+				msg = "The Settings declaration cannot be read (" + why + "), so Pacto cannot tell whether " + strings.Join(names, ", ") + " is one of " + list + ": it is not taken until Settings reads."
 			}
 			out = append(out, *refusal.New(code, at, msg))
 			continue
@@ -68,7 +68,7 @@ func CheckReferences(doc []byte, values map[string]any, settings SettingsRead) [
 			continue // Settings lists none, so none is judged
 		}
 		for _, n := range notHeld(list, held, names) {
-			out = append(out, *refusal.New(refusal.NotFound, at, "the "+strings.TrimSuffix(lastSegment(list), "s")+" "+n+" is not one of "+list+" in Settings: add it there first (a person does), or name one that is"))
+			out = append(out, *refusal.New(refusal.NotFound, at, "The "+strings.TrimSuffix(lastSegment(list), "s")+" "+n+" is not one of "+list+" in Settings: add it there first (a person does), or name one that is."))
 		}
 	}
 	return out

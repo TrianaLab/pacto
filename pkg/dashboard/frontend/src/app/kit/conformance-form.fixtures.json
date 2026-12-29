@@ -234,7 +234,7 @@
       {
         "code": "ParameterOutOfRange",
         "path": "environments[production].values.storageGi",
-        "message": "environments[production].values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
+        "message": "The field environments[production].values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500.",
         "closest": "500",
         "cli": "set a value inside the offering's parameter space",
         "mcp": "the same tool after you set a value inside the offering's parameter space"
@@ -242,7 +242,7 @@
       {
         "code": "ParameterOutOfRange",
         "path": "values.storageGi",
-        "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500",
+        "message": "The field values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 500.",
         "closest": "500",
         "cli": "set a value inside the offering's parameter space",
         "mcp": "the same tool after you set a value inside the offering's parameter space"
@@ -480,7 +480,7 @@
       {
         "code": "ParameterNotBelow",
         "path": "values.walGi",
-        "message": "values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi",
+        "message": "About the field values.walGi: walGi (20) is not below storageGi (20). Next: set walGi below storageGi, or raise storageGi.",
         "cli": "set the parameter below the one the message names, or raise that one",
         "mcp": "the same tool after you set the parameter below the one the message names, or raise that one"
       }
@@ -716,7 +716,7 @@
       {
         "code": "ParameterNotDeclared",
         "path": "values.storegeGi",
-        "message": "values.storegeGi is not a parameter of this offering",
+        "message": "The field values.storegeGi is not a parameter of this offering.",
         "closest": "storageGi",
         "cli": "remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it",
         "mcp": "the same tool after you remove the field or pick one the offering declares; a class the offering no longer declares now selects the adapter per environment, so drop it"
@@ -953,7 +953,7 @@
       {
         "code": "ClassNotOffered",
         "path": "values.class",
-        "message": "values.class names a class this offering does not offer: use one of small, large",
+        "message": "The field values.class names a class this offering does not offer: use one of small, large.",
         "cli": "pick a class the offering offers",
         "mcp": "the same tool after you pick a class the offering offers"
       }
@@ -1194,7 +1194,7 @@
       {
         "code": "TierNotTunable",
         "path": "environments[production].values.engine",
-        "message": "environments[production].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable",
+        "message": "The field environments[production].values.engine is contract-tier in this offering, so it cannot change per environment: set it once in values, or ask the offering owner to mark it x-pacto-tier: tunable.",
         "cli": "set the field in configurations[].values and publish a new version",
         "mcp": "the same tool after you set the field in configurations[].values and publish a new version"
       }
@@ -1430,7 +1430,7 @@
       {
         "code": "ParameterSensitive",
         "path": "values.password",
-        "message": "values.password is sensitive: set it through a Secret reference, never a literal",
+        "message": "The field values.password is sensitive: set it through a Secret reference, never a literal.",
         "cli": "the same command without the literal; ask the person which Secret holds the field, then set it to {secretKeyRef: {name, key}}",
         "mcp": "the same tool without the literal; ask the person which Secret holds the field, then set it to {secretKeyRef: {name, key}}"
       }
@@ -1665,7 +1665,7 @@
       {
         "code": "ParameterRequired",
         "path": "values.region",
-        "message": "values.region is required by this offering and has no value",
+        "message": "The field values.region is required by this offering and has no value.",
         "cli": "the same command with the parameter the path names set",
         "mcp": "the same tool with the parameter the path names set"
       }
@@ -1904,7 +1904,7 @@
       {
         "code": "UIExposedWithoutLogin",
         "path": "values.ui.login",
-        "message": "values.ui.login is required by a rule of this offering: name an oidc-auth configuration in ui.login, or leave ui.expose off",
+        "message": "The field values.ui.login is required by a rule of this offering: name an oidc-auth configuration in ui.login, or leave ui.expose off.",
         "cli": "name an oidc-auth configuration in ui.login, or leave ui.expose off",
         "mcp": "the same tool after you name an oidc-auth configuration in ui.login, or leave ui.expose off"
       }
@@ -2140,7 +2140,7 @@
       {
         "code": "ReplicasNeedPersistence",
         "path": "values.persistence",
-        "message": "values.persistence is required by a rule of this offering: set persistence: true, so each replica keeps a volume, or keep replicas at 1",
+        "message": "The field values.persistence is required by a rule of this offering: set persistence: true, so each replica keeps a volume, or keep replicas at 1.",
         "cli": "set persistence: true, so each replica keeps a volume, or keep replicas at 1",
         "mcp": "the same tool after you set persistence: true, so each replica keeps a volume, or keep replicas at 1"
       }
@@ -2846,7 +2846,7 @@
       {
         "code": "TargetNotAllowed",
         "path": "values.target",
-        "message": "values.target names a target this offering does not list: use one of in-cluster, prod-eu",
+        "message": "The field values.target names a target this offering does not list: use one of in-cluster, prod-eu.",
         "closest": "prod-eu",
         "cli": "pick a target the offering lists: pacto block get \u003coffering\u003e --detail schema shows them",
         "mcp": "pacto_block_get {\"ref\":\"\u003coffering\u003e\",\"detail\":\"schema\"}, which lists the targets"
@@ -3083,7 +3083,7 @@
       {
         "code": "ParameterOutOfRange",
         "path": "values.storageGi",
-        "message": "values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 100",
+        "message": "The field values.storageGi is outside this offering's parameters: use a value of type integer, \u003e= 10, \u003c= 100.",
         "closest": "100",
         "cli": "set a value inside the offering's parameter space",
         "mcp": "the same tool after you set a value inside the offering's parameter space"

@@ -163,7 +163,7 @@ func TestRefusalKeywordMapsThen(t *testing.T) {
 	schema := decodeSchema(t, routeSchema)
 	got := BlockFindings(schema, map[string]any{"visibility": "public"}, nil, nil, acme)
 	if len(got) != 1 || got[0].Code != "PublicRouteWithoutTLS" || got[0].Field != "values.tls" ||
-		got[0].Message != "values.tls is required by a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal" {
+		got[0].Message != "The field values.tls is required by a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal." {
 		t.Fatalf("%+v", got)
 	}
 	got = BlockFindings(schema, map[string]any{"visibility": "public"}, map[string]map[string]any{"prod": {"tls": map[string]any{"certificate": "cert"}}}, nil, acme)
@@ -178,7 +178,7 @@ func TestRefusalKeywordMapsThen(t *testing.T) {
 "allOf":[{"if":{"required":["visibility"]},"then":{"properties":{"port":{"const":443}},"x-pacto-refusal":"PublicRouteWithoutTLS"}}]}`)
 	got = BlockFindings(rule, map[string]any{"visibility": "public", "port": 80}, nil, nil, nil)
 	if len(got) != 1 || got[0].Code != "PublicRouteWithoutTLS" || got[0].Field != "values.port" ||
-		got[0].Message != "values.port fails a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal" {
+		got[0].Message != "The field values.port fails a rule of this offering: name a certificate configuration in tls.certificate, or make the route internal." {
 		t.Fatalf("a rule with no description takes the catalog's next step: %+v", got)
 	}
 }

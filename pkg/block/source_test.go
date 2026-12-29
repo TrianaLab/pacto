@@ -251,11 +251,11 @@ func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
 	}{
 		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name The name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit.`},
 		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name a source named argocd is already connected: name this one differently, or edit argocd from Data sources"},
-		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL"},
-		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry: use a registry and path, such as ghcr.io/acme"},
-		{"a field with no format", "ci", map[string]any{"type": "ci", "issuer": "https://t.acme.io", "identity": ""}, false, "ArgumentInvalid@values.identity Trusted publisher identity: minLength: got 0, want 1"},
-		{"a part of a field left out", "bs", map[string]any{"type": "backstage", "url": "https://b.acme.io", "token": map[string]any{"secretKeyRef": map[string]any{"name": "bs"}}}, false, "ParameterRequired@values.token.secretKeyRef.key Secret reference: key is required"},
-		{"a whole field left out", "reg", map[string]any{"type": "registry"}, false, "ParameterRequired@values.ref Registry is required: give a registry and path, such as ghcr.io/acme"},
+		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL."},
+		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry takes a registry and path, such as ghcr.io/acme."},
+		{"a field with no format", "ci", map[string]any{"type": "ci", "issuer": "https://t.acme.io", "identity": ""}, false, "ArgumentInvalid@values.identity Trusted publisher identity is refused: minLength: got 0, want 1."},
+		{"a part of a field left out", "bs", map[string]any{"type": "backstage", "url": "https://b.acme.io", "token": map[string]any{"secretKeyRef": map[string]any{"name": "bs"}}}, false, "ParameterRequired@values.token.secretKeyRef.key The field key of Secret reference is required."},
+		{"a whole field left out", "reg", map[string]any{"type": "registry"}, false, "ParameterRequired@values.ref Registry is required: give a registry and path, such as ghcr.io/acme."},
 	} {
 		got, _ := CheckSource(Source{Name: c.s, Doc: c.doc, New: c.isNew}, held, f)
 		if len(got) == 0 || string(got[0].Code)+"@"+got[0].Path+" "+got[0].Message != c.want {

@@ -257,7 +257,7 @@ func (p demoServicePlanner) bindingDraft(c block.Change) (block.Plan, error) {
 func (p demoServicePlanner) implementing(c block.Change, ref string) (map[string][]byte, error) {
 	switch {
 	case strings.TrimSpace(ref) == "":
-		return nil, refusal.New(refusal.ParameterRequired, "implements", "the offering implements no interface: import the interface from a reference, or pick another interface")
+		return nil, refusal.New(refusal.ParameterRequired, "implements", "The offering implements no interface: import the interface from a reference, or pick another interface.")
 	case c.Owner == "":
 		return nil, block.OwnerRequiredFirst(c.Name, "offered")
 	}

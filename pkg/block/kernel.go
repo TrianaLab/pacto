@@ -1817,7 +1817,7 @@ func ParseRef(s string) Ref {
 // field: name is offered (or accepted, how) for the first time. Every planner, the hosts' and the browser demo's, refuses
 // a first version with it, so the words and the code never differ between them.
 func OwnerRequiredFirst(name, how string) *refusal.Refusal {
-	return refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+name+": it is "+how+" for the first time")
+	return refusal.New(refusal.OwnerRequired, "owner", "Name the team that owns "+name+": it is "+how+" for the first time.")
 }
 
 // NoStart refuses a change whose start its kind's planner does not
@@ -1826,9 +1826,9 @@ func OwnerRequiredFirst(name, how string) *refusal.Refusal {
 func NoStart(c Change) error {
 	name := c.Start.Name()
 	if name == "" {
-		return refusal.New(refusal.ArgumentInvalid, "start", "a change of kind "+string(c.Kind)+" names where its draft starts")
+		return refusal.New(refusal.ArgumentInvalid, "start", "A change of kind "+string(c.Kind)+" names where its draft starts.")
 	}
-	r := refusal.New(refusal.ArgumentInvalid, "start", "no "+name+" start is registered for kind "+string(c.Kind))
+	r := refusal.New(refusal.ArgumentInvalid, "start", "No "+name+" start is registered for kind "+string(c.Kind)+".")
 	var takers []string
 	for _, s := range Kinds() {
 		if s.Kind != c.Kind && slices.Contains(s.Starts, name) {
@@ -1839,7 +1839,7 @@ func NoStart(c Change) error {
 		return r
 	}
 	key := strings.ReplaceAll(name, "-", "_")
-	r.Message += "; kind " + strings.Join(takers, " or kind ") + " takes it: plan kind " + takers[0] + " with start " + key
+	r.Message = strings.TrimSuffix(r.Message, ".") + "; kind " + strings.Join(takers, " or kind ") + " takes it: plan kind " + takers[0] + " with start " + key + "."
 	return r.WithClosest(strings.Join(takers, ", ")).
 		WithCLI("pacto block plan " + takers[0] + "/" + cmp.Or(c.Name, "<name>") + " --start " + name + ":<value>").
 		WithMCP(`pacto_block_plan {"kind":"` + takers[0] + `","name":"` + cmp.Or(c.Name, "<name>") + `","start":{"` + key + `":<value>}}`)

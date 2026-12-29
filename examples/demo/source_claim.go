@@ -109,7 +109,7 @@ func claimPlan(c block.Change, q *fleet.Query, bundle func(ref string) *contract
 	case base == nil:
 		return block.Plan{}, false, nil
 	case c.Owner == "":
-		return block.Plan{}, true, refusal.New(refusal.OwnerRequired, "owner", "claiming "+string(id)+" names its owner: set the owner team")
+		return block.Plan{}, true, refusal.New(refusal.OwnerRequired, "owner", "Claiming "+string(id)+" names its owner: set the owner team.")
 	}
 	cl, err := continueClaim(base, id, c.Name, c.Owner)
 	if err != nil {
@@ -135,7 +135,7 @@ func (d *demoDeclarer) planClaim(who string, id fleet.ExternalKey, in dashboard.
 		ans.Signing = dashboard.DeclareSigning{Mode: "fresh-login", Identity: who}
 	}
 	if in.Owner == "" {
-		ans.Refusal = dashboard.Refused(refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "name the team that owns "+string(id)).WithCLI("pacto block plan service --start external:" + string(id) + " --owner <team> --registry " + demoDeclareRegistry))
+		ans.Refusal = dashboard.Refused(refusal.New(refusal.OwnerRequired, dashboard.RequestPath, "Name the team that owns "+string(id)+".").WithCLI("pacto block plan service --start external:" + string(id) + " --owner <team> --registry " + demoDeclareRegistry))
 		return ans, demoClaim{}
 	}
 	c, err := d.newClaim(id, in, view)

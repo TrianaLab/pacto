@@ -388,10 +388,10 @@ func TestInferredTemplatesNamesUnverified(t *testing.T) {
 func TestTemplateSubjectProblem(t *testing.T) {
 	for subject, want := range map[string]string{
 		"template:default/springboot-service": "",
-		"template:My Template!":               "template:My Template! names no golden path: a catalog template is template:<namespace>/<name>",
-		"default/springboot-service":          "default/springboot-service names no golden path: a catalog template is template:<namespace>/<name>",
-		"template:/x":                         "template:/x names no golden path: a catalog template is template:<namespace>/<name>",
-		"template:default/My_Template":        `"My_Template" is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes`,
+		"template:My Template!":               "The subject template:My Template! names no golden path: a catalog template is template:<namespace>/<name>.",
+		"default/springboot-service":          "The subject default/springboot-service names no golden path: a catalog template is template:<namespace>/<name>.",
+		"template:/x":                         "The subject template:/x names no golden path: a catalog template is template:<namespace>/<name>.",
+		"template:default/My_Template":        `The name "My_Template" is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes.`,
 	} {
 		if got := TemplateSubjectProblem(subject); got != want {
 			t.Errorf("%s: %q, want %q", subject, got, want)
