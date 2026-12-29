@@ -757,6 +757,14 @@ func (f *demoFolder) retire(service, version string) bool {
 
 // publish refolds with one more published revision.
 func (f *demoFolder) publish(r fleet.RawRevision) error {
+	// a revision joins the service published at its repository (fleet Query.ServiceOfRepository), in that service's
+	// domain: a story service's next version, or a preview of it, never becomes a second service of the same name
+	if q := f.cur.Load(); q != nil && r.Domain == "" {
+		repo, _, _ := strings.Cut(r.ResolvedRef, "@")
+		if key, ok := q.ServiceOfRepository(repo); ok {
+			r.Domain, _ = fleet.ParseServiceKey(key)
+		}
+	}
 	f.story = append(f.story, r)
 	return f.fold()
 }

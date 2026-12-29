@@ -144,9 +144,10 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 		block.KindLadder: demoDocumentPlanner{kind: block.KindLadder, tab: tab, q: q}, block.KindPolicy: demoDocumentPlanner{kind: block.KindPolicy, tab: tab}, block.KindPlacement: demoDocumentPlanner{kind: block.KindPlacement}, block.KindCatalog: demoDocumentPlanner{kind: block.KindCatalog},
 		block.KindGoldenPath: demoContractEdits{demoGoldenPathPlanner{q}, svc, reg.own}, block.KindAdoption: demoAdoptionPlanner{},
 		block.KindInterface: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}, block.KindAdapter: demoContractEdits{demoCanonicalPlanner{svc}, svc, reg.own}},
-		Inventory: demoInventory{},
-		Uses:      demoUses(q),
-		Runs:      tab.runsOf,
+		Inventory:  demoInventory{},
+		Repository: demoRepository(q),
+		Uses:       demoUses(q),
+		Runs:       tab.runsOf,
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})
@@ -196,7 +197,7 @@ func readServiceBlocks(snap *fleet.FleetSnapshot) []block.Block {
 	newest := map[string]block.Block{}
 	for _, r := range snap.Revisions {
 		repo, digest, ok := strings.Cut(strings.TrimPrefix(r.ResolvedRef, contract.OCIScheme), "@")
-		if _, pv := block.PreviewOf(r.Version); !ok || pv || r.Contract == nil {
+		if !ok || r.Tried() || r.Contract == nil {
 			continue
 		}
 		b := block.FromBundle(block.Ref{Repo: repo, Version: r.Version, Digest: digest}, r.Contract, nil)

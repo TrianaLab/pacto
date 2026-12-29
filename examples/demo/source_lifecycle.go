@@ -150,7 +150,7 @@ func (p demoServicePlanner) newestRelease(service string) *contract.Bundle {
 		if b == nil || b.Contract == nil || b.Contract.Service.Name != service {
 			continue
 		}
-		if _, pv := block.PreviewOf(b.Contract.Service.Version); pv {
+		if fleet.TriedVersion(b.Contract.Service.Version) {
 			continue
 		}
 		if v, err := semver.NewVersion(b.Contract.Service.Version); err == nil && (top == nil || v.GreaterThan(top)) {
@@ -310,9 +310,32 @@ func demoServiceKey(q *fleet.Query, name string) (fleet.ServiceKey, bool) {
 	return demoBlockKey(q, block.KindService, name)
 }
 
+// demoRepository is the tab's organization index (block.Options.Repository): the repository a contract block the
+// change names lives at, its newest release's, read off the declared block the fleet shows under the name
+// (demoBlockKey); "" for a block the fleet holds none of, which the dashboard's registry takes. A plan reads its head
+// there and the tab publishes its revision there (requestRevision), so an edit, a request or a preview of a story
+// service never lands beside it as a second service of the same name.
+func demoRepository(q func() *fleet.Query) func(context.Context, block.Change) string {
+	return func(_ context.Context, c block.Change) string {
+		if q == nil || !slices.Contains([]block.Kind{block.KindService, block.KindOffering, block.KindGoldenPath, block.KindInterface, block.KindAdapter}, c.Kind) {
+			return ""
+		}
+		key, ok := demoBlockKey(q(), c.Kind, c.Name)
+		if !ok {
+			return ""
+		}
+		if rev := q().ProviderCurrentRevision(key); rev != nil {
+			repo, _, _ := strings.Cut(strings.TrimPrefix(rev.ResolvedRef, contract.OCIScheme), "@")
+			return repo
+		}
+		return ""
+	}
+}
+
 // demoBlockKey is the key of the declared block of kind the fleet shows
 // under name: an interface or adapter is the service Build classified as
-// that kind, any other kind a service it did not.
+// that kind, any other kind a service it did not, never one only a preview
+// tried (fleet ServiceRecord.Tried).
 func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKey, bool) {
 	canonical := fleet.EntityKind("")
 	if kind == block.KindInterface || kind == block.KindAdapter {
@@ -320,7 +343,7 @@ func demoBlockKey(q *fleet.Query, kind block.Kind, name string) (fleet.ServiceKe
 	}
 	var keys []fleet.ServiceKey
 	for k, s := range q.SnapshotForSerialization().Services {
-		if s.Name == name && !s.Inferred() && s.Canonical == canonical {
+		if s.Name == name && !s.Inferred() && !s.Tried() && s.Canonical == canonical {
 			keys = append(keys, k)
 		}
 	}
