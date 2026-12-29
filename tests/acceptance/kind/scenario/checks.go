@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -389,7 +390,8 @@ func expectJSON(j JSONExpect, stdout string) error {
 		items = slices.DeleteFunc(items, func(it string) bool { return !regexp.MustCompile(re).MatchString(it) })
 	}
 	if why := jsonMismatch(j, got, items); why != "" {
-		return fail("%s %s", got, j.Path, why)
+		// An empty value says nothing of why: the output does.
+		return fail("%s %s", cmp.Or(got, stdout), j.Path, why)
 	}
 	return nil
 }
