@@ -99,6 +99,7 @@
   "parts": [
    "audit.events.pub",
    "audit.events.ok",
+   "audit.events.op",
    "audit.events.warn",
    "audit.events.err",
    "audit.events.neutral"
@@ -317,6 +318,18 @@
   "says": "a page says each fact and offers each action once",
   "guard": "e2e-functional/fact-divergence-probe.mjs: a page says one restriction twice",
   "check": "once"
+ },
+ {
+  "id": "ladders.service\u003cladders",
+  "kind": "within",
+  "key": "ladders",
+  "parts": [
+   "ladders"
+  ],
+  "on": "service-slice",
+  "says": "the ladders a service follows are ladders the platform map publishes, one set on its page, its Stage page and Delivery",
+  "guard": "examples/demo.TestRelatedFactsAgree",
+  "check": "oneword"
  },
  {
   "id": "delivery.waiting=\u003eaddressed",

@@ -39,7 +39,9 @@ func init() {
 		"cve.consumers": {Unit: "consumer", Scopes: obj, rows: count(cveConsumers)},
 		"sbom.missing":  {Unit: "service", Scopes: viewScopes, rows: count(sbomMissing)},
 		// RC10: the platform map's ladders, environments and gates (a ladder step's gates are ladder.checks)
-		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv}, rows: live(laddersAll)},
+		// R17-03: one service's ladders (service): the ones whose path holds an environment a Stage of it runs in, the set its page,
+		// its Stage page and Delivery draw
+		"ladders":               {Unit: "ladder", Scopes: []string{sTeam, sDomain, sEnv, sService}, rows: live(laddersAll)},
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
@@ -585,7 +587,7 @@ func laddersAll(in Input, s Scope) ([]string, bool, error) {
 		return nil, known, err
 	}
 	var on map[string]bool
-	if s.Team != "" || s.Domain != "" || s.Env != "" {
+	if s.Team != "" || s.Domain != "" || s.Env != "" || s.Service != "" {
 		all, known, err := stagesOf(in)
 		if !known {
 			return nil, false, err

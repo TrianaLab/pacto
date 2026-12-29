@@ -93,6 +93,12 @@ func relationScopes(t *testing.T, in facts.Input, r facts.Relation) []facts.Scop
 		return serviceScopes(in)
 	case "advisory":
 		return advisoryScopes(t, in)
+	case "service-slice":
+		var out []facts.Scope
+		for _, n := range narrative {
+			out = append(out, facts.Scope{Service: n})
+		}
+		return out
 	case "environment":
 		return environmentScopes(sc.View)
 	case "audit":
