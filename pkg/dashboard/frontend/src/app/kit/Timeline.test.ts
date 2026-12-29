@@ -16,7 +16,7 @@ const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); forget(); location.hash = ''; });
 const settle = async () => { for (let i = 0; i < 8; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const put = (C: unknown, props: Record<string, unknown>) => { const d = document.createElement('div'); document.body.append(d); apps.push(mount(C as never, { target: d, props: props as never })); flushSync(); return d; };
-const ev = (i: number, o: Partial<AuditEvent>): AuditEvent => ({ digest: `sha256:${String(i).padStart(64, '0')}`, time: `2026-12-${String(10 - (i % 9)).padStart(2, '0')}T10:00:00Z`, actor: 'alice@example.com', action: 'promoted', object: 'payments-service', kind: 'application/vnd.pacto.decision.v1', registry: 'r', repository: 'pacto/payments-service', verdict: 'verified', tags: [], words: o.action ?? 'promoted', ...o });
+const ev = (i: number, o: Partial<AuditEvent>): AuditEvent => ({ digest: `sha256:${String(i).padStart(64, '0')}`, time: `2026-12-${String(10 - (i % 9)).padStart(2, '0')}T10:00:00Z`, actor: 'alice@example.com', action: 'promoted', object: 'payments-service', kind: 'application/vnd.pacto.decision.v1', registry: 'r', repository: 'pacto/payments-service', verdict: 'verified', label: 'revision not named', tags: [], words: o.action ?? 'promoted', ...o });
 // newest first, as the server orders them
 const ALL: AuditEvent[] = [
   ev(1, { action: 'approved', environment: 'prod', tags: ['2.2.0'], version: '2.2.0' }), ev(2, { object: 'chargebacks-service', environment: 'prod', tags: ['1.3.0'], version: '1.3.0' }),

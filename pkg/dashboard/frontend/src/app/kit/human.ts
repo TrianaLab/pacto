@@ -55,8 +55,11 @@ export function operationName(name: string): string {
   return m ? `${actionNoun(m[2])} of ${m[1]}` : name;
 }
 
-// digest: a content digest reads as its first 12 hexadecimal characters; the full one stays behind Code
-export const digest = (d: string) => d.replace(/\bsha256:([0-9a-f]{12})[0-9a-f]{52}\b/g, 'sha256:$1…');
+// digest (maintainer finding 2026-12-29): a content digest in words names no revision a person reads, cut short or whole:
+// a name@digest reads as its name, and a digest alone as the revision it is, never named. The digest itself is drawn only
+// by the one id component (kit/Identifier.svelte), in a Digest field, a copy control or a tooltip.
+export const REV_UNNAMED = 'revision not named';
+export const digest = (d: string) => d.replace(/@sha256:[0-9a-f]{6,}…?/g, ` (${REV_UNNAMED})`).replace(/\bsha256:[0-9a-f]{6,}…?/g, `a ${REV_UNNAMED}`);
 
 // gateIdWord (R10-23, RC22): a gate's id (pacto.errorbudget, pacto.readiness, pacto.provisionTarget) or its bare type
 // (person, vuln) in the gate's own name, the one the Build map, the gate panel and a Stage say; an id no table names reads
