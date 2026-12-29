@@ -14,11 +14,12 @@ const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.got
 // the categories these jobs own: they fail here while every other job only reports them (vqa-detect.js PEND)
 export const OWN = ['raw-code', 'dead-end', 'disabled-why'];
 
-// window.__pgWrites: the calls this document made that change the demo engine's state (a publish, a sign, an accept: any
-// call but a read or a plan). The engine lives as long as the document, so a soft reset after a write would start the next
-// walk on a registry the last one changed (a name already taken, a draft already saved): path-graph opens a fresh one then
+// window.__pgWrites: the calls this document made that change the demo engine's state, by the demo's own rule
+// (boot.js __pactoIsWrite: the writes it keeps and replays; a plan, a check or a field check sent as a POST changes
+// nothing). The engine lives as long as the document, so a soft reset after a write would start the next walk on a
+// registry the last one changed (a name already taken, a draft already saved): path-graph opens a fresh one then
 const WRITES = `(() => { let f; Object.defineProperty(window, '__pactoServe', { configurable: true, get: () => f, set: (g) => { f = typeof g !== 'function' ? g : function (m, p, ...r) {
-  if (m && !/^(GET|HEAD)$/i.test(m) && !/\\/(plan|check|get|list|state|attachments|connection|impact|affected|compare|diff|verify|export|map|focus|neighborhood|entities)(\\?|$)/.test(String(p).split('?')[0] + (String(p).includes('?') ? '?' : ''))) window.__pgWrites = (window.__pgWrites || 0) + 1;
+  if (window.__pactoIsWrite(m, p)) window.__pgWrites = (window.__pgWrites || 0) + 1;
   return g.call(this, m, p, ...r); }; } }); })();`;
 export async function browser() {
   const { chromium } = await import(ENV.NM + 'playwright/index.mjs');

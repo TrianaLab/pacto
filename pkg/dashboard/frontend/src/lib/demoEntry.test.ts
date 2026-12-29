@@ -155,6 +155,26 @@ describe('demo boot.js keeps the tab\'s published work across a reload', () => {
     localStorage.removeItem('pacto.demo.writes');
   });
 
+  // the path-graph walker resets a page softly only while it made no write (e2e-functional/paths-lib.mjs): it asks boot.js
+  // __pactoIsWrite, so a read sent as a POST (POST /api/field-check, which every form runs) never counts as a write.
+  // Every POST the typed client sends is a write to that rule exactly when boot.js keeps it for the replay
+  it('says a route is a write exactly when it keeps it, for every POST the typed client sends', async () => {
+    localStorage.removeItem('pacto.demo.writes'); sessionStorage.clear(); seen = [];
+    await start();
+    const isWrite = (window as unknown as { __pactoIsWrite: (m: string, p: string) => boolean }).__pactoIsWrite;
+    const routes = [...new Set([...readFileSync(resolve(repoRoot, 'pkg/dashboard/frontend/src/lib/api.ts'), 'utf8').matchAll(/client\.POST\('([^']+)'/g)].map((m) => m[1].replace(/\{[^}]+\}/g, 'x')))];
+    expect(routes.length, 'the typed client sends POSTs').toBeGreaterThan(20);
+    for (const r of routes) {
+      const before = (JSON.parse(localStorage.getItem('pacto.demo.writes') || '{"writes":[]}') as { writes: unknown[] }).writes.length;
+      await fetch(r, { method: 'POST', body: '{}' });
+      const kept = (JSON.parse(localStorage.getItem('pacto.demo.writes') || '{"writes":[]}') as { writes: unknown[] }).writes.length > before;
+      expect(isWrite('POST', r + '?a=1'), r).toBe(kept);
+      expect(isWrite('GET', r), `${r} read`).toBe(false);
+    }
+    expect(isWrite('POST', '/api/field-check')).toBe(false);
+    localStorage.removeItem('pacto.demo.writes');
+  });
+
   // cold test 12 M4 (round 11 C9): the clock starts at the epoch when this browser first opens the build and keeps running
   // across reloads, so a reload never reads earlier than a write it replays
   it('resumes the demo clock across a reload, from the real time this browser first opened the build', async () => {

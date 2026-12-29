@@ -478,14 +478,17 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: cold test 11 C20 and minor 7 a new service reopened after a reload shows its form, its controls wait until they work, and Review says it runs nowhere yet', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service');
+    // the heading says what the door does until the service is published: New service <name>, Editing only a published one
+    // (kit/doors doorTitle, 1a4e74ebaf); alice is on two teams, so a new service is named for no team (/api/me owner, 0a22349c59)
+    await expect(view(page).locator('h1')).toHaveText('New service new-service');
     // leave and come back in the page (the suite's reload starts with a clean draft), so the draft reopens as after a reload
     const back = await page.evaluate(() => location.hash);
     await page.evaluate(() => { location.hash = '#/'; }); await settled(page);
     await page.evaluate((h) => { location.hash = h; }, back);
-    // U29: Build a service asks Which service? and offers the unfinished new one to continue, never resuming it on its own
-    await view(page).locator('[data-cb-resume="payments-new-service"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service', { timeout: 30_000 });
+    // the address names the new service it started (draft=, R10-08 04bb554fb9), so coming back to it reopens that draft;
+    // Build a service with no draft= still asks Which service? (U29)
+    expect(back, 'the address names the draft').toContain('draft=new-service');
+    await expect(view(page).locator('h1')).toHaveText('New service new-service', { timeout: 30_000 });
     await expect(view(page).locator('[data-cb-reading]'), 'the controls say they are not ready yet').toHaveCount(0, { timeout: 60_000 });
     await expect(view(page).locator('.cb-app')).not.toHaveClass(/cb-wait/);
     await expect(view(page).locator('[name="svc.name"]'), 'its Name and Owner form is open again').toBeVisible({ timeout: 20_000 });
@@ -498,14 +501,16 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: cold test 3 lane J a new service deleted from the builder leaves no read waiting: it says so and offers the next step', async ({ page }) => {
     await open(page, `#/build/service?env=${ENV}`);
     await view(page).locator('[data-cb-start="scratch"]').click();
-    await expect(view(page).locator('h1')).toHaveText('Editing payments-new-service');
+    // the heading says what the door does until the service is published: New service <name>, Editing only a published one
+    // (kit/doors doorTitle, 1a4e74ebaf); alice is on two teams, so a new service is named for no team (/api/me owner, 0a22349c59)
+    await expect(view(page).locator('h1')).toHaveText('New service new-service');
     await view(page).locator('[data-cb-remove]').click();
     const side = view(page).locator('.cb-side');
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-new-service was deleted.');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('new-service was deleted.');
     await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
     await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('h1')).toHaveText('New service');
-    await expect(view(page).getByText(/Reading payments-new-service/)).toHaveCount(0);
+    await expect(view(page).getByText(/Reading new-service/)).toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] happy: a service created from scratch and published, which nobody uses, retires and is gone everywhere', async ({ page }) => {
@@ -747,10 +752,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await name.fill(''); await name.press('Tab');
     // R15-forms: the server's name rule says it (validation.NameRefusal, POST /api/field-check), as every write does
     await expect(view(page).locator('[data-cb-name-err]')).toContainText('Give the service a name.');
-    await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`Editing ${was}`);
+    // the heading says what the door does until the service is published (kit/doors doorTitle, 1a4e74ebaf)
+    await expect(view(page).locator('h1'), 'the draft stays').toHaveText(`New service ${was}`);
     await expect(view(page).locator('[data-cb-bar]')).not.toHaveAttribute('data-cb-bar', '0');
     await name.fill('payments-notify'); await name.press('Tab');
-    await expect(view(page).locator('h1')).toHaveText('Editing payments-notify');
+    await expect(view(page).locator('h1')).toHaveText('New service payments-notify');
     // M18: the status line says the new name, and Tab from the name never lands on Remove
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-notify');
     expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-cb-remove')), 'Remove is later in the tab order').toBe(false);
