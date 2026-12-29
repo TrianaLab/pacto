@@ -16,6 +16,7 @@
   import { approveCommand, removeCommand } from '../../../lib/clusters.ts';
   import { memberDel } from './ops.ts';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
+  import { teamSaid } from '../../../lib/team.ts';
   import { canAct } from '../../data/facts.ts';
   import { objRef, when } from '../../data/flows/perm.ts';
   type Props = { name: string; uid: string; keyID: string; repo: string; pending: boolean; canApprove?: boolean; envs?: string[]; remove?: boolean };
@@ -45,4 +46,4 @@
   <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>{/snippet}
 {#snippet check()}<p>Before you approve, check that the key matches the member's own snapshotKeyID.</p><dl class="kv"><dt>Key</dt><dd class="mono">sha256:{keyID}</dd></dl>
   <details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Copyable full={approveCommand(uid, name, keyID, repo)} /></dd>{#if !pending}<dt>Group mapping</dt><dd><Copyable full="pacto cluster map-groups {uid}" /></dd>{/if}</dl></details>{/snippet}
-<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for a person on team {PLATFORM} to approve it again.</span>{/if}{#if !pending && remove}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} owner={PLATFORM} /></span>{/if}</span>
+<span class="mem-acts"><Act action={appr} class="btn{pending && canApprove ? ' primary' : ''}" data-clact="approve" aria-haspopup="dialog" onclick={ask}>{verb}</Act>{#if !pending}<span class="more" data-clnoapprove>{name} is approved under the key its snapshot names. When its key rotates, it waits here for a person on {teamSaid(PLATFORM)} to approve it again.</span>{/if}{#if !pending && remove}<span data-clact="remove"><DelMenu items={[memberDel(name, envs, removeCommand(uid, repo))]} owner={PLATFORM} /></span>{/if}</span>
