@@ -11,14 +11,15 @@ const SRC = join(__dirname, '..', '..');
 const walk = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? walk(p) : /\.test\.ts$/.test(p) ? [p] : []; });
 const servesFacts = (src: string) => /facts\.testkit|api, 'facts'|api\.facts\b/.test(src);
 // a counted loop whose every await is a microtask (Svelte's tick() or Promise.resolve()), with no macrotask on its line
-// and not after factsIdle() (microtasks until the client's own count of reads on their way is zero)
+// and not after factsIdle() (microtasks until the client's own count of reads on their way is zero) or checksIdle() (event-loop
+// turns until no form check is on its way, then four more)
 export function microtaskLoops(src: string): string[] {
   const micro = /\bconst tick = /.test(src) ? /^await Promise\.resolve\(\)$/ : /^await (tick\(\)|Promise\.resolve\(\))$/;
   return src.split('\n').filter((l) => {
     const m = /for \(let \w+ = 0; \w+ < \d+; \w+\+\+\)\s*(\{[^}]*\}|[^;]*;)/.exec(l);
     if (!m) return false;
     const awaits = m[1].match(/await [^;]+/g) ?? [];
-    return awaits.length > 0 && awaits.every((a) => micro.test(a.trim())) && !/setTimeout|advanceTimers|waitFor|runAllTimers|factsIdle\(\)/.test(l);
+    return awaits.length > 0 && awaits.every((a) => micro.test(a.trim())) && !/setTimeout|advanceTimers|waitFor|runAllTimers|factsIdle\(\)|checksIdle\(\)/.test(l);
   });
 }
 
