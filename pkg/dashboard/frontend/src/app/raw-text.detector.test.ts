@@ -12,7 +12,6 @@ const RAW = new Set(['kind', 'digest', 'code', 'uid', 'ref', 'gate', 'subject', 
 // dialog, whose job is the raw form
 const OK: Record<string, string> = {
   'CodeDialog.svelte': 'the Code dialog shows the raw form by design',
-  'kit/AudRow.svelte': 'lane sources: the record digest moves behind Code',
   'views/arrives/ViewRepo.svelte': 'lane flows: the run kind reads through human()',
   'views/ops/ViewSource.svelte': 'lane sources: the source kind reads through its word table',
 };

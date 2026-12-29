@@ -69,14 +69,14 @@ func demoCheckException(v block.AcceptVulnerability, now time.Time) error {
 	field, msg := "", ""
 	switch {
 	case !demoExceptionID.MatchString(v.ID):
-		field, msg = "--accept-vulnerability", "name the vulnerability by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx"
+		field, msg = "--accept-vulnerability", "Name the vulnerability by its id, such as CVE-2026-0001 or GHSA-xxxx-xxxx-xxxx."
 	case v.Withdraw && v.Until != "":
-		field, msg = "--until", "a withdrawal ends the exception now: drop --until"
+		field, msg = "--until", "A withdrawal ends the exception now: drop --until."
 	case v.Withdraw:
 	case err != nil:
-		field, msg = "--until", "the last day the exception covers is a YYYY-MM-DD date, not "+fmt.Sprintf("%q", v.Until)
+		field, msg = "--until", "The last day the exception covers is a YYYY-MM-DD date, not "+fmt.Sprintf("%q", v.Until)+"."
 	case !until.After(now) || until.After(now.AddDate(0, 0, delivery.MaxExceptionDays)):
-		field, msg = "--until", fmt.Sprintf("the exception ends after today and at most %s ahead: %s is outside that", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
+		field, msg = "--until", fmt.Sprintf("The exception ends after today and at most %s ahead: %s is outside that.", words.Count(delivery.MaxExceptionDays, "day", "days"), v.Until)
 	}
 	if field == "" {
 		// the one reason rule the app's plan applies (validation.ReasonRefusal), never a copy of its words

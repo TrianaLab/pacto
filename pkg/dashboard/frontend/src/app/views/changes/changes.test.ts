@@ -72,7 +72,7 @@ describe('a service\'s Changes', () => {
     const body = draw(ViewChanges, { ...props, imp: impact({ limitations } as never), landed });
     const lim = body.querySelector('[aria-labelledby="chg-lim-h"]')!;
     const shown = [...lim.querySelectorAll('.rows > li')].map((li) => [...li.childNodes].filter((n) => !(n instanceof HTMLElement && n.tagName === 'DETAILS')).map((n) => n.textContent).join(''));
-    expect(shown[0]).toBe('External catalog does not match: the record sha256:aaaaaaaaaaaa… does not match the catalog');
+    expect(shown[0]).toBe('External catalog does not match: the record of an unnamed revision does not match the catalog');
     expect(lim.querySelector('.rows > li details')!.textContent).toContain(h);
     expect(lim.querySelector('.rows > li details')!.textContent).toContain('EXTERNAL_CATALOG_MISMATCH');
     const strip = body.querySelector('[data-live="landed"]')!;
@@ -212,7 +212,7 @@ describe('an external system\'s Changes', () => {
   it('reads the move of its inferred contract and never counts a consumer as fine', () => {
     const imp = impact({ gate: 'unverified', external: { identity: 'stripe', change: { from: '0.0.1', to: '0.0.2', checked: false, openapiTo: 'sha256:b' } }, consumers: { ...impact().consumers, items: [consumer('checkout', '', 'inferred', { effect: 'attention' }), consumer('ledger', '', 'inferred', { effect: 'unknown' })], byOutcome: [{ key: 'attention', count: 1 }, { key: 'unknown', count: 1 }] } });
     const body = draw(ViewExtChanges, { name: 'stripe', ext: { key: 'stripe', name: 'Stripe', version: '', owner: '' }, imp, page: 1 });
-    expect(body.querySelector('h2')!.textContent).toBe('Who does a change to stripe reach?');
+    expect(body.querySelector('h2')!.textContent).toBe('Who does a change to it reach?');
     expect(body.querySelector('.faside .stamp')!.textContent).toBe('Unverified');
     expect([...body.querySelectorAll('.faside a.chipl')].map((a) => [a.getAttribute('aria-label'), a.textContent, a.classList.contains('muted')])).toEqual([['checkout: affected', 'checkout', false], ['ledger: unknown', 'ledger', true]]);
     // R7-06: titled Changes like every other changes page, and a partial answer never sits beside a bare 0 unknown
@@ -344,7 +344,7 @@ describe('the history section', () => {
     const body = draw(HistorySection, { name: 'billing', read: { full: hist(), win: hist(), a: 0, b: 1 }, curVer: '2.0.1' });
     await settle();
     expect([...body.querySelectorAll('.vgt')].map((e) => e.textContent)).toEqual(['3.x › 3.0', '2.x › 2.0', '1.x › 1.0']);
-    expect(body.querySelector('.vfold b')!.textContent).toBe('3 compatible patches');
+    expect(body.querySelector('.vfold b')!.textContent).toBe('compatible patches');
     expect(body.querySelector('.vs2.on .vstep2')!.getAttribute('href')).toBe('#/services/billing/v/2.0.1');
     expect(body.querySelector('.vg.open .pill.e')!.textContent?.replace(/\s+/g, ' ')).toBe('✕ 1');
     expect(body.querySelector('h2')!.textContent).toBe('How has this contract changed over time?');

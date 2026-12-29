@@ -128,7 +128,8 @@ test.describe('cold test round 5, lane F', () => {
 
   test('r5 C6: the Build card counts services and says what a ladder is; Dependencies fit uses the list\'s word', async ({ page }) => {
     await open(page, '#/build');
-    await expect(view(page).locator('[data-bk-count="service"]')).toHaveText(/^([\d,]+ services to change|[\d,]+ your team can change · [\d,]+ in the fleet)$/, { timeout: 20_000 });
+    // one figure, one place (2026-12-29): a door names what it opens; its page counts the services
+    await expect(view(page).locator('[data-bk-count]')).toHaveCount(0);
     await expect(view(page).locator('[data-bk-door="platform"]')).toContainText('the order a version moves through them (its ladder)');
     await open(page, '#/services/payments-webhooks');
     const fit = view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }).locator('.s4w');
@@ -396,11 +397,9 @@ test.describe('cold test round 5, lane F', () => {
     await open(page, '#/');
     const t = view(page).locator('[data-src-tally]');
     await expect(t).toBeVisible({ timeout: 20_000 });
-    // the tally stays one line on Home and links to Data sources, which names the silent ones and what they leave out (eeb691bd4b)
-    if (/did not answer/.test(await t.innerText())) {
-      await t.click();
-      await expect(view(page)).toContainText(/did not answer, so what they read is unknown/, { timeout: 20_000 });
-    }
+    // one figure, one place (2026-12-29): the header links to Data sources, which names what they leave out and how many
+    await expect(t).toHaveText('Some data sources did not answer');
+    await expect(t).toHaveAttribute('href', '#/sources');
   });
 
   test('r4 M8: a request that is creating says what it waits for, sets no placeholder in code font and keeps its Revision row on a reload', async ({ page }) => {

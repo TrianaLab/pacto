@@ -106,7 +106,8 @@ export const BUILD_LEVELS: [name: string, changes: string][] = [
 export const accountsLine = (list: readonly string[]) => `Cloud accounts it may use: ${list.length ? list.join(', ') : 'any (not restricted)'}`;
 // R18-19: an offering's catalog badge in plain words: 'published' (a signed bundle in the catalog) and owners who disagree
 export const PUB_WORD = 'published';
-export const claimWords = (n: number) => `${n} teams say they own it`;
+// an ownership conflict on a chip: the claimants are named on the owner line beside it, so the chip counts nothing
+export const CLAIM_WORDS = 'teams disagree on its owner';
 // The platform map's document and its one publish, in the words every page uses
 export const MAP_WORDS = { doc: 'platform map', publish: 'Publish the platform map', review: 'Review and publish', retire: 'Take off every ladder' } as const;
 

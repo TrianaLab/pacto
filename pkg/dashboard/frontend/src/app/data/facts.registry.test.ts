@@ -45,7 +45,7 @@ describe('facts: every registered fact answers through one selector (conventions
 // (pkg/facts, held to its properties over the demo and the scale fleet by tests/factstest through the dashboard, the
 // CLI and MCP) and read with fact(key, scope), which takes no rows and no total; a HELD key counts a list one component
 // holds, through heldFigure in that one component only, so no second surface can count it another way.
-import { REGISTRY, type FactKey } from './facts.registry.ts';
+import { REGISTRY, HOMES, type FactKey } from './facts.registry.ts';
 import served from './testdata/facts-keys.json' with { type: 'json' };
 describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () => {
   const KEYS = Object.keys(REGISTRY) as FactKey[];
@@ -72,6 +72,11 @@ describe('facts: one registry fact per figure (R10 S0, R11-01, round 13)', () =>
   it('every served key is a key pkg/facts answers', () => {
     const keys = new Set(served as string[]);
     expect(KEYS.filter((k) => def(k).served && !keys.has(k))).toEqual([]);
+  });
+  // one figure, one place (2026-12-29): every key the client registers is counted on one screen, its home (pkg/facts
+  // homes.go, testdata/facts-homes.json), a route of the dashboard
+  it('every key has a home route', () => {
+    expect(KEYS.filter((k) => !/^#\/(?:$|[a-z-])/.test(HOMES[k] ?? '')).map((k) => `${k}: no home`)).toEqual([]);
   });
   it.each(KEYS.filter((k) => def(k).parts))('%s: a sum is its parts, each served when it is', (k) => {
     if (def(k).served) for (const p of def(k).parts!) expect(def(p).served, `${k} is served, its part ${p} too`).toBe(true);

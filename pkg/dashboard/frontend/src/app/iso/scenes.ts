@@ -42,7 +42,8 @@ const stRank = (s: St) => rankOf('isoNode.state', s);
 // R17-03: a step whose gates the served step evaluation says have not run (no change judged there yet) says so, never
 // "state unknown" beside a Stage list that reads the running version compliant
 const notRunYet = (f: ReturnType<typeof stepChecks>) => (f.checks.state === 'known' && f.notRun.state === 'known' && f.notHere.state === 'known' && f.checks.total > 0 && f.notRun.total + f.notHere.total === f.checks.total ? 'not run yet' : undefined);
-const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown', stw?: string): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? `${cs[0].label} +${cs.length - 1}` : cs[0].label, state: toneOf('stepTone.iso', tone) as St, ...(stw ? { stw } : {}), sub: `gate before ${env}`,
+// one figure, one place (2026-12-29): several gates are named Gates, never 'Contract check +5'; the tip lists them
+const gateNode = (cs: Check[], env: string, from = '', lad = '', tone = 'unknown', stw?: string): INode | null => { return cs.length ? { kind: 'gate-closed', name: cs.length > 1 ? 'Gates' : cs[0].label, state: toneOf('stepTone.iso', tone) as St, ...(stw ? { stw } : {}), sub: cs.length > 1 ? `${cs.map((c) => c.label).join(', ')} before ${env}` : `gate before ${env}`,
   href: lad && from ? withQ('#/build/path', { focus: `env:${env}/gate:${lad}:${from}>${env}` }) : '#/build/path', act: lad && from ? 'Select to open this gate' : 'Select to open the gates of this ladder' } as INode : null; };
 // the platform's ladder on Build (no candidate): each gate on a step in the server's segment state, clear, holding or unknown,
 // as the server says it (pkg/facts States ladderGate.tri)

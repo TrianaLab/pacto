@@ -576,7 +576,8 @@ describe('districts, steps and their signposts', () => {
   });
   it('names each on a signpost with its chip, never engraved on a face, and gives it the box it zooms to', () => {
     const g = L().signs;
-    expect(g.map((x) => [x.text, x.chip?.text])).toEqual([['no domain', '1'], ['prod', 'v1.2.0']]);
+    // one figure, one place (2026-12-29): a district's signpost names it, never counts it; a step's chip (its version) stays
+    expect(g.map((x) => [x.text, x.chip?.text])).toEqual([['no domain', undefined], ['prod', 'v1.2.0']]);
     for (const x of g) { expect(x.title).toMatch(/^Zoom to /); expect(x.title, 'the name holds every word the plate shows').toContain(`${x.text} ${x.chip?.text ?? ''}`.trim()); expect(x.zb[2]).toBeGreaterThan(0); expect(x.zb[3]).toBeGreaterThan(0); }
   });
   it('tints a district inside a district stronger', () => {
@@ -595,7 +596,7 @@ describe('districts, steps and their signposts', () => {
     const before = vp();
     const sign = host.querySelector<SVGGElement>('.iso-sign[data-zoom]')!;
     expect(sign.getAttribute('role')).toBe('button');
-    expect(sign.getAttribute('aria-label'), 'its name carries the chip it shows (axe label-content-name-mismatch)').toBe('Zoom to payments 1');
+    expect(sign.getAttribute('aria-label'), 'its name carries the chip it shows (axe label-content-name-mismatch)').toBe('Zoom to payments');
     sign.dispatchEvent(new MouseEvent('click', { bubbles: true })); flushSync();
     expect(vp()).not.toBe(before);
   });

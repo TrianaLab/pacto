@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi, onTestFinished } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, serviceWords, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -274,13 +274,16 @@ describe('the entity pages', () => {
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
-    expect(text('#s-lad')).toBe('Where it runs 2 environments, in the order a new version moves through them');
+    // text diet (2026-12-29): the order is the heading's tooltip, never a second line of words
+    expect(text('#s-lad')).toBe('Where it runs 2 environments');
+    expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('In the order a new version moves through them');
     expect(text('.lad-gate')).toBe('✓ 7 gates pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
     unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
-    expect(text('#s-lad')).toBe('Where it runs 2 environments; Pacto reads no order for them');
+    expect(text('#s-lad')).toBe('Where it runs 2 environments');
+    expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('Pacto reads no order for them'); // text diet: on hover
     spy.mockRestore();
   });
 
@@ -311,13 +314,14 @@ describe('the entity pages', () => {
     expect(text('.teamcard')).toContain('membership is unknown');
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
     const repos = () => [...document.querySelectorAll('details')].find((x) => x.querySelector('summary')?.textContent?.startsWith('Repositories'));
-    expect(repos()?.querySelector('summary')?.textContent).toContain('unknown');
+    // one figure, one place (2026-12-29): a fold names what it holds; its count is its list's
+    expect(repos()?.querySelector('summary')?.textContent).toBe('Repositoriesthat publish its contracts');
     unmount(app!);
     // the team's repositories are the served repositories.inScope of its scope (pkg/facts: the repositories its services build from)
     serveFacts({ 'services|team:payments-team||||': { total: 2, known: true, rows: ['fraud-service', 'payments-service'], unit: 'service' }, 'repositories.inScope|team:payments-team||||': { total: 2, known: true, rows: ['github.com/acme/fraud', 'github.com/acme/payments'], unit: 'repository' } });
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, null, { list: [], total: 0 }) } });
     await settle();
-    expect(repos()?.querySelector('summary')?.textContent).toContain('2 repositories');
+    expect(repos()?.querySelector('summary')?.textContent).toBe('Repositoriesthat publish its contracts'); // one figure, one place: its list counts them
     expect([...repos()!.querySelectorAll('a.chipl')].map((a) => a.getAttribute('href'))).toEqual(['#/repositories/github.com/acme/fraud', '#/repositories/github.com/acme/payments']);
   });
 
@@ -345,7 +349,7 @@ describe('the entity pages', () => {
     app = mount(ViewContract, { target: document.body, props: { m } });
     flushSync();
     expect(text('h1')).toBe('payments-service 2.1.0');
-    expect(text('figure h2.fq')).toBe('What does payments-service 2.1.0 offer, and what does it need?');
+    expect(text('figure h2.fq')).toBe('What does this version offer, and what does it need?');
     expect(m.code.files[0].text).toBe(yaml); // the Code view shows the server's document byte for byte
     expect(text('.ph .asof-t')).toBe(asOfText(AS_OF));
   });
@@ -375,13 +379,13 @@ describe('the entity pages', () => {
     // the counts are served (pkg/facts contract.accepted, .acceptedBreaks: unknown when no source read the records)
     serveFacts({ 'contract.accepted': F(1, 'range', ['dependencies[ledger].compatibility']), 'contract.acceptedBreaks': F(1, 'break', ['ghcr.io/acme/ledger@3.0.0']) });
     const read = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] }, acceptances: acc } });
-    expect(read).toContain('1 range · 1 break');
+    // text diet: the fold's summary counts nothing; its list is the accepted records
     expect(read).toContain('Accepted breaks');
     expect(read).toContain('ledger 3.0.0');
     expect(read).toContain('2 more accepted breaks are hidden');
     serveFacts({ 'contract.accepted': F(0, 'range'), 'contract.acceptedBreaks': { total: 0, known: false, rows: [], unit: 'break' } });
     const unread = await draw({ source: 'oci', bundle: { signature: { status: 'verified' }, referrers: { items: [] } } });
-    expect(unread).toContain('0 ranges · breaks unknown');
+    expect(unread).toContain('accepted breaks are unknown');
     expect(unread).not.toContain('Accepted breaks');
   });
 
@@ -406,7 +410,7 @@ describe('the entity pages', () => {
     expect(text('#c-prov summary .more')).toBe('unknown · attached records unavailable · no SBOM');
     // with no provenance reported, the fields its pacto.yaml carries are declared there (it names no owner and no dependency)
     await settle();
-    expect(text('#c-fields summary .more')).toBe('0 fields · 0 declared · 0 accepted · 0 attested · 0 inferred');
+    expect(text('#c-fields summary .more')).toBe('declared · accepted · attested · inferred');
   });
 
   it('service: the golden path it was created from reads by name and version, never [object Object]', () => {
@@ -453,12 +457,13 @@ describe('the entity pages', () => {
     history.replaceState(null, '', '#/services/payments-service/cost');
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
-    expect(text('.cost-sec .r')).toBe('?Unknown');
+    // cost's one home is Metrics: the Cost tab links there with no amount
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=service');
     expect(text('.crumb')).toBe('Home›payments-service›Cost');
     history.replaceState(null, '', '#/');
   });
 
-  it('service: the cost section reads the OpenCost row that names the service, in the currency its source reports', () => {
+  it('service: the cost section links to the Cost lens in Metrics and draws no amount (one figure, one place)', () => {
     const m0 = serviceModel(svcDetail as never, undefined, { list: [], total: 0 }, code);
     const cost = { by: 'service', window: '30d', completeness: 'complete', managed: 'unknown', total: 1, meta: { asOf: '2026-12-01T10:00:00Z' }, sources: [{ id: 'opencost:eu-prod', status: 'available', currencies: ['EUR'] }],
       items: [{ key: 'service:registry.example/' + m0.name, amounts: [{ amount: 1716, currency: 'EUR' }] }] };
@@ -466,8 +471,8 @@ describe('the entity pages', () => {
     app = mount(ViewService, { target: document.body, props: { m: { ...m0, cost: cost as never } } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(text('.cost-sec .r')).toMatch(/^EUR\s1,716$/);
-    expect(text('.cost-sec .s')).toContain('from OpenCost on eu-prod');
+    expect(text('.cost-sec')).not.toContain('1,716');
+    expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=service');
   });
 
   it('inferred: what a contract would say, the ranges nobody proposed kept unknown', async () => {
@@ -634,15 +639,15 @@ describe('the entity pages', () => {
   });
 
   it('cluster: by its name, never its uid, and an unreachable member reads so', async () => {
-    const m = { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], meta: {}, code, aud: { page: { events: [{ time: '2026-11-02T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:bbbbbbbbbbbbbbbb', subject: 'sha256:0000', kind: 'application/vnd.pacto.decision.v1+json', action: 'promoted', actor: 'agent:claude', object: 'payments-service', verdict: 'verified' }, { time: '2026-11-01T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:aaaaaaaaaaaaaaaa', kind: 'application/vnd.pacto.bundle.v1+yaml', action: 'published', actor: 'repo:acme/payments', object: 'payments-service', tags: ['1.2.0'], version: '1.2.0', verdict: 'verified' }], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
+    const m = { kind: 'cluster', name: 'eu-prod', uid: '9f1c4e2a-3b7d-4e19-a2c5-6d8f0b1e7a34', role: 'member', state: 'approved', status: 'unavailable', asOf: AS_OF, environments: ['production'], services: [{ name: 'payments-service', state: 'ok' }], meta: {}, code, aud: { page: { events: [{ time: '2026-11-02T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:bbbbbbbbbbbbbbbb', subject: 'sha256:0000', kind: 'application/vnd.pacto.decision.v1+json', action: 'promoted', actor: 'agent:claude', object: 'payments-service', verdict: 'verified' }, { time: '2026-11-01T10:00:00Z', registry: 'ghcr.io', repository: 'acme/payments', digest: 'sha256:aaaaaaaaaaaaaaaa', kind: 'application/vnd.pacto.bundle.v1+yaml', action: 'published', actor: 'repo:acme/payments', object: 'payments-service', tags: ['1.2.0'], version: '1.2.0', label: '1.2.0', verdict: 'verified' }], total: 132, hidden: 0, registries: [] }, objs: ['payments-service'], label: 'eu-prod' }, srcs: [{ id: 'targets-eu', kind: 'target-snapshot', status: 'available', lastSuccessfulSync: '' }] };
     app = mount(ViewCluster, { target: document.body, props: { m: m as never } });
     flushSync();
     expect(text('h1')).toBe('eu-prod');
     expect(text('.ph .st')).toContain('Unreachable');
-    expect(text('.aud-mini h2')).toBe('Audit log events about eu-prod');
+    expect(text('.aud-mini h2')).toBe('Audit log');
     expect(document.body.textContent).not.toContain(UID);
     // the newest object's chain under its rows: each block opens its record; a referrer whose subject the filters hide is a ghost
-    expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service@1.2.0');
+    expect(text('.aud-mchain .ch-blk:not(.ch-ghost) b')).toBe('payments-service 1.2.0');
     expect(text('.aud-mchain .ch-ghost')).toContain('subject hidden by the filters');
     expect(text('.aud-mchain .ch-ghost')).toContain('it exists; clear a filter to see it');
     // #600 M15l: a block of the section's chain opens its zoom card, as a row does, never a search
@@ -725,7 +730,7 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toContain('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
     await settle();
-    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around payments-service, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
+    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around it, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -756,8 +761,8 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(heads()).toContain('Audit log about payments-service');
-    expect(text('.aud-mini')).toContain('No event about payments-service in the connected registries yet.');
+    expect(heads()).toContain('Audit log');
+    expect(text('.aud-mini')).toContain('No event in the connected registries yet.');
   });
 
   it('service: with nothing on record, What Pacto did keeps its frame and says so; a failed Audit log read is unknown', async () => {
@@ -771,7 +776,7 @@ describe('the frame on every entity page', () => {
     app = mount(ViewService, { target: document.body, props: { m } });
     flushSync();
     history.replaceState(null, '', '#/');
-    expect(text('.aud-mini')).toContain('events about payments-service are unknown');
+    expect(text('.aud-mini')).toContain('so its events are unknown');
   });
 
   it('owner: a waiting change waits on the team in the Delivery fold, which opens each Stage; the Audit log counts its services\' events', async () => {
@@ -782,9 +787,9 @@ describe('the frame on every entity page', () => {
     app = mount(ViewOwner, { target: document.body, props: { m: ownerModel(d as never, team as never, { list: [], total: 0 }, aud(1, 'payments-team') as never, [], [{ env: 'production' }]) } });
     await settle();
     // Delivery counts the team's Stages beside what is held, and opens each Stage
-    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Delivery1 Stage · 2 decisions waiting');
+    expect([...document.querySelectorAll('.fold summary')].map((x) => x.textContent!.replace(/\s+/g, ' ').trim())).toContain('Deliveryits Stages and the decisions waiting on them'); // a fold names what it holds (one figure, one place)
     expect(document.querySelector('a[href="#/stages/payments-service/production"]')).not.toBeNull();
-    expect(heads()).toContain('Audit log events about payments-team');
+    expect(heads()).toContain('Audit log');
   });
 
   it("contract of an inferred service: says it has no contract yet and offers Describe it in a contract, never not found", () => {
@@ -807,7 +812,7 @@ describe('the frame on every entity page', () => {
     for (const a of ['Accept', 'Edit', 'Describe it in a contract', 'Withdraw draft']) expect(b).toContain(a);
     // the declaration's entry is Build a service (D3): Declare this service opens only from a draft's Accept or Edit
     expect(document.querySelector('[data-declare-fold]')).toBeNull();
-    expect(heads()).toContain('Audit log about legacy-billing');
+    expect(heads()).toContain('Audit log');
     unmount(app);
     // the one Declare dialog (M15l services P3): Edit marks the draft the new one supersedes; Declare plans with the
     // fields kept on the page, saves a draft where the host cannot sign, then withdraws the draft it supersedes
@@ -847,7 +852,7 @@ describe('the frame on every entity page', () => {
     flushSync();
     expect(heads()).toContain('How has this contract changed over time?');
     expect(heads()).toContain('Compare two revisions');
-    expect(heads()).toContain('Audit log about payments-service 2.1.0');
+    expect(heads()).toContain('Audit log');
     expect([...document.querySelectorAll('.pick')].map((b) => b.getAttribute('aria-label'))).toEqual(['A/B: pick 2.1.0 for compare', 'A/B: pick 2.0.0 for compare']);
     document.querySelector<HTMLInputElement>('form.hcmp input[name=a]')!.value = '2.0.0';
     document.querySelector<HTMLInputElement>('form.hcmp input[name=b]')!.value = '2.1.0';
@@ -932,17 +937,6 @@ describe('teamDomain', () => {
     expect(teamDomain('ops'), 'known: none of its services names a domain').toBe('');
     expect(teamDomain('nobody'), 'an answer Pacto cannot tell is unknown, never none').toBeUndefined();
     expect(teamDomain('')).toBeUndefined();
-  });
-});
-
-describe('serviceWords (builder round 10 C18)', () => {
-  // the counts are served (services.declared over the fleet and over the person's teams); this only words them
-  const F = (total: number) => fromWire({ key: 'services.declared', total, known: true, rows: [], unit: 'service', scope: {}, asOf: '' });
-  it('says what the person\'s teams can change of the fleet', () => {
-    expect(serviceWords(F(3), F(2))).toBe('2 your team can change · 3 in the fleet');
-    expect(serviceWords(F(3), null)).toBe('3 services to change');
-    expect(serviceWords(F(11061), null)).toBe('11,061 services to change');
-    expect(serviceWords({ state: 'loading', key: 'services.declared' }, null)).toBe('… services to change');
   });
 });
 

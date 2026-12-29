@@ -399,8 +399,9 @@ async function builder(c: Case, answer: Case | null): Promise<Seen> {
   document.querySelector<HTMLButtonElement>(`[data-cb-start="${c.input.start}"]`)!.click();
   await settle(); await checksIdle(); await settle(); await checked();
   const f = document.querySelector<HTMLInputElement>('[data-cb-workload]')!;
-  // rule 7 pristine: nothing shows at the field as the start is picked; Review tried, the refusal shows there
+  // rule 7 pristine: nothing shows at the field as the start is picked; once the person leaves it, the refusal shows there
   expect(document.querySelector(`[data-cb-start-err="${c.input.start}"]`), 'pristine as picked').toBeNull();
+  f.dispatchEvent(new FocusEvent('blur')); await settle();
   document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
   await settle();
   const said = shownText(document.querySelector(`[data-cb-start-err="${c.input.start}"]`));

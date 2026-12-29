@@ -48,7 +48,7 @@ describe('vulns', () => {
     expect(vLine(c)).toBe('2 services affected, 1 in production; 1 not affected (VEX); 4 revisions with no SBOM or no fresh scan (Unknown, never clean)');
     expect(perService(a.items!).map((x) => x.service)).toEqual(['r', 'b', 'l', 'w']);
     expect(found(a)).toBe(true);
-    expect(whereOf(item({ runsIn: [{ target: 'c1/payments-eu/Deployment/r' }, { target: 'c1/payments-us/Deployment/r' }], runsInTotal: 2 }))).toBe('2 targets: payments-eu, payments-us');
+    expect(whereOf(item({ runsIn: [{ target: 'c1/payments-eu/Deployment/r' }, { target: 'c1/payments-us/Deployment/r' }], runsInTotal: 2 }))).toBe('payments-eu, payments-us'); // text diet: no target count beside the names
     expect(whereOf(item({}))).toBe('');
     expect(found({ ...a, summary: { ...a.summary, affected: 0, notAffected: 0 } })).toBe(false);
   });

@@ -1,12 +1,12 @@
 <script lang="ts">
+  import Ago from './Ago.svelte';
   import { audWhen, actorShort, onBehalf, audKind, audObjHref, audSigOf, proposalHref, type AuditEvent, audVer, audWhere, outsidePlan, audObject, audOutcome } from '../data/ax/reads.ts';
   // audRow(): one Timeline row (#600 M16 phase 5), a sentence: who did what to which object, where and when ("alice
   // approved payments-service 2.2.0 · prod"), with its signature. The row expands to before and after (the version this
   // object had before, from the same list), the digest to copy, the code a refusal cites and the signature chain. mini:
   // inside an entity's Audit log section the row carries data-aev instead of data-ev.
   import Sw from './Sw.svelte';
-  import Copyable from './Copyable.svelte';
-  import { short } from './kit.ts';
+  import Identifier from './Identifier.svelte';
   import { recordHref } from '../data/ax/events.ts';
   import { samePage } from '../router.ts';
   import { refusalSaid } from '../data/refusal.ts';
@@ -31,5 +31,5 @@
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{audWhen(e.time)}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="aud-act">{e.words}</span> <a {href}>{what}</a>{#if audOutcome(e)}<span class="aud-out" data-outcome={e.outcome}>{', then '}{audOutcome(e)}</span>{/if}{#if audWhere(e)}<span class="more aud-where">{' · '}{audWhere(e)}</span>{/if}{#if outsidePlan(e.action)}{' '}<span class="tag warn aud-op" title="Written straight to the cluster, not through a published plan">outside a plan</span>{/if}</span><span class="more">{audKind(e)}</span></span><!-- the signature mark is the event's, never the status of the object the event names: the row names the event as its own object --><span class="aud-s" data-ent="event:{e.digest}"><Sw status={sig[0]} word={sig[1]} /></span>
-  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><span class="visually-hidden aud-dig">{e.digest}</span><Copyable full={e.digest} shown={short(e.digest)} /></dd><dt>Stored in</dt><dd class="mono">{e.registry}/{e.repository}</dd>{#if e.code}<dt>Why it was refused</dt><dd class="aud-code" data-code={e.code}>{refusalSaid({ code: e.code }).cause}</dd>{/if}</dl><p class="more"><a class="aud-z" href={recordHref(e.digest, undefined, { chain: true })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>
+<li class="aud-e" data-ev={mini ? undefined : e.digest} data-aev={mini ? e.digest : undefined} onclick={open}><span class="aud-w mono">{#if mini}<Ago at={e.time} />{:else}{audWhen(e.time)}{/if}</span><span class="aud-a"><span class="aud-l1"><b>{actorShort(e.actor)}</b>{#if onBehalf(e.actor)}{' '}<span class="more">on behalf of {onBehalf(e.actor)}</span>{/if} <span class="aud-act">{e.words}</span> <a {href}>{what}</a>{#if audOutcome(e)}<span class="aud-out" data-outcome={e.outcome}>{', then '}{audOutcome(e)}</span>{/if}{#if audWhere(e)}<span class="more aud-where">{' · '}{audWhere(e)}</span>{/if}{#if outsidePlan(e.action)}{' '}<span class="tag warn aud-op" title="Written straight to the cluster, not through a published plan">outside a plan</span>{/if}</span><span class="more">{audKind(e)}</span></span><!-- the signature mark is the event's, never the status of the object the event names: the row names the event as its own object --><span class="aud-s" data-ent="event:{e.digest}"><Sw status={sig[0]} word={sig[1]} /></span>
+  <details class="aud-g"><summary>Details</summary><dl class="kvg">{#if was && was !== ver}<dt>Before and after</dt><dd>{was} → {ver}</dd>{/if}<dt>Digest</dt><dd class="aud-dig-c"><Identifier full={e.digest} cls="aud-dig" /></dd><dt>Stored in</dt><dd><Identifier full="{e.registry}/{e.repository}" /></dd>{#if e.code}<dt>Why it was refused</dt><dd class="aud-code" data-code={e.code}>{refusalSaid({ code: e.code }).cause}</dd>{/if}</dl><p class="more"><a class="aud-z" href={recordHref(e.digest, undefined, { chain: true })} aria-label="Show signature chain of {what}">Show signature chain</a></p></details></li>

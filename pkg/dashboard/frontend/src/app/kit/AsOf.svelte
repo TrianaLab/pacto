@@ -4,6 +4,7 @@
   // the newest of the fleet snapshot's last poll, every page's read and every record shown this session, so two pages
   // read at the same moment say the same time and it never moves back; nothing read, no text.
   import { asOfText, tzLabel } from './kit.ts';
+  import { sinceText } from '../../lib/format.ts';
   import { asOfClock, noteAsOf, live } from '../../lib/live.svelte.ts';
   // sep: the header wrote words before it (a version, an owner, signed), so a separator keeps them apart (R7-35: "signed
   // as of" read as one claim)
@@ -22,4 +23,5 @@
   $effect(() => { void t; if (!sepEl) return; let n = sepEl.previousSibling, any = false; while (n && !any) { any = n.nodeType !== Node.COMMENT_NODE && !!n.textContent?.trim(); n = n.previousSibling; } after = any; });
 </script>
 
-{#if t}{' '}{#if sep}<span class="asof-sep" aria-hidden="true" bind:this={sepEl} hidden={!after}>·</span>{#if after}{' '}{/if}{/if}<span class="asoflbl">as of <span class="asof-t">{t}</span> <span class="asof-z" data-asof-zone>{tzLabel()}</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">{' (demo data)'}</span>{/if}</span>{/if}
+{#if t}{' '}{#if sep}<span class="asof-sep" aria-hidden="true" bind:this={sepEl} hidden={!after}>·</span>{#if after}{' '}{/if}{/if}<!-- text diet (2026-12-29): the as-of reads relative ("as of 7 weeks ago"); its stamp and zone sit in its title and its
+     accessible name, never shown by default (text-budget.mjs, rule stamp) --><span class="asoflbl" title="{t} {tzLabel()}">as of <span class="asof-ago" data-asof>{sinceText(newest)}</span><span class="visually-hidden">{' '}(<span class="asof-t">{t}</span> <span class="asof-z" data-asof-zone>{tzLabel()}</span>)</span>{#if demo}<span class="asof-demo" data-asof-demo title="The demo runs on a fixed clock: its times are the demo's, not today's">{' (demo data)'}</span>{/if}</span>{/if}

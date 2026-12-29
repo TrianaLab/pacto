@@ -85,7 +85,7 @@ it('lands the old Build pages on the catalog door with their state kept', () => 
   expect(route('#/build/golden-paths/http-service')).toMatchObject({ kind: 'area' });
 });
 
-it('draws the three doors on Build, each with its level and count, and no second Create menu', async () => {
+it('draws the three doors on Build, the levels once under How Build is organised, no count, and no second Create menu', async () => {
   location.hash = '#/build';
   const r = route('#/build');
   if (r.kind !== 'area') throw new Error('no area');
@@ -97,12 +97,12 @@ it('draws the three doors on Build, each with its level and count, and no second
   expect(doors.map((d) => [d.dataset.bkDoor, d.getAttribute('href'), d.querySelector('b')?.textContent])).toEqual([
     // the service door's address is the one BUILD_DOORS names (R6-24: from=build once lane shell's vocab hunk lands)
     ['service', BUILD_DOORS[0].h, 'A service'], ['platform', '#/build/path', 'The platform'], ['catalog', '#/build/catalog', 'The catalog']]);
-  // cold test 13 C22: each door names every level it opens with that level's one line, from the shared glossary
-  expect(document.querySelector('[data-bk-lv="service"]')?.textContent).toBe(`The service: ${BUILD_LEVELS[0][1]}`);
-  expect([...document.querySelectorAll('[data-bk-lv="catalog"] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.slice(1).map(([n, ch]) => `The ${n}: ${ch}`));
-  expect(document.querySelector('[data-bk-lv="platform"]')).toBeNull();
+  // text diet (2026-12-29, supersedes cold test 13 C22 on the doors): every level's one line is listed once, under How
+  // Build is organised, from the shared glossary; a door repeats none
+  expect([...document.querySelectorAll('[data-bk-lvs] li')].map((x) => x.textContent)).toEqual(BUILD_LEVELS.map(([n, ch]) => `The ${n}: ${ch}`));
+  expect(document.querySelector('[data-bk-lv]')).toBeNull();
   expect([...document.querySelectorAll('.bk-job > .more')].map((x) => x.textContent).join(' ')).not.toMatch(/down to producer|Levels 2 to 5/);
-  expect(document.querySelector('[data-bk-count="catalog"]')?.textContent).toBe('3 offerings declared · 2 golden paths');
+  expect(document.querySelectorAll('[data-bk-count]')).toHaveLength(0); // one figure, one place: the catalog counts them
   expect(document.querySelector('[data-createm]')).toBeNull();
 });
 

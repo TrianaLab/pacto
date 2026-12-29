@@ -150,7 +150,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(document.body.textContent).not.toContain('Publish the map');
     // the sticky bar names the unsaved changes and opens their Review and publish (#600 M16 phase 9)
     expect(document.body.querySelector('[data-bk-bar]')?.textContent).toContain('Unsaved changes');
-    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish (1)');
+    expect(document.body.querySelector('[data-bk-bar] [data-cf-review]')?.textContent).toBe('Review and publish');
     (sessionStorage.clear(), localStorage.clear());
     unmount(app);
   });
@@ -375,7 +375,7 @@ describe('the arrives-with routes (M10)', () => {
     const hist = b.querySelector('details[data-sg="history"]')!;
     expect(hist.querySelector('summary')!.textContent).toContain('version 2 is current');
     expect(hist.textContent).toContain('replicaCount: 1 → 2');
-    expect(hist.querySelector('button')).toBeNull();
+    expect(hist.querySelector('button:not(.cpb)'), 'no write control: only the revision reference\'s copy').toBeNull();
     expect(b.querySelector('#set-seed a')!.getAttribute('href')).toBe('#/build/path');
     (b.querySelector('input[value="oci"]') as HTMLInputElement).click(); flushSync();
     (b.querySelector('[data-xp-go]') as HTMLButtonElement).click(); flushSync();
@@ -485,7 +485,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(v).toContain('&lt;b&gt;r&lt;/b&gt;');
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
-    expect(repo).toContain('What does r publish, and for whom?');
+    expect(repo).toContain('What does it publish, and for whom?');
     expect(repo).toContain('Move to trianalab/pacto@v5');
     // badges: who may show one is dashboard.badges, linked, never a toggle of the address (#600 M15l P11)
     expect(repo).not.toContain('Turn badges');
@@ -937,7 +937,7 @@ describe('the arrives-with routes (M10)', () => {
 
   it('names the starter catalog an offering came from, and the platform\'s own one of a starter\'s name replaces it (13b-2)', () => {
     expect(starterNote({ n: 'queue', prov: 'declared', from: ['starter-catalog'] }), 'its chip names the catalog').toBe('');
-    expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own postgresql: it replaces the Pacto starter catalog's postgresql.");
+    expect(starterNote({ n: 'postgresql', prov: 'declared' })).toBe("Your platform's own: it replaces the Pacto starter catalog's one.");
     expect(starterNote({ n: 'redis', prov: 'declared' })).toBe('');
     expect(starterNote({ n: 'queue', prov: 'inferred' })).toBe('');
   });

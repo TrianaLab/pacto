@@ -377,7 +377,7 @@ func TestContractHostRefusal(t *testing.T) {
 	r := ContractHostRefusal(claim, ct, fsys, in.To.ConfigRefs)
 	// one cause in the message, one next step (the catalog's): never the two glued (R16-10)
 	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
-		r.Message != "host "+host+" is held by billing in production" || r.CLI != "use another host, or release it where it is served now: the message names that service and environment, your own included" {
+		r.Message != "The host "+host+" is held by billing in production." || r.CLI != "use another host, or release it where it is served now: the message names that service and environment, your own included" {
 		t.Fatalf("got %+v", r)
 	}
 	if r := ContractHostRefusal(HostClaim{Service: "invoices", Snapshot: in.Snapshot}, ct, fsys, in.To.ConfigRefs); r == nil || !strings.Contains(r.Message, "held by another service") {
@@ -455,7 +455,7 @@ func TestContractHostRefusalJudgesItsOwnEnvironments(t *testing.T) {
 	}
 	r := ContractHostRefusal(claim, bare, fstest.MapFS{}, in.To.ConfigRefs)
 	if r == nil || r.Code != refusal.HostHeld || r.Path != "configurations.route.values.host" ||
-		r.Message != "host "+host+" is asked for in both production and staging, which share a cluster: each environment of invoices serves its own host" {
+		r.Message != "The host "+host+" is asked for in both production and staging, which share a cluster: each environment of invoices serves its own host." {
 		t.Fatalf("got %+v", r)
 	}
 	// one cluster known in the fleet: shared whatever the targets say

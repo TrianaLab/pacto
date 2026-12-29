@@ -34,12 +34,12 @@
   const seen = (n: HTMLElement) => { if (n.clientWidth) cw0 = n.clientWidth; };
   const W0 = $derived(Math.max(280, width ?? cw0));
   const narrow = $derived(W0 < 640);
-  // a side longer than seven shows six and a "+N more" node that opens the rest in the drawing's own panel (#600 M15r):
-  // never a silent cap and never a table
-  const cap = (a: FocusNode[], u = 'item'): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `+${a.length - 6} more ${pluralOf(u)}`, sub: 'open the list', tone: 'none', more: true }]) : a);
-  // R13-21 (RC40): a side whose heading counts more than it draws ends on '+N more' for the rest, so the number beside the
-  // drawing always equals its nodes plus the more ("3 consumers" over two names)
-  const withRest = (a: FocusNode[], f?: { total: number }, u = 'item'): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `+${plural(f.total - a.length, `more ${u}`)}`, sub: 'not named by this answer', tone: 'unknown' }]) : a);
+  // a side longer than seven shows six and a "More items" node that opens the rest in the drawing's own panel (#600 M15r):
+  // never a silent cap and never a table; how many is the list's own figure, never a drawing's (one figure, one place)
+  const cap = (a: FocusNode[], u = 'item'): FocusNode[] => (a.length > 7 ? a.slice(0, 6).concat([{ label: `More ${pluralOf(u)}`, sub: 'open the list', tone: 'none', more: true }]) : a);
+  // R13-21 (RC40): a side whose fact holds more than it draws ends on a 'More' node for the rest, so the drawing never reads
+  // as the whole ("3 consumers" over two names)
+  const withRest = (a: FocusNode[], f?: { total: number }, u = 'item'): FocusNode[] => (f && f.total > a.length ? a.concat([{ label: `More ${pluralOf(u)}`, sub: 'not named by this answer', tone: 'unknown' }]) : a);
   let panel = $state<'l' | 'r' | null>(null);
   const rest = $derived(panel ? ((panel === 'l' ? spec.left : spec.right) ?? []).slice(6) : []);
   const togglePanel = (side: 'l' | 'r') => (panel = panel === side ? null : side);

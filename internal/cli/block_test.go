@@ -643,7 +643,7 @@ func TestUnregisteredStartIsNoStart(t *testing.T) {
 	for args, want := range map[string]string{
 		"--start=upgrade-origin:oci://r/x:2.0.0@sha256:o": "reading the service's contract",
 		"--upgrade-origin":          "reading the service's contract",
-		"--start=revision:sha256:v": "no revision start is registered for kind golden-path",
+		"--start=revision:sha256:v": "No revision start is registered for kind golden-path",
 	} {
 		_, _, err := runRoot(t, defaultDeps(), nil, "block", "plan", "golden-path/x", args)
 		if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.HasPrefix(r.Message, want) {

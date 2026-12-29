@@ -3,7 +3,6 @@
 // joined; a silent source is always named; a data source is an instance, never a kind.
 import { it, expect } from 'vitest';
 import { sourcesDown, clusterRows, joinedClusterNames } from './sources.ts';
-import { srcTally } from './frame.svelte.ts';
 import type { SrcKind } from './api/ops.ts';
 
 const CL = (members: number, pending: number, found: number) => ({
@@ -31,7 +30,6 @@ it('names every silent source and what it reads', () => {
   ];
   const F = sourcesDown(K);
   expect(F).toEqual({ down: ['a'], affects: ['workloads'] });
-  expect(srcTally({ total: 4, down: F.down.length, affects: F.affects, names: F.down })).toBe('1 of 4 data sources did not answer (a), so Pacto may miss workloads');
 });
 
 it('reads a cluster\'s service marks and joined names from one rule', () => {

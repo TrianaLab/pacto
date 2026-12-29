@@ -5,7 +5,7 @@
 import { newestFirst } from '../versions.ts';
 import { api } from '../../../lib/api.ts';
 import { runOk, runArrives } from '../builder/states.ts';
-import { cached } from '../core.ts';
+import { cached, ask } from '../core.ts';
 import { is, rankOf, toneOf, wordOf } from '../states.ts';
 import { builderHref } from '../../kit/doors.ts';
 import { releaseOf } from '../previews.ts';
@@ -127,7 +127,8 @@ export const prereqsFor = (service: string, o: { to?: string; envs: readonly str
 // certificates: the configurations that are certificates, by name (pkg/prereq CertificatesOf)
 export async function readPrereqs(service: string, o: { to?: string; envs: readonly string[]; delivered?: boolean }): Promise<{ findings: Prereq[]; routes: ServedRoute[]; certificates: string[] }> {
   if (o.to && !o.to.startsWith('sha256:')) return { findings: [], routes: [], certificates: [] };
-  const v = await api.fleetPrerequisites(service, { ...(o.to ? { revision: o.to } : {}), environments: o.envs, ...(o.delivered ? { delivered: true } : {}) }).catch(() => null);
+  // one read per question and snapshot (core ask): the service page and its routes' addresses ask the same one
+  const v = await ask('fleetPrerequisites', service, { ...(o.to ? { revision: o.to } : {}), environments: [...o.envs], ...(o.delivered ? { delivered: true } : {}) }).catch(() => null);
   return { findings: (v?.findings ?? []).map(prereqOf), routes: v?.routes ?? [], certificates: v?.certificates ?? [] };
 }
 // (the approve dialog before a delivery; delivered: the decision page once it delivered)

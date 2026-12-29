@@ -26,9 +26,9 @@ func TemplateSubjectProblem(subject string) string {
 	ns, name, slash := strings.Cut(ref, "/")
 	switch {
 	case !ok || !slash || ns == "" || name == "":
-		return subject + " names no golden path: a catalog template is template:<namespace>/<name>"
+		return "The subject " + subject + " names no golden path: a catalog template is template:<namespace>/<name>."
 	case !contract.ValidSlug(name):
-		return fmt.Sprintf("%q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes", name)
+		return fmt.Sprintf("The name %q is no name a contract can carry: a golden path is named in lower-case letters, digits and dashes.", name)
 	}
 	return ""
 }

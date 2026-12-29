@@ -299,7 +299,7 @@ body:has(.drawer) #toast { inset-block: auto var(--sp-4); inset-inline: var(--sp
 .bmore summary { cursor: pointer; color: var(--c-accent); font-size: var(--text-sm); min-block-size: 32px; display: flex; align-items: center; } .bmore ul { } .bmore ul:not(#\#):not(#\#):not(#\#) { margin-top: 6px; }
 .agt .tag { white-space: normal; }
 /* Von Restorff and Hick: one primary action per group of cards (the to-do rail marks only its first row primary) */
-.cards > .dcard .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
+.cards > .dcard .btn.primary, .cards > li > .dcard .btn.primary { background: var(--c-surface); color: var(--c-accent); border-color: var(--c-accent-border); }
 #dlg-root .dlg > * { flex-shrink: 0; }
 
 
@@ -367,7 +367,7 @@ dl.kv { grid-template-columns: fit-content(55%) minmax(0, 1fr); }
 .kpi .v { line-height: 1.25; padding-block-start: 3px; } /* the display face draws taller than its line box: a wrapped label never touches the value */
 .kpi { display: grid; grid-row: span 3; grid-template-rows: subgrid; row-gap: var(--sp-2); align-content: start; } /* values line up across the row however the labels wrap */
 .grid { align-items: start; } /* cards size to their content: no empty bottoms */
-.cards > .dcard { display: flex; flex-direction: column; } .cards > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
+.cards > .dcard, .cards > li > .dcard { display: flex; flex-direction: column; } .cards > li > .dcard { block-size: 100%; } .cards > .dcard > :last-child, .cards > li > .dcard > :last-child { margin-top: auto; } /* equal-height catalog cards keep their actions on one line at the bottom */
 .fade-end { mask-image: linear-gradient(to right, var(--c-raw-h000) calc(100% - 40px), transparent); } .fade-start { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px); } .fade-start.fade-end { mask-image: linear-gradient(to right, transparent, var(--c-raw-h000) 40px, var(--c-raw-h000) calc(100% - 40px), transparent); }
 .set-ctx > p:last-child { margin-bottom: 0; } .board, .form { align-items: start; }
 .set-find { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sp-2) 16px; } .set-find .fld { flex: 1 1 40ch; max-inline-size: 48ch; } /* V44: the placeholder shows whole */
@@ -433,9 +433,9 @@ a.chipl { min-block-size: 24px; } /* a 24px target on the shorter mono line (WCA
 /* The one legend (kit/Legend, maintainer feedback 10): a wrapping grid of pairs, the sample left in a box of one width,
    the label right on one line, every pair on one baseline, with the token gaps between columns and rows */
 .legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin: 0; padding: 0; list-style: none; font-size: var(--text-xs); color: var(--c-text-2); }
-.legend > li { display: inline-flex; flex: none; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; } /* the sample stands on the first line, so a label that wraps on a phone keeps it beside its first words */
+.legend > li { display: inline-flex; flex: 0 1 auto; align-items: flex-start; gap: var(--sp-2); min-inline-size: 0; } /* the sample stands on the first line, so a label that wraps on a phone keeps it beside its first words */
 .legend-s { display: inline-grid; flex: none; place-items: center; min-inline-size: 28px; min-block-size: 1lh; } .legend-s > .g { inline-size: auto; min-inline-size: 1.15em; white-space: nowrap; } /* a sample glyph with its count (⧗ 3) takes the width it needs */
-.legend .legend-l { min-inline-size: 0; white-space: nowrap; } @media (max-width: 640px) { .legend > li { flex: 0 1 auto; } .legend .legend-l { white-space: normal; } } /* a long label wraps on a narrow screen instead of widening the page (the older .legend span rule keeps it on one line) */
+.legend .legend-l { min-inline-size: 0; white-space: normal; } /* an entry wraps to a line of its own first, and a label longer than its card's line wraps inside it, at any width, instead of running out of the card (maintainer finding 2026-12-29; the older .legend span rule keeps other spans on one line) */
 .learn { display: inline-flex; align-items: center; min-block-size: 24px; font-size: var(--text-xs); } /* "Learn more" in the header status row (kit/LearnMore): a 24px target on its short line (WCAG 2.5.8) */
 .pg-skip { margin-inline-end: var(--sp-1); color: var(--c-text-3); } /* kit/Table: the pages a pager skips, inside the next page button */
 /* a menu with no item to offer (every item hidden from a view-only reader, or moved out at this width) draws no button */

@@ -717,10 +717,7 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   }
   const fs = Math.max(MIN_FONT, Math.min(19, R * 0.3)), cs = Math.max(MIN_FONT, Math.round(fs * 0.7));
   // the title in the map's own Plex Sans: Plex Mono's wider names left too many team bubbles untitled at the fit (home-18)
-  const tf = `600 ${fs}px ${P.sans}`, cf = `400 ${cs}px ${P.sans}`;
-  const n = groupCount(gr, s.lens);
-  const count = s.groupBy === 'environment' && !special ? `${formatCount(n)} running` : s.of?.[gr.key] != null ? groupCountSaid(gr, n, s.of[gr.key]) : plural(n, wordOf('mapGroup.unit', gr.kind));
-  const third = groupThird(gr, m);
+  const tf = `600 ${fs}px ${P.sans}`;
   const title = gr.label;
   // A name too wide for its bubble wraps after a space or a dash, at most three lines, the dash kept on its line
   // ("partner-integrations", "Orders growth"); "Previews (30)" stays whole.
@@ -728,7 +725,10 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
   const wrap: string[] = [];
   if (textW(ctx, title, tf) > R * 1.9) for (const t of toks) { const last = wrap.length ? wrap[wrap.length - 1] : null; if (last !== null && (/^\s*\(/.test(t) || textW(ctx, (last + t).trim(), tf) <= R * 1.9)) wrap[wrap.length - 1] = last + t; else wrap.push(t); }
   const tl: [string, string, number, string][] = (wrap.length > 1 && wrap.length <= 3 ? wrap.map((x) => x.trim()) : [title]).map((x) => [x, tf, fs, P.text]);
-  const lines = tl.concat([[count, cf, cs, P.text2]], third ? [[third, cf, cs, P.text2]] : []);
+  // text diet (2026-12-29): a bubble shows its name at this zoom, and its mode's state in words; its count and its match are
+  // its tip's and its page's (one figure, one place), never drawn on the map
+  const third = groupThird(gr, m);
+  const lines = tl.concat(third ? [[third, `400 ${cs}px ${P.sans}`, cs, P.text2]] : []);
   const lh = lines.map(([, f]) => (f === tf ? fs * 1.15 : cs * 1.35));
   const nt = tl.length;
   // The full label inside, then shorter ones; below the bubble only when bubbles are few. A bubble too small for its
@@ -749,22 +749,17 @@ function groupLabel(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, al0: 
     ls.forEach(([t, f, size, c], i) => { halo(t, x, y + lh[i] / 2, size, f, c, al, 'center'); y += lh[i]; });
     return;
   }
-  const short = formatCount(n);
-  const sw = textW(ctx, short, cf);
-  if (R > 14 && occ.tryAdd([sx - sw / 2 - 3, sy - cs * 0.7, sx + sw / 2 + 3, sy + cs * 0.7])) halo(short, sx, sy, cs, cf, P.text2, al, 'center');
 }
 
-/** cold test 13 C10: a group caption says what its count counts ('payments · 30 services'); the external group's name says it. */
-export const captionText = (gr: Pick<MapGroup, 'label' | 'kind'>, n: number, of?: number) => `${gr.label} · ${groupCountSaid(gr, n, of)}`;
 /** groupCountSaid: a group's count in words, "29 of 32 services shown" when its served whole population (of) is larger */
 export const groupCountSaid = (gr: Pick<MapGroup, 'kind'>, n: number, of?: number): string => {
   const unit = (k: number) => (gr.kind === 'external' ? '' : ` ${k === 1 ? wordOf('mapGroup.unit', gr.kind) : pluralOf(wordOf('mapGroup.unit', gr.kind))}`);
   return of != null && of > n ? `${formatCount(n)} of ${formatCount(of)}${unit(of)} shown` : `${formatCount(n)}${unit(n)}`;
 };
 
-/** groupThird: a group's match (or its mode's own line), the one rule its bubble at the Groups level and its caption at the
- *  Services level both say (R17-21: "30% match" read at Everything's bubbles and nowhere once a team's Showing zoomed in). */
-export const groupThird = (gr: MapGroup, m: Mode | null): string => (isSpecial(gr) ? '' : groupModeLine(gr, m) ?? (gr.match.percent == null ? 'no evidence' : `${gr.match.percent}% match`));
+/** groupThird: a group's mode line, the one rule its bubble at the Groups level and its caption at the Services level say. */
+// text diet (2026-12-29): only a mode's state in words; the match percent is Metrics' figure (one figure, one place)
+export const groupThird = (gr: MapGroup, m: Mode | null): string => (isSpecial(gr) ? '' : groupModeLine(gr, m) ?? '');
 
 /** At the Services level a group keeps a caption over its rim: name, count, its match and attention. */
 function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1: number, occ: Occupancy, halo: Halo) {
@@ -773,9 +768,10 @@ function groupCaption(ctx: CanvasRenderingContext2D, s: Scene, gr: MapGroup, a1:
   const R = gr.r * s.view.k;
   const tf = `600 ${MIN_FONT}px ${P.display}`, ef = `600 ${MIN_FONT}px ${P.sans}`;
   const err = gr.attention.errors, warn = gr.attention.warnings;
-  const errTxt = err ? `${severityGlyph('error')} ${compact(err)}` : '', warnTxt = warn ? `${severityGlyph('warning')} ${compact(warn)}` : '';
+  // text diet (2026-12-29): the caption names its group and marks its worst problems; how many is its page's figure
+  const errTxt = err ? severityGlyph('error') : '', warnTxt = warn ? severityGlyph('warning') : '';
   const third = groupThird(gr, s.mode ?? null);
-  const txt = captionText(gr, groupCount(gr, s.lens), s.of?.[gr.key]) + (third ? ` · ${third}` : '');
+  const txt = gr.label + (third ? ` · ${third}` : '');
   const w = textW(ctx, txt, tf);
   const we = (errTxt ? textW(ctx, errTxt, ef) + 10 : 0) + (warnTxt ? textW(ctx, warnTxt, ef) + 10 : 0);
   // over its rim, else (the HUD or a neighbour holds that room) under it

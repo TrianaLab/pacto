@@ -1,9 +1,8 @@
 <script lang="ts">
+  import Calm from './Calm.svelte';
   import { figAttrs } from '../data/figures.ts';
 import { regsDown } from '../data/facts.ts';
-  import { chainObjs, readAuditAbout, auditAboutFilters, type AuditPage } from '../data/ax/reads.ts';
-  import { fact } from '../data/fact.svelte.ts';
-  import FactFig from './FactFig.svelte';
+  import { chainObjs, readAuditAbout, type AuditPage } from '../data/ax/reads.ts';
   // audSection() (frontend-01): a page's compact Audit log section about its objects only, an embedded Timeline (#600 M16): the newest three
   // events of get-audit (data/api/audit.ts readAuditAbout, read by the page's load), with its newest object's chain and the command folded
   // under one disclosure, so the section stays quiet beside the page (maintainer feedback 5, 2026-12-16). The
@@ -32,14 +31,12 @@ import { regsDown } from '../data/facts.ts';
   // the events this section holds about its object, its one held figure (the Audit log counts the whole log)
   const L = $derived(vis.slice(0, 3));
   const down = $derived(regsDown(page?.registries).map((r) => r.registry));
-  const sub = $derived(vis.length ? `events about ${label}${vis.length > L.length ? ', the newest three shown' : ''}` : `about ${label}`);
+  // the section sits on its object's page: its words never name that object again (text diet)
+  const sub = $derived(vis.length > L.length ? 'the newest three' : '');
   const cmd = $derived(`pacto fleet audit --object ${ref}`);
   const hid = $derived('audm-' + ref.replace(/[^A-Za-z0-9_-]+/g, '-'));
   // Open in Audit log is the drill of the one pattern: the log opens on this filter and offers the way back here
   // a group's log opens as one scope (scope= names it, one chip on the log), never one chip per member (R6-16)
-  // the served total of the read the section lists the newest of (fact audit.events over its filters): Open in Audit log
-  // says how many it opens, as every audit list states its served total
-  const FE = $derived(fact('audit.events', { object: auditAboutFilters(objs, { env }) }));
   const href = $derived(drill(withQ('#/audit', { obj: objs.join(','), env, show: 'all', scope: subj.group && !subj.members ? scopeChip(subj, label) : '' }), { label }));
   // R5-17 (RC51): what waits on this object (sent and not read back yet, or waiting for a person) heads its section with
   // pending wording until its record lands in the log, from the one write path's registry
@@ -51,12 +48,13 @@ import { regsDown } from '../data/facts.ts';
 {#snippet body()}
   {#if waiting.length}<ul class="rows aud-pending" aria-label="Not in the log yet">{#each waiting as p (p.id)}<li data-aud-pending={p.op}><span class="tag">pending</span> <span class="more">{pendingSaid(p)}</span></li>{/each}</ul>{/if}
   {#if page === undefined}<p class="more">Reading the Audit log…</p>
-  {:else if page === null}<p class="more">Pacto could not read the Audit log, so events about {label} are unknown.</p>
+  {:else if page === null}<p class="more">Pacto could not read the Audit log, so its events are unknown.</p>
   {:else if L.length}<Timeline events={L} mini {home} back={label} label="Events about {label}" />
-  {:else}<p class="more">No event about {label} in the connected registries yet.</p>{/if}
-  {#if page?.hidden}<p class="more aud-hid">Some events about {label} are hidden: your role may not read them.</p>{/if}
+  {:else}<Calm>No event in the connected registries yet.</Calm>{/if}
+  {#if page?.hidden}<p class="more aud-hid">Some events are hidden: your role may not read them.</p>{/if}
   {#if down.length}<p class="more">{down.join(', ')} did not answer: events stored there are unknown.</p>{/if}
-  <p class="more aud-all"><FactFig f={FE} /> in all · <a {href}>Open in Audit log</a></p>
+  <!-- one figure, one place (2026-12-29): the events are counted in the Audit log, their home; here is the way there -->
+  <p class="more aud-all"><a {href}>Open in Audit log</a></p>
   {@const c = page ? chainObjs(page.events ?? [])[0] : undefined}
   <details class="aud-more"><summary>{c?.subj.length ? 'Chain and command' : 'Command'}</summary>{#if page && c?.subj.length}<div class="ch aud-mchain"><ChainOne mini filtered o={c} max={3} window={!!page.next} /></div>{/if}<Cli s={cmd} mcp={`pacto_fleet_audit {object: "${ref}"${env ? `, env: "${env}"` : ''}}`} /></details>
 {/snippet}

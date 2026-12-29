@@ -612,7 +612,7 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#todo-rail [data-act]')).toBeNull();
     expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
-    expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders 2 ladders');
+    expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders'); // one figure, one place: Build counts the ladders
     expect(document.querySelector('.lm-def')!.textContent).toBe('A ladder is the order a change moves through environments. Edit ladders in Build');
     // B2 (cold test 3): the key reads the step badges in plain words, and Agent prompt says what it opens
     // R6-04 (RC12): the key explains the badge without a sample number that reads as a count
@@ -633,17 +633,18 @@ describe('Delivery pages', () => {
     expect(document.querySelector('#mq-n')!.textContent).toBe('1');
     expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
-    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 1 service, 5.0.0 applied');
+    expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 5.0.0 applied'); // the fold lists its services, its line counts none
     // read-only: no field, select or removal anywhere on the page (the tabs' own section picker, kit/Tabs, navigates)
     expect([...document.querySelectorAll('main input, main select, input:not([type=search]), select, [data-grm], [data-env-del], [data-ld-del]')].filter((e) => !e.closest('.tabs-pick')).length).toBe(0);
   });
 
-  it('names the Pacto itself fold by its hub, services and the version they run', () => {
+  // one figure, one place (2026-12-29): the line no longer counts the services its fold lists
+  it('names the Pacto itself fold by its hub and the version its services run', () => {
     const st = (service: string, version: string, verified = true) => ({ service, environment: 'prod', version, verified });
-    expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 2 services, 5.0.0 applied');
-    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 2 services, 5.0.0 not verified yet');
-    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · 2 services, versions 5.0.0, 4.9.0');
-    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · 1 service, version unknown');
+    expect(pactoLine({ namespace: 'pacto-system', hub: 'production', stages: [st('a', '5.0.0'), st('b', '5.0.0')] })).toBe('Pacto itself, on hub production · 5.0.0 applied');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '5.0.0', false)] })).toBe('Pacto itself · 5.0.0 not verified yet');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '5.0.0'), st('b', '4.9.0')] })).toBe('Pacto itself · versions 5.0.0, 4.9.0');
+    expect(pactoLine({ namespace: 'pacto-system', hub: '', stages: [st('a', '')] })).toBe('Pacto itself · version unknown');
   });
 
   it('draws the Showing filter and the Pacto itself fold on Now only, never on the Stages and autonomy tabs', async () => {

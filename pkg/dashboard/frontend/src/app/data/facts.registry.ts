@@ -189,6 +189,13 @@ export const REGISTRY = {
 export type FactKey = keyof typeof REGISTRY;
 export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 
+// ── one figure, one place (maintainer decision 2026-12-29) ── every key is counted on ONE screen, its home (pkg/facts
+// homes.go, written to testdata/facts-homes.json by TestHomesGolden). Every other screen links there with no number, or
+// draws the identical fact (same key and scope) through FactFig; fact-divergence rule 8 holds the rendered pages to it
+import HOMES_JSON from './testdata/facts-homes.json' with { type: 'json' };
+export const HOMES: Readonly<Record<string, string>> = HOMES_JSON;
+export const homeOf = (k: FactKey): string => HOMES[k];
+
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);
 

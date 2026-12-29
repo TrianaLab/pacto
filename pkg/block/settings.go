@@ -13,6 +13,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // The closed documents of the installation's own kinds. settings is the
@@ -211,7 +212,7 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 	// nothing, so a gate of it can never be used (R16-08, RC05)
 	if schema["x-pacto-window"] == true && len(out) == 0 && windowAlwaysOpen(values) {
 		out = append(out, *refusal.New(refusal.ParameterRequired, "values.days",
-			"a change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze"))
+			"A change window that is open every day at every hour holds nothing: choose the days or the hours it is open, or add a freeze."))
 	}
 	// a list the schema marks rising (x-pacto-rising) whose items hold their
 	// shape: each item covers more than the one before it
@@ -221,7 +222,7 @@ func CheckDocument(ctx context.Context, doc []byte, values map[string]any) []ref
 			continue
 		}
 		if why := notRising(values[field]); why != "" {
-			out = append(out, *refusal.New(refusal.ParameterOutOfRange, "values."+field, "values."+field+" "+why))
+			out = append(out, *refusal.New(refusal.ParameterOutOfRange, "values."+field, validation.Sentence("The field values."+field+" "+why)))
 		}
 	}
 	return out

@@ -6,13 +6,13 @@ import { conflictsAt, looseConflicts } from './stageOps.ts';
 describe('the day-2 dialog reads the served refusals', () => {
   const plan = {
     conflicts: ['PointerMoved: from is "a" but the Stage runs "b"', 'replicas must be between 0 and 10, not 15'],
-    refusals: [{ code: 'PointerMoved', path: '', message: 'from is "a" but the Stage runs "b"' }, { code: 'ArgumentInvalid', path: 'replicas', message: 'replicas must be between 0 and 10, not 15' }],
+    refusals: [{ code: 'PointerMoved', path: '', message: 'from is "a" but the Stage runs "b"' }, { code: 'ArgumentInvalid', path: 'replicas', message: 'Replicas must be between 0 and 10, not 15.' }],
   };
   it('puts each served refusal at its parameter\'s field, code and words unchanged', () => {
-    expect(conflictsAt(plan)).toEqual([{ code: 'PointerMoved', path: '', message: 'from is "a" but the Stage runs "b"' }, { code: 'ArgumentInvalid', path: 'replicas', message: 'replicas must be between 0 and 10, not 15' }]);
+    expect(conflictsAt(plan)).toEqual([{ code: 'PointerMoved', path: '', message: 'from is "a" but the Stage runs "b"' }, { code: 'ArgumentInvalid', path: 'replicas', message: 'Replicas must be between 0 and 10, not 15.' }]);
     expect(conflictsAt({})).toEqual([]);
   });
-  it('says in the callout only the conflicts no field shows', () => {
+  it('says in the callout only the conflicts no field shows, the served sentence matched by its words', () => {
     expect(looseConflicts(plan)).toEqual(['PointerMoved: from is "a" but the Stage runs "b"']);
     expect(looseConflicts({ conflicts: ['StageFrozen: weekend'] })).toEqual(['StageFrozen: weekend']);
   });

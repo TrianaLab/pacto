@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Identifier from '../../kit/Identifier.svelte';
   // Import a catalog (#600 M15b, the catalog kind's create and update): another installation's signed catalog of
   // offerings and golden paths, read beside the trust list's blocks.catalogs, planned as a catalog block through POST
   // /api/block/plan (the call pacto block plan catalog/<name> --values and pacto_block_plan make). The plan reads the
@@ -54,7 +55,7 @@
 {#snippet dlg()}
   <h2 tabindex="-1">{editing ? `Change the catalog ${editing}` : 'Import a catalog'}</h2>
   <p class="more">Pacto reads another installation's signed catalog of offerings and golden paths beside the ones your trust list names, and still judges every entry by the publishers you trust.</p>
-  {#if imported?.length}<ul class="rows" aria-label="Imported catalogs">{#each imported as c (c.name)}<li><span class="t1">{c.name}</span><span class="s mono">{c.ref}</span><button type="button" class="btn sm" data-catedit={c.name} onclick={() => edit(c)}>Change</button></li>{/each}</ul>{/if}
+  {#if imported?.length}<ul class="rows" aria-label="Imported catalogs">{#each imported as c (c.name)}<li><span class="t1">{c.name}</span><span class="s"><Identifier full={c.ref} /></span><button type="button" class="btn sm" data-catedit={c.name} onclick={() => edit(c)}>Change</button></li>{/each}</ul>{/if}
   <ChangeFlow {flow} owner={PLATFORM} kind="catalog" name={values.name || 'the catalog'} home="#/build/catalog" {sentences} edit={fields} blocked={cv.why} />
   <Cli s={cli} mcp="pacto_block_plan" />
   <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>

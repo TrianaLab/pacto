@@ -11,11 +11,11 @@ async function open(page: Page, url: string) {
   await page.goto(url);
   await page.evaluate(() => (window as unknown as { __pactoReady?: Promise<void> }).__pactoReady);
   await loaded(page);
-  await expect(page.locator('.offcards > article, .gpcards > article').first()).toBeVisible();
+  await expect(page.locator('.offcards > li, .gpcards > li').first()).toBeVisible();
 }
 
 const grid = (page: Page) => page.evaluate(() => {
-  const cards = [...document.querySelectorAll<HTMLElement>('.offcards > article, .gpcards > article')];
+  const cards = [...document.querySelectorAll<HTMLElement>('.offcards > li, .gpcards > li')];
   const top = cards[0]?.getBoundingClientRect().top;
   return {
     hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,

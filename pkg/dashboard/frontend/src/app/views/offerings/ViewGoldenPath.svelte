@@ -107,7 +107,7 @@
   {#each rows as r, i (i)}<p class="more" data-block-row>{r}</p>{/each}
   {#snippet use()}<section class="gp-use" aria-labelledby="gpu-h"><h2 class="h4" id="gpu-h">How a developer uses it</h2><p class="more gp-ladder">{follows ?? 'Which ladder a new service follows is unknown: Pacto could not read the platform map.'}</p><!-- R8-23 (RC67): one way forward on the page, Start from it; the raw command stays behind Code (PageHeader) -->{#if !edit}<p class="more" data-gp-how>Start from it names the service and its team, then publishes its first contract; {cmd ? 'the same command is under Code, for a terminal' : 'Pacto read no command for a terminal'}.</p>{/if}<p class="more">After that, CI works on the service's contract: pacto-actions checks, publishes and gates every change.</p><p {...figAttrs('golden.services', name)} class="more">Who uses it: <FactFig f={GS} /> created from it.</p><div class="actions">{#if ap}<AgentPrompt spec={ap} />{/if}</div></section>{/snippet}{#snippet fig()}
   {#snippet drawn(right: FocusNode[])}<Focus spec={{ center: { label: name, sub: `${ver} · ${sig}`, tone: toneOf('signature.verdict', sigStatus) === 'ok' ? 'accent' : 'unknown' }, lt: 'Builds on', rt: 'Created', left, right }} />{/snippet}
-  <Fig question="What does {name} start from, and what did it create?" {answer}>
+  <Fig question="What does it start from, and what did it create?" {answer}>
     <FactList k="golden.services" at={{ object: name }} per={7} page="gsp" label="the services created from {name}">{#snippet list(rows)}{@render drawn(rightOf(rows))}{/snippet}{#snippet none()}{@render drawn([])}{/snippet}</FactList>
   </Fig>
   {/snippet}

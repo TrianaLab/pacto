@@ -42,7 +42,7 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 		// a template from the starter catalog Pacto ships: the tab plans its copy under the reader's name, version
 		// and owner, as a starter offering (planStarter); a first publish names its owner
 		if c.Owner == "" {
-			return block.Plan{}, refusal.New(refusal.OwnerRequired, "owner", "name the team that owns "+c.Name+": it is offered for the first time")
+			return block.Plan{}, block.OwnerRequiredFirst(c.Name, "offered")
 		}
 		text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n  summary: %s, copied from the starter catalog Pacto ships\n  owner:\n    team: %s\n  template: {}\n", c.Name, c.Version, c.Name, c.Owner)
 		return block.Plan{Name: c.Name, Declarations: []byte(text), IntentDigest: digestOf("golden-path\n" + text)}, nil
@@ -62,7 +62,7 @@ func (p demoGoldenPathPlanner) inferredPlan(c block.Change) (block.Plan, error) 
 	}
 	t, _ := p.q().InferredTemplate(entity)
 	if t == nil {
-		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start.inferred", entity+" is no template this tab read")
+		return block.Plan{}, refusal.New(refusal.TemplateNotFound, "start.inferred", "The tab read no template "+entity+".")
 	}
 	text := fmt.Sprintf("pactoVersion: \"2.5\"\nservice:\n  name: %s\n  version: %s\n", c.Name, c.Version)
 	if t.Summary != "" {

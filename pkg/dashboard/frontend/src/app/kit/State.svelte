@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Identifier from './Identifier.svelte';
   // State (R12-12, RC60): the one renderer of every read and refusal state a page draws instead of, or above, its answer.
   // kit/Empty, NoMatch, NotFound, LoadError, Missing and Refusal are its named doors, so a call site keeps its words while
   // every state draws here: each says why and offers the fixing action, the same one for the same state on every page.
@@ -50,7 +51,7 @@
 {#if state === 'loading'}<Waiting say={say || 'Loading…'} {retry} {...rest} />
 {:else if state === 'error' || state === 'slow'}<p class="callout {f?.kind === 'slow' ? 'warn' : 'err'}" role="alert" data-load-error={f?.kind} data-state={state} {...rest}>{f?.text}{#if one}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>{f?.act}</button>{/if}</p>
 {:else if state === 'partial'}{#if missing?.length}<p class="callout err" role="alert" data-load-error="failed" data-state="partial" data-missing={missing.join('|')} {...rest}>Pacto could not read {missingSaid(missing)}, so {what} {what.endsWith('s') ? 'are' : 'is'} unknown.{#if one}{' '}<button type="button" class="btn sm" onclick={again} data-load-error-act>Try again</button>{/if}</p>{/if}
-{:else if state === 'refused' && s}<p class="callout {tone}" role="alert" data-refusal data-state="refused" data-code={r?.code || undefined}>{s.cause}{' '}{#if ask}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={s.next.what} />{/snippet}</Chunk>{:else if s.next.href}<a href={s.next.href} data-refusal-next>{s.next.text}</a>{:else}<span data-refusal-next>{s.next.text}</span>{/if}{#if !ask}.{/if}{#if s.next.cli}{' '}<details class="lbl" data-refusal-code><summary>Code</summary>{' '}<code class="mono">{s.next.cli}</code></details>{/if}</p>
+{:else if state === 'refused' && s}<p class="callout {tone}" role="alert" data-refusal data-state="refused" data-code={r?.code || undefined}>{s.cause}{' '}{#if ask}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={s.next.what} />{/snippet}</Chunk>{:else if s.next.href}<a href={s.next.href} data-refusal-next>{s.next.text}</a>{:else}<span data-refusal-next>{s.next.text}</span>{/if}{#if !ask}.{/if}{#if s.next.cli}{' '}<details class="lbl" data-refusal-code><summary>Code</summary>{' '}<Identifier full={s.next.cli} /></details>{/if}</p>
 {:else if state === 'noMatch'}<p class="more" data-nomatch data-state="noMatch" role="status">No {where} matches “{q}”. <button type="button" class="linkb" data-nomatch-everywhere onclick={() => searchFor(q)}>Search everything for “{q}”</button></p>
 {:else}
 <!-- the title, the reason and the actions are separate words (W30 W39: "delivered.Search Pacto" ran together) -->
