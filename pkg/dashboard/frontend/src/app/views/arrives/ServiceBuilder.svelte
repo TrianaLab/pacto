@@ -80,7 +80,7 @@
   import { availDraft } from '../../data/builder/avail.ts';
   import { edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
-  import { gpExpansion, declareSeed, type DeclareSeed } from '../../data/builder/reads.ts';
+  import { gpExpansion, declareSeed, workloadOfKey, type DeclareSeed } from '../../data/builder/reads.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle, DOOR_ONCE } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
@@ -1176,7 +1176,8 @@
   // {#await} in markup: the list shows once its read answered)
   let foundWs = $state<string[] | null>();
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
-  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).map((e) => e.label), () => []));
+  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).filter((e) => workloadOfKey(e.key)).map((e) => e.label), () => []));
+  // the found list offers only what a workload start adopts (workloadOfKey): an external system Pacto found is claimed, never adopted
   // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
   const STARTS = START_DOORS.filter((d) => d[0] !== 'golden-path') as unknown as [Start['k'], string, string][];
   // a start this person may not make says why on itself; a permission still loading never refuses (it waits)
