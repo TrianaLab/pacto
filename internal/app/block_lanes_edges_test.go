@@ -317,7 +317,7 @@ func importDeclarationReadEdges(t *testing.T, e *importEnv, ctx context.Context,
 // an unread declarations repository publishes nothing.
 func TestAdoptionEdges(t *testing.T) {
 	other := adoptOp("other-adopt-1", delivery.TypeAdopt, "Held", false, "2026-11-24T10:00:00Z")
-	_ = unstructured.SetNestedField(other.Object, "add pacto.trianalab.io/delivery: oci to Application payments/ledger", "spec", "reason")
+	_ = unstructured.SetNestedField(other.Object, "add pacto.trianalab.io/delivery: oci to Application ledger in namespace payments", "spec", "reason")
 	d, _ := adoptFixture(t, adoptApp(nil), other)
 	ctx := WithBlockCaller(t.Context(), BlockCaller{Delivery: d})
 	c := block.Change{Kind: block.KindAdoption, Name: "payments", Edit: &block.Edit{Values: map[string]any{"namespace": "payments", "step": "gate"}}}
