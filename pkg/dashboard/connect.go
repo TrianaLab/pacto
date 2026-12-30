@@ -28,7 +28,7 @@ const connectNote = "Operate through Pacto; use the cluster directly only under 
 // runs with the caller's own access.
 func ConnectRecipe(base, scope string) (ConnectSettings, error) {
 	if scope != "" && scope != "read-only" && scope != "authoring" {
-		return ConnectSettings{}, refusal.New(refusal.ArgumentInvalid, "scope", "scope is read-only or authoring, not "+scope)
+		return ConnectSettings{}, refusal.New(refusal.ArgumentInvalid, "scope", "The argument scope is read-only or authoring, not "+scope)
 	}
 	server := map[string]any{"command": "pacto", "args": []string{"mcp"}}
 	if base != "" {
@@ -38,7 +38,7 @@ func ConnectRecipe(base, scope string) (ConnectSettings, error) {
 		}
 		server = map[string]any{"type": "http", "url": url}
 	} else if scope != "" {
-		return ConnectSettings{}, refusal.New(refusal.ArgumentInvalid, "scope", "scope narrows a served /mcp: name its URL too")
+		return ConnectSettings{}, refusal.New(refusal.ArgumentInvalid, "scope", "The argument scope narrows a served /mcp: name its URL too")
 	}
 	return ConnectSettings{Client: map[string]any{"mcpServers": map[string]any{"pacto": server}}, Note: connectNote}, nil
 }

@@ -172,7 +172,8 @@ const SCHEMA_MSG: [RegExp, string | ((...m: string[]) => string)][] = [
 ];
 const schemaWords = (s: string) => SCHEMA_MSG.reduce((t, [re, w]) => t.replace(re, w as never), s);
 const KEY_PLACEHOLDER = /\.<([a-z][A-Za-z]*?)(?:Key|Name|Id)?>/g;
-const CLI_IN_PROSE = /,? (?:and |then )?run `?pacto [a-z][^.;`)\n]*`?|(?<![\w/.-])`?pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z][^.;,`)\n]*`?/g;
+// a command runs to its sentence's end: a dot inside a word (an OCI reference, a file name, a version) is the command's own
+const CLI_IN_PROSE = /,? (?:and |then )?run `?pacto [a-z](?:[^.;`)\n]|\.(?=\S))*`?|(?<![\w/.-])`?pacto (?:block|cluster|ci|delivery|fleet|publish|init|validate|login) [a-z](?:[^.;,`)\n]|\.(?=\S))*`?/g;
 // R16-14 follow-up (RC22): the classes kit/rawforms.ts adds read in words: a field's dotted key with a camelCase step
 // (acceptVulnerability.reason) as its field, a version tag spelled with what happened to it (1.2.0-accepted-2) as the
 // version and the action, a state word said twice once, an object's namespace/name key as its name and namespace, and a

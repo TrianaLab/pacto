@@ -137,7 +137,7 @@ func CheckVariables(doc schemax.Doc, values map[string]any) ([]refusal.Refusal, 
 		r := refusal.Recorded(string(f.Code), refusal.FamilyParameters, at, f.Message).WithClosest(closestOf(f))
 		if r.Code == refusal.ParameterNotDeclared {
 			names := variableNames(doc)
-			r.Message = strings.TrimPrefix(at, "variables.") + " is not a variable of this golden path: its variables are " + names
+			r.WithMessage("The name " + strings.TrimPrefix(at, "variables.") + " is not a variable of this golden path: its variables are " + names)
 			r = r.WithCLI("set only the golden path's variables, declares: " + names)
 		}
 		out = append(out, *r)
@@ -311,7 +311,7 @@ func variablesCheck(_ context.Context, _ *Kernel, b Block) []refusal.Refusal {
 		for _, v := range values {
 			files, refused := RenderVariables(b.Files, schemax.Doc{"type": "object", "properties": map[string]any{"v": p.node}}, map[string]any{"v": v})
 			if len(refused) > 0 {
-				out = append(out, *refusal.New(refusal.ParameterNotDeclared, "variables."+p.path, strings.Replace(refused[0].Message, "variable v", "variable "+p.path, 1)))
+				out = append(out, *refusal.New(refusal.ParameterNotDeclared, "variables."+p.path, strings.Replace(refused[0].Message, "Variable v ", "Variable "+p.path+" ", 1)))
 				break
 			}
 			if key := filesKey(files); !slices.Contains(seen, key) {

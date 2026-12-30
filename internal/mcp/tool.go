@@ -148,8 +148,8 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 		switch r, ok := asRefusal(err); {
 		case ok && !catalogued(r.Code):
 			// A code a newer writer kept as written is outside the output
-			// schema's enum: CallFailed, the code at the start of its message.
-			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
+			// schema's enum: CallFailed, whose message names the code.
+			return refusalResult(failed(t.Name, "the tool answered the code "+string(r.Code)+", which this catalog does not hold: "+r.Message), nil), nil, nil
 		case ok:
 			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name, callArgs(req)), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
@@ -405,9 +405,9 @@ func argumentInvalid(path string, err error) *refusal.Refusal {
 // ponytail: the "Code: why" prefix is how pkg/delivery words a refusal
 // until it returns a *refusal.Refusal; drop the prefix read then.
 func failed(tool, why string) *refusal.Refusal {
-	if prefix, rest, ok := strings.Cut(why, ": "); ok {
+	if prefix, words, ok := strings.Cut(why, ": "); ok { // why's words after its code
 		if code, known := refusal.Parse(prefix); known && code != refusal.CallFailed {
-			return refusal.New(code, tool, rest)
+			return refusal.New(code, tool, words)
 		}
 	}
 	back, writes := writeTools[tool]
@@ -449,9 +449,9 @@ func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsd
 	msg := contentText(out)
 	cliName, mcpName := cliSynonym(ctx, next, call, msg)
 	if arg, home := nestedHome(ctx, next, call, msg); home != "" {
-		path, msg = arg, arg+" is no argument of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
+		path, msg = arg, "The argument "+arg+" is not one of "+call.Params.Name+": it belongs inside "+home+`, as {"`+home+`": {"`+arg+`": ...}}`
 	} else if mcpName != "" {
-		path, msg = cliName, cliName+" is the CLI's --"+cliName+"; "+call.Params.Name+" names it "+mcpName
+		path, msg = cliName, "The argument "+cliName+" is the CLI's --"+cliName+"; "+call.Params.Name+" names it "+mcpName
 	}
 	r := refusal.New(refusal.ArgumentInvalid, path, msg).
 		WithClosest(acceptedArguments(ctx, next, call))
@@ -495,7 +495,7 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 		return
 	}
 	c := *r
-	c.Message += " (" + tool + " is not served here: " + whereServed(tool) + ")"
+	c.WithMessage(refusal.Clause(c.Message) + " (" + tool + " is not served here: " + whereServed(tool) + ")")
 	m["refusal"] = &c
 	if t, ok := out.Content[0].(*mcpsdk.TextContent); ok && t.Text == r.MCPText() {
 		t.Text = c.MCPText()

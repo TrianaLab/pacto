@@ -169,10 +169,10 @@ const maxRevisionBytes = 128
 const (
 	createdNote        = "a created service: every value comes from the golden path %s and the values set here; review pacto.yaml"
 	createdDraftNote   = "a created service: every value comes from the golden path %s and the values the agent set; review pacto.yaml"
-	createdDraftCLI    = "%s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
-	createdDraftExtra  = "%s:%s holds content its golden path and values do not produce: create the service again"
+	createdDraftCLI    = "The tag %s:%s is a created-service draft: review and sign it in the dashboard's Create service, or create the service yourself with pacto init --from"
+	createdDraftExtra  = "The tag %s:%s holds content its golden path and values do not produce: create the service again"
 	partialNote        = "the offerings list is partial: an offering not listed may exist"
-	serviceExistsText  = "%s is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
+	serviceExistsText  = "The name %s is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>"
 	noWorkloadYet      = "a created service has no workload yet"
 	unverifiedPathNote = "the golden path's signature is not verified (" + string(refusal.BlockSignatureUnverified) + "): it is held for a person, who reviews and signs what it creates; an agent's create stays a draft"
 	heldPathText       = "the golden path %s has no verified signature (%s)"
@@ -267,14 +267,14 @@ func (pl *declarePlanner) createNotes(c CreateFrom, ladder string, ladderNotes [
 func checkCreateInputs(name string, c CreateFrom) error {
 	switch {
 	case !contract.ValidServiceName(name):
-		return refusal.New(refusal.FieldNotAcceptable, "name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63", name))
+		return refusal.New(refusal.FieldNotAcceptable, "name", fmt.Sprintf("The name %q is not a service name: use lower-case letters, digits and dashes, at most 63", name))
 	case c.Owner == "":
 		return refusal.New(refusal.OwnerRequired, "owner", "A created service names its owner team: set owner to the team that owns it; pacto_delivery_caller lists the teams you act for.").
 			WithMCP(`pacto_delivery_caller {}, then pacto_block_plan {"kind":"golden-path","owner":"<team>"}`).
 			WithCLI("pacto block plan golden-path --owner <team>")
 	}
 	if !pinnedPath(c.Path) {
-		return refusal.New(refusal.GoldenPathRefNotPinned, "path", c.Path+" names no digest: a service is created only from a golden path pinned by digest, as pacto block list --kind golden-path answers it")
+		return refusal.New(refusal.GoldenPathRefNotPinned, "path", "The golden path "+c.Path+" names no digest: a service is created only from a golden path pinned by digest, as pacto block list --kind golden-path answers it")
 	}
 	return nil
 }
@@ -297,7 +297,7 @@ func createRepo(registry, repo, name string) (string, error) {
 	repo = contract.TrimOCIScheme(repo)
 	rest, under := strings.CutPrefix(repo, registry+"/")
 	if !under || path.Base(rest) != name || strings.ContainsAny(rest, ":@") || path.Clean("/"+rest) != "/"+rest {
-		return "", refusal.New(refusal.RepositoryOutsideRegistry, "repository", fmt.Sprintf("%s is not a repository a created %s publishes to: it sits under %s and ends in %s", repo, name, registry, name))
+		return "", refusal.New(refusal.RepositoryOutsideRegistry, "repository", fmt.Sprintf("The repository %s is not where a created %s publishes: it sits under %s and ends in %s", repo, name, registry, name))
 	}
 	return repo, nil
 }
@@ -501,7 +501,7 @@ func (d *createDoc) pick(p OfferingPick) {
 	o, ok := d.c.Consumable[p.Offering]
 	switch {
 	case slices.Contains(d.c.Without, p.Offering):
-		d.refusals = append(d.refusals, *refusal.New(refusal.ArgumentInvalid, "without", p.Offering+" is left out and given values: drop it from without or from the values"))
+		d.refusals = append(d.refusals, *refusal.New(refusal.ArgumentInvalid, "without", "The offering "+p.Offering+" is left out and given values: drop it from without or from the values"))
 		return
 	case !ok:
 		d.refusals = append(d.refusals, d.notConsumable(p.Offering))
@@ -513,7 +513,7 @@ func (d *createDoc) pick(p OfferingPick) {
 		cfgs = d.requesting(o)
 	}
 	if len(cfgs) == 0 && (len(p.Values) > 0 || len(p.Environments) > 0) {
-		d.refusals = append(d.refusals, *refusal.New(refusal.ParameterNotDeclared, "offerings["+p.Offering+"]", p.Offering+" takes no configuration values"))
+		d.refusals = append(d.refusals, *refusal.New(refusal.ParameterNotDeclared, "offerings["+p.Offering+"]", "The offering "+p.Offering+" takes no configuration values"))
 		return
 	}
 	d.changed = true
@@ -600,7 +600,7 @@ func (d *createDoc) notConsumable(name string) CreateRefusal {
 	if d.c.ConsumablePartial {
 		return *refusal.New(refusal.OfferingAcceptanceUnknown, "offerings["+name+"]", "Pacto could not confirm "+name+" is consumable: the offerings list is partial")
 	}
-	return *refusal.New(refusal.OfferingNotAccepted, "offerings["+name+"]", name+" is not an offering you may consume here: pacto fleet offerings --consumable lists those you may")
+	return *refusal.New(refusal.OfferingNotAccepted, "offerings["+name+"]", "The offering "+name+" is not one you may consume here: pacto fleet offerings --consumable lists those you may")
 }
 
 // check judges every configuration whose ref reaches an offering against
@@ -718,7 +718,7 @@ func (d *createDoc) checkAllowed(in block.Input, refuse func(refusal.Refusal)) (
 		}
 		for _, r := range block.Check(context.Background(), one) {
 			if slices.Contains(allowedCodes, r.Code) {
-				r.Message += " (environment " + env + ")"
+				r.WithMessage(refusal.Clause(r.Message) + " (environment " + env + ")")
 				refuse(r)
 			}
 		}
@@ -983,7 +983,7 @@ func createdDraftSubject(repo string, req DeclareRequest, dr *draftRead, rec *co
 	case req.Create != nil && created && dr.bundle.Contract.Service.Name == req.Service:
 		return true, nil
 	case req.Create != nil:
-		return true, refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no created draft of "+req.Service)
+		return true, refusal.New(refusal.DraftNotFound, "--from-draft", "The tag "+repo+":"+req.FromDraft+" holds no created draft of "+req.Service)
 	case created:
 		return true, refusal.New(refusal.DraftNotFound, "--from-draft", fmt.Sprintf(createdDraftCLI, repo, req.FromDraft))
 	}
@@ -1008,7 +1008,7 @@ func (s *Service) fromCreatedDraft(ctx context.Context, req DeclareRequest) (*De
 	}
 	c := dr.bundle.Contract
 	if c.Service.Origin.Ref != req.Create.Path {
-		return nil, nil, refusal.New(refusal.GoldenPathNotDeclared, "--from-draft", repo+":"+req.FromDraft+" was created from another golden path than the one you create from here")
+		return nil, nil, refusal.New(refusal.GoldenPathNotDeclared, "--from-draft", "The draft "+repo+":"+req.FromDraft+" was created from another golden path than the one you create from here")
 	}
 	picks, err := draftPicks(dr.bundle, req.Create.Consumable)
 	if err != nil {

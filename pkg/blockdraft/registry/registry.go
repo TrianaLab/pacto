@@ -138,9 +138,9 @@ func (s *Store) Put(ctx context.Context, d blockdraft.Draft) (blockdraft.Draft, 
 	author := authorKey(d.Author)
 	switch {
 	case len(sc.pending) >= MaxPending:
-		return d, refusal.New(refusal.NotAllowed, "drafts", fmt.Sprintf("%s holds %d pending drafts, the most it keeps: a person publishes or withdraws one first (pacto block drafts)", s.Repository, MaxPending))
+		return d, refusal.New(refusal.NotAllowed, "drafts", fmt.Sprintf("The repository %s holds %d pending drafts, the most it keeps: a person publishes or withdraws one first (pacto block drafts)", s.Repository, MaxPending))
 	case sc.byAuthor[author] >= MaxPerAuthor:
-		return d, refusal.New(refusal.NotAllowed, "author", fmt.Sprintf("%s holds %d pending drafts of yours, the most one author keeps: withdraw one with pacto_block_withdraw, or ask a person to publish or withdraw one (pacto block drafts)", s.Repository, MaxPerAuthor)).
+		return d, refusal.New(refusal.NotAllowed, "author", fmt.Sprintf("The repository %s holds %d pending drafts of yours, the most one author keeps: withdraw one with pacto_block_withdraw, or ask a person to publish or withdraw one (pacto block drafts)", s.Repository, MaxPerAuthor)).
 			WithMCP("pacto_block_drafts").WithCLI("pacto block drafts --registry " + s.Registry)
 	}
 	d.CreatedAt = s.now().UTC().Truncate(time.Second)

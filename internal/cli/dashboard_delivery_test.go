@@ -179,7 +179,7 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	expect(t, isRefusal(err, http.StatusNotFound), "the apiserver's 404 keeps its status: %v", err)
 	expect(t, deliveryRefusalOf(nil) == nil, "no error, no refusal")
 	err = deliveryRefusalOf(errors.New("--to is required"))
-	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && err.(*dashboard.DeliveryError).Detail == "--to is required",
+	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && err.(*dashboard.DeliveryError).Detail == "--to is required.",
 		"a plain refusal keeps its reason: %v", err)
 	err = deliveryRefusalOf(fmt.Errorf("asking the apiserver who you are: %w", &net.OpError{Op: "dial", Err: errors.New("connection refused")}))
 	expect(t, isRefusal(err, http.StatusServiceUnavailable) && strings.Contains(err.(*dashboard.DeliveryError).Detail, "connection refused"),
@@ -191,31 +191,31 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	// The API server's text is a cause kept apart: served, it reads fixed
 	// words (sec-c p12 fixF item 2).
 	served := err.(*dashboard.DeliveryError).Served()
-	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "Forbidden: "),
+	expect(t, strings.Contains(err.Error(), "spec.groups") && !strings.Contains(served.Message, "spec.groups") && strings.HasPrefix(served.Message, "The cluster answered Forbidden: "),
 		"the API server's text is the cause: %q served %q", err, served.Message)
 	// Delivery's own words reach a remote caller; an error it wraps (a
 	// registry, cluster or signing call) is a cause kept apart (sec-c p12 fixG).
 	err = deliveryRefusalOf(fmt.Errorf("read the Stage prod/payments: %w", errors.New("dial tcp 10.0.0.1:443: connection refused")))
 	served = err.(*dashboard.DeliveryError).Served()
 	expect(t, isRefusal(err, http.StatusUnprocessableEntity) && strings.Contains(err.Error(), "10.0.0.1") &&
-		served.Message == "read the Stage prod/payments: "+refusal.CauseHidden, "a wrapped cause is kept apart: %q served %q", err, served.Message)
+		served.Message == "Read the Stage prod/payments: "+refusal.CauseHidden+".", "a wrapped cause is kept apart: %q served %q", err, served.Message)
 	// Several causes (errors.Join, several %w) each stay apart from the
 	// words delivery adds around them (sec-c p12 fixH).
 	dial, sign := errors.New("dial tcp 10.0.0.1:443: connection refused"), errors.New("x509: certificate signed by 10.0.0.2")
 	for in, want := range map[error]string{
-		errors.Join(fmt.Errorf("consumers in member eu are unknown: %w", dial), errors.New("the policy names no signer")): "consumers in member eu are unknown; the policy names no signer: " + refusal.CauseHidden,
-		fmt.Errorf("the Stage prod/payments was not read: %w; its policy: %w", dial, sign):                                "the Stage prod/payments was not read; its policy: " + refusal.CauseHidden,
-		fmt.Errorf("%w; %w", dial, sign): "delivery refused the request: " + refusal.CauseHidden,
-		errors.Join(errors.New("the Stage prod/payments is frozen"), errors.New("the Stage prod/payments has no owner")): "the Stage prod/payments is frozen; the Stage prod/payments has no owner",
+		errors.Join(fmt.Errorf("consumers in member eu are unknown: %w", dial), errors.New("the policy names no signer")): "Consumers in member eu are unknown; the policy names no signer: " + refusal.CauseHidden + ".",
+		fmt.Errorf("the Stage prod/payments was not read: %w; its policy: %w", dial, sign):                                "The Stage prod/payments was not read; its policy: " + refusal.CauseHidden + ".",
+		fmt.Errorf("%w; %w", dial, sign): "Delivery refused the request: " + refusal.CauseHidden + ".",
+		errors.Join(errors.New("the Stage prod/payments is frozen"), errors.New("the Stage prod/payments has no owner")): "The Stage prod/payments is frozen; the Stage prod/payments has no owner.",
 	} {
 		served = deliveryRefusalOf(in).(*dashboard.DeliveryError).Served()
 		expect(t, served.Message == want, "%q served %q, want %q", in, served.Message, want)
 	}
 	err = deliveryRefusalOf(errors.New("the Stage prod/payments holds no such operation"))
 	served = err.(*dashboard.DeliveryError).Served()
-	expect(t, served.Message == "the Stage prod/payments holds no such operation", "delivery's own words stay whole: %q", served.Message)
+	expect(t, served.Message == "The Stage prod/payments holds no such operation.", "delivery's own words stay whole: %q", served.Message)
 	err = deliveryRefusalOf(&app.PrincipalError{Refusal: refusal.New(refusal.NoPrincipal, "--on-behalf-of", "name the person"), Agent: "bot"})
-	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "name the person",
+	expect(t, isRefusal(err, http.StatusForbidden) && err.(*dashboard.DeliveryError).Code == "NoPrincipal" && err.(*dashboard.DeliveryError).Detail == "Name the person.",
 		"an agent naming no person is a 403 with its code: %v", err)
 	var _ app.DeliveryRegistry = cliRegistry{}
 }
@@ -433,17 +433,17 @@ func TestDashboardDeliveryFollowsTheServedVersion(t *testing.T) {
 }
 
 // TestAPIServerRefusalIsClusterRefused: an apiserver refusal relays as
-// ClusterRefused, its reason at the start of the detail.
+// ClusterRefused, its reason at the start of the detail (the cluster answered Forbidden).
 func TestAPIServerRefusalIsClusterRefused(t *testing.T) {
 	err := deliveryRefusalOf(apierrors.NewForbidden(schema.GroupResource{Resource: "approvals"}, "", errors.New("spec.groups must be the groups of the user")))
 	d, ok := err.(*dashboard.DeliveryError)
-	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
+	if !ok || d.Status != http.StatusForbidden || d.Code != refusal.ClusterRefused || !strings.HasPrefix(d.Detail, "The cluster answered Forbidden: ") || !strings.Contains(d.Detail, "spec.groups") {
 		t.Fatalf("got %#v", err)
 	}
 	// A timeout leaves open whether the write landed: CallFailed, read back
 	// before a retry, never a definite refusal.
 	err = deliveryRefusalOf(apierrors.NewTimeoutError("the operation was stored, the answer timed out", 1))
-	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "Timeout: ") {
+	if d, ok := err.(*dashboard.DeliveryError); !ok || d.Code != refusal.CallFailed || d.Status != http.StatusGatewayTimeout || !strings.HasPrefix(d.Detail, "The cluster answered Timeout: ") {
 		t.Fatalf("timeout: %#v", err)
 	}
 }

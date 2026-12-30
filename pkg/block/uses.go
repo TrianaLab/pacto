@@ -180,7 +180,7 @@ func (k *Kernel) partRoute(ctx context.Context, head string, route contract.Conf
 	if r != nil {
 		return nil
 	}
-	part := "this route is part of " + head + " and sends to its " + s.Name
+	part := "This route is part of " + head + " and sends to its " + s.Name
 	props, _ := b.Params["properties"].(map[string]any)
 	for _, name := range slices.Sorted(maps.Keys(props)) {
 		node, _ := props[name].(map[string]any)
@@ -235,7 +235,7 @@ func (k *Kernel) use(ctx context.Context, p Plan, c *contract.Contract, cfg cont
 		if env != "" {
 			who += " in " + env
 		}
-		r := refusal.New(refusal.UseNotAllowed, at, u.Service+" does not allow "+who)
+		r := refusal.New(refusal.UseNotAllowed, at, "The service "+u.Service+" does not allow "+who)
 		r.Next = allowNext(got, u, domain, name, env)
 		out.refusals = append(out.refusals, *r)
 		return
@@ -257,7 +257,13 @@ func (k *Kernel) useGateway(ctx context.Context, p Plan, cfg contract.Configurat
 	out.impact = append(out.impact, Affected{Service: u.Service, Why: "sends traffic to " + p.Name + " on this route; it does not change itself"})
 	owner := got.provider.Service.Owner.Team
 	read := prereq.GatewayOf(got.provider, filesFS(got.files), out.envs)
-	read.Running = k.runs(ctx, repoOf(KindService, serviceRegistry(p), u.Service))
+	// where its Stages place it (Runs) and where a target reports it running (Running), the fleet's read of a gateway
+	repo := repoOf(KindService, serviceRegistry(p), u.Service)
+	placed := k.runs(ctx, repo)
+	read.Delivered, read.Running = placed, placed
+	if k.o.Running != nil && path.Dir(repo) != "." {
+		read.Running = k.o.Running(ctx, repo)
+	}
 	if read.Running == nil && len(out.envs) > 0 {
 		// ponytail: Options.Runs answers none both for a view it could not read and for a service that runs
 		// nowhere; the service's own answer proves the view read, so the gateway runs nowhere. A Runs that
@@ -265,7 +271,7 @@ func (k *Kernel) useGateway(ctx context.Context, p Plan, cfg contract.Configurat
 		read.Running = []string{}
 	}
 	out.read[v] = read
-	if n := routeApart(p, cfg.Name, u.Service, owner, at, read.Running, out.envs); n != nil {
+	if n := routeApart(p, cfg.Name, u.Service, owner, at, placed, out.envs); n != nil {
 		out.notes, out.apart[cfg.Name] = append(out.notes, *n), true
 	}
 	if cfg.Values["visibility"] == "public" && got.tls() == "" && servedTLS(cfg.Values) == "" {
@@ -593,7 +599,7 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 		c = &contract.Contract{}
 	}
 	if u.Environment != "" && len(c.Environments) > 0 && !slices.ContainsFunc(c.Environments, func(e contract.Environment) bool { return e.Name == u.Environment }) {
-		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, u.Service+" runs in no environment "+u.Environment+": name one it declares")
+		return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, "The service "+u.Service+" runs in no environment "+u.Environment+": name one it declares")
 	}
 	found := k.serving(ctx, c, u, serves, head, b.Files)
 	switch len(found) {
@@ -606,7 +612,7 @@ func (k *Kernel) served(ctx context.Context, registry string, u UseValue, serves
 	for i, f := range found {
 		names[i] = f.cfg.Name
 	}
-	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("%s has %s that serve %s (%s): write %s/<configuration>",
+	return servedConfig{}, refusal.New(refusal.ParameterOutOfRange, at, fmt.Sprintf("The service %s has %s that serve %s (%s): write %s/<configuration>",
 		u.Service, words.Count(len(found), "configuration", "configurations"), serves, listed(names), u.Service))
 }
 
@@ -757,9 +763,9 @@ func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
 		users := slices.DeleteFunc(slices.Clone(uses), func(u Use) bool { return u.Serves != name })
 		switch {
 		case err != nil:
-			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", p.Name+" no longer serves "+name+", and what uses it could not be read: "+err.Error()))
+			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", "The service "+p.Name+" no longer serves "+name+", and what uses it could not be read: "+err.Error()))
 		case len(users) > 0:
-			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", p.Name+" no longer serves "+name+", and "+usesStill(users, p.Name)+
+			out = append(out, *refusal.New(refusal.BlockInUse, "configurations", "The service "+p.Name+" no longer serves "+name+", and "+usesStill(users, p.Name)+
 				" ("+places(users)+"): point them at another service or keep a configuration that serves "+name))
 		}
 	}

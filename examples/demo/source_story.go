@@ -538,7 +538,7 @@ func (pl storyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	}
 	e := w.inputs.byName[c.Name][c.Version]
 	if e == nil || "sha256:"+e.hash != c.Start.Revision.Digest {
-		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", c.Start.Revision.String()+" is no bundle the agent wrote in this tab")
+		return block.Plan{}, refusal.New(refusal.NotFound, "start.revision", "The revision "+c.Start.Revision.String()+" is no bundle the agent wrote in this tab")
 	}
 	decl, _ := fs.ReadFile(e.bundle.FS, "pacto.yaml") // every bundle holds its contract
 	baseline := w.baseline(c.Name, c.Version)
@@ -630,7 +630,7 @@ func (d *demoDelivery) raise(st *delivery.StageObject, spec delivery.OperationSp
 	}
 	class, _ := story.Policy.ClassifyBy(delivery.Identity{User: spec.Actor.User})
 	if code, why := delivery.AdmitPrincipal(spec, class, story.Policy); code != "" {
-		return nil, fmt.Errorf("%s: %s", code, why)
+		return nil, fmt.Errorf("%s: %s", code, why.String())
 	}
 	spec.IntentDigest = delivery.IntentDigest(spec, st.Spec)
 	in.Spec, in.Stage, in.Status, in.Namespace, in.Class = spec, st.Spec, st.Status, st.Metadata.Namespace, class

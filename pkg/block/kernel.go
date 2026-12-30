@@ -452,6 +452,13 @@ type Options struct {
 	// (its Stages, or its targets); nil, or none read, judges no route
 	// against where its gateway runs.
 	Runs func(ctx context.Context, repo string) []string
+	// Running reads the environments a target reports the service published
+	// at repo running in, apart from Runs where its Stages place it: a shared
+	// gateway a route goes through is read with both, as the fleet's
+	// prerequisites read it (fleet.Query.Prerequisites: Running from targets,
+	// Delivered from Stages), so the plan and the service page say one
+	// finding. nil reads Runs for both.
+	Running func(ctx context.Context, repo string) []string
 	// SignedHead is the digest of the newest revision of the service
 	// published at repo whose publisher signature verified, as delivery
 	// reads it (fleet.Query.SignedRevision): a use reads its provider's
@@ -1013,7 +1020,7 @@ func (k *Kernel) nameTaken(ctx context.Context, c Change) []refusal.Refusal {
 		kind = KindOffering // an environment offering is published as the offering it is
 	}
 	if b.Kind != kind || b.Name != c.Name {
-		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
+		return []refusal.Refusal{*refusal.New(refusal.NameTaken, "name", "The repository "+repo+" already holds the "+string(b.Kind)+" block "+b.Name+": a "+string(c.Kind)+
 			" block named "+c.Name+" cannot be published there")}
 	}
 	return nil
@@ -1460,7 +1467,7 @@ func (k *Kernel) checkEdit(ctx context.Context, c Change) ([]refusal.Refusal, []
 	if r := *c.Edit.Block; r.Digest == "" {
 		// the one unpinned-ref next step resolve answers for the same ref (unified audit R9-32)
 		cli, mcp := UnpinnedNext(r)
-		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil, nil
+		return []refusal.Refusal{*refusal.New(refusal.OfferingRefNotPinned, r.String(), "The reference "+r.String()+" names no digest, so what it resolves to may change").WithCLI(cli).WithMCP(mcp)}, nil, nil
 	}
 	b, err := k.resolve(ctx, *c.Edit.Block)
 	if err != nil {
@@ -1497,7 +1504,7 @@ func (k *Kernel) facts(ctx context.Context) Facts {
 // caller asked for a draft or a key signs it.
 func draftNamesItsPerson(a Approval, c Change, draft bool) error {
 	if a.Agent && a.OnBehalfOf != "" && !refusal.PersonNamed(a.OnBehalfOf) {
-		return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
+		return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "The field on_behalf_of holds a placeholder, "+a.OnBehalfOf+": ask the person you act for their name and pass it")
 	}
 	if draft && writesDraft(c) && !refusal.PersonNamed(a.OnBehalfOf) {
 		return OnBehalfOfRequired()
@@ -1599,7 +1606,7 @@ func writesDraft(c Change) bool { return c.Start == nil || c.Start.Catalog == ni
 // written for: the one rule of every surface's write (unified audit
 // R13-35, RC89).
 func OnBehalfOfRequired() *refusal.Refusal {
-	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "on_behalf_of (--on-behalf-of) is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
+	return refusal.New(refusal.ArgumentInvalid, "on_behalf_of", "The field on_behalf_of (--on-behalf-of) is required to write a draft: ask the person you act for their name and pass it, never a placeholder "+
 		"(asserted, never verified, and never a service account)")
 }
 
@@ -1711,7 +1718,7 @@ func (k *Kernel) resolve(ctx context.Context, r Ref) (Block, *refusal.Refusal) {
 		// Never back to pacto block get (cold test r15 M17): the listing
 		// answers each block's pinned reference.
 		cli, mcp := UnpinnedNext(r)
-		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
+		return Block{}, refusal.New(refusal.BlockRefNotPinned, r.String(), "The reference "+r.String()+" names no digest, so what it resolves to may change").
 			WithCLI(cli).WithMCP(mcp)
 	}
 	b, err := k.o.Registry.Resolve(ctx, r)
@@ -1839,7 +1846,7 @@ func NoStart(c Change) error {
 		return r
 	}
 	key := strings.ReplaceAll(name, "-", "_")
-	r.Message = strings.TrimSuffix(r.Message, ".") + "; kind " + strings.Join(takers, " or kind ") + " takes it: plan kind " + takers[0] + " with start " + key + "."
+	r.WithMessage(refusal.Clause(r.Message) + "; kind " + strings.Join(takers, " or kind ") + " takes it: plan kind " + takers[0] + " with start " + key + ".")
 	return r.WithClosest(strings.Join(takers, ", ")).
 		WithCLI("pacto block plan " + takers[0] + "/" + cmp.Or(c.Name, "<name>") + " --start " + name + ":<value>").
 		WithMCP(`pacto_block_plan {"kind":"` + takers[0] + `","name":"` + cmp.Or(c.Name, "<name>") + `","start":{"` + key + `":<value>}}`)

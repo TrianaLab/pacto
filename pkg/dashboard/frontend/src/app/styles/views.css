@@ -1276,7 +1276,7 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 /* cold test 6, C3: a card is its title row (the one click target) with its description under it at the card's full width */
 .cb-pc > .cb-pi { border: 0; background: none; }
 .cb-pi .cb-ps { padding-block-start: var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
-.cb-pl { min-inline-size: 0; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3) */
+.cb-pl { min-inline-size: min-content; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3): it never shrinks below its longest part, the muted note beside it ellipsizes instead */
 .cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
 .cb-ps.cb-dup { color: var(--c-warn); }
 .cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }

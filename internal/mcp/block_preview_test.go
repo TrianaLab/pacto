@@ -272,7 +272,7 @@ func unsignedAgentFailures(t *testing.T, s *mcpsdk.ClientSession, pl *previewPla
 	pl.pubErr = errors.New("registry down")
 	var r *refusal.Refusal
 	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digests": []any{"sha256:reviewed"}, "on_behalf_of": "ana"})
-	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.Contains(r.Message, "registry down") {
+	if r = structuredRefusal(t, res); !res.IsError || r == nil || r.Code != refusal.CallFailed || !strings.Contains(r.Message, "Registry down") {
 		t.Fatalf("a plain failure: %s", contentText(res))
 	}
 	pl.pubErr = refusal.New(refusal.NotFound, "block", "gone")
@@ -424,7 +424,7 @@ func TestBlockPreviewUnsignedKeepsNoDraft(t *testing.T) {
 	registerBlockTools(server, &BlockMode{Kernel: k, Writes: true, view: previewView(t), Pending: st}, plans)
 	s := catalogSession(t, server)
 	res := blockCall(t, s, "pacto_block_publish", map[string]any{"intent_digest": "sha256:orders", "on_behalf_of": "ana", "preview": map[string]any{}})
-	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.SignerUnavailable || !strings.Contains(r.Message, "nothing was written") {
+	if r := structuredRefusal(t, res); r == nil || r.Code != refusal.SignerUnavailable || !strings.Contains(r.Message, "Nothing was written") {
 		t.Fatalf("%+v", r)
 	}
 	if ds, err := st.List(t.Context()); err != nil || len(ds) != 0 {

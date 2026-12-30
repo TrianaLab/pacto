@@ -209,7 +209,7 @@ func TestCreateServiceVariableOutOfRange(t *testing.T) {
 func TestCreateServiceSARDenied403(t *testing.T) {
 	h := newCreateHost(t, false, true)
 	h.allow = func(string, string) (bool, error) { return false, nil }
-	want := "ana@acme.com may not create services in team-billing"
+	want := "The person ana@acme.com may not create services in team-billing."
 	_, err := h.c.Plan(h.req(), h.path, createIn)
 	var de *dashboard.DeliveryError
 	expect(t, errors.As(err, &de) && de.Status == http.StatusForbidden && de.Code == "NotAllowed" && de.Detail == want, "plan: %v", err)
@@ -335,7 +335,7 @@ func TestCreateServiceExistsHiddenRevealsNoDetail(t *testing.T) {
 	h.pushBundle(t, h.w.host+"/acme/invoices:1.0.0", map[string]string{"pacto.yaml": strings.Replace(goHTTPPath(h.w.host), "name: go-http", "name: invoices", 1)})
 	ans := h.plan(t, createIn)
 	expect(t, ans.Plan == nil && ans.Refusal != nil && ans.Refusal.Code == "ServiceExists" &&
-		ans.Refusal.Message == "invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>" &&
+		ans.Refusal.Message == "The name invoices is already taken in this registry: pick another name, or adopt your own service with pacto block plan service --start workload:<name>." &&
 		len(ans.Drafts) == 0, "%+v", ans)
 	out := h.accept(t, createIn, "draft", "sha256:x")
 	expect(t, out.Refusal != nil && out.Refusal.Code == "ServiceExists", "%+v", out)

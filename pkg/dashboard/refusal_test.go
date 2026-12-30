@@ -95,7 +95,7 @@ func TestDashboardRefusalKeepsCommandAndDetail(t *testing.T) {
 		{"declare cli", d["cli"], "pacto block plan service --start workload:cart"}, {"declare command", d["command"], "pacto block plan service --start workload:cart"}, {"declare path", d["path"], RequestPath},
 		{"accept command", a["command"], a["cli"]}, {"create path", c["path"], "configurations[db].values.storageGi"},
 		{"create field", c["field"], c["path"]}, {"create closest", c["closest"], "1000"},
-		{"delivery detail", e["detail"], "moved"}, {"delivery message", e["message"], "moved"},
+		{"delivery detail", e["detail"], "Moved."}, {"delivery message", e["message"], "Moved."},
 		{"delivery status", e["status"], float64(http.StatusConflict)}, {"delivery path", e["path"], "intentDigest"},
 	} {
 		if k.got != k.want {
@@ -126,7 +126,7 @@ func TestMemberRefused(t *testing.T) {
 	o := delivery.RequestOutcome{State: delivery.RequestConcluded, Outcome: delivery.Rejected,
 		Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "billing-prod-req-1"}}
 	r := MemberRefused(o, "eu-1", "no signature")
-	if r.Code != refusal.Refused || r.Message != "Rejected: no signature" || !strings.Contains(r.CLI, "on eu-1, read why: pacto delivery explain billing-prod-req-1 --namespace billing") {
+	if r.Code != refusal.Refused || r.Message != "The member's Operation ended Rejected: no signature." || !strings.Contains(r.CLI, "on eu-1, read why: pacto delivery explain billing-prod-req-1 --namespace billing") {
 		t.Errorf("concluded %+v", r)
 	}
 	o.Operation = nil

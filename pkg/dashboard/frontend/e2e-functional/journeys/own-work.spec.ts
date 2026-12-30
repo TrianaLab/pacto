@@ -26,9 +26,9 @@ async function publish(page: Page) {
   await publishes(page, d.locator('[data-cf-publish]'));
   await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
 }
-// the golden paths Start a new service counts
-// (its count is the served fact, drawn once it answers: read it then, never the tab's name alone while it loads)
-const goldenCount = async (page: Page) => { await go(page, '#/offerings?tab=start'); const tab = view(page).locator('.tabs a').nth(1); await expect(tab.locator('.c')).toHaveText(/\d/, { timeout: 20_000 }); return Number(((await tab.textContent()) ?? '').replace(/\D+/g, '')); };
+// the golden paths Start a new service lists: tabs count nothing (876715e865, one figure, one place), so read its cards
+// once the list is drawn
+const goldenCount = async (page: Page) => { await go(page, '#/offerings?tab=start'); const cards = view(page).locator('.gpcards [data-ent^="gp:"]'); await expect(cards.first()).toBeVisible({ timeout: 20_000 }); return cards.count(); };
 
 test.describe('UC-OWN-WORK', () => {
   test.skip(LIVE, 'the journeys publish into the browser demo\'s tab');

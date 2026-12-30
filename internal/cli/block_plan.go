@@ -164,14 +164,14 @@ func (a *blockArgs) inlineInterfaces(start *block.Start) error {
 	case "external":
 		list = &start.External.Interfaces
 	default:
-		return refusal.New(refusal.ArgumentInvalid, "--interface", "--interface names an interface of a new service: it goes with --start scratch or --start external:<identity>")
+		return refusal.New(refusal.ArgumentInvalid, "--interface", "The flag --interface names an interface of a new service: it goes with --start scratch or --start external:<identity>")
 	}
 	for _, f := range a.interfaces {
 		name, rest, _ := strings.Cut(f, ":")
 		port, protocol, _ := strings.Cut(rest, "/")
 		n, err := strconv.Atoi(port)
 		if err != nil {
-			return refusal.New(refusal.ArgumentInvalid, "--interface", "--interface "+f+" is no <name>:<port>/<protocol>, such as api:8080/http")
+			return refusal.New(refusal.ArgumentInvalid, "--interface", "The flag --interface "+f+" is no <name>:<port>/<protocol>, such as api:8080/http")
 		}
 		*list = append(*list, block.InlineInterface{Name: name, Port: n, Protocol: protocol})
 	}
@@ -247,7 +247,7 @@ func (a *blockArgs) change(subject string) (block.Change, error) {
 	case !slices.Contains([]block.Action{"", block.ActionCreate, block.ActionEdit, block.ActionDelete, block.ActionRetire}, c.Action):
 		return c, refusal.New(refusal.ArgumentInvalid, "--action", "no action "+a.action+": use create, edit, delete or retire")
 	case a.upgrade && a.start != "":
-		return c, refusal.New(refusal.ArgumentInvalid, "--upgrade-origin", "--upgrade-origin is --start upgrade-origin: with no ref: pass one of them")
+		return c, refusal.New(refusal.ArgumentInvalid, "--upgrade-origin", "The flag --upgrade-origin is --start upgrade-origin: with no ref: pass one of them")
 	case a.upgrade:
 		a.start = "upgrade-origin:"
 	}
@@ -299,13 +299,13 @@ func valuesFillHere(e *block.Edit, start *block.Start, k block.Kind) bool {
 func (a *blockArgs) goldenPathOptions(start *block.Start) error {
 	if len(a.without) > 0 {
 		if start.Name() != "golden-path" {
-			return refusal.New(refusal.ArgumentInvalid, "--without", "--without leaves out what a golden path requests: it goes with --start golden-path:<ref>")
+			return refusal.New(refusal.ArgumentInvalid, "--without", "The flag --without leaves out what a golden path requests: it goes with --start golden-path:<ref>")
 		}
 		start.Without = a.without
 	}
 	if a.language != "" {
 		if start.Name() != "golden-path" {
-			return refusal.New(refusal.ArgumentInvalid, "--language", "--language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
+			return refusal.New(refusal.ArgumentInvalid, "--language", "The flag --language picks a golden path's skeleton: it goes with --start golden-path:<ref>")
 		}
 		start.Skeleton = a.language
 	}
@@ -313,7 +313,7 @@ func (a *blockArgs) goldenPathOptions(start *block.Start) error {
 		return nil
 	}
 	if start.Name() != "golden-path" {
-		return refusal.New(refusal.ArgumentInvalid, "--variables", "--variables sets a golden path's template variables: it goes with --start golden-path:<ref>")
+		return refusal.New(refusal.ArgumentInvalid, "--variables", "The flag --variables sets a golden path's template variables: it goes with --start golden-path:<ref>")
 	}
 	if err := readValues(a.variables, &start.Variables); err != nil {
 		return refusal.New(refusal.ArgumentInvalid, "--variables", "reading "+a.variables+": "+err.Error())
@@ -363,7 +363,7 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 	var e block.Edit
 	switch {
 	case a.values != "" && a.valuesJSON != "":
-		return nil, refusal.New(refusal.ArgumentInvalid, "--values", "--values and --values-json both set the values: pass one of them")
+		return nil, refusal.New(refusal.ArgumentInvalid, "--values", "The flags --values and --values-json both set the values: pass one of them")
 	case a.values != "":
 		if err := readValues(a.values, &e.Values); err != nil {
 			return nil, refusal.New(refusal.ArgumentInvalid, "--values", "reading "+a.values+": "+err.Error())
@@ -377,7 +377,7 @@ func (a *blockArgs) edit() (*block.Edit, error) {
 		env, file, ok := strings.Cut(ev, "=")
 		var vals map[string]any
 		if !ok || env == "" {
-			return nil, refusal.New(refusal.ArgumentInvalid, "--environment-values", ev+" is no <environment>=<file>")
+			return nil, refusal.New(refusal.ArgumentInvalid, "--environment-values", "The value "+ev+" is no <environment>=<file>")
 		}
 		if err := readValues(file, &vals); err != nil {
 			return nil, refusal.New(refusal.ArgumentInvalid, "--environment-values", "reading "+file+": "+err.Error())
@@ -407,7 +407,7 @@ func (a *blockArgs) paths(c *block.Change) error {
 	for _, kv := range a.attach {
 		attachable, target, ok := strings.Cut(kv, "=")
 		if !ok || attachable == "" {
-			return refusal.New(refusal.ArgumentInvalid, "--attach", kv+" is no <attachable>=<target>")
+			return refusal.New(refusal.ArgumentInvalid, "--attach", "The value "+kv+" is no <attachable>=<target>")
 		}
 		attach = append(attach, map[string]any{"attachable": attachable, "target": target}) // pacto_block_plan sends it as edit.attach
 	}
@@ -417,7 +417,7 @@ func (a *blockArgs) paths(c *block.Change) error {
 	for _, kv := range a.set {
 		key, raw, ok := strings.Cut(kv, "=")
 		if !ok || key == "" {
-			return refusal.New(refusal.ArgumentInvalid, "--set", kv+" is no <path>=<value>")
+			return refusal.New(refusal.ArgumentInvalid, "--set", "The value "+kv+" is no <path>=<value>")
 		}
 		var v any = raw
 		_ = json.Unmarshal([]byte(raw), &v) // ponytail: a value that is no JSON is the string as typed
@@ -829,7 +829,7 @@ func explainBlock(cmd *cobra.Command, svc *app.Service, v *viper.Viper, d deps, 
 	switch c.Start.Name() {
 	case "golden-path", "catalog", "import":
 	default:
-		return refusal.New(refusal.ArgumentInvalid, "--explain", "--explain reads the published block a start pins: golden-path:, catalog: or import: <ref>; "+
+		return refusal.New(refusal.ArgumentInvalid, "--explain", "The flag --explain reads the published block a start pins: golden-path:, catalog: or import: <ref>; "+
 			"an inferred: start pins none, so explain its fields after accepting it with pacto block get <ref> --detail schema")
 	}
 	page, err := d.blockSchema(svc, cmd.Context(), ref, path, "", 0)
@@ -1307,7 +1307,7 @@ func (a *blockArgs) publishSet(cmd *cobra.Command, svc *app.Service, v *viper.Vi
 	for i, f := range files {
 		p, err := a.publishPlan(f, nil)
 		if err == nil && p.IntentDigest == "" {
-			err = refusal.New(refusal.ArgumentInvalid, "--plan", f+" holds no intent digest: save the plan pacto block plan -o json printed")
+			err = refusal.New(refusal.ArgumentInvalid, "--plan", "The file "+f+" holds no intent digest: save the plan pacto block plan -o json printed")
 		}
 		if err != nil {
 			return err

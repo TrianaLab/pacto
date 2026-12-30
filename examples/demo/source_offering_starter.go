@@ -35,7 +35,7 @@ func planStarter(c block.Change) (block.Plan, error) {
 	case c.Version == "":
 		return block.Plan{}, refusal.New(refusal.VersionRequired, "version", "set the version the offering is published at")
 	case verr != nil || v.Prerelease() != "":
-		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", "The version "+c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case c.Owner == "":
 		return block.Plan{}, block.OwnerRequiredFirst(c.Name, "offered")
 	}

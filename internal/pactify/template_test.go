@@ -389,7 +389,7 @@ func TestTemplateStrictValidation(t *testing.T) {
 	}
 	_, err := Init(context.Background(), Options{Dir: dir, Owner: "checkout", Template: &Template{FS: goldenPath(""), Ref: "oci://p", Validate: validate}},
 		func(string, []byte, os.FileMode) error { t.Fatal("wrote a file"); return nil })
-	if err == nil || !strings.Contains(err.Error(), "the contract created from oci://p is not valid:\nCONFIG_REF_UNRESOLVED configurations[1].ref: cannot resolve") {
+	if err == nil || !strings.Contains(err.Error(), "The contract created from oci://p is not valid:\nCONFIG_REF_UNRESOLVED configurations[1].ref: cannot resolve") {
 		t.Fatalf("err = %v", err)
 	}
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.ContractInvalid || r.Path != "pacto.yaml" {

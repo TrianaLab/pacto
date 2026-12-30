@@ -113,7 +113,7 @@ func Answers(where Where, monthly float64, currency string, recipes func() ([]bl
 	wheres := Wheres
 	if where != "" {
 		if !slices.Contains(Wheres, where) {
-			return nil, refusal.New(refusal.ArgumentInvalid, "where", "where is laptop, free-cloud or credits, not "+string(where))
+			return nil, refusal.New(refusal.ArgumentInvalid, "where", "The argument where is laptop, free-cloud or credits, not "+string(where))
 		}
 		wheres = []Where{where}
 	}

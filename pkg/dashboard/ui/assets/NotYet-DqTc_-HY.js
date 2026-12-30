@@ -1,1 +1,0 @@
-import{t}from"./rolldown-runtime-P3Pd_6ND.js";import"./index-C7g6lajI.js";import{t as e}from"./NotFound-CF3n6huQ.js";var n=t({default:()=>r});function r(t){e(t,{kind:`Page`})}export{n,r as t};

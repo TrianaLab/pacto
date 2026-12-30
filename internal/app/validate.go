@@ -200,7 +200,7 @@ func hostChecks(c *contract.Contract, fsys fs.FS, refs validation.ConfigRefs, st
 	for _, r := range validation.HostRefusals(c, schemaOf, envValues) {
 		name, field, _ := strings.Cut(strings.TrimPrefix(r.Path, "configurations."), ".")
 		entry, _ := refusal.Lookup(r.Code)
-		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: r.Message + ". Next: " + entry.Next})
+		addError(st, contract.ValidationError{Path: "configurations[" + name + "]." + field, Code: string(r.Code), Message: refusal.Clause(r.Message) + ". Next: " + entry.Next})
 	}
 }
 
@@ -268,12 +268,12 @@ func withUnpinnedOfferings(stages []validation.Stage, c *contract.Contract, refs
 	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
 	found, refused := block.UnpinnedOfferings(c, refs, block.Facts{Profile: profile})
 	for _, r := range found {
-		msg := r.Message + ". Next: " + r.CLI
+		msg := refusal.Clause(r.Message) + ". Next: " + r.CLI
 		switch {
 		case refused:
 			addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: msg})
 		case profile == "":
-			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: r.Message + unreadProfile + ". Next: " + r.CLI})
+			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: refusal.Clause(r.Message) + unreadProfile + ". Next: " + r.CLI})
 		default:
 			st.Warnings = append(st.Warnings, contract.ValidationWarning{Path: r.Path, Code: string(r.Code), Message: msg})
 		}
@@ -302,7 +302,7 @@ func (s *Service) withRouteGateways(ctx context.Context, stages []validation.Sta
 	}
 	st := &stages[slices.IndexFunc(stages, func(s validation.Stage) bool { return s.Name == "configuration-refs" })]
 	for _, r := range s.BlockKernel().RouteRefusals(ctx, c.Service.Name, registry, raw) {
-		addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: r.Message + ". Next: " + cmp.Or(r.CLI, r.MCP)})
+		addError(st, contract.ValidationError{Path: r.Path, Code: string(r.Code), Message: refusal.Clause(r.Message) + ". Next: " + cmp.Or(r.CLI, r.MCP)})
 	}
 }
 

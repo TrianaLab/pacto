@@ -66,7 +66,9 @@ func service(q *fleet.Query, s Scope) (*fleet.ServiceRecord, error) {
 // (Recon), the caller's compliance status, business domain, the range its
 // contract accepts and whether Pacto only inferred it.
 type ServiceCaller struct {
-	Name, Route                          string
+	// Key is the caller's fleet record key when it differs from Name (an
+	// inferred workload's label is no key): the key its page is found by
+	Name, Key, Route                     string
 	Recon, Status, Domain, Compatibility string
 	Inferred                             bool
 }
@@ -144,6 +146,9 @@ func (cs *callerSet) add(name string, key fleet.ServiceKey, recon string, inferr
 	cs.at[name] = len(cs.out)
 	c := ServiceCaller{Name: name, Route: cs.routes[name], Recon: recon, Inferred: inferred}
 	if sv := cs.snap.Services[key]; sv != nil {
+		if string(key) != name {
+			c.Key = string(key)
+		}
 		c.Status, c.Domain = sv.Status, sv.BusinessDomain
 		c.Inferred = c.Inferred || sv.Declaration == fleet.DeclarationInferred
 		c.Compatibility = declaredCompatibility(cs.q, key, cs.to)
@@ -183,7 +188,7 @@ func reconOf(provenance string) string {
 // its fields as a query string (name first), each one it has written.
 func callerRow(c ServiceCaller) string {
 	v := url.Values{"name": {c.Name}}
-	for k, x := range map[string]string{"route": c.Route, "recon": c.Recon, "status": c.Status, "domain": c.Domain, "compatibility": c.Compatibility} {
+	for k, x := range map[string]string{"key": c.Key, "route": c.Route, "recon": c.Recon, "status": c.Status, "domain": c.Domain, "compatibility": c.Compatibility} {
 		if x != "" {
 			v.Set(k, x)
 		}
@@ -224,7 +229,10 @@ func externalCallers(q *fleet.Query, s Scope) ([]string, error) {
 	return rows, nil
 }
 
-// serviceUses is what a service depends on, each once, in declaration order.
+// serviceUses is what a service depends on, each once, in declaration
+// order, then the shared gateway each route of its newest revision goes
+// through (a route's gateway is a service it uses, pkg/prereq RoutesOf: the
+// service page's Uses row says where the route answers).
 func serviceUses(q *fleet.Query, s Scope) ([]string, error) {
 	v, err := q.GetService(s.Object)
 	if err != nil {
@@ -232,10 +240,18 @@ func serviceUses(q *fleet.Query, s Scope) ([]string, error) {
 	}
 	seen := map[string]bool{}
 	var rows []string
+	add := func(name string) {
+		if !seen[name] {
+			seen[name] = true
+			rows = append(rows, name)
+		}
+	}
 	for _, r := range v.Dependencies {
-		if !seen[r.To] {
-			seen[r.To] = true
-			rows = append(rows, r.To)
+		add(r.To)
+	}
+	if pv, err := q.Prerequisites(fleet.PrerequisitesQuery{Service: s.Object}); err == nil {
+		for _, r := range pv.Routes {
+			add(r.Gateway)
 		}
 	}
 	return rows, nil

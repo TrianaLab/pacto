@@ -461,7 +461,7 @@ func TestRemoteDeliveryPassesAssertedOnBehalfOf(t *testing.T) {
 	// Without the argument nothing fills it in: not the token, not the review,
 	// so the agent's propose is refused for naming nobody.
 	body = propose(`"namespace":"prod","stage":"payments-prod","to":"` + cliB + `"`)
-	expect(t, strings.Contains(body, "an agent must name the person it acts for") && !strings.Contains(body, `\"onBehalfOf\":{`) &&
+	expect(t, strings.Contains(body, "An agent must name the person it acts for") && !strings.Contains(body, `\"onBehalfOf\":{`) &&
 		!strings.Contains(body, "agent@example.com"), "no derived on_behalf_of: %s", body)
 }
 

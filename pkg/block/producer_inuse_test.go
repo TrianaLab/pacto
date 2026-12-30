@@ -96,7 +96,7 @@ func TestProducerInUsePartialListingIsUnknown(t *testing.T) {
 		"read partially: index stale": listing{fakeRegistry: reg, partial: "index stale"},
 		"registry down":               listing{fakeRegistry: reg, err: errors.New("registry down")},
 		"did not advance past 1":      listing{fakeRegistry: reg, stuck: true},
-		"no registry is configured":   nil,
+		"No registry is configured":   nil,
 	} {
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindProducer: &fakePlanner{}}, Registry: l})
 		code := refusal.BlockInUse

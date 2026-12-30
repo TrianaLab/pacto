@@ -148,7 +148,7 @@ func TestCheckVariablesNamesTheVariables(t *testing.T) {
 		"requestsPerMinute": map[string]any{"type": "integer"}, "warmPoolSize": map[string]any{"type": "integer"}}}
 	got, _ := CheckVariables(doc, map[string]any{"model": map[string]any{"requestsPerMinute": 120}})
 	if len(got) != 1 || got[0].Code != refusal.ParameterNotDeclared || got[0].Path != "variables.model" ||
-		got[0].Message != "model is not a variable of this golden path: its variables are requestsPerMinute, warmPoolSize" ||
+		got[0].Message != "The name model is not a variable of this golden path: its variables are requestsPerMinute, warmPoolSize." ||
 		!strings.Contains(got[0].CLI, "requestsPerMinute, warmPoolSize") || strings.Contains(got[0].CLI, "offering") {
 		t.Fatalf("%+v", got)
 	}
@@ -188,7 +188,7 @@ func TestVariablesCheck(t *testing.T) {
 	}}
 	got := variablesCheck(context.Background(), nil, b)
 	if len(got) != 2 || got[0].Path != "variables.flat" || !strings.Contains(got[0].Message, "changes nothing") ||
-		got[1].Path != "variables.wrong" || !strings.Contains(got[1].Message, "variable wrong renders into nope.yaml") {
+		got[1].Path != "variables.wrong" || !strings.Contains(got[1].Message, "Variable wrong renders into nope.yaml") {
 		t.Fatalf("%+v", got)
 	}
 }

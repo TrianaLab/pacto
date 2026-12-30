@@ -87,7 +87,7 @@ func TestCheckWindow(t *testing.T) {
 	if CheckWindow(nine, ten) != nil || CheckWindow(ten, ten) != nil || CheckWindow(ten, time.Time{}) != nil || CheckWindow(time.Time{}, nine) != nil {
 		t.Fatal("a window that ends at or after it starts, or is open, is refused")
 	}
-	if err := CheckWindow(ten, nine); err == nil || err.Error() != "since is after until" {
+	if err := CheckWindow(ten, nine); err == nil || err.Error() != "the since time is after the until time" {
 		t.Fatalf("an inverted window = %v", err)
 	}
 }

@@ -56,7 +56,7 @@ func TestFixAllInScopePrompt(t *testing.T) {
 		"pacto_delivery_inbox", "fix_problem prompt", "prepare_decision prompt", "unknown, never fixed")
 	wantAll(t, "fix_all_in_scope with no scope", promptOn(t, server, "fix_all_in_scope", nil), "<owner_key, business_domain or service> <key>")
 	_, err := catalogSession(t, server).GetPrompt(context.Background(), &mcpsdk.GetPromptParams{Name: "fix_all_in_scope", Arguments: map[string]string{"scope": "team"}})
-	if err == nil || !strings.Contains(err.Error(), "scope is owner, domain or service") {
+	if err == nil || !strings.Contains(err.Error(), "The argument scope is owner, domain or service") {
 		t.Errorf("scope team: %v", err)
 	}
 }

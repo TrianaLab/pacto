@@ -173,8 +173,8 @@ func TestServiceAttach(t *testing.T) {
 		"an attachable that attaches to nothing": {"invoices", map[string]any{"attach": attaching("gw", "")}, refusal.AttachmentNotAccepted, "edit.attach[0]",
 			"attach an offering whose interface declares interface.attaches"},
 		"an unknown attachable":   {"invoices", map[string]any{"attach": attaching("nope", "gw")}, refusal.ArgumentInvalid, "edit.attach[0].attachable", "no configuration nope"},
-		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "configuration lost names oci://"},
-		"attach of another shape": {"invoices", map[string]any{"attach": "tls=gw"}, refusal.ArgumentInvalid, "edit.attach", "attach takes [{attachable, target}]"},
+		"an unresolved target":    {"invoices", map[string]any{"attach": attaching("tls", "lost")}, refusal.ArgumentInvalid, "edit.attach[0].target", "Configuration lost names oci://"},
+		"attach of another shape": {"invoices", map[string]any{"attach": "tls=gw"}, refusal.ArgumentInvalid, "edit.attach", "The field attach takes [{attachable, target}]"},
 		"added refs of another shape": {"invoices", map[string]any{"attach": attaching("tls", "gw"), "add_configuration_refs": "gw2"}, refusal.ArgumentInvalid,
 			"edit.add_configuration_refs", "add_configuration_refs takes"},
 	} {
@@ -271,12 +271,12 @@ func TestAttachUnusableNamesTheProblem(t *testing.T) {
 		"nightly": "which is no oci:// reference: give it ref oci://ghcr.io/acme/backup:1.0.0",
 		"db":      "did not resolve to an offering: manifest unknown",
 	} {
-		if got := sc.unusable(name); !strings.Contains(got, want) {
+		if got := sc.unusable(name).String(); !strings.Contains(got, want) {
 			t.Errorf("%s: %q, want %q", name, got, want)
 		}
 	}
 	sc.res = validation.ValidationResult{}
-	if got := sc.unusable("db"); !strings.HasSuffix(got, "did not resolve to an offering") {
+	if got := sc.unusable("db").String(); !strings.HasSuffix(got, "did not resolve to an offering.") {
 		t.Error(got)
 	}
 }

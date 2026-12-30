@@ -353,12 +353,12 @@ func CheckoutDir(name string) (string, bool) {
 func (s *Service) checkoutDraft(ctx context.Context, c block.Change, dir string, edit fileEditor) (revisionDraft, error) {
 	d := revisionDraft{checkout: dir}
 	if refusal.IsRemote(ctx) {
-		return d, refusal.New(refusal.ExecuteNeedsStdio, "name", dir+" is a checkout, a folder on your machine, which this server does not read: "+
+		return d, refusal.New(refusal.ExecuteNeedsStdio, "name", "The folder "+dir+" is a checkout, a folder on your machine, which this server does not read: "+
 			"plan it with the CLI or pacto mcp --transport stdio where the folder is, or name the published service").WithCLI("pacto block plan service/" + dir)
 	}
 	b, err := readLocalBundle(dir)
 	if err != nil {
-		return d, refusal.New(refusal.ArgumentInvalid, "name", dir+" is no service checkout: name the folder pacto init wrote, or the published service as service/<name>").WithCause(err)
+		return d, refusal.New(refusal.ArgumentInvalid, "name", "The folder "+dir+" is no service checkout: name the folder pacto init wrote, or the published service as service/<name>").WithCause(err)
 	}
 	b.Complete(dirBase(dir))
 	caller := BlockCallerOf(ctx)
@@ -420,7 +420,7 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 	case err != nil:
 		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+":"+version+": "+err.Error())
 	case head != nil:
-		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", repo+" already holds version "+version+": set the next version")
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "edit.version", "The repository "+repo+" already holds version "+version+": set the next version")
 	}
 	return pushVersionOrDraft(ctx, reg, repo, version, files, sc, a)
 }
@@ -553,7 +553,7 @@ func (s *Service) offeringRef(ctx context.Context, registry, at, ref string) (st
 		d, _ = blockRegistry{s}.Head(ctx, registry+"/"+ref)
 	}
 	if d == "" {
-		return "", refusal.New(refusal.ArgumentInvalid, at, ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
+		return "", refusal.New(refusal.ArgumentInvalid, at, "The reference "+ref+" is no offering "+cmp.Or(registry, "this request names a registry for")+
 			" publishes: name an offering pacto_block_list {kind: offering} lists, by name or by its oci:// reference").
 			WithCLI("pacto block list --registry " + cmp.Or(registry, refusal.RegistryPlaceholder) + " --kind offering").
 			WithMCP(`pacto_block_list {"kind":"offering","registry":"` + cmp.Or(registry, refusal.RegistryPlaceholder) + `"}`)
@@ -661,7 +661,7 @@ func EditVersion(d *diff.Result, newest string, set any) (string, error) {
 func revisionUnread(repo string, err error) error {
 	if r, ok := refusal.As(err); ok && r.Code == refusal.NotPublished {
 		reg, name := path.Dir(repo), path.Base(repo)
-		return refusal.New(refusal.NotPublished, "name", repo+" holds no published version to edit: check the registry and the name with the person, "+
+		return refusal.New(refusal.NotPublished, "name", "The repository "+repo+" holds no published version to edit: check the registry and the name with the person, "+
 			"then list what "+reg+" holds").
 			WithCLI("pacto block list --registry " + reg + " --q " + name).
 			WithMCP(`pacto_block_list {"registry":"` + reg + `","q":"` + name + `"}`)

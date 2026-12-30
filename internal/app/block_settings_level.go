@@ -86,7 +86,7 @@ func handOver(ctx context.Context, lc *LevelChange) *refusal.Refusal {
 		return refusal.New(refusal.BlockInUse, "profile", why+", so profile "+lc.From+" is not lowered to "+lc.To+
 			": hand each object over first, or confirm orphaning what is left with --orphan")
 	}
-	return refusal.New(refusal.BlockInUse, "profile", fmt.Sprintf("profile %s manages %s: hand each over to the GitOps tool first "+
+	return refusal.New(refusal.BlockInUse, "profile", fmt.Sprintf("The argument profile %s manages %s: hand each over to the GitOps tool first "+
 		"(pacto block plan adoption/<app> --step revert), or confirm orphaning them with --orphan, then lower it to %s; RBAC shrinks after the handover",
 		lc.From, strings.Join(names, ", "), lc.To))
 }

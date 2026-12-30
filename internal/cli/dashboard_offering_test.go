@@ -120,7 +120,7 @@ func TestDashboardAcceptOfferingReviewsSourceObject(t *testing.T) {
 	h, w := offeringHost(t, false)
 	h.allow = func(string, string) (bool, error) { return false, nil }
 	out := h.accept(t, w, dashboard.DeclareAcceptInput{IntentDigest: "x", Mode: "sign", OfferingAcceptance: h.storage()})
-	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed" && out.Refusal.Message == "accepting xbucket needs update on SourceKind xbuckets.example.io", "%+v", out.Refusal)
+	expect(t, out.Refusal != nil && out.Refusal.Code == "NotAllowed" && out.Refusal.Message == "Accepting xbucket needs update on SourceKind xbuckets.example.io.", "%+v", out.Refusal)
 	expect(t, slices.Equal(h.reviews, []string{"c1//sourcekinds/update/xbuckets.example.io"}), "reviews %v", h.reviews)
 	h.allow = func(string, string) (bool, error) { return false, errors.New("boom") }
 	w.Source = &fleet.SourceObject{APIVersion: "example.io/v1", Kind: "Widget", Namespace: "storage", Name: "w1"}
@@ -194,7 +194,7 @@ func TestDashboardAcceptOfferingOtherProducerRefused(t *testing.T) {
 		"k8s:billing/Deployment/xbucket"} {
 		p := &app.DeclarePlan{InferredFrom: mine, BundleRepo: "r/acme/offerings/xbucket", Baseline: &app.DeclareBaseline{From: app.Declared{InferredFrom: other}}}
 		refusal := ownedBy(p)
-		expect(t, refusal != nil && refusal.Code == "NotAllowed" && refusal.Message == "r/acme/offerings/xbucket belongs to "+other, "%s: %+v", other, refusal)
+		expect(t, refusal != nil && refusal.Code == "NotAllowed" && refusal.Message == "The repository r/acme/offerings/xbucket belongs to "+other+".", "%s: %+v", other, refusal)
 	}
 }
 

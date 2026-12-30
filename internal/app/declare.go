@@ -592,7 +592,7 @@ func (pl *declarePlanner) externalSource(ctx context.Context) error {
 		return err
 	}
 	if repo, _, _ := publish.Layout(pl.req.Registry, name, ""); inferredRepo(repo) {
-		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", repo+" is where Pacto publishes inferred contracts: claim into a registry path outside "+
+		return refusal.New(refusal.ClaimRepositoryInferred, "--registry", "The repository "+repo+" is where Pacto publishes inferred contracts: claim into a registry path outside "+
 			contract.InferredRepository).WithCLI(pl.req.command(""))
 	}
 	pl.dir = filepath.Join(pl.scratch, name)
@@ -641,7 +641,7 @@ func (pl *declarePlanner) claimNameOwner() (name, owner, offering string, err er
 		return "", "", "", refusal.New(refusal.OwnerRequired, "--owner", "claiming "+string(pl.claim)+" names its owner: "+refusal.Arg("--owner <team>")).WithCLI(pl.req.command(""))
 	}
 	if !contract.ValidServiceName(name) {
-		return "", "", "", refusal.New(refusal.FieldNotAcceptable, "--name", fmt.Sprintf("%q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)).WithCLI(pl.req.command(""))
+		return "", "", "", refusal.New(refusal.FieldNotAcceptable, "--name", fmt.Sprintf("The name %q is not a service name: use lower-case letters, digits and dashes, at most 63, with --name", name)).WithCLI(pl.req.command(""))
 	}
 	return name, owner, offering, nil
 }
@@ -869,10 +869,10 @@ func (pl *declarePlanner) countingTag(ctx context.Context, tags []string) (strin
 		pl.plan.Skipped = append(pl.plan.Skipped, SkippedTag{Tag: t, Signer: signer, Why: why})
 	}
 	if len(pl.plan.Skipped) == 0 {
-		return "", "", refusal.New(refusal.VersionConflict, pl.repo(), pl.repo()+" holds only candidates: declare from a final version")
+		return "", "", refusal.New(refusal.VersionConflict, pl.repo(), "The repository "+pl.repo()+" holds only candidates: declare from a final version")
 	}
 	top := pl.plan.Skipped[0]
-	return "", "", refusal.New(refusal.VersionConflict, pl.repo(), fmt.Sprintf("%s holds %s, signed by %s, which no publisher the installation trusts "+
+	return "", "", refusal.New(refusal.VersionConflict, pl.repo(), fmt.Sprintf("The repository %s holds %s, signed by %s, which no publisher the installation trusts "+
 		"and no person its signer policy allows signed; it is never written over, so no version can be declared above it", pl.repo(), top.Tag, top.Signer))
 }
 
@@ -936,7 +936,7 @@ func (pl *declarePlanner) checkExternalBaseline(base *contract.Bundle) error {
 	if s := pl.req.Fleet.Standing(pl.claim); s != nil && svc.External == "" && s.Name == svc.Name {
 		return nil
 	}
-	return refusal.New(refusal.ExternalMismatch, "--name", fmt.Sprintf("%s already holds %s %s, which describes %s: claim with --name <other-name>",
+	return refusal.New(refusal.ExternalMismatch, "--name", fmt.Sprintf("The repository %s already holds %s %s, which describes %s: claim with --name <other-name>",
 		pl.repo(), svc.Name, svc.Version, cmp.Or(svc.External, "no external")))
 }
 
@@ -1828,7 +1828,7 @@ func readDraft(ctx context.Context, reg publish.Registry, repo string, req Decla
 func checkDraft(ctx context.Context, reg publish.Registry, repo string, req DeclareRequest, dr *draftRead) (*draftRead, error) {
 	rec, err := contract.ReadInferredRecord(dr.bundle.FS)
 	if err != nil || rec == nil || rec.Declaration == nil || rec.Declaration.State != contract.DeclarationDraft {
-		return nil, refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
+		return nil, refusal.New(refusal.DraftNotFound, "--from-draft", "The tag "+repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
 	}
 	if err := draftSubject(repo, req, dr, rec); err != nil {
 		return nil, err
@@ -1862,13 +1862,13 @@ func draftSubject(repo string, req DeclareRequest, dr *draftRead, rec *contract.
 	name := dr.bundle.Contract.Service.Name
 	if o, ok := req.offered(); ok {
 		if _, _, _, from := contract.InferredFromOffering(rec.Declaration.InferredFrom); !from || name != o {
-			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft accepting offering "+o)
+			return refusal.New(refusal.DraftNotFound, "--from-draft", "The tag "+repo+":"+req.FromDraft+" holds no draft accepting offering "+o)
 		}
 		return nil
 	}
 	if req.TemplateSubject != "" {
 		if rec.Inputs.Cluster != nil || rec.Declaration.InferredFrom != "" || name != req.Service || dr.bundle.Contract.Service.Template == nil {
-			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft of the golden path "+req.TemplateSubject)
+			return refusal.New(refusal.DraftNotFound, "--from-draft", "The tag "+repo+":"+req.FromDraft+" holds no draft of the golden path "+req.TemplateSubject)
 		}
 		return nil
 	}
@@ -1877,12 +1877,12 @@ func draftSubject(repo string, req DeclareRequest, dr *draftRead, rec *contract.
 	}
 	if k, ok := req.claimed(); ok {
 		if rec.Declaration.InferredFrom != contract.ExternalInferredFrom(string(k)) || name != req.ClaimName() {
-			return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" claims another system, not "+string(k))
+			return refusal.New(refusal.DraftNotFound, "--from-draft", "The draft "+repo+":"+req.FromDraft+" claims another system, not "+string(k))
 		}
 		return nil
 	}
 	if rec.Inputs.Cluster == nil || name != req.Service {
-		return refusal.New(refusal.DraftNotFound, "--from-draft", repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
+		return refusal.New(refusal.DraftNotFound, "--from-draft", "The tag "+repo+":"+req.FromDraft+" holds no draft declaration of "+req.Service)
 	}
 	dr.object = rec.Inputs.Cluster.Object
 	return nil

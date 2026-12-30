@@ -97,7 +97,7 @@
   // system's key), the rows the sentence above them counts, so "no caller Pacto sees" never sits under a sentence naming
   // two callers; a read that fails says unknown
   const CFd = $derived(M?.ent ? (M.ent.kind === 'external' ? fact('external.callers', { object: M.ent.key }) : null) : M?.svc ? fact('service.callers', { object: M.svc }) : null);
-  const callers = $derived(callersOf(CFd)?.map((c) => ({ label: c.name, href: detailHref('svc', c.name) })) ?? null);
+  const callers = $derived(callersOf(CFd)?.map((c) => ({ label: c.name, href: c.href })) ?? null);
   const callersErr = $derived(!!CFd && CFd.state !== 'known' && CFd.state !== 'loading');
   // the team asked to fix it: the service's owner, which the neighbourhood's focus node carries when its ref does not
   const owner = $derived(nb?.focusService?.owner || nb?.nodes?.find((n) => n.focus)?.owner || M?.items[0]?.owner || M?.items[0]?.entity?.owner || '');

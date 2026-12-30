@@ -111,7 +111,7 @@ func TestCheckSource(t *testing.T) {
 		t.Fatal("the source kind's schema of truth is its document")
 	}
 	r, _ := CheckSource(src("new", `{"type":"flux","cluster":"eu-prod","namespace":"payments"}`), others, read)
-	if !strings.Contains(r[0].Message, "flux new and argocd argo-prod both claim namespace payments of cluster eu-prod") {
+	if !strings.Contains(r[0].Message, "The flux source new and the argocd source argo-prod both claim namespace payments of cluster eu-prod") {
 		t.Fatalf("overlap names both instances and the scope: %s", r[0].Message)
 	}
 	if _, person := CheckSource(src("new", `{"type":"flux","cluster":"eu-prod","namespace":"x"}`), nil, read); !slices.Equal(person, []refusal.Code{refusal.ApplierOverlap}) {
@@ -129,7 +129,7 @@ func TestOverlaps(t *testing.T) {
 		src("flux-web", `{"type":"flux","cluster":"us-west","namespace":"web"}`)}
 	got := Overlaps(all)
 	if len(got) != 2 || len(got["argo"]) != 1 || len(got["flux-all"]) != 1 || got["argo"][0].Code != refusal.ApplierOverlap ||
-		!strings.Contains(got["flux-all"][0].Message, "argocd argo and flux flux-all both claim namespace payments of cluster eu-prod") {
+		!strings.Contains(got["flux-all"][0].Message, "The argocd source argo and the flux source flux-all both claim namespace payments of cluster eu-prod") {
 		t.Fatalf("%+v", got)
 	}
 	if len(Overlaps(all[3:])) != 0 {
@@ -146,7 +146,7 @@ func TestOverlapsOn(t *testing.T) {
 		src("a-all", `{"type":"argocd","url":"https://argo.acme.io","project":"p","cluster":"us","namespace":"*"}`),
 		src("f-all", `{"type":"flux","cluster":"us","namespace":"*"}`)}
 	if got := OverlapsOn(all, "payments"); len(got) != 2 || got[0].Code != refusal.ApplierOverlap ||
-		!strings.Contains(got[0].Message, "argocd argo and flux flux both claim namespace payments") || !strings.Contains(got[1].Message, "namespace *") {
+		!strings.Contains(got[0].Message, "The argocd source argo and the flux source flux both claim namespace payments") || !strings.Contains(got[1].Message, "namespace *") {
 		t.Fatalf("%+v", got)
 	}
 	if got := OverlapsOn(all[:3], "web"); len(got) != 0 {
@@ -250,7 +250,7 @@ func TestCheckSourceSaysTheFieldByItsLabel(t *testing.T) {
 		want    string
 	}{
 		{"a name that is no name", "Argo", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, false, `NameInvalid@name The name "Argo" is no source name: use lower-case letters, digits and dashes, starting and ending with a letter or digit.`},
-		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name a source named argocd is already connected: name this one differently, or edit argocd from Data sources"},
+		{"a new connection under a held name", "argocd", map[string]any{"type": "registry", "ref": "ghcr.io/acme"}, true, "NameTaken@name A source named argocd is already connected: name this one differently, or edit argocd from Data sources."},
 		{"a missing endpoint", "bs", map[string]any{"type": "backstage"}, false, "ParameterRequired@values.url Endpoint is required: give an https:// URL."},
 		{"a registry that is no registry", "reg", map[string]any{"type": "registry", "ref": "https://ghcr.io"}, false, "ArgumentInvalid@values.ref Registry takes a registry and path, such as ghcr.io/acme."},
 		{"a field with no format", "ci", map[string]any{"type": "ci", "issuer": "https://t.acme.io", "identity": ""}, false, "ArgumentInvalid@values.identity Trusted publisher identity is refused: minLength: got 0, want 1."},

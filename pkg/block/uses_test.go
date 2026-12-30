@@ -199,7 +199,7 @@ func TestGatewayInUseNamesItsUses(t *testing.T) {
 			Uses: func(context.Context, Kind, Ref) ([]Use, error) { return uses, nil }})
 		_, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "edge-gw", Registry: "reg.io/acme", Action: ActionDelete})
 		var r *refusal.Refusal
-		if !errors.As(err, &r) || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, want+": point them at another service") {
+		if !errors.As(err, &r) || r.Code != refusal.VersionInUse || !strings.HasPrefix(r.Message, "The service edge-gw is in use: "+want+": point them at another service") {
 			t.Errorf("%d routes: %v", n, err)
 		}
 	}
@@ -285,9 +285,9 @@ func TestParseUseValue(t *testing.T) {
 // services that do; a value that does not parse is refused at its path.
 func TestUseNamesAServiceThatServesNothing(t *testing.T) {
 	for v, want := range map[string]string{
-		"plain":              "the value names plain, which serves no otlp: name a service that serves otlp: obs-platform, obs-two",
-		"nowhere":            "the value names nowhere, which reg.io/acme does not hold: name a service that serves otlp: obs-platform, obs-two",
-		"obs-platform/spare": "the value names obs-platform/spare, which serves no otlp",
+		"plain":              "The value names plain, which serves no otlp: name a service that serves otlp: obs-platform, obs-two",
+		"nowhere":            "The value names nowhere, which reg.io/acme does not hold: name a service that serves otlp: obs-platform, obs-two",
+		"obs-platform/spare": "The value names obs-platform/spare, which serves no otlp",
 		"obs@1.0.0":          "an environment name goes after @",
 	} {
 		_, err := planUse(t, v)
@@ -415,16 +415,16 @@ func TestAllowEntryNeverAdmitsAnotherEnvironment(t *testing.T) {
 func TestUseNotAllowedMessage(t *testing.T) {
 	err := allowPlan(t, "payments/checkout@dev", "obs-x", "[{name: prod}]")
 	var r *refusal.Refusal
-	if !errors.As(err, &r) || r.Message != "obs-x does not allow payments/checkout in prod" {
+	if !errors.As(err, &r) || r.Message != "The service obs-x does not allow payments/checkout in prod." {
 		t.Fatalf("%v", err)
 	}
-	if err := allowPlan(t, "payments/checkout@dev", "obs-x", "[]"); !errors.As(err, &r) || r.Message != "obs-x does not allow payments/checkout" {
+	if err := allowPlan(t, "payments/checkout@dev", "obs-x", "[]"); !errors.As(err, &r) || r.Message != "The service obs-x does not allow payments/checkout." {
 		t.Fatalf("no environment: %v", err)
 	}
 	decl := strings.Replace(checkoutService("obs-x"), ", domain: payments", "", 1)
 	reg := otlpRegistry().add(Block{Ref: Ref{Repo: "reg.io/acme/obs-x", Digest: "sha256:obs-x"}, Kind: KindService, Files: map[string][]byte{"pacto.yaml": []byte(obsService("obs-x", "payments/checkout", "stack"))}})
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: decl}}, Registry: reg})
-	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); !errors.As(err, &r) || r.Message != "obs-x does not allow checkout in prod" {
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "checkout", Registry: "reg.io/acme"}); !errors.As(err, &r) || r.Message != "The service obs-x does not allow checkout in prod." {
 		t.Fatalf("no domain: %v", err)
 	}
 }
@@ -515,7 +515,7 @@ func TestPartRouteWithInterfaceIsRefused(t *testing.T) {
 	err := planPartRoute(t, "grpc", "interface: api")
 	var r *refusal.Refusal
 	if !errors.As(err, &r) || r.Code != refusal.ParameterOutOfRange || r.Path != "configurations.ingest-route.values.interface" ||
-		!strings.Contains(r.Message, "this route is part of lgtm and sends to its otlp; remove interface") {
+		!strings.Contains(r.Message, "This route is part of lgtm and sends to its otlp; remove interface") {
 		t.Fatalf("%v", err)
 	}
 	if err := planPartRoute(t, "grpc", "host: otlp.obs.example.io"); err != nil {
@@ -530,7 +530,7 @@ func TestPartRouteWithInterfaceIsRefused(t *testing.T) {
 // serves entry, and a route offering that declares no backend, are refused.
 func TestPartRouteMustFitTheServedProtocol(t *testing.T) {
 	for digest, want := range map[string]string{
-		"http": "this route is part of lgtm and sends to its otlp, which speaks grpc: http-route cannot carry it",
+		"http": "This route is part of lgtm and sends to its otlp, which speaks grpc: http-route cannot carry it",
 		"old":  "grpc-route declares no backend to send there",
 	} {
 		err := planPartRoute(t, digest, "")

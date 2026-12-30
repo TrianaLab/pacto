@@ -181,8 +181,8 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 	}
 	for _, f := range found {
 		at := f.File + ":" + f.Path
-		if why := Denied(f.GVK); why != "" && !ConnectionSecret(f, Binding{Outputs: outputs}) {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why))
+		if why := Denied(f.GVK); why.String() != "" && !ConnectionSecret(f, Binding{Outputs: outputs}) {
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, at, why.String()))
 		}
 		if f.Object == nil || !strings.HasSuffix(f.Path, ".base") {
 			continue
@@ -191,7 +191,7 @@ func CheckHosted(base string, files map[string][]byte, charts ChartReader, label
 		got, _ := meta["labels"].(map[string]any)
 		for _, key := range slices.Sorted(maps.Keys(labels)) {
 			if got[key] != labels[key] {
-				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, at+" composes "+KindName(f.GVK)+" without the label "+key+"="+labels[key]))
+				out = append(out, *refusal.New(refusal.ObjectNotLabeled, at, "The object "+at+" composes "+KindName(f.GVK)+" without the label "+key+"="+labels[key]))
 			}
 		}
 	}

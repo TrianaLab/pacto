@@ -86,7 +86,7 @@ func TestClaimStandingUnmigratableRefused(t *testing.T) {
 	req.Fleet = standingFleet()
 	_, _, err := e.svc.PlanDeclare(t.Context(), req)
 	if de := refusalOf(t, err); de.Code != refusal.BaselineNeedsMigration || de.CLI != "pacto migrate <dir>" ||
-		!strings.Contains(de.Message, "the baseline stripe-api 1.2.0 cannot be migrated to pactoVersion "+contract.Current()) {
+		!strings.Contains(de.Message, "The baseline stripe-api 1.2.0 cannot be migrated to pactoVersion "+contract.Current()) {
 		t.Fatalf("%+v", de)
 	}
 }

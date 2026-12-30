@@ -57,7 +57,7 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+": "+err.Error())
 	}
 	if head == "" {
-		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", repo+" holds no published version of "+c.Name+" to change")
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", "The repository "+repo+" holds no published version of "+c.Name+" to change")
 	}
 	b, err := g.Resolve(ctx, block.Ref{Repo: repo, Digest: head})
 	if err != nil {

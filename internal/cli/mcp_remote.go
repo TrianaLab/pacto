@@ -277,7 +277,7 @@ func scopeOf(r *http.Request) (readOnly bool, bad *refusal.Refusal) {
 	case "read-only":
 		return true, nil
 	default:
-		return false, refusal.New(refusal.ArgumentInvalid, "scope", "scope takes read-only or authoring, not "+strconv.Quote(s))
+		return false, refusal.New(refusal.ArgumentInvalid, "scope", "The argument scope takes read-only or authoring, not "+strconv.Quote(s))
 	}
 }
 

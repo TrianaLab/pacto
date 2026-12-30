@@ -369,11 +369,11 @@ func notAllowedMessage(current OwnerClaim, policy *OwnerPolicy) string {
 	label := ownerLabel(current.Owner)
 	switch current.Provenance {
 	case ownerAttested:
-		return "service.owner is attested as " + label + " (" + current.Source + "); " + whoMay(current, policy) + " may set it"
+		return "The field service.owner is attested as " + label + " (" + current.Source + "); " + whoMay(current, policy) + " may set it"
 	case ownerDeclared:
-		return "service.owner is declared as " + label + "; " + whoMay(current, policy) + " may set it"
+		return "The field service.owner is declared as " + label + "; " + whoMay(current, policy) + " may set it"
 	}
-	return "service.owner has no declared or attested owner yet; " + whoMay(current, policy) + " may set the first one"
+	return "The field service.owner has no declared or attested owner yet; " + whoMay(current, policy) + " may set the first one"
 }
 
 // ownerLabel is how a sentence names owner: team payments, DRI ana@acme.com.

@@ -314,7 +314,7 @@ func TestConfigurationByIndexIsTheOneEntryHoldingThePath(t *testing.T) {
 func TestDocumentRefusedReadsTheSchema(t *testing.T) {
 	r := DocumentRefused(refusal.NotFound, "name", KindStage, "reg.io/acme", "no Stage s")
 	cli, mcp := SchemaRead(KindStage, "reg.io/acme")
-	if r.CLI != cli || r.MCP != mcp || !strings.HasPrefix(r.Message, "no Stage s: read the fields") || !strings.Contains(r.Message, "--values-json") {
+	if r.CLI != cli || r.MCP != mcp || !strings.HasPrefix(r.Message, "No Stage s: read the fields") || !strings.Contains(r.Message, "--values-json") {
 		t.Fatalf("%+v", r)
 	}
 }

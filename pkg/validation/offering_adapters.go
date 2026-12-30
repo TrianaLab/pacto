@@ -248,7 +248,7 @@ func ownerAt(ad OfferingAdapter, name string, v any, at func(string) string) []O
 	prefix := strings.TrimSuffix(field, "."+name)
 	var out []OfferingValueRefusal
 	for _, r := range ExtensionOwnerFindings(ad.Ext, map[string]any{name: v}, schemax.OwnerPlatform, prefix, ad.Key) {
-		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: r.Message + "; " + platformFieldsSaid([]OfferingAdapter{ad})})
+		out = append(out, OfferingValueRefusal{Code: finding.Code(r.Code), Field: r.Path, Message: refusal.Clause(r.Message) + "; " + platformFieldsSaid([]OfferingAdapter{ad})})
 	}
 	return out
 }

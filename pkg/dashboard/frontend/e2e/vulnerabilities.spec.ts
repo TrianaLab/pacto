@@ -49,6 +49,8 @@ test('the table view lists the revisions, and a second advisory reads its own pa
 
 test('an advisory no signed SBOM carries is said so', async ({ page }) => {
   const errs = await openPort(page, '#/vulnerabilities/CVE-0000-00000');
-  await expect(view(page).locator('.empty')).toContainText('No signed SBOM carries CVE-0000-00000');
+  // the title names the advisory, the empty state says it once (W1 batch 4: the page's prose never names itself)
+  await expect(view(page).locator('h1')).toContainText('CVE-0000-00000');
+  await expect(view(page).locator('.empty')).toContainText('No signed SBOM carries it');
   noErrors(errs);
 });

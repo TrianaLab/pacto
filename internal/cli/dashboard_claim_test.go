@@ -192,7 +192,7 @@ func TestDashboardClaimBaselineHiddenServiceRedacted(t *testing.T) {
 	h.accept(t, shown, dashboard.DeclareAcceptInput{IntentDigest: p.Plan.IntentDigest, Mode: "sign", ClaimInput: platform})
 	// stripe 0.1.0 is now published; this view does not show the stripe service.
 	hidden := h.claimPlan(t, shown, dashboard.DeclareInput{ClaimInput: platform})
-	want := "the repository for this name holds a service you may not read: claim with the CLI and --name"
+	want := "The repository for this name holds a service you may not read: claim with the CLI and --name."
 	expect(t, hidden.Plan == nil && hidden.Refusal != nil && hidden.Refusal.Code == "NotAllowed" && hidden.Refusal.Message == want && len(hidden.Drafts) == 0,
 		"%+v %+v", hidden.Refusal, hidden.Plan)
 	out := h.accept(t, shown, dashboard.DeclareAcceptInput{IntentDigest: "x", Mode: "sign", ClaimInput: dashboard.ClaimInput{Owner: "team-other"}})

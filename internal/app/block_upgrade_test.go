@@ -155,9 +155,9 @@ func TestUpgradeOriginRefusals(t *testing.T) {
 		err  error
 		want string
 	}{
-		"other path":  {plan(block.Ref{Repo: "ghcr.io/x/y"}, f.dir, f.trust, ""), "an upgrade moves to a revision"},
+		"other path":  {plan(block.Ref{Repo: "ghcr.io/x/y"}, f.dir, f.trust, ""), "An upgrade moves to a revision"},
 		"other name":  {plan(block.Ref{}, f.dir, f.trust, "vouchers"), "not vouchers"},
-		"no contract": {plan(block.Ref{}, t.TempDir(), f.trust, ""), "reading the service's contract"},
+		"no contract": {plan(block.Ref{}, t.TempDir(), f.trust, ""), "Reading the service's contract"},
 		"unsigned":    {plan(block.Ref{Version: "1.1.0"}, f.dir, nil, ""), "BlockSignatureUnverified"},
 		"missing tag": {plan(block.Ref{Version: "9.9.9"}, f.dir, f.trust, ""), "9.9.9"},
 	} {
@@ -210,7 +210,7 @@ func TestUpgradeTargetRefusals(t *testing.T) {
 	// The golden-path planner answers an upgrade it cannot plan with why.
 	noService := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Dir: t.TempDir(), Create: &CreateFrom{Trust: f.trust}}})
 	if _, err := (goldenPathPlanner{f.svc}).Plan(noService, block.Change{Kind: block.KindGoldenPath, Start: &block.Start{UpgradeOrigin: &block.Ref{}}}); err == nil ||
-		!strings.Contains(err.Error(), "reading the service's contract") {
+		!strings.Contains(err.Error(), "Reading the service's contract") {
 		t.Errorf("planner: %v", err)
 	}
 }
@@ -221,7 +221,7 @@ func TestUpgradeOriginPublishPlansAgain(t *testing.T) {
 	f := newUpgradeFixture(t)
 	up := block.Plan{Change: block.Change{Kind: block.KindGoldenPath, Start: &block.Start{UpgradeOrigin: &block.Ref{}}}, IntentDigest: "sha256:old"}
 	noService := WithBlockCaller(t.Context(), BlockCaller{Declare: DeclareRequest{Dir: t.TempDir(), Create: &CreateFrom{Trust: f.trust}}})
-	if _, err := (goldenPathPlanner{f.svc}).Publish(noService, up, block.Approval{}); err == nil || !strings.Contains(err.Error(), "reading the service's contract") {
+	if _, err := (goldenPathPlanner{f.svc}).Publish(noService, up, block.Approval{}); err == nil || !strings.Contains(err.Error(), "Reading the service's contract") {
 		t.Errorf("unplannable: %v", err)
 	}
 	if _, err := (goldenPathPlanner{f.svc}).Publish(f.ctx(t), up, block.Approval{}); codeOf(err) != refusal.PlanStale {

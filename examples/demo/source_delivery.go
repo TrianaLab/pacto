@@ -72,7 +72,7 @@ func viewOnly(p story.Persona) error {
 	if p.Name != viewer.Name {
 		return nil
 	}
-	return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, p.User+" may view and change nothing here; ask a person on the owning team")
+	return dashboard.Refuse(http.StatusForbidden, refusal.NotAllowed, "The person "+p.User+" may view and change nothing here; ask a person on the owning team")
 }
 
 // displayNames are the names the simulated identity provider gives.
@@ -1026,7 +1026,7 @@ func (d *demoDelivery) spec(req delivery.Request, st *delivery.StageObject, acto
 		spec.Params = delivery.Params{From: cited.Status.Pointer.After, To: cited.Status.Pointer.Before, Undoes: cited.Metadata.UID}
 	case t.Facet == delivery.FacetPointer:
 		if versionOf(req.Stage, req.To) == "" && simVersions[req.To][0] != req.Stage {
-			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, req.To+" is not a version of "+req.Stage+" in this demo")
+			return spec, dashboard.Refuse(http.StatusBadRequest, refusal.UnknownVersion, "The version "+req.To+" is not one of "+req.Stage+" in this demo")
 		}
 		spec.Params = delivery.Params{From: cmpOr(req.From, st.Status.Pointer), To: req.To}
 	case t.Facet == delivery.FacetLevel:
@@ -1244,7 +1244,7 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 		return nil, p, err
 	}
 	if code, why := delivery.AdmitPrincipal(spec, actor.Class(), story.Policy); code != "" {
-		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why) // as the cluster dashboard answers it
+		return nil, p, dashboard.Refuse(http.StatusForbidden, code, why.String()) // as the cluster dashboard answers it
 	}
 	if req.IntentDigest != "" && req.IntentDigest != p.IntentDigest {
 		e := dashboard.Refuse(http.StatusConflict, refusal.PlanStale, "the Stage moved since you planned; review the fresh plan and propose again")
@@ -1258,10 +1258,9 @@ func (d *demoDelivery) propose(req delivery.Request, actor story.Persona) (*deli
 	st := d.stage(req.Namespace, req.Stage)
 	if spec.Type == delivery.TypeRollback {
 		cited := d.op(req.Namespace, req.Undoes)
-		why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
-			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class())
-		if why != "" {
-			return nil, p, dashboard.Refuse(http.StatusForbidden, refusal.Refused, why)
+		if code, why := delivery.AdmitRollback(spec, st.Status, &delivery.CitedOp{UID: cited.Metadata.UID, Type: cited.Spec.Type,
+			Applied: cited.Status.Applied, Pointer: cited.Status.Pointer}, actor.Class()); code != "" {
+			return nil, p, dashboard.Refuse(http.StatusForbidden, code, why.String())
 		}
 	}
 	d.n++
@@ -1817,7 +1816,7 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 	}
 	o := d.op(ns, name)
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
-		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, name+" is not waiting for a decision")
+		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, "The operation "+name+" is not waiting for a decision")
 	}
 	c := d.caller()
 	approval := d.decide(o, c, decision, note, "recorder")
@@ -1893,7 +1892,7 @@ func (d *demoDelivery) Cancel(_ context.Context, ns, name string) error {
 	case i < 0:
 		return notFound("operation " + stageKey(ns, name))
 	case d.ops[i].Status.Applied || d.ops[i].Status.Phase == delivery.PhaseConcluded:
-		return dashboard.Refuse(http.StatusConflict, refusal.TooLate, name+" already moved the pointer or concluded")
+		return dashboard.Refuse(http.StatusConflict, refusal.TooLate, "The operation "+name+" already moved the pointer or concluded")
 	}
 	// as the promoter's finalizer does (preApplyExits): the cancelled operation concludes Cancelled and keeps its record,
 	// so the decision page still reads it, as Withdrawn (cold test 10 B3)

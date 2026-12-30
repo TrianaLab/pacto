@@ -156,10 +156,10 @@ func (s *Service) importEntry(ctx context.Context, kind block.Kind, ref block.Re
 	case kind == block.KindEnvironmentOffering && j.b.Kind == block.KindOffering:
 		// An environment offering is an offering that produces a cluster.
 		if !producesCluster(j.b) {
-			refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is an offering that produces no cluster: import it with pacto block plan offering/<name> --start import:"+ref.String())}
+			refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", "The reference "+ref.String()+" is an offering that produces no cluster: import it with pacto block plan offering/<name> --start import:"+ref.String())}
 		}
 	default:
-		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", ref.String()+" is a "+string(j.b.Kind)+
+		refused = []refusal.Refusal{*refusal.New(refusal.ArgumentInvalid, "--start", "The reference "+ref.String()+" is a "+string(j.b.Kind)+
 			" block: import it with pacto block plan "+string(j.b.Kind)+"/<name> --start import:"+ref.String())}
 	}
 	if len(refused) == 0 {
@@ -337,7 +337,7 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 	caller := BlockCallerOf(ctx)
 	at := src.String()
 	if !caller.Facts.Read && caller.RunTrust.empty() {
-		return "", "", importNotTrusted(at, at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
+		return "", "", importNotTrusted(at, "The block "+at+" is not imported: "+block.TrustUnread+", so whether its publisher is trusted is unknown").WithCLI(block.TrustUnreadNext + ", or import once with --trust-key <key>")
 	}
 	reg := s.store(caller.Declare)
 	verifiers, err := s.trustedVerifiers(caller, kind)
@@ -362,15 +362,15 @@ func (s *Service) importSigner(ctx context.Context, src block.Ref, kind block.Ki
 		if kind == block.KindProducer && slices.Contains(caller.AcceptUnsigned, src.Digest) {
 			return signedByNobody, trustedByPerson, nil
 		}
-		return "", "", importUnverified(at, at+" is not imported: no signature is attached to it")
+		return "", "", importUnverified(at, "The block "+at+" is not imported: no signature is attached to it")
 	}
 	if tm, rerr := declareRoot(caller.Declare.Signing.TrustedRoot); rerr == nil {
 		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", src.Repo, src.Digest)
 		if len(signers) > 0 {
-			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, at+" is not imported: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
+			return signers[0].Subject + " from " + signers[0].Issuer, "", importNotTrusted(at, "The block "+at+" is not imported: it is signed by "+signers[0].Subject+" from "+signers[0].Issuer+", a publisher this installation does not trust")
 		}
 	}
-	return "", "", importUnverified(at, at+" is not imported: no signature attached to it verifies under a publisher this installation trusts")
+	return "", "", importUnverified(at, "The block "+at+" is not imported: no signature attached to it verifies under a publisher this installation trusts")
 }
 
 // adapterProofs is the kernel's AdapterProofs: the conformance proofs
@@ -508,7 +508,7 @@ func (s *Service) trustedVerifiers(caller BlockCaller, kind block.Kind) ([]named
 	if run.Key != "" {
 		t, err := DeliveryTrust(run.Key)
 		if err != nil || t == nil {
-			return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", fmt.Sprint(cmp.Or[any](err, "no key")))
+			return nil, refusal.New(refusal.ArgumentInvalid, "--trust-key", "Pacto cannot read the run's trust key: "+fmt.Sprint(cmp.Or[any](err, "no key")))
 		}
 		name := new(string)
 		out = append(out, namedVerifier{name: "the key " + run.Key, by: trustedByRun, verify: keysVerifier(publisherRule(caller, t), delivery.KindPublisher, t.Keys, name)})
@@ -552,7 +552,7 @@ func publisherVerifier(caller BlockCaller, p block.Publisher) (string, publish.B
 		return "the key " + signing.Hint(pol.Key), pqVerifier(rule, delivery.KindPublisher, k, publish.PolicyVerifier(pol)), nil
 	}
 	if p.Identity == "" || p.Issuer == "" {
-		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trust-publisher", "--trust-publisher and --trust-issuer name one keyless publisher together: pass both")
+		return "", nil, refusal.New(refusal.ArgumentInvalid, "--trust-publisher", "The flags --trust-publisher and --trust-issuer name one keyless publisher together: pass both")
 	}
 	root := caller.Declare.Signing.TrustedRoot
 	tm, err := declareRoot(root)

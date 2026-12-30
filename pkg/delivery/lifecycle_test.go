@@ -239,8 +239,8 @@ func TestAdmitPrincipal(t *testing.T) {
 		{"controller none", as(nil), ClassController, ""},
 		{"break-glass none", as(nil), ClassBreakGlass, ""},
 	} {
-		if code, why := AdmitPrincipal(c.spec, c.class, policy); string(code) != strings.TrimSuffix(c.want, ":") || (code == "") != (why == "") {
-			got := string(code) + ": " + why
+		if code, why := AdmitPrincipal(c.spec, c.class, policy); string(code) != strings.TrimSuffix(c.want, ":") || (code == "") != (why.String() == "") {
+			got := string(code) + ": " + why.String()
 			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
 		}
 	}
@@ -493,7 +493,7 @@ func TestAdmitPrincipalCodesUnchanged(t *testing.T) {
 		"SelfPrincipal": as(&Principal{User: "bot"}),
 		"NotAPerson":    as(&Principal{User: "system:serviceaccount:a:b"}),
 	} {
-		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why == "" {
+		if code, why := AdmitPrincipal(spec, ClassAgent, ClassPolicy{}); string(code) != want || why.String() == "" {
 			t.Errorf("%s: got %q %q", want, code, why)
 		}
 	}

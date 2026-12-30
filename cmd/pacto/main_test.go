@@ -108,7 +108,7 @@ func TestErrorText(t *testing.T) {
 	if got := errorText(r); got != r.Text() || !strings.HasSuffix(got, "  Next: "+r.CLI) {
 		t.Errorf("refusal: %q", got)
 	}
-	if got := errorText(fmt.Errorf("declaring: %w", r)); got != "declaring: --registry: m\n  Next: "+r.CLI {
+	if got := errorText(fmt.Errorf("declaring: %w", r)); got != "declaring: --registry: M.\n  Next: "+r.CLI {
 		t.Errorf("wrapped: %q", got)
 	}
 	if got := errorText(errors.New("plain")); got != "plain" {

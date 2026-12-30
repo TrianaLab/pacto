@@ -245,7 +245,7 @@ func TestSharedModeGatesTheAPI(t *testing.T) {
 			t.Errorf("signed out %s: %d, want %d", path, out.Code, want)
 		}
 		if want == http.StatusUnauthorized && (out.Header().Get("Content-Type") != "application/json" ||
-			out.Body.String() != `{"status":401,"code":"LoginRequired","detail":"sign in to use this dashboard","cli":"sign in to the dashboard"}`+"\n") {
+			out.Body.String() != `{"status":401,"code":"LoginRequired","detail":"Sign in to use this dashboard.","cli":"sign in to the dashboard"}`+"\n") {
 			t.Errorf("signed out %s: every 401 is the LoginRequired refusal: %s %q", path, out.Header(), out.Body)
 		}
 		if got := get(path, true).Code; got != http.StatusTeapot {
@@ -325,11 +325,11 @@ func TestBearerReaderNeverSetsACookie(t *testing.T) {
 func TestBearerReaderRefusedToken(t *testing.T) {
 	h := bearerDashboard(&bearerFake{}).Middleware(echo(&State{}))
 	for token, want := range map[string]string{
-		"bad":   `"code":"BearerRefused","detail":"the cluster did not accept this token: Unauthorized"`,
-		"empty": `"code":"BearerRefused","detail":"the cluster did not say who this token is"`,
+		"bad":   `"code":"BearerRefused","detail":"The cluster did not accept this token: Unauthorized."`,
+		"empty": `"code":"BearerRefused","detail":"The cluster did not say who this token is."`,
 		// A dashboard that may not review tokens says so, not that the token is bad.
-		"forbidden": `"code":"BearerRefused","detail":"the dashboard may not review tokens: grant create on tokenreviews.authentication.k8s.io"`,
-		"noaud":     `"code":"TokenAudienceRequired","detail":"mint it with --audience pacto-dashboard"`,
+		"forbidden": `"code":"BearerRefused","detail":"The dashboard may not review tokens: grant create on tokenreviews.authentication.k8s.io."`,
+		"noaud":     `"code":"TokenAudienceRequired","detail":"Mint it with --audience pacto-dashboard."`,
 	} {
 		rec := serve(h, bearerReq(http.MethodGet, "/api/backstage/entities", token))
 		expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), want) &&
@@ -426,8 +426,8 @@ func TestBearerIgnoredInOpenAndLocal(t *testing.T) {
 func TestGuardRefusalBodyKeepsKeys(t *testing.T) {
 	h := bearerDashboard(&bearerFake{}).Middleware(echo(&State{}))
 	for token, want := range map[string]map[string]any{
-		"bad":   {"status": float64(401), "code": "BearerRefused", "detail": "the cluster did not accept this token: Unauthorized", "cli": "sign in with a token the cluster accepts"},
-		"noaud": {"status": float64(401), "code": "TokenAudienceRequired", "detail": "mint it with --audience pacto-dashboard", "cli": "kubectl create token ci -n a --audience pacto-dashboard"},
+		"bad":   {"status": float64(401), "code": "BearerRefused", "detail": "The cluster did not accept this token: Unauthorized.", "cli": "sign in with a token the cluster accepts"},
+		"noaud": {"status": float64(401), "code": "TokenAudienceRequired", "detail": "Mint it with --audience pacto-dashboard.", "cli": "kubectl create token ci -n a --audience pacto-dashboard"},
 	} {
 		rec := serve(h, bearerReq(http.MethodGet, "/api/backstage/entities", token))
 		var got map[string]any

@@ -307,3 +307,22 @@ func TestAddressesOf(t *testing.T) {
 		t.Errorf("none: %v %q", per, once)
 	}
 }
+
+// TestGatewayServes: a host a gateway serves is a route's own or a
+// certificate's on a route; a certificate on a block the app connects to (a
+// database), or on none, names a host no gateway serves.
+func TestGatewayServes(t *testing.T) {
+	ct := &contract.Contract{Configurations: []contract.Configuration{
+		cfg("web", "oci://r/acme/route:1.0.0", map[string]any{"gateway": "edge", "host": "shop.example", "certificate": "web-tls"}),
+		cfg("web-tls", "oci://r/acme/certificate:1.0.0", map[string]any{"host": "shop.example", "issuer": "le"}),
+		cfg("db", "oci://r/acme/postgresql:1.0.0", map[string]any{"certificate": "db-tls"}),
+		cfg("db-tls", "oci://r/acme/certificate:1.0.0", map[string]any{"host": "db.internal", "issuer": "le"}),
+		cfg("lone-tls", "oci://r/acme/certificate:1.0.0", map[string]any{"host": "x.internal", "issuer": "le"}),
+		cfg("bare", "oci://r/acme/certificate:1.0.0", map[string]any{"issuer": "le"}),
+	}}
+	for name, want := range map[string]bool{"web": true, "web-tls": true, "db-tls": false, "lone-tls": false, "bare": true, "nope": true} {
+		if got := GatewayServes(ct, name); got != want {
+			t.Errorf("%s: GatewayServes = %v, want %v", name, got, want)
+		}
+	}
+}

@@ -1020,7 +1020,7 @@ func refuseUntrustedImpact(req pactomcp.ImpactRequest, trusted bool, snap *fleet
 		}
 		pinned, err := pinVisibleRef(snap, req.NewRef)
 		if err != nil {
-			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "new_ref "+err.Error())
+			return req, refusal.New(refusal.ArgumentInvalid, "new_ref", "The argument new_ref "+err.Error())
 		}
 		req.NewRef = pinned
 		return req, nil
@@ -1031,7 +1031,7 @@ func refuseUntrustedImpact(req pactomcp.ImpactRequest, trusted bool, snap *fleet
 	req.OldRef, req.NewRef, err = pinVisibleRefs(snap, req.OldRef, req.NewRef, "old_ref", "new_ref")
 	if err != nil {
 		arg, _, _ := strings.Cut(err.Error(), " ") // pinVisibleRefs names old_ref or new_ref first
-		return req, refusal.New(refusal.ArgumentInvalid, arg, err.Error())
+		return req, refusal.New(refusal.ArgumentInvalid, arg, "The argument "+err.Error())
 	}
 	return req, nil
 }

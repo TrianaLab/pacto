@@ -1,6 +1,7 @@
 // Home, map, search, changes, glossary, live updates and the agent prompt (#600 M12b; use-cases.yaml UC-HOME,
 // UC-MAP, UC-SEARCH, UC-CHECK-CHANGE, UC-GLOSSARY, UC-LIVE, UC-AGENT, UC-LEGACY-READS).
 import { type Page } from '@playwright/test';
+import POSITIONING from '../../src/lib/generated/positioning.json' with { type: 'json' };
 import { test, expect, open, view, title, api, known, draws, pagesIfLong, settled, nodeAt, LIVE } from './lib';
 
 const dialog = (page: Page) => page.locator('[role=dialog]:visible, dialog[open]').last();
@@ -54,6 +55,16 @@ test.describe('UC-HOME', () => {
     for (const h of ['Decide', 'Fix', 'Review']) await expect(view(page).locator('#me-queue h3', { hasText: h })).toBeVisible();
     await expect(view(page), 'alice has real work (the rich demo)').not.toContainText('Nothing to fix');
     for (const g of ['team', 'env']) { await open(page, `#/?group=${g}`); await expect(view(page)).toContainText(g === 'team' ? 'Teams by attention' : 'Environments'); }
+  });
+  // the purpose line ends with the two doors (pkg/positioning through lib/generated/positioning.json): each a link to its
+  // own guide, on every Home variant, the same words the CLI, the docs and the story's opening say
+  test('[UC-HOME] happy: the purpose line ends with the two doors', async ({ page }) => {
+    for (const h of ['#/', '#/?group=team', '#/?fold=externals', '#/?show=payments']) {
+      await open(page, h);
+      const doors = view(page).locator('p.purpose a[data-door]');
+      await expect(doors).toHaveCount(POSITIONING.doors.length);
+      for (const [i, d] of POSITIONING.doors.entries()) { await expect(doors.nth(i)).toHaveText(d.label); await expect(doors.nth(i)).toHaveAttribute('href', d.url); }
+    }
   });
   test('[UC-HOME] edge: the Problems lens is the one way to narrow to problems, in normal and full screen, and an unknown drill is honest', async ({ page }) => {
     await open(page, '#/');
@@ -530,7 +541,9 @@ test.describe('UC-HOME rebuilt', () => {
     for (const gone of ['#summary', '.meline', '#home-now', '#me-bar']) await expect(view(page).locator(gone), gone).toHaveCount(0);
     await expect(view(page)).not.toContainText(/things need you|need you\b|Needs someone/);
     await expect(view(page).getByText(/as of /i), 'one as-of on the page').toHaveCount(1);
-    await expect(view(page).locator('#home-stopped'), 'one line closes the page').toContainText(/^(Last 24 h: .* stopped before prod\.|Pacto reads no run records here)/);
+    await expect(view(page).locator('#home-stopped'), 'one line closes the page').toContainText(/^(Last 24 h: (Pacto stopped breaking changes|no breaking change stopped) before prod\.|Pacto reads no run records here)/);
+    // one figure, one place (29993e3e62): how many it stopped is Metrics', the line counts nothing
+    await expect(view(page).locator('#home-stopped')).not.toContainText(/\d+ breaking changes?/);
   });
   test('[UC-HOME] edge: no fix text exists only in a tooltip, and every Fix says which release it keeps waiting', async ({ page }) => {
     await open(page, '#/');

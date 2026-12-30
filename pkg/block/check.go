@@ -147,7 +147,7 @@ func CheckOverlay(b Block) []refusal.Refusal {
 	var out []refusal.Refusal
 	for _, p := range schemax.Narrows(map[string]any(b.Params), map[string]any(b.Overlay), validation.ValueAccepted) {
 		at := "overlay" + strings.TrimPrefix(p, "schema")
-		out = append(out, *refusal.New(refusal.OverlayWidens, at, at+" would widen what "+b.Name+" accepts: an overlay only narrows it"))
+		out = append(out, *refusal.New(refusal.OverlayWidens, at, "The overlay field "+at+" would widen what "+b.Name+" accepts: an overlay only narrows it"))
 	}
 	return out
 }
@@ -206,7 +206,7 @@ func acceptance(in Input) *refusal.Refusal {
 	if !in.Facts.Read {
 		return refusal.New(refusal.OfferingAcceptanceUnknown, "offerings["+name+"]", "Pacto could not confirm "+name+" is consumable: the offerings list is partial")
 	}
-	return refusal.New(refusal.OfferingNotAccepted, "offerings["+name+"]", name+" is not an offering you may consume here: pacto fleet offerings --consumable lists those you may")
+	return refusal.New(refusal.OfferingNotAccepted, "offerings["+name+"]", "The offering "+name+" is not one you may consume here: pacto fleet offerings --consumable lists those you may")
 }
 
 // closestOf is a value check's closest value as text, "" for none (an

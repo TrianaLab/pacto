@@ -433,7 +433,7 @@ func (g blockRegistry) Resolve(ctx context.Context, r block.Ref) (block.Block, e
 	ov, err := g.s.importOverlay(ctx, r)
 	switch {
 	case errors.Is(err, errOverlayMissing):
-		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), r.String()+" is not accepted here: "+err.Error())
+		return block.Block{}, refusal.New(refusal.OfferingAcceptanceUnknown, r.String(), "The reference "+r.String()+" is not accepted here: "+err.Error())
 	case err != nil:
 		out.ParamsUnread = cmp.Or(out.ParamsUnread, "whether an import narrows "+r.String()+" is unknown: "+refusal.Cause(ctx, err))
 	}
@@ -489,7 +489,7 @@ func (g blockRegistry) document(ctx context.Context, r block.Ref, kind block.Kin
 	}
 	values, dgst, err := g.s.readDeclaration(ctx, st, cmp.Or(r.Digest, r.Version))
 	if err != nil {
-		return block.Block{}, refusal.New(refusal.BlockUndecodable, r.String(), r.String()+" is not a "+string(kind)+" declaration Pacto can read: "+refusal.Cause(ctx, err)).
+		return block.Block{}, refusal.New(refusal.BlockUndecodable, r.String(), "The reference "+r.String()+" is not a "+string(kind)+" declaration Pacto can read: "+refusal.Cause(ctx, err)).
 			WithCLI("pacto block list --kind " + string(kind) + " --registry " + pathpkg.Dir(r.Repo)).
 			WithMCP(`pacto_block_list {"kind":"` + string(kind) + `","registry":"` + pathpkg.Dir(r.Repo) + `"}`)
 	}
@@ -522,7 +522,7 @@ func readFailed(ctx context.Context, path, at string, err error) *refusal.Refusa
 		registry = pathpkg.Dir(repo)
 	}
 	if bad := (*oci.InvalidBundleError)(nil); errors.As(err, &bad) {
-		return refusal.New(refusal.BlockUndecodable, path, at+" is no Pacto bundle: "+refusal.Cause(ctx, bad.Err)).AtRegistry(registry)
+		return refusal.New(refusal.BlockUndecodable, path, "The reference "+at+" is no Pacto bundle: "+refusal.Cause(ctx, bad.Err)).AtRegistry(registry)
 	}
 	return refusal.New(refusal.RegistryUnreadable, path, "reading "+at+": "+refusal.Cause(ctx, err)).AtRegistry(registry)
 }
@@ -656,7 +656,7 @@ func (g blockRegistry) indexAt(ctx context.Context, q block.ListQuery) (*indexRe
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(rd.entries)+len(rd.producers) {
 		return nil, 0, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in this index of %s: pass the next a page answered", q.Cursor, words.Count(len(rd.entries)+len(rd.producers), "entry", "entries")))
+			fmt.Sprintf("The argument cursor %q is no position in this index of %s: pass the next a page answered", q.Cursor, words.Count(len(rd.entries)+len(rd.producers), "entry", "entries")))
 	}
 	return rd, start, nil
 }
@@ -692,7 +692,7 @@ func (g blockRegistry) index(ctx context.Context, registry, kind string) (*index
 // index (cold test r12 B6): nothing was published there yet, and the next
 // step fills it or names the registry that holds the blocks.
 func indexMissing(registry string) *refusal.Refusal {
-	return refusal.New(refusal.IndexMissing, "registry", registry+" holds no organization index, so no block is published there yet. "+
+	return refusal.New(refusal.IndexMissing, "registry", "The registry "+registry+" holds no organization index, so no block is published there yet. "+
 		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
 		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
 }

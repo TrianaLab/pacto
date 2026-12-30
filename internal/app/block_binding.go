@@ -57,7 +57,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 		return block.Plan{}, err
 	}
 	if d.unchanged() {
-		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
+		return block.Plan{}, refusal.New(refusal.NothingToChange, "edit", "The offering "+d.repo+" "+d.from+" already binds what the edit sets: nothing to publish, and the version stays "+d.from)
 	}
 	p := block.Plan{Name: c.Name, Declarations: d.files[DefaultContractPath], Files: d.files, IntentDigest: filesDigest(d.files)}
 	if p.NeedsPerson = pl.person(ctx, c, d); len(p.NeedsPerson) > 0 { // where and why (unified audit U49)
@@ -124,7 +124,7 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	case err != nil:
 		return block.Ref{}, refusal.New(refusal.RegistryUnreadable, d.repo, "reading "+d.repo+":"+d.version+": "+err.Error())
 	case head != nil:
-		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", d.repo+" already holds version "+d.version+": set the next version")
+		return block.Ref{}, refusal.New(refusal.VersionConflict, "version", "The repository "+d.repo+" already holds version "+d.version+": set the next version")
 	}
 	return pushVersionOrDraft(ctx, reg, d.repo, d.version, d.files, sc, a)
 }
@@ -198,7 +198,7 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
 		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
 	case c.Edit.Set[implementsPath] == nil:
-		return refusal.New(refusal.ArgumentInvalid, "--implements", d.repo+" holds no offering to bind: name the interface a new one implements with --implements <ref>")
+		return refusal.New(refusal.ArgumentInvalid, "--implements", "The repository "+d.repo+" holds no offering to bind: name the interface a new one implements with --implements <ref>")
 	default:
 		d.files = map[string][]byte{}
 	}
@@ -246,12 +246,12 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 		// an offering of several interfaces is composition, which is not in
 		// this release: the services compose them instead, never a pinning
 		// error (unified audit R12-34)
-		return refusal.New(refusal.ArgumentInvalid, implementsPath, ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
+		return refusal.New(refusal.ArgumentInvalid, implementsPath, "The reference "+ref+" names several interfaces: an offering of offerings is not in this release; an offering implements one interface, and a service composes several offerings, "+block.ComposeCaveat).
 			WithCLI(block.ComposeCLI).WithMCP(block.ComposeMCP)
 	}
 	r := block.ParseRef(ref)
 	if r.Digest == "" {
-		return refusal.New(refusal.OfferingRefNotPinned, implementsPath, ref+" names no digest: pin the interface the offering implements")
+		return refusal.New(refusal.OfferingRefNotPinned, implementsPath, "The interface reference "+ref+" names no digest: pin the interface the offering implements")
 	}
 	ib, err := pl.s.store(BlockCallerOf(ctx).Declare).Pull(ctx, r.Repo+"@"+r.Digest)
 	if err != nil {
@@ -259,11 +259,11 @@ func (pl bindingPlanner) implement(ctx context.Context, c block.Change, d *bindi
 	}
 	core := ib.Contract.SchemaOf(contract.CoreConfiguration)
 	if ib.Contract.Interface == nil || core == "" {
-		return refusal.New(refusal.AdapterInterfaceMismatch, implementsPath, ref+" is no interface: it declares no interface block and core")
+		return refusal.New(refusal.AdapterInterfaceMismatch, implementsPath, "The reference "+ref+" is no interface: it declares no interface block and core")
 	}
 	data, err := fs.ReadFile(ib.FS, core)
 	if err != nil {
-		return refusal.New(refusal.InterfaceInvalid, implementsPath, ref+": reading its core "+core).WithCause(err)
+		return refusal.New(refusal.InterfaceInvalid, implementsPath, "Pacto could not read the core "+core+" of "+ref).WithCause(err)
 	}
 	if d.files[DefaultContractPath] == nil {
 		if c.Owner == "" {

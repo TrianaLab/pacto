@@ -79,8 +79,8 @@ type capabilityTask struct {
 // deliveryAbsent is what deliveryReason says when the delivery tools are
 // served and the cluster has no Pacto delivery.
 // It is the sentence every delivery tool refuses with (refusal.DeliveryAbsent).
-const deliveryAbsent = "this server serves the delivery tools, but " + refusal.DeliveryAbsentMessage +
-	", so every delivery tool that reads the cluster refuses " + string(refusal.DeliveryNotInstalled)
+const deliveryAbsent = "This server serves the delivery tools, and the cluster has no Pacto delivery. " + refusal.DeliveryAbsentMessage +
+	" Every delivery tool that reads the cluster refuses " + string(refusal.DeliveryNotInstalled) + "."
 
 // registryUnknown is what pacto_capabilities says of a registry this
 // server does not know.

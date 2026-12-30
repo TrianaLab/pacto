@@ -147,7 +147,7 @@ func TestPRRefusedBeforeWriteWithoutToken(t *testing.T) {
 	d := declareDeps(t, &got, prPlanFixture(), nil, nil)
 	d.gitCredentialFill = noHelper
 	out, _, err := runRoot(t, d, nil, "block", "plan", "service", "--start", "workload:invoices", "--pr")
-	if err == nil || !strings.Contains(err.Error(), "no Git token for github.com") || !strings.Contains(out, "plan: oci://") {
+	if err == nil || !strings.Contains(err.Error(), "No Git token for github.com") || !strings.Contains(out, "plan: oci://") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }
@@ -269,7 +269,7 @@ func TestPRUnchangedNeedsAToken(t *testing.T) {
 	var got app.DeclareRequest
 	d := declareDeps(t, &got, nil, nil, run)
 	d.gitTransport, d.gitCredentialFill = noHost{t}, noHelper
-	if _, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr"); err == nil || !strings.Contains(err.Error(), "no Git token") {
+	if _, _, err := runRoot(t, d, nil, "block", "publish", "service", "--start", "workload:invoices", "--pr"); err == nil || !strings.Contains(err.Error(), "No Git token") {
 		t.Fatal(err)
 	}
 }

@@ -518,8 +518,8 @@ func CheckBinding(b Binding, available, classes []string) []refusal.Refusal {
 		}
 	}
 	for i, g := range b.Creates {
-		if why := Denied(g); why != "" {
-			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why))
+		if why := Denied(g); why.String() != "" {
+			out = append(out, *refusal.New(refusal.ProducerResourceNotAllowed, fmt.Sprintf("creates[%d]", i), why.String()))
 		}
 	}
 	if b.RendersOn == RendersOnControlPlane && len(b.Outputs.Keys) > 0 && b.Outputs.SecretStore == "" {
@@ -538,7 +538,7 @@ func checkAccounts(b Binding) []refusal.Refusal {
 	for i, a := range b.AllowedAccounts {
 		if !account.MatchString(a) {
 			out = append(out, *refusal.New(refusal.ParameterOutOfRange, fmt.Sprintf("allowedAccounts[%d]", i),
-				fmt.Sprintf("%q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
+				fmt.Sprintf("The account %q is no cloud account: use an AWS account ID such as 123456789012, a GCP project ID or an Azure subscription ID", a)))
 		}
 	}
 	return out
@@ -572,7 +572,7 @@ func checkImplementing(b Binding, available, classes []string) []refusal.Refusal
 	refs := b.AdapterRefs()
 	for _, at := range slices.Sorted(maps.Keys(refs)) {
 		if !pinned(refs[at]) {
-			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
+			out = append(out, *refusal.New(refusal.OfferingRefNotPinned, at, "The reference "+refs[at]+" names no sha256 digest, so the adapter it binds may change: pin it with @sha256:<digest>"))
 		}
 	}
 	return out
@@ -637,16 +637,16 @@ func CheckAdapters(b Binding, adapters map[string]BoundAdapter) []refusal.Refusa
 // accessGroups are the API groups whose kinds grant access to a cluster.
 var accessGroups = []string{"rbac.authorization.k8s.io", "admissionregistration.k8s.io", "apiextensions.k8s.io", "certificates.k8s.io"}
 
-// Denied is why an offering may never create g, "" when it may: a kind
-// that grants access, or a Secret, which only outputs.keys gives.
-func Denied(g GVK) string {
+// Denied is why an offering may never create g, no words when it may: a
+// kind that grants access, or a Secret, which only outputs.keys gives.
+func Denied(g GVK) refusal.Text {
 	switch {
 	case slices.Contains(accessGroups, g.Group) || g.Group == "" && (g.Kind == "Namespace" || g.Kind == "ServiceAccount"):
-		return KindName(g) + " grants access, and Pacto never lets an offering create access"
+		return refusal.Sentence("The kind " + KindName(g) + " grants access, and Pacto never lets an offering create access")
 	case g.Group == "" && g.Kind == "Secret":
-		return "a Secret comes only through outputs.keys, never through creates"
+		return refusal.Sentence("a Secret comes only through outputs.keys, never through creates")
 	}
-	return ""
+	return refusal.Text{}
 }
 
 // KindName is g as group/kind, the kind alone for the core group.

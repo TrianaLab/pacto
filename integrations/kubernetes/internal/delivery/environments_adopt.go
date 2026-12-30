@@ -194,7 +194,7 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 	t, ok := st.adoptTargets[o]
 	switch {
 	case !ok:
-		a.Refusal = refusal.New(refusal.NoStage, path, what+" applies no workload of a service Pacto places here, so there is no Stage to switch it in").WithSubject(what)
+		a.Refusal = refusal.New(refusal.NoStage, path, "The "+what+" applies no workload of a service Pacto places here, so there is no Stage to switch it in").WithSubject(what)
 		return a
 	case len(st.gateOnly) > 0:
 		a.Refusal = refusal.New(refusal.PromotionOwned, path, gateOnlyWhy(st.gateOnly)).WithSubject(what)
@@ -203,11 +203,11 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		// No Stage is created beside an applier outside the workload's
 		// namespace, so the refusal says where the declared object belongs.
 		ns := t.e.row.Placement.Namespace
-		a.Refusal = refusal.New(refusal.ApplierOutsideStageNamespace, "metadata.namespace", o.Kind+" "+o.Name+" lives in "+o.Namespace+
+		a.Refusal = refusal.New(refusal.ApplierOutsideStageNamespace, "metadata.namespace", "The "+o.Kind+" "+o.Name+" lives in "+o.Namespace+
 			", and its Stage lives in "+ns+", where the workload runs: move it there (Applications in any namespace for Argo CD)").WithClosest(ns).WithSubject(what)
 		return a
 	case t.e.row.Stage == "":
-		a.Refusal = refusal.New(refusal.NoStage, path, what+": "+cmp.Or(t.e.row.Reason, "environment "+t.e.row.Environment+" is not placed")).WithSubject(what)
+		a.Refusal = refusal.New(refusal.NoStage, path, "The "+what+" has no Stage: "+cmp.Or(t.e.row.Reason, "environment "+t.e.row.Environment+" is not placed")).WithSubject(what)
 		return a
 	}
 	stage := st.byName[t.e.row.Stage]
@@ -228,9 +228,9 @@ func (r *EnvironmentReconciler) adoptOne(ctx context.Context, st *placementState
 		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), a.Refusal.Message)
 		return a
 	}
-	if why := st.recordSource(recordedSource{Stage: stage.UID, Object: o, Source: plan.Source.From, Spec: restoreSpec(o.Kind, u)}); why != "" {
-		a.Refusal = refusal.New(refusal.Unplannable, "spec.source", why).WithSubject(what)
-		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), why)
+	if why := st.recordSource(recordedSource{Stage: stage.UID, Object: o, Source: plan.Source.From, Spec: restoreSpec(o.Kind, u)}); why.String() != "" {
+		a.Refusal = refusal.New(refusal.Unplannable, "spec.source", why.String()).WithSubject(what)
+		r.setAdopted(ctx, st, stage, string(a.Refusal.Code), why.String())
 		return a
 	}
 	r.adopted.keep(stage, plan.Objects, t.e.deploy)
@@ -404,15 +404,15 @@ func (r *EnvironmentReconciler) liveObjects(ctx context.Context, kind string, u 
 // recordSource records rec, the source its managed Stage returns to on
 // release, unless one is recorded already: the first switch's source stays.
 // why says why it cannot be recorded.
-func (st *placementState) recordSource(rec recordedSource) string {
+func (st *placementState) recordSource(rec recordedSource) refusal.Text {
 	if slices.ContainsFunc(st.state.Sources, func(s recordedSource) bool { return s.Stage == rec.Stage }) {
-		return ""
+		return refusal.Text{}
 	}
 	if b, _ := json.Marshal(rec); len(b) > maxRecordedSource {
-		return fmt.Sprintf("the source is %s; Pacto records at most %d to return to", words.Count(len(b), "byte", "bytes"), maxRecordedSource)
+		return refusal.Sentence(fmt.Sprintf("the source is %s; Pacto records at most %d to return to", words.Count(len(b), "byte", "bytes"), maxRecordedSource))
 	}
 	st.state.Sources = append(st.state.Sources, rec)
-	return ""
+	return refusal.Text{}
 }
 
 // restoreSpec is the spec fields of u a release patches back: the Argo CD

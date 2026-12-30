@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -148,6 +149,9 @@ func demoTabKernel(byRef map[string]*contract.Bundle, q func() *fleet.Query, tab
 		Repository: demoRepository(q),
 		Uses:       demoUses(q),
 		Runs:       tab.runsOf,
+		// where a target reports a service running, apart from its Stages: a gateway with Stages that runs nothing yet is
+		// delivered there, not running (the fleet's prerequisites read, cold test 17 B2)
+		Running: func(_ context.Context, repo string) []string { return q().TargetEnvironments(path.Base(repo)) },
 		Facts: func(context.Context) block.Facts {
 			return block.Facts{Read: true, Producers: inventory, Map: tab.platformMap()}
 		}})
@@ -320,7 +324,7 @@ func demoProducerRefusals(pkg string) []refusal.Refusal {
 	}
 	ref, digest, pinned := strings.Cut(strings.TrimPrefix(pkg, "oci://"), "@sha256:")
 	if !pinned || len(digest) != 64 || strings.Trim(digest, "0123456789abcdef") != "" {
-		return []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "package", pkg+" is not pinned by digest: add @sha256:<digest> so every cluster installs the same bytes")}
+		return []refusal.Refusal{*refusal.New(refusal.ParameterOutOfRange, "package", "The package "+pkg+" is not pinned by digest: add @sha256:<digest> so every cluster installs the same bytes")}
 	}
 	if !slices.ContainsFunc(demoTrustedPublishers, func(p string) bool { return strings.HasPrefix(ref, p+"/") }) {
 		return []refusal.Refusal{*refusal.New(refusal.BlockPublisherNotTrusted, "package", "its publisher is no publisher trusted for producer: add it in Settings, or pick a package from "+strings.Join(demoTrustedPublishers, ", "))}

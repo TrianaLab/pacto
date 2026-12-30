@@ -169,7 +169,7 @@ func (k *Kernel) catalogPage(ctx context.Context, q ListQuery, all []Block, page
 	start, err := strconv.Atoi(cmp.Or(q.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these catalogs' %s: pass the next a page answered", q.Cursor, words.Count(len(all), "entry", "entries")))
+			fmt.Sprintf("The argument cursor %q is no position in these catalogs' %s: pass the next a page answered", q.Cursor, words.Count(len(all), "entry", "entries")))
 	}
 	end := min(start+q.Limit, len(all))
 	page.Blocks = all[start:end]
@@ -356,10 +356,10 @@ func (k *Kernel) bareName(ctx context.Context, registry string, r Ref) *refusal.
 	reg := contract.TrimOCIScheme(registry)
 	if len(refs) == 0 {
 		cli, mcp := UnpinnedNext(r)
-		return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no digest, so what it resolves to may change").
+		return refusal.New(refusal.BlockRefNotPinned, r.String(), "The reference "+r.String()+" names no digest, so what it resolves to may change").
 			WithCLI(cli).WithMCP(mcp).AtRegistry(reg)
 	}
-	return refusal.New(refusal.BlockRefNotPinned, r.String(), r.String()+" names no kind and no digest, so which block it means is unknown: name it "+strings.Join(refs, " or ")+
+	return refusal.New(refusal.BlockRefNotPinned, r.String(), "The reference "+r.String()+" names no kind and no digest, so which block it means is unknown: name it "+strings.Join(refs, " or ")+
 		", which reads the newest of it").WithClosest(refs[0]).
 		Corrects("pacto block get "+refs[0]+" --registry "+refusal.ShellQuote(reg), "pacto_block_get "+encodeMCPArgs(map[string]string{"ref": refs[0], "registry": reg}))
 }

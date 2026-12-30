@@ -33,8 +33,8 @@ func TestImpactExternalExclusive(t *testing.T) {
 		{map[string]any{"event": "regressed", "external": "stripe", "revision": "1.0.0"}, "not yours to remove or regress"},
 		{map[string]any{"event": "changed", "external": "Stripe"}, "pacto fleet search"},
 		{map[string]any{"event": "regressed", "external": "stripe"}, "not yours to remove or regress"},
-		{map[string]any{"event": "changed", "external": "stripe", "traces": "/tmp/t.json"}, "traces are read for service events"},
-		{map[string]any{"external": "stripe"}, "pass either old_ref and new_ref, or event and service (or offering, or external)"},
+		{map[string]any{"event": "changed", "external": "stripe", "traces": "/tmp/t.json"}, "Traces are read for service events"},
+		{map[string]any{"external": "stripe"}, "Pass either old_ref and new_ref, or event and service (or offering, or external)"},
 	} {
 		res := callHandler(t, impactTool(), impactHandler(stubImpact(&impact.Result{}, nil, nil), nil), tc.args)
 		if !res.IsError || !strings.Contains(resultText(t, res), tc.want) {
@@ -48,7 +48,7 @@ func TestImpactChangedNeedsExternal(t *testing.T) {
 	res := callHandler(t, impactTool(), impactHandler(stubImpact(&impact.Result{}, nil, nil), nil), map[string]any{
 		"event": "changed", "service": "payments",
 	})
-	if !res.IsError || !strings.Contains(resultText(t, res), "a changed event names an 'external' system") {
+	if !res.IsError || !strings.Contains(resultText(t, res), "A changed event names an 'external' system") {
 		t.Errorf("changed service = %s", resultText(t, res))
 	}
 }

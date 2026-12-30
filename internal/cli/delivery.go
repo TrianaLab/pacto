@@ -1174,7 +1174,7 @@ func whenFlag(cmd *cobra.Command, name string, now time.Time) (time.Time, error)
 	v, _ := cmd.Flags().GetString(name)
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, refusal.New(refusal.ArgumentInvalid, "--"+name, "--"+name+" "+err.Error())
+		return t, refusal.New(refusal.ArgumentInvalid, "--"+name, "The flag --"+name+" "+err.Error())
 	}
 	return t, nil
 }

@@ -132,7 +132,7 @@ func publishedTo(folder *demoFolder, d *demoDelivery) func(fleet.RawRevision) er
 // version is refused with VersionConflict and plans again on the next.
 func (t *tabPublished) fold(rev fleet.RawRevision, who string) error {
 	if c := rev.Bundle.Contract; slices.Contains(t.takenBy(c.Service.Name), c.Service.Version) {
-		return refusal.New(refusal.VersionConflict, "service.version", c.Service.Name+" "+c.Service.Version+" is published already: plan again for the next version")
+		return refusal.New(refusal.VersionConflict, "service.version", "The service "+c.Service.Name+" "+c.Service.Version+" is published already: plan again for the next version")
 	}
 	if err := t.onRevision(rev); err != nil {
 		return err

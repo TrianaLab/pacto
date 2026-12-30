@@ -396,7 +396,7 @@ func TestInstallerHeldDeclarations(t *testing.T) {
 			t.Fatalf("%s: held %+v, %v", name, held, err)
 		}
 		// The parse error is a cause the log reads; the refusal's own words are fixed.
-		if c.code == refusal.ContractInvalid && (held.Served().Message == held.Message || !strings.HasSuffix(held.Served().Message, " holds no producer: "+refusal.CauseHidden)) {
+		if c.code == refusal.ContractInvalid && (held.Served().Message == held.Message || !strings.HasSuffix(held.Served().Message, " holds no producer: "+refusal.CauseHidden+".")) {
 			t.Fatalf("%s: %q served %q", name, held.Message, held.Served().Message)
 		}
 	}

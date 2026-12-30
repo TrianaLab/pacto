@@ -182,9 +182,9 @@ func (c CandidateVersions) Resolve(to, tagDigest string) (string, error) {
 	unread := slices.ContainsFunc(c.Versions, func(v CandidateVersion) bool { return v.Unreadable != "" })
 	switch {
 	case len(match) > 1:
-		return "", refusal.New(refusal.ArgumentInvalid, "to", fmt.Sprintf("%q names %s this Stage may take (%s), so Pacto cannot tell which you mean: pass the digest", to, words.Count(len(match), "version", "versions"), strings.Join(match, ", ")))
+		return "", refusal.New(refusal.ArgumentInvalid, "to", fmt.Sprintf("The version %q names %s this Stage may take (%s), so Pacto cannot tell which you mean: pass the digest", to, words.Count(len(match), "version", "versions"), strings.Join(match, ", ")))
 	case unread:
-		return "", refusal.New(refusal.RegistryUnreadable, "to", fmt.Sprintf("%q cannot be matched to exactly one published version, because Pacto could not read every candidate (%s): pass the digest instead",
+		return "", refusal.New(refusal.RegistryUnreadable, "to", fmt.Sprintf("The version %q cannot be matched to exactly one published version, because Pacto could not read every candidate (%s): pass the digest instead",
 			to, c.unreadable()))
 	case len(match) == 1:
 		return match[0], nil

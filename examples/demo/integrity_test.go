@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"maps"
 	"net/url"
 	"os"
@@ -113,6 +114,7 @@ func TestDemoDatasetIntegrity(t *testing.T) {
 			t.Run("VendorsAreNoTeam", func(t *testing.T) { integrityVendors(t, get) })
 			t.Run("ClustersCountTheirPlacements", func(t *testing.T) { integrityClusters(t, get, q) })
 			t.Run("ExternalsHaveOneCallerList", func(t *testing.T) { integrityExternalCallers(t, get, q) })
+			t.Run("CallersOpenAPage", func(t *testing.T) { integrityCallerPages(t, get, q) })
 			t.Run("OfferingKindsSumToTheTotal", func(t *testing.T) { integrityOfferingKinds(t, get) })
 			t.Run("SourcesAreOneCount", func(t *testing.T) { integritySources(t, get) })
 			t.Run("RegistryIsOneIndex", func(t *testing.T) { integrityRegistry(t, get, q) })
@@ -296,6 +298,23 @@ func integrityExternalCallers(t *testing.T, get func(string, any), q *fleet.Quer
 			slices.Sort(callers)
 			if !slices.Equal(slices.DeleteFunc(slices.Clone(fact), func(n string) bool { return n == s.Name }), callers) {
 				t.Errorf("external %s: its contract %s is called by %v, the external by %v", k, s.Name, callers, fact)
+			}
+		}
+	}
+}
+
+// integrityCallerPages: every caller service.callers serves (but a route
+// through a gateway, named by its configuration) is a service its page finds,
+// by the key the row carries, else its name: an inferred workload's label
+// (shop/Deployment/legacy-billing) names no service (crawl r10, x-service-2).
+func integrityCallerPages(t *testing.T, get func(string, any), q *fleet.Query) {
+	for _, s := range q.Snapshot().Services {
+		for _, r := range served(t, get, "service.callers", url.Values{"object": {string(s.Key)}}).Rows {
+			v, _ := url.ParseQuery(r)
+			if at := cmp.Or(v.Get("key"), v.Get("name")); at != "" {
+				if _, err := q.GetService(at); err != nil {
+					t.Errorf("%s: caller %q opens no service page (%v)", s.Key, at, err)
+				}
 			}
 		}
 	}

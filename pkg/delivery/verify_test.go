@@ -134,8 +134,12 @@ func TestAdmitRollback(t *testing.T) {
 		"frozen agent fail":              {OperationSpec{Params: rb.Params, Cause: &Cause{Verdict: &Verdict{Result: Fail}}}, StageStatus{Pointer: dB, Frozen: true}, cited, ClassAgent, ""},
 	}
 	for name, c := range cases {
-		got := AdmitRollback(c.spec, c.status, c.cited, c.class)
-		if (c.want == "" && got != "") || !strings.Contains(got, c.want) {
+		code, why := AdmitRollback(c.spec, c.status, c.cited, c.class)
+		got := ""
+		if code != "" {
+			got = string(code) + ": " + why.String()
+		}
+		if (c.want == "" && got != "") || !strings.Contains(strings.ToLower(got), strings.ToLower(c.want)) {
 			t.Errorf("%s: got %q, want %q", name, got, c.want)
 		}
 	}

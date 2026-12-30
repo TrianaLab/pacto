@@ -41,7 +41,7 @@ func claimHidden(q *fleet.Query, id, name string, p *app.DeclarePlan, err error)
 
 // offeringHiddenMessage is the one refusal of an offering acceptance whose
 // repository holds what the caller may not read.
-const offeringHiddenMessage = "the repository for this offering holds a service you may not read: accept it into another registry path, or with the CLI"
+const offeringHiddenMessage = "The repository for this offering holds a service you may not read: accept it into another registry path, or with the CLI."
 
 // offeringHidden reports whether the repository an acceptance of offer into
 // registry writes to holds what view q (nil: one that shows nothing) does

@@ -227,7 +227,7 @@ func TestAdoptPassRecordsSourceInPrivateState(t *testing.T) {
 	}
 	// A source over the bound is refused, never cut.
 	st := &placementState{}
-	if why := st.recordSource(recordedSource{Stage: "u2", Source: delivery.SourceRef{URL: strings.Repeat("x", maxRecordedSource)}}); !strings.Contains(why, "at most 2048") || st.state.Sources != nil {
+	if why := st.recordSource(recordedSource{Stage: "u2", Source: delivery.SourceRef{URL: strings.Repeat("x", maxRecordedSource)}}).String(); !strings.Contains(why, "at most 2048") || st.state.Sources != nil {
 		t.Fatalf("bound %q %+v", why, st.state.Sources)
 	}
 	// A Stage Pacto no longer owns takes its source with it.

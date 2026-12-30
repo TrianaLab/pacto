@@ -190,7 +190,7 @@ func environmentNames(list string) ([]string, error) {
 	names := strings.Split(list, ",")
 	for i, name := range names {
 		if names[i] = strings.TrimSpace(name); names[i] == "" {
-			return nil, refusal.New(refusal.ArgumentInvalid, "environments", fmt.Sprintf("environments %q holds an empty name; separate names with one comma, as in test,production", list))
+			return nil, refusal.New(refusal.ArgumentInvalid, "environments", fmt.Sprintf("The field environments %q holds an empty name; separate names with one comma, as in test,production", list))
 		}
 	}
 	return names, nil
@@ -335,7 +335,7 @@ func pointerToken(k string) string {
 func schemaAt(doc map[string]any, path string) (any, error) {
 	if !strings.HasPrefix(path, "/") {
 		return nil, refusal.New(refusal.ArgumentInvalid, "path",
-			"path is a JSON pointer and starts with /, such as /properties/service")
+			"The field path is a JSON pointer and starts with /, such as /properties/service")
 	}
 	var at any = doc
 	for _, raw := range strings.Split(path[1:], "/") {

@@ -359,18 +359,18 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case c.Version == "":
 		return refuse(refusal.VersionRequired, "set the version the declared offering is published at")
 	case verr != nil || v.Prerelease() != "":
-		return refuse(refusal.VersionConflict, c.Version+" is no release version: set MAJOR.MINOR.PATCH")
+		return refuse(refusal.VersionConflict, "The version "+c.Version+" is no release version: set MAJOR.MINOR.PATCH")
 	case from == "":
 		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start", "the demo plans an offering only from one Pacto found running, as start inferred, from a running release, or from the starter catalog")
 	case !ok:
-		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", from+" is no inferred offering this tab read")
+		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", "The tab read no inferred offering "+from)
 	case c.Name != x.slug:
 		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
 	case len(open) > 0:
 		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")
 	case declared != "" && !v.GreaterThan(semver.MustParse(declared)):
-		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", c.Version+" is no release version above "+declared)
+		return block.Plan{}, refusal.New(refusal.VersionConflict, "version", "The version "+c.Version+" is no release version above "+declared)
 	case c.Owner == "" && declared == "":
 		return block.Plan{}, block.OwnerRequiredFirst(c.Name, "accepted")
 	}

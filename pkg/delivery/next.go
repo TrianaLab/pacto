@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
-	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // PlanAnswer is a plan as the CLI and the MCP tools return it: the plan and,
@@ -58,41 +57,44 @@ func PlanRefusals(p Plan) []refusal.Refusal {
 		return nil
 	}
 	var out []refusal.Refusal
-	add := func(code, message string) {
-		param := strings.FieldsFunc(message, func(r rune) bool { return r == ' ' || r == ',' || r == ':' })
-		path := ""
-		if len(param) > 0 && slices.Contains(planParams, param[0]) {
-			path = param[0]
-		}
-		c, ok := refusal.Parse(code)
-		if e, _ := refusal.Lookup(c); !ok || e.Family == refusal.FamilyInfo {
-			c = refusal.Unplannable
-			if path != "" {
-				c = refusal.ArgumentInvalid
-			}
-		}
-		if path != "" {
-			// a form shows it at the field path names (maintainer decision 2): the
-			// parameter the message opens with ("reason: ...") is the field, so the
-			// words after it are the sentence
-			message = validation.Sentence(strings.TrimPrefix(message, path+": "))
-		}
-		out = append(out, *refusal.New(c, path, message))
-	}
 	for _, c := range p.Conflicts {
 		if code, message, ok := strings.Cut(c, ": "); ok && !strings.Contains(code, " ") {
-			add(code, message)
+			out = append(out, servedRefusal(code, message))
 		} else {
-			add("", c)
+			out = append(out, servedRefusal("", c))
 		}
 	}
 	for _, v := range p.Verdicts {
 		if v.Result == Fail && v.Message != "" {
 			code, _, _ := strings.Cut(v.Citation["code"], ",")
-			add(code, v.Message)
+			out = append(out, servedRefusal(code, v.Message))
 		}
 	}
 	return out
+}
+
+// servedRefusal is one conflict or failed verdict, message, as a refusal:
+// code when the catalog holds it as a refusal, else ArgumentInvalid when it
+// names a parameter first and Unplannable when it names none. A form shows
+// it at the field the parameter names (maintainer decision 2), so the
+// words after a leading "reason: " are the sentence refusal.New says.
+func servedRefusal(code, message string) refusal.Refusal {
+	param := strings.FieldsFunc(message, func(r rune) bool { return r == ' ' || r == ',' || r == ':' })
+	path := ""
+	if len(param) > 0 && slices.Contains(planParams, param[0]) {
+		path = param[0]
+	}
+	c, ok := refusal.Parse(code)
+	if e, _ := refusal.Lookup(c); !ok || e.Family == refusal.FamilyInfo {
+		c = refusal.Unplannable
+		if path != "" {
+			c = refusal.ArgumentInvalid
+		}
+	}
+	if path != "" {
+		message = strings.TrimPrefix(message, path+": ")
+	}
+	return *refusal.New(c, path, message)
 }
 
 // wordCodes sets on every verdict that cites codes the refusal catalog's

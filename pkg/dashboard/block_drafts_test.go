@@ -285,7 +285,7 @@ func TestBlockDraftAskJoinsOpenDraft(t *testing.T) {
 	expect(t, set["service.summary"] == "on aws" && set["service.owner.dri"] == "ana", "the joined draft holds %+v", set)
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Action: "delete"}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with your open draft on it: this change cannot join it. Add to it or withdraw it"), "%v", bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "Conflicts with your open draft on it: this change cannot join it. Add to it or withdraw it"), "%v", bad)
 	reg.blocks = append(reg.blocks, block.Block{Ref: block.Ref{Repo: "reg.io/acme/seen", Digest: "sha256:2"}})
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusUnprocessableEntity, &bad)
 	expect(t, strings.Contains(fmt.Sprint(bad), "was published again since it was planned"), "%v", bad)
@@ -362,7 +362,7 @@ func TestBlockDraftPublishPermission(t *testing.T) {
 	for _, d := range l.Drafts {
 		why[d.ID] = d.NotPublishable
 	}
-	expect(t, why["3"] == "" && strings.HasPrefix(why["0"], "you planned this draft yourself") && why["00"] == "only team platform publishes a offering", "why = %v", why)
+	expect(t, why["3"] == "" && strings.HasPrefix(why["0"], "You planned this draft yourself") && why["00"] == "Only team platform publishes a offering.", "why = %v", why)
 	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "0"}, http.StatusForbidden, nil)
 	postJSON(t, base+"/api/block/drafts/publish", BlockDraftInput{ID: "00"}, http.StatusForbidden, nil)
 	expect(t, len(w.pending) == 0, "a refused draft was published: %+v", w.pending)
@@ -407,7 +407,7 @@ func TestPlainPublishPermission(t *testing.T) {
 	// the plan reads the same check, so the page disables what the server refuses
 	var pl BlockPlan
 	postJSON(t, base+"/api/block/plan", off, http.StatusOK, &pl)
-	expect(t, pl.NotPublishable == "only team platform publishes a offering", "plan = %+v", pl)
+	expect(t, pl.NotPublishable == "Only team platform publishes a offering.", "plan = %+v", pl)
 	postJSON(t, base+"/api/block/publish", BlockPublishInput{BlockChangeInput: off, IntentDigest: "sha256:i"}, http.StatusForbidden, nil)
 	var set BlockPublishedSet
 	postJSON(t, base+"/api/block/publish/set", BlockPublishSetInput{Changes: []BlockPublishInput{{BlockChangeInput: off, IntentDigest: "sha256:i"}}}, http.StatusOK, &set)
@@ -496,7 +496,7 @@ func TestBlockDraftOneStoredObject(t *testing.T) {
 		"second = %+v pending = %+v closed = %+v", second, st.pending, st.closed)
 	var bad map[string]any
 	postJSON(t, base+"/api/block/drafts/ask/plan", BlockChangeInput{Kind: "service", Name: "seen", Action: "delete"}, http.StatusUnprocessableEntity, &bad)
-	expect(t, strings.Contains(fmt.Sprint(bad), "conflicts with your open draft on it"), "%v", bad)
+	expect(t, strings.Contains(fmt.Sprint(bad), "Conflicts with your open draft on it"), "%v", bad)
 	st.replaceErr = errors.New("replace refused")
 	postJSON(t, base+"/api/block/drafts/ask", BlockChangeInput{Kind: "service", Name: "seen", Edit: map[string]any{"service.lifecycle.sunset": "2027-01-01"}}, http.StatusServiceUnavailable, nil)
 	reg.blocks[0].Files = nil

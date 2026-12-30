@@ -36,7 +36,7 @@ type servicePlanner struct{ s *Service }
 // as service/./<dir>, or once its first version is published.
 func editBeforeItExists(c block.Change) *refusal.Refusal {
 	if c.Start == nil || accepts(c) {
-		return refusal.New(refusal.ArgumentInvalid, "edit", "edit sets the fields of a published revision on its own: "+
+		return refusal.New(refusal.ArgumentInvalid, "edit", "The field edit sets the fields of a published revision on its own: "+
 			"drop accept, or pin the revision edited with start {revision: {digest}}")
 	}
 	name := cmp.Or(c.Name, "<name>")

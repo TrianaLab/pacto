@@ -20,7 +20,7 @@ func TestBlockTestSetPlansTheChange(t *testing.T) {
 	for args, want := range map[string]string{
 		"ladder/web|--set|nokey": "is no <path>=<value>",
 		"ladder/web|--set|environments.dev.offerings=[]|--trust-file|/nonexistent.yaml": "--trust-file",
-		"ladder/web|--set|nope.field=1": "a ladder change sets only",
+		"ladder/web|--set|nope.field=1": "A ladder change sets only",
 	} {
 		if _, _, err := w.run(t, append([]string{"test"}, strings.Split(args, "|")...)...); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: %v, want %q", args, err, want)

@@ -37,3 +37,19 @@ it('busy again before its turn, the kept click waits for the next time the actio
   await new Promise((r) => setTimeout(r, 0));
   expect(log).toEqual(['click']);
 });
+
+// a double click on an action whose own click made it busy (Extend, journeys: a double click extended twice) runs it once:
+// the second click is a repeat, never kept for when the action is free
+it('a click while the run its own click started is busy is a repeat: dropped, so a double click acts once', async () => {
+  const log: string[] = [];
+  const p = $state({ busy: false, action: 'local', children: label, onclick: () => { log.push('click'); p.busy = true; } });
+  app = mount(Act, { target: document.body, props: p as never });
+  flushSync();
+  document.querySelector('button')!.click(); flushSync();
+  document.querySelector('button')!.click(); flushSync();
+  p.busy = false; flushSync();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['click']);
+  document.querySelector('button')!.click(); flushSync();
+  expect(log, 'a later click acts again').toEqual(['click', 'click']);
+});

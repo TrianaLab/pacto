@@ -386,7 +386,7 @@ async function rename(c: Case, answer: Case | null): Promise<Seen> {
 // the builder (ServiceBuilder): a new service's start fields are judged by the kernel's plan of the drawing's changes, its
 // live check (POST /api/block/plan), shown at the field; Review and publish plans the same changes, so its Publish waits on
 // the same refusal
-async function builder(c: Case, answer: Case | null): Promise<Seen> {
+async function builderOn(start: string, answer: { code: string; path?: string; message: string } | null) {
   // every read the builder makes answers nothing, so it draws one environment and the starts of a new service
   for (const k of Object.keys(api) as (keyof typeof api)[]) if (typeof api[k] === 'function') (vi.spyOn(api, k as never) as unknown as { mockRejectedValue: (e: Error) => void }).mockRejectedValue(new Error('not read here'));
   vi.spyOn(api, 'deliveryEnvironments').mockResolvedValue({ environments: [], environmentTiers: {} } as never);
@@ -396,17 +396,24 @@ async function builder(c: Case, answer: Case | null): Promise<Seen> {
   location.hash = '#/build/service';
   apps.push(mount(ServiceBuilder, { target: host(), props: { route: route('#/build/service') as unknown as Route } }));
   await settle();
-  document.querySelector<HTMLButtonElement>(`[data-cb-start="${c.input.start}"]`)!.click();
+  document.querySelector<HTMLButtonElement>(`[data-cb-start="${start}"]`)!.click();
   await settle(); await checksIdle(); await settle(); await checked();
+}
+async function builder(c: Case, answer: Case | null): Promise<Seen> {
+  await builderOn(String(c.input.start), answer);
   const f = document.querySelector<HTMLInputElement>('[data-cb-workload]')!;
   // rule 7 pristine: nothing shows at the field as the start is picked; once the person leaves it, the refusal shows there
   expect(document.querySelector(`[data-cb-start-err="${c.input.start}"]`), 'pristine as picked').toBeNull();
+  // the presence rule (required(), the one client rule): with no refusal to show, the person named the workload
+  if (!answer) { typeIn(f, 'shop/Deployment/legacy-billing'); await settle(); await checksIdle(); await settle(); await checked(); }
   f.dispatchEvent(new FocusEvent('blur')); await settle();
-  document.querySelector<HTMLButtonElement>('[data-cf-review]')!.click();
-  await settle();
+  // an empty workload holds Review itself (never planned); a value the plan refuses holds its Publish
+  const review = document.querySelector<HTMLButtonElement>('[data-cf-review]')!;
+  const held = disabled(review);
+  if (!held) { review.click(); await settle(); }
   const said = shownText(document.querySelector(`[data-cb-start-err="${c.input.start}"]`));
   const invalid = f.getAttribute('aria-invalid') === 'true';
-  const seen = { said, invalid, confirmOff: disabled(document.querySelector('[data-cf-publish]')) };
+  const seen = { said, invalid, confirmOff: held || disabled(document.querySelector('[data-cf-publish]')) };
   location.hash = ''; await settle(); // the hashchange lands here, never closing the next form's dialog
   return seen;
 }
@@ -726,6 +733,20 @@ describe('the field validator is the plan check (R15-09)', () => {
   }, 120_000);
   // R16-08 (RC05): every gate type the gate form gives fields to has its own case, so each type's parameters go through the
   // plan check and show at their field (a change window's days escaped while only an external check's provider had one)
+  // the one rule of a start's named value (ServiceBuilder START_NEEDS): every start that names one (a workload, a folder, an
+  // external system), left empty, says so at its field once left (pristine as picked), holds Try and Review with the reason
+  // and is never listed as a refusal, whatever the plan answers (the walk found Review and Try planning an empty workload)
+  for (const [k, sel, path] of [['workload', '[data-cb-workload]', 'start.workload'], ['repo', '[data-cb-dir]', 'start.scratch.dir'], ['external', '[data-cb-identity]', 'start.external.identity']] as const) {
+    it(`builder: ${k === "external" ? "an" : "a"} ${k} start left empty holds Try and Review at its field, never as a refusal`, async () => {
+      await builderOn(k, { code: 'ParameterRequired', path, message: 'Name it.' });
+      expect(document.querySelector(`[data-cb-start-err]`), 'pristine as picked').toBeNull();
+      expect(disabled(document.querySelector('[data-cf-review]')), 'Review waits').toBe(true);
+      expect(disabled(document.querySelector('[data-cb-preview]')), 'Try waits').toBe(true);
+      expect([...document.querySelectorAll('ul[role=alert] [data-code]')].map((e) => e.textContent), 'never a refusal of the list').toEqual([]);
+      document.querySelector(sel)!.dispatchEvent(new FocusEvent('blur')); await settle();
+      expect(shownText(document.querySelector(`[data-cb-start-err]`)), 'said at its field once left').not.toBe('');
+    });
+  }
   it('every gate type with fields of its own has a case (R16-08)', () => {
     const typed = new Set(CASES.filter((c) => c.form === 'gate').map((c) => String(c.input.t ?? 'external')));
     const withFields = Object.entries(NEW_RULE).filter(([, r]) => Object.keys(r).length > 1).map(([t]) => t);

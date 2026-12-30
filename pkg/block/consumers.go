@@ -72,7 +72,7 @@ func (k *Kernel) Consumers(ctx context.Context, r Ref, page Page, visible func(U
 	start, err := strconv.Atoi(cmp.Or(page.Cursor, "0"))
 	if err != nil || start < 0 || start > len(all) {
 		return ConsumersDetail{}, refusal.New(refusal.ArgumentInvalid, "cursor",
-			fmt.Sprintf("cursor %q is no position in these %s: pass the next a page answered", page.Cursor, words.Count(len(all), "consumer", "consumers")))
+			fmt.Sprintf("The argument cursor %q is no position in these %s: pass the next a page answered", page.Cursor, words.Count(len(all), "consumer", "consumers")))
 	}
 	if page.Limit <= 0 || page.Limit > MaxListPage {
 		page.Limit = MaxListPage
@@ -140,7 +140,7 @@ func (k *Kernel) History(ctx context.Context, r Ref, page Page, now time.Time) (
 	}
 	if page.Cursor != "" {
 		if _, err := mmsemver.NewVersion(page.Cursor); err != nil {
-			return HistoryDetail{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("cursor %q is no version: pass the next a page answered", page.Cursor))
+			return HistoryDetail{}, refusal.New(refusal.ArgumentInvalid, "cursor", fmt.Sprintf("The argument cursor %q is no version: pass the next a page answered", page.Cursor))
 		}
 	}
 	if page.Limit <= 0 || page.Limit > MaxHistoryPage {

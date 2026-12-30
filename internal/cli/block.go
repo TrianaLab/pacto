@@ -101,7 +101,7 @@ managed-by value pacto-operator shows legacy until the operator relabels it.`,
 				return listTouched(cmd, v, output, d.blockKernel(svc), q)
 			}
 			if relation != "" {
-				return refusal.New(refusal.ArgumentInvalid, "--relation", "--relation filters --touched: add --touched")
+				return refusal.New(refusal.ArgumentInvalid, "--relation", "The flag --relation filters --touched: add --touched")
 			}
 			page, err := d.blockKernel(svc).List(cmd.Context(), q)
 			if err != nil {
@@ -241,11 +241,11 @@ type blockGetFlags struct {
 func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.Service, d deps, ref string) (done bool, err error) {
 	switch {
 	case g.cluster != "" && g.detail != blockDetailInstall:
-		return true, refusal.New(refusal.ArgumentInvalid, "--cluster", "--cluster narrows --detail "+blockDetailInstall)
+		return true, refusal.New(refusal.ArgumentInvalid, "--cluster", "The flag --cluster narrows --detail "+blockDetailInstall)
 	case g.detail == blockDetailInstall:
 		return true, getInstallDetail(cmd, v, svc, d, g.output, ref, g.cluster)
 	case g.field != "" && g.detail != blockDetailSchema && g.detail != blockDetailBlock:
-		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path narrows --detail "+blockDetailSchema)
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "The flag --path narrows --detail "+blockDetailSchema)
 	case g.detail == blockDetailConsumers || g.detail == blockDetailHistory:
 		return true, getPagedDetail(cmd, v, d.blockKernel(svc), g.output, ref, g.detail, block.Page{Cursor: g.cursor, Limit: g.limit})
 	case g.detail == blockDetailSchema:
@@ -258,7 +258,7 @@ func (g *blockGetFlags) readDetail(cmd *cobra.Command, v *viper.Viper, svc *app.
 		return true, refusal.New(refusal.ArgumentInvalid, "--detail", "no detail "+g.detail+": use "+strings.Join([]string{blockDetailBlock, blockDetailSchema,
 			blockDetailInput, blockDetailInstall, blockDetailConsumers}, ", ")+" or "+blockDetailHistory)
 	case g.field != "" || g.cursor != "" || g.limit != 0:
-		return true, refusal.New(refusal.ArgumentInvalid, "--path", "--path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
+		return true, refusal.New(refusal.ArgumentInvalid, "--path", "The flags --path, --cursor and --limit page --detail "+blockDetailSchema+", "+blockDetailConsumers+" and "+blockDetailHistory)
 	}
 	return false, nil
 }
@@ -778,7 +778,7 @@ func (a *blockArgs) testPlanFile(cmd *cobra.Command, svc *app.Service, d deps, p
 func (a *blockArgs) liveTest(live bool, binding string) (*block.LiveTest, error) {
 	switch {
 	case !live && binding != "":
-		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "--binding names the platform values of a live leg: add --live")
+		return nil, refusal.New(refusal.ArgumentInvalid, "--binding", "The flag --binding names the platform values of a live leg: add --live")
 	case !live:
 		return nil, nil
 	case binding != "" && a.values != "":
@@ -823,7 +823,7 @@ func testAttachedPolicy(cmd *cobra.Command, v *viper.Viper, k *block.Kernel, a b
 func blockSandboxOn(cmd *cobra.Command, d deps, sandbox bool, stage string) (app.BlockSandbox, error) {
 	switch {
 	case !sandbox && stage != "":
-		return app.BlockSandbox{}, refusal.New(refusal.ArgumentInvalid, "--stage", "--stage names where a sandbox runs: add --sandbox")
+		return app.BlockSandbox{}, refusal.New(refusal.ArgumentInvalid, "--stage", "The flag --stage names where a sandbox runs: add --sandbox")
 	case !sandbox || stage == "":
 		return app.BlockSandbox{}, nil
 	}

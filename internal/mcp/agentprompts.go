@@ -159,7 +159,7 @@ func PromptText(name string, args map[string]string) (string, error) {
 // missing argument stays a placeholder, as in every prompt.
 func checkPromptArgs(p flowPrompt, args map[string]string) error {
 	if v, ok := args["scope"]; ok && v != "" && p.prompt.Name == fixAllPrompt.prompt.Name && scopeArgs[v] == "" {
-		return refusal.New(refusal.ArgumentInvalid, "scope", "scope is owner, domain or service, not "+v)
+		return refusal.New(refusal.ArgumentInvalid, "scope", "The argument scope is owner, domain or service, not "+v)
 	}
 	return nil
 }

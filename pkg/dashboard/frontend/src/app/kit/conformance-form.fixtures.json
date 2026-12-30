@@ -2375,7 +2375,7 @@
       {
         "code": "OfferingNotAccepted",
         "path": "offerings[postgresql]",
-        "message": "postgresql is not an offering you may consume here: pacto fleet offerings --consumable lists those you may",
+        "message": "The offering postgresql is not one you may consume here: pacto fleet offerings --consumable lists those you may.",
         "cli": "pacto block list --kind offering",
         "mcp": "pacto_block_list {\"kind\":\"offering\"}"
       }
@@ -2610,7 +2610,7 @@
       {
         "code": "OfferingAcceptanceUnknown",
         "path": "offerings[postgresql]",
-        "message": "Pacto could not confirm postgresql is consumable: the offerings list is partial",
+        "message": "Pacto could not confirm postgresql is consumable: the offerings list is partial.",
         "cli": "pacto fleet offerings",
         "mcp": "pacto_fleet_search"
       }

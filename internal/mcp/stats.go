@@ -139,9 +139,9 @@ func (a statsArgs) check() error {
 	case a.Metric != "" && a.By != "":
 		return refusal.New(refusal.ArgumentInvalid, "by", "metric lists records, which are not grouped: leave by out")
 	case a.Metric == "" && a.Environment != "":
-		return refusal.New(refusal.ArgumentInvalid, "environment", "environment applies only with metric")
+		return refusal.New(refusal.ArgumentInvalid, "environment", "The argument environment applies only with metric")
 	case a.Metric == "" && (a.Cursor != "" || a.PageSize != 0):
-		return refusal.New(refusal.ArgumentInvalid, "cursor", "cursor and page_size page the records behind a metric: pass metric")
+		return refusal.New(refusal.ArgumentInvalid, "cursor", "The argument cursor and page_size page the records behind a metric: pass metric")
 	}
 	return nil
 }

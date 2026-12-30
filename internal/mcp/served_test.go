@@ -129,7 +129,7 @@ func TestRemoteCallerReadsACodedPlainError(t *testing.T) {
 	})
 	res, _, err := h(refusal.Remote(t.Context()), &mcpsdk.CallToolRequest{Params: &mcpsdk.CallToolParamsRaw{Name: tool.Name}}, struct{}{})
 	raw, _ := json.Marshal(res)
-	if err != nil || !strings.Contains(string(raw), `"code":"StageOrMembers"`) || !strings.Contains(string(raw), "name the namespace of the Stage") || strings.Contains(string(raw), refusal.CauseHidden) {
+	if err != nil || !strings.Contains(string(raw), `"code":"StageOrMembers"`) || !strings.Contains(string(raw), "Name the namespace of the Stage") || strings.Contains(string(raw), refusal.CauseHidden) {
 		t.Fatalf("%s %v", raw, err)
 	}
 }

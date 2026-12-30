@@ -26,6 +26,7 @@ import (
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
 )
@@ -113,7 +114,7 @@ func TestMCPStatsStdioRegisteredWithoutRegistry(t *testing.T) {
 	statsRegistry(t)
 	s := statsMCPSession(t, map[string]string{})
 	text, isErr := callText(t, s, "pacto_stats", map[string]any{})
-	expect(t, isErr && strings.Contains(text, "registry: "+errNoStatsRegistryMCP.Error()+"\n"), "answer = %s", text)
+	expect(t, isErr && strings.Contains(text, "registry: "+refusal.Sentence(errNoStatsRegistryMCP.Error()).String()+"\n"), "answer = %s", text)
 	expect(t, strings.Contains(s.InitializeResult().Instructions, "pacto_stats totals"), "no stats instructions")
 	// A bad argument is the tool's error, not a smaller answer.
 	t.Setenv("PACTO_STATS_REGISTRY", "r.example/s")
@@ -125,7 +126,7 @@ func TestStatsToolRefusesRegistryOverHTTP(t *testing.T) {
 	path := statsRegistry(t, allFixtures...)
 	s := statsMCPSession(t, map[string]string{"transport": "http", "stats-read-registry": path})
 	text, isErr := callText(t, s, "pacto_stats", map[string]any{"registry": "attacker.example/stats"})
-	expect(t, isErr && strings.Contains(text, "registry: "+errStatsRegistryOverHTTP.Error()+"\n"), "answer = %s", text)
+	expect(t, isErr && strings.Contains(text, "registry: "+refusal.Sentence(errStatsRegistryOverHTTP.Error()).String()+"\n"), "answer = %s", text)
 	expect(t, statsAnswer(t, s, map[string]any{}).Registry == path, "the started registry answers")
 }
 

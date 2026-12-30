@@ -71,7 +71,7 @@ func clusterDynamic(registry, need string) (dynamic.Interface, error) {
 	case err != nil && need != "":
 		// a coded refusal with the step that fixes it (unified audit R5-35):
 		// with no cluster the read cannot run, so retrying never helps
-		return nil, refusal.New(refusal.ClusterUnreachable, "kubeconfig", need+" reads the cluster, and no kubeconfig context reaches one").
+		return nil, refusal.New(refusal.ClusterUnreachable, "kubeconfig", "this plan reads the cluster ("+need+"), and no kubeconfig context reaches one").
 			WithCause(err).WithCLI(ClusterContextNext)
 	case err != nil:
 		return nil, nil

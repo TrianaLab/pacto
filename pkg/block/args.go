@@ -106,7 +106,7 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a); err != nil {
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start takes one of "+StartKeys+": "+jsonWhy("start", err))
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "The field start takes one of "+StartKeys+": "+jsonWhy("start", err))
 	}
 	ref := func(s *string) *Ref {
 		if s == nil {
@@ -132,7 +132,7 @@ func startOf(raw json.RawMessage) (*Start, error) {
 	var keys map[string]json.RawMessage
 	_ = json.Unmarshal(raw, &keys) // it decoded above
 	if len(keys) != 1 {
-		return nil, refusal.New(refusal.ArgumentInvalid, "start", "start names exactly one of "+StartKeys)
+		return nil, refusal.New(refusal.ArgumentInvalid, "start", "The field start names exactly one of "+StartKeys)
 	}
 	return s, nil
 }
@@ -162,7 +162,7 @@ func (a ChangeArgs) Change() (Change, error) {
 	c := Change{Kind: Kind(a.Kind), Name: a.Name, Registry: a.Registry, Version: a.Version, Owner: a.Owner,
 		Action: Action(a.Action), OnBehalfOf: a.OnBehalfOf, Origin: a.Origin}
 	if a.Origin != "" && a.Origin != OriginCanvas {
-		return c, refusal.New(refusal.ArgumentInvalid, "origin", "origin is "+OriginCanvas+" or empty, never "+a.Origin)
+		return c, refusal.New(refusal.ArgumentInvalid, "origin", "The field origin is "+OriginCanvas+" or empty, never "+a.Origin)
 	}
 	start, err := startOf(a.Start)
 	if err != nil {

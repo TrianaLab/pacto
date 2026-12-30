@@ -504,7 +504,7 @@ func (a requestArgs) request() (delivery.Request, error) {
 	if a.CauseVerdict != "" {
 		var v delivery.Verdict
 		if err := json.Unmarshal([]byte(a.CauseVerdict), &v); err != nil {
-			return req, refusal.New(refusal.ArgumentInvalid, "cause_verdict", "cause_verdict is not a verdict: "+err.Error())
+			return req, refusal.New(refusal.ArgumentInvalid, "cause_verdict", "The argument cause_verdict is not a verdict: "+err.Error())
 		}
 		req.Cause = &delivery.Cause{Verdict: &v}
 	}
@@ -796,7 +796,7 @@ func operationIn(ctx context.Context, api DeliveryAPI, reads DeliveryReads, a cl
 // of the route's largest (200 changes); entriesPage says when there are more.
 func clusterHistory(ctx context.Context, reads DeliveryReads, a historyArgs) (*mcpsdk.CallToolResult, any, error) {
 	if a.Namespace == "" || a.Stage == "" || a.Service != "" || a.Domain != "" {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "cluster", "cluster reads one Stage: pass namespace and stage, and no service or domain")
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "cluster", "The argument cluster reads one Stage: pass namespace and stage, and no service or domain")
 	}
 	q := url.Values{"namespace": {a.Namespace}, "stage": {a.Stage}, "cluster": {a.Cluster}, "limit": {"200"}}
 	for k, v := range map[string]string{"since": a.Since, "until": a.Until, "cause": a.Cause, "correlationID": a.CorrelationID, "at": a.At} {
@@ -841,7 +841,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		err = delivery.CheckWindow(since, until)
 	}
 	if err == nil && a.Domain != "" && a.Service == "" {
-		err = errors.New("domain needs service")
+		err = errors.New("the argument domain needs service")
 	}
 	if err != nil {
 		return nil, nil, argumentInvalid("pacto_delivery_history", err)
@@ -862,7 +862,7 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 		return resultOrError(hs, nil)
 	}
 	if a.Service != "" || a.Domain != "" {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "service filters the walk; leave stage empty")
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "service", "the argument service filters the walk; leave stage empty")
 	}
 	h, err := api.HistoryWithRevisions(ctx, a.Namespace, a.Stage)
 	if err == nil {
@@ -878,16 +878,16 @@ func historyTool(ctx context.Context, api DeliveryAPI, a historyArgs) (*mcpsdk.C
 // a list of changes, which this answer does not hold, so they are refused.
 func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time.Time) (*mcpsdk.CallToolResult, any, error) {
 	if a.Since != "" || a.Until != "" || a.Cause != "" || a.CorrelationID != "" {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "at", "at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "at", "The argument at says what each Stage ran at one time; it takes no since, until, cause or correlation_id")
 	}
 	t, err := delivery.ParseAt(a.At, now)
 	switch {
 	case err != nil:
-		err = fmt.Errorf("at %w", err)
+		err = fmt.Errorf("the argument at %w", err)
 	case a.Domain != "" && a.Service == "":
-		err = errors.New("domain needs service")
+		err = errors.New("the argument domain needs service")
 	case a.Stage != "" && a.Service != "":
-		err = errors.New("service filters the walk; leave stage empty")
+		err = errors.New("the argument service filters the walk; leave stage empty")
 	}
 	if err != nil {
 		return nil, nil, argumentInvalid("pacto_delivery_history", err)
@@ -900,7 +900,7 @@ func historyAtTool(ctx context.Context, api DeliveryAPI, a historyArgs, now time
 func when(name, v string, now time.Time) (time.Time, error) {
 	t, err := delivery.ParseWhen(v, now)
 	if err != nil {
-		return t, refusal.New(refusal.ArgumentInvalid, name, name+" "+err.Error())
+		return t, refusal.New(refusal.ArgumentInvalid, name, "The argument "+name+" "+err.Error())
 	}
 	return t, nil
 }
