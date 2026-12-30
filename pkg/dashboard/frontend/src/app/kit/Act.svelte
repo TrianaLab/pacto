@@ -66,6 +66,13 @@
     if (el) { if (!el.id) el.id = `${own}-said`; said = el.id; } };
     // the sentence it repeats may draw after this control (a section whose read lands later): looked for again a moment on
     queueMicrotask(look); const ts = [400, 1500].map((ms) => setTimeout(look, ms)); return () => { on = false; ts.forEach(clearTimeout); }; });
+  // a reason said elsewhere (another control's sentence, or the shared whyId) is followed while it stands: that sentence goes
+  // when its own control's state changes (its reason lifts, it points on in turn), and this control then says its reason
+  // itself, so a disabled control never names a sentence that is gone (a builder Review pointed at a Try's reason that left)
+  $effect(() => { const t = said || (whyShared && there ? whyId : ''); if (!t || !why) return;
+    const gone = () => { const e = document.getElementById(t); return !e || !!e.closest('[hidden]'); };
+    const mo = new MutationObserver(() => { if (!gone()) return; mo.disconnect(); if (said === t) said = ''; else there = false; });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); return () => mo.disconnect(); });
   const shared = $derived((whyShared && there) || !!said);
   const id = $derived(said || (whyShared && !there ? own : whyId || own));
   const by = $derived(why ? id : undefined);
@@ -78,14 +85,15 @@
   // click run in that flush is undone by the edit it waited for. Busy again by then, it stays kept for the next free.
   // A link keeps its click by the same rule (Connect's Review and publish: the blur of the field it leaves starts a check, so
   // the click landed busy and was dropped): once free, the link is clicked again, which runs its onclick and opens its href.
-  let kept: { e: MouseEvent; el: HTMLElement } | null = null;
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (why) return; if (href) k.el.click(); else onclick?.(k.e); }); });
+  // the did-nothing rule (press.silent.arch.test.ts): a kept click says it waits beside the control until it runs or drops
+  let kept: { e: MouseEvent; el: HTMLElement } | null = null, waiting = $state(false);
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } waiting = false; if (why) return; if (href) k.el.click(); else onclick?.(k.e); }); });
   // a click the browser counts as the second of a double click (MouseEvent.detail > 1) while the action is busy is a repeat:
   // dropped, never kept, so a double click on Extend extends once. Timing is never the test: a single click on a stepper's
   // next Continue, landing while the step its last click opened checks its values, is kept (UC-GP-ACCEPT: a click 130 ms
   // after the one before was dropped as a repeat and the wizard stayed on step 2)
-  const press = (e: MouseEvent) => { if (busy) { e.preventDefault(); if (e.detail <= 1) kept = { e, el: e.currentTarget as HTMLElement }; return; } onclick?.(e); };
+  const press = (e: MouseEvent) => { if (busy) { e.preventDefault(); if (e.detail <= 1) { kept = { e, el: e.currentTarget as HTMLElement }; waiting = true; } return; } onclick?.(e); };
 </script>
 
 {#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why) e.preventDefault(); else press(e); }}>{@render children()}</a>
-{:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}
+{:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if waiting}<span class="more" role="status" data-act-kept>Checking first: it runs once the check answers.</span>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

@@ -45,6 +45,8 @@ describe('may() answers every persona for every action (M2)', () => {
       // Act: disabled with who can act and a working ask beside it, or enabled with nothing beside it
       const d = into(); apps.push(mount(Act, { target: d, props: { action: want, children: label, 'data-x': '1' } as never }));
       for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync();
+      // a removal the answer refuses is not drawn at all: the owner line asks instead (destructive.hidden.test.ts)
+      if (!ok(m) && verb === 'remove') { expect(d.querySelector('button[data-x]')).toBeNull(); return; }
       // the ask (WhoCan) loads with the first denied action (kit/Chunk)
       if (!ok(m)) await vi.waitFor(() => expect(d.querySelector('[data-act-why] [data-who-can]')).not.toBeNull());
       const b = d.querySelector<HTMLButtonElement>('button[data-x]')!;

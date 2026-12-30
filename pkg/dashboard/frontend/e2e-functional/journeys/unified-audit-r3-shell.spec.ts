@@ -42,7 +42,8 @@ test.describe('UC-HOME', () => {
     await page.goto('?live=0#/delivery/autonomy');
     await settled(page);
     await expect(page.locator('[data-moved-from]')).toContainText('old one');
-    await expect(page).toHaveURL(/#\/build\/path/);
+    // R8-09 (RC52): what each agent may do is changed in Settings > Agents
+    await expect(page).toHaveURL(/#\/settings\/agents/);
   });
 });
 

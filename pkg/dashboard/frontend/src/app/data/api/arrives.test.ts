@@ -29,6 +29,7 @@ vi.mock('../../../lib/api.ts', async (importOriginal) => ({ ...(await importOrig
 import { setValuesOf, setShow, setYaml, valueAt, diffOf, versionOf, fieldMap, restOf, SETI, SETG, type SetDecl } from './settings.ts';
 import SCHEMA from '../../../../../../block/schema/settings.schema.json' with { type: 'json' };
 const SETG_N = SETG.length;
+import { ladderAt, edDeleteLadder } from './arrives.ts';
 import { onSteps, cfGoalHref, ladderChange, STARTER, cfStarters, runsOf, edFrom, edDiff, edGraph, stepOf, goalOf, mapOf, mapYaml, mapDoc, availOf, rulesOf, gateBlocksOf, followsWords, selMatch, cfFound, cfPickKey, cfAcceptHref, cfChartPick, releasesOf, cfNew, cfIfaces, cfChange, cfYaml, cfTabs, cfStepOf, cfOwnPick, starterNote, edRenameEnv, edRunsOn, edPlacements, type EdDraft, edRetireEnv, edDeleteEnv, edAddEnv, reposOf, splitOfferings, repoPath, repoRows, planWord, callerWord, badgeLine, type PlatformMap, edDropGate, gateEdit, edLoad, edSave, edAsked, edPending, edAskedDraft, edRebase, cfSave } from './arrives.ts';
 import { ApiError } from '../../../lib/api.ts';
 import BLOCK_STARTS from '../../../lib/generated/block-starts.json' with { type: 'json' };
@@ -1164,6 +1165,13 @@ describe('the platform map draft store (W02, RC46)', () => {
     expect(edLoad(m).envs.map((e) => e.id)).not.toContain('new-1');
   });
 
+  it('a ladder the draft deletes is still found for its panel, from the published map (ladderAt)', () => {
+    const m = base(); const d = edLoad(m); const id = d.ladders[0].id;
+    edDeleteLadder(d, id);
+    expect(edGraph(m, d).ladders.some((l) => l.id === id)).toBe(false);
+    expect(ladderAt(edGraph(m, d), m, id)?.id).toBe(id);
+    expect(ladderAt(edGraph(m, d), m, 'no-such')).toBeNull();
+  });
   it('re-bases every edit onto a map published again since', () => {
     const m = base();
     const d = edLoad(m); insert(d, 'new-1', 'test'); d.envs = d.envs.filter((e) => e.id !== 'dev'); d.ladders[0].path = d.ladders[0].path.filter((p) => p !== 'dev'); edSave(d);

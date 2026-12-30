@@ -25,15 +25,16 @@ const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
 const probe = (W) => {
-  // checkVisibility: the content of a closed <details> keeps a box in Chrome (content-visibility: hidden), so a size alone
-  // read a folded heading as shown, at whatever top its hidden box had (Settings' History chip, 'Pacto dashboard' at 1288)
-  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  // a folded heading (inside a closed <details>, whose content keeps a hidden box in Chrome) sits where the reader finds it:
+  // at the summary of its outermost closed fold, never at the top its hidden box happens to have
+  const shown = (h) => { let at = h; for (let d = h.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) at = d.querySelector(':scope > summary') || d; return at; };
   const txt = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
   const norm = (s) => s.split(' ').filter((t) => t && !/\d/.test(t)).join(' ');
   const m = document.querySelector('main');
   const hs = [...m.querySelectorAll('h1, h2')].filter(vis).filter((h) => !h.closest('dialog, [role=dialog]'))
     // a visually hidden heading sits at its positioned ancestor's top (styles/shell.css .visually-hidden): its section is where it is
-    .map((h) => { const r = (h.classList.contains('visually-hidden') ? h.parentElement : h).getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
+    .map((h) => { const r = shown(h.classList.contains('visually-hidden') ? h.parentElement : h).getBoundingClientRect(); return { key: h.tagName === 'H1' ? 'h1' : `h2:${norm(txt(h))}`, top: r.top + scrollY, left: r.left }; });
   const btn = [...m.querySelectorAll('button, [role=button], a.btn, a.card[href]')].filter(vis).map((e) => (e.getAttribute('aria-label') || txt(e)));
   return { hs, btn, H: innerHeight, W };
 };

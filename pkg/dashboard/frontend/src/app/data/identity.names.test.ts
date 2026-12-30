@@ -32,7 +32,6 @@ const TEAM_BY_HAND: Record<string, number> = {
   'views/arrives/CfView.svelte': 1,
   'views/arrives/ImplEdit.svelte': 2,
   'views/arrives/ServiceBuilder.svelte': 2,
-  'views/arrives/ViewSettings.svelte': 1,
   'views/arrives/canvas.ts': 1,
   'views/delivery/DlvDecision.svelte': 2,
   'views/delivery/EnvCreate.svelte': 1,

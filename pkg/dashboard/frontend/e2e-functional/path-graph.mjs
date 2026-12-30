@@ -119,7 +119,7 @@ const SENSE = () => {
   // fp: the whole concrete state (every control, on or not, and the empty fields), so a soft reset that kept a choice the
   // flow holds in memory is told from a fresh start
   const fp = [hash, ...acts.map((a) => a.key + (a.on ? '*' : '') + (a.dis ? '!' : '') + (a.val ? '=' + a.val : '')), fields.length].join('|');
-  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, hints, check: !!dlg?.querySelector('.del-steps'), done, toast: (document.querySelector('#toast')?.innerText || '').trim().slice(0, 200), text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
+  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, hints, check: !!dlg?.querySelector('.del-steps'), done, vals: [...root.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]), textarea')].map((x) => x.value).join('\u0000').split('').reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0), /* the typed values' hash: a fill that kept its values changed the page even where a list draws a new empty row, so the empty count stays */ toast: (document.querySelector('#toast')?.innerText || '').trim().slice(0, 200), text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
 };
 const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
 // ---- one action on a page: true when it was applied ----
@@ -156,7 +156,12 @@ const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin
 // fields are empty. A choice or tab already on is no transition.
 // a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn; loose, once any copy is,
 // after the waits, for a live list that draws fewer (apply() then takes its last copy)
-const has = (s, a, loose) => a.kind === 'fill' || a.kind === 'signin' || a.kind === 'goto' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+const has = (s, a, loose) => (a.kind === 'fill' ? s.fields > 0 : a.kind === 'signin') /* a fill only where a field is empty: a state of one signature may hold its fields filled (a draft opened by its address) */ || a.kind === 'goto' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+// the copy of a's control this state draws (its nth, else its last), and whether it is drawn as a was: enabled or not and
+// chosen or not. A state of the same signature opened by its address (or stood on) may draw the control disabled or already
+// chosen (a fresh flow's defaults): pressing it there is another edge than the one registered
+const copyOf = (s, a) => { const c = s.acts.filter((x) => x.key === a.key); return c[a.nth || 0] || c[c.length - 1] || null; };
+const drawnAs = (s, a) => { const c = copyOf(s, a); return !c || (c.dis === a.dis && c.on === a.on); };
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
@@ -229,12 +234,15 @@ async function walk(B, seed, mode) {
       // there), or on it opened by its address: a path that left those steps out replayed to another state, its control
       // missing ("the replay did not reach the control", 82 and 113 edges of two parts, each after two fresh documents)
       const atHere = w.here === PK(pth) && !!w.at; w.here = null; let base = pth; const at = w.at; w.at = null;
-      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true)) { b = s; base = at; reused++; } }
-      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
+      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = at; reused++; } }
+      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
       for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < (t === 2 ? 30 : 8) && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws; the last try waits 12 s for a live list */ if (has(s, a, true)) b = s; }
       if (b) w2 = [...base, a].map(desc).join(' > ');
+      // a replay reaches the edge's state as it stands now: its control is judged as this state draws it (disabled, it says
+      // why or fails; chosen, choosing it again keeps it), never as the state that first registered the edge drew it
+      { const c = b && a.kind !== 'fill' ? copyOf(b, a) : null; if (c) { a = { ...a, dis: c.dis, why: c.why, on: c.on }; if (a.dis) return disabled(); } }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups; const ask0 = p.leaveAsked || 0;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
@@ -266,14 +274,16 @@ async function walk(B, seed, mode) {
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); const st = (await stable(p)) || s2; e.settled = `next: ${st.sig}`; await seen(st, [...base, a]); w.here = PK([...base, a]); w.at = [...base, a]; } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); if (s2.sig === b.sig && !s2.dlg === !b.dlg) { w.here = PK(pth); w.at = [...base, a]; } } /* in place on the same signature: the state's next edge is taken where the page stands */
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || (a.kind === 'fill' && s2.vals !== b.vals) || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); if (s2.sig === b.sig && !s2.dlg === !b.dlg) { w.here = PK(pth); w.at = [...base, a]; } } /* in place on the same signature: the state's next edge is taken where the page stands */
       else if (p.popups > pop0) outs.push('next: opens a new tab');
       // the control the step before pressed, pressed again (an Edit that is open, a pick already made): its first press
       // was judged on the state before, and doing nothing more is its answer
       else if (base.length && base[base.length - 1].key === a.key && (base[base.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       // a choice already chosen (aria-pressed, checked): choosing it again keeps it, the only answer it has
       else if (a.kind === 'choice' && a.on) outs.push('in place: already chosen');
-      else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
+      // a press answered by a message (the pristine hint said again as its alert, a refusal, a removal check) acted: the
+      // message is its visible effect, judged above, even when the page text around it is the same
+      else if (a.kind !== 'fold' && !newErr.length) { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order

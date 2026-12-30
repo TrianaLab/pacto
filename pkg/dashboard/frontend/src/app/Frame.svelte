@@ -20,11 +20,10 @@
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
-  const LAZY = { help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte'), glossary: () => import('./GlossaryDialog.svelte') };
+  const LAZY = { prompt: () => import('./PromptDialog.svelte'), help: () => import('./ShortcutsDialog.svelte'), connect: () => import('./ConnectDialog.svelte'), agents: () => import('./AgentsDialog.svelte'), code: () => import('./CodeDialog.svelte'), act: () => import('./kit/ActionConfirm.svelte'), signin: () => import('./SignInDialog.svelte'), glossary: () => import('./GlossaryDialog.svelte') };
   import Chunk from './kit/Chunk.svelte';
   import FactFig from './kit/FactFig.svelte';
   import type { FactKnown } from './data/fact.svelte.ts';
-  import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
   import Act from './kit/Act.svelte';
   import UpdBar from './UpdBar.svelte';
@@ -422,7 +421,7 @@
   {:else if d.kind === 'connect'}<Chunk load={LAZY.connect}>{#snippet children(M)}<M.default />{/snippet}</Chunk>
   {:else if d.kind === 'glossary'}<Chunk load={LAZY.glossary}>{#snippet children(M)}<M.default term={d.term} />{/snippet}</Chunk>
   {:else if d.kind === 'agents'}<Chunk load={LAZY.agents}>{#snippet children(M)}<M.default tools={d.tools} page={d.page} />{/snippet}</Chunk>
-  {:else if d.kind === 'prompt'}<PromptDialog spec={d.spec} />
+  {:else if d.kind === 'prompt'}<Chunk load={LAZY.prompt}>{#snippet children(M)}<M.default spec={d.spec} />{/snippet}</Chunk>
   {:else if d.kind === 'code'}<Chunk load={LAZY.code}>{#snippet children(M)}<M.default code={d.code} file={d.file ?? 0} />{/snippet}</Chunk>
   {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={confirmWant(d.id, d.plan, d.ref, { phase: d.phase, by: d.by })} />{/snippet}</Chunk>
   {:else if d.kind === 'signin'}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={d.req} under={d.under} />{/snippet}</Chunk>

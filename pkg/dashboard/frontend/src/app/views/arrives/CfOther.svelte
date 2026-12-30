@@ -25,7 +25,7 @@
   import { plural, localTime } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
   import { AGENT_LEVELS, AGENT_TOOLS, agentLevelOf, type AgentLevel } from '../../kit/vocab.ts';
-  import type { CodeSpec, PromptSpec } from '../../ui.svelte.ts';
+  import { toast, type CodeSpec, type PromptSpec } from '../../ui.svelte.ts';
 
   // What the page's rail and Code show for this draft: CfView draws them beside the steps.
   // R15-forms (H3): the checks and the summary line are snippets drawn here from the steps' one result, so no verdict is
@@ -91,7 +91,7 @@
   const idsSaid = $derived(ids.join(', '));
   // R17-07: the identities every grant already names, to pick from; one typed by name is added as a chip
   const knownIds = $derived([...new Set(grants.flatMap((g) => g.ids))]);
-  const addTyped = () => { if (!idTyped.trim()) return; d.ids = ids.join(', '); idTyped = ''; touched.ids = true; };
+  const addTyped = () => { if (!idTyped.trim()) { toast('Type an agent identity first, then add it.'); return; } d.ids = ids.join(', '); idTyped = ''; touched.ids = true; };
   const wv = $derived(validation([...nfc.rules, required('ids', idsSaid, 'at least one agent identity')]));
   // R5-30 (RC58): a grant of this name exists already: the change adds to it (its identities kept, the new ones added),
   // and the review says so, so one agent level is one document in Settings › Agents

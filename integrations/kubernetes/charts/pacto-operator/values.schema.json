@@ -27,7 +27,7 @@
     },
     "positiveDuration": {
       "type": "string",
-      "description": "Empty for the default, or a positive Go duration that starts with a non-zero whole number, such as 6h or 90m.",
+      "description": "Empty for the default, or a positive Go duration that starts with a non-zero whole number, such as `6h` or `90m`.",
       "pattern": "^([0-9]*[1-9][0-9]*(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h)([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))*)?$"
     },
     "optionalDuration": {
@@ -944,7 +944,7 @@
         "publicCAConfigMap": {
           "x-pacto-tier": "sensitive-person",
           "type": "string",
-          "description": "The name of the ConfigMap holding ca.crt for publicURL that the organization provisions in each produced cluster."
+          "description": "The name of the ConfigMap holding `ca.crt` for `publicURL` that the organization provisions in each produced cluster."
         },
         "memberRecorderKeySecret": {
           "x-pacto-tier": "sensitive-person",
@@ -958,7 +958,7 @@
         },
         "evidenceURL": {
           "type": "string",
-          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under evidenceTrustSecret.",
+          "description": "The URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter verifies each report under `evidenceTrustSecret`.",
           "pattern": "^(https?://.+)?$"
         },
         "evidenceTrustSecret": {
@@ -1016,7 +1016,7 @@
       "x-pacto-restart": true
     },
     "scope": {
-      "description": "Where Pacto acts: cluster, or namespace (only controller.watchNamespaces, no ClusterRole). Combines with any profile level.",
+      "description": "Where Pacto acts: cluster, or namespace (only `controller.watchNamespaces`, no ClusterRole). Combines with any profile level.",
       "type": "string",
       "enum": [
         "cluster",
@@ -1103,7 +1103,7 @@
                   "type": "boolean"
                 }
               },
-              "description": "Envoy Gateway's global rate limit (rateLimit of config.envoyGateway). Needs install."
+              "description": "Envoy Gateway's global rate limit (`rateLimit` of `config.envoyGateway`). Needs install."
             },
             "extensionManager": {
               "type": "object",
@@ -1343,7 +1343,7 @@
                   "type": "string"
                 }
               },
-              "description": "The extension server Envoy Gateway calls while it translates (extensionManager of config.envoyGateway): it may rewrite every route, listener and cluster, so a person confirms it. Needs install.",
+              "description": "The extension server Envoy Gateway calls while it translates (`extensionManager` of `config.envoyGateway`): it may rewrite every route, listener and cluster, so a person confirms it. Needs install.",
               "x-pacto-tier": "sensitive-person"
             },
             "extensionApis": {
@@ -1360,7 +1360,7 @@
                   "type": "boolean"
                 }
               },
-              "description": "The extension APIs Envoy Gateway serves (extensionApis of config.envoyGateway). Needs install."
+              "description": "The extension APIs Envoy Gateway serves (`extensionApis` of `config.envoyGateway`). Needs install."
             }
           }
         },
@@ -1402,7 +1402,7 @@
             },
             "env": {
               "type": "array",
-              "description": "Environment variables of the external-dns container; a secretKeyRef is refused under profile platform. Needs install.",
+              "description": "Environment variables of the external-dns container; a `secretKeyRef` is refused under profile platform. Needs install.",
               "items": {
                 "type": "object",
                 "additionalProperties": false,
@@ -1776,7 +1776,7 @@
             "liveTestGroups": {
               "x-pacto-tier": "sensitive-person",
               "type": "array",
-              "description": "Groups whose people may create and delete their own pacto-live-* composite of the Pacto catalog for pacto block test --live; empty lets only break-glass.",
+              "description": "Groups whose people may create and delete their own `pacto-live-*` composite of the Pacto catalog for `pacto block test --live`; empty lets only break-glass.",
               "items": {
                 "type": "string",
                 "minLength": 1
@@ -1884,7 +1884,7 @@
         "helmRepositories": {
           "type": "array",
           "maxItems": 16,
-          "description": "Helm https repositories a producer import may read on a loopback, private or link-local address: {url, allowPrivate: true}, matched by host and port. Any other repository is read on public addresses only.",
+          "description": "Helm https repositories a producer import may read on a loopback, private or link-local address: `{url, allowPrivate: true}`, matched by host and port. Any other repository is read on public addresses only.",
           "x-pacto-tier": "sensitive-person",
           "items": {
             "type": "object",
@@ -1935,7 +1935,7 @@
         },
         "ref": {
           "type": "string",
-          "description": "The catalog pack to import, as <repository>:<version>; empty imports Pacto's own at this version."
+          "description": "The catalog pack to import, as `<repository>:<version>`; empty imports Pacto's own at this version."
         },
         "trustKey": {
           "type": "string",
@@ -2048,7 +2048,7 @@
             true,
             false
           ],
-          "description": "Active probing: auto (on in namespaces labelled pacto.trianalab.io/observe=probing), on or off; true and false mean on and off. Empty means auto, or the deprecated enableProbing when it is set."
+          "description": "Active probing: auto (on in namespaces labelled `pacto.trianalab.io/observe=probing`), on or off; true and false mean on and off. Empty means auto, or the deprecated `enableProbing` when it is set."
         },
         "metricsObservation": {
           "enum": [
@@ -2059,7 +2059,7 @@
             true,
             false
           ],
-          "description": "Metrics observation: auto (on in namespaces labelled pacto.trianalab.io/observe=metrics), on or off; true and false mean on and off. ServiceMonitor discovery needs on. Empty means auto, or the deprecated enableMetricsObservation when it is set."
+          "description": "Metrics observation: auto (on in namespaces labelled `pacto.trianalab.io/observe=metrics`), on or off; true and false mean on and off. ServiceMonitor discovery needs on. Empty means auto, or the deprecated `enableMetricsObservation` when it is set."
         },
         "interfaceNameMatchDiscovery": {
           "type": "boolean"
@@ -2072,7 +2072,7 @@
         "enableMetricsObservation": {
           "type": "boolean",
           "deprecated": true,
-          "description": "Deprecated: use controller.metricsObservation. Applies only while controller.metricsObservation is empty."
+          "description": "Deprecated: use `controller.metricsObservation`. Applies only while `controller.metricsObservation` is empty."
         },
         "egressGatewayLogs": {
           "enum": [
@@ -2115,7 +2115,7 @@
                 true,
                 false
               ],
-              "description": "Kernel evidence: on, \"off\" (quoted: a bare off is YAML false) or auto, which follows nodeAgent.enabled; false keeps meaning auto."
+              "description": "Kernel evidence: on, \"off\" (quoted: a bare off is YAML false) or auto, which follows `nodeAgent.enabled`; false keeps meaning auto."
             },
             "namespace": {
               "type": "string"
@@ -2335,7 +2335,7 @@
             "tokenLogin": {
               "type": "object",
               "additionalProperties": false,
-              "description": "Deprecated and ignored: use tokenSignIn.enabled.",
+              "description": "Deprecated and ignored: use `tokenSignIn.enabled`.",
               "properties": {
                 "enabled": {
                   "type": "boolean"
@@ -2472,7 +2472,7 @@
                 "null"
               ],
               "pattern": "^(|([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+)$",
-              "description": "A Go duration such as 72h; empty keeps the dashboard's 168h."
+              "description": "A Go duration such as `72h`; empty keeps the dashboard's `168h`."
             }
           }
         },
@@ -2501,7 +2501,7 @@
         },
         "badges": {
           "type": "array",
-          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner opts in through the settings block (pacto block plan settings), which the operator applies from OCI.",
+          "description": "Owners or services whose badges the dashboard serves: team:NAME, dri:NAME or service:NAME. Empty serves none. An owner opts in through the settings block (`pacto block plan settings`), which the operator applies from OCI.",
           "items": {
             "type": "string",
             "pattern": "^(team|dri|service):[^,\\s]+$"
@@ -2730,7 +2730,7 @@
         },
         "createNamespace": {
           "type": "boolean",
-          "description": "Create nodeAgent.namespace; false means it exists first with the privileged Pod Security labels"
+          "description": "Create `nodeAgent.namespace`; false means it exists first with the privileged Pod Security labels"
         },
         "publishInterval": {
           "type": "string",
@@ -2947,7 +2947,7 @@
             "ladder": {
               "type": "array",
               "readOnly": true,
-              "description": "Seeds the installation ladder until a platform map is published; the platform map then holds every ladder. Change the ladders with pacto block plan ladder.",
+              "description": "Seeds the installation ladder until a platform map is published; the platform map then holds every ladder. Change the ladders with `pacto block plan ladder`.",
               "minItems": 1,
               "uniqueItems": true,
               "items": {
@@ -3388,7 +3388,7 @@
                   "window": {
                     "type": "string",
                     "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
-                    "description": "mira: the window the error budget is read over, as a Go duration (default 1h)."
+                    "description": "mira: the window the error budget is read over, as a Go duration (default `1h`)."
                   },
                   "allowPlainHTTP": {
                     "type": "boolean"
@@ -3785,7 +3785,7 @@
             },
             "allowUnguarded": {
               "type": "boolean",
-              "description": "Removed: use skipCapabilityCheck, and rendering fails while this key is set."
+              "description": "Removed: use `skipCapabilityCheck`, and rendering fails while this key is set."
             },
             "skipCapabilityCheck": {
               "type": "boolean"
@@ -3853,7 +3853,7 @@
           "type": "string",
           "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$",
           "default": "168h",
-          "description": "How old a scan may be before the check waits for a person, a Go duration such as 168h."
+          "description": "How old a scan may be before the check waits for a person, a Go duration such as `168h`."
         }
       }
     },
@@ -3863,7 +3863,7 @@
         "null"
       ],
       "additionalProperties": false,
-      "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
+      "description": "Who may set a service owner with `pacto block publish`, beside the owner's members.",
       "properties": {
         "defaultApprovers": {
           "type": [
@@ -3922,7 +3922,7 @@
             "string",
             "null"
           ],
-          "description": "A Sigstore trusted_root.json owner changes are verified against; empty falls back to delivery.publishers.trustedRoot, else public-good Sigstore.",
+          "description": "A Sigstore `trusted_root.json` owner changes are verified against; empty falls back to `delivery.publishers.trustedRoot`, else public-good Sigstore.",
           "x-pacto-tier": "sensitive-person"
         },
         "signing": {
