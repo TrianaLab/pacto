@@ -579,7 +579,7 @@ func TestDeclarativeScenariosAreSelected(t *testing.T) {
 // of every leg when a dashboard input changes, and nothing otherwise.
 func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 	idx, m, pr := realIndex(t), realMap(t), event{Name: "pull_request"}
-	full := 1 + 48 + 6 + 16 + 4
+	full := 1 + 48 + len(m.Dashboard.JourneyShards) + 16 + 4
 	for _, c := range []struct {
 		changed []string
 		ev      event
@@ -596,7 +596,7 @@ func TestFunctionalRunsOnADashboardChange(t *testing.T) {
 			t.Errorf("%s on %s: %d dashboard-functional shards, want %d", c.changed, c.ev.Name, len(r.Functional), c.want)
 		}
 	}
-	if got := functional([]string{}); slices.ContainsFunc(got, func(s legShard) bool { return s.Leg == "journeys" }) {
+	if got := functional([]string{}, realMap(t)); slices.ContainsFunc(got, func(s legShard) bool { return s.Leg == "journeys" }) {
 		t.Error("journeys none still runs journeys shards")
 	}
 }
@@ -634,7 +634,7 @@ func TestPullRequestsRunASample(t *testing.T) {
 		return n
 	}
 	a, b := sample(all, event{Name: "pull_request", PR: 1}), sample(all, event{Name: "pull_request", PR: 2})
-	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 2 || got["detectors"] != 2 || got["facts"] != 4 {
+	if got := legs(a.Functional); got["gate"] != 1 || got["crawl"] != 6 || got["journeys"] != 3 || got["detectors"] != 2 || got["facts"] != 4 {
 		t.Errorf("functional sample %v", got)
 	}
 	if got := legs(a.DashboardE2E); len(got) != len(legs(all.DashboardE2E)) || slices.ContainsFunc(slices.Collect(maps.Values(got)), func(n int) bool { return n != prE2EPerLeg }) {
@@ -685,7 +685,7 @@ func TestPRNumber(t *testing.T) {
 }
 
 // TestMergeQueueRunsEveryJourney: a change a pull request narrows to some journeys (or none) runs every journey on all
-// six shards in the merge queue, so a spec the pull request's sample skips still gates the merge.
+// its shards in the merge queue, so a spec the pull request's sample skips still gates the merge.
 func TestMergeQueueRunsEveryJourney(t *testing.T) {
 	idx, m := realIndex(t), realMap(t)
 	for _, f := range []string{frontend + "src/app/views/delivery/ViewDelivery.svelte", frontend + "src/app/router.test.ts"} {
@@ -700,8 +700,8 @@ func TestMergeQueueRunsEveryJourney(t *testing.T) {
 				n++
 			}
 		}
-		if len(pr.Functional) > 0 && n != 6 {
-			t.Errorf("%s: the merge queue runs %d journeys shards, not 6", f, n)
+		if len(pr.Functional) > 0 && n != len(m.Dashboard.JourneyShards) {
+			t.Errorf("%s: the merge queue runs %d journeys shards, not all %d", f, n, len(m.Dashboard.JourneyShards))
 		}
 	}
 }
