@@ -466,7 +466,7 @@ YAML
   ed25519_key "$KEYS" org
   openssl genpkey -algorithm ed25519 -out "$KEYS/recorder.pem" 2>/dev/null || fail "openssl could not generate the recorder's key"
   kubectl -n "$DNS" create secret generic recorder-key --from-file=key.pem="$KEYS/recorder.pem" >/dev/null
-  "$PACTO" evidence keygen --out "$KEYS/evidence" --key-id runtime >/dev/null
+  "$PACTO" key generate --purpose evidence --out "$KEYS/evidence" --key-id runtime >/dev/null
   kubectl -n "$NS" create secret generic pacto-operator-evidence-trust --from-file="$(ls "$KEYS"/evidence/*.pub)" >/dev/null
 
   cat > "$WORK/values.yaml" <<YAML
@@ -784,10 +784,10 @@ ref() {
   [ -n "$v" ] || v="$(entry_version template "$1")"
   echo "oci://$REG_HOST/acme/$1:$v@$(digest_at "acme/$1" "$v")"
 }
-# bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
+# bundle DIR REPO:TAG — pacto publish --ref DIR to $REG_HOST/acme/REPO:TAG; prints the digest.
 bundle() {
   local out digest
-  out="$(reg "$PACTO" push "oci://$REG_HOST/acme/$2" -p "$1" 2>&1)" || true
+  out="$(reg "$PACTO" publish --ref "oci://$REG_HOST/acme/$2" -p "$1" 2>&1)" || true
   digest="$(grep -oE 'sha256:[0-9a-f]{64}' <<<"$out" | head -1 || true)"
   [ -n "$digest" ] || { echo "$out" >&2; fail "pushing $2 resolved no digest"; }
   echo "$digest"
@@ -989,7 +989,7 @@ provisioned() {
 xr() { kubectl -n "$APP_NS" get "$1.$GROUP" "$2" -o json 2>/dev/null; }
 xr_ready() { xr "$1" "$2" | jq -e 'any(.status.conditions[]?; .type == "Ready" and .status == "True")' >/dev/null 2>&1; }
 # check_refuses DIR CODE [ARGS...] — pacto validate DIR ARGS refuses with
-# CODE and names a next step, and pacto push of the same is refused.
+# CODE and names a next step, and pacto publish --ref of the same is refused.
 check_refuses() {
   local dir="$1" code="$2" out
   shift 2

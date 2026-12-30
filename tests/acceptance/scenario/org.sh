@@ -42,7 +42,7 @@ awk -v root="$WORK/org" '
 ' "$PACTO_DEMO_ORG" || fail "$PACTO_DEMO_ORG is not a file archive"
 n=0
 while IFS= read -r rev; do
-	out=$(pacto push "oci://$PACTO_DEMO_PUBLISH_TO/${rev%/*}" -p "$WORK/org/$rev" 2>&1) || {
+	out=$(pacto publish --ref "oci://$PACTO_DEMO_PUBLISH_TO/${rev%/*}" -p "$WORK/org/$rev" 2>&1) || {
 		printf '%s\n' "$out" >&2
 		fail "could not publish the organization's $rev"
 	}

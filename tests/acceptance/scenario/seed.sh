@@ -55,7 +55,7 @@ while IFS="$TAB" read -r key dir ref extra; do
 		fail "malformed push record in $PACTO_DEMO_PLAN"
 	attempt=1
 	while :; do
-		out=$(pacto push "oci://$PACTO_DEMO_PUBLISH_TO/$ref" -p "$dir" 2>&1) && break
+		out=$(pacto publish --ref "oci://$PACTO_DEMO_PUBLISH_TO/$ref" -p "$dir" 2>&1) && break
 		[ "$pushed" -eq 0 ] && [ "$attempt" -lt 30 ] || {
 			printf '%s\n' "$out" >&2
 			fail "could not publish $ref"
@@ -135,7 +135,7 @@ if [ -n "${PACTO_DEMO_CONTRIBUTION:-}" ]; then
 	# granted it its own contribution path; the key never enters the bundle.
 	key="$PACTO_DEMO_KEYS/$PACTO_DEMO_CONTRIBUTOR.key"
 	[ -f "$key" ] || fail "the Evidence Server minted no key at $key"
-	out=$(pacto push "oci://$PACTO_DEMO_PUBLISH_TO/pacto-inferred/$PACTO_DEMO_CONTRIBUTOR/services" \
+	out=$(pacto publish --ref "oci://$PACTO_DEMO_PUBLISH_TO/pacto-inferred/$PACTO_DEMO_CONTRIBUTOR/services" \
 		-p "$PACTO_DEMO_CONTRIBUTION/bundle" --sign-key "$key" 2>&1) || {
 		printf '%s\n' "$out" >&2
 		fail "$PACTO_DEMO_CONTRIBUTOR could not push and sign its contribution"

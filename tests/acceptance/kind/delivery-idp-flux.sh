@@ -15,7 +15,7 @@
 #      value;
 #   2. the detected ConfigMap holds an applier entry "none found" whose hint is
 #      detect.FluxInstallHint (go run ./tests/acceptance/kind/hintcheck), and
-#      pacto fleet status prints it;
+#      pacto fleet attention --by-category prints it;
 #   3. a Stage on an OCIRepository before Flux reads Ready False NoApplier and
 #      its promote is Rejected with "no applier: install Flux or Argo CD";
 #   4. helm upgrade of the Pacto release with platform.flux.install=true, at the
@@ -281,14 +281,14 @@ applier_entry() {
 }
 offers_flux() { applier_entry | jq -e --arg h "$HINT" '.value == "none found" and .hint == $h' >/dev/null 2>&1; }
 eventually 60 offers_flux || fail "the detected ConfigMap holds no applier entry 'none found' with the compiled hint: $(applier_entry)"
-# fleet_applier — the Applier row pacto fleet status prints over this cluster,
+# fleet_applier — the Applier row pacto fleet attention --by-category prints over this cluster,
 # run in an empty directory so no local bundle joins it.
 fleet_applier() {
-  (cd "$(mktemp -d)" && "$PACTO" fleet status --k8s --detected "k8s:$NS/$DETECTED" --output-format json 2>/dev/null) \
+  (cd "$(mktemp -d)" && "$PACTO" fleet attention --by-category --k8s --detected "k8s:$NS/$DETECTED" --output-format json 2>/dev/null) \
     | jq -c '[.providers[]? | select(.id == "applier")][0] // empty' 2>/dev/null || true
 }
-[ "$(fleet_applier | jq -r '.hint // empty')" = "$HINT" ] || fail "pacto fleet status does not print the Applier row with the compiled hint: $(fleet_applier)"
-pass "the applier entry reads none found, and pacto fleet status prints its hint: $HINT"
+[ "$(fleet_applier | jq -r '.hint // empty')" = "$HINT" ] || fail "pacto fleet attention --by-category does not print the Applier row with the compiled hint: $(fleet_applier)"
+pass "the applier entry reads none found, and pacto fleet attention --by-category prints its hint: $HINT"
 
 section "people: alice proposes and carol approves in every service's namespace"
 # Written out, not `kubectl create clusterrole`: that validates every resource
@@ -386,7 +386,7 @@ owned_and_kept "$OLD_DIR" || fail "a Flux object is not owned by release pacto o
 pass "Flux $FLUX_FROM runs source, kustomize and helm controllers only, locked down, owned by pacto and kept"
 no_applier_row() { [ -z "$(applier_entry)" ] && [ -z "$(fleet_applier)" ]; }
 eventually 130 no_applier_row || fail "the Applier row is still detected after a detection round: $(applier_entry)"
-pass "the Applier row left pacto fleet status after one detection round"
+pass "the Applier row left pacto fleet attention --by-category after one detection round"
 
 section "STEP 5: manifests, Kustomize and Helm each ship 1.0.0 through Flux"
 kubectl apply -f "$FIX/manifests/" -f "$FIX/kustomize/" -f "$FIX/helm/" >/dev/null

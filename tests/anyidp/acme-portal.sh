@@ -13,7 +13,7 @@ set -euo pipefail
 
 KEY="$KEYS/acme-portal-2026.key"
 if [ ! -f "$KEY" ]; then
-  pacto evidence keygen --out "$KEYS" --producer acme-portal --key-id acme-portal-2026
+  pacto key generate --purpose evidence --out "$KEYS" --producer acme-portal --key-id acme-portal-2026
   echo "acme-portal: hand $KEYS/acme-portal__acme-portal-2026.pub to the platform for its trust grant, then run again"
   exit 0
 fi
@@ -47,7 +47,7 @@ inputs:
 fields:
   - {field: "dependencies[$3]", value: $3, source: "portal.json:1", confidence: likely}
 YAML
-  pacto push "oci://$REGISTRY/pacto-inferred/acme-portal/services" -p "$dir" --sign-key "$KEY"
+  pacto publish --ref "oci://$REGISTRY/pacto-inferred/acme-portal/services" -p "$dir" --sign-key "$KEY"
   rm -rf "$dir"
 }
 

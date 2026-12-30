@@ -275,7 +275,7 @@ net_kata_offering() {
   # The copy pins the gvisor adapter by digest: the kata binding names kata's own.
   KD="$kd" KV="$kv" perl -pi -e 's|(^adapter: .*/adapters/agent-sandbox/)gvisor:[^\s]*|${1}kata:$ENV{KV}\@$ENV{KD}|' "$dir/producers.yaml"
   grep -q '^adapter: .*/adapters/agent-sandbox/kata[:@]' "$dir/producers.yaml" || sc_fail "the copied agent-sandbox offering binds no adapter the run could move to kata: $(grep '^adapter' "$dir/producers.yaml")"
-  reg "$PACTO" push "oci://$REG_HOST/acme/agent-sandbox-kata:$v" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+  reg "$PACTO" publish --ref "oci://$REG_HOST/acme/agent-sandbox-kata:$v" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
     || sc_fail "pushing agent-sandbox-kata signed with the organization's key failed"
   KATA_REF="oci://$REG_HOST/acme/agent-sandbox-kata:$v@$(digest_at acme/agent-sandbox-kata "$v")"
 }

@@ -389,7 +389,7 @@ member_provisioning() {
   local pubs=() f
   kubectl create namespace "$ENVNS" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   openssl genpkey -algorithm ed25519 -out "$KEYS/member-recorder.pem" 2>/dev/null || sc_fail "openssl could not generate the member recorder's key"
-  "$PACTO" evidence keygen --out "$KEYS/member-evidence" --key-id runtime >/dev/null || sc_fail "pacto evidence keygen failed"
+  "$PACTO" key generate --purpose evidence --out "$KEYS/member-evidence" --key-id runtime >/dev/null || sc_fail "pacto key generate --purpose evidence failed"
   kubectl -n "$ENVNS" create secret generic member-recorder-key --from-file=key.pem="$KEYS/member-recorder.pem" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   for f in "$KEYS"/member-evidence/*.pub; do pubs+=("--from-file=$f"); done

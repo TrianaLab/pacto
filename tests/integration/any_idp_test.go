@@ -68,7 +68,7 @@ func TestFakePrivateIDPEndToEnd(t *testing.T) {
 			t.Fatal(err)
 		}
 		var pushed struct{ Digest string }
-		if err := json.Unmarshal([]byte(pacto("push", "oci://"+registry+"/"+name, "-p", dir, "--index", "none", "--output-format", "json")), &pushed); err != nil || pushed.Digest == "" {
+		if err := json.Unmarshal([]byte(pacto("publish", "--ref", "oci://"+registry+"/"+name, "-p", dir, "--index", "none", "--output-format", "json")), &pushed); err != nil || pushed.Digest == "" {
 			t.Fatalf("push %s: %v", name, err)
 		}
 		return "oci://" + registry + "/" + name + "@" + pushed.Digest
@@ -272,9 +272,9 @@ func checkScriptHonesty(t *testing.T, path string) {
 	if n := strings.Count(script, "\n"); n > 99 {
 		t.Errorf("acme-portal.sh is %d lines, at most 99", n)
 	}
-	allowed := []string{"pacto push", "pacto evidence keygen", "pacto evidence sign", "pacto evidence send", "pacto evidence provisioned"}
+	allowed := []string{"pacto publish", "pacto key generate", "pacto evidence sign", "pacto evidence send", "pacto evidence provisioned"}
 	for _, m := range regexp.MustCompile(`\bpacto [a-z]+( [a-z]+)?`).FindAllString(script, -1) {
-		if !slices.ContainsFunc(allowed, func(a string) bool { return m == a || strings.HasPrefix(m, "pacto push ") }) {
+		if !slices.Contains(allowed, m) {
 			t.Errorf("acme-portal.sh runs %q", m)
 		}
 	}

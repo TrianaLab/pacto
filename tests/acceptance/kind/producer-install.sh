@@ -271,7 +271,7 @@ TIMING_PHASE=in_use
 cp -R "$FIX/offering" "$WORK/offering"
 printf 'producers:\n  production: %s\ncost: none\ncreates:\n  - {group: "", kind: ConfigMap}\n' "oci://$PREG/platform/producers/kube-config:1.0.0@$KC_DIGEST" \
   >"$WORK/offering/producers.yaml"
-reg "$PACTO" push "oci://$PREG/offerings/kube-config:1.0.0" -p "$WORK/offering" >/dev/null 2>&1 || fail "pushing the kube-config offering failed"
+reg "$PACTO" publish --ref "oci://$PREG/offerings/kube-config:1.0.0" -p "$WORK/offering" >/dev/null 2>&1 || fail "pushing the kube-config offering failed"
 in_use() {
   local out
   out="$(plan_producer kube-config '{}' --action delete 2>&1 || true) $(cat "$WORK/plan-kube-config.err")"

@@ -60,7 +60,7 @@ REG_HOST="pacto-registry.${NS}.svc.cluster.local:5000"
 STATS_REPO="$REG_HOST/pacto-stats"
 # The organization around the story, the WebAssembly demo's own teams and
 # services (go run ./examples/demo export-fleet), is published under demo/,
-# and pacto push indexes each revision here; the dashboard reads every
+# and pacto publish --ref indexes each revision here; the dashboard reads every
 # service the index lists.
 ORG_INDEX="$REG_HOST/demo/pacto-index"
 LOCAL_REG_PORT=5602
@@ -438,7 +438,7 @@ YAML
 
 # mira_map — Mira's service map shows the generated orders calls to payments,
 # and pacto's Mira source reads them as an observed orders -> payments call
-# through a port-forward: the only run of --mira-source against a real Mira.
+# through a port-forward: the only run of --service-map-source against a real Mira.
 mira_map() {
   mira_map_edge() {
     kubectl -n "$NS" exec deploy/span-generator -- python -c 'import urllib.request; print(urllib.request.urlopen(urllib.request.Request("http://mira:4318/api/v1/map", data=b"{\"from\": \"-5m\"}", headers={"content-type": "application/json"}), timeout=10).read().decode())' 2>/dev/null \
@@ -450,7 +450,7 @@ mira_map() {
   for s in orders/1.4.0 payments/2.3.0; do rm -rf "${dir:?}/${s%/*}"; mkdir -p "$dir/${s%/*}"; cp -R "$STORY/contracts/$s/." "$dir/${s%/*}/"; done
   local pid; pid="$(pf "$MIRA_PORT" svc/mira 4318)" || fail "could not port-forward Mira"; PF_PIDS+=" $pid"
   pacto_mira_edge() {
-    timeout 30 "$PACTO" fleet graph payments --direction dependents --local "$dir" --no-cache --mira-source "http://127.0.0.1:$MIRA_PORT" --output-format json 2>/dev/null \
+    timeout 30 "$PACTO" fleet map --traverse payments --direction dependents --local "$dir" --no-cache --service-map-source "http://127.0.0.1:$MIRA_PORT" --output-format json 2>/dev/null \
       | jq -e 'any(.edges[]; .fromService == "orders" and .toService == "payments" and .provenance == "observed" and any(.observedSources[]?; .source == "mira"))' >/dev/null
   }
   eventually 20 pacto_mira_edge || fail "pacto never read orders calling payments from Mira"
@@ -851,7 +851,7 @@ bootstrap_orders() {
 
 # org_fleet — the organization the WebAssembly demo shows around the story:
 # its generated teams and services, every revision of each, published with
-# pacto push so each lands in ORG_INDEX. Only the full seed publishes it: a
+# pacto publish --ref so each lands in ORG_INDEX. Only the full seed publishes it: a
 # shard that seeds less shows less. It publishes after the dashboard answered
 # with the story's services: the feed records only what changed between two
 # snapshots it read, so that read makes every revision below one it sees arrive.
@@ -863,7 +863,7 @@ org_fleet() {
   dash_looked() { dash "$who" GET '/api/fleet/entities?kinds=service&limit=1' | cut -d' ' -f2- | jq -e '.total > 0' >/dev/null 2>&1; }
   eventually 40 dash_looked || fail "the dashboard never answered with the story's services: $(dash "$who" GET '/api/fleet/entities?kinds=service&limit=1' | head -c 500)"
   while IFS=$'\t' read -r s v; do
-    reg "$PACTO" push "oci://$REG_HOST/demo/$s" -p "$DEMO/org-fleet/$s/$v" >"$DEMO/org-push.log" 2>&1 \
+    reg "$PACTO" publish --ref "oci://$REG_HOST/demo/$s" -p "$DEMO/org-fleet/$s/$v" >"$DEMO/org-push.log" 2>&1 \
       || { cat "$DEMO/org-push.log" >&2; fail "could not publish the organization's $s $v"; }
   done <"$tsv"
   n="$(cut -f1 "$tsv" | sort -u | wc -l | tr -d ' ')"

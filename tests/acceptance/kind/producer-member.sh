@@ -148,7 +148,7 @@ section "helm install pacto on the member (platform, its own delivery) and on th
 RECORDER_KEY="$KEYS/recorder.pem"
 openssl genpkey -algorithm ed25519 -out "$RECORDER_KEY" 2>/dev/null || fail "openssl could not generate the recorder's key"
 mk -n "$DNS" create secret generic recorder-key --from-file=key.pem="$RECORDER_KEY" >/dev/null
-"$PACTO" evidence keygen --out "$KEYS/evidence" --key-id runtime >/dev/null
+"$PACTO" key generate --purpose evidence --out "$KEYS/evidence" --key-id runtime >/dev/null
 mk -n "$NS" create secret generic pacto-operator-evidence-trust --from-file="$(ls "$KEYS"/evidence/*.pub)" >/dev/null
 SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.tag="$VER" --set image.pullPolicy=Never
       --set fullnameOverride=pacto-operator --set controller.stabilizationWindow=5s --set registry="$PREG"
@@ -224,7 +224,7 @@ offering_producer() {
 # compose and ProducerNotInstalled holds the provision until it is.
 KS_DIGEST="$(publish_producer kube-secret "$KS_VALUES" --start "scratch:$WORK/kube-secret" --version 1.0.0)"
 offering_producer "$KS_DIGEST"
-OFFERING_DIGEST="$("$PACTO" push "oci://$PREG/kube-secret:1.0.0" -p "$WORK/offering" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
+OFFERING_DIGEST="$("$PACTO" publish --ref "oci://$PREG/kube-secret:1.0.0" -p "$WORK/offering" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 [ -n "$OFFERING_DIGEST" ] || fail "pushing the kube-secret offering resolved no digest"
 OFFERING_REF="oci://$PREG/kube-secret@$OFFERING_DIGEST"
 mkdir -p "$WORK/invoices/environments"
@@ -242,7 +242,7 @@ dependencies:
 configurations:
   - {name: config, ref: "$OFFERING_REF", configuration: provisioning, required: true, values: {class: kube-secret, data: e2e}}
 YAML
-C_REF="oci://$PREG/invoices@$("$PACTO" push "oci://$PREG/invoices:0.1.0" -p "$WORK/invoices" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
+C_REF="oci://$PREG/invoices@$("$PACTO" publish --ref "oci://$PREG/invoices:0.1.0" -p "$WORK/invoices" 2>&1 | grep -oE 'sha256:[0-9a-f]{64}' | head -1)"
 tree="$(mktemp -d)"
 cat >"$tree/deployment.yaml" <<YAML
 apiVersion: apps/v1
@@ -399,7 +399,7 @@ kubectl config use-context "$CTX_M" >/dev/null
 # The member's adapter reports provisioning to its own Evidence Server, the
 # only source a provisioning status, and so wired, is read from.
 EV_PF_PID="$(pf 5613 svc/pacto-evidence 8686)" || fail "port-forwarding the member's Evidence Server failed"
-entity() { (cd "$WORK" && "$PACTO" fleet entity service invoices --local "" --k8s --evidence-url http://127.0.0.1:5613 --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
+entity() { (cd "$WORK" && "$PACTO" fleet get --entity service invoices --local "" --k8s --evidence-url http://127.0.0.1:5613 --oci "$C_REF" --oci "$OFFERING_REF" 2>&1); }
 wired() { entity | grep -q 'wired: yes'; }
 eventually 60 wired || fail "Resources does not read wired: yes: $(entity | tail -20)"
 kill "$EV_PF_PID" 2>/dev/null || true

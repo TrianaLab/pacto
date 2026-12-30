@@ -1074,7 +1074,7 @@ up_or_dump "$PROJ1" env "${V1_PORTS[@]}" \
 	docker compose --insecure-registry="$ART_HOST" -f "oci://$ART_REPO@$D1" -p "$PROJ1" up -d --wait -y
 pass "the stack is up and healthy"
 
-# The seed's `pacto push` of each version writes one entry to the demo's
+# The seed's `pacto publish --ref` of each version writes one entry to the demo's
 # organization index, registry:5000/demo/pacto-index, with no seed change.
 # The count is the distinct service versions the plan pushes plus the
 # organization's revisions (the browser demo's teams, ComposeOrgFile), asked of
@@ -1242,7 +1242,7 @@ jq -e '.gate == "unverified" and ([.consumers[] | select(.service == "card-payme
 pass "pacto impact --changed external:stripe names card-payments for attention and stays unverified"
 
 # A producer outside Pacto, compose-idp, used the open seams from the seed:
-# pacto push --sign-key put its signed record of ledger-sync under
+# pacto publish --ref --sign-key put its signed record of ledger-sync under
 # registry:5000/demo/pacto-inferred/compose-idp/services, and pacto evidence
 # sign and send reported its target of inventory. The fleet reads both
 # through the Evidence Server, which grants compose-idp its own path: one

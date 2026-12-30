@@ -11,10 +11,10 @@
 # sets that. This script never publishes to production on its own.
 #
 # Pushing uses ./publishbundles (a validation-free pusher in the SAME OCI bundle
-# format), NOT `pacto push`: the demo set is curated to showcase compliance
-# states and deliberately includes contracts a strict `pacto push` rejects
+# format), NOT `pacto publish --ref`: the demo set is curated to showcase compliance
+# states and deliberately includes contracts a strict `pacto publish --ref` rejects
 # (policy violations, a gRPC .proto interface). Resolution is unaffected — the
-# pushed artifacts are byte-identical to what `pacto push` would produce.
+# pushed artifacts are byte-identical to what `pacto publish --ref` would produce.
 #
 # What it does (staging mode):
 #   1. Copy the bundles to a scratch tree, repoint their refs to the target
@@ -122,7 +122,7 @@ done < <(find "$WORK/bundles" -name pacto.lock -exec dirname {} \; | sort)
 find "$WORK" -name pacto.lock -delete   # regenerated fresh against the live coordinate
 # Reproducibility is a property of the packer now: pkg/oci/bundle.go canonicalizes
 # every tar header, so a bundle's OCI digest depends only on content — no `touch -t`
-# mtime normalization needed here or in real `pacto push`.
+# mtime normalization needed here or in real `pacto publish --ref`.
 
 # ---- item 7: byte-EXACT immutability gate. Compute each bundle's deterministic OCI
 # digest locally (publishbundles --print-digests -> the same digest Push produces)

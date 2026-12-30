@@ -590,11 +590,11 @@ phase_happy() {
   eventually 10 proposed_as_agent || fail "the dashboard logs no propose with actorKind agent and client $AGENT_SA: $(kubectl -n "$NS" logs deploy/pacto-dashboard --tail=50 2>&1)"
   # shellcheck disable=SC2329  # eventually runs it
   signed_ready() {
-    (cd "$WORK" && reg "$PACTO" fleet entity service invoices --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" \
+    (cd "$WORK" && reg "$PACTO" fleet get --entity service invoices --local "" --k8s --evidence-url "http://127.0.0.1:${LOCAL_EV_PORT}" \
       --oci "$(c invoices 0.2.0)" --oci "$(ref postgresql)" --output-format json 2>/dev/null) |
       jq -e '[.. | objects | select(.environment? == "staging" and .phase? == "Ready" and .verified? == true and ((.producer // "") != ""))] | length > 0' >/dev/null
   }
-  eventually 60 signed_ready || fail "pacto fleet entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
+  eventually 60 signed_ready || fail "pacto fleet get --entity over the Evidence Server reads no signed Ready report of invoices' database in staging"
   pass "the dashboard logs the agent's propose as actorKind agent, client $AGENT_SA; the Evidence Server holds the signed ResourceProvisioned report"
   # A person deleting the offering invoices runs on is refused while it is in use
   # (A9 P6d). The person runs it: over HTTP an agent's pacto_block_plan is a

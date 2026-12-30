@@ -48,11 +48,11 @@ func TestStatsMentionIsConsistent(t *testing.T) {
 		}
 	}
 	// What the code does: a restricted reader (signed in, HTTP MCP or shared
-	// without sign-in) gets no coverage history, pacto fleet status records
+	// without sign-in) gets no coverage history, pacto fleet attention --by-category records
 	// coverage only from its own flag, an MCP server reads
 	// --stats-read-registry, and the prune recipe reads both ORAS 1.2 and
 	// 1.3 output.
-	for _, want := range []string{"no coverage history", "--allow-anonymous", "pacto fleet status --stats-registry",
+	for _, want := range []string{"no coverage history", "--allow-anonymous", "pacto fleet attention --by-category --stats-registry",
 		"delivery-setup.md#coverage-records", "--stats-read-registry"} {
 		if !strings.Contains(guide, want) {
 			t.Errorf("docs/investigate-a-problem.md does not say %q", want)

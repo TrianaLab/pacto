@@ -981,7 +981,7 @@ dump_diag() {
 # Three scripts each grew their own copy of this, two of them ending in a flat
 # `sleep 2`. That sleep WAS the flake: on a loaded runner the tunnel is not
 # listening yet when the next command connects, and callers that pipe their
-# output (`pacto push ... | grep -oE 'sha256:...'`) swallow the connection error
+# output (`pacto publish --ref ... | grep -oE 'sha256:...'`) swallow the connection error
 # entirely — so the script died under `set -e` with no message at all, at a line
 # that looked innocent. A readiness wait is the fix; a longer sleep is not.
 #

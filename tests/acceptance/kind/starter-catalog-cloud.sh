@@ -160,7 +160,7 @@ perl -pi -e 's/^(\s+(?:name|offering):\s*)"?secrets-store"?\s*$/${1}'"$OFFERING"
 grep -qE "^\s+offering:\s*$OFFERING$" "$dir/pacto.yaml" || sc_fail "the copied secrets-store offering names no offering the run could rename: $(cat "$dir/pacto.yaml")"
 ! grep -q '^adapters:' "$dir/producers.yaml" || sc_fail "the copied secrets-store offering already binds adapters per environment: $(cat "$dir/producers.yaml")"
 printf '\nadapters:\n  staging:\n    ref: %s\n    values: {region: %s}\n' "$AD_REF" "$LS_REGION" >> "$dir/producers.yaml"
-reg "$PACTO" push "oci://$REG_HOST/acme/$OFFERING:$V" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
+reg "$PACTO" publish --ref "oci://$REG_HOST/acme/$OFFERING:$V" -p "$dir" --sign-key "$KEYS/org.key" >/dev/null 2>&1 \
   || sc_fail "pushing $OFFERING signed with the organization's key failed"
 OFFERING_REF="oci://$REG_HOST/acme/$OFFERING:$V@$(digest_at "acme/$OFFERING" "$V")"
 pass "published $OFFERING: the secrets-store offering bound to the awsSecretsManager adapter in staging (region $LS_REGION)"

@@ -529,7 +529,7 @@ jobs:
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash release/orchestrator/publish-oci-unit.sh dashboard-contract-bundle "$REF" "$VER" -- \
-            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-dashboard --set service.version="$VER"
+            go run ./cmd/pacto publish --ref "oci://$REF" -p ./pactos/pacto-dashboard --set service.version="$VER"
 
   # pacto-publishes: external-catalog
   # The default external catalog, published at the digest every binary of this
@@ -1184,7 +1184,7 @@ jobs:
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash release/orchestrator/publish-oci-unit.sh operator-contract-bundle "$REF" "$VER" -- \
-            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-operator --set service.version="$VER"
+            go run ./cmd/pacto publish --ref "oci://$REF" -p ./pactos/pacto-operator --set service.version="$VER"
 
   # pacto-publishes: promoter-contract-bundle
   # The promoter contract bundle (pactos/pacto-promoter) at the Kubernetes line's version, the
@@ -1234,7 +1234,7 @@ jobs:
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash release/orchestrator/publish-oci-unit.sh promoter-contract-bundle "$REF" "$VER" -- \
-            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-promoter --set service.version="$VER"
+            go run ./cmd/pacto publish --ref "oci://$REF" -p ./pactos/pacto-promoter --set service.version="$VER"
 
   # pacto-publishes: evidence-contract-bundle
   # The Evidence Server contract bundle (pactos/pacto-evidence) at the Kubernetes line's version, the
@@ -1284,7 +1284,7 @@ jobs:
           PACTO_REGISTRY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
         run: |
           bash release/orchestrator/publish-oci-unit.sh evidence-contract-bundle "$REF" "$VER" -- \
-            go run ./cmd/pacto push "oci://$REF" -p ./pactos/pacto-evidence --set service.version="$VER"
+            go run ./cmd/pacto publish --ref "oci://$REF" -p ./pactos/pacto-evidence --set service.version="$VER"
 
   # pacto-publishes: operator-chart
   # operator-image and delivery-image are sequencing dependencies, not required
