@@ -24,9 +24,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await name.fill('e2e-r610-a'); await name.press('Tab');
     await expect(view(page).locator('h1')).toHaveText('New service e2e-r610-a');
     await view(page).locator('[data-cb-remove]').click();
+    // the removal is said where the service was (goneSaid, cold test 3 lane J) and never bare: Undo stands beside it
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('e2e-r610-a was deleted.');
     await expect(undo(page), 'the one removal offers Undo, never a bare "was deleted"').toBeVisible();
-    await expect(view(page).locator('[data-cb-msg]')).not.toContainText('was deleted');
     await undo(page).click();
+    await expect(view(page).locator('[data-cb-msg]'), 'Undo takes the removal back, and its sentence with it').not.toContainText('was deleted');
     await expect(view(page).locator('h1')).toHaveText('New service e2e-r610-a');
     await expect(view(page).locator('[data-cb-remove]'), 'Undo brings the person back to the service they removed').toBeVisible();
     // removed for good once the window passes: Build a service offers nothing to continue
