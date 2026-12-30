@@ -23,8 +23,8 @@ describe('destructive controls', () => {
   it('every other refused verb stays drawn, disabled with its reason (only removals hide)', () => {
     as(['payments']);
     for (const v of VERBS.filter((x) => !['remove', 'local', 'withdraw', 'decide', 'operate', 'request'].includes(x))) {
-      const m = may({ owner: 'platform', verb: v, what: 'it' });
-      expect(m.may === 'refused' && !m.hidden, v).toBe(true);
+      expect(may({ owner: 'platform', verb: v, what: 'it' }), v).toMatchObject({ may: 'refused' });
+      expect(may({ owner: 'platform', verb: v, what: 'it' }), v).not.toHaveProperty('hidden');
     }
     expect(may({ owner: 'platform', verb: 'remove', what: 'it' })).toMatchObject({ may: 'refused', hidden: true });
   });
