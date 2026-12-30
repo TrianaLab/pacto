@@ -692,10 +692,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-missing]'), 'the empty required fields are named').toContainText(/host/);
     await expect(view(page).locator('.cb-side fieldset.ci-envv'), 'the form shows them').toContainText(/Host/);
     // kit/validation pristine: a value not given yet never disables Try; pressing it starts nothing and says it as the alert
-    await expect(view(page).locator('.cb-side [role=status][data-pending] li').filter({ hasText: /host/i }).first(), 'the plan says it as a hint first').toBeVisible({ timeout: 20_000 });
+    // the hint and the press's alert stand beside Review and Try (kit/ChangeFlow pending), whatever block is selected
+    await expect(view(page).locator('[role=status][data-pending] li').filter({ hasText: /host/i }).first(), 'the plan says it as a hint first').toBeVisible({ timeout: 20_000 });
     await expect(view(page).locator('[data-cb-preview]'), 'a value not given yet never disables Try').toBeEnabled();
     await view(page).locator('[data-cb-preview]').click();
     await expect(view(page).locator('[data-cb-preview-status]'), 'Try starts no temporary environment').toHaveCount(0);
+    await expect(view(page).locator('[data-cf-pending-alert] li').filter({ hasText: /host/i }).first(), 'the press says it as the alert beside Try').toBeVisible();
     // R15-fields: the stop is the plan's refusal at the field, said where the field is (the panel), never a check of the builder's
     await expect(view(page).locator('.cb-side [role=alert][data-code="ParameterRequired"], .cb-side .ferr').first(), 'the plan names the empty field').toContainText(/host/i, { timeout: 20_000 });
     await expect(view(page).locator('.cb-root'), 'no raw code').not.toContainText('ValuesMissing');

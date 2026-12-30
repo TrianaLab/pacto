@@ -59,6 +59,25 @@ describe("every form's Review presses through the rule (kit/ChangeFlow)", () => 
     b.click(); flushSync();
     expect(run).not.toHaveBeenCalled();
   });
+  // the did-nothing rule over the press (path-graph 25 and 34): a press that holds is answered in the flow itself, the
+  // value a hint beside Review before it and the alert after it, whatever the host draws or hides elsewhere
+  it('a press that holds says its value beside Review: the hint before, the alert after', () => {
+    const pend = { code: 'ParameterRequired', path: 'values.host', message: 'host is required' };
+    const { d } = put([pend, { code: 'HostNotAllowed', path: 'values.x', message: 'x is not allowed' }]);
+    const said = (sel: string) => [...d.querySelectorAll(sel)].map((e) => e.textContent?.trim());
+    expect(said('[role=status][data-pending]'), 'the value not given yet is a hint before the press').toEqual(['host is required']);
+    expect(said('[role=alert]')).toEqual([]);
+    d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); flushSync();
+    expect(said('[role=alert]'), 'the press moves it into the alert, the same words').toEqual(['host is required']);
+    expect(said('[data-pending]')).toEqual([]);
+  });
+  // in a flex bar (styles/views.css .bk-bar) the alert takes a row of its own as the hint does, else it shrinks to nothing
+  it('the bar gives the alert the row it gives the hint', () => {
+    const css = readFileSync(join(__dirname, '..', 'styles', 'views.css'), 'utf8');
+    const rule = css.split('\n').find((l) => l.includes(".bk-bar > [role='status']")) ?? '';
+    expect(rule, 'one rule sets both').toContain(".bk-bar > [role='alert']");
+    expect(rule).toContain('flex-basis: 100%');
+  });
   it('with nothing pending Review opens the review', () => {
     const { d, run } = put([]);
     d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); flushSync();

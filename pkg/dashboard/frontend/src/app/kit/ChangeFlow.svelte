@@ -20,7 +20,7 @@
   import type { Finding, Step } from './readiness.ts';
   import Act from './Act.svelte';
   import { lineDiff } from './lineDiff.ts';
-  import { press as pressTry } from './validation.ts';
+  import { press as pressTry, pristine, isPending } from './validation.ts';
   import { isChanging, type createBlockFlow, type Hold } from '../data/blockFlow.svelte.ts';
   import { resultOf, verbOf, whoPublishes, publishLabel, planFiles, VIEW_ONLY_WHY, verdictOf, flowSteps } from '../data/changeFlow.ts';
   import { draftChanges, draftObjects } from '../data/draftStore.ts';
@@ -37,6 +37,8 @@
   type Flow = Pick<ReturnType<typeof createBlockFlow>, 'plans' | 'busy' | 'errs' | 'ready' | 'published' | 'unconfirmed' | 'proposeTo' | 'proposed' | 'joined' | 'reset' | 'preview' | 'publish'> & { hold?: Hold | null; owner?: string; given?: string; claims?: boolean; whoSays?: string; note?: string; verb?: string; off?: string };
   // of: the planned change a sentence describes (R7-21, RC64): a wizard's one change is said in several sentences, one per
   // field it collected; Review's heading names the step, never a count of what it lists (one figure, one place)
+  // pendingLi: the host's <li> for one value not given yet (its words and its Select), else the refusal's message
+  type Judged = { code?: string; path?: string; message?: string; of?: string };
   export type Sentence = { text: string; remove?: () => void; of?: string };
   // next: the label of the button that opens the review (a two-screen flow reads Next); what: the noun after the verb on the
   // publish button (Request database)
@@ -60,8 +62,8 @@
   // gateways: the shared gateways the change routes through, each with its owner: Who publishes says why their team need not sign
   // approve (R17-12, RC101): the review signs an approval (a member cluster's), its button that verb ('Approve and sign'):
   // Publish then asks person.may to decide the object, so a signature takes the same review and fresh sign-in as a publish
-  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; pending?: readonly { code?: string; path?: string; message?: string }[]; tried?: ReadonlySet<string>; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string; said?: number };
-  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', pending = [], tried = $bindable(new Set()), notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '', said = 0 }: Props = $props();
+  type Props = { flow: Flow; kind: string; name: string; home: string; sentences: Sentence[]; edit: Snippet; approve?: string; request?: boolean; drawer?: boolean; commit?: string; next?: string; what?: string; version?: string; ver?: string; from?: From | null; bases?: Record<string, string>; checks?: Check[]; then?: Step[]; blocked?: string; pending?: readonly Judged[]; pendingLi?: Snippet<[Judged]>; tried?: ReadonlySet<string>; notes?: string[]; after?: { text: string; href: string; act: string; acts?: boolean } | null; steps?: boolean; gateways?: { name: string; owner: string }[]; done?: string; keep?: string; holds?: string; owner?: string; said?: number };
+  let { flow, kind, name, home, sentences, edit, approve = '', request = false, drawer = false, commit = '', next = '', what = '', version = '', ver = '', from = null, bases = {}, checks = [], then = [], blocked = '', pending = [], tried = $bindable(new Set()), notes = [], after = null, gateways = [], steps = true, done = '', keep = '', holds = '', owner = '', said = 0, pendingLi }: Props = $props();
   // R10 R9-05 (RC02): the team that owns what the change edits (the kind's owner when the page names none): a view-only
   // person reads who can publish it and the ask (kit/Act, WhoCan) beside the disabled Review, never only 'ask them'
   // the host's owner, else the team the flow's planned changes name, else the kind's owner
@@ -169,6 +171,11 @@
   // and Send all say n (draftChanges' objects), never 4 rows under a figure of 3
   const objs = $derived(draftObjects(shown));
   const rev = $derived(flowSteps(!!commit)[1]);
+  // the pristine rule's press (kit/validation press) is answered where it is pressed: every value not given yet stands here,
+  // beside Review (and the host's other actions that press through the same tried set, the builder's Try), as a hint, and
+  // a press that holds on it moves it into the alert, whatever the host draws elsewhere (path-graph 25 and 34: the
+  // builder's list stood in a panel a selected block hides, so Review and Try held with nothing shown)
+  const pp = $derived(pristine(pending.filter(isPending), tried));
   // removing a sentence edits the draft: the plan is read again for what is left
   const drop = (s: Sentence) => { s.remove?.(); flow.reset(); if (n > 1) void flow.preview(); };
 </script>
@@ -211,6 +218,8 @@
 {:else}{@render edit()}
   <!-- cold test 14 C2: with nothing to publish, the next step the server holds sits in the reason's place, so a reload keeps it -->
   <div class="actions"><Act action={writeDoor(host ? { owner: host, verb: approve ? 'decide' : 'publish', what: name } : { ref, verb: approve ? 'decide' : 'publish', what: name })} class="btn{n && !person.view ? ' primary' : ''}" data-cf-review="1" data-cf-n={n} busy={flow.busy} whyId="cf-why" whyShared={!n && !!after} why={offWhy([blocked, blocked], [!n, 'Add or change something first.'], [person.view, VIEW_ONLY_WHY])} onclick={() => (tried = pressTry(pending, tried, () => flow.preview()))}>{n ? next || rev : `Nothing to ${commit ? 'commit' : 'publish'}`}</Act>{#if !n && after}<span class="more" id="cf-why" data-cf-next-standing>Add or change something first. Next: <a href={after.href} data-cf-next="1" title={after.text}>{after.act}</a></span>{/if}</div>
+  {#snippet pendList(rs: Judged[])}{#each rs as r (r.code + '\u0000' + r.path + '\u0000' + r.message)}{#if pendingLi}{@render pendingLi(r)}{:else}<li>{r.message}</li>{/if}{/each}{/snippet}
+  {#if pp.alert.length}<ul class="rows" role="alert" data-cf-pending-alert>{@render pendList(pp.alert)}</ul>{/if}{#if pp.hint.length}<ul class="rows" role="status" data-pending>{@render pendList(pp.hint)}</ul>{/if}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   {#if step === 1 && drawer}<div class="cf-portal" use:toBody><div class="drawer-bg" onclick={() => flow.reset()}></div><div class="drawer" role="dialog" aria-modal="true" aria-label={rev} data-cf-drawer="1"><header><h2 data-cf-n={n}>{rev}</h2><button type="button" class="icon-btn" aria-label="Close" onclick={() => flow.reset()}>✕</button></header><div class="body">{@render review()}</div></div></div>{/if}
 {/if}
