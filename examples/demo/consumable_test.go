@@ -28,15 +28,7 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	if len(rows) != 3+starters || starters != 17 || rows["postgresql"] == nil || rows["objectstore"] == nil || rows["status-page"] == nil {
 		t.Fatalf("consumable rows = %v, want postgresql, objectstore, status-page and the 17 starter offerings (%d)", rows, starters)
 	}
-	for _, n := range []string{"objectstore", "status-page"} {
-		if p := rows[n].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
-			t.Fatalf("%s providers = %+v", n, p)
-		}
-	}
-	// M17: status-page's provider fixes every value, so a consumer has no parameter to set
-	if p := rows["status-page"].Providers[0]; len(p.Parameters) != 0 {
-		t.Fatalf("status-page parameters = %+v, want none", p.Parameters)
-	}
+	checkDemoDeclared(t, rows)
 	if p := rows["postgresql"].Providers; len(p) != 1 {
 		t.Fatalf("postgresql providers = %+v", p)
 	}
@@ -53,6 +45,21 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	// The six of the story plus the two environment offerings (source_environments.go).
 	if !strings.Contains(unknown, "8 providers") {
 		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 8 providers", unknown)
+	}
+}
+
+// checkDemoDeclared: objectstore and status-page are accepted by dana's
+// declaration, and status-page's provider fixes every value (M17), so a
+// consumer has no parameter to set.
+func checkDemoDeclared(t *testing.T, rows map[string]*fleet.ConsumableOffering) {
+	t.Helper()
+	for _, n := range []string{"objectstore", "status-page"} {
+		if p := rows[n].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
+			t.Fatalf("%s providers = %+v", n, p)
+		}
+	}
+	if p := rows["status-page"].Providers[0]; len(p.Parameters) != 0 {
+		t.Fatalf("status-page parameters = %+v, want none", p.Parameters)
 	}
 }
 
