@@ -1,0 +1,1 @@
+import{Ls as e,l as t}from"./index-D8ncMfcs.js";function n(n,r){let i=e(r,`tone`,3,`err`),a=e(r,`owner`,3,``);t(n,{state:`refused`,get r(){return r.r},get tone(){return i()},get owner(){return a()}})}export{n as t};
