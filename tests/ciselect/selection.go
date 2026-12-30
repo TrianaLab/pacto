@@ -82,6 +82,9 @@ type dashboardMap struct {
 	// each area renders: a change to an area runs their journeys in
 	// dashboard-functional.
 	Journeys map[string][]string `json:"journeys"`
+	// JourneyShards are the journey spec files each dashboard-functional
+	// journeys shard runs, dealt by their recorded times (journeyShards).
+	JourneyShards [][]string `json:"journeyShards"`
 }
 
 type routeSpecs struct {

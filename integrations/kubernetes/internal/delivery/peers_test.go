@@ -29,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -453,7 +454,7 @@ func writeGap(t *testing.T, s *RecordStore, stream string, key ed25519.PrivateKe
 	}
 	st := delivery.NewGap("c", delivery.ObjectMeta{Name: "st"}, 1, delivery.Chain{Stream: stream, Seq: 1}, a.desc.Digest.String(), "t")
 	bundle, _, _ := delivery.SignRecord(ctx, edSigner(key), st)
-	if err := s.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+	if err := s.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatal(err)
 	}
 }

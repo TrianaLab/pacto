@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 
@@ -30,11 +29,11 @@ import (
 // A deprecated newest adds a comment saying so. It is nil when no OCI
 // repository is known for provider (see [consumeRepo]) or there is nothing to
 // consume.
-func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *ContractRevision) *ConsumeSnippet {
+func consumeSnippet(q *Query, provider *ServiceRecord, newest *ContractRevision) *ConsumeSnippet {
 	if newest == nil {
 		return nil
 	}
-	repo := consumeRepo(snap, provider, newest)
+	repo := consumeRepo(q, provider, newest)
 	if repo == "" {
 		return nil
 	}
@@ -60,9 +59,9 @@ func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *Contra
 	if sn.Configuration {
 		var skeletons []string
 		var slots [][]schemax.Slot
-		sn.Entries.Configurations, skeletons, slots = configurationRefs(snap, provider, newest, cmp.Or(pinned, versionedRef(sn.Ref, newest.Version)))
+		sn.Entries.Configurations, skeletons, slots = configurationRefs(q, provider, newest, cmp.Or(pinned, versionedRef(sn.Ref, newest.Version)))
 		writeConfigurationRefs(&b, sn.Entries.Configurations, skeletons, pinned != "")
-		sn.ExposeUI = uiExposure(snap, head, sn.Entries.Configurations, skeletons, slots, pinned != "")
+		sn.ExposeUI = uiExposure(q, head, sn.Entries.Configurations, skeletons, slots, pinned != "")
 	}
 	if sn.Policy {
 		sn.Entries.Policy = &contract.Policy{Name: provider.Name, Ref: sn.Ref}
@@ -77,10 +76,10 @@ func consumeSnippet(snap *FleetSnapshot, provider *ServiceRecord, newest *Contra
 // bundle to, else the first, in order, that a consumer's resolved reference to
 // provider names (registry references only). A revision read from a local
 // directory has only the last two. It is "" when none is an OCI repository.
-func consumeRepo(snap *FleetSnapshot, provider *ServiceRecord, newest *ContractRevision) string {
+func consumeRepo(q *Query, provider *ServiceRecord, newest *ContractRevision) string {
 	var declared []string
-	for _, rel := range snap.Relationships {
-		if rel.Resolved && rel.ToService == provider.Key && strings.HasPrefix(rel.RequestedRef, contract.OCIScheme) {
+	for rel := range q.relsAt(true, provider.Key) { // the provider's own edges (relIndex), never every edge of the fleet per provider
+		if rel.Resolved && strings.HasPrefix(rel.RequestedRef, contract.OCIScheme) {
 			declared = append(declared, rel.RequestedRef)
 		}
 	}
@@ -148,7 +147,7 @@ func writeDependency(b *strings.Builder, d *contract.Dependency) {
 // configuration when there are several entries), with a selector when rev
 // declares more than one configuration, plus the values block YAML of each.
 // The ui slots of each entry's schema come third (see [uiSlots]).
-func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *ContractRevision, ref string) ([]ConsumeConfiguration, []string, [][]schemax.Slot) {
+func configurationRefs(q *Query, provider *ServiceRecord, rev *ContractRevision, ref string) ([]ConsumeConfiguration, []string, [][]schemax.Slot) {
 	var required []contract.Configuration
 	for _, cfg := range rev.Contract.Configurations {
 		if cfg.Required {
@@ -167,13 +166,13 @@ func configurationRefs(snap *FleetSnapshot, provider *ServiceRecord, rev *Contra
 		if len(rev.Contract.Configurations) > 1 {
 			e.ProviderConfiguration = cfg.Name
 		}
-		if data, path, unread := configurationSchema(snap, rev, cfg); unread == "" {
+		if data, path, unread := configurationSchema(q.snap, rev, cfg); unread == "" {
 			e.Values, e.MissingValues, skeletons[i] = valuesSkeleton(data, path)
 			doc, _ := schemax.Parse(data, path)
 			slots[i] = uiSlots(doc, schemax.Slots(doc))
 		}
 		if slots[i] == nil && cfg.Name == contract.CoreConfiguration {
-			slots[i] = adapterSlots(snap, rev, uiSlots)
+			slots[i] = adapterSlots(q.snap, rev, uiSlots)
 		}
 	}
 	return entries, skeletons, slots
@@ -366,7 +365,7 @@ type ConsumeUISlot struct {
 // uiExposure is the first entry's UI exposure, nil when no entry's schema
 // declares a ui block. head is the snippet's YAML before its
 // configurations block.
-func uiExposure(snap *FleetSnapshot, head string, entries []ConsumeConfiguration, skeletons []string, slots [][]schemax.Slot, pinned bool) *ConsumeUIExposure {
+func uiExposure(q *Query, head string, entries []ConsumeConfiguration, skeletons []string, slots [][]schemax.Slot, pinned bool) *ConsumeUIExposure {
 	i := slices.IndexFunc(slots, func(s []schemax.Slot) bool { return len(s) > 0 })
 	if i < 0 {
 		return nil
@@ -376,7 +375,7 @@ func uiExposure(snap *FleetSnapshot, head string, entries []ConsumeConfiguration
 	ui := []string{"expose: true"}
 	for _, slot := range slots[i] {
 		name := strings.TrimPrefix(slot.Path, "ui.")
-		e, skel, s := uiSlotEntry(snap, x.Configuration+"-ui-"+name, name, slot)
+		e, skel, s := uiSlotEntry(q, x.Configuration+"-ui-"+name, name, slot)
 		x.Slots = append(x.Slots, s)
 		all, skels = append(all, e), append(skels, skel)
 		ui = append(ui, name+": "+s.Configuration)
@@ -397,28 +396,28 @@ func uiExposure(snap *FleetSnapshot, head string, entries []ConsumeConfiguration
 // uiSlotEntry fills slot, the ui property slotName, with the first
 // readable, declared provider of its offering (by service key), as a
 // configuration entry named name with its values skeleton.
-func uiSlotEntry(snap *FleetSnapshot, name, slotName string, slot schemax.Slot) (ConsumeConfiguration, string, ConsumeUISlot) {
+func uiSlotEntry(q *Query, name, slotName string, slot schemax.Slot) (ConsumeConfiguration, string, ConsumeUISlot) {
 	s := ConsumeUISlot{Slot: slotName, Offering: slot.Offering, Configuration: name, Adds: slot.Description,
 		Labels: block.Labels(block.Block{Name: slot.Offering, Version: "<version>"}, "<service>", "<environment>")}
-	for _, key := range slices.Sorted(maps.Keys(snap.Services)) {
-		p := snap.Services[key]
-		if p.Offering != slot.Offering || p.Inferred() {
+	for _, key := range slices.Sorted(slices.Values(q.providersOf(slot.Offering))) { // the offering's providers, never every service per slot
+		p := q.snap.Services[key]
+		if p.Inferred() {
 			continue
 		}
 		var revs []*ContractRevision
 		for _, rk := range p.Revisions {
-			revs = append(revs, snap.Revisions[rk])
+			revs = append(revs, q.snap.Revisions[rk])
 		}
 		newest := newestReadable(slices.DeleteFunc(revs, func(r *ContractRevision) bool { return r == nil }))
 		repo := ""
 		if newest != nil {
-			repo = consumeRepo(snap, p, newest)
+			repo = consumeRepo(q, p, newest)
 		}
 		if repo == "" {
 			continue
 		}
 		ref := cmp.Or(consumePinned(repo, newest), versionedRef(contract.OCIScheme+repo, newest.Version))
-		entries, skels, _ := configurationRefs(snap, p, newest, ref)
+		entries, skels, _ := configurationRefs(q, p, newest, ref)
 		if len(entries) == 0 {
 			continue
 		}

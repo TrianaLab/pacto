@@ -160,5 +160,5 @@
 - {rule: to-decide/needs-you-list, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: to-decide/needs-you-list, path: integrations/kubernetes/docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: to-decide/needs-you-list, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
-- {rule: to-decide/needs-you-list, path: pkg/dashboard/frontend/, count: 23, owner: W2, why: "the dashboard flows rename it (section 3)"}
+- {rule: to-decide/needs-you-list, path: pkg/dashboard/frontend/, count: 22, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: to-decide/needs-you-list, path: pkg/refusal/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}

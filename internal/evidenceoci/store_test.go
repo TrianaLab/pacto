@@ -15,6 +15,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 )
 
@@ -999,7 +1000,7 @@ func TestStoreReadsBothPlacementsAfterModeFlip(t *testing.T) {
 
 	// A record held in both placements counts once.
 	sr := s.parsedRepo(subj)
-	art, err := BuildArtifact(first, subj, sr.descriptor())
+	art, err := BuildArtifact(first, subj, sr.descriptor(), ociindex.NoOwner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1307,5 +1308,26 @@ func TestStoreReadsOnlyAdmittedHistory(t *testing.T) {
 	}
 	if h := s.List(t.Context()).Health; h.Status != evidenceingest.HealthPartial || h.InvalidArtifacts != 1 {
 		t.Fatalf("health = %+v", h)
+	}
+}
+
+// TestStoreOwnsARecordByItsSubject: a store given the owner of a subject's
+// contract stamps it on the records about that subject's service only; one
+// given none stamps nothing.
+func TestStoreOwnsARecordByItsSubject(t *testing.T) {
+	subj := Subject{Registry: "r", Repository: "x/orders", Digest: "sha256:" + strings.Repeat("a", 64)}
+	s := &Store{}
+	if got := s.ownersOf(t.Context(), subj, "orders")("orders"); got != "" {
+		t.Fatalf("no owner configured: %q", got)
+	}
+	s.WithOwner(func(_ context.Context, got Subject) string {
+		if got != subj {
+			t.Fatalf("asked about %v", got)
+		}
+		return "team:orders"
+	})
+	owners := s.ownersOf(t.Context(), subj, "orders")
+	if owners("orders") != "team:orders" || owners("billing") != "" {
+		t.Fatalf("owners: %q %q", owners("orders"), owners("billing"))
 	}
 }

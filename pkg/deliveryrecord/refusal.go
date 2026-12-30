@@ -65,8 +65,9 @@ func RefusalAnchorTag(service string) string {
 
 // PushRefusal attaches a signed refusal bundle (delivery.SignRefusal) to its
 // service's anchor in repo, writing and tagging the anchor first, and confirms
-// the Referrers API lists it. Pushing the same bundle again changes nothing.
-func PushRefusal(ctx context.Context, repo *remote.Repository, bundle []byte) error {
+// the Referrers API lists it, owned as owners serves its service
+// (ociindex.Record). Pushing the same bundle again changes nothing.
+func PushRefusal(ctx context.Context, repo *remote.Repository, bundle []byte, owners ociindex.Owners) error {
 	st, _, err := delivery.OpenRefusal(bundle, func([]byte) error { return nil }) // its own signer made it
 	if err != nil {
 		return err
@@ -79,8 +80,7 @@ func PushRefusal(ctx context.Context, repo *remote.Repository, bundle []byte) er
 	if err := repo.Tag(ctx, anchor.ManifestDesc, RefusalAnchorTag(service)); err != nil {
 		return err
 	}
-	ann := map[string]string{AnnBundleContent: "dsse-envelope", AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: st.Predicate.At}
-	ann[ociindex.AnnObject] = service
+	ann := ociindex.Record(owners, map[string]string{AnnBundleContent: "dsse-envelope", AnnPredicateType: delivery.PredicatePublishRefusal, AnnAt: st.Predicate.At, ociindex.AnnObject: service})
 	indexFields(ann, "publish-refusal")
 	art := ocireferrer.Build(delivery.BundleMediaType, delivery.BundleMediaType, bundle, &anchor.ManifestDesc, ann)
 	if err := ocireferrer.Push(ctx, repo, art); err != nil {

@@ -88,7 +88,7 @@ type payloadDoc struct {
 // subjectDesc is the descriptor the registry resolved for the contract revision;
 // it must address subj's digest, because that descriptor is the only thing that
 // decides what the evidence is evidence OF.
-func BuildArtifact(rec evidenceingest.Record, subj Subject, subjectDesc ocispec.Descriptor) (Artifact, error) {
+func BuildArtifact(rec evidenceingest.Record, subj Subject, subjectDesc ocispec.Descriptor, owners ociindex.Owners) (Artifact, error) {
 	if err := validateRecord(rec, subj); err != nil {
 		return Artifact{}, err
 	}
@@ -105,16 +105,16 @@ func BuildArtifact(rec evidenceingest.Record, subj Subject, subjectDesc ocispec.
 	// The registry index's shared keys (pkg/ociindex), so the audit log lists
 	// an accepted record, usage and cost figures included, like any other
 	// and the index folds it past its window by its time. Each is a value of
-	// rec, so the digest stays a function of the record.
-	annotations := map[string]string{
-		ociindex.AnnAction:  ActionAccepted,
-		ociindex.AnnActor:   rec.Envelope.Producer.ID,
-		ociindex.AnnObject:  rec.Service,
-		ociindex.AnnCreated: rec.AcceptedAt.UTC().Format(time.RFC3339),
-	}
-	if rec.Cluster != "" {
-		annotations[acceptedClusterAnnotation] = rec.Cluster
-	}
+	// rec, so the digest stays a function of the record, and the owner the
+	// subject's contract declares for its service, a function of the
+	// immutable subject.
+	annotations := ociindex.Record(owners, map[string]string{
+		ociindex.AnnAction:        ActionAccepted,
+		ociindex.AnnActor:         rec.Envelope.Producer.ID,
+		ociindex.AnnObject:        rec.Service,
+		ociindex.AnnCreated:       rec.AcceptedAt.UTC().Format(time.RFC3339),
+		acceptedClusterAnnotation: rec.Cluster,
+	})
 	return ocireferrer.Build(ArtifactType, PayloadMediaType, payload, &subjectDesc, annotations), nil
 }
 

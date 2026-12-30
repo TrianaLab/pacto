@@ -1042,7 +1042,8 @@ func restingState(ev StepEvaluation) (string, string) {
 	case ev.Running == "" && ev.Operation == "" && ev.Counts.Total == ev.Counts.After:
 		return "idle", "Nothing has moved into " + env + " yet."
 	case ev.Running == "" && ev.Operation == "":
-		return "idle", "Nothing has moved into " + env + " yet; a new version passes " + words.Count(ev.Counts.Total-ev.Counts.After, "gate", "gates") + " on the way in."
+		// the gates it passes are the step's own list beside this line; the sentence counts none (one figure, one place)
+		return "idle", "Nothing has moved into " + env + " yet; a new version passes its gates on the way in."
 	case ev.Operation == "" && ev.Candidate != "" && ev.Candidate != ev.Running && person:
 		return "clear", ver + " can move into " + env + "; a person approves it once it is proposed."
 	case ev.Operation == "" && ev.Candidate != "" && ev.Candidate != ev.Running:

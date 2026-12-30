@@ -23,8 +23,8 @@ describe('TodoRail', () => {
     const app = mount(TodoRail, { target: document.body, props: { model, decide: { items: model!.decide, ask: {} as never } } });
     flushSync();
     expect([...document.querySelectorAll('[data-mq-review]')].map((e) => (e as HTMLElement).dataset.mqReview)).toEqual(['d1.1.0']);
-    // R12: the figure is the served todo.decide (pkg/facts), drawn by FactFig: … while it is read, never a client count
-    expect(document.querySelector('[data-decide-n]')!.textContent).toMatch(/^… /);
+    // one figure, one place: Delivery's decide list counts nothing; how many wait is Home's To decide figure
+    expect(document.querySelector('[data-decide-n]')).toBeNull();
     unmount(app); document.body.innerHTML = '';
   });
   it('is busy and counts nothing while the list is unread, then counts what it read', () => {
@@ -184,7 +184,7 @@ describe('To decide: the count equals the rows it draws', () => {
       flushSync();
       const rows = document.querySelectorAll('#todo-rail .mq-l .mq-i').length;
       // R12: the count is the served todo.decide; while it is read it says … in every state, never the rows' length
-      expect(document.querySelector('#mq-n')?.textContent, st.join(',')).toBe('…');
+      expect(document.querySelector('#mq-n'), `${st.join(',')}: the decide list counts nothing`).toBeNull();
       expect(rows, st.join(',')).toBe(st.filter((x) => x !== 'written').length);
       expect(document.querySelectorAll('[data-sending]').length, st.join(',')).toBe(st.filter((x) => x === 'window' || x === 'sending').length);
       expect(document.querySelectorAll('[data-sending] button').length, `${st.join(',')}: the Undo shows inside the window only`).toBe(w >= 0 ? 1 : 0);

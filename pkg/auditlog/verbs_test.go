@@ -23,7 +23,7 @@ func TestEveryVerbFindsWhatTheLiveWritersRecord(t *testing.T) {
 		return &ociindex.Entry{Fields: ociindex.Fields{Kind: kind, Action: ann[ociindex.AnnAction]}}
 	}
 	op := func(typ string) *ociindex.Entry {
-		return entry(ociindex.KindDecision, deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: typ}}}))
+		return entry(ociindex.KindDecision, deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: typ}}}, ociindex.NoOwner))
 	}
 	approval := func(d delivery.Decision) *ociindex.Entry {
 		return entry(ociindex.KindDecision, deliveryrecord.ApprovalAnnotations(delivery.ApprovalStatement{Predicate: delivery.ApprovalPredicate{Decision: d}}))

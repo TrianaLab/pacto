@@ -220,7 +220,7 @@ describe('the day-2 operations dialog', () => {
     const plan = vi.spyOn(api, 'deliveryPlan').mockResolvedValue({ predicted: 'Rejected', conflicts: ['x'] } as never);
     const g = frame();
     await settle();
-    expect(g.querySelector('.ops-facts')!.textContent).toContain('ResourceQuota pods: pods 36 of 40 used, room for 4 more');
+    expect(g.querySelector('.ops-facts')!.textContent).toContain('ResourceQuota pods: pods 36 of 40 used, room for 4 more pods');
     g.querySelector<HTMLButtonElement>('[data-op^="scale-override|"]')!.click();
     await settle();
     expect(document.querySelector('[role=dialog] input[data-opf=replicas]')!.closest('label')!.textContent).toContain('From 0 to 7: ResourceQuota pods leaves room for 4 more pods (3 run now)');

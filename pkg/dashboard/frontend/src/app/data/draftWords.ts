@@ -7,7 +7,8 @@ import { whoSaid, session } from '../../lib/session.svelte.ts';
 import { teamSaid } from '../../lib/team.ts';
 
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
-const what = (d: Pick<Draft, 'kind' | 'name'>) => `${d.kind}${d.name ? ' ' + d.name : ''}`;
+// what a draft changes; on its object's own page (here) it is "this <kind>", never the page's name again
+const what = (d: Pick<Draft, 'kind' | 'name'>, here = '') => (here && d.name === here ? `this ${d.kind}` : `${d.kind}${d.name ? ' ' + d.name : ''}`);
 // A draft's title says what it changes, from the fields the server lists (cold test 12 C18: two drafts read the same);
 // its credit names who planned it, and says agent only when an agent did.
 // R17-06 (RC46): an edit operation names the part it changes (add_dependencies changes the dependencies, attach the
@@ -25,13 +26,13 @@ export const draftDue = (d: { owner?: string }, when: string): string =>
   `it lapses on ${when} unless ${teamSaid(draftOwner(d)) || 'a person who may publish it'} publishes it`;
 // A draft planned on no published revision (no baseDigest) starts its block: it is named new, per instance (audit r2 V05, RC47).
 // R5-02 (RC08): a new service started from a golden path lists as the service it makes (the server's kind and origin)
-export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }): string {
-  if (d.origin) return `New ${what(d)} from the golden path ${d.origin}`;
+export function draftTitle(d: Pick<Draft, 'kind' | 'name' | 'fields' | 'baseDigest'> & { origin?: string }, here = ''): string {
+  if (d.origin) return `New ${what(d, here)} from the golden path ${d.origin}`;
   // R6-10: the platform map is the platform's one map, never a new ladder: a gate edit names the gates it changes
   if (d.kind === 'ladder' && d.name === 'platform-map') return (d.fields ?? []).some((f) => /\bgates?\b/.test(f)) ? 'Change the gates of the platform map' : 'Change the platform map';
   const ws = [...new Set((d.fields ?? []).map(fieldWord))];
-  if (ws.length && !d.baseDigest) return `New ${what(d)}`; // a create shows its fields in its review, never as an edit's
-  return ws.length ? `Change ${andList(ws)} of ${what(d)}` : what(d);
+  if (ws.length && !d.baseDigest) return `New ${what(d, here)}`; // a create shows its fields in its review, never as an edit's
+  return ws.length ? `Change ${andList(ws)} of ${what(d, here)}` : what(d, here);
 }
 // R14-32 (RC89): an agent's draft names the person it was written for (onBehalfOf), the same words pacto block drafts and
 // pacto_block_drafts print (pkg/blockdraft Byline): a draft never loses the person it is for

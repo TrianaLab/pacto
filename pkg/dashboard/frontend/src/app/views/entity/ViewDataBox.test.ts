@@ -30,7 +30,8 @@ describe('a data box\'s page', () => {
     const t = page({ runs: [{ name: 'r1', status: 'failed', at: '2026-11-01T02:00:00Z', kind: 'databaseNative', reason: 'the bucket refused the write.' }] }, ['prod'], {}, 'env=prod');
     await settle();
     const c = t.querySelector('[data-db-failed]')!;
-    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed; the last: the bucket refused the write.');
+    expect(c.textContent?.replace(/\s+/g, ' ')).toContain('1 run failed.');
+    expect(c.getAttribute('title')).toBe('The last: the bucket refused the write');
     expect(c.querySelector('[data-db-failed-next]')).not.toBeNull();
   });
   it('says the schedule in words before anything else, and the retention in days', () => {
@@ -123,7 +124,7 @@ describe('a data box\'s page', () => {
     const t = page({ ended: [{ namespace: 'prod', name: 'pw-restore-3', type: 'restore', phase: 'Concluded', by: 'alice@example.com', created: '2026-12-14T12:04:00Z', outcome: 'Superseded', reason: 'a newer restore replaces it', finished: '2026-12-14T12:10:00Z' }] }, ['prod']);
     const li = t.querySelector('[data-db-ended-op="Superseded"]')!;
     // r14 M7: a person who is not signed in reads in full, never a name guessed from the identity
-    expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com at .+ replaced at .+: a newer restore replaces it$/);
+    expect(li.textContent).toMatch(/^– Restore asked for by alice@example\.com .+ ago replaced .+ ago: a newer restore replaces it$/);
     expect(li.querySelector('a')!.getAttribute('href')).toContain('pw-restore-3');
   });
   it('cold test 12 C8: says what a restore can start from as the record has it, and links a point in time it cannot do to its fix', async () => {
@@ -134,7 +135,9 @@ describe('a data box\'s page', () => {
     const said = t.querySelector('[data-db-restore-from]')!;
     expect(said.textContent).toBe('Restores from a backup (1 backup kept). Scheduled backups need no bucket. Point-in-time restore needs a backup bucket. Set a backup bucket on database.');
     expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
-    expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
+    // text diet: a run row names the run; its kind in words is its tooltip
+    expect(t.querySelector('[data-db-run="succeeded"]')!.textContent).toContain('db-1302');
+    expect(t.querySelector('[data-db-run="succeeded"] .more[title]')!.getAttribute('title'), 'kinds in words').toBe('database backup');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     serveFacts({ 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     t = page({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } }, ['prod']);

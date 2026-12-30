@@ -66,7 +66,7 @@ var homeOf = map[string]string{
 	"environment":           "#/delivery",
 	"environment.offerings": "#/offerings",
 	"history":               "#/delivery/history",
-	"agents":                "#/delivery/autonomy",
+	"agents":                "#/settings/agents",
 	"agent":                 "#/settings",
 	"settings":              "#/settings",
 	"stage":                 "#/stages/:service/:env",

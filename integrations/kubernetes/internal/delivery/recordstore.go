@@ -23,6 +23,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 )
@@ -266,8 +267,9 @@ func resolve(ctx context.Context, repo *remote.Repository, digest string) (*plac
 // subjects first and the anchor last, so a record on the anchor means every
 // placement exists. The anchor placement goes in the stream's mode; the
 // others are native referrers (locate kept only those). Each placement's
-// AnnRegistryMode says how that copy was written.
-func (s *RecordStore) write(ctx context.Context, bundle []byte, st delivery.Statement, l locations) error {
+// AnnRegistryMode says how that copy was written, and owners its owner
+// (ociindex.Record).
+func (s *RecordStore) write(ctx context.Context, bundle []byte, st delivery.Statement, l locations, owners ociindex.Owners) error {
 	chain := st.Predicate.Chain
 	ann := map[string]string{
 		deliveryrecord.AnnBundleContent: "dsse-envelope",
@@ -276,7 +278,7 @@ func (s *RecordStore) write(ctx context.Context, bundle []byte, st delivery.Stat
 		deliveryrecord.AnnStream:        chain.Stream,
 		deliveryrecord.AnnSeq:           strconv.FormatInt(chain.Seq, 10),
 	}
-	maps.Copy(ann, deliveryrecord.IndexAnnotations(st))
+	maps.Copy(ann, deliveryrecord.IndexAnnotations(st, owners))
 	build := func(p *place) ocireferrer.Artifact {
 		subject, a := p.desc, maps.Clone(ann)
 		a[deliveryrecord.AnnRegistryMode] = string(p.mode)

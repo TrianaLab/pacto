@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -491,7 +492,17 @@ func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetI
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("toRevisionKey", err)
 	}
-	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
+	// one analysis per change per query: the changes page's POST and its impact facts (factPortability) read the same
+	// pair, and the analysis is the route's whole cost (1.3 s in the demo's wasm engine at x100)
+	type analysed struct {
+		res *impact.Result
+		err error
+	}
+	a := q.Memo("dashboard.impact\x00"+oldRef+"\x00"+newRef+"\x00"+strconv.FormatBool(b.IncludeObserved), func() any {
+		res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
+		return analysed{res, err}
+	}).(analysed)
+	res, err := a.res, a.err
 	if err != nil {
 		return nil, impactHTTPError(ctx, err)
 	}

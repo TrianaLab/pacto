@@ -1994,7 +1994,7 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 		Service: serviceEntityRef(s), OfferingProvenance: s.OfferingProvenance, Ownership: serviceOwnership(q.snap, s), Summary: s.Summary, CurrentRevision: current,
 		Versions:       q.offeringProviderVersions(s, ""),
 		Interfaces:     interfacesPreview(nil, nil, nil, q.snap.GeneratedAt),
-		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q.snap, s, newest),
+		Configurations: cfgs, Policies: pols, Consume: consumeSnippet(q, s, newest),
 		Availability: x.providerAvailability(s), Drift: s.OfferingDrift,
 	}
 	if newest != nil {

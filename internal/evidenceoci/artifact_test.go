@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/finding"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
@@ -68,7 +69,7 @@ func testRecord(s Subject) evidenceingest.Record {
 
 func mustBuild(t *testing.T, rec evidenceingest.Record, s Subject) Artifact {
 	t.Helper()
-	art, err := BuildArtifact(rec, s, subjectDescOf(s))
+	art, err := BuildArtifact(rec, s, subjectDescOf(s), ociindex.NoOwner)
 	if err != nil {
 		t.Fatalf("BuildArtifact: %v", err)
 	}
@@ -202,7 +203,7 @@ func TestBuildArtifact_RejectsMismatchedRecord(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			rec := testRecord(s)
 			mutate(&rec)
-			if _, err := BuildArtifact(rec, s, subjectDescOf(s)); !errors.Is(err, ErrInvalidArtifact) {
+			if _, err := BuildArtifact(rec, s, subjectDescOf(s), ociindex.NoOwner); !errors.Is(err, ErrInvalidArtifact) {
 				t.Fatalf("error = %v, want ErrInvalidArtifact", err)
 			}
 		})
@@ -215,7 +216,7 @@ func TestBuildArtifact_RejectsOversizedPayload(t *testing.T) {
 	s := testSubject(t)
 	rec := testRecord(s)
 	rec.Findings[0].Message = strings.Repeat("x", maxPayloadBytes+1)
-	if _, err := BuildArtifact(rec, s, subjectDescOf(s)); !errors.Is(err, ErrInvalidArtifact) {
+	if _, err := BuildArtifact(rec, s, subjectDescOf(s), ociindex.NoOwner); !errors.Is(err, ErrInvalidArtifact) {
 		t.Fatalf("error = %v, want ErrInvalidArtifact", err)
 	}
 }
@@ -225,7 +226,7 @@ func TestBuildArtifact_RejectsOversizedPayload(t *testing.T) {
 func TestBuildArtifact_RejectsForeignSubjectDescriptor(t *testing.T) {
 	s := testSubject(t)
 	desc := ocispec.Descriptor{MediaType: ocispec.MediaTypeImageManifest, Digest: digest.Digest(digestB), Size: 10}
-	if _, err := BuildArtifact(testRecord(s), s, desc); !errors.Is(err, ErrInvalidArtifact) {
+	if _, err := BuildArtifact(testRecord(s), s, desc, ociindex.NoOwner); !errors.Is(err, ErrInvalidArtifact) {
 		t.Fatalf("error = %v, want ErrInvalidArtifact", err)
 	}
 }
@@ -356,7 +357,7 @@ func TestDecodePayload_RejectsInvalidEnvelope(t *testing.T) {
 			}
 			// The write path refuses the same record, so the server can never publish
 			// evidence its own reader would then count as invalid and jam itself on.
-			if _, err := BuildArtifact(rec, s, subjectDescOf(s)); !errors.Is(err, ErrInvalidArtifact) {
+			if _, err := BuildArtifact(rec, s, subjectDescOf(s), ociindex.NoOwner); !errors.Is(err, ErrInvalidArtifact) {
 				t.Errorf("BuildArtifact = %v, want ErrInvalidArtifact", err)
 			}
 		})
@@ -546,5 +547,25 @@ func TestDecodePayload_AcceptsLegacyPascalCaseFindings(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got.Findings, rec.Findings) {
 		t.Fatalf("findings = %+v, want %+v", got.Findings, rec.Findings)
+	}
+}
+
+// TestAcceptedRecordCarriesItsOwner: an accepted record names the owner its
+// subject's contract declares for its service (ociindex.Record), so a
+// retired service's evidence stays in its team's Audit log.
+func TestAcceptedRecordCarriesItsOwner(t *testing.T) {
+	s := testSubject(t)
+	art, err := BuildArtifact(testRecord(s), s, subjectDescOf(s), func(o string) string {
+		return map[string]string{"orders": "team:orders"}[o]
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m ocispec.Manifest
+	if err := json.Unmarshal(art.Manifest, &m); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.Annotations[ociindex.AnnOwner]; got != "team:orders" {
+		t.Fatalf("owner %q, want team:orders", got)
 	}
 }

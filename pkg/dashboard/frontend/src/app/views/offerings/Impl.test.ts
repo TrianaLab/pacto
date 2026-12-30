@@ -28,16 +28,16 @@ const impl = {
 };
 
 it('How it is built: one node per adapter with where it serves and what it writes, never an unjudged one as conformant, and each consumer\'s portability (M16 phase 10)', () => {
-  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql', asks: 'size, storage' });
+  const t = at(Impl as never, { impl: { ...impl, adapters: [{ ...impl.adapters[0], target: 'postgresql.cnpg.io/v1/Cluster' }, impl.adapters[1]] }, name: 'postgresql' });
   const rows = [...t.querySelectorAll('[data-impl-adapters] li')].map((l) => l.textContent!.replace(/\s+/g, ' ').trim());
-  expect(rows[0]).toContain('postgresql 1.0.0What teams ask for: size, storage');
-  expect(rows[0]).toContain('cloudnativepgHow it is provided: Default, every environment except prod');
+  expect(rows[0]).toContain('postgresql 1.0.0What teams ask for');
+  expect(rows[0]).toContain('cloudnativepgDefault, every environment except prod');
   // cold test 14 M23: the kind by its name, its API group in the title; no separator left dangling after the proof word
   expect(rows[0]).toContain('ClusterWrites');
   expect(rows[0]).not.toContain('postgresql.cnpg.io/v1/Cluster');
   expect(t.querySelector('[data-impl-adapters] li dd[title]')!.getAttribute('title')).toBe('postgresql.cnpg.io/v1/Cluster');
   expect(rows.every((r) => !/·\s*$/.test(r))).toBe(true);
-  expect(rows[1]).toContain('aws-rdsHow it is provided: Override for prod');
+  expect(rows[1]).toContain('aws-rdsOverride for prod');
   expect(t.querySelector('[data-impl-adapters] li:nth-child(2) .stn:nth-child(3)')!.className, 'an unjudged adapter is never conformant').toContain('st-unknown');
   expect(rows[1]).toContain('no proof read');
   expect(t.querySelector('#impl-h')!.textContent, 'the heading names the section and counts nothing (text diet)').toBe('How it is built');
@@ -399,7 +399,7 @@ it('offers the cloud accounts Pacto knows from its producers', async () => {
 it('cold test 14 M23: an offering\'s settings read in words and an API kind by its name', async () => {
   const { kindLabel, settingsWords } = await import('../../data/api/canonical.ts');
   expect(kindLabel('catalog.pacto.trianalab.io/v1 PostgreSQL')).toBe('PostgreSQL');
-  expect(settingsWords(0, 7)).toBe('7 settings teams can change');
-  expect(settingsWords(2, 1)).toBe('1 setting teams can change, 2 fixed by its owner');
+  expect(settingsWords(0, 7)).toBe('settings teams can change');
+  expect(settingsWords(2, 1)).toBe('settings teams can change, some fixed by its owner');
   expect(settingsWords(0, 0)).toBe('nothing teams can change');
 });

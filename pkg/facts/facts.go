@@ -284,6 +284,9 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 	if s.Window == "" && slices.Contains(d.Scopes, sWindow) {
 		s.Window = "30d"
 	}
+	// a cluster is named as its page names it (#/clusters/<name>): the answer reads it by its id, and echoes the name asked
+	asked := s.Cluster
+	s.Cluster = clusterID(in.Q, s.Cluster)
 	type answer struct {
 		f   Fact
 		err error
@@ -323,7 +326,22 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 	}
 	f := a.f
 	f.Rows = slices.Clone(f.Rows)
+	f.Scope.Cluster = asked
 	return f, nil
+}
+
+// clusterID is the id of the cluster named name (a cluster's names are unique, fleet disambiguates them), else name as
+// given: an id already, or no cluster Pacto reads.
+func clusterID(q *fleet.Query, name string) string {
+	if name == "" {
+		return ""
+	}
+	for _, c := range q.ClusterSummaries() {
+		if c.Name == name && c.ID != "" {
+			return c.ID
+		}
+	}
+	return name
 }
 
 // Page is f's rows from offset on, at most n of them (n < 0 keeps every row

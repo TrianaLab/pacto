@@ -38,8 +38,8 @@ describe('the To do moves only with an announced event (R14-20)', () => {
   it('a move of the reader\'s own To do is said once; one inside their own write\'s window is not', async () => {
     scope.mine = [{ label: 'payments', key: 'team:payments' }];
     const at = Date.now() + 10 * OWN_MS;
-    expect(announceMoved('todo.view', { team: 'team:payments' }, 18, 19, at)).toMatch(/1 new thing to do: Pacto read a change nobody on this page made\. Your to-do is 19 now\./);
-    expect(ui.toast).toMatch(/Your to-do is 19 now/);
+    expect(announceMoved('todo.view', { team: 'team:payments' }, 18, 19, at)).toBe('Something new to do: Pacto read a change nobody on this page made.');
+    expect(ui.toast).not.toMatch(/\d/);
     expect(announceMoved('todo.view', { team: 'team:media' }, 3, 4, at), 'another scope than the badge').toBe('');
     expect(announceMoved('todo.decide', { team: 'team:payments' }, 3, 4, at), 'a part, said by its sum').toBe('');
     markOwn(at);

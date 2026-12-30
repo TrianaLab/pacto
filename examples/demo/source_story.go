@@ -301,10 +301,9 @@ func (w *storyWorld) wroteBlock(who string, p block.Plan, ref block.Ref, draft b
 	case draft:
 		e.action = "proposed"
 	case p.Change.Action == block.ActionRetire || p.Change.Action == block.ActionDelete:
-		e.object, e.version, e.action, e.repo = p.Change.Name, p.Change.Version, "retired", "retired/"+p.Change.Name
-		if !slices.Contains(auditServices(w.fold.cur.Load()), p.Change.Name) {
-			e.action = "removed" // the last version's retire removed the service, the word the Remove service dialog uses
-		}
+		// the one rule of every surface (block.RemovalAction): removed when no version of the object is left
+		e.object, e.version, e.repo = p.Change.Name, p.Change.Version, "retired/"+p.Change.Name
+		e.action = block.RemovalAction(p.Change, slices.Contains(auditServices(w.fold.cur.Load()), p.Change.Name))
 	}
 	if r := acceptanceOf(p); r != nil && !draft {
 		e.object, e.repo = r.Service, "accepted/"+r.Service

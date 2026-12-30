@@ -136,8 +136,8 @@ describe('Metrics', () => {
     expect([...document.querySelectorAll('.cost-v [data-cur]')].map((x) => x.getAttribute('data-cur'))).toEqual(['EUR', 'USD']);
     expect(document.querySelector('.cost-v [data-cur="EUR"]')?.textContent).toMatch(/EUR\s?500/);
     expect([...document.querySelectorAll('.cost-bars[data-cur="EUR"] .t1')].map((x) => x.textContent)).toEqual(['payments', 'orders']);
-    // idle is a share of everything the EUR source read: 100 of 600
-    expect(document.querySelectorAll('.kpi .v')[1].textContent).toBe('17% · 0%');
+    // idle is an amount in each currency (one figure, one place: a share of spend is no registered figure)
+    expect(document.querySelectorAll('.kpi .v')[1].textContent).toMatch(/^EUR\s?100(\.00)? · USD\s?0(\.00)?$/);
     // the window is the person's to pick, the same four as every Metrics tab (R9-02: the Cost tab dropped This month, which
     // reads the last 30 days and says so); Showing names the teams it reads
     expect(document.body.textContent).toMatch(/Showing:/);
@@ -153,11 +153,11 @@ describe('Metrics', () => {
     app = mount(ViewMetrics, { target: document.body, props: { stats: stats as never, route: at('#/metrics?window=7') } });
     flushSync();
     // the coverage chart's answer says match and completeness now, completeness with its fraction
-    expect([...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'Is the fleet getting easier to check?')?.querySelector('.fa, details .fa')?.textContent).toBe('Match 25% · completeness 35%, 39 of 111 fully described.');
+    expect([...document.querySelectorAll('figure')].find((f) => f.querySelector('.fq')?.textContent === 'Is the fleet getting easier to check?')?.querySelector('.fa, details .fa')?.textContent).toBe('Match and completeness per bucket, the newest point now.');
     expect(document.querySelector('svg.lc')?.getAttribute('aria-label')).toBe('Match from 25% to 25%; Completeness from 35% to 35%');
     const dot = document.querySelector<HTMLElement>('.dl .dot2')!;
     expect(parseFloat(dot.style.left)).toBeLessThan(90);
-    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0', '2.5\u00a0h', '5\u00a0h']);
+    expect([...document.querySelectorAll('.dlt.axis b')].map((b) => b.textContent)).toEqual(['0\u00a0h', '2.5\u00a0h', '5\u00a0h']);
     // the Showing filter sits in the header row, as showMount places it
     expect(document.querySelector('.ph .show-f')).not.toBeNull();
     expect(document.querySelector('#show-row')).toBeNull();
@@ -401,8 +401,8 @@ describe('ops paged list', () => {
 describe('time to prod verdict (M16 phase 11)', async () => {
   const { trendOf } = await import('./ops.ts');
   it('compares the newer half of the weeks with a value against the older half, lower is faster', () => {
-    expect(trendOf([null, 22, 6, 22, 3, 21, 21, 22, 6, null, 10, 3.7, 3.7]).word).toMatch(/^Faster, down \d+%$/);
-    expect(trendOf([2, 2, 4, 4]).word).toBe('Slower, up 100%');
+    expect(trendOf([null, 22, 6, 22, 3, 21, 21, 22, 6, null, 10, 3.7, 3.7]).word).toBe('Faster');
+    expect(trendOf([2, 2, 4, 4])).toMatchObject({ word: 'Slower', pct: 100 });
     expect(trendOf([3, 3.05]).word).toBe('About the same');
     expect(trendOf([null, 5, null]).tone).toBe('unknown');
   });

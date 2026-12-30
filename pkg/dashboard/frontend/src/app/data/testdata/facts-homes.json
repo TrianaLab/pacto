@@ -1,6 +1,6 @@
 {
  "agent.identities": "#/settings",
- "agents.autonomy": "#/delivery/autonomy",
+ "agents.autonomy": "#/settings/agents",
  "audit.events": "#/audit",
  "audit.events.err": "#/audit",
  "audit.events.neutral": "#/audit",

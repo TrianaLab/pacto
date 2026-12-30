@@ -54,10 +54,11 @@ describe('R10-07: drafts keyed to object and source (RC46)', () => {
     removeDraft(older.key);
     expect(store.all().filter((r) => r.kind === 'wizard').map((r) => r.source)).toEqual(['run:b']);
   });
-  it('every list of drafts in this browser offers Discard through the one removal, and its heading figure is keyed', () => {
+  it('every list of drafts in this browser offers Discard through the one removal, and its heading draws no count', () => {
     const src = readFileSync(join(__dirname, '..', '..', 'kit', 'PendingDrafts.svelte'), 'utf8');
     expect(src).toMatch(/data-draft-discard=\{l\.key\}[^>]*onclick=\{\(\) => removeDraft\(/);
-    expect(src).toMatch(/figAttrs\('drafts\.pending'/);
+    // one figure, one place: drafts.pending is Build's figure; a list of them elsewhere names its rows, never their count
+    expect(src).not.toMatch(/figAttrs\('drafts\.pending'/);
     expect(src, 'the heading counts this page only, never "N of all"').not.toMatch(/at\.all > at\.total/);
   });
   it('every waiting proposal Build\'s catalog lists offers Withdraw as Pending drafts does, to who may withdraw it (R11-07)', () => {

@@ -217,7 +217,11 @@ func generate(root string) (*selectionMap, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute, Journeys: journeys}
+	journeyShards, err := journeyShards(root)
+	if err != nil {
+		return nil, err
+	}
+	m.Dashboard = dashboardMap{Inputs: inputs, Full: dashFull, E2E: dashboardE2, Routes: routes, AnyRoute: anyRoute, Journeys: journeys, JourneyShards: journeyShards}
 	return m, nil
 }
 

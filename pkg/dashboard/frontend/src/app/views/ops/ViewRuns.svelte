@@ -2,8 +2,6 @@
   import Ago from '../../kit/Ago.svelte';
   import { wordOf } from '../../data/states.ts';
   import { joinParts } from '../../../lib/format.ts';
-  import { figAttrs } from '../../data/figures.ts';
-  import { metricFact } from '../../data/facts.registry.ts';
   import { hrefFor } from '../../router.ts';
   import Empty from '../../kit/Empty.svelte';
   import { RUN_PER, METRICS, ageWords, windowWords } from '../../data/ax/reads.ts';
@@ -46,26 +44,26 @@
   const win = $derived(p.get('window') || '90');
   const obj = $derived({ service: p.get('svc') || '', env: p.get('env') || '', services: p.get('svcs')?.split(',').filter(Boolean) ?? null, domain: p.get('dom') || '', cluster: p.get('clu') || '', box: p.get('box') || '' });
   const chips = $derived([...chipsOf(obj, win, p.get('show') === 'all' || !p.get('show') ? '' : p.get('show')!, p.get('envs') ? p.get('envs')!.split(',') : runs?.environments ?? []), ...(obj.service || obj.services?.length || obj.domain || obj.cluster ? [] : ['every service you see'])]);
-  const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, total, chips, runs.leadTime) : '');
+  const header = $derived(runs && METRICS.includes(metric as never) ? recordsHeader(metric as never, chips, runs.leadTime) : '');
   const page = $derived(pageParam('rrp', Infinity, p));
   const cols: Col<RunRecord & { _muted?: boolean }>[] = [{ l: 'Run', w: '25%', v: runLabel }, { l: 'Environment', w: '10%', v: runEnvWord }, { l: 'Verdict', w: '15%', v: (r) => (r.gate ? verdict(r) || 'Unknown' : runGateWord(r)) }, { l: 'Outcome', w: '15%', v: (r) => runOutcomeWord(r, metric) }, { l: 'When', w: '20%', v: (r) => localStamp(r.recordedAt) }, { l: 'Consumers', w: '10%', num: true, v: (r) => consumers(r) ?? 'Unknown' }];
   const close = $derived(wq(pathOf(), { run: '' }));
 </script>
 
 <!-- the way back keeps the window and the Showing the figure was read in (unified audit round 1, U14) -->
-<Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" n={runs ? plural(runs.total, 'record') : ''} asOf={runs?.asOf} purpose="Every run Pacto recorded, over time." />
+<Crumb parts={[['Metrics', wq('#/metrics', { window: p.get('window') || '', show: p.get('show') || '' })], ['Run records']]} /><PageHeader title="Run records" asOf={runs?.asOf} purpose="Every run Pacto recorded, over time." />
 <!-- R4-10 (RC13): the figure the records make up is always shown and chosen in one control, the bare page's default too
      (it was silently "changes checked" beside a lead-time list of another size) -->
 <div class="hchips"><label class="fld inline" data-runs-metric><span>Records of</span><select value={metric} onchange={(e) => (location.hash = wq(pathOf(), { metric: e.currentTarget.value, verdict: '', rrp: '' }))}>{#each METRICS as m (m)}<option value={m}>{metricLabel(m!)}</option>{/each}</select></label>{#each chips as c (c)}<span class="tag" data-runs-chip>{c}</span>{/each}{#if weekLabel}<a class="fchip" href={wq(pathOf(), { week: '', rrp: '' })}>{weekLabel} ×</a>{/if}</div>
-{#if header}<p class="lead" data-runs-header {...(metricFact(metric) ? figAttrs(metricFact(metric)!, p.get('envs') || obj.env || obj.service) : {})} data-fig-value={runs?.leadTime && metric === 'leadTime' ? runs.leadTime.joined : total}>{header}</p>{/if}
+{#if header}<p class="lead" data-runs-header>{header}</p>{/if}
 {#if !runs}
   <Empty title="Run records are unknown" why="This Pacto reads no run records repository: set --stats-registry to read the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
 {:else}
   <!-- text diet (2026-12-29): a run row is what ran, its verdict chip, where it ended, its value and when; who ran it, its
        consumers, coverage, artifact and Audit record are its drawer's (?run=) -->
   {#snippet row(r: RunRecord)}<li title={joinParts([actor(r).replace(/^ · /, ''), sub(r)])}><span class="k"><a href={wq(pathOf(), { run: r.id })} title={r.newRevision || undefined}>{runLabel(r)}</a></span><span>{#if r.gate}<Sw status={verdictTone(verdict(r))} word={verdict(r) || 'unknown'} />{:else}<span class="more">{runGateWord(r)}</span>{/if}</span><span>{runOutcomeWord(r, metric)}{#if r.environment}{' in '}<span data-run-env>{r.environment}</span>{/if}{#if valueOf.get(r.id)}{' · '}<b data-run-value>{valueOf.get(r.id)}</b>{/if}</span><span class="more"><Ago at={r.recordedAt} />{#if r.images?.[0]}{' · '}<Identifier full={r.images[0]} shown="image" />{:else if r.to}{' · '}<Identifier full={r.to} shown="artifact" />{/if}</span></li>{/snippet}
-  <Fig question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
-    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<!-- R14-13 (RC60): the empty state offers the wider window it names, never "widen the window" with no control --><Empty title="No run record makes up this figure" why={`The figure counts 0 ${windowWords(win)} in this scope.${win === '90' ? ' 90 days is the widest window Metrics offer.' : ' A wider window may hold older records.'}`} act={win === '90' ? null : { label: 'Show the last 90 days', href: wq(pathOf(), { window: '90', page: '' }) }} />{/if}
+  <Fig fig="metric" question="Which runs make up this figure?" answer="Each record is signed by the recorder: what ran, the gate verdict, the consumers it judged and the images it shipped.">
+    {#if R.length}<PagedList items={R} {row} key="rrp" per={RUN_PER} total={runs.total} label="run records" />{:else}<!-- R14-13 (RC60): the empty state offers the wider window it names, never "widen the window" with no control --><Empty title="No run record makes up this figure" why={`No record makes up this figure ${windowWords(win)} in this scope.${win === '90' ? ' 90 days is the widest window Metrics offer.' : ' A wider window may hold older records.'}`} act={win === '90' ? null : { label: 'Show the last 90 days', href: wq(pathOf(), { window: '90', page: '' }) }} />{/if}
   </Fig>
   <Tv><Table {cols} rows={R} label="Run records" {total} {page} pageKey="rrp" per={RUN_PER} /></Tv>
   {#if one}

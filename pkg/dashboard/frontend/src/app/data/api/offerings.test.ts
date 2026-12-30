@@ -244,6 +244,11 @@ describe('familyOf', () => {
 
 // cold test 12 C13: a request's steps follow delivery, and its facts are the ones its kind produces
 describe('the request steps', () => {
+  it('reads the server\'s claim phase first: a requested claim waits at Approved on every read of this page (rule 7 oneword)', async () => {
+    const { requestAt, REQUEST_STATES } = await import('./offerings.ts');
+    for (const draft of [false, true]) for (const published of [false, true]) for (const undelivered of [false, true]) for (const uses of [false, true])
+      expect(REQUEST_STATES[requestAt(draft, published, { uses, claim: 'requested', provisioning: [], owner: '' } as never, undelivered)], `draft ${draft}, published ${published}, uses ${uses}`).toBe('Approved');
+  });
   it('waits at Approved while the published version runs nowhere, and creates only once delivered', async () => {
     const { requestAt, REQUEST_STATES } = await import('./offerings.ts');
     const st = { uses: true, provisioning: [], owner: '' };

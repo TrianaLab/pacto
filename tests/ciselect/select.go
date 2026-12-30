@@ -139,7 +139,7 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	}
 	r.Functional, r.Paths = []legShard{}, []legShard{}
 	if slices.ContainsFunc(changed, func(f string) bool { return matchAny(m.Dashboard.Inputs, f) }) {
-		r.Functional, r.Paths = functional(r.DashboardJourneys), shards(pathsLeg)
+		r.Functional, r.Paths = functional(r.DashboardJourneys, m), shards(pathsLeg)
 	}
 	return r
 }
@@ -182,7 +182,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 }
 
 func everything(m *selectionMap, reason string) result {
-	r := result{All: true, Reason: reason, EngineShards: []string{"app", "examples", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil), Paths: shards(pathsLeg)}
+	r := result{All: true, Reason: reason, EngineShards: []string{"app", "examples", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil, m), Paths: shards(pathsLeg)}
 	r.KindGroups = m.Kind.Groups
 	r.KindOwn = m.Kind.Own
 	return r
@@ -461,12 +461,13 @@ type fnLeg struct {
 // functionalLegs are dashboard-functional's legs, in matrix order. The
 // crawl's slice is every Of-th route width (crawl.mjs), so each of its 48
 // shards is two of the old 96: about 26 minutes at the heaviest, inside the
-// step's 35. Each journeys shard is two of the old 12. The detectors stay on
+// step's 35. The journeys' shards are the map's (JourneyShards: spec files
+// dealt by their recorded times), PR of them in a sample. The detectors stay on
 // 16, where the heaviest shard already takes 40 minutes. facts is the behavioural
 // divergence detector (e2e-functional/fact-divergence.mjs): two fixture-persona
 // combos a shard, every shard on a pull request too, since no sample of it holds
 // one figure to every surface.
-var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 6, 2}, {"detectors", 16, 2}, {"facts", 4, 4}}
+var functionalLegs = []fnLeg{{"gate", 1, 1}, {"crawl", 48, 6}, {"journeys", 0, 3}, {"detectors", 16, 2}, {"facts", 4, 4}}
 
 // pathsLeg is path-graph (unified audit plan, amendment 2026-12-18): every edge
 // of every flow in 192 parts of its own job (with the legs above they would pass
@@ -492,10 +493,20 @@ const (
 
 // functional is dashboard-functional's matrix: every shard of every leg, but
 // no journeys when no journey walks what the change alters (journeys "none").
-func functional(journeys []string) []legShard {
+// A journeys shard names its spec files (Specs).
+func functional(journeys []string, m *selectionMap) []legShard {
 	out := []legShard{}
 	for _, l := range functionalLegs {
-		if l.Leg == "journeys" && journeys != nil && len(journeys) == 0 {
+		if l.Leg == "journeys" {
+			if journeys == nil || len(journeys) > 0 {
+				for i, files := range m.Dashboard.JourneyShards {
+					specs := make([]string, len(files))
+					for j, f := range files {
+						specs[j] = journeyDir + "/" + f
+					}
+					out = append(out, legShard{Leg: l.Leg, Shard: i + 1, Of: len(m.Dashboard.JourneyShards), Specs: strings.Join(specs, " ")})
+				}
+			}
 			continue
 		}
 		for i := 1; i <= l.Of; i++ {

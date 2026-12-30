@@ -271,6 +271,8 @@ describe('the entity pages', () => {
     // and the step's gate results are served (pkg/facts step.*)
     serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' }, 'step.checks|||||pay/prod': F(7, 'gate'), 'step.checksPassing|||||pay/prod': F(7, 'gate'),
       'step.checksFailing': F(0, 'gate'), 'step.checksWaiting': F(0, 'gate'), 'step.checksUnknown': F(0, 'gate'), 'step.checksNotRun': F(0, 'gate'), 'step.checksNotHere': F(0, 'gate'), 'step.checksAccepted': F(0, 'gate') });
+    // one figure, one place: the count is drawn on its home, the service's page (a Stage's page names the section only)
+    location.hash = '#/services/pay';
     app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass

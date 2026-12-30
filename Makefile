@@ -264,22 +264,23 @@ test-browser-layout-full:
 # use case, plus the CLI/MCP parity journeys) and the detector suite (e2e-functional/run.sh; FAST=1 and ONLY="<jobs>"
 # pass through, e2e-functional/jobs.yaml lists the jobs) and path-graph, every edge of every flow (FN_LEG=paths, part i of
 # n from FN_SHARD=i/n). FN_LEG picks gate, crawl, journeys, detectors, paths or all
-# (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
+# (all runs the first three); FN_SHARD=i/n slices crawl, journeys and the detector jobs; FN_SPECS (CI: the journeys shard's spec files, dealt by their recorded times in tests/ciselect) runs those journey files instead of a --shard slice; FN_GREP narrows the journeys to a --grep over their titles (none runs none; tests/ciselect
 # computes it from the use-case catalog). The demo is served on FN_PORT. CI runs it in the dashboard-functional job.
 FN_PORT ?= 8026
 FN_LEG ?= all
 FN_SHARD ?= 1/1
 FN_GREP ?=
+FN_SPECS ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
-	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
+	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node --test e2e-functional/*.test.mjs && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
 	$(if $(filter crawl journeys detectors paths facts all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)
 	$(if $(filter detectors,$(FN_LEG)),cd pkg/dashboard/frontend && PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist JOB_SHARD=$(FN_SHARD) bash e2e-functional/run.sh)
 	$(if $(filter paths,$(FN_LEG)),cd pkg/dashboard/frontend && PG_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=path-graph-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
 	$(if $(filter facts,$(FN_LEG)),cd pkg/dashboard/frontend && FD_PARTS=$(lastword $(subst /, ,$(FN_SHARD))) ONLY=fact-divergence-$$(( $(firstword $(subst /, ,$(FN_SHARD))) - 1 )) PW_SUITE_PORT=$(PW_SUITE_PORT) BASE="http://127.0.0.1:$(PW_SUITE_PORT)/index.html?live=0" SERVE=../../../examples/demo/dist bash e2e-functional/run.sh)
-	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts --shard=$(FN_SHARD)$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
+	$(if $(filter journeys all,$(FN_LEG)),$(if $(filter none,$(FN_GREP)),@echo "no journey walks what this change alters; skipped",cd pkg/dashboard/frontend && PW_FUNCTIONAL_PORT=$(FN_PORT) PACTO_BIN=$(CURDIR)/.functional-pacto npx playwright test -c playwright.functional.config.ts $(if $(FN_SPECS),$(FN_SPECS),--shard=$(FN_SHARD))$(if $(FN_GREP), --pass-with-no-tests --grep '$(FN_GREP)')))
 
 # The dashboard screenshots in docs/assets/screenshots, captured from the built WASM
 # demo at 1600x1000 in both themes, so they are reproducible rather than hand-made.

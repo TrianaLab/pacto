@@ -96,7 +96,7 @@ type domainWriter struct {
 var domainWriters = []domainWriter{
 	{deliveryrecord.IndexAnnotations, func(*tracer) (out []string, _ bool) {
 		for _, ty := range delivery.Types() {
-			out = append(out, deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: ty.ID}}})[ociindex.AnnAction])
+			out = append(out, deliveryrecord.IndexAnnotations(delivery.Statement{Predicate: delivery.RecordPredicate{Type: &delivery.RecordType{ID: ty.ID}}}, ociindex.NoOwner)[ociindex.AnnAction])
 		}
 		return out, true
 	}},

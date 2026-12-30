@@ -113,7 +113,7 @@ func (s *Service) ciScanService(ctx context.Context, env sysDeps, reg publish.Re
 	}
 	tools := newExecTools(dir, env.run, reg)
 	tools.scanPath = env.scanPath
-	r, err := publish.Refresh(ctx, reg, tools, publish.RefreshInput{Publish: c.Publish, Service: row.Service, Versions: row.Versions, VEX: vex, MaxScanAge: opts.MaxScanAge})
+	r, err := publish.Refresh(ctx, reg, tools, publish.RefreshInput{Publish: c.Publish, Service: row.Service, Owners: publish.DeclaredOwners(c), Versions: row.Versions, VEX: vex, MaxScanAge: opts.MaxScanAge})
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", row.Service, err)
 	}

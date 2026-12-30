@@ -717,7 +717,7 @@ func (s *Service) PushExport(ctx context.Context, res *ExportHelmResult, opts Ex
 	body, _ := json.Marshal(exportRecord{Action: "exported", Actor: res.Actor, Object: exportedObject, Version: res.Version,
 		Clusters: res.Clusters, Missing: res.Missing, AsOf: res.AsOf, Completeness: res.Completeness})
 	record, err := publish.AttachRecord(ctx, reg, repo, subject, ExportRecordType, body,
-		map[string]string{ociindex.AnnAction: "exported", ociindex.AnnActor: res.Actor, ociindex.AnnObject: exportedObject})
+		ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnAction: "exported", ociindex.AnnActor: res.Actor, ociindex.AnnObject: exportedObject})) // the fleet export is the platform's, no team's
 	if err != nil {
 		return nil, fmt.Errorf("pushed and signed %s@%s, but recording the export failed: %w", repo, digest, err)
 	}

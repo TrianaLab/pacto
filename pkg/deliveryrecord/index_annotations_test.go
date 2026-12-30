@@ -20,16 +20,18 @@ func TestIndexAnnotations(t *testing.T) {
 		Actor:  &delivery.RecordActor{User: "alice"},
 		Time:   delivery.RecordTime{Finished: "2026-12-04T10:00:00Z"},
 	}}
-	want := map[string]string{ociindex.AnnAction: "promote", ociindex.AnnActor: "alice", ociindex.AnnObject: "checkout", ociindex.AnnCreated: "2026-12-04T10:00:00Z"}
-	if got := IndexAnnotations(st); !maps.Equal(got, want) {
+	// the record carries the owner the fleet serves for its service when written, so a retired service's history stays its team's
+	owners := func(o string) string { return map[string]string{"checkout": "team:payments"}[o] }
+	want := map[string]string{ociindex.AnnAction: "promote", ociindex.AnnActor: "alice", ociindex.AnnObject: "checkout", ociindex.AnnCreated: "2026-12-04T10:00:00Z", ociindex.AnnOwner: "team:payments"}
+	if got := IndexAnnotations(st, owners); !maps.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 	bare := delivery.Statement{Predicate: delivery.RecordPredicate{Intent: delivery.RecordIntent{Stage: delivery.RecordStage{Name: "checkout-prod"}},
 		Policy: &delivery.StageSpec{}, Actor: &delivery.RecordActor{}}}
-	if got := IndexAnnotations(bare); !maps.Equal(got, map[string]string{ociindex.AnnObject: "checkout-prod"}) {
+	if got := IndexAnnotations(bare, owners); !maps.Equal(got, map[string]string{ociindex.AnnObject: "checkout-prod"}) {
 		t.Fatalf("bare: got %v", got)
 	}
-	if got := IndexAnnotations(delivery.Statement{}); len(got) != 0 {
+	if got := IndexAnnotations(delivery.Statement{}, owners); len(got) != 0 {
 		t.Fatalf("empty: got %v", got)
 	}
 	// R14-12 (RC33): the record names the run it decides (the operation uid, the run record's id) and how it ended, so a
@@ -37,7 +39,7 @@ func TestIndexAnnotations(t *testing.T) {
 	failed := st
 	failed.Predicate.Intent.UID = "0c7dca91-7c97-382b-cb85-26cbcd240155"
 	failed.Predicate.Outcome = &delivery.RecordOutcome{Result: delivery.Failed, Reason: "VerifyFailed"}
-	got := IndexAnnotations(failed)
+	got := IndexAnnotations(failed, owners)
 	if got[ociindex.AnnRun] != failed.Predicate.Intent.UID || got[ociindex.AnnOutcome] != "Failed" {
 		t.Fatalf("failed run: got %v", got)
 	}

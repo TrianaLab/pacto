@@ -661,7 +661,7 @@ jobs:
   # (every control of every mapped and extra route at 1440 and 390, with its copy, layout, console and link checks,
   # compared with controls-baseline.json) on 48 shards, each every 48th route width, so one heavy route's two widths land
   # on two shards (on 48 shards of whole routes, the heaviest routes ran past the 35 minutes), the journey
-  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) on 6 with two workers each (on 2, both ran past the 35 minutes; three workers to a runner slowed the engine's boot past a test's 90 s), and the detector suite
+  # specs (a happy and an edge path per use case, and the CLI/MCP parity journeys) with two workers each (three workers to a runner slowed the engine's boot past a test's 90 s), their spec files dealt over the shards by their recorded times (e2e-functional/journey-times.json, tests/ciselect journeyShards; Playwright's --shard cut equal test counts and the slow shard ran past the 35 minutes), and the detector suite
   # (e2e-functional/run.sh: the route landmarks, the domain model, the vqa matrix in its FAST tier of 390 and 1440, axe,
   # the taint and CSP jobs; the full widths and the collapsed-sidebar pass run in layout-full.yml) on 16, one job at a time
   # (on 8 with two jobs at a time, reads on a two-core runner outlasted the jobs' waits). The journeys run the use cases the change can alter
@@ -708,6 +708,7 @@ jobs:
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+          FN_SPECS: ${{ matrix.specs }} # a journeys shard's spec files, dealt by their recorded times (tests/ciselect journeyShards)
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Every edge of every flow over the built WASM demo
         if: matrix.leg == 'paths'
@@ -769,6 +770,7 @@ jobs:
         timeout-minutes: 35
         env:
           FN_GREP: ${{ needs.changes.outputs.dashboard_journeys }}
+          FN_SPECS: ${{ matrix.specs }} # a journeys shard's spec files, dealt by their recorded times (tests/ciselect journeyShards)
         run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Every edge of every flow over the built WASM demo
         if: matrix.leg == 'paths'

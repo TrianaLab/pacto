@@ -19,15 +19,12 @@ const pct = (a: number, b: number) => (b ? Math.round((a * 100) / b) : null);
 // tally: Home, its Metrics section, a team page and `pacto fleet facts --team` read one number (R11-01, RC12)
 export function figServices(_map?: unknown): Fig {
   const sc = homeScope();
-  const [all, d, i, x] = (['services', 'services.declared', 'services.inferred', 'services.external'] as const).map((k) => fact(k, sc));
-  if ([all, d, i, x].some((f) => f.state === 'loading')) return { value: '…', label: 'services: reading' };
+  const all = fact('services', sc);
+  if (all.state === 'loading') return { value: '…', label: 'services: reading' };
   if (all.state !== 'known') return { value: 'Unknown', label: 'services: Pacto read no fleet' };
-  // a part Pacto cannot tell is said unknown, never 0
-  if (d.state !== 'known' || i.state !== 'known') return { value: fmt(all.total), label: 'services: Pacto cannot tell how many are declared or inferred' };
-  // RC12: services is the services in scope, declared and inferred, the number a team's or a domain's list holds; the outside
-  // systems they call are their own figure beside it, never counted in
-  const ext = x.state === 'known' ? (x.total ? `; they call ${fmt(x.total)} outside ${x.total === 1 ? 'system' : 'systems'}` : '') : '; the outside systems they call are unknown';
-  return { value: fmt(all.total), label: `services: ${fmt(d.total)} declared, ${fmt(i.total)} inferred${ext}` };
+  // RC12: services is the services in scope, declared and inferred, the number a team's or a domain's list holds. One
+  // figure, one place: how many are declared or inferred and the outside systems they call are Home's figures (their home)
+  return { value: fmt(all.total), label: 'services, declared and inferred' };
 }
 
 // figMatch, figComplete: the served match and complete (pkg/facts, a percent of the fleet map's tallies over the Showing's

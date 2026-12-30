@@ -132,8 +132,9 @@ func (s *Service) firstStarterImport(ctx context.Context, k *block.Kernel, c blo
 	version := c.Start.Catalog.Version
 	now := s.env().now().UTC()
 	body, _ := json.Marshal(starterRecord{Action: StarterImported, Actor: StarterActor, Catalog: res.Catalog, At: now.Format(time.RFC3339), Entries: res.Entries}) // plain data
-	ann := map[string]string{ociindex.AnnAction: StarterImported, ociindex.AnnActor: StarterActor,
-		ociindex.AnnObject: "the starter catalog " + version, ociindex.AnnCreated: now.Format(time.RFC3339)}
+	// the starter catalog is the installation's own object, which no team owns
+	ann := ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnAction: StarterImported, ociindex.AnnActor: StarterActor,
+		ociindex.AnnObject: "the starter catalog " + version, ociindex.AnnCreated: now.Format(time.RFC3339)})
 	reg := s.env().publishRegistry()
 	d, err := reg.Write(ctx, repo, publish.Blob(starterRecordType, body, ann))
 	if err == nil {

@@ -33,6 +33,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -408,7 +409,7 @@ func TestRecorderGapOfARecreatedStage(t *testing.T) {
 	st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "payments-prod", Namespace: ns, UID: "old-stage"}, 1,
 		delivery.Chain{Stream: "cid/prod/payments-prod", Seq: 1}, a.desc.Digest.String(), "t")
 	bundle, _, _ := delivery.SignRecord(ctx, re.rec.Signer, st)
-	if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+	if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatal(err)
 	}
 	re.concluded("ship", 2, delivery.Succeeded)
@@ -477,7 +478,7 @@ func TestRecorderRefusesToFork(t *testing.T) {
 		head := re.getStage().Status.Stream.Head
 		st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "x"}, 9, delivery.Chain{Stream: "cid/dev/x", Seq: 2, Parent: head}, a.desc.Digest.String(), "t")
 		bundle, _, _ := delivery.SignRecord(ctx, re.rec.Signer, st)
-		if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+		if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 			t.Fatal(err)
 		}
 		re.setStage(func(s *delivery.StageStatus) { s.Stream.Seq = 2 })
@@ -504,7 +505,7 @@ func TestRecorderRefusesToFork(t *testing.T) {
 		st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "x"}, 9, delivery.Chain{Stream: "cid/prod/payments-prod", Seq: 2,
 			Parent: re.getStage().Status.Stream.Head}, a.desc.Digest.String(), "t")
 		bundle, _, _ := delivery.SignRecord(ctx, edSigner(mallory), st)
-		if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+		if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 			t.Fatal(err)
 		}
 		re.setStage(func(s *delivery.StageStatus) { s.Stream.Seq = 2 })
@@ -929,7 +930,7 @@ func TestRecorderRevokesAKeyWithoutFreezing(t *testing.T) {
 	st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "x"}, 9, delivery.Chain{Stream: "cid/prod/payments-prod", Seq: 2,
 		Parent: re.getStage().Status.Stream.Head}, a.desc.Digest.String(), "t")
 	bundle, _, _ := delivery.SignRecord(ctx, edSigner(re.key), st)
-	if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+	if err := re.rec.Store.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatal(err)
 	}
 	// And one it backdates to the seq it already signed: not its history, so
@@ -937,7 +938,7 @@ func TestRecorderRevokesAKeyWithoutFreezing(t *testing.T) {
 	back := delivery.NewGap("cid", delivery.ObjectMeta{Name: "y"}, 9, delivery.Chain{Stream: "cid/prod/payments-prod", Seq: 1},
 		a.desc.Digest.String(), "t")
 	bundle, _, _ = delivery.SignRecord(ctx, edSigner(re.key), back)
-	if err := re.rec.Store.write(ctx, bundle, back, locations{anchor: a}); err != nil {
+	if err := re.rec.Store.write(ctx, bundle, back, locations{anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatal(err)
 	}
 	re.setStage(func(s *delivery.StageStatus) { s.Stream.Seq = 2 })
