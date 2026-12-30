@@ -52,6 +52,9 @@ export function enhanceSelects(root: ParentNode = document) {
     const lby = sel.getAttribute('aria-labelledby');
     if (lby) { cb.setAttribute('aria-labelledby', lby); lb.setAttribute('aria-labelledby', lby); } else { cb.setAttribute('aria-label', name || 'Choose'); lb.setAttribute('aria-label', name || 'Choose'); }
     sel.after(wrap); sel.classList.add('dd-native'); sel.tabIndex = -1; sel.setAttribute('aria-hidden', 'true');
+    // the select is hidden now, so focusing it focuses its combobox: every caller's sel.focus() (a "pick another" button, a
+    // deep link to the field) reaches the control the person sees, and a select focused before it was drawn over hands on
+    sel.focus = (o?: FocusOptions) => cb.focus(o); if (document.activeElement === sel) cb.focus();
     let act = -1, typed = '', typedT: ReturnType<typeof setTimeout> | undefined;
     const opts = () => [...sel.options];
     // cold test 12 B2: the trigger renders from the selected option, always: a value set in code, options the page replaces
@@ -248,8 +251,6 @@ export function focusField(find: () => HTMLElement | null | undefined, max = 30)
       for (let d = el.closest('details'); d; d = d.parentElement?.closest('details') ?? null) d.open = true;
       const t = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') ?? el : el;
       t.scrollIntoView?.({ block: 'center' }); t.focus();
-      // a select the dropdown enhancer draws over only after this (.dd-native, its combobox beside it) hands the focus on
-      if (t === el && el.tagName === 'SELECT') for (let k = 1; k <= 10; k++) setTimeout(() => { const b = el.matches('.dd-native') ? el.nextElementSibling?.querySelector<HTMLElement>('.dd-btn') : null; if (b && (document.activeElement === el || document.activeElement === document.body)) b.focus(); }, k * 100);
       done(t);
     };
     go();

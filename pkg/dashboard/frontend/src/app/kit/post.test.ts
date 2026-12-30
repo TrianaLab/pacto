@@ -23,6 +23,14 @@ describe('enhanceSelects', () => {
     $('small').dispatchEvent(text);
     expect(text.defaultPrevented, 'the label text still focuses the combobox').toBe(true);
   });
+  it('hands any focus of the hidden select to its combobox, before and after it is drawn over (dead "Check another pair")', () => {
+    document.body.innerHTML = '<label>From<select id="a"><option>1</option></select></label><label>To<select id="b"><option>2</option></select></label>';
+    $<HTMLSelectElement>('#b').focus();
+    enhanceSelects();
+    expect(document.activeElement, 'a select focused before the enhancer ran').toBe($('#b').nextElementSibling!.querySelector('.dd-btn'));
+    $<HTMLSelectElement>('#a').focus();
+    expect(document.activeElement, 'a caller focusing the select reaches what the person sees').toBe($('#a').nextElementSibling!.querySelector('.dd-btn'));
+  });
   it('puts a themed combobox beside the native select, which keeps the value and fires change', () => {
     document.body.innerHTML = '<label for="s">Environment <small>hint</small><select id="s"><option value="a">Alpha</option><option value="b">B&lt;eta</option></select></label>';
     const sel = $<HTMLSelectElement>('#s'); let changed = 0; sel.addEventListener('change', () => changed++);

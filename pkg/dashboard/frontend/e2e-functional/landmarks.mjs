@@ -25,7 +25,9 @@ const ids = map.routes.map((r) => r.id);
 ok(new Set(ids).size === ids.length, 'route ids are unique');
 
 const probe = (W) => {
-  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  // checkVisibility: the content of a closed <details> keeps a box in Chrome (content-visibility: hidden), so a size alone
+  // read a folded heading as shown, at whatever top its hidden box had (Settings' History chip, 'Pacto dashboard' at 1288)
+  const vis = (e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return e.checkVisibility() && r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
   const txt = (e) => (e.textContent || '').replace(/\s+/g, ' ').trim();
   const norm = (s) => s.split(' ').filter((t) => t && !/\d/.test(t)).join(' ');
   const m = document.querySelector('main');

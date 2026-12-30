@@ -60,7 +60,9 @@ await p.go('#/sources');
 ok((await p.locator('#app .srcmap').count()) === 1 && (await p.locator('#app .srcmap .sm-core').count()) === 1, 'Data sources: one diagram with Pacto in the center');
 const groups = await p.$$eval('#app .srcmap .sg .h4', (x) => x.map((e) => e.textContent.trim().toLowerCase()));
 ok(['clusters', 'delivery', 'provisioning', 'portals', 'registry', 'ci', 'observability', 'pacto installations'].every((n) => groups.some((x) => x.startsWith(n))), `groups by role around it (${groups.join(', ')})`);
-ok((await p.locator('#app .srcmap .src-c').count()) === 12 && (await p.$$eval('#app .srcmap .src-c', (x) => x.every((e) => /connected|partial|installed|missing|joined|Unknown/.test(e.textContent)))), 'each kind of the twelve shows its status in words');
+// the status word is the product's own (srcSt and the cluster word, drawn by Sw in .src-st): a kind shows one, whatever it says
+const kinds = await p.$$eval('#app .srcmap .src-c', (x) => x.map((e) => [e.querySelector('b')?.textContent.trim(), e.querySelector('.src-st')?.textContent.trim() || '']));
+ok(kinds.length === 12 && kinds.every(([, w]) => /\p{L}{3,}/u.test(w)), `each kind of the twelve shows its status in words (${kinds.map(([k, w]) => `${k}: ${w || 'none'}`).join('; ')})`);
 ok((await p.locator('#app .ph a.btn.primary', { hasText: 'Connect a data source' }).count()) === 1 && !(await p.locator('#app .ph a', { hasText: 'Add a cluster' }).count()), 'one Connect flow: Connect a data source, no second Add a cluster button');
 ok(!(await p.locator('#app .int-sec, #app .src-grid, #app .cov, #app table').count()), 'no duplicate cards, sections or tables');
 const c = await p.evaluate(() => { const m = document.querySelector('.srcmap').getBoundingClientRect(), k = document.querySelector('.sm-core').getBoundingClientRect(); return { x: (k.left + k.width / 2 - m.left) / m.width, y: (k.top + k.height / 2 - m.top) / m.height }; });
