@@ -91,11 +91,11 @@ describe('the checks on a step', () => {
   });
   it('says the effective value of each check on the step', () => {
     const R = ruleWords('Declared readiness at least 80');
-    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 80 } })).toBe('80');
-    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 70, maxScore: 90 } })).toBe('70 to 90');
-    expect(effectiveOf({ type: 'readiness', rule: R, block: 'r' }, { type: 'readiness', minScore: 70 })).toBe('70');
+    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 80 } })).toBe('score 80');
+    expect(effectiveOf({ type: 'readiness', rule: R, threshold: { minScore: 70, maxScore: 90 } })).toBe('scores 70 to 90');
+    expect(effectiveOf({ type: 'readiness', rule: R, block: 'r' }, { type: 'readiness', minScore: 70 })).toBe('score 70');
     expect(effectiveOf({ type: 'person', rule: R, block: 'a' }, { approvers: ['team:payments-leads'] })).toBe('team payments-leads');
-    expect(effectiveOf({ type: 'waves', rule: R, threshold: { waves: 3 } })).toBe('3 waves');
+    expect(effectiveOf({ type: 'waves', rule: R, threshold: { waves: 3 } })).toBe('moves in 3 waves');
     expect(effectiveOf({ type: 'budget', rule: R, threshold: { budgetMin: 25 } })).toBe('25% left');
     expect(effectiveOf({ type: 'soak', rule: R, threshold: { window: '2h' } })).toBe('2h');
     expect(effectiveOf({ type: 'check', rule: R })).toBe('on');

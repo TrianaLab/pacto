@@ -18,7 +18,7 @@ test.describe('UC-METRICS', () => {
     await prom.click();
     await settled(page);
     await expect(page).toHaveURL(/#\/metrics\/runs\?.*metric=promotions/);
-    await expect(view(page).locator('[data-runs-header]')).toContainText(/\d+ |Unknown/);
+    await expect(view(page).locator('[data-runs-header]')).toContainText(/^Promotions/);
     await expect(view(page).locator('[data-runs-chip]').first()).toHaveText('last 90 days');
     await expect(view(page).locator('[data-runs-chip]').filter({ hasText: 'payments-service' })).toHaveCount(1);
   });

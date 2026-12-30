@@ -48,7 +48,8 @@ import { seenTone } from '../../data/facts.ts';
   const draftsSum = $derived.by(() => {
     // the server's total of drafts waiting (draftsTotal); which of them are unsigned and from an agent, in words
     const D = m.declare?.drafts ?? [], u = D.filter((d) => !d.signed), agents = u.length > 0 && u.every((d) => d.asker.class === 'agent');
-    return `${m.declare?.draftsTotal ?? 0} waiting${u.length ? ` · ${u.length === D.length ? 'all' : 'some'}${agents ? ' from agents' : ''}, unsigned` : ''}`;
+    // how many wait is the drafts list's own (its pager): the summary says whether, and whose
+    return `${(m.declare?.draftsTotal ?? 0) ? 'waiting' : 'none waiting'}${u.length ? ` · ${u.length === D.length ? 'all' : 'some'}${agents ? ' from agents' : ''}, unsigned` : ''}`;
   });
   // the Withdraw draft: with the drafts open, the newest draft the reader may withdraw (the one author rule, kit/del.ts
   // mayDel: its author, or the team that owns the service for a draft an agent proposed); the workload stays inferred

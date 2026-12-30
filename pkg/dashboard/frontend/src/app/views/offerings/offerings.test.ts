@@ -290,7 +290,7 @@ describe('the catalog pages', () => {
     show('#/offerings/postgresql', { page: { ...page({}, d3), facts: { cs: [{ n: 'billing', st: 'ok' }, { n: 'orders', st: 'unknown' }], envs: ['production'], envsPartial: false, total: 2, hidden: 0 } } });
     await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 2 services.');
-    expect(document.body.textContent).toContain('2 services request it');
+    expect(document.body.textContent).toContain('Services request it');
     expect(document.body.textContent).not.toContain('3 services request it');
   });
 
@@ -318,7 +318,7 @@ describe('the catalog pages', () => {
     show('#/offerings/postgresql', { page: { ...page({}, detail), facts: { cs: [{ n: 'billing', st: 'ok' }], envs: ['production'], envsPartial: false, total: 64, hidden: 0 } } });
     await settle();
     expect(document.querySelector('.ph-verdict')?.textContent).toBe('Used by 64 services.');
-    expect(document.body.textContent).toContain('64 services request it');
+    expect(document.body.textContent).toContain('Services request it');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/offerings/postgresql', { page: page({ requestable: false, owner: 'infra-data' }) });
     expect(document.querySelector('[data-request]'), 'no Request that dead-ends').toBeNull();
@@ -526,7 +526,7 @@ describe('the catalog pages', () => {
     unmount(app!); app = undefined; document.body.innerHTML = '';
     show('#/build/golden-paths/http-service', { gp: g });
     expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
-      'How a developer uses it', 'What does it start from, and what did it create?', 'Bundled offerings …', 'Audit log', 'What Pacto writes on every object it creates']);
+      'How a developer uses it', 'What does it start from, and what did it create?', 'Bundled offerings', 'Audit log', 'What Pacto writes on every object it creates']);
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect([...document.querySelectorAll('.ph-actions .btn')].map((b) => b.textContent?.trim())).toEqual(['See it as teams see it', 'Ask an agent', 'More', '{ } Code']);
     expect([...document.querySelectorAll('.ph-more .ovm-i')].map((b) => b.textContent?.trim())).toEqual(['Change owner', 'Retire golden path', 'Delete golden path']);

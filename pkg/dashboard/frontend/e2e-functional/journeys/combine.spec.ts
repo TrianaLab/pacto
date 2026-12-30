@@ -27,7 +27,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await open(page, `#/build/service/${SVC}?env=${ENV}`);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     // the rail says how before anything is selected, so the gesture is found without help
-    await expect(view(page).locator('[data-cb-combine-hint]')).toContainText('Shift-click two or more blocks to combine them');
+    await expect(view(page).locator('[data-cb-combine-hint]')).toContainText('Shift-click blocks to combine them');
     const blocks: string[] = [];
     for (const o of ['postgresql', 'objectstore', 'cache']) blocks.push(await pal(page, o));
     // Shift-click two, then Shift+Enter on the third: the keyboard selects the same way

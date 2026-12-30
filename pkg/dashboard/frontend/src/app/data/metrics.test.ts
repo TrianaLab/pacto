@@ -33,16 +33,10 @@ itS('says a count of one in the singular', () => {
   exS(metricSaid('leadTime', 1, true)).toBe('typical lead time');
 });
 
-// R11-02 (RC13): a non-zero rate never reads 0%, and a chart's bucket unit is its axis's. The delivered figures' environment
-// set and denominator are the server's (examples/demo TestMetricsSurfacesReadOneSelector runs the reads on the demo and
-// scale fleets); metrics.object.test.ts holds the strip and the Metrics page to the very same reads.
-import { rateSaid, bucketUnit } from './metrics.ts';
-it('a non-zero rate never reads 0%, and no promotion reads no rate', () => {
-  expect(rateSaid({ rate: 0, bad: 4 })).toBe('under 1%');
-  expect(rateSaid({ rate: 0, bad: 0 })).toBe('0%');
-  expect(rateSaid({ rate: 3, bad: 4 })).toBe('3%');
-  expect(rateSaid({ rate: null, bad: 0 })).toBeNull();
-});
+// R11-02 (RC13): a chart's bucket unit is its axis's. The delivered figures' environment set and denominator are the
+// server's (examples/demo TestMetricsSurfacesReadOneSelector runs the reads on the demo and scale fleets);
+// metrics.object.test.ts holds the strip and the Metrics page to the very same reads.
+import { bucketUnit } from './metrics.ts';
 it('a chart says the unit its buckets cover', () => {
   expect(bucketUnit([{ days: 1 }, { days: 1 }])).toBe('day');
   expect(bucketUnit([{ days: 7 }])).toBe('week');

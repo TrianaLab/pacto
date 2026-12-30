@@ -25,7 +25,7 @@
   const by = $derived(Object.fromEntries((imp?.consumers.byOutcome ?? []).map((b) => [b.key, b.count])));
   const n = $derived({ att: (by.attention ?? 0) + (by.breaks ?? 0), unk: (by['may-degrade'] ?? 0) + (by.unknown ?? 0) });
   const ch = $derived(imp?.external?.change);
-  const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : `${(ch.added?.length ?? 0) + (ch.removed?.length ?? 0)} surface values changed`);
+  const moved = $derived(!ch ? 'no change read' : ch.openapiTo ? 'OpenAPI document moved' : ch.engineTo ? 'observed engines moved' : 'surface values changed');
   const gate = $derived(impactGate(imp?.gate ?? ''));
   const answer = $derived(!ch ? `Pacto has read no change of ${name}: its inferred contract has one revision. The gate reads ${gate[0]}.` : `${name} moved ${ch.from} → ${ch.to}, ${ch.checked ? 'checked: this installation signed both revisions' : 'unchecked: no source checked these revisions'}. The gate reads ${gate[0]}.`);
   const muted = (c: Consumer) => !hits(c.effect);
@@ -38,11 +38,11 @@
 
 <Crumb parts={[['External systems', '#/?fold=externals'], [name, detailHref('ext', name)], ['Changes']]} /><PageHeader title="{name} · Changes" asOf={imp?.meta.asOf} purpose="Who a change to {name} reaches." />
 {#if ext && imp}
-  <Fig question="Who does a change to it reach?" {answer}>
+  <Fig question="Who does a change to it reach?" fig="external" {answer}>
     {#snippet aside()}<Stamp txt={gate[0]} tone={gate[1]} /><div class="chips">{#each items as c (c.service.key)}<a class="chipl {muted(c) ? 'muted' : ''}" href={detailHref('svc', c.service.key)} data-ent="svc:{c.service.label}" title="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}" aria-label="{c.service.label}: {muted(c) ? 'unknown' : 'affected'}">{c.service.label}</a>{/each}</div>{/snippet}
-    <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} />
+    <Sankey left={{ label: `${name} ${ch?.to ?? ''}`.trim() }} mids={[{ k: 'm', label: moved, tone: 'info' }]} rights={[{ k: 'att', label: 'need attention', tone: 'info', glyph: 'i' }, { k: 'unk', label: 'unknown', tone: 'unknown', glyph: '?' }]} flows={[{ from: 'm', to: 'att', n: n.att }, { from: 'm', to: 'unk', n: n.unk }]} counts={false} />
     <!-- R7-06: the partial note says what it hides, and never sits beside a count that says nothing is unknown -->
-    {#if imp.meta.completeness === 'partial'}<p class="more" data-ext-partial>{n.unk ? `Partial answer: ${n.unk} ${n.unk === 1 ? 'consumer is' : 'consumers are'} unknown, and a consumer Pacto cannot see is not counted.` : 'Partial answer: every consumer Pacto sees is counted; one it cannot see is not.'}</p>{/if}
+    {#if imp.meta.completeness === 'partial'}<p class="more" data-ext-partial>{n.unk ? 'Partial answer: some consumers are unknown, and a consumer Pacto cannot see is not counted.' : 'Partial answer: every consumer Pacto sees is counted; one it cannot see is not.'}</p>{/if}
   </Fig>
   <Tv><Table {cols} rows={items.map((c) => ({ ...c, _muted: muted(c) }))} {page} total={imp.consumers.matching ?? imp.consumers.total} label="Affected consumers" /></Tv>
 {:else}

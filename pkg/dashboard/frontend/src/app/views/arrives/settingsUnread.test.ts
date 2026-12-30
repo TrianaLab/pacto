@@ -15,8 +15,8 @@ it('a failed settings read names what it could not read, and the chip says unkno
   expect(d.unread).toEqual(['the published settings versions', 'whether you may change settings']);
   const app = mount(SelfBanner, { target: document.body, props: { unread: true } });
   flushSync();
-  expect(document.body.textContent).toContain('Settings version unknown: Pacto could not read it');
-  expect(document.body.textContent).not.toContain('not published yet');
+  expect(document.querySelector('#sm-h')!.getAttribute('title')).toContain('Settings version unknown: Pacto could not read it');
+  expect(document.querySelector('#sm-h')!.getAttribute('title')).not.toContain('not published yet');
   unmount(app);
 });
 it('a read that answers is no failure', async () => {

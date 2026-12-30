@@ -26,7 +26,8 @@ export const pv0 = () => (typeof matchMedia === 'function' && matchMedia('(hover
 // a target's state in the server's words (pkg/facts States place.mark, RC06): a change held at a gate reads waiting
 // leadOf: the change rolling out across every target of an environment (its progress counts them all), the one EnvDots marks
 export const leadOf = (r: Rung, toks: readonly Tok[]) => toks.find((t) => t.prog && t.prog.total === (r.envs || []).length && t.at === 'n');
-export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${wordOf('place.mark', k)}`).join(', '); };
+// the states of an environment's places, most common first, in words: the grid under it draws each place (one figure, one place)
+export const envSummary = (envs: { st: string }[]) => { const c: Record<string, number> = {}; envs.forEach((e) => (c[e.st] = (c[e.st] || 0) + 1)); return Object.entries(c).sort((a, b) => b[1] - a[1]).map(([k]) => wordOf('place.mark', k)).join(', '); };
 
 // the reason a held change shows on its chip, in one or two words
 export const shortWhy = (t: Pick<Tok, 'why'>) => { const w = t.why || ''; if (/readiness \d/.test(w)) return 'readiness too low'; if (/breaks/.test(w)) return 'breaks consumers'; if (/^paused/i.test(w)) return 'paused'; if (/frozen/i.test(w)) return 'frozen'; if (/^refused/.test(w)) return 'refused'; if (/rolled back/.test(w)) return 'rolled back'; if (/rejected by you/.test(w)) return 'rejected by you'; if (/expired/.test(w)) return 'expired'; return w.split(/[:·]/)[0].trim().slice(0, 18); };

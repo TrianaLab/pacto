@@ -334,7 +334,8 @@ test.describe('UC-APPROVE rebuilt', () => {
     test.skip(LIVE, 'the seeded payments-service decision is the demo\'s');
     test.setTimeout(150_000);
     await open(page, '#/delivery');
-    const decide0 = +(await view(page).locator('#mq-n').innerText());
+    // Delivery's decide list counts nothing (Home's To decide counts it): its rows are the decisions
+    const decide0 = await view(page).locator('#todo-rail [data-mq-review]').count();
     await open(page, '#/');
     const home0 = +(await page.locator('#home-n').innerText());
     await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
@@ -361,7 +362,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     await go('#/');
     await expect.poll(async () => +(await page.locator('#home-n').innerText()), { timeout: 20_000 }).toBe(home0 - 1);
     await go('#/delivery');
-    await expect.poll(async () => +(await view(page).locator('#mq-n').innerText()), { timeout: 20_000 }).toBe(decide0 - 1);
+    await expect.poll(async () => view(page).locator('#todo-rail [data-mq-review]').count(), { timeout: 20_000 }).toBe(decide0 - 1);
     await go('#/stages/payments-service/prod');
     await expect(view(page).locator('.aud-mini')).toContainText(/approved payments-service/);
   });

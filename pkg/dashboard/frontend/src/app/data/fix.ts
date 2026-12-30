@@ -118,6 +118,8 @@ const CHECK: Record<string, (o: string, svc: string) => [fix: string, where: Whe
   EVIDENCE_INSUFFICIENT: (_o, s) => [`Add a collector that observes ${s} fully`, 'sources'],
 };
 export const CHECK_CODES = Object.keys(CHECK);
+// text diet (2026-12-29): a row draws a step's first clause; the alternative (", or …") sits in its title, one hover away
+export const stepFirst = (label: string): string => label.split(/, or /)[0];
 function checkStepOf0(f: CheckFinding, svc: string): NextStep {
   const o = f.subject?.name ?? '', row = CHECK[f.code];
   const stage = f.env ? `#/stages/${encodeURIComponent(svc)}/${encodeURIComponent(f.env)}` : `#/services/${encodeURIComponent(svc)}`;

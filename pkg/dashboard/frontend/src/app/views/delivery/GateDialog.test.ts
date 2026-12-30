@@ -50,7 +50,7 @@ describe('a gate on a step', () => {
   it('opens Edit gate prefilled with its rule and puts the edit in the draft', async () => {
     const plan = fine();
     const card = await open('readiness');
-    expect(card.querySelector('[data-geff="readiness"]')?.textContent).toBe('80');
+    expect(card.querySelector('[data-geff="readiness"]')?.textContent).toBe('score 80');
     const edit = card.querySelector<HTMLButtonElement>('[data-gedit]')!;
     expect(edit.textContent).toBe('Edit gate');
     edit.click(); await settle();

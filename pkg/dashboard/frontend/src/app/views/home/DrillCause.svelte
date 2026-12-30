@@ -18,7 +18,7 @@
   import { probSpec, promptOf } from '../../kit/prompts.ts';
   import { problemsOf, itemPk, type DrillFinding } from '../../data/shell/home.ts';
   import { causeOf, sentenceOf, addsNumbers, type AttItem } from './cause.ts';
-  import { nextStepOf, checkStepOf, fixActionOf, stepActs } from '../../data/fix.ts';
+  import { nextStepOf, checkStepOf, fixActionOf, stepActs, stepFirst } from '../../data/fix.ts';
   import { svcOf, findingName, drillKey, dimOf } from '../../data/shell/home.ts';
   import { teamKey } from '../../data/shell/identity.ts';
   import { withQ, plural } from '../../kit/kit.ts';
@@ -74,7 +74,7 @@
   <p class="dc-owner">{askedToFix(who)}</p>
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
   {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow} data-next-role={nextActs ? 'act' : 'look'}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next data-next-role={stepActs(step) ? 'act' : 'look'}>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
-  {#if kids.length}<ul class="dc-kids" aria-label="Failing conformance checks">{#each kids as x, i (i)}<li><a href={kidHref(x)} data-dc-check={x.code}>{sentenceOf(x.message || human(x.code))}</a> {checkStepOf(x, svcOf(it)).label}.</li>{/each}</ul>{/if}
+  {#if kids.length}<ul class="dc-kids" aria-label="Failing conformance checks">{#each kids as x, i (i)}{@const l = checkStepOf(x, svcOf(it)).label}<li><a href={kidHref(x)} data-dc-check={x.code}>{sentenceOf(x.message || human(x.code))}</a> <span title={stepFirst(l) === l ? undefined : l}>{stepFirst(l)}.</span></li>{/each}</ul>{/if}
   {#if drawEvidence && c.evidence}<Focus spec={c.evidence} fit />{/if}
   {#if f0}<dl class="kvg"><dt>Where</dt><dd>{f0.env || 'an unnamed environment'}</dd>{#if f0.path}<dt>Contract path</dt><dd class="mono">{f0.path}</dd>{/if}{#if f0.by || f0.at}<dt>Observed</dt><dd>{f0.by ? `by ${identity(f0.by)}` : 'by a check that does not name itself'}{#if f0.at}, as of {asOfText(f0.at)}{/if}</dd>{/if}<dt>Check</dt><dd class="dc-code">{human(f0.code)}</dd></dl>{/if}
   <div class="dc-acts">

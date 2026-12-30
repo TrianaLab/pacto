@@ -284,11 +284,12 @@ export function requestAt(draft: boolean, published: boolean, st: RequestStatus 
   // delivery, a Ready resource belongs to an earlier version (unified audit round 1, U06: never Ready to use for an
   // undelivered, unapproved version)
   if (!undelivered && st?.provisioning.some((p) => is('provisioning.phase', p.phase, 'ready'))) return 3;
+  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
+  // Approved, never Creating; only provisioning creates it. The server's claim phase is the one word for it on every page
+  // (Your requests, the Data section, this page), so it is read before this page's own reads (rule 7 oneword, R18)
+  if (st?.claim === 'requested') return 1;
   if (draft && !st?.uses) return 0;
   if (!(published || st?.uses)) return 0;
-  // R12-05 (RC06): a claim its provider has only requested is "Claimed, not created" (the Data box's word): it waits at
-  // Approved, never Creating; only provisioning creates it
-  if (st?.claim === 'requested') return 1;
   return undelivered && !st?.provisioning.length ? 1 : 2;
 }
 // cold test 12 C13: the facts a request page lists are the ones its offering's family produces: a backup or a route has
@@ -322,16 +323,12 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
 // 7.1): the server's words (block get's rows, a golden path's template rows), never worked out here.
 // A card's rows, read once per snapshot: a golden path's from its detail, an offering's from
 // block get's summary of the reference it is consumed by. null: not read, so the card says nothing.
-export const goldenRowsOf = (key: string): Promise<string[] | null> =>
-  cached(`det:service:${key}`, () => Promise.resolve().then(() => api.fleetEntityDetail('service', key))).then((d) => (d?.entity.kind === 'service' ? (d as ServiceEntityDetail).service.template?.rows ?? null : null)).catch(() => null);
+// rowSaid: a block's summary row as a page draws it: a list the server cut short ends "and more", never a count of what
+// it left out (one figure, one place: the block's own page lists them)
+export const rowSaid = (r: string): string => r.replace(/(·\s*)?and \d+ more$/, '$1and more');
 // block get takes a pinned reference: the consume reference with its version and the digest its provider publishes
 const refWith = (ref: string, v: string, digest = '') => { if (!ref) return ''; const r = /:[^/]*$/.test(ref.replace(/^oci:\/\//, '')) || !v ? ref : `${ref}:${v}`; return r.includes('@') || !digest ? r : `${r}@${digest}`; };
 export const blockOf = (ref: string): Promise<BlockDetail | null> => (ref ? cached(`offerings:block:${ref}`, () => Promise.resolve().then(() => api.blockGet({ ref }))).catch(() => null) : Promise.resolve(null));
-export const offeringRowsOf = (o: Off): Promise<string[] | null> => blockOf(refWith(o.snippet?.ref ?? '', o.v, o.snippet?.digest)).then((b) => (b ? b.rows ?? [] : null));
-// A card's action: read its rows with the page (RC99: no read waits for the card to be scrolled to), then hand them back
-export function rowsRead(_el: HTMLElement, read: () => Promise<string[] | null>, put: (r: string[] | null) => void) {
-  void read().then(put);
-}
 
 // Where an offering works, in one wording for its card and its page: its bindings first (a default adapter serves every
 // environment), then the environments where it was seen available; 'unknown' when neither is read.

@@ -11,7 +11,6 @@ import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
 import { refreshFacts, onMoved } from './fact.svelte.ts';
 import { scope as showing, ownerKey } from '../kit/scope.ts';
 import { toast } from '../ui.svelte.ts';
-import { plural } from '../../lib/format.ts';
 import { isOffline } from '../router.ts';
 import { bootParam } from './bootParam.ts';
 import { pollPaused, type PollState } from './interaction.ts';
@@ -69,7 +68,8 @@ export function announceMoved(key: string, sc: { team?: string }, was: number, n
   // the reader's own teams, each by the one owner comparison (sameOwner): team:payments-team is the team:payments shown
   const mine = showing.teams.map(ownerKey), read = (sc.team ?? '').split(',').filter(Boolean);
   if (key !== 'todo.view' || read.length !== mine.length || !read.every((k, i) => sameOwner(k, mine[i])) || at - ownAt < OWN_MS) return '';
-  const d = now - was, said = `${d > 0 ? plural(d, 'new thing') + ' to do' : plural(-d, 'thing') + ' left your to-do'}: Pacto read a change nobody on this page made. Your to-do is ${now} now.`;
+  // the toast says what moved, never a count: the To do badge is the count's one place (one figure, one place)
+  const said = `${now > was ? 'Something new to do' : 'Something left your to-do'}: Pacto read a change nobody on this page made.`;
   toast(said, 8000);
   return said;
 }

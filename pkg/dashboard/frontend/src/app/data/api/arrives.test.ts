@@ -370,7 +370,7 @@ describe('the arrives-with routes (M10)', () => {
     let app = tab('people'); flushSync();
     expect([...b.querySelectorAll('nav.tabs a')].map((a) => a.textContent)).toEqual(['People and access', 'Agents', 'Connections', 'Safety rules', 'Advanced']);
     expect(b.querySelector('.ph .n')!.textContent).toBe('Who can do what, and how Pacto connects.');
-    expect(b.querySelector('.selfm summary')!.textContent).toContain('Version 2');
+    expect(b.querySelector('.selfm summary')!.getAttribute('title')).toContain('Version 2');
     expect([...b.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg'))).toEqual(['identity', 'owners']);
     expect(b.querySelector('#set-qn')!.textContent).toBe('Settings by group, more under Advanced > Every chart value');
     // Find searches every tab
@@ -429,7 +429,7 @@ describe('the arrives-with routes (M10)', () => {
     expect((ui.dialog as { code: { files: { name: string; text: string }[] } }).code.files[0]).toMatchObject({ name: 'settings.yaml', text: expect.stringContaining('replicaCount: 2') });
     ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
-    expect(b.querySelector('.selfm summary')!.textContent).toContain('Settings not published yet');
+    expect(b.querySelector('.selfm summary')!.getAttribute('title')).toContain('Settings not published yet');
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
     unmount(none); document.body.innerHTML = '';
   });
@@ -492,7 +492,8 @@ describe('the arrives-with routes (M10)', () => {
     expect(v).toContain('1 service affected, 1 in production; 1 not affected (VEX)');
     // R15-fields: the gate strip renders the served verdict, its code and words (pkg/delivery VulnerabilityVerdict)
     expect(v).toMatch(/class="vg-b vg-fail" data-code="VulnerabilityBlocksPromotion"/);
-    expect(vt).toContain('blocked: 1 vulnerability at or above critical: CVE-1');
+    // text diet: the verdict word shows; the gate's message is its tooltip
+    expect(v).toContain('title="1 vulnerability at or above critical: CVE-1"');
     expect(vt).toContain('At the gate into prod critical or above, scans no older than 7 days');
     expect(v).toContain('Plan the upgrade');
     expect(vt).toContain('Notify 1 owner');
@@ -530,7 +531,7 @@ describe('the arrives-with routes (M10)', () => {
     // P1: the VEX action says it downloads a document; P5: one noun and one date word
     expect(t).toContain('Download a VEX document');
     expect(t).not.toContain('Record a VEX statement');
-    expect(t).toContain('covered by an exception, expires 2026-12-20');
+    expect(page.innerHTML).toContain('covered by an exception, expires 2026-12-20');
     // P10: one Open in Audit log on the page, the section's, which keeps every event about the services (exceptions too)
     const links = [...page.querySelectorAll('a')].filter((a) => a.textContent === 'Open in Audit log');
     // the drill of the one pattern: the log on the section's filter, carrying the way back

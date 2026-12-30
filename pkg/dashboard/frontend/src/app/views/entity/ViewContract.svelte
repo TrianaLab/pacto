@@ -81,7 +81,7 @@ import { signatureTone, envCheck, acceptanceTone, checkStage } from '../../data/
     center: { label: `${m.name} ${m.version}`, sub: m.valid ? 'valid' : 'invalid', tone: m.status == null ? 'unknown' : m.status.wd ? 'warn' : 'accent' },
     lt: 'Offers', rt: 'Needs',
     // Focus caps each side itself: +N more opens the rest in the drawing's own panel
-    left: m.ifaces.map((i) => ({ label: i.name, sub: `${i.type} · ${i.ops == null ? 'operations unknown' : plural(i.ops, 'operation')}`, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
+    left: m.ifaces.map((i) => ({ label: i.name, sub: i.ops == null ? `${i.type} · operations unknown` : i.type, tone: i.ops == null ? 'unknown' : 'ok', edge: { label: i.visibility } })),
     right: svcDeps.map((d): FocusNode => d.ext ? { label: d.name, sub: 'external system', tone: 'reference', ent: 'ext:' + d.name, edge: { label: `${d.required ? 'required' : 'optional'} · external`, style: d.required ? 'solid' : 'dash' } } : { label: d.name, sub: d.rangeStatus.replace(/-/g, ' '), tone: toneOf('range.status', d.rangeStatus), ent: 'svc:' + d.name, href: detailHref('svc', d.name), edge: { label: `${d.required ? '' : 'optional · '}${d.compatibility ? 'accepts ' + d.compatibility : 'declared'}`, style: d.required ? 'solid' : 'dash', tone: toneOf('range.edge', d.rangeStatus), pk: d.rangeStatus === 'out-of-range' ? rangeKey(m.name, d.name) : undefined } }),
   });
   // RC12 (lane factunion): a caption counts only what the body under it lists. These folds list the revision's own read

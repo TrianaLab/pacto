@@ -101,7 +101,7 @@ it('the proposals waiting for review: Offerings, the Add list and Build\'s Pendi
   expect(sec, 'Offerings lists what waits').not.toBeNull();
   const rows = [...sec.querySelectorAll('[data-pending]')].map((x) => x.getAttribute('data-pending')!);
   expect(rows.sort(), 'Offerings rows').toEqual(['postgresql', 'redis']);
-  expect(Number(sec.querySelector('[data-fig-value]')!.getAttribute('data-fig-value')), 'Offerings figure').toBe(rows.length);
+  expect(sec.querySelector('[data-fig-value]'), 'one figure, one place: the count waiting is Build\'s, never Offerings\'').toBeNull();
   expect(o.querySelector('[data-on-way="offering"]')?.textContent, 'the publish on its way').toMatch(/memcached/);
   expect([...rows, 'memcached'].sort(), 'Offerings lists what the Add list lists').toEqual(pal);
   // Build's Pending drafts: its figure is the rows it lists; the service's draft is named elsewhere, never counted

@@ -159,6 +159,6 @@ test.describe('UC-BACKUP sections', () => {
     await expect(view(page).getByRole('region', { name: 'Audit log' }).getByRole('listitem').filter({ hasText: 'backed up' }), 'the Audit section reads both').toHaveCount(2, { timeout: 20_000 });
     // one figure, one place (29993e3e62): the page's Metrics section is a way into Metrics, which counts the two backups
     await view(page).locator('a[data-metric=backups]').click();
-    await expect(view(page).locator('[data-runs-header]'), 'Metrics counts the two backups the card lists').toContainText(/^\D*2 /, { timeout: 20_000 });
+    await expect(view(page).locator('[data-runs-header]'), 'the records page names the backups figure; its count is Metrics\'').toContainText(/^Backups/, { timeout: 20_000 });
   });
 });

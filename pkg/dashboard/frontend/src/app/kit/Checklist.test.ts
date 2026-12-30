@@ -33,6 +33,7 @@ describe('Checklist', () => {
     flushSync();
     const row = document.querySelector('[data-check]')!;
     expect(row.textContent).not.toContain('embedded');
-    expect([row.getAttribute('data-cause'), row.getAttribute('title')]).toEqual(['no embedded bundle', 'Cause: no embedded bundle']);
+    expect(row.getAttribute('data-cause')).toBe('no embedded bundle');
+    expect(row.getAttribute('title')).toBe("Backup: Can't tell, Pacto could not read the backup offering of configuration backup · Cause: no embedded bundle");
   });
 });

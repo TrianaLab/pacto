@@ -95,7 +95,8 @@ describe('a service\'s Changes', () => {
     const rows = [...body.querySelectorAll('.tv tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
     expect(rows).toEqual([['checkout', 'team-checkout', 'contractual'], ['ledger', 'team-ledger', 'inferred'], ['reports', 'team-reports', 'declared']]);
     const inc = body.querySelector('.vlane.vl-err')!;
-    expect(inc.querySelector('.vh b')!.textContent).toBe('1');
+    // one figure, one place: the lane names its verdict; its count is the Sankey's beside it
+    expect(inc.querySelector('.vh')!.textContent).toBe('✕Incompatible');
     expect(inc.querySelector('a.chipl')!.getAttribute('title')).toBe('eu-prod / checkout, owner team-checkout, confidence contractual');
     // a label longer than its column wraps on whole parts (audit r3 W37), cut only past two lines, and keeps its full text in the title (#600 M13b3)
     const lane = [...body.querySelectorAll('.sankey text')].find((t) => t.textContent!.startsWith('✕ removes'))!;
@@ -110,16 +111,17 @@ describe('a service\'s Changes', () => {
     const unk = body.querySelector('.vlane.vl-unknown a.chipl')!;
     expect(unk.textContent).toContain('ledger');
     expect(unk.getAttribute('title')).toContain('on a cluster Pacto cannot see right now');
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 on a cluster Pacto cannot see right now count as unknown');
+    expect(body.querySelector('.gate b')!.textContent).toContain('consumers on a cluster Pacto cannot see right now count as unknown');
   });
+  // one figure, one place: the gate's sentence says some, every or none; the counts are the Sankey's and the lanes'
   it('counts its callers for real: the direct ones, apart from the services that reach it through them', () => {
     let body = draw(ViewChanges, props);
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible;');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible;');
     unmount(app!); app = undefined; document.body.innerHTML = '';
     const base = impact();
     const far = consumer('reports-ui', 'unknown', 'inferred', { direct: false, depth: 2 });
     body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, items: [...base.consumers.items!, far], total: 4, direct: 3 } } });
-    expect(body.querySelector('.gate b')!.textContent).toContain('1 of 3 callers is incompatible, and 1 more service depends on it through them');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible, and more services depend on it through them');
     expect(body.querySelector('.gate .stamp')!.textContent).toBe('Blocked');
   });
 
@@ -127,7 +129,7 @@ describe('a service\'s Changes', () => {
     // TODO PR #680: ProductImpact.consumers.directByOutcome[] comes from the server; this answer lists 3 and counts 19 of 58
     const base = impact();
     const body = draw(ViewChanges, { ...props, imp: { ...base, consumers: { ...base.consumers, direct: 58, total: 58, directIncompatible: 19, directByOutcome: [{ key: 'incompatible', count: 19 }, { key: 'unknown', count: 39 }] } } });
-    expect(body.querySelector('.gate b')!.textContent).toContain('19 of 58 callers are incompatible');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Some callers are incompatible');
   });
 
   it('pages the consumers table past 50 matching consumers (the parity map\'s Previous page and Next page)', () => {
@@ -151,7 +153,7 @@ describe('a service\'s Changes', () => {
     const imp = impact({ event: { kind: 'removed', service: 'billing' }, consumers: { ...impact().consumers, items: [held], byOutcome: [{ key: 'breaks', count: 1 }] } });
     const body = draw(ViewChanges, { ...props, pair: null, mode: 'removed', imp });
     expect(body.querySelector('.chg-f')!.getAttribute('data-mode')).toBe('removed');
-    expect(body.querySelector('.gate b')!.textContent).toContain('If billing is removed, 3 consumers lose a dependency.');
+    expect(body.querySelector('.gate b')!.textContent).toContain('Its consumers lose a dependency');
     const row = body.querySelector('[aria-labelledby="chg-res-h"] li')!;
     expect(row.textContent).toBe('gift-cardsPostgreSQLInstance prod/gift-cards-db in production: Ready · 1 more Pacto cannot name');
   });

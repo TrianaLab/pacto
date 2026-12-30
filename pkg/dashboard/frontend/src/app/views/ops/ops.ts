@@ -28,7 +28,7 @@ export { hoursOf as hours } from '../../data/metrics.ts';
 export { agoText as ago } from '../../../lib/format.ts';
 
 // The change failure rate, the delivered figures and the bucket unit live in the one metric registry (data/metrics.ts)
-export { rateSaid, bucketUnit } from '../../data/metrics.ts';
+export { bucketUnit } from '../../data/metrics.ts';
 export const NO_DATA = 'No data in this window';
 // One set per figure (round 3 W09, RC13): the promotions, the change failures and time to prod all count the run records
 // of the window and scope the stats answer reads (svc=, show=), so the tiles, the charts and the drills
@@ -279,5 +279,6 @@ export function trendOf(pts: (number | null | undefined)[]): { word: string; pct
   const old = mean(v.slice(0, h)), now = mean(v.slice(v.length - h));
   const pct = old ? Math.round(((now - old) / old) * 100) : 0;
   if (Math.abs(pct) < 5) return { word: 'About the same', pct, tone: 'ok' };
-  return pct < 0 ? { word: `Faster, down ${-pct}%`, pct, tone: 'ok' } : { word: `Slower, up ${pct}%`, pct, tone: 'warn' };
+  // one figure, one place: the verdict in words; the chart beside it draws the hours
+  return pct < 0 ? { word: 'Faster', pct, tone: 'ok' } : { word: 'Slower', pct, tone: 'warn' };
 }

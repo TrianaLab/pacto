@@ -260,7 +260,7 @@ func TestStepState(t *testing.T) {
 		{ev("verified", func(e *StepEvaluation) { e.Operation, e.Counts.NotRun = "op", 1 }), false, "moving", "on its way"},
 		{ev("verified", func(e *StepEvaluation) { e.Operation = "op" }), false, "verifying", "being verified"},
 		{ev("empty", nil), false, "idle", "Nothing has moved into prod yet."},
-		{ev("empty", func(e *StepEvaluation) { e.Counts.Total = 2 }), false, "idle", "passes 2 gates on the way in"},
+		{ev("empty", func(e *StepEvaluation) { e.Counts.Total = 2 }), false, "idle", "passes its gates on the way in"},
 		{ev("verified", func(e *StepEvaluation) { e.Running, e.Candidate, e.Gates = "1", "2", person }), false, "clear", "2 can move into prod; a person approves it"},
 		{ev("verified", func(e *StepEvaluation) { e.Running, e.Candidate = "1", "2" }), false, "clear", "2 can move into prod on its own"},
 		{ev("verified", func(e *StepEvaluation) { e.Running, e.Gates = "1", person }), false, "clear", "waits for a person's approval"},

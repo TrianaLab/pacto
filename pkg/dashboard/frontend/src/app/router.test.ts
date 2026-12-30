@@ -395,3 +395,14 @@ describe('the route record titles every state', () => {
     for (const p of ['/delivery/decisions/a/b', '/build/offer/postgresql', '/clusters/eu-prod']) expect(routeTitle(p).title, p).not.toBe(routeTitle(p).parts[0]?.[0]);
   });
 });
+
+// One figure, one place: a fact's home is an address a page lands on, never one REDIRECTS sends elsewhere (the detector
+// judges a figure where its page landed, so a home that redirects would turn every figure at home into a stray)
+describe('fact homes are landing addresses', () => {
+  it('no fact home and no scope home is a redirect source', async () => {
+    const homes = (await import('./data/testdata/facts-homes.json')).default as Record<string, string>;
+    const scoped = JSON.stringify((await import('./data/testdata/facts-scope-homes.json')).default).match(/#\/[^"]*/g) ?? [];
+    const redirected = [...Object.values(homes), ...scoped].map((h) => h.slice(1).split('?')[0]).filter((p) => REDIRECTS.some(([rx]) => rx.test(p)));
+    expect([...new Set(redirected)]).toEqual([]);
+  });
+});

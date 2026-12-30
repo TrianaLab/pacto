@@ -3,7 +3,8 @@
   import { glyphOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid, atHomeOf } from '../../data/facts.registry.ts';
+  import { nav } from '../../ui.svelte.ts';
   import { figAttrs } from '../../data/figures.ts';
   // A service's delivery ladder near the top of its page (#600 M15h): each environment rung in promotion order, the gate on
   // the step into it, the version and compliance of what runs there and its clusters. Each rung has one link, to its Stage (r5 M4); when Pacto
@@ -20,6 +21,8 @@
   const L = $derived(ladderRows(m));
   // how many environments: the served fact (pkg/facts service.environments: its Stages', else where its targets run)
   const EF = $derived(fact('service.environments', { object: m.name }));
+  // one figure, one place: the count is the service page's (its home); a Stage's page names the section and draws the boxes
+  const atHome = $derived((void nav.hash, atHomeOf('service.environments', location.hash || '#/')));
   // R17-03 (rule 7, ladders.service<ladders): the ladders this service follows, served (pkg/facts ladders over the service):
   // the one set its page, its Stage page and Delivery draw, never the one ladder the drawing below happens to lay out
   const LF = $derived(fact('ladders', { service: m.name }));
@@ -30,8 +33,8 @@
   // the decision page and the Stage list, changeGates); the ladder's name stays off the heading
 </script>
 
-{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><!-- text diet (2026-12-29): the heading names the section; its order is the boxes' own and said in its tooltip --><h2 id="s-lad" class="h4" title={L.ladder ? 'In the order a new version moves through them' : 'Pacto reads no order for them'}>{title} <span class="more"><span {...figAttrs('service.environments', m.name)}><FactFig f={EF} /></span></span></h2>{#if note}<p class="callout info" data-svc-undelivered>{note} <a href="#/build/path">See the path to production</a></p>{/if}{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
-  <section class="more svc-lads" aria-label="The ladders {m.name} follows">Follows <FactFig f={LF} />{#if LF.state === 'known' && LF.total}: <FactList k="ladders" at={{ service: m.name }} page="slp" label="the ladders {m.name} follows" tag="div">{#snippet list(rs)}<span data-state-of="ladders:{m.name}" data-state-word={rs.map(rowText).sort().join(', ')}>{rs.map(rowText).join(', ')}</span>{/snippet}</FactList>{/if}</section>
+{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><!-- text diet (2026-12-29): the heading names the section; its order is the boxes' own and said in its tooltip --><h2 id="s-lad" class="h4" title={L.ladder ? 'In the order a new version moves through them' : 'Pacto reads no order for them'}>{title}{#if atHome}{' '}<span class="more"><span {...figAttrs('service.environments', m.name)}><FactFig f={EF} /></span></span>{/if}</h2>{#if note}<p class="callout info" data-svc-undelivered>{note} <a href="#/build/path">See the path to production</a></p>{/if}{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
+  <section class="more svc-lads" aria-label="The ladders {m.name} follows">{#if LF.state === 'known' && !LF.total}Follows no ladder{:else}Follows <FactList k="ladders" at={{ service: m.name }} page="slp" label="the ladders {m.name} follows" tag="div">{#snippet list(rs)}<span data-state-of="ladders:{m.name}" data-state-word={rs.map(rowText).sort().join(', ')}>{rs.map(rowText).join(', ')}</span>{/snippet}</FactList>{/if}</section>
   <!-- RC12: the environments drawn are a page of the served service.environments rows (kit/FactList), in the ladder's order; one
        the ladder does not place is named after them -->
   <FactList k="service.environments" at={{ object: m.name }} page="sep" label="the environments of {m.name}" tag="div" cls="svc-lad-l">{#snippet list(rs)}{@const rows = rs.map(rowText)}  <div class="flow" class:svc-lad-flat={!L.ladder} role="list" aria-label="Environments of {m.name}{L.ladder ? ' in promotion order' : ''}">{#each L.rows.filter((x) => rows.includes(x.env)) as r, i (r.env)}{#if i && L.ladder}<span class="arrow" aria-hidden="true"></span>{#if r.gate}<span class="more lad-into" data-gate-into={r.env}>before {r.env}</span><span class="chipl lad-gate" data-checks={r.gate.count.text} data-gates={r.gate.checks.map((c) => c.gate).join(' ')} title="Gates before {r.env}{r.wait ? ` for ${r.wait}` : ''}: {gatesWords(stepChecks(m.name, r.env), true)}; {r.gate.count.said}. {r.gate.checks.map((c) => c.text).join('; ')}"><span class="g g-{r.gate.tone}" aria-hidden="true">{glyphOf(r.gate.tone)}</span> gates{#if r.wait}<span class="more" data-gate-for={r.wait}> for {r.wait}</span>{/if}</span><span class="arrow" aria-hidden="true"></span>{/if}{/if}<span class="stn st-{complianceTone(r.comp)}" class:stn-here={r.env === here} role="listitem" data-rung={r.env} aria-current={r.env === here ? 'location' : undefined}><span class="g g-{complianceTone(r.comp)}" aria-hidden="true">{glyphOf(complianceTone(r.comp))}</span><b>{#if r.href}<a href={r.href} title={r.stage ? `Open the Stage ${m.name} → ${r.env}` : `Open the target of ${m.name} in ${r.env}`}>{r.env}</a>{:else}{r.env}{/if}</b><span class="sub">{r.vers.length ? r.vers.map((v) => 'v' + v).join(', ') : 'version unknown'} · {runWord(r)}{r.hold ? ` · ${r.hold}` : ''}</span><span class="sub">on {#each r.clusters as c, k (c.name)}{k ? ', ' : ''}{c.name}{/each}</span></span>{/each}</div>{#each rows.filter((e) => !L.rows.some((x) => x.env === e)) as e (e)}<span class="chipl" data-env-unplaced={e}>{e}</span>{/each}{/snippet}</FactList>
