@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: cache
-  version: 2.1.1
+  version: 2.2.0
   offering: cache
   summary: A fast in-memory cache of its own for each service, recommended for new services, with an eviction policy and optional persistence
   owner:

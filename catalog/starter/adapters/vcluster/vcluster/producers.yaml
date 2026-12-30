@@ -19,3 +19,7 @@ outputs:
   # compose; a consumer's workload reads it (Pacto wires it as a
   # connection).
   secret: "{name}-kubeconfig"
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

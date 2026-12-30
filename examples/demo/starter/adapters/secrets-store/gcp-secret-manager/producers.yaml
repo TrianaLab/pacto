@@ -13,3 +13,11 @@ fields:
 creates:
   - {group: external-secrets.io, kind: SecretStore}
   - {group: external-secrets.io, kind: ExternalSecret}
+# An instance reads secrets the project already holds. Secret Manager
+# bills per active secret version and per access operation past a free
+# monthly 6 versions and 10,000 operations (the pricing page, read
+# 2026-12-30), which no instance fixes, so the class names the page and
+# gives no price: every claim counts as unknown cost.
+cost:
+  classes:
+    default: {source: "https://cloud.google.com/secret-manager/pricing", checked: "2026-12-30"}

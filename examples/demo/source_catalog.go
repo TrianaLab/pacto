@@ -88,6 +88,19 @@ const starterDomain = "starter"
 // in the pack (and so its repository under catalogRegistry) and its version.
 var starterEntry = regexp.MustCompile(`\{name: [a-z0-9-]+, kind: (?:interface|adapter|offering), path: ([a-z0-9/-]+), version: ([0-9.]+)`)
 
+// starterVersion is the version the starter catalog lists for the offering
+// name, "" when it lists none: the one place a demo source reads a starter
+// offering's version, so a new catalog version never strands a pin.
+func starterVersion(name string) string {
+	idx, _ := fs.ReadFile(embeddedStarter, "starter/catalog.yaml") // embedded: it reads
+	for _, m := range starterEntry.FindAllStringSubmatch(string(idx), -1) {
+		if m[1] == "offerings/"+name {
+			return m[2]
+		}
+	}
+	return ""
+}
+
 // demoStarterRevisions is every starter interface, adapter and offering the
 // demo copied, each at catalogRegistry/<path> with its catalog.yaml version,
 // signed by the release workflow like the rest of the catalog, and each

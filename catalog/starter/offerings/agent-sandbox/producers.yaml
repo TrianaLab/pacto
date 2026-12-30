@@ -3,5 +3,5 @@
 # on kata does:
 #   adapters:
 #     production:
-#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/kata:1.0.0
-adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/gvisor:1.0.0
+#       ref: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/kata:1.1.0
+adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/agent-sandbox/gvisor:1.1.0

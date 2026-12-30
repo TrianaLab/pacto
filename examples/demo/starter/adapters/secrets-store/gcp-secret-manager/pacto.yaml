@@ -5,7 +5,7 @@
 pactoVersion: "2.6"
 service:
   name: secrets-store-gcp-secret-manager
-  version: 1.1.0
+  version: 1.2.0
   summary: Secrets from Google Secret Manager, synced by External Secrets Operator
   owner:
     team: platform

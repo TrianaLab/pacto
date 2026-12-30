@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: lgtm-helm
-  version: 1.0.0
+  version: 1.1.0
   summary: A Grafana LGTM stack from the Grafana, Loki, Tempo, Mimir and OpenTelemetry Collector charts, installed by provider-helm
   owner:
     team: platform

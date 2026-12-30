@@ -8,7 +8,7 @@
 pactoVersion: "2.6"
 service:
   name: secrets-store
-  version: 2.1.0
+  version: 2.2.0
   offering: secrets-store
   summary: Secrets from the platform's secret manager, kept in sync next to the service
   owner:

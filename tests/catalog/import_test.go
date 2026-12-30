@@ -427,7 +427,7 @@ func TestStarterBindingGate(t *testing.T) {
 			t.Errorf("%s: rebinding the adapters it binds needs a person", e.Name)
 		}
 	}
-	rds := "oci://" + si.registry + "/adapters/postgresql/aws-rds:1.1.0@" + headDigest(t, si.reg, si.registry+"/adapters/postgresql/aws-rds:1.1.0")
+	rds := "oci://" + si.registry + "/adapters/postgresql/aws-rds:1.2.0@" + headDigest(t, si.reg, si.registry+"/adapters/postgresql/aws-rds:1.2.0")
 	change := block.Change{Kind: block.KindOffering, Name: "postgresql", Registry: si.registry, Edit: &block.Edit{Set: map[string]any{"adapters.production.ref": rds}}}
 	if _, err := k.PlanChange(ctx, change); !refused(err, refusal.ParameterRequired) {
 		t.Fatalf("awsRds bound with no platform values: %v", err)

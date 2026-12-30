@@ -16,3 +16,7 @@ creates:
   - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
   - {group: gateway.envoyproxy.io, kind: BackendTrafficPolicy}
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

@@ -10,3 +10,7 @@ creates:
   - {group: extensions.agents.x-k8s.io, kind: SandboxTemplate}
   - {group: extensions.agents.x-k8s.io, kind: SandboxWarmPool}
   - {group: networking.k8s.io, kind: NetworkPolicy}
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

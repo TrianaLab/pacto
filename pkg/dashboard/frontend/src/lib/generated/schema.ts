@@ -3190,6 +3190,10 @@ export interface components {
             catalog?: string;
             /** @description With detail consumers: one page of who uses any revision of the block; one outside your view is counted, never named */
             consumers?: components["schemas"]["Block.ConsumersDetail"];
+            /** @description In the summary: per environment (* for every environment no override names), where an instance runs, whether it fits a free tier and each class's price */
+            cost?: {
+                [key: string]: components["schemas"]["Producer.CostSummary"];
+            };
             /** @description With detail code: the block's declarations as published */
             declarations?: string;
             /** @description With detail history: one page of the block's published versions with their digests, newest first */
@@ -13411,6 +13415,35 @@ export interface components {
         "Prereq.Use": {
             block: string;
             host: string;
+        };
+        "Producer.ClassCost": {
+            /** @description The class, default for an interface with no class */
+            class: string;
+            /** @description ISO 4217 */
+            currency?: string;
+            /**
+             * @description yes when the class costs 0 or draws from a dated free allowance, no when it is priced, unknown when it has no price
+             * @enum {string}
+             */
+            freeTier: "yes" | "no" | "unknown";
+            /** @description The provider's price page, else its allowance page */
+            link?: string;
+            /**
+             * Format: double
+             * @description Per instance per month; absent when the provider's page shows no price
+             */
+            monthly?: number;
+        };
+        "Producer.CostSummary": {
+            /** @description Each priced class, in name order */
+            classes?: components["schemas"]["Producer.ClassCost"][] | null;
+            /**
+             * @description yes when every class fits a free tier, unknown when any class has no known price, no otherwise
+             * @enum {string}
+             */
+            freeTier: "yes" | "no" | "unknown";
+            /** @description in-cluster (the installation's own nodes, 0 USD) or provider (billed by a provider); absent when the cost is unset */
+            runs?: string;
         };
         "Producer.Snippets": {
             CLI: string;

@@ -4,7 +4,7 @@
 pactoVersion: "2.6"
 service:
   name: gateway-gateway-api
-  version: 1.1.0
+  version: 1.2.0
   summary: One shared Gateway API Gateway the routes of many services attach to
   owner:
     team: platform

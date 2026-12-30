@@ -7,7 +7,7 @@
 pactoVersion: "2.6"
 service:
   name: http-route
-  version: 2.2.0
+  version: 2.3.0
   offering: http-route
   summary: Sends HTTP and HTTPS traffic from a gateway to a service, under a host name
   owner:

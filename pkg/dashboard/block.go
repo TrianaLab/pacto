@@ -187,6 +187,8 @@ type BlockDetail struct {
 	Needs  []block.Need              `json:"needs,omitempty" doc:"In the summary: each sibling configuration the block's schema needs, by path and offering"`
 	Serves []contract.InterfaceServe `json:"serves,omitempty" doc:"In the summary: each name the block's interface serves, with protocol, port, the need that routes it and the path of its allow list"`
 	Rows   []string                  `json:"rows,omitempty" doc:"In the summary: what it needs and serves, in the words its card and page say (block.SummaryRows)"`
+	// Cost is, in the summary, what an instance costs per environment.
+	Cost map[string]producer.CostSummary `json:"cost,omitempty" doc:"In the summary: per environment (* for every environment no override names), where an instance runs, whether it fits a free tier and each class's price"`
 }
 
 type blockGetOutput struct{ Body BlockDetail }
@@ -920,7 +922,7 @@ func (s *Server) blockGet(ctx context.Context, k *block.Kernel, in *blockGetInpu
 	case "":
 		out.Setup = idx.Providers
 		sum := k.Summary(ctx, b)
-		out.Needs, out.Serves, out.Rows = sum.Needs, sum.Serves, sum.Rows
+		out.Needs, out.Serves, out.Rows, out.Cost = sum.Needs, sum.Serves, sum.Rows, sum.Cost
 	}
 	return &blockGetOutput{Body: out}, nil
 }

@@ -184,3 +184,119 @@ func dated(checked string) bool {
 	_, err := time.Parse(CheckedLayout, checked)
 	return err == nil
 }
+
+// Where an adapter's instances run and whether they fit a free tier, as
+// CostSummary says them.
+const (
+	RunsInCluster = "in-cluster" // on the installation's own nodes: cost none
+	RunsProvider  = "provider"   // billed by a provider
+	FitsYes       = "yes"
+	FitsNo        = "no"
+	FitsUnknown   = "unknown"
+)
+
+// CostSummary is a cost as every surface draws it (Cost.Summary): where
+// the instances run, whether they fit a free tier and each class's price.
+type CostSummary struct {
+	Runs     string      `json:"runs,omitempty" doc:"in-cluster (the installation's own nodes, 0 USD) or provider (billed by a provider); absent when the cost is unset"`
+	FreeTier string      `json:"freeTier" enum:"yes,no,unknown" doc:"yes when every class fits a free tier, unknown when any class has no known price, no otherwise"`
+	Classes  []ClassCost `json:"classes,omitempty" doc:"Each priced class, in name order"`
+}
+
+// ClassCost is one class's price as a CostSummary says it.
+type ClassCost struct {
+	Class    string   `json:"class" doc:"The class, default for an interface with no class"`
+	Monthly  *float64 `json:"monthly,omitempty" doc:"Per instance per month; absent when the provider's page shows no price"`
+	Currency string   `json:"currency,omitempty" doc:"ISO 4217"`
+	FreeTier string   `json:"freeTier" enum:"yes,no,unknown" doc:"yes when the class costs 0 or draws from a dated free allowance, no when it is priced, unknown when it has no price"`
+	Link     string   `json:"link,omitempty" doc:"The provider's price page, else its allowance page"`
+}
+
+// Summary is c as every surface draws it, read from c alone: none runs
+// in-cluster at 0 USD and fits; a class at 0 fits, unless the allowance
+// it draws from was never checked; a priced class does not; a class with
+// no price, or an unset c, is unknown. Targets are a recipe's, which
+// pacto bootstrap reads, never a class a consumer picks.
+func (c Cost) Summary() CostSummary {
+	switch {
+	case c.None:
+		return CostSummary{Runs: RunsInCluster, FreeTier: FitsYes}
+	case c.IsZero():
+		return CostSummary{FreeTier: FitsUnknown}
+	}
+	s := CostSummary{Runs: RunsProvider, FreeTier: FitsYes}
+	if len(c.Classes) == 0 {
+		s.FreeTier = FitsUnknown
+	}
+	for _, class := range slices.Sorted(maps.Keys(c.Classes)) {
+		cc := classCost(class, c.Classes[class])
+		s.Classes = append(s.Classes, cc)
+		s.FreeTier = worse(s.FreeTier, cc.FreeTier)
+	}
+	return s
+}
+
+// Class is the price of class as s says it: 0 USD in-cluster, the class s
+// prices, else unknown.
+func (s CostSummary) Class(class string) ClassCost {
+	if s.Runs == RunsInCluster {
+		zero := 0.0
+		return ClassCost{Class: class, Monthly: &zero, Currency: "USD", FreeTier: FitsYes}
+	}
+	for _, cc := range s.Classes {
+		if cc.Class == class {
+			return cc
+		}
+	}
+	return ClassCost{Class: class, FreeTier: FitsUnknown}
+}
+
+// ByClass is the summary of classes each priced by its own summary (an
+// offering whose classes bind different adapters): each class as its own
+// summary says it, in name order, the worst fit of them, and the runs they
+// share, provider when any is and "" when any is unset.
+func ByClass(by map[string]CostSummary) CostSummary {
+	s := CostSummary{Runs: RunsInCluster, FreeTier: FitsYes}
+	for _, class := range slices.Sorted(maps.Keys(by)) {
+		cc := by[class].Class(class)
+		s.Classes = append(s.Classes, cc)
+		s.FreeTier = worse(s.FreeTier, cc.FreeTier)
+		switch r := by[class].Runs; {
+		case r == "" || s.Runs == "":
+			s.Runs = ""
+		case r == RunsProvider:
+			s.Runs = RunsProvider
+		}
+	}
+	return s
+}
+
+// worse is the fit of two fits together: unknown over no over yes.
+func worse(a, b string) string {
+	for _, f := range []string{FitsUnknown, FitsNo} {
+		if a == f || b == f {
+			return f
+		}
+	}
+	return FitsYes
+}
+
+// classCost is p, the price of class, as a ClassCost.
+func classCost(class string, p ClassPrice) ClassCost {
+	cc := ClassCost{Class: class, Currency: p.Currency, Link: p.Source, FreeTier: FitsUnknown}
+	if cc.Link == "" && p.Allowance != nil {
+		cc.Link = p.Allowance.Source
+	}
+	if p.Currency == "" && p.Allowance == nil {
+		return cc // no price
+	}
+	monthly := p.Monthly
+	cc.Monthly = &monthly
+	switch {
+	case p.Monthly > 0:
+		cc.FreeTier = FitsNo
+	case p.Allowance == nil || dated(p.Allowance.Checked):
+		cc.FreeTier = FitsYes
+	}
+	return cc
+}

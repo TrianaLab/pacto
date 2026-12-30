@@ -29,6 +29,6 @@ outputs:
 # unknown cost.
 cost:
   classes:
-    small: {}
-    medium: {}
-    large: {}
+    small: {source: "https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/", checked: "2026-12-24"}
+    medium: {source: "https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/", checked: "2026-12-24"}
+    large: {source: "https://azure.microsoft.com/en-us/pricing/details/postgresql/flexible-server/", checked: "2026-12-24"}

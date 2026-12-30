@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: backup
-  version: 2.2.0
+  version: 2.3.0
   offering: backup
   summary: Backs up a database or a volume on a schedule, so you can restore it later
   owner:

@@ -294,8 +294,8 @@ func treeContract(t *testing.T, path string) *contract.Contract {
 // them.
 func TestRouteInterfaceVersions(t *testing.T) {
 	want := map[string]string{"interface/http-route": "1.2.0", "interface/grpc-route": "1.1.0",
-		"adapter/http-route-gateway-api": "1.2.0", "adapter/grpc-route-gateway-api": "1.1.0",
-		"offering/http-route": "2.2.0", "offering/grpc-route": "1.1.0"}
+		"adapter/http-route-gateway-api": "1.3.0", "adapter/grpc-route-gateway-api": "1.2.0",
+		"offering/http-route": "2.3.0", "offering/grpc-route": "1.2.0"}
 	implements := map[string]string{"http-route": "1.2.0", "grpc-route": "1.1.0"}
 	seen := 0
 	for _, e := range source(t).Entries {

@@ -7,7 +7,7 @@
 pactoVersion: "2.6"
 service:
   name: observability
-  version: 2.1.0
+  version: 2.2.0
   offering: observability
   summary: Traces, metrics and logs of a service, collected without changing its code
   owner:

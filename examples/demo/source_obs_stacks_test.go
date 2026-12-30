@@ -167,7 +167,7 @@ func TestDemoCombineIsOneChange(t *testing.T) {
 	f := w.fold
 	tab := newTab(f, w, w.delivery, func(err error) { t.Error(err) })
 	k := demoTabKernel(f.byRef, f.cur.Load, tab)
-	db, bucket := obsPin(f.byRef, "postgresql", "17.2.0"), obsPin(f.byRef, "bucket", "2.1.0")
+	db, bucket := obsPin(f.byRef, "postgresql", "17.2.0"), obsPin(f.byRef, "bucket", "")
 	if db == "" || bucket == "" {
 		t.Fatal("the demo pins no postgresql or bucket")
 	}
@@ -181,7 +181,7 @@ func TestDemoCombineIsOneChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	// a block through the shared gateway answers at the new service's address in each environment the change declares
-	route, envs := obsPin(f.byRef, "http-route", "2.2.0"), []string{"dev", "prod"}
+	route, envs := obsPin(f.byRef, "http-route", ""), []string{"dev", "prod"}
 	fit := f.cur.Load().GatewayFit("shop-web", obsGateway, envs, nil)
 	web := c
 	web.Name = "shop-web"

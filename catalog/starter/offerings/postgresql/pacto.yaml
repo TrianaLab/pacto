@@ -9,7 +9,7 @@
 pactoVersion: "2.6"
 service:
   name: postgresql
-  version: 1.2.1
+  version: 1.3.0
   offering: postgresql
   summary: Managed PostgreSQL, one database for each service; the platform picks where it runs in each environment, and a backup lets you restore it
   owner:

@@ -20,3 +20,7 @@ outputs:
   # consumer's namespace; its workload reads it (Pacto wires it as a
   # connection).
   secret: "{name}-oidc-client"
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

@@ -26,9 +26,10 @@ const published = "testdata/starter-1.0.0"
 // default (0, never expires); model's class enum and providerAuthRef leave
 // the core; the other twelve lose their class (the adapter now picks the
 // Composition) and five fields leave a core for an adapter's extensions.
-var migrated = map[string]string{"postgresql": "1.2.1", "vcluster": "2.0.0", "model": "2.0.0",
-	"bucket": "2.1.0", "queue": "2.1.0", "cache": "2.1.1", "certificate": "2.2.0", "dns-record": "2.2.0", "http-route": "2.2.0",
-	"oidc-auth": "2.1.0", "secrets-store": "2.1.0", "observability": "2.1.0", "backup": "2.2.0", "agent-sandbox": "2.0.0", "pacto": "2.0.0"}
+// Each took one more minor when its adapters stated their cost.
+var migrated = map[string]string{"postgresql": "1.3.0", "vcluster": "2.1.0", "model": "2.1.0",
+	"bucket": "2.2.0", "queue": "2.2.0", "cache": "2.2.0", "certificate": "2.3.0", "dns-record": "2.3.0", "http-route": "2.3.0",
+	"oidc-auth": "2.2.0", "secrets-store": "2.2.0", "observability": "2.2.0", "backup": "2.3.0", "agent-sandbox": "2.1.0", "pacto": "2.1.0"}
 
 // bundleDir reads the contract in dir and its files.
 func bundleDir(t *testing.T, dir string) *contract.Contract {

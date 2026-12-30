@@ -45,25 +45,30 @@ const (
 )
 
 // obsParts are the configurations of a stack beside its head, each with
-// the offering and version it claims and its values, as the
-// observability-stack golden path writes them (it names the catalog's
-// interfaces; the demo's copy names the offerings the platform imported).
+// the offering and version it claims ("" the version the starter catalog
+// lists, starterVersion) and its values, as the observability-stack golden
+// path writes them (it names the catalog's interfaces; the demo's copy
+// names the offerings the platform imported).
 var obsParts = []struct{ name, offering, version, values string }{
 	{"grafana-db", "postgresql", "17.2.0", `{class: small, version: "17", backupRetentionDays: 14, backupBucket: backups}`},
-	{"backups", "bucket", "2.1.0", ""},
-	{"telemetry", "bucket", "2.1.0", ""},
-	{"ui-route", "http-route", "2.2.0", `{host: grafana.{sub}.example.io, visibility: public, gateway: ` + obsGateway + `, tls: {certificate: ui-cert}, auth: {policy: ui-login}, dns: {record: ui-dns}}`},
-	{"ingest-route", "grpc-route", "1.1.0", `{host: otlp.{sub}.example.io, visibility: public, gateway: ` + obsGateway + `, tls: {certificate: ingest-cert}, dns: {record: ingest-dns}}`},
-	{"ui-cert", "certificate", "2.2.0", `{host: grafana.{sub}.example.io, issuer: platform-ca}`},
-	{"ingest-cert", "certificate", "2.2.0", `{host: otlp.{sub}.example.io, issuer: platform-ca}`},
-	{"ui-dns", "dns-record", "2.2.0", `{name: grafana.{sub}.example.io, type: A, gateway: ` + obsGateway + `}`},
-	{"ingest-dns", "dns-record", "2.2.0", `{name: otlp.{sub}.example.io, type: A, gateway: ` + obsGateway + `}`},
-	{"ui-login", "oidc-auth", "2.1.0", `{identityProvider: corp, route: ui-route, claims: [{name: groups, values: [observability]}]}`},
+	{"backups", "bucket", "", ""},
+	{"telemetry", "bucket", "", ""},
+	{"ui-route", "http-route", "", `{host: grafana.{sub}.example.io, visibility: public, gateway: ` + obsGateway + `, tls: {certificate: ui-cert}, auth: {policy: ui-login}, dns: {record: ui-dns}}`},
+	{"ingest-route", "grpc-route", "", `{host: otlp.{sub}.example.io, visibility: public, gateway: ` + obsGateway + `, tls: {certificate: ingest-cert}, dns: {record: ingest-dns}}`},
+	{"ui-cert", "certificate", "", `{host: grafana.{sub}.example.io, issuer: platform-ca}`},
+	{"ingest-cert", "certificate", "", `{host: otlp.{sub}.example.io, issuer: platform-ca}`},
+	{"ui-dns", "dns-record", "", `{name: grafana.{sub}.example.io, type: A, gateway: ` + obsGateway + `}`},
+	{"ingest-dns", "dns-record", "", `{name: otlp.{sub}.example.io, type: A, gateway: ` + obsGateway + `}`},
+	{"ui-login", "oidc-auth", "", `{identityProvider: corp, route: ui-route, claims: [{name: groups, values: [observability]}]}`},
 }
 
-// obsPin is the ref of the offering name at version that byRef holds,
-// pinned by its digest; "" when byRef holds none.
+// obsPin is the ref of the offering name at version ("" the version the
+// starter catalog lists) that byRef holds, pinned by its digest; "" when
+// byRef holds none.
 func obsPin(byRef map[string]*contract.Bundle, name, version string) string {
+	if version == "" {
+		version = starterVersion(name)
+	}
 	for ref, b := range byRef {
 		if c := b.Contract; c != nil && c.Service.Name == name && c.Service.Offering != "" && c.Service.Version == version {
 			return strings.Replace(ref, "@", ":"+version+"@", 1)
@@ -78,7 +83,7 @@ func obsPin(byRef map[string]*contract.Bundle, name, version string) string {
 func obsConfigurations(byRef map[string]*contract.Bundle, sub, storage string, allow []string) string {
 	var b strings.Builder
 	b.WriteString("configurations:\n")
-	fmt.Fprintf(&b, "  - name: %s\n    ref: %s\n    configuration: provisioning\n    required: true\n    values:\n", obsHead, obsPin(byRef, "lgtm", "1.0.0"))
+	fmt.Fprintf(&b, "  - name: %s\n    ref: %s\n    configuration: provisioning\n    required: true\n    values:\n", obsHead, obsPin(byRef, "lgtm", ""))
 	b.WriteString("      database: grafana-db\n")
 	if storage != "" {
 		fmt.Fprintf(&b, "      storage: %s\n", storage)
@@ -124,7 +129,7 @@ func obsRevisions(byRef map[string]*contract.Bundle) []fleet.RawRevision {
 	collector := func(name, summary string) fleet.RawRevision {
 		return obsRevision(name, "1.0.0", obsHeader(name, "1.0.0", "payments", "payments", summary)+"workload: service\n"+
 			fmt.Sprintf("configurations:\n  - name: %s\n    ref: %s\n    configuration: provisioning\n    required: true\n    values: {backend: %s}\n",
-				obsCollector, obsPin(byRef, "observability", "2.1.0"), obsPlatform)+
+				obsCollector, obsPin(byRef, "observability", ""), obsPlatform)+
 			"state:\n  type: stateless\n  persistence:\n    scope: local\n    durability: ephemeral\n  dataCriticality: low\n")
 	}
 	return []fleet.RawRevision{old, cur,

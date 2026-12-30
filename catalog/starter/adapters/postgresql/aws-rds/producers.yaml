@@ -20,3 +20,14 @@ outputs:
   # so a default-deny environment allows the port to any destination
   # (EgressUnenforceable) until the endpoint names a cidr.
   endpoint: {port: 5432, protocol: TCP}
+# Classes small, medium and large run db.t4g.small, db.m7g.large and
+# db.m7g.xlarge. The pricing page (read 2026-12-30) loads its instance
+# prices in the browser and shows no figure for any of them, so each class
+# names the page and gives no price: every claim counts as unknown cost.
+# The page names no instance class its 12-month free tier covers, so no
+# class draws from it.
+cost:
+  classes:
+    small: {source: "https://aws.amazon.com/rds/postgresql/pricing/", checked: "2026-12-30"}
+    medium: {source: "https://aws.amazon.com/rds/postgresql/pricing/", checked: "2026-12-30"}
+    large: {source: "https://aws.amazon.com/rds/postgresql/pricing/", checked: "2026-12-30"}

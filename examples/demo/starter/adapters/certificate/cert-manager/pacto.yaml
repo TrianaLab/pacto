@@ -4,7 +4,7 @@
 pactoVersion: "2.6"
 service:
   name: certificate-cert-manager
-  version: 1.2.0
+  version: 1.3.0
   summary: TLS certificates issued by cert-manager from an allowed ClusterIssuer
   owner:
     team: platform

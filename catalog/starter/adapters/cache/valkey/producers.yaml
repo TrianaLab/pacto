@@ -18,3 +18,7 @@ outputs:
   # The chart labels its pods app.kubernetes.io/name: valkey; a default-deny
   # environment allows a consumer egress there on 6379.
   endpoint: {port: 6379, protocol: TCP, selector: {app.kubernetes.io/name: valkey}}
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

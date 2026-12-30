@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -310,5 +311,50 @@ func TestAdaptersOfUnreadable(t *testing.T) {
 				t.Fatalf("got %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestSummaryCostPerEnvironment: an offering's cost in each environment is
+// the Summary of the adapter that environment binds ("*" every
+// environment no override names), per class when classes bind different
+// adapters; an adapter's own is its Summary, and an adapter that does not
+// read is unknown.
+func TestSummaryCostPerEnvironment(t *testing.T) {
+	withCost := func(r Ref, cost string) Block {
+		b := kitBlock(t, "aws-rds", r)
+		b.Files = maps.Clone(b.Files)
+		b.Files[ProducersFile] = append(slices.Clone(b.Files[ProducersFile]), []byte(cost)...)
+		return b
+	}
+	rds := withCost(Ref{Repo: rdsRepo, Digest: rdsDigest}, "cost:\n  classes:\n    small: {monthly: 12.5, currency: USD, source: 'https://x.example/p', checked: '2026-12-30'}\n    medium: {source: 'https://x.example/p', checked: '2026-12-30'}\n    large: {}\n")
+	fork := withCost(Ref{Repo: forkRepo, Digest: forkDig}, "cost: none\n")
+	k := NewKernel(Options{Registry: (&fakeRegistry{}).add(rds).add(fork).add(ifaceBlock(t, ""))})
+	summaryOf := func(b Block) producer.CostSummary {
+		pb, err := producer.ParseBinding(b.Files[ProducersFile])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pb.Cost.Summary()
+	}
+	rdsRef, forkRef := rdsRepo+"@"+rdsDigest, forkRepo+"@"+forkDig
+	off := Block{Kind: KindOffering, Files: implementingFiles(t, "adapter: "+rdsRef+"\nadapters: {staging: {ref: "+forkRef+"}, dev: {classes: {large: "+forkRef+"}}, lost: {ref: reg.io/none@sha256:5555555555555555555555555555555555555555555555555555555555555555}}\n")}
+	got := k.Summary(t.Context(), off).Cost
+	if !reflect.DeepEqual(got[AnyEnvironment], summaryOf(rds)) || !reflect.DeepEqual(got["staging"], summaryOf(fork)) {
+		t.Fatalf("%+v", got)
+	}
+	if got["lost"].FreeTier != producer.FitsUnknown || got["lost"].Runs != "" {
+		t.Fatalf("lost: %+v", got["lost"])
+	}
+	// dev mixes the providers' small and medium with an in-cluster large.
+	dev := got["dev"]
+	if dev.Runs != producer.RunsProvider || dev.FreeTier != producer.FitsUnknown || len(dev.Classes) != 3 ||
+		!reflect.DeepEqual(dev.Classes[0], summaryOf(fork).Class("large")) || dev.Classes[0].FreeTier != producer.FitsYes || dev.Classes[1].Class != "medium" || dev.Classes[2].Class != "small" {
+		t.Fatalf("dev: %+v", dev)
+	}
+	if own := k.Summary(t.Context(), rds).Cost; !reflect.DeepEqual(own, map[string]producer.CostSummary{AnyEnvironment: summaryOf(rds)}) {
+		t.Fatalf("adapter: %+v", own)
+	}
+	if none := k.Summary(t.Context(), ifaceBlock(t, "")).Cost; none != nil {
+		t.Fatalf("interface: %+v", none)
 	}
 }

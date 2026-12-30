@@ -6,7 +6,7 @@
 pactoVersion: "2.6"
 service:
   name: model-envoy-ai-gateway
-  version: 1.0.0
+  version: 1.1.0
   summary: Provider models through the in-cluster Envoy AI Gateway, which holds the provider key
   owner:
     team: platform

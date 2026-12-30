@@ -7,7 +7,7 @@
 pactoVersion: "2.6"
 service:
   name: postgresql-gcp-cloud-sql
-  version: 1.0.0
+  version: 1.1.0
   summary: PostgreSQL on Cloud SQL, with automated backups and point-in-time recovery
   owner:
     team: platform

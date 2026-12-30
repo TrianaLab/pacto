@@ -73,7 +73,7 @@ func TestObservabilityEndpointStillWorks(t *testing.T) {
 	if r := validation.CheckVendoredCore(local, canonical, "configuration/provisioning.schema.json"); r != nil || len(local) == 0 {
 		t.Fatalf("vendored core: %v", r)
 	}
-	if c := treeContract(t, "offerings/observability"); c.Service.Version != "2.1.0" || c.Service.Implements.Ref != "oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0" {
+	if c := treeContract(t, "offerings/observability"); c.Service.Version != "2.2.0" || c.Service.Implements.Ref != "oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0" {
 		t.Fatalf("offering %s implements %+v", c.Service.Version, c.Service.Implements)
 	}
 }
@@ -105,7 +105,7 @@ func TestOtelCollectorMountsProjectedToken(t *testing.T) {
 			t.Errorf("the Composition lacks %s", want)
 		}
 	}
-	if c := treeContract(t, "adapters/observability/otel-collector"); c.Service.Version != "1.1.0" || c.Service.Implements.Ref != "oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0" {
+	if c := treeContract(t, "adapters/observability/otel-collector"); c.Service.Version != "1.2.0" || c.Service.Implements.Ref != "oci://ghcr.io/trianalab/pacto/catalog/interfaces/observability:1.1.0" {
 		t.Fatalf("adapter %s implements %+v", c.Service.Version, c.Service.Implements)
 	}
 }

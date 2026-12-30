@@ -8,7 +8,7 @@
 pactoVersion: "2.6"
 service:
   name: vcluster
-  version: 2.0.0
+  version: 2.1.0
   offering: vcluster
   summary: Virtual Kubernetes clusters with the Pacto member baseline, for previews and environments with no cloud account
   owner:

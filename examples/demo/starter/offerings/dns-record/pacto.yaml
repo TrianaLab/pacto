@@ -7,7 +7,7 @@
 pactoVersion: "2.6"
 service:
   name: dns-record
-  version: 2.2.0
+  version: 2.3.0
   offering: dns-record
   summary: A DNS name under the allowed domains that points at the service
   owner:

@@ -20,3 +20,7 @@ outputs:
   # The server pods are labelled app.kubernetes.io/name: seaweedfs; a
   # default-deny environment allows a consumer egress there on 8333, the S3 API.
   endpoint: {port: 8333, protocol: TCP, selector: {app.kubernetes.io/name: seaweedfs}}
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

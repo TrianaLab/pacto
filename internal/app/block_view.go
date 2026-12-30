@@ -9,6 +9,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/wrapgen"
@@ -245,11 +246,14 @@ type BlockView struct {
 	// Rows are what it needs and serves in the words its card says
 	// (block.Kernel.Summary).
 	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
+	// Cost is, on a get's summary, what an instance costs per environment
+	// (block.Kernel.Summary).
+	Cost map[string]producer.CostSummary `json:"cost,omitempty" doc:"Per environment (* for every environment no override names), where an instance runs, whether it fits a free tier and each class's price"`
 }
 
 // WithSummary is v with its block's summary (block.Kernel.Summary).
 func (v BlockView) WithSummary(s block.Summary) BlockView {
-	v.Needs, v.Serves, v.Rows = s.Needs, s.Serves, s.Rows
+	v.Needs, v.Serves, v.Rows, v.Cost = s.Needs, s.Serves, s.Rows, s.Cost
 	return v
 }
 

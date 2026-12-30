@@ -8,3 +8,7 @@ classes:
   default: dns-record-external-dns
 creates:
   - {group: externaldns.k8s.io, kind: DNSEndpoint}
+# An instance runs on the installation's own nodes, so it costs nothing
+# of its own: the nodes' cost is the one the recipe that made the cluster
+# counts.
+cost: none

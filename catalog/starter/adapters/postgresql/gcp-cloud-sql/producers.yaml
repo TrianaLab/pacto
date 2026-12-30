@@ -34,5 +34,7 @@ cost:
     small:
       monthly: 7.67
       currency: USD
-    medium: {}
-    large: {}
+      source: https://cloud.google.com/sql/pricing
+      checked: "2026-12-20"
+    medium: {source: "https://cloud.google.com/sql/pricing", checked: "2026-12-20"}
+    large: {source: "https://cloud.google.com/sql/pricing", checked: "2026-12-20"}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -106,8 +107,9 @@ func TestFillNext(t *testing.T) {
 // the kernel composed it (block.Kernel.Summary).
 func TestBlockViewWithSummary(t *testing.T) {
 	v := BlockView{Kind: block.KindService, Name: "api"}.WithSummary(block.Summary{Needs: []block.Need{{Path: "db", Offering: "postgresql", Required: true}},
-		Serves: []contract.InterfaceServe{{Name: "http", Protocol: "http", Port: 8080}}, Rows: []string{"Needs: a postgresql", "Serves: http"}})
-	if len(v.Needs) != 1 || len(v.Serves) != 1 || strings.Join(v.Rows, " | ") != "Needs: a postgresql | Serves: http" {
+		Serves: []contract.InterfaceServe{{Name: "http", Protocol: "http", Port: 8080}}, Rows: []string{"Needs: a postgresql", "Serves: http"},
+		Cost: map[string]producer.CostSummary{block.AnyEnvironment: {Runs: producer.RunsInCluster, FreeTier: producer.FitsYes}}})
+	if len(v.Needs) != 1 || len(v.Serves) != 1 || v.Cost[block.AnyEnvironment].Runs != producer.RunsInCluster || strings.Join(v.Rows, " | ") != "Needs: a postgresql | Serves: http" {
 		t.Fatalf("summary = %+v", v)
 	}
 }

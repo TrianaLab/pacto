@@ -160,3 +160,44 @@ func TestCostTargetsPriceARecipePerTarget(t *testing.T) {
 		t.Fatalf("too many targets: %v", r)
 	}
 }
+
+// TestCostSummary: the one read of a cost every surface draws: none runs
+// in-cluster at 0 USD and fits; a class at 0 with a dated allowance fits;
+// a priced class does not; a class with no price, or an unset cost, is
+// unknown, and so is an allowance never checked and a summary with any
+// unknown class.
+func TestCostSummary(t *testing.T) {
+	zero, seven := 0.0, 7.67
+	free := ClassPrice{Monthly: 0, Currency: "USD", Allowance: &Allowance{Provider: "x", Metric: "m", Limit: 1, Uses: 1, Source: "https://x.example/free", Checked: "2026-12-30"}}
+	priced := ClassPrice{Monthly: 7.67, Currency: "USD", Source: "https://x.example/price", Checked: "2026-12-30"}
+	unpriced := ClassPrice{Source: "https://x.example/price", Checked: "2026-12-30"}
+	for _, c := range []struct {
+		name string
+		cost Cost
+		want CostSummary
+	}{
+		{"none", Cost{None: true}, CostSummary{Runs: RunsInCluster, FreeTier: FitsYes}},
+		{"free allowance", Cost{Classes: map[string]ClassPrice{"default": free}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes, Link: "https://x.example/free"}}}},
+		{"priced", Cost{Classes: map[string]ClassPrice{"small": priced}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsNo, Classes: []ClassCost{{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price"}}}},
+		{"unpriced class", Cost{Classes: map[string]ClassPrice{"large": unpriced, "small": priced}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{
+				{Class: "large", FreeTier: FitsUnknown, Link: "https://x.example/price"},
+				{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price"}}}},
+		{"undated allowance", Cost{Classes: map[string]ClassPrice{"default": {Currency: "USD", Allowance: &Allowance{Source: "https://x.example/free"}}}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsUnknown, Link: "https://x.example/free"}}}},
+		{"unset", Cost{}, CostSummary{FreeTier: FitsUnknown}},
+	} {
+		if got := c.cost.Summary(); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
+		}
+	}
+	// A class a summary does not price reads as unknown; in-cluster reads 0 USD.
+	if got := (Cost{Classes: map[string]ClassPrice{"small": priced}}).Summary().Class("large"); got != (ClassCost{Class: "large", FreeTier: FitsUnknown}) {
+		t.Errorf("unpriced class: %+v", got)
+	}
+	if got := (Cost{None: true}).Summary().Class("large"); got.Class != "large" || got.Monthly == nil || *got.Monthly != 0 || got.FreeTier != FitsYes {
+		t.Errorf("in-cluster class: %+v", got)
+	}
+}

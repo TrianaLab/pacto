@@ -128,7 +128,7 @@ func TestLGTMOfferingVendorsTheCore(t *testing.T) {
 		}
 	}
 	raw, _ := os.ReadFile(filepath.Join(tree, "offerings/lgtm", producer.OfferingFile))
-	if !strings.Contains(string(raw), "adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.0.0") {
+	if !strings.Contains(string(raw), "adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.1.0") {
 		t.Fatalf("producers.yaml binds %s", raw)
 	}
 }
@@ -198,7 +198,7 @@ func TestLGTMAdapterCreatesStayInsideInterface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := adapterBinding(t, source(t), "oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.0.0")
+	b := adapterBinding(t, source(t), "oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.1.0")
 	iface := treeContract(t, "interfaces/lgtm").Interface
 	in := func(g producer.GVK, list []producer.GVK) bool {
 		return slices.ContainsFunc(list, func(c producer.GVK) bool { return c.Group == g.Group && (c.Kind == "" || c.Kind == g.Kind) })
@@ -267,7 +267,7 @@ func TestLGTMAdapterLabelsServicesWithClaimAndServes(t *testing.T) {
 // TestLGTMAdapterReportsEndpoints: the signed report carries both status
 // values the interface declares, from where the Composition writes them.
 func TestLGTMAdapterReportsEndpoints(t *testing.T) {
-	b := adapterBinding(t, source(t), "oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.0.0")
+	b := adapterBinding(t, source(t), "oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.1.0")
 	want := map[string]string{"endpoints.otlp": "endpoints.otlp", "endpoints.ui": "endpoints.ui"}
 	if !reflect.DeepEqual(b.Outputs.Status, want) {
 		t.Fatalf("outputs.status %v", b.Outputs.Status)

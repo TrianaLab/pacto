@@ -7,7 +7,7 @@
 pactoVersion: "2.6"
 service:
   name: certificate
-  version: 2.2.0
+  version: 2.3.0
   offering: certificate
   summary: A TLS certificate for a host under the allowed domains, renewed before it expires
   owner:

@@ -18,6 +18,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/go-containerregistry/pkg/name"
 	"github.com/google/go-containerregistry/pkg/v1/random"
@@ -321,17 +322,19 @@ var (
 // (TestCatalogPinsByDigest).
 var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+|xpkg\.crossplane\.io/crossplane-contrib/provider-terraform)$`)
 
-// TestOffClusterAdaptersStateTheirCost: an adapter whose instances run
-// outside the installation, billed by a provider, states what each class
-// costs: a price, a dated free allowance, or an explicit empty price where
-// the provider's page shows none, which a plan counts as unknown cost.
-func TestOffClusterAdaptersStateTheirCost(t *testing.T) {
-	priced := map[string]bool{"bucket-cloudflare-r2": true, "cache-upstash": true, "postgresql-gcp-cloud-sql": true, "postgresql-azure-flexible-server": true}
-	for _, e := range entries(source(t), catalogpack.KindAdapter) {
-		if !priced[e.Name] {
-			continue
-		}
-		delete(priced, e.Name)
+// TestEveryStarterAdapterDeclaresCost: every adapter the tree lists states
+// what an instance costs. An adapter that composes through a cloud provider
+// package is billed by that provider, so it is never none; any adapter that
+// is not none prices every class it serves (or, a recipe, its bootstrap
+// targets alone), each price, empty price where the provider's page shows
+// none, and allowance citing the https page it was read on and the date.
+// A new adapter is covered with no edit here.
+func TestEveryStarterAdapterDeclaresCost(t *testing.T) {
+	adapters := entries(source(t), catalogpack.KindAdapter)
+	if len(adapters) == 0 {
+		t.Fatal("the tree lists no adapter")
+	}
+	for _, e := range adapters {
 		b, err := os.ReadFile(filepath.Join(tree, e.Path, "producers.yaml"))
 		if err != nil {
 			t.Fatal(err)
@@ -340,19 +343,53 @@ func TestOffClusterAdaptersStateTheirCost(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", e.Name, err)
 		}
+		c := doc.Cost
+		switch {
+		case c.IsZero():
+			t.Errorf("%s declares no cost: none when it runs on the installation's own nodes, else a price per class", e.Name)
+			continue
+		case c.None && pullsCloudProvider(t, e):
+			t.Errorf("%s composes through a cloud provider package and says cost none", e.Name)
+		case c.None:
+			continue
+		}
 		classes := slices.Sorted(maps.Keys(doc.Classes))
-		if got := slices.Sorted(maps.Keys(doc.Cost.Classes)); !slices.Equal(got, classes) {
+		if got := slices.Sorted(maps.Keys(c.Classes)); !slices.Equal(got, classes) && (len(got) > 0 || len(c.Targets) == 0) {
 			t.Errorf("%s prices classes %v, want every class %v", e.Name, got, classes)
 		}
-		for class, p := range doc.Cost.Classes {
-			if a := p.Allowance; a != nil && (a.Checked != "2026-12-20" || !strings.HasPrefix(a.Source, "https://")) {
-				t.Errorf("%s/%s: allowance %+v is not dated 2026-12-20 with an https source", e.Name, class, a)
+		priced := map[string]producer.ClassPrice{}
+		for k, p := range c.Classes {
+			priced["classes."+k] = p
+		}
+		for k, p := range c.Targets {
+			priced["targets."+k] = p
+		}
+		for at, p := range priced {
+			if !cited(p.Source, p.Checked) && (p.Allowance == nil || !cited(p.Allowance.Source, p.Allowance.Checked)) {
+				t.Errorf("%s cost.%s cites no https page with the date it was read: %+v", e.Name, at, p)
+			}
+			if a := p.Allowance; a != nil && !cited(a.Source, a.Checked) {
+				t.Errorf("%s cost.%s.allowance cites no https page with the date it was read: %+v", e.Name, at, a)
 			}
 		}
 	}
-	if len(priced) > 0 {
-		t.Errorf("the catalog has no adapters %v", slices.Sorted(maps.Keys(priced)))
+}
+
+// cited is whether source is an https page and checked the date it was
+// read on.
+func cited(source, checked string) bool {
+	_, err := time.Parse(producer.CheckedLayout, checked)
+	return strings.HasPrefix(source, "https://") && err == nil
+}
+
+// pullsCloudProvider is whether the adapter e's package declares a cloud
+// provider (adapterProvider).
+func pullsCloudProvider(t *testing.T, e catalogsrc.Entry) bool {
+	b, err := os.ReadFile(filepath.Join(tree, e.Path, "crossplane", "crossplane.yaml"))
+	if err != nil {
+		t.Fatalf("%s: %v", e.Name, err)
 	}
+	return slices.ContainsFunc(strings.Split(string(b), "\n"), adapterProvider.MatchString)
 }
 
 func TestCatalogHasNoCredentials(t *testing.T) {

@@ -5,7 +5,7 @@
 pactoVersion: "2.6"
 service:
   name: pacto-helm
-  version: 1.0.0
+  version: 1.1.0
   summary: A child Pacto installation from the Pacto operator chart, installed by Flux through the kubeconfig Secret
   owner:
     team: platform

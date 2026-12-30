@@ -18,3 +18,8 @@ creates:
   - {group: aigateway.envoyproxy.io, kind: AIGatewayRoute}
   - {group: gateway.envoyproxy.io, kind: SecurityPolicy}
   - {group: gateway.envoyproxy.io, kind: BackendTrafficPolicy}
+# The gateway runs on the installation's own nodes, so an instance costs
+# nothing of its own: the nodes' cost is the one the recipe that made the
+# cluster counts. What the upstream model provider bills per request is
+# that provider's, outside the instance.
+cost: none

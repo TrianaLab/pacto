@@ -5,7 +5,7 @@
 pactoVersion: "2.6"
 service:
   name: model-kserve
-  version: 1.0.0
+  version: 1.1.0
   summary: Self-hosted models on KServe with vLLM, behind the in-cluster AI gateway
   owner:
     team: platform
