@@ -308,8 +308,8 @@
     return () => ac.abort();
   });
   // the entity a model draws and its problem's drill, for its badge's mark (kit/post.ts markProblems); no attribute, so the
-  // markup stays the copy's
-  const ent = (el: Element, n: INode) => { if (n.ent || n.pk) isoEnts.set(el, { ent: n.ent ?? '', pk: n.pk }); };
+  // markup stays the copy's. A drill read after the first draw (a cluster's worst service) reaches the badge through update
+  const ent = (el: Element, n: INode) => { const set = (x: INode) => { if (x.ent || x.pk) isoEnts.set(el, { ent: x.ent ?? '', pk: x.pk }); else isoEnts.delete(el); }; set(n); return { update: set }; };
   // a connection being drawn from a model's port, and the ground point under the pointer
   let link = $state<{ n: INode; x: number; y: number; at: [number, number] } | null>(null);
   let over = $state<number | null>(null);

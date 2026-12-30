@@ -77,11 +77,13 @@ test.describe('UC-ENVIRONMENTS', () => {
 test.describe('UC-SETTINGS', () => {
   test.skip(LIVE, 'the demo settings');
   test('[UC-SETTINGS] edge: R9-38 a default approver has a remove control that drafts the change, and an unset setting says its default', async ({ page }) => {
-    await open(page, '#/settings/people');
+    // a removal is offered only to a person person.may allows (kit/destructive.hidden.test.ts): team platform's pat
+    await open(page, '#/settings/people', { as: 'pat' });
     const rm = view(page).locator('[data-ap-remove]').first();
     await expect(rm).toBeVisible();
     await rm.click();
-    await expect(view(page).locator('#set-pend')).toContainText('declare.defaultApprovers.bootstrap');
+    // the pending change names the setting in words (keyWords), never its chart key
+    await expect(view(page).locator('#set-pend')).toContainText('Default approvers');
     await open(page, '#/settings/safety');
     await expect(view(page).locator('[data-skey="vulnerabilities.scanMaxAge"]')).not.toContainText(/^\s*$/);
   });

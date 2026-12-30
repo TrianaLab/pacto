@@ -24,7 +24,8 @@ test.describe('UC-HOME', () => {
     await settled(page);
     const sum = page.locator('#mq-sum');
     await expect(sum).toBeVisible();
-    const m = (await sum.textContent())!.match(/Decide (\d+) \+ Fix (\d+) \+ Review (\d+) = (\d+)/)!;
+    // the Fix part is said in its population's words (attention sumSaid): '1 thing you can fix'
+    const m = (await sum.textContent())!.match(/To decide (\d+) \+ (\d+) things? you can fix \+ Review (\d+) = (\d+)/)!;
     expect(+m[1] + +m[2] + +m[3]).toBe(+m[4]);
     const own = await page.locator('#nav-att').textContent();
     if (+m[4] < +(own ?? 0)) await expect(sum).toContainText(`of your ${own}`);
@@ -114,6 +115,7 @@ test.describe('UC-OFFER-REQUEST', () => {
     await settled(page);
     const said = (await page.locator('[data-off-counts]').textContent()) ?? '';
     const m = said.match(/(\d+) of the (\d+)/);
-    if (m) await expect(page.locator('[data-fig="offerings.unavailable"]')).toHaveText(`(${+m[2] - +m[1]})`);
+    // the Not available to you fold counts the rest: the declared ones you cannot add and what Pacto found (offerings.notAvailable)
+    if (m) await expect(page.locator('[data-fig="offerings.notAvailable"]')).toContainText(`${+m[2] - +m[1]} offering`);
   });
 });

@@ -29,10 +29,12 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-METRICS', () => {
   test.skip(LIVE, 'the run records are the browser demo’s');
-  test('[UC-METRICS] edge: U14 Metrics shows the change failure rate, and the Stage strip counts deploys', async ({ page }) => {
+  test('[UC-METRICS] edge: U14 Metrics shows the change failures, and the Stage strip counts deploys', async ({ page }) => {
     await open(page, '#/metrics?window=30');
-    await expect(view(page).locator('#m-cfr .l')).toHaveText('Change failure rate');
-    await expect(view(page).locator('#m-cfr .v')).toHaveText(/%|No data in this window|Unknown/);
+    await expect(view(page).locator('#m-cfr .l')).toHaveText('Change failures');
+    // the tile counts the failed changes at their home (metric.changeFailures), read against the promotions beside it
+    await expect(view(page).locator('#m-cfr .v')).toHaveText(/^\d+$|No data in this window|Unknown/);
+    await expect(view(page).locator('#m-cfr .s')).toContainText(/of \d+ promotions? failed or rolled back|^$/);
     await open(page, '#/stages/payments-reconciler/prod');
     // one figure, one place (2026-12-29): the Stage strip links its promotions and lead time into Metrics with no number
     await expect(view(page).locator('.met-strip [data-metric="promotions"]')).toHaveText('promotions (deploy frequency)');
@@ -51,7 +53,7 @@ test.describe('UC-AUDIT', () => {
     await page.evaluate(() => localStorage.removeItem('pacto-audit-views'));
     await view(page).locator('[data-aud-name]').fill('Prod promotions e2e');
     await view(page).locator('[data-aud-save]').click();
-    await expect(page.locator('nav[aria-label="Saved views"] a.chip').first()).toHaveText('Prod promotions e2e');
+    await expect(page.getByRole('navigation', { name: 'Saved views' }).getByRole('link').first()).toContainText('Prod promotions e2e');
   });
 });
 
