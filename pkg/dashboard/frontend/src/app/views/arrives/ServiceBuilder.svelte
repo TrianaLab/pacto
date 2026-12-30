@@ -676,7 +676,9 @@
   $effect(() => { if (me && !had.drawn) untrack(() => { had.drawn = true; }); });
   const st = $derived(scopeState(scope, !!me, asked, had));
   // a service that disappears (removed here, or deleted) leaves the builder at Build a service, saying so
-  $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; say(`${s} was deleted. Pick a service, or start a new one.`); if (!embedded && svc === s) location.hash = builderHref({ env }); scope = ''; }); });
+  // goneSaid: the one sentence a service that left the builder leaves (deleted elsewhere, or a new one removed here)
+  const goneSaid = (s: string) => say(`${s} was deleted. Pick a service, or start a new one.`);
+  $effect(() => { if (st !== 'gone') return; const s = scope; untrack(() => { sel = ''; goneSaid(s); if (!embedded && svc === s) location.hash = builderHref({ env }); scope = ''; }); });
   // ?focus=<name> (a data box's Add a backup) opens with that block selected
   // (once the block is drawn: a published block arrives with the service's revision, after the address is read)
   // R17-09 (RC21): an interface the service declares is a field of its own block, not a block: ?focus=<interface> opens
@@ -1323,7 +1325,7 @@
   // Undo, a waiting proposal named); any other block goes with the same 10 s Undo, which puts the drawing back as it was
   function removeBlock(n: CNode) {
     if (n.pub || n.tmpl) { say(`${n.name} is published, so it stays: select one of its connections and remove it with Remove connection.`); return; }
-    if (n.id === me?.id) { const s = scope; removeDraft(canvasKey(c), s, () => { scope = s; reopen(env, s); const back = c.nodes.find((x) => x.kind === 'service' && x.name === s); if (back) sel = back.id; }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); return; }
+    if (n.id === me?.id) { const s = scope; removeDraft(canvasKey(c), s, () => { scope = s; reopen(env, s); const back = c.nodes.find((x) => x.kind === 'service' && x.name === s); if (back) sel = back.id; }); sel = ''; probe.reset(); scope = ''; reopen(env, ''); goneSaid(s); return; }
     const to = [...new Set(c.edges.filter((e) => e.from === n.id || e.to === n.id).map((e) => (e.from === n.id ? e.to : e.from)).map((id) => (id === 'env' ? env : node(c, id)?.name ?? '')).filter(Boolean))];
     const before = JSON.stringify($state.snapshot(c));
     // the last check's answer about the block that is gone is stale at once: it clears, and the next check answers anew
@@ -1965,7 +1967,7 @@
       {#if me}{@const conns = connectionsOf(c, me.id)}{#if conns.length}<h3 class="h4">Connections</h3>
         <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => selectEdge(x.id)}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if items.length && runsIn.length && map && !runsIn.some((e) => prodEnv(e, map?.tiers)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {@const perrs = stale ? [] : probe.errs.filter((r, i) => !heldAt(refusedNodes[i], r.path))}{@const prns = stale ? [] : refusedNodes.filter((n, i) => !heldAt(n, probe.errs[i]?.path))}{@const ph = stale ? null : probe.hold}{#if perrs.length || ph}<!-- a value not given yet (ParameterRequired) is the next step, with its Select, never an alert: the person just added the block (path-graph 34) --><ul class="rows" role={perrs.some((r) => r.code !== 'ParameterRequired') || ph?.hold === 'moved' ? 'alert' : 'status'}>{#if ph}<li data-cb-hold={ph.hold}>{#if ph.hold === 'reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {ph.why}{:else}{ph.why}{/if}</li>{/if}{#each perrs as r, i (r.code + r.message)}{@const rn = prns[i]}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/each}</ul>{/if}
+      {@const perrs = stale ? [] : probe.errs.filter((r, i) => !heldAt(refusedNodes[i], r.path))}{@const prns = stale ? [] : refusedNodes.filter((n, i) => !heldAt(n, probe.errs[i]?.path))}{@const ph = stale ? null : probe.hold}{#if perrs.length || ph}<!-- every refusal of the plan stands in the panel's alert, a value not given yet (ParameterRequired) too, with its Select as the next step (r5 C18 / r4 M3, path-graph 34) --><ul class="rows" role={perrs.length || ph?.hold === 'moved' ? 'alert' : 'status'}>{#if ph}<li data-cb-hold={ph.hold}>{#if ph.hold === 'reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {ph.why}{:else}{ph.why}{/if}</li>{/if}{#each perrs as r, i (r.code + r.message)}{@const rn = prns[i]}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>
