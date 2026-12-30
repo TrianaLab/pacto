@@ -646,9 +646,9 @@
 
   // the block a refusal of the live check is about, which its Select opens: the configuration it serves (R15-fields: of the
   // service whose plan refused), else that service
-  // (one per refusal of probe.errs, in its order: the call's own, then each plan's)
+  // (one per refusal of probe.errs, read from the refusal's own change, of, the later changes' too)
   const refusedNode = (svcName: string, r: { configuration?: string }) => { const svc = c.nodes.find((n) => n.kind === 'service' && n.name === svcName); return (r.configuration && c.nodes.find((n) => n.kind === 'offering' && n.name === r.configuration && ownerOf(c, n.id) === svc?.id)) || svc; };
-  const refusedNodes = $derived([...(probe.refused ? [undefined] : []), ...probe.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => refusedNode(p.c.name ?? '', r)))]);
+  const refusedNodes = $derived(probe.errs.map((r) => (r.of ? refusedNode(r.of, r) : undefined)));
   // R14-01 (RC85): a published service's owner, one field read by its owner line and its Remove alike, stated once
   const pubOwnerOf = (n: CNode) => n.base?.owner || owners[n.name] || '';
   // the service's panel already states its owner (data-cb-owner), so a removal menu inside it never says it again
@@ -739,7 +739,7 @@
   function routeThrough(g: string) {
     // R7-20 (RC70): one click, one outcome: the gateway is placed without a call (a route is no call) and joined once, then
     // the focus lands on the route itself, with its public addresses
-    const sid = me!.id, go = () => { placeService(g, false); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } const e = c.edges.find((x) => x.from === sid && x.to === `stage:${g}`); if (e) { sel = e.id; selE(); } };
+    const sid = me!.id, go = () => { placeService(g, false); const gw = node(c, `stage:${g}`); if (gw) { gw.gateway = true; from = sid; join(gw.id); } const e = c.edges.find((x) => x.from === sid && x.to === `stage:${g}`); if (e) selectEdge(e.id); };
     // a new service (or one whose interfaces are drawn already) routes at once; a published one reads its interfaces first
     const n0 = node(c, sid); if (!n0 || n0.ports !== undefined || isNewN(n0)) { go(); return; }
     void portsOf(me!.name).then((ps) => { const n = node(c, sid); if (!n) return; if (ps && n.ports === undefined) n.ports = ps; go(); });
@@ -965,7 +965,7 @@
     // in its panel, beside the field that sets it, never as a status with no way forward
     const yg = r.kind === 'claim' ? youGet(offs.find((o) => o.n === node(c, r.to)?.offering) ?? { tune: [] }, node(c, r.to)?.values ?? {}).replace(`, ${NO_PIT}`, '').replace(`${NO_PIT}, `, '').replace(NO_PIT, '') : '';
     say(`${node(c, r.from)?.name} ${EDGE_WORDS[r.kind]} ${r.to === 'env' ? env : node(c, r.to)?.name}, once you publish.${renamed}${yg ? ` By default you get ${yg}.` : ''}${r.kind === 'claim' ? quiet ? ' Select it under Connections to see what the app receives.' : ' The settings in its panel show what the app receives.' : ''}`);
-    if (!quiet) { sel = r.id; selE(); } else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => { sel = r.id; selE(); }, done: () => sel === r.id || !c.edges.some((e) => e.id === r.id) }; // the words name a way forward: the connection, one click away
+    if (!quiet) selectEdge(r.id); else if (r.kind === 'claim') msgAct = { label: 'Select it', key: 'sel', run: () => selectEdge(r.id), done: () => sel === r.id || !c.edges.some((e) => e.id === r.id) }; // the words name a way forward: the connection, one click away
     // said in the one toast for as long as the connection stands; one the builder made itself offers Undo connect
     // R12-25 (RC63): one undo control: a connection the builder made itself is taken back by the bar's Undo, which says
     // Undo connect while it is the last step; the toast only says what happened
@@ -1296,8 +1296,8 @@
   }
   function edgeKey(eid: string, e?: KeyboardEvent): boolean {
     // a block's line to the shared gateway it names is its value, drawn: selecting it selects the block (cold test 3, C8)
-    if (eid.startsWith('via:')) { if (e && e.key !== 'Enter' && e.key !== ' ') return false; sel = eid.slice(4); return true; }
-    if (!e || e.key === 'Enter' || e.key === ' ') { sel = eid; selE(); return true; }
+    if (eid.startsWith('via:') && e && e.key !== 'Enter' && e.key !== ' ') return false;
+    if (!e || e.key === 'Enter' || e.key === ' ') { selectEdge(eid); return true; }
     if (e.key === 'Delete' || e.key === 'Backspace') sel = eid;
     return false;
   }
@@ -1597,8 +1597,12 @@
   $effect(() => { if (!read || reopened) return; reopened = true; untrack(() => { const nw = c.nodes.find(isNewN); if (nw && !sel) { sel = nw.id; tab = 'settings'; } }); });
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
+  // selectEdge: the one way a connection is selected, from the drawing, Your changes, Connections or the connect that drew
+  // it: a block's line to the shared gateway it names (via:) is its value, drawn, so it selects the block (cold test 3, C8);
+  // the Connections list set the drawn line's id itself and selected nothing (path-graph 34, ui-route through edge-gateway)
+  const selectEdge = (eid: string) => { if (eid.startsWith('via:')) sel = eid.slice(4); else { sel = eid; selE(); } };
   // cold test 13 C1: an item of Your changes selects the block or connection it is about
-  const pickItem = (id: string) => { sel = id; if (c.edges.some((e) => e.id === id)) selE(); };
+  const pickItem = (id: string) => { if (drawnEdges(c).some((e) => e.id === id)) selectEdge(id); else sel = id; };
   // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
   $effect(() => { if (tab === 'produces' && selN && !renderOf(selN).length) tab = 'settings'; });
   // R6-10: a connection goes with the same 10 s Undo every removal offers
@@ -1952,9 +1956,9 @@
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if items.length}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>{W.discardDraft}</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}
       {#if me}{@const conns = connectionsOf(c, me.id)}{#if conns.length}<h3 class="h4">Connections</h3>
-        <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => { sel = x.id; selE(); }}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
+        <ul class="rows" data-cb-conns>{#each conns as x (x.id)}{@const k = c.edges.find((e) => e.id === x.id)?.kind}<li><button type="button" class="linkb" data-cb-conn={x.text} onclick={() => selectEdge(x.id)}>{x.text}</button><small class="more cb-connw">{k === 'claim' ? 'Select it to see what the app receives' : 'Select it to see it or remove it'}</small></li>{/each}</ul>{/if}{/if}
       {#if items.length && runsIn.length && map && !runsIn.some((e) => prodEnv(e, map?.tiers)) && c.edges.some((e) => !e.pub && e.kind === 'claim')}<p class="more" data-cb-noprod>{scope} runs in {runsIn.join(' and ')} only: what it gets reaches prod once {scope} runs there.</p>{/if}
-      {@const perrs = stale ? [] : probe.errs.filter((r, i) => !heldAt(refusedNodes[i], r.path))}{@const prns = stale ? [] : refusedNodes.filter((n, i) => !heldAt(n, probe.errs[i]?.path))}{@const ph = stale ? null : probe.hold}{#if perrs.length || ph}<ul class="rows" role={perrs.length || ph?.hold === 'moved' ? 'alert' : 'status'}>{#if ph}<li data-cb-hold={ph.hold}>{#if ph.hold === 'reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {ph.why}{:else}{ph.why}{/if}</li>{/if}{#each perrs as r, i (r.code + r.message)}{@const rn = prns[i]}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/each}</ul>{/if}
+      {@const perrs = stale ? [] : probe.errs.filter((r, i) => !heldAt(refusedNodes[i], r.path))}{@const prns = stale ? [] : refusedNodes.filter((n, i) => !heldAt(n, probe.errs[i]?.path))}{@const ph = stale ? null : probe.hold}{#if perrs.length || ph}<!-- a value not given yet (ParameterRequired) is the next step, with its Select, never an alert: the person just added the block (path-graph 34) --><ul class="rows" role={perrs.some((r) => r.code !== 'ParameterRequired') || ph?.hold === 'moved' ? 'alert' : 'status'}>{#if ph}<li data-cb-hold={ph.hold}>{#if ph.hold === 'reading'}<span class="g g-wait spin" aria-hidden="true">⧗</span> Checking… {ph.why}{:else}{ph.why}{/if}</li>{/if}{#each perrs as r, i (r.code + r.message)}{@const rn = prns[i]}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/each}</ul>{/if}
     {/if}
   </aside>{/if}
 </div>

@@ -79,3 +79,13 @@ it('plans the live check and the Review with the one plan, the later changes too
   for (const f of flows) expect(f, f.slice(0, 80)).toMatch(/^changes, (planWith\)|\{ \.\.\.planWith,)/);
   expect(src).toMatch(/const planWith: [^=]+= \{ named: true, then: /);
 });
+
+// path-graph 34: the Connections list selected a drawn line by its own id, and a block's line to the shared gateway it
+// names (via:) is no connection of the draft, so its click selected nothing. Every place that selects a connection goes
+// through the one selectEdge, which selects that block for such a line
+it('selects every connection through the one selectEdge, the drawing\'s rule for a line to a shared gateway', () => {
+  const direct = src.split('\n').filter((l) => /selE\(\)/.test(l) && !/const selE = |const selectEdge = /.test(l));
+  expect(direct).toEqual([]);
+  expect(src).toMatch(/const selectEdge = \(eid: string\) => \{ if \(eid\.startsWith\('via:'\)\) sel = eid\.slice\(4\);/);
+  expect(src).toMatch(/data-cb-conn=\{x\.text\} onclick=\{\(\) => selectEdge\(x\.id\)\}/);
+});

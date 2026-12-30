@@ -115,7 +115,7 @@ async function laterRefusals(cs: readonly BlockChangeBody[]): Promise<Refusal[]>
   const each = await Promise.all(laterChecks(cs).map(async (x) => {
     let rs: { code: string; message: string; path?: string }[];
     try { rs = (await api.blockCheck({ ref: x.ref, values: x.values, ...(x.environments ? { environments: x.environments } : {}) })).refusals ?? []; } catch (e) { rs = [refusalOf(e)]; }
-    return rs.map((r): Refusal => ({ code: r.code, message: `${kindSaid(x.change)} ${x.change.name}: ${x.name}: ${r.message}`, ...(r.path ? { path: `${x.name}.${r.path}` } : {}) }));
+    return rs.map((r): Refusal => ({ code: r.code, message: `${kindSaid(x.change)} ${x.change.name}: ${x.name}: ${r.message}`, ...(r.path ? { path: `${x.name}.${r.path}` } : {}), configuration: x.name, of: x.change.name ?? '' }));
   }));
   return each.flat();
 }
@@ -163,10 +163,12 @@ export function createBlockFlow(changes: () => BlockChangeBody[] | Refusal | Hol
     get outcomeSaid() { return outcomeSaid(flowOutcome(s.published, proposeTo(), s.unconfirmed ?? []), proposeTo()); },
     // the person's open draft the proposal joined ('' for a new draft): one draft per person and object (cold test 12 B4)
     get joined() { return s.joined ?? ''; },
-    // every refusal: the call's own, then each plan's, named by its block when the page writes several
+    // every refusal: the call's own, then each plan's, then the later changes' (laterRefusals), named by its block when the
+    // page writes several; each carries the change it refuses (of) and its configuration, so a page finds the block from
+    // the refusal itself, never from a second list rebuilt in the same order
     get errs(): Refusal[] {
       const many = o.named || s.plans.length > 1;
-      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}) }))), ...(s.later ?? [])];
+      return [...(s.refused ? [s.refused] : []), ...s.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => ({ code: r.code, message: many ? `${kindSaid(p.c)} ${p.c.name}: ${r.message}` : r.message, ...(r.cli ? { cli: r.cli } : {}), ...(r.path ? { path: r.path } : {}), ...(r.configuration ? { configuration: r.configuration } : {}), of: p.c.name ?? '' }))), ...(s.later ?? [])];
     },
     get ready() { return s.plans.length > 0 && s.plans.every((p) => !!p.plan?.intentDigest && !p.refused && !p.plan.refusals?.length) && !s.later?.length && (!s.refused || !!s.steps) && !s.busy && !s.published.length; },
     reset,

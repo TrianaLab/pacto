@@ -1,1 +1,0 @@
-import{$l as e,Fl as t,Xs as n,Zl as r,ks as i}from"./index-BUnHaA8U.js";var a=e(null),o=null,s=()=>{if(!o){let e=n.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;i(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};
