@@ -71,6 +71,13 @@ describe("every form's Review presses through the rule (kit/ChangeFlow)", () => 
     expect(said('[role=alert]'), 'the press moves it into the alert, the same words').toEqual(['host is required']);
     expect(said('[data-pending]')).toEqual([]);
   });
+  // in a flex bar (styles/views.css .bk-bar) the alert takes a row of its own as the hint does, else it shrinks to nothing
+  it('the bar gives the alert the row it gives the hint', () => {
+    const css = readFileSync(join(__dirname, '..', 'styles', 'views.css'), 'utf8');
+    const rule = css.split('\n').find((l) => l.includes(".bk-bar > [role='status']")) ?? '';
+    expect(rule, 'one rule sets both').toContain(".bk-bar > [role='alert']");
+    expect(rule).toContain('flex-basis: 100%');
+  });
   it('with nothing pending Review opens the review', () => {
     const { d, run } = put([]);
     d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); flushSync();

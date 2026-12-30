@@ -1237,7 +1237,7 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .bk-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-3); row-gap: var(--sp-2); }
 .bk-bar > .actions { margin: 0; }
 .bk-bar .btn { white-space: nowrap; }
-.bk-bar > .cf-result, .bk-bar > [role='status'], .bk-bar > .callout { flex-basis: 100%; }
+.bk-bar > .cf-result, .bk-bar > [role='status'], .bk-bar > [role='alert'], .bk-bar > .callout { flex-basis: 100%; }
 .bk-bar > :first-child > .actions, .bk-bar .bk-n { display: inline-flex; align-items: center; gap: var(--sp-2); margin: 0; }
 .mt-pair { inline-size: fit-content; block-size: fit-content; display: inline-flex; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-1); border-radius: var(--radius-sm); }
 .mt-pair a { color: inherit; text-decoration: none; }
