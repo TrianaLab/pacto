@@ -96,6 +96,10 @@ type result struct {
 	// Sampled says a pull request runs a sample of its heavy suites
 	// (sample); the merge queue runs them whole.
 	Sampled bool
+	// Skipped is the dashboard-functional shards the sample leaves out, which
+	// the run's summary lists (summary): only the merge queue and the nightly
+	// run them.
+	Skipped []legShard
 	// DashboardJourneys are the use cases whose journeys dashboard-functional
 	// runs: nil runs every journey, an empty list none.
 	DashboardJourneys []string
@@ -128,6 +132,11 @@ func selectJobs(changed []string, ev event, idx *index, m *selectionMap) result 
 	r.VitestRelated = vitestRelated(changed, m)
 	r.DashboardE2E = dashboardE2E(changed, idx, m)
 	r.DashboardJourneys = dashboardJourneys(changed, idx, m)
+	if ev.Name == "merge_group" {
+		// the merge queue runs every journey on all its shards: a spec a pull request's sample or narrowing skips still
+		// gates the merge, so it cannot rot unseen
+		r.DashboardJourneys = nil
+	}
 	r.Functional, r.Paths = []legShard{}, []legShard{}
 	if slices.ContainsFunc(changed, func(f string) bool { return matchAny(m.Dashboard.Inputs, f) }) {
 		r.Functional, r.Paths = functional(r.DashboardJourneys), shards(pathsLeg)
@@ -507,6 +516,7 @@ func sample(r result, ev event) result {
 		return r
 	}
 	r.Sampled = true
+	full := r.Functional
 	r.KindGroups = pick(r.KindGroups, prKindGroups, ev.PR)
 	r.DashboardE2E = perLeg(r.DashboardE2E, func(string) int { return prE2EPerLeg }, ev.PR)
 	r.Functional = perLeg(r.Functional, func(leg string) int {
@@ -514,6 +524,7 @@ func sample(r result, ev event) result {
 		return functionalLegs[i].PR
 	}, ev.PR)
 	r.Paths = perLeg(r.Paths, func(string) int { return pathsLeg.PR }, ev.PR)
+	r.Skipped = slices.DeleteFunc(slices.Clone(full), func(x legShard) bool { return slices.Contains(r.Functional, x) })
 	return r
 }
 

@@ -683,3 +683,45 @@ func TestPRNumber(t *testing.T) {
 		}
 	}
 }
+
+// TestMergeQueueRunsEveryJourney: a change a pull request narrows to some journeys (or none) runs every journey on all
+// six shards in the merge queue, so a spec the pull request's sample skips still gates the merge.
+func TestMergeQueueRunsEveryJourney(t *testing.T) {
+	idx, m := realIndex(t), realMap(t)
+	for _, f := range []string{frontend + "src/app/views/delivery/ViewDelivery.svelte", frontend + "src/app/router.test.ts"} {
+		pr := selectJobs([]string{f}, event{Name: "pull_request"}, idx, m)
+		mq := sample(selectJobs([]string{f}, event{Name: "merge_group"}, idx, m), event{Name: "merge_group"})
+		if mq.DashboardJourneys != nil {
+			t.Errorf("%s: the merge queue narrows the journeys to %v", f, mq.DashboardJourneys)
+		}
+		n := 0
+		for _, x := range mq.Functional {
+			if x.Leg == "journeys" {
+				n++
+			}
+		}
+		if len(pr.Functional) > 0 && n != 6 {
+			t.Errorf("%s: the merge queue runs %d journeys shards, not 6", f, n)
+		}
+	}
+}
+
+// TestTheSummaryListsTheJourneyShardsASampleSkips: every journeys shard a pull request's sample leaves out is named in
+// the run's summary, and a run that skips none says nothing.
+func TestTheSummaryListsTheJourneyShardsASampleSkips(t *testing.T) {
+	all := everything(realMap(t), "test")
+	r := sample(all, event{Name: "pull_request", PR: 3})
+	md := skippedJourneys(r.Skipped)
+	for _, x := range all.Functional {
+		if x.Leg != "journeys" {
+			continue
+		}
+		name := fmt.Sprintf("%d/%d", x.Shard, x.Of)
+		if ran := slices.Contains(r.Functional, x); ran == strings.Contains(md, name) {
+			t.Errorf("journeys %s: ran %v, named in the summary %v (%q)", name, ran, !ran, md)
+		}
+	}
+	if md := skippedJourneys(sample(all, event{Name: "merge_group"}).Skipped); md != "" {
+		t.Errorf("the merge queue skips journeys: %q", md)
+	}
+}
