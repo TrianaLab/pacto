@@ -77,11 +77,11 @@
   // click run in that flush is undone by the edit it waited for. Busy again by then, it stays kept for the next free.
   let kept: { e: MouseEvent; at: number } | null = null;
   $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (!why && Date.now() - k.at < 4000) onclick?.(k.e); }); });
-  // a click while the action runs what this control's own click started (busy rose within a second of it) is a repeat, a
-  // double click: dropped, never kept, so a double click on Extend extends once
-  let ranAt = 0, busyAt = 0;
-  $effect(() => { if (busy) busyAt ||= Date.now(); else { busyAt = 0; ranAt = 0; } });
-  const press = (e: MouseEvent) => { if (busy) { if (!(ranAt && (busyAt || Date.now()) - ranAt < 1000)) kept = { e, at: Date.now() }; return; } ranAt = Date.now(); onclick?.(e); };
+  // a click the browser counts as the second of a double click (MouseEvent.detail > 1) while the action is busy is a repeat:
+  // dropped, never kept, so a double click on Extend extends once. Timing is never the test: a single click on a stepper's
+  // next Continue, landing while the step its last click opened checks its values, is kept (UC-GP-ACCEPT: a click 130 ms
+  // after the one before was dropped as a repeat and the wizard stayed on step 2)
+  const press = (e: MouseEvent) => { if (busy) { if (e.detail <= 1) kept = { e, at: Date.now() }; return; } onclick?.(e); };
 </script>
 
 {#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>

@@ -45,11 +45,27 @@ it('a click while the run its own click started is busy is a repeat: dropped, so
   const p = $state({ busy: false, action: 'local', children: label, onclick: () => { log.push('click'); p.busy = true; } });
   app = mount(Act, { target: document.body, props: p as never });
   flushSync();
-  document.querySelector('button')!.click(); flushSync();
-  document.querySelector('button')!.click(); flushSync();
+  const b = () => document.querySelector('button')!;
+  b().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); flushSync();
+  b().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })); flushSync();
   p.busy = false; flushSync();
   await new Promise((r) => setTimeout(r, 0));
   expect(log).toEqual(['click']);
-  document.querySelector('button')!.click(); flushSync();
+  b().click(); flushSync();
   expect(log, 'a later click acts again').toEqual(['click', 'click']);
+});
+
+// UC-GP-ACCEPT (regression): a stepper's Continue is one control across steps; its click opens the next step, whose own
+// check makes it busy at once, and the next single click 130 ms later is the person's next step, never a repeat
+it('a single click that lands while busy is kept, however soon after the click before', async () => {
+  const log: string[] = [];
+  const p = $state({ busy: false, action: 'local', children: label, onclick: () => { log.push('click'); p.busy = true; } });
+  app = mount(Act, { target: document.body, props: p as never });
+  flushSync();
+  const b = () => document.querySelector('button')!;
+  b().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); flushSync();
+  b().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); flushSync();
+  p.busy = false; flushSync();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(log).toEqual(['click', 'click']);
 });
