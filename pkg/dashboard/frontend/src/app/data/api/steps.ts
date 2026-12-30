@@ -6,7 +6,7 @@ import { cached } from '../core.ts';
 import { is, wordOf } from '../states.ts';
 import { api, type StepEvaluation } from '../../../lib/api.ts';
 import { gateName, gateDimension } from '../../kit/vocab.ts';
-import { gateLabel, type Check, type GateState, type Tri } from '../verdict.ts';
+import { gateLabel, keyWords, type Check, type GateState, type Tri } from '../verdict.ts';
 
 export type { StepEvaluation };
 
@@ -33,9 +33,12 @@ export const stepInto = (steps: readonly StepEvaluation[] | null | undefined, en
 const triOf = (r: string): Tri => (is('gate.result', r, 'passed') ? 'OK' : is('gate.result', r, 'failed') ? 'Problem' : "Can't tell");
 // the gates a change passes on the way in, as the server marks them (each gate's in; counts.in counts the same gates)
 export const gatesIn = (s: StepEvaluation | null | undefined) => (s?.gates ?? []).filter((g) => g.in);
-// a step's gates on the way in as the rows a checklist draws, in the server's words: its result and reason, never re-judged
+// a step's gates on the way in as the rows a checklist draws, in the server's words: its result and reason, never re-judged.
+// The reason's keys read in words (keyWords: "meets the gate's minScore 80" reads "min score"), here, once, for every
+// surface that draws these rows
 export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
-  gatesIn(s).map((g) => {
+  gatesIn(s).map((g0) => {
+    const g = { ...g0, reason: g0.reason && keyWords(g0.reason) };
     const label = g.name ? gateLabel(g.name) : gateName(g.type);
     const state = wordOf('gate.result', g.result, g.result) as GateState;
     return { gate: g.name || g.type, label, tri: triOf(g.result), state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(is('gate.result', g.result, 'waiting') ? { wait: true } : {}), ...(is('gate.result', g.result, 'notrun') ? { notRun: true } : {}), ...(is('gate.result', g.result, 'nothere') ? { na: true } : {}), ...(is('gate.result', g.result, 'pass') && !g.by ? { own: true } : {}) };

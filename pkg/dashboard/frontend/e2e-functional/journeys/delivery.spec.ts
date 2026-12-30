@@ -78,7 +78,7 @@ test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: a decision waiting for me shows where it is and what acting does', async ({ page }) => {
     await open(page, `#/delivery/decisions/${DECISION}`);
     await expect(view(page)).toContainText('Where is it now?');
-    await expect(view(page)).toContainText('Waiting for');
+    await expect(view(page)).toContainText(/waits for a person to approve it/); // the step's own sentence (R10-03)
     await expect(view(page).getByRole('button', { name: 'Reject' }).first()).toBeVisible();
   });
   test('[UC-APPROVE] edge: an unknown decision is said so; a decision with a bad verdict is refused', async ({ page }) => {
@@ -315,7 +315,7 @@ test.describe('UC-APPROVE rebuilt', () => {
     const safe = view(page).locator('#st-auto .segb', { hasText: 'Safe changes go on their own' }).first();
     test.skip(await safe.getAttribute('aria-pressed') === 'true', 'already safe changes on their own');
     await safe.click(); // 2
-    await expect(dialog(page)).toContainText(/non-breaking changes on its own/);
+    await expect(dialog(page)).toContainText(/safe changes on its own/);
     await acceptGates(dialog(page));
     await dialog(page).locator('.btn.primary').click(); // 3
     await expect(page.locator('#toast')).toBeVisible();

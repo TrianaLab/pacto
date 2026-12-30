@@ -214,7 +214,8 @@ test.describe('UC-SERVICE', () => {
     // the History tab's quiet Audit log section counts nothing: its events are counted in the Audit log (one figure, one place)
     await expect(view(page).getByRole('region', { name: /^Audit log/ }).getByRole('link', { name: 'Open in Audit log' })).toBeVisible();
     await tab('Cost').click();
-    await expect(view(page)).toContainText(/Cost last \d+ days/);
+    // the cost is counted at its home, Metrics (one figure, one place): the tab leads there
+    await expect(view(page).getByRole('link', { name: `See what ${SVC} costs in Metrics` })).toBeVisible();
   });
   // #600 M16 phase 7: the service page answers 'Is it OK?' above the fold, its drawing carries no fleet list, and a
   // dependency error turns Dependencies red
@@ -256,7 +257,7 @@ test.describe('UC-SERVICE', () => {
     // a lane counts nothing (one figure, one place): its incompatible callers are the chips it draws
     const inc = await view(page).locator('.vlane.vl-err .chips a').count();
     if (inc) await expect(gate.locator('.stamp')).not.toHaveText('Clear');
-    await expect(gate.locator('b')).toContainText(/of \d+ callers? (is|are) incompatible/);
+    if (inc) await expect(gate.locator('b')).toContainText(/callers? (is|are) incompatible/);
   });
   test('[UC-SERVICE] happy: from a service page each of its Stage pages opens by a click on its ladder', async ({ page }) => {
     test.setTimeout(240_000); // it opens a page per Stage, each a full engine boot that runs past 15 s on a busy hosted runner
