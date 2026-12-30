@@ -1,6 +1,5 @@
 <script lang="ts">
   import { sameTeam } from '../../../lib/team.ts';
-  import { EVERY_TEAM } from '../../data/shell/home.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
@@ -10,7 +9,7 @@
   import { hrefFor } from '../../router.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
-  import { fact } from '../../data/facts.registry.ts';
+  import { fact, homeOf as homeOfFact } from '../../data/facts.registry.ts';
   import { EMPTY_LINE } from '../../data/flows/words.ts';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
@@ -399,7 +398,7 @@
         {#if !cat}<p class="more">Pacto could not read what it found: unknown, not none.</p>{:else if !found.length}<p class="more">{k === 'offer' ? 'Pacto reads no release running that is not offered yet.' : 'Pacto found no template a catalog holds that is not a golden path yet.'}</p>{/if}
         <ul class="cf-cards">{#each shown as it (cfPickKey(it))}{@render fcard(it)}{/each}</ul>
         {#if rest?.state === 'known' && rest.total}<p class="more" data-cf-bringin={rest.total}><FactFig f={rest} many="offerings" /> Pacto found {rest.total === 1 ? 'is' : 'are'} brought in from The catalog: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
-        {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release{#if releases?.total}{' '}<span class="more">from the first of the <FactFig f={fact('services.inferred', EVERY_TEAM)} /> found running</span>{/if}</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
+        {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<!-- one figure, one place: the first page of what runs counts nothing; its home counts it --><p class="more">From the first running releases Pacto reads (<a href={`${homeOfFact('services.inferred')}?show=all&lens=inferred`} data-home-of="services.inferred">every one is on Home</a>); for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
         <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>{EMPTY_LINE.noMatch}</p>
       {/if}
     </div>{@render ferr('pick')}

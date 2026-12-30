@@ -1,7 +1,6 @@
 <script lang="ts">
   import { objRef } from '../../kit/acting.ts';
   import { homeScope } from '../../data/shell/home.ts';
-  import { sameTeam } from '../../../lib/team.ts';
   // #/build, the Build home: three doors into one builder (maintainer, 2026-12-17). A service (level 1: new or existing,
   // with its data, routes, certificates and agents), The platform (environments, ladders, gates, data sources and agent
   // permissions) and The catalog (levels 2 to 5: offer what you built, save a golden path, add one from a reference). Each
@@ -24,7 +23,7 @@
   import { latest } from '../../kit/resource.svelte.ts';
   import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, COMBINE, doorOf } from '../../kit/vocab.ts';
   import type { PlatformMap } from '../../data/builder/reads.ts';
-  import { serviceNames } from '../../data/builder/reads.ts';
+  import { myServices } from '../../data/builder/reads.ts';
   import { actor } from '../../../lib/session.svelte.ts';
   import { canAct, when, PLATFORM, PLATFORM_REF } from '../../data/builder/perm.ts';
   import type { Catalog } from '../../data/builder/reads.ts';
@@ -33,9 +32,10 @@
   let { map = null, cat = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ints?: unknown } = $props();
   // the platform map is published once the registry holds its document
   const published = $derived(!!map?.doc);
-  // Build a service counts the services there are to change, from the one selector every count of them uses (cold test 5 C6)
-  let svcs = $state<Awaited<ReturnType<typeof serviceNames>> | undefined>(undefined);
-  $effect(() => void serviceNames().then((x) => (svcs = x)));
+  // the reader's team's services, for what Build publishes (its Audit log): read for that team alone, never the first page
+  // of the fleet (one figure, one place: a read of part of the fleet's services owes a link to Home, which Build has no use for)
+  let svcs = $state<Set<string> | null | undefined>(undefined);
+  $effect(() => void myServices().then((x) => (svcs = x)));
   // the platform map's environments, ladders and gates: the served facts (pkg/facts), as Build > Advanced and the ladder list read them
   const FE = $derived(fact('platform.environments', {})), FL = $derived(fact('ladders', homeScope())), FG = $derived(fact('platform.gates', {}));
   // the steps are judged once every figure is known: one read or unknown leaves the step unknown (null), never not done
@@ -65,7 +65,7 @@
   const drafts = latest(() => readPending(), () => 'build-drafts');
   const mineD = $derived(mineOf(drafts.value ?? null, actor().name));
   // round 3 W10 (RC33): one Audit section on Build, about the platform map, your team's services and the declared offerings
-  const teamSvcs = $derived(svcs ? Object.entries(svcs.owners).filter(([, o]) => actor().teams.some((t) => sameTeam(t, o))).map(([n]) => n) : []);
+  const teamSvcs = $derived(svcs ? [...svcs] : []);
   let hidden = $state((() => { try { return localStorage.getItem('pacto-build-start') === 'hide'; } catch { return false; } })());
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
