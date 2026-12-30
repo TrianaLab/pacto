@@ -13,6 +13,7 @@ import (
 
 	"github.com/sigstore/sigstore-go/pkg/root"
 
+	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -24,7 +25,9 @@ import (
 
 // declarationsPublicGoodNote says a registry declaration was judged with no
 // installation signer policy.
-const declarationsPublicGoodNote = "no installation signer policy was read; declarations judged with public-good issuers"
+var declarationsPublicGoodNote = ci.Note{Says: "no installation signer policy was read",
+	Means: "registry declarations were judged against the public-good issuers, not the installation's own",
+	Do:    "run where the installation signer policy is readable to judge them against it"}
 
 // registryDeclaration is a counted registry declaration: a person's signed
 // declaration bundle, pinned by digest (Ref is repo@digest).

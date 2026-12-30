@@ -1444,7 +1444,7 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 func sortConsumers(res *impact.Result) (incompatible, unmet, unknown []impact.AffectedConsumer) {
 	for _, c := range res.Consumers {
 		switch {
-		case c.CompatibilityVerdict == impact.CompatibilityIncompatible:
+		case c.RangeExcludes():
 			incompatible = append(incompatible, c)
 		case unmetRequired(c):
 			unmet = append(unmet, c)

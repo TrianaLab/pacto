@@ -36,7 +36,9 @@ import (
 type CIOptions struct {
 	Root     string
 	Registry string // --registry; empty lets the CI context and images decide
-	Fleet    FleetOptions
+	// FailOn is which plan exits non-zero (--fail-on, a ci.FailOn value).
+	FailOn string
+	Fleet  FleetOptions
 	// Getenv reads the CI context; nil is an empty environment, never
 	// os.Getenv, so only the CLI hands the runner's variables in.
 	Getenv func(string) string
@@ -94,7 +96,8 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		if dir == opts.Root {
 			return err
 		}
-		p.Notes = append(p.Notes, "unreadable, skipped: "+refusal.Cause(ctx, err))
+		p.AddNote(ci.Note{Says: "unreadable, skipped: " + refusal.Cause(ctx, err), Means: "a service there may have changed, so the plan reads unverified",
+			Do: "make the folder readable, or list it in .pactoignore"})
 		p.Unreadable++
 		return nil
 	})
@@ -106,14 +109,15 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 		return nil, nil, err
 	}
 	for _, l := range lims {
-		p.Notes = append(p.Notes, l.Message)
+		p.AddNote(ci.Note{Says: l.Message, Means: "the organization catalog was read in part, so a consumer it names may be missing",
+			Do: "fix the catalog source and run the plan again"})
 	}
 	for _, sk := range walk.Skipped {
 		p.Skipped = append(p.Skipped, ci.Skip{Rel: sk.Rel, Rule: sk.Rule})
 	}
 	folders, images := s.ciFolders(opts.Root, walk.Dirs, opts.revision, cat)
 	s.ciRegistry(ctx, p, registry, cctx, opts.Fleet.Detected, images)
-	p.Notes = append(p.Notes, blockCollisions(folders)...)
+	p.AddNote(blockCollisions(folders)...)
 	pl := &ciPlanner{s: s, p: p, reg: s.env().publishRegistry(), allowed: allowedHost(p.Registry), root: opts.Root, revision: opts.revision, cat: cat,
 		acceptances: sync.OnceValue(func() *acceptanceStore {
 			return s.ownerRuled(newAcceptanceStore(ctx, s.env(), impactTrust(ImpactOptions{Signers: opts.Signers, Fleet: opts.Fleet})), opts.Fleet.Provenance)
@@ -132,7 +136,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 	contracts := make([]*contract.Contract, 0, len(folders))
 	for _, f := range folders {
 		pl.propose(ctx, f, snap, opts)
-		f.row.Notes = append(f.row.Notes, breakNotes(f.judged, results[f.row.Service])...)
+		f.row.AddNote(breakNotes(f.judged, results[f.row.Service])...)
 		f.rowFixes(results[f.row.Service])
 		p.Rows = append(p.Rows, f.row)
 		contracts = append(contracts, folderContract(f))
@@ -140,6 +144,7 @@ func (s *Service) CIPlan(ctx context.Context, opts CIOptions) (*ci.Plan, map[str
 	ciPromotions(ctx, p, contracts, registryLadder(ladders, opts.Ladder), s.env().now())
 	s.ciGoldenPaths(ctx, p, folders, snap)
 	p.Ranges = ciRanges(folders, opts.Root)
+	p.FailOn = opts.FailOn
 	p.Settle(opts.Root)
 	return p, results, nil
 }
@@ -170,15 +175,15 @@ func (s *Service) ciRegistry(ctx context.Context, p *ci.Plan, registry string, c
 	var advertised ci.Value
 	if registry == "" {
 		// --registry wins: the advertisement is not read at all.
-		var note string
+		var note *ci.Note
 		advertised, note = s.ciAdvertised(ctx, detected)
-		if note != "" {
-			p.Notes = append(p.Notes, note)
+		if note != nil {
+			p.AddNote(*note)
 		}
 	}
-	var notes []string
+	var notes []ci.Note
 	p.Registry, notes = ci.ResolveRegistry(registry, advertised, cctx, images)
-	p.Notes = append(p.Notes, notes...)
+	p.AddNote(notes...)
 }
 
 // ciFolder is one service folder being planned.
@@ -284,7 +289,7 @@ func (f *ciFolder) recordImages() []ci.ImageRef {
 // blockCollisions blocks every folder whose service name another folder
 // claims: an inferred claim through contract.NameCollisions, two declared
 // ones since they would publish to one tag. It returns the error lines.
-func blockCollisions(folders []*ciFolder) []string {
+func blockCollisions(folders []*ciFolder) []ci.Note {
 	byDir := map[string]*ciFolder{}
 	var claims []contract.NameClaim
 	for _, f := range folders {
@@ -295,7 +300,7 @@ func blockCollisions(folders []*ciFolder) []string {
 		byDir[f.row.Dir] = f
 		claims = append(claims, contract.NameClaim{Dir: f.row.Dir, Name: f.row.Service, Source: inf.Source, Inferred: inferred})
 	}
-	var errs []string
+	var errs []ci.Note
 	for _, c := range contract.NameCollisions(claims) {
 		var dirs []string
 		source := ""
@@ -305,7 +310,8 @@ func blockCollisions(folders []*ciFolder) []string {
 				source = cl.Source
 			}
 		}
-		errs = append(errs, fmt.Sprintf("error: %s both infer service.name '%s' (%s). Declare service.name in one of them.", strings.Join(dirs, " and "), c.Name, source))
+		errs = append(errs, ci.Note{Says: fmt.Sprintf("error: %s both infer service.name '%s' (%s)", strings.Join(dirs, " and "), c.Name, source),
+			Means: "one name cannot publish two services, so both rows are blocked", Do: "declare service.name in one of them"})
 		for _, cl := range c.Claims {
 			others := slices.DeleteFunc(slices.Clone(dirs), func(d string) bool { return d == cl.Dir })
 			byDir[cl.Dir].block("name collision with " + strings.Join(others, ", "))
@@ -352,10 +358,10 @@ const advertisedSource = "the installation advertised at "
 // registry or the host the plan contacts. Neither does one read while
 // PACTO_REGISTRY_* credentials are set: they answer any host, and a detection
 // a ConfigMap writer can forge must not choose where they are sent.
-func (s *Service) ciAdvertised(ctx context.Context, ref string) (ci.Value, string) {
+func (s *Service) ciAdvertised(ctx context.Context, ref string) (ci.Value, *ci.Note) {
 	src := s.detectionReader(ref)
 	if src == nil {
-		return ci.Value{}, ""
+		return ci.Value{}, nil
 	}
 	res, st := src.Read(ctx)
 	status := string(st.Status)
@@ -363,19 +369,27 @@ func (s *Service) ciAdvertised(ctx context.Context, ref string) (ci.Value, strin
 		status = "absent"
 	}
 	if status != string(fleet.SourceAvailable) {
-		return ci.Value{}, "installation advertisement " + status + ": not used"
+		return ci.Value{}, &ci.Note{Says: "installation advertisement " + status + ": not used", Means: advertNotUsed, Do: advertDo}
 	}
 	reg, err := ci.NormalizeRegistry(res.Installation.Registry)
 	if err != nil || reg == "" {
-		return ci.Value{}, "installation advertisement invalid: not used"
+		return ci.Value{}, &ci.Note{Says: "installation advertisement invalid: not used", Means: advertNotUsed, Do: advertDo}
 	}
 	if env := oci.EnvCredentialOptions(); env.Token != "" || (env.Username != "" && env.Password != "") {
 		// The detection is not signed, and PACTO_REGISTRY_* credentials
 		// answer any host: the advertisement never picks where they go.
-		return ci.Value{}, "installation advertises " + reg + ", not contacted: PACTO_REGISTRY_* credentials answer any host; pass --registry " + reg
+		return ci.Value{}, &ci.Note{Says: "installation advertises " + reg + ", not contacted",
+			Means: "PACTO_REGISTRY_* credentials answer any host, and an unsigned advertisement never picks where they go", Do: "pass --registry " + reg}
 	}
-	return ci.Value{Value: reg, Source: advertisedSource + ref}, ""
+	return ci.Value{Value: reg, Source: advertisedSource + ref}, nil
 }
+
+// advertNotUsed and advertDo are what an unused installation advertisement
+// means and what to do about it.
+const (
+	advertNotUsed = "the registry comes from the CI platform or the images instead"
+	advertDo      = "pass --registry, or fix the detection the operator writes"
+)
 
 // hostOf is a repository reference's registry host.
 func hostOf(ref string) string {
@@ -444,8 +458,8 @@ func (pl *ciPlanner) plan(ctx context.Context, f *ciFolder) {
 		f.row.Repository = repo
 		pl.judge(ctx, f, repo, declared)
 	}
-	if n := migrationNote(f); n != "" {
-		f.row.Notes = append(f.row.Notes, n)
+	if n := migrationNote(f); n != nil {
+		f.row.AddNote(*n)
 	}
 	pl.behind(ctx, f)
 }
@@ -471,7 +485,8 @@ func (pl *ciPlanner) behind(ctx context.Context, f *ciFolder) {
 	}
 	f.row.Behind = &ci.Behind{GoldenPath: repo, Version: tag, Newest: newest,
 		Upgrade: "pacto block plan golden-path/" + f.row.Service + " --start upgrade-origin:" + repo + ":" + newest + " --dir " + f.row.Dir}
-	f.row.Notes = append(f.row.Notes, "behind its golden path "+repo+": on "+tag+", newest "+newest+"; plan the upgrade with "+f.row.Behind.Upgrade)
+	f.row.AddNote(ci.Note{Says: "behind its golden path " + repo + ": on " + tag + ", newest " + newest,
+		Means: "the fixes and changes of the newer golden path do not reach this service", Do: "plan the upgrade with " + f.row.Behind.Upgrade})
 }
 
 // migratedNote ends the note of a contract raised in memory; publish mode
@@ -482,22 +497,27 @@ const migratedNote = " (migrated in memory)"
 // in memory, or unchanged against a baseline an earlier CLI published as
 // written, which raises only when the service next changes. A current
 // contract has none.
-func migrationNote(f *ciFolder) string {
+func migrationNote(f *ciFolder) *ci.Note {
 	m := f.migration
+	n := &ci.Note{Means: "the file in the repository is never rewritten; the bundle records the raise in pacto.inferred.yaml",
+		Do: "nothing before merging; pacto upgrade raises the file itself"}
 	switch {
 	case m.State == migrationKept:
-		return fmt.Sprintf("pacto.yaml is %s, kept at %s (%s)", m.From, m.From, m.Reason)
+		n.Says, n.Means = fmt.Sprintf("pacto.yaml is %s, kept at %s (%s)", m.From, m.From, m.Reason), "raising it would change its meaning, so it publishes as written"
+		n.Do = "run pacto upgrade to see what the raise would change"
 	case m.State != migrationMigrated:
-		return ""
+		return nil
 	case f.b == f.asWritten || f.b == f.writtenCarried:
-		return fmt.Sprintf("pacto.yaml is %s, published as %s (raises to %s when it next changes)", m.From, m.From, m.To)
+		n.Says = fmt.Sprintf("pacto.yaml is %s, published as %s (raises to %s when it next changes)", m.From, m.From, m.To)
 	case f.row.Changed == "no":
-		return fmt.Sprintf("pacto.yaml is %s, published as %s%s", m.From, m.To, migratedNote)
+		n.Says = fmt.Sprintf("pacto.yaml is %s, published as %s%s", m.From, m.To, migratedNote)
 	case f.row.Changed == "":
 		// No baseline was read: it may hold the as-written bundle, which keeps m.From.
-		return fmt.Sprintf("pacto.yaml is %s, would publish as %s if it changed (baseline not read)", m.From, m.To)
+		n.Says = fmt.Sprintf("pacto.yaml is %s, would publish as %s if it changed (baseline not read)", m.From, m.To)
+	default:
+		n.Says = fmt.Sprintf("pacto.yaml is %s, publishes as %s%s", m.From, m.To, migratedNote)
 	}
-	return fmt.Sprintf("pacto.yaml is %s, publishes as %s%s", m.From, m.To, migratedNote)
+	return n
 }
 
 // validate validates the folder with policy and configuration refs fenced
@@ -605,12 +625,12 @@ func (pl *ciPlanner) judge(ctx context.Context, f *ciFolder, repo string, declar
 		return
 	}
 	f.row.Changed = "yes"
-	f.row.Classification = classify(ctx, base.b, f.b).String()
+	f.row.Classification = classify(ctx, base.b, f.b).Classification.String()
 	if pulls.version(ctx, f, bases) {
 		f.base = base.b // impact decides the row
 	}
 	if f.row.Derived {
-		f.row.Notes = append(f.row.Notes, planModeNote)
+		f.row.AddNote(planModeNote)
 	}
 }
 
@@ -637,7 +657,10 @@ func (pl *ciPlanner) carry(ctx context.Context, f *ciFolder, base carryBase, dc 
 		f.decide(impact.GateUnverified, "carried acceptances unreadable: "+refusal.Cause(ctx, err))
 		return false
 	}
-	f.row.Notes = append(f.row.Notes, res.Notes...)
+	for _, n := range res.Notes {
+		f.row.AddNote(ci.Note{Says: n, Means: "that acceptance's field is not carried into this bundle",
+			Do: "ask the owner to sign the acceptance again, or declare the field in pacto.yaml"})
+	}
 	var written *contract.Bundle
 	if res.Bundle != f.b && f.asWritten != f.b {
 		// Raised in memory: the same decisions carried into the contract as
@@ -655,7 +678,8 @@ func (pl *ciPlanner) carry(ctx context.Context, f *ciFolder, base carryBase, dc 
 		// The declared version is published with other content: pinning a
 		// field would change its contract. Each decision waits for the next
 		// version, and says so.
-		f.row.Notes = append(f.row.Notes, "registry decisions carry with the next version: bump service.version")
+		f.row.AddNote(ci.Note{Says: "registry decisions carry with the next version",
+			Means: "the declared version is published with other content, so pinning a field now would change that contract", Do: "bump service.version"})
 		f.row.Carried = waiting(res.Carried)
 	default:
 		f.b, f.carried, f.row.Accepted, f.row.Carried = res.Bundle, true, res.Pinned, res.Carried
@@ -690,7 +714,10 @@ func (pl *ciPlanner) declaration(ctx context.Context, f *ciFolder, tags []string
 	t := pl.decl()
 	svc := f.b.Contract.Service
 	d, dropped, notes, err := t.declarationSource(ctx, pl.reg, wantService{Name: svc.Name, Domain: svc.Domain}, tags, base)
-	f.row.Notes = append(f.row.Notes, notes...)
+	for _, n := range notes {
+		f.row.AddNote(ci.Note{Says: n, Means: "that declaration's fields are not carried into this bundle",
+			Do: "declare the fields in pacto.yaml, or ask the service owner to sign a new declaration"})
+	}
 	switch {
 	case err != nil:
 		f.decide(impact.GateUnverified, refusal.Cause(ctx, err))
@@ -700,7 +727,7 @@ func (pl *ciPlanner) declaration(ctx context.Context, f *ciFolder, tags []string
 	case d == nil:
 		return nil, true
 	case t.publicGood:
-		f.row.Notes = append(f.row.Notes, declarationsPublicGoodNote)
+		f.row.AddNote(declarationsPublicGoodNote)
 	}
 	now := pl.s.env().now()
 	var v ownerVerdict
@@ -786,7 +813,8 @@ func (bs baselines) carryBase(ctx context.Context, f *ciFolder, base carryBase, 
 
 // version fills VERSION: the declared version checked against every base
 // publish checks (a refusal blocks the row, since publish would refuse it
-// too), or the smallest version every base accepts, derived. It reports
+// too), or the highest version the one version rule (diff.Next) derives
+// over the bases. It reports
 // whether the row is still undecided.
 func (bs baselines) version(ctx context.Context, f *ciFolder, bases []string) bool {
 	declared := f.b.Contract.Service.Version
@@ -800,17 +828,17 @@ func (bs baselines) version(ctx context.Context, f *ciFolder, bases []string) bo
 		if !ok {
 			return false
 		}
-		need := diff.RequiredBump(classify(ctx, base.b, f.b), tag)
+		change := classify(ctx, base.b, f.b)
 		if declared != "" {
-			if err := diff.CheckBump(tag, declared, need); err != nil {
+			if err := diff.CheckBump(tag, declared, diff.RequiredBump(change.Classification, tag)); err != nil {
 				f.decide(impact.GateBlocked, err.Error())
 				return false
 			}
 			continue
 		}
-		floor, _ := diff.Floor(tag, need) // ponytail: tag passed semver.Filter, so it parses
-		if next == "" || semver.Compare(floor, next) > 0 {
-			next = floor
+		// ponytail: tag passed semver.Filter, so Next names a version.
+		if v, _ := diff.Next(change, tag); next == "" || semver.Compare(v, next) > 0 {
+			next = v
 		}
 	}
 	f.row.Next, f.row.Derived = cmp.Or(declared, next), declared == ""
@@ -819,8 +847,8 @@ func (bs baselines) version(ctx context.Context, f *ciFolder, bases []string) bo
 
 // classify is the change from base to local, with local's undeclared parts
 // filled the way publish fills them.
-func classify(ctx context.Context, base, local *contract.Bundle) diff.Classification {
-	return diff.Compare(ctx, base.Contract, normalised(local.Contract, base.Contract.Service.Version), base.FS, local.FS).Classification
+func classify(ctx context.Context, base, local *contract.Bundle) *diff.Result {
+	return diff.Compare(ctx, base.Contract, normalised(local.Contract, base.Contract.Service.Version), base.FS, local.FS)
 }
 
 // normalised is a copy of c with an absent pactoVersion and service.version
@@ -1015,7 +1043,7 @@ func (s *Service) ciImpacts(ctx context.Context, p *ci.Plan, folders []*ciFolder
 		}
 		// The rebuild that adds the index keeps the planned revisions.
 		io := ImpactOptions{OldPath: "oci://" + f.row.Repository + "@" + f.row.BaselineDigest, NewPath: f.dir, Domain: contract.OCIDomain(f.row.Repository), Fleet: withChanges, unpublished: unpublished,
-			Acceptances: true, Signers: opts.Signers, Getenv: opts.Getenv, Policy: opts.Policy}
+			Acceptances: true, Signers: opts.Signers, Getenv: opts.Getenv, Policy: opts.Policy, versionDerived: f.row.Derived}
 		res, err := fenced.impactOnResolved(ctx, io, snap, true, f.base, f.b)
 		if err != nil {
 			f.decide(impact.GateUnverified, "impact: "+refusal.Cause(ctx, err))
@@ -1170,7 +1198,8 @@ func consumerEvidence(snap *fleet.FleetSnapshot) string {
 	return why
 }
 
-// maxNamed is how many blocking consumers a row names.
+// maxNamed is how many blocking consumers a row names, each with its
+// verdict.
 const maxNamed = 3
 
 // rowImpact maps an impact answer onto a row. A blocked answer stands on its
@@ -1180,14 +1209,18 @@ func rowImpact(res *impact.Result, local *contract.Bundle, evidence string) ci.I
 	switch res.Gate {
 	case impact.GateBlocked:
 		names := res.BlockingServices()
-		text := res.GateReason
-		if len(names) > 0 {
-			text = strings.Join(names[:min(len(names), maxNamed)], ", ")
-			if len(names) > maxNamed {
-				text += fmt.Sprintf(", +%d", len(names)-maxNamed)
-			}
+		if len(names) == 0 {
+			return ci.Impact{Gate: impact.GateBlocked, Text: "blocked (" + res.GateReason + ")", Code: res.GateCode()}
 		}
-		return ci.Impact{Gate: impact.GateBlocked, Text: "blocked (" + text + ")", Blocking: names}
+		named := make([]string, 0, maxNamed)
+		for _, n := range names[:min(len(names), maxNamed)] {
+			named = append(named, n+" ("+verdictOf(res, n)+")")
+		}
+		text := strings.Join(named, ", ")
+		if len(names) > maxNamed {
+			text += fmt.Sprintf(", +%d", len(names)-maxNamed)
+		}
+		return ci.Impact{Gate: impact.GateBlocked, Text: "blocked: " + text, Blocking: names, Code: res.GateCode()}
 	case impact.GateUnverified:
 		if res.GateCode() == impact.GateCodeInferredPossibleBreak {
 			return unverified("possible break (inferred): interfaces[" + res.Advisories[0].Interface + "]; declare it to classify")
@@ -1214,24 +1247,40 @@ func rowImpact(res *impact.Result, local *contract.Bundle, evidence string) ci.I
 	return ci.Impact{Gate: impact.GateClear, Text: "clear"}
 }
 
+// verdictOf is the verdict of the consumer service of res, its worst over
+// every domain impact names it under.
+func verdictOf(res *impact.Result, service string) string {
+	worst := impact.VerdictCompatible
+	for _, c := range res.Consumers {
+		if c.Service == service && verdictRank[c.Verdict()] < verdictRank[worst] {
+			worst = c.Verdict()
+		}
+	}
+	return worst
+}
+
 // breakNotes are the row notes of the consumers the break b announces: where
 // each stands and when the announcement expires, with where that date came
 // from (declared, or recorded in pacto.inferred.yaml from the commit time).
-func breakNotes(b *contract.Bundle, res *impact.Result) []string {
+func breakNotes(b *contract.Bundle, res *impact.Result) []ci.Note {
 	if b == nil || res == nil {
 		return nil
 	}
 	rec, _ := contract.ReadInferredRecord(b.FS) // propose just wrote it
-	var out []string
+	var out []ci.Note
 	seen := map[string]bool{}
 	for _, c := range res.Consumers {
 		if c.Break == nil || seen[c.Service] {
 			continue
 		}
 		seen[c.Service] = true
-		note := "break " + c.Break.Text(c.Service)
+		note := ci.Note{Says: "break " + c.Break.Text(c.Service), Means: c.Service + " holds the gate until its owner accepts the break",
+			Do: "ask the owner of " + c.Service + " to accept it, or fix the contract"}
+		if c.Break.State == impact.BreakAccepted {
+			note.Means, note.Do = c.Service+" never holds the gate for this break", "nothing"
+		}
 		if c.Break.Expires != "" {
-			note += "; expires " + c.Break.Expires + " (" + expirySource(b.Contract.Breaks, rec, c.Service) + ")"
+			note.Says += "; expires " + c.Break.Expires + " (" + expirySource(b.Contract.Breaks, rec, c.Service) + ")"
 		}
 		out = append(out, note)
 	}

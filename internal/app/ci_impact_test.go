@@ -77,7 +77,7 @@ func TestCIConsumerFoundByRepositoryDomain(t *testing.T) {
 	e.breakingPayments(t)
 	e.write(t, map[string]string{"web/pacto.yaml": consumerOf("web", e.host)})
 	p, res := e.planWith(t, FleetOptions{TargetStateFiles: []string{targets(t, "web")}})
-	if r := row(t, p, "payments"); r.Impact.Text != "blocked (web)" || r.Next != "2.0.0" {
+	if r := row(t, p, "payments"); r.Impact.Text != "blocked: web (breaks)" || r.Next != "2.0.0" {
 		t.Fatalf("row = %+v, result %+v", r, res["payments"])
 	}
 }
@@ -92,7 +92,7 @@ func TestCIBlockedNamesConsumers(t *testing.T) {
 	}
 	p, res := e.planWith(t, FleetOptions{TargetStateFiles: []string{targets(t, names...)}})
 	blocking := res["payments"].BlockingServices()
-	want := "blocked (" + strings.Join(blocking[:3], ", ") + ", +1)"
+	want := "blocked: " + strings.Join(blocking[:3], " (breaks), ") + " (breaks), +1"
 	if r := row(t, p, "payments"); len(blocking) != 4 || r.Impact.Text != want || len(r.Impact.Blocking) != 4 || p.Exit != 1 {
 		t.Fatalf("row = %+v, want %s", r, want)
 	}
@@ -102,10 +102,33 @@ func TestCIUnverifiedCarriesReason(t *testing.T) {
 	t.Parallel()
 	e := newCIRepo(t)
 	e.breakingPayments(t)
-	e.write(t, map[string]string{"web/pacto.yaml": consumerOf("web", e.host)})
+	e.write(t, map[string]string{"web/pacto.yaml": strings.Replace(consumerOf("web", e.host), "^1.0.0", ">=1.0.0", 1)})
 	p, res := e.planWith(t, FleetOptions{TargetStateFiles: []string{targets(t, "other")}})
 	if r := row(t, p, "payments"); res["payments"].Gate != "unverified" || r.Impact.Text != "unverified ("+res["payments"].GateReason+")" {
 		t.Fatalf("row = %+v", r)
+	}
+}
+
+// TestCIDeclaredIncompatibleBlocksWithoutCluster: D1. A BREAKING change a
+// declared consumer does not accept blocks the plan (exit 1) though no
+// source shows the consumer running; the row names it with its verdict and
+// the footer names its owner and why. --fail-on running exits 2 instead.
+func TestCIDeclaredIncompatibleBlocksWithoutCluster(t *testing.T) {
+	t.Parallel()
+	e := newCIRepo(t)
+	e.breakingPayments(t)
+	e.write(t, map[string]string{"web/pacto.yaml": strings.Replace(consumerOf("web", e.host), "version: 1.0.0}", "version: 1.0.0, owner: {team: web}}", 1)})
+	p, _ := e.planWith(t, FleetOptions{})
+	r := row(t, p, "payments")
+	if r.Impact.Text != "blocked: web (breaks)" || r.Impact.Code != impact.GateCodeConsumersDeclaredIncompatible || p.Exit != 1 {
+		t.Fatalf("row = %+v, exit %d", r, p.Exit)
+	}
+	if lines := ci.ConsumerLines(r); !slices.Equal(lines, []string{"web (web) breaks: declares ^1.0.0, which excludes 2.0.0"}) {
+		t.Fatalf("consumer lines %q", lines)
+	}
+	q, _, err := e.svc.CIPlan(context.Background(), CIOptions{Root: e.root, Registry: e.host + "/acme", FailOn: ci.FailOnRunning})
+	if err != nil || q.Exit != 2 {
+		t.Fatalf("--fail-on running: exit %d, %v", q.Exit, err)
 	}
 }
 
@@ -548,7 +571,7 @@ func TestCIBlockedSurvivesNoConsumerSource(t *testing.T) {
 		writeCIFile(t, filepath.Dir(file), "targets.yaml", body)
 		p, res := e.planWith(t, FleetOptions{TargetStateFiles: []string{file}})
 		want := []ci.SourceLine{{Name: "target-state", Status: "partial"}}
-		if r := row(t, p, "payments"); r.Impact.Text != "blocked (web)" || p.Exit != 1 || !slices.Equal(p.Snapshot.Sources, want) {
+		if r := row(t, p, "payments"); r.Impact.Text != "blocked: web (breaks)" || p.Exit != 1 || !slices.Equal(p.Snapshot.Sources, want) {
 			t.Fatalf("row = %+v, snapshot %+v, result %+v", r, p.Snapshot, res["payments"])
 		}
 	})
@@ -595,13 +618,13 @@ func TestCIUsesDefaultTargetSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r := row(t, p, "payments"); r.Impact.Text != "blocked (webapp)" || res["payments"].Registry == nil || res["payments"].Registry.Found != repo ||
+	if r := row(t, p, "payments"); r.Impact.Text != "blocked: webapp (breaks)" || res["payments"].Registry == nil || res["payments"].Registry.Found != repo ||
 		!slices.Contains(p.ConsumerSources, "--target-snapshot oci://"+repo) {
 		t.Fatalf("row %+v, registry %+v, sources %q", r, res["payments"].Registry, p.ConsumerSources)
 	}
 	// Without it, the plan reads no snapshot.
 	p, _ = e.planWith(t, FleetOptions{TargetSnapshotTrustFile: trust})
-	if r := row(t, p, "payments"); r.Impact.Text == "blocked (webapp)" || len(p.ConsumerSources) != 0 {
+	if r := row(t, p, "payments"); r.Impact.Text == "blocked: webapp (breaks)" || len(p.ConsumerSources) != 0 {
 		t.Fatalf("row %+v, sources %q", r, p.ConsumerSources)
 	}
 }

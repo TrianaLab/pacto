@@ -646,7 +646,10 @@ func TestImpactReadsIndexWithoutRoot(t *testing.T) {
 	res := e.impact(t, FleetOptions{})
 	ix := res.ConsumerIndex
 	if !slices.Equal(consumerNames(res), []string{"billing", "orders"}) || ix == nil || ix.Status != impact.IndexRead || ix.Consumers != 2 || ix.Checked ||
-		!slices.Contains(limCodes(res.Limitations), impact.LimitationConsumerIndexUnchecked) || res.Gate != impact.GateUnverified || res.Classification != "BREAKING" {
+		// D1: a declared consumer the index names that does not accept the
+		// break blocks it, though the index alone never clears a change.
+		!slices.Contains(limCodes(res.Limitations), impact.LimitationConsumerIndexUnchecked) || res.Gate != impact.GateBlocked ||
+		res.GateCode() != impact.GateCodeConsumersDeclaredIncompatible || res.Classification != "BREAKING" {
 		t.Fatalf("consumers %v index %+v gate %s %s lims %+v", consumerNames(res), ix, res.Gate, res.Classification, res.Limitations)
 	}
 }

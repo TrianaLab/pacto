@@ -21,7 +21,8 @@ type RunningBaseline struct {
 const maxUnreadInReason = 3
 
 // heldGate is the gate whatever the classification, in order: an inferred
-// provider, a consumer shown to break, a failing range policy, the rest of
+// provider, a running consumer shown to break, a failing range policy, a
+// declared consumer a BREAKING change breaks (D1), the rest of
 // blockingGate, then a --running answer's rules;
 // "" when none holds.
 func (r *Result) heldGate() (string, string) {
@@ -29,11 +30,18 @@ func (r *Result) heldGate() (string, string) {
 		return GateUnverified, why
 	}
 	gate, why := r.blockingGate()
+	declared := r.declaredGate()
 	if gate == GateBlocked {
+		if declared != "" {
+			why += "; " + declared
+		}
 		return gate, why
 	}
 	if code, policyWhy := r.policyGate(); code != "" {
 		return GateBlocked, "the change is BREAKING: " + policyWhy
+	}
+	if declared != "" {
+		return GateBlocked, declared
 	}
 	if gate != "" {
 		return gate, why

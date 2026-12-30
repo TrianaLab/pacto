@@ -316,7 +316,11 @@ func deriveRegistry(opts PublishOptions, bp discover.BuildPlan) (string, error) 
 	v, notes := ci.ResolveRegistry(flag, ci.Value{}, ci.Detect(opts.Getenv), images)
 	if v.Value == "" {
 		// The words name no flag: each surface adds its own next step (the CLI's --registry, an MCP tool's registry).
-		return "", refusal.New(refusal.NoRegistry, "--registry", "no registry to publish to"+strings.Join(append([]string{""}, notes...), "; "))
+		msg := "no registry to publish to"
+		for _, n := range notes {
+			msg += "; " + n.Says
+		}
+		return "", refusal.New(refusal.NoRegistry, "--registry", msg)
 	}
 	return v.Value, nil
 }

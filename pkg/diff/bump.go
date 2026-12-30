@@ -11,15 +11,45 @@ import (
 )
 
 // NextVersion is the version local publishes as over base, which was
-// published as baseline: baseline raised by the bump the change since base
-// requires, "" when baseline is not semver. It is the one version rule:
-// publish.DeriveVersion and a claim that continues the contract standing for
-// an outside system (fleet.ContinueClaim) both read it.
+// published as baseline: see [Next]. It also returns the change's
+// classification and the bump it took.
 func NextVersion(ctx context.Context, base, local *contract.Bundle, baseline string) (string, Classification, Bump) {
-	class := Compare(ctx, base.Contract, local.Contract, base.FS, local.FS).Classification
-	bump := RequiredBump(class, baseline)
-	version, _ := Floor(baseline, bump)
-	return version, class, bump
+	r := Compare(ctx, base.Contract, local.Contract, base.FS, local.FS)
+	version, bump := Next(r, baseline)
+	return version, r.Classification, bump
+}
+
+// Next is the version change r derives over the published version
+// baseline, and the bump it takes: baseline raised by the suggested bump (a
+// minor when a non-breaking change adds function, cold test r11 M14), ""
+// when baseline is not semver. It is the one version rule: publish, a
+// claim that continues a contract (fleet.ContinueClaim), an edit of a
+// published revision, pacto ci and pacto impact all read it. A version a
+// person declares is checked with [CheckBump] instead.
+func Next(r *Result, baseline string) (string, Bump) {
+	bump := suggestedBump(r, baseline)
+	version, _ := floor(baseline, bump)
+	return version, bump
+}
+
+// Follows reports whether tag is the version change r derives over
+// baseline, kept above skipped ([Above]): [Next], or the floor of
+// [RequiredBump] the rule derived before it took the suggested bump, so a
+// declaration published then still follows.
+func Follows(r *Result, baseline, skipped, tag string) bool {
+	next, _ := Next(r, baseline)
+	old, _ := floor(baseline, RequiredBump(r.Classification, baseline))
+	return Above(next, skipped) == tag || Above(old, skipped) == tag
+}
+
+// Above is version, raised to the patch after skipped when it is not above
+// it; version itself when skipped is "".
+func Above(version, skipped string) string {
+	if skipped == "" || semver.Compare(version, skipped) > 0 {
+		return version
+	}
+	v, _ := floor(skipped, BumpPatch)
+	return v
 }
 
 // Bump is the smallest version change a classification needs.
@@ -49,11 +79,11 @@ func RequiredBump(c Classification, base string) Bump {
 	return BumpPatch
 }
 
-// SuggestedBump is the bump a version Pacto derives for change r takes over
+// suggestedBump is the bump a version Pacto derives for change r takes over
 // base: RequiredBump, raised to a minor when a non-breaking change adds
 // something, as semver numbers new function (cold test r11 M14). A version
 // a person sets is still checked against RequiredBump only.
-func SuggestedBump(r *Result, base string) Bump {
+func suggestedBump(r *Result, base string) Bump {
 	need := RequiredBump(r.Classification, base)
 	if need == BumpPatch && slices.ContainsFunc(r.Changes, func(c Change) bool { return c.Type == Added && addsFunction(c.Path) }) {
 		return BumpMinor
@@ -80,18 +110,29 @@ func CheckBump(base, next string, need Bump) error {
 	if b.Prerelease() != "" && n.Major() == b.Major() && n.Minor() == b.Minor() && n.Patch() == b.Patch() && n.GreaterThan(b) {
 		return nil
 	}
-	floor := floorOf(b, need)
+	f := floorOf(b, need)
 	// A prerelease of the floor (2.0.0-rc.1) is the same bump as the floor.
-	if n.Major() > floor.Major() || n.Major() == floor.Major() && (n.Minor() > floor.Minor() ||
-		n.Minor() == floor.Minor() && n.Patch() >= floor.Patch() && n.GreaterThan(b)) {
+	if n.Major() > f.Major() || n.Major() == f.Major() && (n.Minor() > f.Minor() ||
+		n.Minor() == f.Minor() && n.Patch() >= f.Patch() && n.GreaterThan(b)) {
 		return nil
 	}
-	return fmt.Errorf("%s needs a %s bump over %s: publish %s or higher", next, need, base, floor.String())
+	return &BumpError{Next: next, Base: base, Need: need, Floor: f.String()}
 }
 
-// Floor is the smallest version need allows above the published version
-// base: the version the version rule derives for an undeclared one.
-func Floor(base string, need Bump) (string, error) {
+// BumpError is a declared version below the bump its change needs: Floor
+// is the smallest version CheckBump accepts.
+type BumpError struct {
+	Next, Base, Floor string
+	Need              Bump
+}
+
+func (e *BumpError) Error() string {
+	return fmt.Sprintf("%s needs a %s bump over %s: publish %s or higher", e.Next, e.Need, e.Base, e.Floor)
+}
+
+// floor is the smallest version need allows above the published version
+// base.
+func floor(base string, need Bump) (string, error) {
 	b, err := semver.Parse(base, semver.Lenient)
 	if err != nil {
 		return "", fmt.Errorf("the published version %q is not semver", base)

@@ -3,6 +3,7 @@ package delivery
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/url"
 	"strings"
 
@@ -39,8 +40,8 @@ type PublishRefusal struct {
 // the closest valid one and the publish of it as the next step.
 func (p PublishRefusal) Refusal() *refusal.Refusal {
 	r := refusal.New(refusal.VersionBumpRequired, "service.version", p.Message).WithSubject(p.Service + " " + p.Version)
-	if floor, err := diff.Floor(p.Baseline, diff.Bump(p.RequiredBump)); err == nil {
-		r = r.WithClosest(floor).WithCLI("pacto publish --set service.version=" + floor)
+	if be := (*diff.BumpError)(nil); errors.As(diff.CheckBump(p.Baseline, p.Version, diff.Bump(p.RequiredBump)), &be) {
+		r = r.WithClosest(be.Floor).WithCLI("pacto publish --set service.version=" + be.Floor)
 	}
 	return r
 }

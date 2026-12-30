@@ -19,7 +19,7 @@ import (
 // and the planned newB at now, and the changed service's compliance as snap
 // read it. A renderer and an agent read these from the plan alone.
 func rowDetail(r *ci.Row, res *impact.Result, oldB, newB *contract.Bundle, snap *fleet.FleetSnapshot, now time.Time) {
-	r.Consumers, r.ConsumersTotal = rowConsumers(res.Consumers, snap)
+	r.Consumers, r.ConsumersTotal = rowConsumers(res.Consumers, res.NewVersion, snap)
 	r.Changes = rowChanges(res)
 	r.Readiness = readinessDelta(bundleReadiness(oldB), bundleReadiness(newB), now)
 	key := fleet.NewServiceKeyDomain(contract.OCIDomain(r.Repository), res.Service)
@@ -68,12 +68,13 @@ func rowVulnerabilities(snap *fleet.FleetSnapshot, key fleet.ServiceKey, digest 
 // rowConsumers maps the affected consumers, one per service (the strongest
 // confidence, the worst verdict and every environment of its rows: impact
 // names a consumer once per domain it sees it under), breaking first then
-// unknown then compatible (stable within each), bounded to ci.MaxConsumers,
+// unknown then compatible (stable within each), each with why its verdict
+// is what it is over newVersion, bounded to ci.MaxConsumers,
 // and their total. Two rows are one service when they share name and
 // domain, or when one sits in the default domain (a placeholder an inferred
 // or observed-only row carries) and exactly one other names a real domain;
 // one name under two real domains is two services.
-func rowConsumers(cs []impact.AffectedConsumer, snap *fleet.FleetSnapshot) ([]ci.Consumer, int) {
+func rowConsumers(cs []impact.AffectedConsumer, newVersion string, snap *fleet.FleetSnapshot) ([]ci.Consumer, int) {
 	if len(cs) == 0 {
 		return nil, 0
 	}
@@ -85,7 +86,7 @@ func rowConsumers(cs []impact.AffectedConsumer, snap *fleet.FleetSnapshot) ([]ci
 				continue
 			}
 			next := ci.Consumer{Service: c.Service, Domain: c.Domain, Owner: c.Owner, OwnerKey: c.OwnerKey, Environments: environments(c.Targets, snap),
-				Confidence: string(c.Confidence), Verdict: consumerVerdict(c), Required: c.Required}
+				Confidence: string(c.Confidence), Verdict: c.Verdict(), Why: c.Why(newVersion), Required: c.Required}
 			if i := sameConsumer(out, next); i >= 0 {
 				out[i] = mergeConsumer(out[i], next)
 			} else {
@@ -136,7 +137,7 @@ func mergeConsumer(a, b ci.Consumer) ci.Consumer {
 		a.Confidence = b.Confidence
 	}
 	if verdictRank[b.Verdict] < verdictRank[a.Verdict] {
-		a.Verdict = b.Verdict
+		a.Verdict, a.Why = b.Verdict, b.Why
 	}
 	a.Environments = slices.Compact(slices.Sorted(slices.Values(append(a.Environments, b.Environments...))))
 	a.Required = a.Required || b.Required
@@ -145,21 +146,6 @@ func mergeConsumer(a, b ci.Consumer) ci.Consumer {
 		a.Owner, a.OwnerKey = b.Owner, b.OwnerKey
 	}
 	return a
-}
-
-// consumerVerdict is breaks when the consumer requires a guarantee the new
-// revision does not meet, its range rejects the new version or an event
-// breaks it; compatible when its range accepts the new version; else
-// unknown.
-func consumerVerdict(c impact.AffectedConsumer) string {
-	switch {
-	case len(c.Unmet) > 0, c.CompatibilityVerdict == impact.CompatibilityIncompatible, c.Effect == "breaks":
-		return ci.VerdictBreaks
-	case c.CompatibilityVerdict == impact.CompatibilityCompatible:
-		return ci.VerdictCompatible
-	default:
-		return ci.VerdictUnknown
-	}
 }
 
 // environments are the sorted, distinct environments the targets run in,

@@ -141,6 +141,10 @@ type Options struct {
 	// consumers that depend on it by registry ref cannot be found: the
 	// answer says SERVICE_NOT_IN_FLEET and never clears.
 	NotInFleet bool
+	// VersionDerived says the caller filled the new revision's version with
+	// the one the version rule derives (pacto ci does), so the answer says
+	// NewVersionDerived.
+	VersionDerived bool
 }
 
 // ConsumerIndex is how the organization index was read for this answer.
@@ -228,10 +232,13 @@ type AffectedConsumer struct {
 
 // Release gate values (see [Result.Gate]).
 const (
-	// GateBlocked: a consumer that runs on a target the snapshot knows is shown
-	// to break: the change is BREAKING and it does not accept the new version
-	// or requires a guarantee it does not meet, or its contract fails the
-	// changed service's new policy, whatever the classification.
+	// GateBlocked: a consumer is shown to break. One that runs on a target
+	// the snapshot knows: the change is BREAKING and it does not accept the
+	// new version or requires a guarantee it does not meet, or its contract
+	// fails the changed service's new policy, whatever the classification.
+	// Or one that declares the dependency, running or not: the change is
+	// BREAKING and its declared range excludes the new version or it requires
+	// a guarantee the new revision does not meet (D1).
 	GateBlocked = "blocked"
 	// GateUnverified: nothing is shown to block the change, but the answer
 	// cannot clear it either: a BREAKING change whose answer is partial or whose
@@ -251,9 +258,13 @@ type Result struct {
 	// Service is the changed service; on an offering event it is the
 	// offering's name, Event.Service is empty and Providers lists the
 	// services that provide it.
-	Service                    string        `json:"service"`
-	OldVersion                 string        `json:"oldVersion,omitempty"`
-	NewVersion                 string        `json:"newVersion,omitempty"`
+	Service    string `json:"service"`
+	OldVersion string `json:"oldVersion,omitempty"`
+	NewVersion string `json:"newVersion,omitempty"`
+	// NewVersionDerived says the new revision declares no version, so
+	// NewVersion is the one the version rule (diff.Next) derives over
+	// OldVersion, the version publish would take.
+	NewVersionDerived          bool          `json:"newVersionDerived,omitempty" doc:"The new revision declares no version: newVersion is the one the version rule derives over oldVersion, the version publish would take"`
 	Classification             string        `json:"classification"`
 	BreakingChanges            []diff.Change `json:"breakingChanges,omitempty"`
 	PotentiallyBreakingChanges []diff.Change `json:"potentiallyBreakingChanges,omitempty"`
@@ -1015,24 +1026,35 @@ func (r *Result) dedupeConsumers() {
 
 func analyze(ctx context.Context, old, new *contract.Contract, oldFS, newFS fs.FS, snap *fleet.FleetSnapshot, opts Options) *Result {
 	d := diff.Compare(ctx, old, new, oldFS, newFS)
+	derived := opts.VersionDerived
+	if new.Service.Version == "" {
+		// The version publish would take, so consumer ranges are checked
+		// against it (the one version rule).
+		if v, _ := diff.Next(d, old.Service.Version); v != "" {
+			n := *new
+			n.Service.Version, new, derived = v, &n, true
+			d = diff.Compare(ctx, old, new, oldFS, newFS)
+		}
+	}
 	svc := new.Service.Name
 	q := fleet.NewQuery(snap)
 	meta := q.ProductMeta()
 
 	res := &Result{
-		SchemaVersion:    SchemaVersion,
-		SnapshotID:       snap.SnapshotID,
-		AsOf:             snap.GeneratedAt,
-		Service:          svc,
-		OldVersion:       old.Service.Version,
-		NewVersion:       new.Service.Version,
-		Classification:   d.Classification.String(),
-		Advisories:       inferredAdvisories(d.Advisories),
-		Completeness:     snap.ConsumerCompleteness(),
-		Limitations:      append([]fleet.Limitation(nil), snap.Limitations...),
-		Consumers:        []AffectedConsumer{},
-		Sources:          meta.Sources,
-		SourcesTruncated: meta.SourcesTruncated,
+		SchemaVersion:     SchemaVersion,
+		SnapshotID:        snap.SnapshotID,
+		AsOf:              snap.GeneratedAt,
+		Service:           svc,
+		OldVersion:        old.Service.Version,
+		NewVersion:        new.Service.Version,
+		NewVersionDerived: derived,
+		Classification:    d.Classification.String(),
+		Advisories:        inferredAdvisories(d.Advisories),
+		Completeness:      snap.ConsumerCompleteness(),
+		Limitations:       append([]fleet.Limitation(nil), snap.Limitations...),
+		Consumers:         []AffectedConsumer{},
+		Sources:           meta.Sources,
+		SourcesTruncated:  meta.SourcesTruncated,
 	}
 	defer res.attributeClusters(snap, q, meta, targetClusters(snap))
 	// Breaking and potentially-breaking changes are kept SEPARATE: a

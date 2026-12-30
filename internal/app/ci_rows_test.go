@@ -436,7 +436,7 @@ func TestCIVersionDerived(t *testing.T) {
 	e.write(t, map[string]string{"reports/pacto.yaml": "service: {name: reports, version: 1.4.2}\n" + interfaceYAML, "reports/openapi.yaml": openAPIFile})
 	e.publish(t, "reports", "acme/reports", "1.4.2", nil)
 	e.write(t, map[string]string{"reports/pacto.yaml": "service: {name: reports}\n" + interfaceYAML + ledgerDep})
-	if r := row(t, e.plan(t), "reports"); r.Next != "1.4.3" || !r.Derived || r.Classification != "NON_BREAKING" {
+	if r := row(t, e.plan(t), "reports"); r.Next != "1.5.0" || !r.Derived || r.Classification != "NON_BREAKING" { // a new dependency adds function: a minor
 		t.Fatalf("additive row = %+v", r)
 	}
 	e.write(t, map[string]string{"reports/pacto.yaml": "service: {name: reports}\n"})
@@ -469,8 +469,8 @@ func TestCICollisionBlocksBoth(t *testing.T) {
 	if row(t, p, "apps/pay").Impact.Text != "blocked (name collision with services/pay)" || row(t, p, "services/pay").Impact.Text != "blocked (name collision with apps/pay)" {
 		t.Fatalf("rows = %+v", p.Rows)
 	}
-	want := "error: apps/pay and services/pay both infer service.name 'pay' (directory pay). Declare service.name in one of them."
-	if !slices.Contains(p.Notes, want) {
+	want := "error: apps/pay and services/pay both infer service.name 'pay' (directory pay)"
+	if !slices.Contains(noteSays(p.NoteDetail), want) {
 		t.Fatalf("notes = %q", p.Notes)
 	}
 }

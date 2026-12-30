@@ -1399,7 +1399,7 @@ On GitHub Actions the plan is also appended to $GITHUB_STEP_SUMMARY; on GitLab C
 
 Without --publish the run is a plan: it reads the registry and the consumer sources you name and writes nothing to them. A run record goes to --stats-file only, one file per impacted service.
 
-The exit status follows the plan: 0 clear, 1 blocked, 2 unverified. A repository with no pacto.yaml, or a folder it cannot read, exits 2.
+The exit status follows the plan: 0 clear, 1 blocked, 2 unverified. A repository with no pacto.yaml, or a folder it cannot read, exits 2. A BREAKING change is blocked when a consumer that declares the dependency does not accept it, whether or not a cluster shows it running; --fail-on running exits 2 instead when no such consumer is seen running, and --fail-on unverified exits 1 on an unverified plan too.
 
 A pacto.yaml that declares an older pactoVersion is raised to the current one in memory when that keeps its meaning, recorded in the bundle's pacto.inferred.yaml and noted on its row; the file in the repository is never rewritten.
 
@@ -1440,6 +1440,7 @@ pacto ci [root] [flags]
       --evidence-url stringArray           base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)
       --explain string                     explain one service's row: its folder, baseline, why it changed, its inferred fields and its consumers
       --external-catalog string            organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST, else PACTO_EXTERNAL_CATALOG; a tag is refused
+      --fail-on string                     which plan exits non-zero: breaking (a blocked row, which includes a declared consumer that does not accept a BREAKING change), running (a declared consumer seen running nowhere exits 2) or unverified (an unverified plan exits 1 too) (default "breaking")
       --fingerprints string                a file (YAML or JSON) of the workload managers and promoters this installation runs, as the chart's fingerprints value: each promoter found reads promotion owned by <product> in the detected providers
       --freshness duration                 mark target evidence older than this as stale (the dashboard's window; 0 skips the check and every answer says so) (default 24h0m0s)
   -h, --help[=true|false]                  help for ci
@@ -3536,8 +3537,8 @@ With --unavailable, --removed or --regressed, impact answers what happens if tha
 
 The answer ends in a release gate, and the exit status follows it:
   0  clear: the change is not BREAKING and every service that references its policy passes the new policy, or the snapshot is complete and no service depends on the changed one.
-  1  blocked: a consumer that runs on a known target does not accept the new version of a BREAKING change, or its contract fails the changed service's new policy, whatever the classification.
-  2  unverified: nothing is shown to block the change, but the answer cannot clear it: a BREAKING change whose answer is partial or whose consumers none is shown to be safe, or a service that references the changed policy and fails it running nowhere known, could not be checked or could not be resolved. A run over --local bundles alone knows no targets, so a BREAKING change with consumers exits 2.
+  1  blocked: a consumer that declares the dependency does not accept the new version of a BREAKING change, running or not, or a consumer that runs on a known target fails the changed service's new policy, whatever the classification.
+  2  unverified: nothing is shown to block the change, but the answer cannot clear it: a BREAKING change whose answer is partial or whose consumers none is shown to be safe, or a service that references the changed policy and fails it running nowhere known, could not be checked or could not be resolved. A run over --local bundles alone knows no targets: a BREAKING change exits 1 when a declared consumer does not accept it, else 2 when it has consumers.
 A command that could not run also exits 1, with nothing on stdout. Add --target-state (or a live source) so the gate can tell deployed impact apart.
 
 Pacto finds consumers only in the sources you pass, such as --local, --root, --oci, --cache, --k8s, --evidence-url, --traces and the target snapshot. With --local alone Pacto sees only the contracts in those folders, so "No affected consumers" is not evidence of safety.

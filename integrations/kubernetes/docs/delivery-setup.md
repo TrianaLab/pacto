@@ -4792,7 +4792,7 @@ Actions ([Check a change in CI](../../ci.md#github-actions)).
 | `pacto-version` | empty | release to install; empty installs the release of the action. `latest` is refused |
 | `publish` | `true` | with `auto`, publish on a push to the default branch |
 | `comment` | `auto` | `auto` comments when a contract changed or something needs a look; `always` or `off` |
-| `fail-on` | `blocked` | `blocked` fails the job on exit `1`; `unverified` also on exit `2` |
+| `fail-on` | `breaking` | `breaking` fails the job on exit `1`, which includes a breaking change a declared consumer does not accept; `running` fails only when a consumer shown running breaks; `unverified` also fails on exit `2`. `blocked` is the old name of `breaking` |
 | `dashboard-url` | empty | dashboard the comment links to |
 | `registry-username`, `registry-password` | empty | login for a registry other than GHCR |
 | `sign-key`, `sign-key-password` | empty | cosign key to sign with instead of keyless; pass them from secrets |

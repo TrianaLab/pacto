@@ -184,7 +184,7 @@ func bounded(list []string) []string {
 // from, and how many of those consumers name no owner.
 func breakOwners(r *impact.Result) (owners []string, noOwner int) {
 	for _, c := range r.Consumers {
-		if c.CompatibilityVerdict != impact.CompatibilityIncompatible && len(c.Unmet) == 0 {
+		if c.Verdict() != impact.VerdictBreaks {
 			continue
 		}
 		if c.OwnerKey == "" {

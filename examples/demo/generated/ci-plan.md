@@ -32,9 +32,11 @@
   </details>
 
 - `skipped: services/legacy (from .pactoignore:1)`
-- `invoices: baseline unverified in plan mode`
+- `invoices: baseline unverified in plan mode: the version is derived from tags this run did not verify; nothing before merging; publish verifies them`
 - `invoices: owner: billing, declared in registry (rev sha256:559949589359…)`
 - `invoices: dependencies.ledger: >=2.4.0, accepted in registry (rev sha256:559949589359…)`
 - `invoices: service.version: 0.2.0, derived from 0.1.0 (rev sha256:559949589359…)`
-- `ledger: break accepted for reports (ana@acme.com, ghcr.io/acme/reports@<digest>); expires 2026-12-14 (commit de0d229b168a + 30d, inferred)`
-- `payments: baseline unverified in plan mode`
+- `ledger: break accepted for reports (ana@acme.com, ghcr.io/acme/reports@<digest>); expires 2026-12-14 (commit de0d229b168a + 30d, inferred): reports never holds the gate for this break; nothing`
+- `ledger: payments (payments) unknown`
+- `ledger: reports (reports) unknown`
+- `payments: baseline unverified in plan mode: the version is derived from tags this run did not verify; nothing before merging; publish verifies them`

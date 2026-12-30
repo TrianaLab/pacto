@@ -46,8 +46,8 @@ type actionDoc struct {
 		Icon  string `yaml:"icon"`
 		Color string `yaml:"color"`
 	} `yaml:"branding"`
-	Inputs  map[string]struct{ Description string } `yaml:"inputs"`
-	Outputs map[string]struct{ Description string } `yaml:"outputs"`
+	Inputs  map[string]struct{ Description, Default string } `yaml:"inputs"`
+	Outputs map[string]struct{ Description string }          `yaml:"outputs"`
 	Runs    struct {
 		Using string       `yaml:"using"`
 		Steps []actionStep `yaml:"steps"`
@@ -597,6 +597,21 @@ func TestInstallScannersRefusesMismatch(t *testing.T) {
 // the given event and inputs and returns the command it chose.
 func resolveCommand(t *testing.T, d actionDoc, event, command, scan string) (string, error) {
 	t.Helper()
+	out, outputs, err := resolveStep(t, d, event, command, scan, "breaking")
+	if err != nil {
+		return out, err
+	}
+	m := regexp.MustCompile(`(?m)^command=(.*)$`).FindStringSubmatch(outputs)
+	if m == nil {
+		t.Fatalf("no command output: %q", outputs)
+	}
+	return m[1], nil
+}
+
+// resolveStep runs the "Resolve the command" step body and returns what it
+// printed and what it wrote to GITHUB_OUTPUT.
+func resolveStep(t *testing.T, d actionDoc, event, command, scan, failOn string) (string, string, error) {
+	t.Helper()
 	i := slices.IndexFunc(d.Runs.Steps, func(s actionStep) bool { return s.Name == "Resolve the command" })
 	if i < 0 {
 		t.Fatal("action.yml has no Resolve the command step")
@@ -604,18 +619,38 @@ func resolveCommand(t *testing.T, d actionDoc, event, command, scan string) (str
 	tmp := t.TempDir()
 	out := filepath.Join(tmp, "output")
 	cmd := exec.Command("bash", "-c", d.Runs.Steps[i].Run)
-	cmd.Env = append(os.Environ(), "IN_COMMAND="+command, "IN_COMMENT=auto", "IN_FAIL_ON=blocked", "IN_PUBLISH=true", "IN_SCAN="+scan,
+	cmd.Env = append(os.Environ(), "IN_COMMAND="+command, "IN_COMMENT=auto", "IN_FAIL_ON="+failOn, "IN_PUBLISH=true", "IN_SCAN="+scan,
 		"DEFAULT_BRANCH=main", "GITHUB_EVENT_NAME="+event, "GITHUB_REF=refs/heads/main", "GITHUB_WORKSPACE="+repoRoot(t),
 		"GITHUB_OUTPUT="+out, "GITHUB_ENV="+filepath.Join(tmp, "env"))
-	if b, err := cmd.CombinedOutput(); err != nil {
-		return string(b), err
+	printed, err := cmd.CombinedOutput()
+	written, _ := os.ReadFile(out)
+	return string(printed), string(written), err
+}
+
+// TestActionFailOn: D1. fail-on defaults to breaking, takes breaking,
+// running or unverified, accepts blocked as the old name of breaking with a
+// warning, refuses anything else, and the plan step passes it to pacto ci.
+func TestActionFailOn(t *testing.T) {
+	b := actionBytes(t)
+	d := parseAction(t, b)
+	if in, ok := d.Inputs["fail-on"]; !ok || in.Default != "breaking" {
+		t.Fatalf("fail-on input = %+v, want default breaking", in)
 	}
-	b, _ := os.ReadFile(out)
-	m := regexp.MustCompile(`(?m)^command=(.*)$`).FindStringSubmatch(string(b))
-	if m == nil {
-		t.Fatalf("no command output: %q", b)
+	for _, c := range []struct{ in, want, warn string }{
+		{"breaking", "breaking", ""}, {"running", "running", ""}, {"unverified", "unverified", ""},
+		{"blocked", "breaking", "::warning::fail-on: blocked is now named breaking"},
+	} {
+		printed, outputs, err := resolveStep(t, d, "pull_request", "auto", "auto", c.in)
+		if err != nil || !strings.Contains(outputs, "fail-on="+c.want+"\n") || !strings.Contains(printed, c.warn) {
+			t.Errorf("fail-on %s: err %v, outputs %q, printed %q; want fail-on=%s", c.in, err, outputs, printed, c.want)
+		}
 	}
-	return m[1], nil
+	if printed, _, err := resolveStep(t, d, "pull_request", "auto", "auto", "sometimes"); err == nil || !strings.Contains(printed, "fail-on is breaking, running or unverified") {
+		t.Errorf("fail-on sometimes passed: %v %s", err, printed)
+	}
+	if !strings.Contains(string(b), `--fail-on "$FAIL_ON"`) {
+		t.Error("the plan step does not pass --fail-on to pacto ci")
+	}
 }
 
 // TestActionScanCommand: command scan (and auto on a schedule) runs pacto

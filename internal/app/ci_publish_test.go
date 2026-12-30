@@ -202,7 +202,7 @@ func TestCIPublishCycleInNameOrder(t *testing.T) {
 		"y/pacto.yaml": e.contract("alpha", "1.0.0", "dependencies:\n  - name: zeta\n    ref: oci://"+e.host+"/acme/zeta\n    compatibility: \"^1\"\n", ""),
 	})
 	p := e.ciPublish(t, nil)
-	if !slices.Equal(services(p), []string{"alpha", "zeta"}) || !slices.Contains(p.Notes, "dependency cycle: alpha, zeta (published in name order)") {
+	if !slices.Equal(services(p), []string{"alpha", "zeta"}) || !slices.Contains(noteSays(p.NoteDetail), "dependency cycle: alpha, zeta (published in name order)") {
 		t.Fatalf("order %v notes %v", services(p), p.Notes)
 	}
 }
@@ -298,7 +298,7 @@ func TestCIPublishReplansOnLostRace(t *testing.T) {
 	t.Parallel()
 	e := racing(t, 1)
 	r := pubRow(t, e.ciPublish(t, nil), "payments")
-	if r.State != ci.StatePublished || r.To != "1.4.4" || r.Baseline != "1.4.3" || r.Attempts != 2 || !slices.Contains(r.Notes, "payments 1.4.3 published by another run; re-planned") {
+	if r.State != ci.StatePublished || r.To != "1.4.4" || r.Baseline != "1.4.3" || r.Attempts != 2 || !slices.Contains(noteSays(r.NoteDetail), "payments 1.4.3 published by another run; re-planned") {
 		t.Fatalf("row %+v", r)
 	}
 }
@@ -408,7 +408,7 @@ func TestCIPublishBehindIsAPlanLine(t *testing.T) {
 	e.write(t, map[string]string{"legacy/pacto.yaml": strings.Replace(e.contract("legacy", "1.0.0", "", e.deployPub("legacy")), strconv.Quote(contract.Current()), `"2.3"`, 1), "legacy/render.sh": "#!/bin/sh\n"})
 	p := e.ciPublish(t, nil)
 	r := pubRow(t, p, "legacy")
-	if r.State != ci.StatePublished || !slices.Equal(r.Notes, []string{"pacto.yaml is 2.3, published as " + contract.Current() + " (migrated in memory)"}) || p.Exit != 0 {
+	if r.State != ci.StatePublished || !slices.Equal(noteSays(r.NoteDetail), []string{"pacto.yaml is 2.3, published as " + contract.Current() + " (migrated in memory)"}) || p.Exit != 0 {
 		t.Fatalf("row %+v", r)
 	}
 }
@@ -720,7 +720,7 @@ func TestCIPublishUnchangedNeedsTheVerifiedBaseline(t *testing.T) {
 	_ = os.WriteFile(e.key, own, 0o600)
 	e.write(t, map[string]string{"payments/pacto.yaml": e.contract("payments", "", "", "")})
 	r := pubRow(t, e.ciPublish(t, nil), "payments")
-	if r.Changed != "no" || r.State != ci.StatePublished || r.To != "1.3.1" || r.Baseline != "1.2.0" || slices.Contains(r.Notes, planModeNote) {
+	if r.Changed != "no" || r.State != ci.StatePublished || r.To != "1.3.1" || r.Baseline != "1.2.0" || slices.Contains(r.NoteDetail, planModeNote) {
 		t.Fatalf("row %+v", r)
 	}
 }
@@ -775,7 +775,7 @@ func TestCIPublishRefusedKeepsThePlanModeNote(t *testing.T) {
 	e.publishAs(t, "payments", "r1")
 	e.write(t, map[string]string{"payments/notes.md": "# payments\n"})
 	r := pubRow(t, e.ciPublish(t, map[string]string{"GITHUB_ACTIONS": "true", "GITHUB_BASE_REF": "main"}), "payments")
-	if r.State != ci.StateRefused || !r.Derived || !slices.Contains(r.Notes, planModeNote) {
+	if r.State != ci.StateRefused || !r.Derived || !slices.Contains(r.NoteDetail, planModeNote) {
 		t.Fatalf("row %+v", r)
 	}
 }
@@ -789,7 +789,8 @@ func TestDerivedFrom(t *testing.T) {
 	if p := derivedFrom(publish.Plan{Baseline: "1.3.0"}, publish.Derived{}); p.Baseline != "1.3.0" {
 		t.Fatalf("a declared version keeps the plan's: %+v", p)
 	}
-	r := ci.Row{Classification: "NON_BREAKING", Notes: []string{planModeNote}}
+	r := ci.Row{Classification: "NON_BREAKING"}
+	r.AddNote(planModeNote)
 	fillRow(&r, &contract.Bundle{Contract: &contract.Contract{}}, &publish.Result{Plan: publish.Plan{Classification: "BREAKING"}, Actions: []string{}}, nil)
 	if r.Classification != "BREAKING" || len(r.Notes) != 0 {
 		t.Fatalf("the row says what publish measured: %+v", r)

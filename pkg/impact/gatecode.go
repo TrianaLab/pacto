@@ -1,13 +1,21 @@
 package impact
 
-import "github.com/trianalab/pacto/v5/pkg/fleet"
+import (
+	"slices"
+
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+)
 
 // Gate reason codes: a stable code for why the gate holds, one per gate()
 // branch. Each appears under exactly one verdict.
 const (
 	// Blocked.
-	GateCodeConsumersIncompatible      = "CONSUMERS_INCOMPATIBLE"
-	GateCodePolicyReferrersFailRunning = "POLICY_REFERRERS_FAIL_RUNNING"
+	GateCodeConsumersIncompatible = "CONSUMERS_INCOMPATIBLE"
+	// GateCodeConsumersDeclaredIncompatible: the change is BREAKING and a
+	// consumer that declares the dependency, seen running nowhere, does
+	// not accept it (D1).
+	GateCodeConsumersDeclaredIncompatible = "CONSUMERS_DECLARED_INCOMPATIBLE"
+	GateCodePolicyReferrersFailRunning    = "POLICY_REFERRERS_FAIL_RUNNING"
 	// Unverified.
 	GateCodePolicyReferrersFailUnplaced = "POLICY_REFERRERS_FAIL_UNPLACED"
 	GateCodePolicyUnchecked             = "POLICY_UNCHECKED"
@@ -44,6 +52,9 @@ func (r *Result) GateCode() string {
 	}
 	if policy, _ := r.policyGate(); policy != "" {
 		return policy
+	}
+	if r.declaredGate() != "" {
+		return GateCodeConsumersDeclaredIncompatible
 	}
 	if code != "" {
 		return code
@@ -116,14 +127,15 @@ func (r *Result) blockingCode() string {
 	return ""
 }
 
-// Blocking counts the consumers that hold the gate (see [Result.blocks]).
+// Blocking counts the consumers that hold the gate (see [Result.holds]).
 func (r *Result) Blocking() int { return len(r.BlockingServices()) }
 
-// BlockingServices names the consumers that hold the gate, in answer order.
+// BlockingServices names the consumers that hold the gate, in answer order,
+// each once: impact may list one service under two domains.
 func (r *Result) BlockingServices() []string {
 	var out []string
 	for _, c := range r.Consumers {
-		if r.blocks(c) {
+		if r.holds(c) && !slices.Contains(out, c.Service) {
 			out = append(out, c.Service)
 		}
 	}

@@ -52,7 +52,7 @@ func deriveVersion(ctx context.Context, run runner, reg publish.Registry, tools 
 		Repo: bv.repo, AltRepo: alt, Local: b, Publish: pub, Unchanged: Unchanged, Verify: bv.verify,
 	})
 	if bv.declared && bv.trust.publicGood {
-		d.Notes = append(d.Notes, declarationsPublicGoodNote)
+		d.Notes = append(d.Notes, declarationsPublicGoodNote.String())
 	}
 	if err != nil {
 		return d, err

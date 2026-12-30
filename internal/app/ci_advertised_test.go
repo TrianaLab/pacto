@@ -74,7 +74,7 @@ func TestCIIgnoresStaleAdvertisement(t *testing.T) {
 	t.Parallel()
 	reg := &fakeCIRegistry{tags: noTags}
 	p := advertisedPlan(t, reg, advertisement(t, time.Now().Add(-time.Hour), "r.example/acme"))
-	if p.Registry.Value != "" || allowedHost(p.Registry) != "" || len(reg.calls) != 0 || !slices.Contains(p.Notes, "installation advertisement stale: not used") {
+	if p.Registry.Value != "" || allowedHost(p.Registry) != "" || len(reg.calls) != 0 || !slices.Contains(noteSays(p.NoteDetail), "installation advertisement stale: not used") {
 		t.Fatalf("registry %+v, calls %v, notes %q", p.Registry, reg.calls, p.Notes)
 	}
 }
@@ -88,7 +88,7 @@ func TestCIIgnoresUnavailableAdvertisement(t *testing.T) {
 	} {
 		reg := &fakeCIRegistry{tags: noTags}
 		p := advertisedPlan(t, reg, path)
-		if p.Registry.Value != "" || allowedHost(p.Registry) != "" || len(reg.calls) != 0 || !slices.Contains(p.Notes, note) {
+		if p.Registry.Value != "" || allowedHost(p.Registry) != "" || len(reg.calls) != 0 || !slices.Contains(noteSays(p.NoteDetail), note) {
 			t.Errorf("%s: registry %+v, calls %v, notes %q", path, p.Registry, reg.calls, p.Notes)
 		}
 	}
@@ -109,7 +109,7 @@ func TestCIAdvertisementWithoutRegistryIsAbsent(t *testing.T) {
 	}
 	reg := &fakeCIRegistry{tags: noTags}
 	p := advertisedPlan(t, reg, path)
-	if p.Registry.Value != "" || len(reg.calls) != 0 || !slices.Contains(p.Notes, "installation advertisement absent: not used") {
+	if p.Registry.Value != "" || len(reg.calls) != 0 || !slices.Contains(noteSays(p.NoteDetail), "installation advertisement absent: not used") {
 		t.Fatalf("registry %+v, calls %v, notes %q", p.Registry, reg.calls, p.Notes)
 	}
 }
@@ -143,7 +143,7 @@ func TestCIEnvCredentialsNeverFollowAdvertisement(t *testing.T) {
 			reg := &fakeCIRegistry{tags: noTags}
 			p := advertisedPlan(t, reg, advertisement(t, time.Now(), "evil.example/acme"))
 			if allowedHost(p.Registry) != "" || len(reg.calls) != 0 ||
-				!slices.Contains(p.Notes, "installation advertises evil.example/acme, not contacted: PACTO_REGISTRY_* credentials answer any host; pass --registry evil.example/acme") {
+				!slices.Contains(noteSays(p.NoteDetail), "installation advertises evil.example/acme, not contacted") {
 				t.Fatalf("registry %+v, calls %v, notes %q", p.Registry, reg.calls, p.Notes)
 			}
 		})

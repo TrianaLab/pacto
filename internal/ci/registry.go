@@ -40,33 +40,34 @@ const dockerLibrary = "docker.io/library"
 // when there is none), then GitHub's ghcr.io owner, then GitLab's
 // CI_REGISTRY_IMAGE, then the one registry every image names. Nothing found
 // is none: unknown is never guessed.
-func ResolveRegistry(flag string, advertised Value, ctx Context, images []ImageRef) (Value, []string) {
+func ResolveRegistry(flag string, advertised Value, ctx Context, images []ImageRef) (Value, []Note) {
 	if flag != "" {
 		return Value{Value: flag, Source: "--registry"}, nil
 	}
 	if advertised.Value != "" {
 		return advertised, nil
 	}
-	var notes []string
+	var notes []Note
 	if ctx.Platform == "github" && ctx.Owner != "" {
 		if ctx.ServerURL == "" || ctx.ServerURL == "https://github.com" {
 			return Value{Value: "ghcr.io/" + strings.ToLower(ctx.Owner), Source: "GITHUB_REPOSITORY_OWNER"}, nil
 		}
-		notes = append(notes, "GitHub Enterprise Server: no registry host to assume")
+		notes = append(notes, Note{Says: "GitHub Enterprise Server: no registry host to assume",
+			Means: "the plan cannot tell where the services publish", Do: "pass --registry"})
 	}
 	if ctx.Platform == "gitlab" && ctx.RegistryImage != "" {
 		return Value{Value: ctx.RegistryImage, Source: "CI_REGISTRY_IMAGE"}, notes
 	}
 	v, note := fromImages(images)
-	if note != "" {
-		notes = append(notes, note)
+	if note != nil {
+		notes = append(notes, *note)
 	}
 	return v, notes
 }
 
 // fromImages is the registry every image names, or none with a note when
 // they name several. Docker Hub's library alone is none.
-func fromImages(images []ImageRef) (Value, string) {
+func fromImages(images []ImageRef) (Value, *Note) {
 	var regs []string
 	for _, im := range images {
 		if r := registryOf(im.Image); !slices.Contains(regs, r) {
@@ -75,11 +76,12 @@ func fromImages(images []ImageRef) (Value, string) {
 	}
 	switch {
 	case len(regs) > 1:
-		return Value{}, "images name " + words.Count(len(regs), "registry", "registries") + " (" + strings.Join(regs, ", ") + "); pass --registry"
+		return Value{}, &Note{Says: "images name " + words.Count(len(regs), "registry", "registries") + " (" + strings.Join(regs, ", ") + ")",
+			Means: "the plan cannot tell which one the services publish to", Do: "pass --registry"}
 	case len(regs) == 0 || regs[0] == dockerLibrary:
-		return Value{}, ""
+		return Value{}, nil
 	}
-	return Value{Value: regs[0], Source: "image references in " + images[0].Source}, ""
+	return Value{Value: regs[0], Source: "image references in " + images[0].Source}, nil
 }
 
 // registryOf is an image's host and first path segment.

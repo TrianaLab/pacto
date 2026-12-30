@@ -151,7 +151,7 @@ func TestCIExitCodes(t *testing.T) {
 		t.Fatalf("unverified: err %v, stderr %q", err, stderr)
 	}
 	e.breaking(t)
-	if out, stderr, err := e.run(t, "--target-state", targetState(t, "web")); ciExit(err) != 1 || !strings.Contains(out, "blocked (web)") || stderr != "blocked: 1 of 3 services\n" {
+	if out, stderr, err := e.run(t, "--target-state", targetState(t, "web")); ciExit(err) != 1 || !strings.Contains(out, "blocked: web (breaks)") || stderr != "blocked: 1 of 3 services\n" {
 		t.Fatalf("blocked: err %v, stderr %q\n%s", err, stderr, out)
 	}
 }
@@ -339,12 +339,12 @@ func TestCIExplain(t *testing.T) {
 	e.additive(t, "reports")
 	out, stderr, err := e.run(t, "--explain", "payments", "--target-state", targetState(t, "web"))
 	for _, want := range []string{"Service: payments\n", "Folder: payments\n", "Repository: " + e.host + "/acme/payments\n", "Baseline: 1.0.0 sha256:",
-		"Changed: yes ", "Impact: blocked (web)\n", "Inferred (not part of the contract):", "image  inferred  ghcr.io/acme/payments:1.0  from compose.yaml:3", "To declare in the configuration schema", "Affected consumers ("} {
+		"Changed: yes ", "Impact: blocked: web (breaks)\n", "Inferred (not part of the contract):", "image  inferred  ghcr.io/acme/payments:1.0  from compose.yaml:3", "To declare in the configuration schema", "Affected consumers ("} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if ciExit(err) != 1 || stderr != "payments: blocked (web)\n" || strings.Contains(out, "SERVICE") {
+	if ciExit(err) != 1 || stderr != "payments: blocked: web (breaks)\n" || strings.Contains(out, "SERVICE") {
 		t.Fatalf("err %v, stderr %q", err, stderr)
 	}
 	if _, _, err := e.run(t, "--explain", "nope"); err == nil || !strings.Contains(err.Error(), "services: payments, reports, web") {
@@ -368,7 +368,7 @@ func TestCIExplainJSONExitIsTheRows(t *testing.T) {
 		t.Fatalf("clear row in a blocked plan: err %v, exit %v gate %v reason %v", err, doc["exit"], doc["gate"], doc["reason"])
 	}
 	out, _, err = e.run(t, "--explain", "payments", "--target-state", ts, "--output-format", "json", "--index", "none")
-	if doc := decode(t, out); ciExit(err) != 1 || doc["exit"] != 1.0 || doc["reason"] != "payments: blocked (web)" {
+	if doc := decode(t, out); ciExit(err) != 1 || doc["exit"] != 1.0 || doc["reason"] != "payments: blocked: web (breaks)" {
 		t.Fatalf("blocked row: err %v, exit %v reason %v", err, doc["exit"], doc["reason"])
 	}
 }
@@ -506,7 +506,7 @@ func TestCILocalDefaultsToRoot(t *testing.T) {
 	other := t.TempDir()
 	writeFiles(t, other, map[string]string{"mobile/pacto.yaml": consumerYAML("mobile", e.host)})
 	file := targetState(t, "web", "mobile")
-	if out, _, _ := e.run(t, "--target-state", file); !strings.Contains(out, "blocked (web)") {
+	if out, _, _ := e.run(t, "--target-state", file); !strings.Contains(out, "blocked: web (breaks)") {
 		t.Fatalf("without --local:\n%s", out)
 	}
 	if out, _, _ := e.run(t, "--target-state", file, "--local", other); !strings.Contains(out, "mobile") {

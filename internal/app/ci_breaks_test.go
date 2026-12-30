@@ -29,7 +29,14 @@ func TestCIBreakNotes(t *testing.T) {
 		"break announced for api, not accepted; expires 2026-12-20 (commit time + 30d, inferred)",
 		"break expired -",
 	}
-	if got := breakNotes(b, res); !reflect.DeepEqual(got, want) {
+	var got []string
+	for _, n := range breakNotes(b, res) {
+		if n.Means == "" || n.Do == "" {
+			t.Errorf("%q says nothing to do", n.Says)
+		}
+		got = append(got, n.Says)
+	}
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("%q", got)
 	}
 	if breakNotes(nil, res) != nil || breakNotes(b, nil) != nil {

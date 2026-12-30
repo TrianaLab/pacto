@@ -637,8 +637,8 @@ func (d *revisionDraft) raise(newest string, set any) error {
 // EditVersion is the version an edit of a published revision publishes at,
 // the one rule the plan's declarations and its impact both read (unified
 // audit V21): set, the version the edit sets, checked against the bump the
-// change d needs over newest, else the smallest version the suggested bump
-// allows (a minor when the edit adds something).
+// change d needs over newest, else the version [diff.Next] derives (a minor
+// when the edit adds something).
 func EditVersion(d *diff.Result, newest string, set any) (string, error) {
 	if v, ok := set.(string); ok {
 		if err := diff.CheckBump(newest, v, diff.RequiredBump(d.Classification, newest)); err != nil {
@@ -646,11 +646,10 @@ func EditVersion(d *diff.Result, newest string, set any) (string, error) {
 		}
 		return v, nil
 	}
-	v, err := diff.Floor(newest, diff.SuggestedBump(d, newest))
-	if err != nil {
-		return newest, nil //nolint:nilerr // an unparseable published version keeps its own
+	if v, _ := diff.Next(d, newest); v != "" {
+		return v, nil
 	}
-	return v, nil
+	return newest, nil // an unparseable published version keeps its own
 }
 
 // revisionUnread is why the newest published revision of repo was not

@@ -1,7 +1,6 @@
 package ci
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
@@ -33,7 +32,7 @@ func TestResolveRegistryPrecedence(t *testing.T) {
 
 func TestResolveRegistryGHESFallsThrough(t *testing.T) {
 	v, notes := ResolveRegistry("", Value{}, Context{Platform: "github", Owner: "acme", ServerURL: "https://git.acme.internal"}, nil)
-	if v.Value != "" || !slices.Equal(notes, []string{"GitHub Enterprise Server: no registry host to assume"}) {
+	if v.Value != "" || len(notes) != 1 || notes[0].Says != "GitHub Enterprise Server: no registry host to assume" {
 		t.Fatalf("got %+v %v", v, notes)
 	}
 	v, _ = ResolveRegistry("", Value{}, Context{Platform: "github", Owner: "acme", ServerURL: "https://git.acme.internal"},
@@ -47,7 +46,7 @@ func TestResolveRegistryImagesDisagree(t *testing.T) {
 	v, notes := ResolveRegistry("", Value{}, Context{}, []ImageRef{
 		{Image: "ghcr.io/acme/payments:1.0", Source: "a"}, {Image: "ghcr.io/acme/ledger", Source: "b"}, {Image: "nginx:1.27", Source: "c"},
 	})
-	if v.Value != "" || !slices.Equal(notes, []string{"images name 2 registries (ghcr.io/acme, docker.io/library); pass --registry"}) {
+	if v.Value != "" || len(notes) != 1 || notes[0].String() != "images name 2 registries (ghcr.io/acme, docker.io/library): the plan cannot tell which one the services publish to; pass --registry" {
 		t.Fatalf("got %+v %v", v, notes)
 	}
 	v, notes = ResolveRegistry("", Value{}, Context{}, []ImageRef{{Image: "nginx:1.27", Source: "c"}})

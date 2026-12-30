@@ -41,7 +41,8 @@ type CIPublishOptions struct {
 
 // planModeNote marks a derived VERSION plan mode read without verifying the
 // baseline's signature; publish verifies it.
-const planModeNote = "baseline unverified in plan mode"
+var planModeNote = ci.Note{Says: "baseline unverified in plan mode",
+	Means: "the version is derived from tags this run did not verify", Do: "nothing before merging; publish verifies them"}
 
 // CIPublish plans every service folder under opts.CI.Root, then publishes
 // each changed one through Publish in dependency order. A failure blocks only
@@ -74,7 +75,8 @@ func (s *Service) CIPublish(ctx context.Context, opts CIPublishOptions) (*ci.Pla
 	}
 	order, note := publishOrder(p.Rows, o.Bundles)
 	if note != "" {
-		p.Notes = append(p.Notes, note)
+		p.AddNote(ci.Note{Says: note, Means: "the services of the cycle publish in name order, so a provider may publish after a consumer of it",
+			Do: "break the cycle in the dependencies"})
 	}
 	cp := &ciPublisher{s: s, opts: opts, bundles: o.Bundles, migrations: o.migrations, proposed: o.proposed, carriedFrom: o.carriedFrom, images: images, refused: refused != "", deploys: map[string]string{},
 		decl: sync.OnceValue(func() *declarationTrust {
@@ -184,7 +186,8 @@ func (cp *ciPublisher) publish(ctx context.Context, r *ci.Row, b *contract.Bundl
 		if !derived || r.Attempts == ci.MaxAttempts || !lostRace(res, err) {
 			break
 		}
-		r.Notes = append(r.Notes, r.Service+" "+res.Plan.Version+" published by another run; re-planned")
+		r.AddNote(ci.Note{Says: r.Service + " " + res.Plan.Version + " published by another run; re-planned",
+			Means: "a concurrent run took the version, so this run derived the next one", Do: "nothing"})
 	}
 	fillRow(r, b, res, err)
 	if err == nil && res.Deploy != "" {
@@ -215,17 +218,20 @@ func lostRace(res *publish.Result, err error) bool {
 // Publish measured the version from.
 func fillRow(r *ci.Row, b *contract.Bundle, res *publish.Result, err error) {
 	if res != nil {
-		r.Notes = slices.DeleteFunc(r.Notes, func(n string) bool { return n == planModeNote })
-		if err == nil && len(res.Actions) > 0 {
-			for i, n := range r.Notes {
-				if strings.HasSuffix(n, migratedNote) {
-					r.Notes[i] = strings.Replace(n, ", publishes as ", ", published as ", 1)
-				}
+		pushed := err == nil && len(res.Actions) > 0
+		r.EditNotes(func(n *ci.Note) bool {
+			if pushed && strings.HasSuffix(n.Says, migratedNote) {
+				n.Says = strings.Replace(n.Says, ", publishes as ", ", published as ", 1)
 			}
+			return *n != planModeNote
+		})
+		for _, n := range res.Notes {
+			r.AddNote(ci.Note{Says: n, Means: "publish recorded it with the release", Do: "nothing"})
 		}
-		r.Notes = append(r.Notes, res.Notes...)
 		if strings.HasPrefix(res.Index, "not indexed") {
-			r.Notes = append(r.Notes, res.Plan.Service+" "+res.Plan.Version+" "+res.Index) // warns; never changes the row
+			// Warns; never changes the row.
+			r.AddNote(ci.Note{Says: res.Plan.Service + " " + res.Plan.Version + " " + res.Index,
+				Means: "pacto impact over the organization index does not find this version", Do: "fix what it names; until then the index does not list it"})
 		}
 		r.To = res.Plan.Version
 		if res.Plan.Baseline != "" && res.Plan.Baseline != r.Baseline {

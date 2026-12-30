@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/impact"
 )
 
 func TestTextPlanSkeleton(t *testing.T) {
@@ -23,7 +25,7 @@ func TestTextPlanSkeleton(t *testing.T) {
 	want := `CI: none
 Registry: none (pass --registry)
 Base: main (from GITHUB_BASE_REF, context only)
-OIDC: available, not requested in plan mode
+OIDC: available, not requested in plan mode: a plan signs nothing; nothing; publish asks for a token
 Consumer source: none (IMPACT reads unverified)
 GitHub Enterprise Server: no registry host to assume
 
@@ -135,7 +137,7 @@ func TestNamedSourceNotRead(t *testing.T) {
 	p := &Plan{ConsumerSources: []string{"--target-state targets.yaml"}, Rows: []Row{{Service: "a", Changed: "no"}}}
 	var b strings.Builder
 	Text(&b, p)
-	if !strings.Contains(b.String(), "Consumer source: --target-state targets.yaml (not read: no changed service with a baseline)\n") ||
+	if !strings.Contains(b.String(), "Consumer source: --target-state targets.yaml (not read: no changed service with a baseline): no row reached impact, so nothing was asked of it; nothing until a published service changes\n") ||
 		strings.Contains(b.String(), "Consumer source: none") {
 		t.Fatalf("got:\n%s", b.String())
 	}
@@ -240,5 +242,53 @@ func TestPublishIntoEnvironment(t *testing.T) {
 	}
 	if got := Markdown(p); !strings.Contains(got, "- `Environment: pr-482`\n") {
 		t.Fatalf("header:\n%s", got)
+	}
+}
+
+// TestConsumerLinesAndIndexSource: the footer names each consumer a row
+// breaks or cannot judge, with its owner and why, and a plan whose only
+// consumer source is the organization index says it read it, unchecked.
+func TestConsumerLinesAndIndexSource(t *testing.T) {
+	p := &Plan{IndexRepository: "ghcr.io/acme/pacto-index", Index: "2 from ghcr.io/acme/pacto-index (listed by tag, 9 services listed, unchecked)",
+		Rows: []Row{{Service: "payments", Changed: "yes", Impact: Impact{Gate: "blocked", Text: "blocked: orders (breaks)"}, Consumers: []Consumer{
+			{Service: "orders", Owner: "team-shop", Verdict: VerdictBreaks, Why: "declares ^1.0, which excludes 2.0.0"},
+			{Service: "refunds", Verdict: VerdictUnknown},
+			{Service: "web", Owner: "team-web", Verdict: VerdictCompatible},
+		}}}}
+	var b strings.Builder
+	Text(&b, p)
+	for _, want := range []string{
+		"Consumer source: index ghcr.io/acme/pacto-index (its consumers are unchecked: add a target source such as --k8s or --target-snapshot to check them)\n",
+		"payments: orders (team-shop) breaks: declares ^1.0, which excludes 2.0.0\n",
+		"payments: refunds (no owner declared) unknown\n",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, b.String())
+		}
+	}
+	if strings.Contains(b.String(), "payments: web") || strings.Contains(b.String(), "Consumer source: none") {
+		t.Errorf("a compatible consumer or no source printed:\n%s", b.String())
+	}
+}
+
+// TestFailOnRunning: under --fail-on running a row blocked only by declared
+// consumers seen running nowhere exits 2; under breaking it exits 1; under
+// unverified an unverified plan exits 1.
+func TestFailOnRunning(t *testing.T) {
+	declared := Row{Service: "a", Impact: Impact{Gate: impact.GateBlocked, Code: impact.GateCodeConsumersDeclaredIncompatible}}
+	for _, c := range []struct {
+		failOn string
+		rows   []Row
+		exit   int
+	}{
+		{"", []Row{declared}, 1}, {FailOnBreaking, []Row{declared}, 1}, {FailOnRunning, []Row{declared}, 2},
+		{FailOnRunning, []Row{{Service: "b", Impact: Impact{Gate: impact.GateBlocked, Code: impact.GateCodeConsumersIncompatible}}}, 1},
+		{FailOnUnverified, []Row{{Service: "c", Impact: Impact{Gate: impact.GateUnverified}}}, 1},
+		{FailOnBreaking, []Row{{Service: "c", Impact: Impact{Gate: impact.GateUnverified}}}, 2},
+	} {
+		p := &Plan{FailOn: c.failOn, Rows: c.rows}
+		if p.Settle("."); p.Exit != c.exit {
+			t.Errorf("fail-on %q, rows %+v: exit %d, want %d", c.failOn, c.rows, p.Exit, c.exit)
+		}
 	}
 }

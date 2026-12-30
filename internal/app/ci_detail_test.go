@@ -40,7 +40,7 @@ func TestPlanJSONCarriesConsumers(t *testing.T) {
 	// (the folder declares the range, the target runs under the default
 	// domain): the plan merges them into one consumer.
 	want := fmt.Sprint(ci.Consumer{Service: "web", Domain: r.Consumers[0].Domain, Owner: "web", OwnerKey: "team:web", Environments: []string{"production"},
-		Confidence: "contractual", Verdict: ci.VerdictBreaks, Required: true})
+		Confidence: "contractual", Verdict: ci.VerdictBreaks, Why: "declares ^1.0.0, which excludes 2.0.0", Required: true})
 	if r.ConsumersTotal != 1 || len(r.Consumers) != 1 || fmt.Sprint(r.Consumers[0]) != want {
 		t.Fatalf("consumers = %+v (total %d), want %v", r.Consumers, r.ConsumersTotal, want)
 	}
@@ -149,7 +149,7 @@ func TestPlanJSONBounded(t *testing.T) {
 	}
 	cs[59].CompatibilityVerdict = impact.CompatibilityIncompatible
 	cs[58].CompatibilityVerdict = impact.CompatibilityUnknown
-	got, total := rowConsumers(cs, nil)
+	got, total := rowConsumers(cs, "", nil)
 	if len(got) != ci.MaxConsumers || total != 60 || got[0].Service != "c59" || got[1].Service != "c58" || got[2].Service != "c00" {
 		t.Fatalf("got %d (total %d), first %+v", len(got), total, got[:3])
 	}
@@ -160,7 +160,7 @@ func TestPlanJSONBounded(t *testing.T) {
 	if g, n := changeGroup(ch); len(g) != ci.MaxChanges || n != 60 {
 		t.Fatalf("changes %d total %d", len(g), n)
 	}
-	if g, n := rowConsumers(nil, nil); g != nil || n != 0 {
+	if g, n := rowConsumers(nil, "", nil); g != nil || n != 0 {
 		t.Fatal("no consumer must be nil")
 	}
 }
@@ -176,7 +176,7 @@ func TestDuplicateConsumersMerge(t *testing.T) {
 			CompatibilityVerdict: impact.CompatibilityIncompatible, Targets: []string{"b", "a"}},
 		{Service: "web", Domain: "acme", Confidence: impact.ConfidenceUnknown, CompatibilityVerdict: impact.CompatibilityCompatible},
 	}
-	got, total := rowConsumers(cs, snap)
+	got, total := rowConsumers(cs, "", snap)
 	want := fmt.Sprint([]ci.Consumer{
 		{Service: "web", Domain: "acme", Owner: "Web", OwnerKey: "team:web", Environments: []string{"dev", "prod"}, Confidence: "corroborated", Verdict: ci.VerdictBreaks, Required: true},
 		{Service: "api", Confidence: "contractual", Verdict: ci.VerdictCompatible},
@@ -196,7 +196,7 @@ func TestSameNameInTwoDomainsStaysTwoConsumers(t *testing.T) {
 		{Service: "web", Domain: "other", Owner: "Other", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityCompatible},
 		{Service: "web", Owner: "Guess", Confidence: impact.ConfidenceDeclared, CompatibilityVerdict: impact.CompatibilityIncompatible},
 	}
-	got, total := rowConsumers(cs, nil)
+	got, total := rowConsumers(cs, "", nil)
 	want := fmt.Sprint([]ci.Consumer{
 		{Service: "web", Domain: "acme", Owner: "Web", Confidence: "observed", Verdict: ci.VerdictBreaks},
 		{Service: "web", Owner: "Guess", Confidence: "declared", Verdict: ci.VerdictBreaks},
@@ -204,25 +204,6 @@ func TestSameNameInTwoDomainsStaysTwoConsumers(t *testing.T) {
 	})
 	if total != 3 || fmt.Sprint(got) != want {
 		t.Fatalf("got %v (total %d), want %v", got, total, want)
-	}
-}
-
-func TestConsumerVerdict(t *testing.T) {
-	t.Parallel()
-	for _, tc := range []struct {
-		c    impact.AffectedConsumer
-		want string
-	}{
-		{impact.AffectedConsumer{CompatibilityVerdict: impact.CompatibilityCompatible, Unmet: []contract.Mismatch{{}}}, ci.VerdictBreaks},
-		{impact.AffectedConsumer{CompatibilityVerdict: impact.CompatibilityIncompatible}, ci.VerdictBreaks},
-		{impact.AffectedConsumer{Effect: "breaks"}, ci.VerdictBreaks},
-		{impact.AffectedConsumer{CompatibilityVerdict: impact.CompatibilityCompatible}, ci.VerdictCompatible},
-		{impact.AffectedConsumer{CompatibilityVerdict: impact.CompatibilityUnknown}, ci.VerdictUnknown},
-		{impact.AffectedConsumer{Effect: "may-degrade"}, ci.VerdictUnknown},
-	} {
-		if got := consumerVerdict(tc.c); got != tc.want {
-			t.Errorf("%+v: %s, want %s", tc.c, got, tc.want)
-		}
 	}
 }
 

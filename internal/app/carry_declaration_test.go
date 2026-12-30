@@ -568,7 +568,7 @@ func TestCarryNotesPublicGoodDeclarations(t *testing.T) {
 	o := e.opts(nil)
 	o.Signers = nil
 	p, _, err := e.svc.CIPlan(t.Context(), o)
-	if r := pubRow(t, p, "invoices"); err != nil || !slices.Contains(r.Notes, declarationsPublicGoodNote) || carriedField(t, r, "service.owner").State != ci.CarriedCarried {
+	if r := pubRow(t, p, "invoices"); err != nil || !slices.Contains(r.NoteDetail, declarationsPublicGoodNote) || carriedField(t, r, "service.owner").State != ci.CarriedCarried {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
@@ -784,7 +784,7 @@ func TestCarryCitedDeclarationGoneDropsItsFields(t *testing.T) {
 	r, _, _ := e.plan(t)
 	owner, ledger := carriedField(t, r, "service.owner"), carriedField(t, r, "dependencies[ledger].compatibility")
 	if owner.State != ci.CarriedDropped || owner.Value != "billing" || owner.Reason != "it is gone" || owner.Record != e.repo+"@"+d ||
-		ledger.State != ci.CarriedDropped || ledger.Value != "^2.3.0" || !slices.Contains(r.Notes, "service.owner from the registry declaration "+e.repo+"@"+d+" not carried: it is gone") {
+		ledger.State != ci.CarriedDropped || ledger.Value != "^2.3.0" || !slices.Contains(noteSays(r.NoteDetail), "service.owner from the registry declaration "+e.repo+"@"+d+" not carried: it is gone") {
 		t.Fatalf("%+v\n%q", r.Carried, r.Notes)
 	}
 }

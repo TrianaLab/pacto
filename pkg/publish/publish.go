@@ -13,6 +13,7 @@ package publish
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -493,8 +494,8 @@ func bumpCheck(ctx context.Context, reg Registry, b *contract.Bundle, p *Plan, r
 	p.Classification, p.RequiredBump = d.Classification.String(), diff.RequiredBump(d.Classification, baseline)
 	if err := diff.CheckBump(baseline, p.Version, p.RequiredBump); err != nil {
 		ch := Failed("version", "service.version", refusal.VersionBumpRequired, d.Classification.String()+" since "+baseline+": "+err.Error())
-		if floor, ferr := diff.Floor(baseline, p.RequiredBump); ferr == nil {
-			ch.Next = "pacto publish --set service.version=" + floor
+		if be := (*diff.BumpError)(nil); errors.As(err, &be) {
+			ch.Next = "pacto publish --set service.version=" + be.Floor
 		}
 		return ch
 	}

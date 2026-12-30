@@ -490,7 +490,7 @@ func productConsumer(snap *fleet.FleetSnapshot, res *Result, c AffectedConsumer,
 		Note:                 c.Note,
 		Unmet:                slices.Clone(c.Unmet),
 		Compatibility:        c.Compatibility,
-		Blocking:             res.blocks(c),
+		Blocking:             res.holds(c),
 		Provenance:           c.Provenance,
 		Via:                  slices.Clone(c.Via),
 		Required:             c.Required,
@@ -681,9 +681,9 @@ func highlightRank(c ProductConsumer) int {
 		return slices.Index(eventOrder, c.Effect)
 	case c.Blocking:
 		return 0
-	case len(c.Unmet) > 0 || c.CompatibilityVerdict == CompatibilityIncompatible:
+	case verdict(len(c.Unmet) > 0, c.CompatibilityVerdict, "") == VerdictBreaks:
 		return 1
-	case c.CompatibilityVerdict == CompatibilityCompatible && !c.Unseen:
+	case verdict(len(c.Unmet) > 0, c.CompatibilityVerdict, "") == VerdictCompatible && !c.Unseen:
 		return 3
 	default:
 		return 2

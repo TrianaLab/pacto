@@ -39,7 +39,9 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 			"pacto-plan.md in $CI_PROJECT_DIR. --output-format json writes the plan as one JSON document.\n\n" +
 			"Without --publish the run is a plan: it reads the registry and the consumer sources you name and writes nothing to them. " +
 			"A run record goes to --stats-file only, one file per impacted service.\n\n" +
-			"The exit status follows the plan: 0 clear, 1 blocked, 2 unverified. A repository with no pacto.yaml, or a folder it cannot read, exits 2.\n\n" +
+			"The exit status follows the plan: 0 clear, 1 blocked, 2 unverified. A repository with no pacto.yaml, or a folder it cannot read, exits 2. " +
+			"A BREAKING change is blocked when a consumer that declares the dependency does not accept it, whether or not a cluster shows it running; " +
+			"--fail-on running exits 2 instead when no such consumer is seen running, and --fail-on unverified exits 1 on an unverified plan too.\n\n" +
 			"A pacto.yaml that declares an older pactoVersion is raised to the current one in memory when that keeps its meaning, " +
 			"recorded in the bundle's pacto.inferred.yaml and noted on its row; the file in the repository is never rewritten.\n\n" +
 			"--publish publishes every changed service on the merged commit, through the engine pacto publish runs, providers before " +
@@ -88,7 +90,11 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 			if err != nil {
 				return err
 			}
-			opts := app.CIOptions{Root: root, Registry: registry, Fleet: fo, Getenv: os.Getenv, Bundles: bundles, TargetSnapshotAuto: auto, Policy: policy}
+			failOn, _ := cmd.Flags().GetString("fail-on")
+			if !slices.Contains(ci.FailOns, failOn) {
+				return fmt.Errorf("--fail-on is one of %s, got %q", strings.Join(ci.FailOns, ", "), failOn)
+			}
+			opts := app.CIOptions{Root: root, Registry: registry, FailOn: failOn, Fleet: fo, Getenv: os.Getenv, Bundles: bundles, TargetSnapshotAuto: auto, Policy: policy}
 			p, results, err := runCI(cmd, svc, d, rec, opts, revs, ciEnvironment(cmd, v, svc, d, fo.Detected))
 			if err != nil {
 				return err
@@ -126,6 +132,8 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 		},
 	}
 	cmd.Flags().String("registry", "", "registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform")
+	cmd.Flags().String("fail-on", ci.FailOnBreaking, "which plan exits non-zero: breaking (a blocked row, which includes a declared consumer that does not accept a BREAKING change), "+
+		"running (a declared consumer seen running nowhere exits 2) or unverified (an unverified plan exits 1 too)")
 	cmd.Flags().String("explain", "", "explain one service's row: its folder, baseline, why it changed, its inferred fields and its consumers")
 	cmd.Flags().Bool("publish", false, "publish every changed service, on the merged commit only")
 	cmd.Flags().StringArray("image", nil, "with --publish: the image <service> deploys, pinned by digest, as <service>=<repo>@sha256:...; Pacto builds, signs and copies none. A bare <repo>@sha256:... needs exactly one changed service")

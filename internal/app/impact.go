@@ -76,6 +76,9 @@ type ImpactOptions struct {
 	// unpublished are the services pacto ci reads from repository folders
 	// never published: no index can hold them, so none is reported missing.
 	unpublished map[fleet.ServiceKey]bool
+	// versionDerived says pacto ci filled the new revision's version with
+	// the one the version rule derives (impact's Options.VersionDerived).
+	versionDerived bool
 	// firstVersion, unreadBaselines, running, notInFleet and newRevisionRuns are impact's
 	// Options of the same names; only [Service.ImpactRunning] sets them.
 	firstVersion    bool
@@ -384,6 +387,7 @@ func (s *Service) analyzeImpact(ctx context.Context, opts ImpactOptions, snap *f
 			UnreadBaselines:  opts.unreadBaselines,
 			Running:          opts.running,
 			NotInFleet:       opts.notInFleet,
+			VersionDerived:   opts.versionDerived,
 			NewRevisionRuns:  opts.newRevisionRuns,
 		})
 	res.TargetSnapshots = targetSnapshotStates(snap)

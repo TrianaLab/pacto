@@ -141,8 +141,8 @@ func TestPlanWithBaselineBumps(t *testing.T) {
 	req := e.req()
 	req.Dir = e.dirFolder(t, e.invoicesBaseline("1.4.0", ledgerDependency)["pacto.yaml"], nil)
 	p, d := e.plan(t, req)
-	// A new required dependency is a non-breaking change: a patch.
-	if p.Version != "1.4.1" || p.Publish.Classification != "NON_BREAKING" || p.Baseline == nil || p.Baseline.Version != "1.4.0" || p.Baseline.Bundle != bundle || p.Deploy != deploy ||
+	// A new required dependency adds function: a minor (diff.Next).
+	if p.Version != "1.5.0" || p.Publish.Classification != "NON_BREAKING" || p.Baseline == nil || p.Baseline.Version != "1.4.0" || p.Baseline.Bundle != bundle || p.Deploy != deploy ||
 		p.Baseline.Signer != "https://github.com/acme/invoices/.github/workflows/release.yml@refs/heads/main (https://token.actions.githubusercontent.com)" {
 		t.Fatalf("%+v %+v", p, p.Baseline)
 	}
@@ -159,8 +159,8 @@ func TestPlanWithBaselineReplacesDeclaredVersion(t *testing.T) {
 	req.Dir = e.dirFolder(t, e.invoicesBaseline("1.4.0", ledgerDependency)["pacto.yaml"], nil)
 	p, d := e.plan(t, req)
 	// The folder's pacto.yaml declares the baseline's 1.4.0.
-	if d.bundle.Contract.Service.Version != "1.4.1" || p.Version != "1.4.1" || !p.Publish.Ready || p.Owner != "team:billing" ||
-		!strings.Contains(string(d.raw), "  version: 1.4.1\n") {
+	if d.bundle.Contract.Service.Version != "1.5.0" || p.Version != "1.5.0" || !p.Publish.Ready || p.Owner != "team:billing" ||
+		!strings.Contains(string(d.raw), "  version: 1.5.0\n") {
 		t.Fatalf("%+v\n%s", p, d.raw)
 	}
 }

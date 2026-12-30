@@ -12,7 +12,21 @@ import (
 
 // migrationNotes are the notes of r that name a pactoVersion.
 func migrationNotes(r ci.Row) []string {
-	return slices.DeleteFunc(slices.Clone(r.Notes), func(n string) bool { return !strings.HasPrefix(n, "pacto.yaml is ") })
+	var out []string
+	for _, n := range r.NoteDetail {
+		if strings.HasPrefix(n.Says, "pacto.yaml is ") {
+			out = append(out, n.Says)
+		}
+	}
+	return out
+}
+
+// says is what a note says, "" for none.
+func says(n *ci.Note) string {
+	if n == nil {
+		return ""
+	}
+	return n.Says
 }
 
 func TestCIPlanMigratedLine(t *testing.T) {
@@ -47,7 +61,7 @@ func TestCIPlanKeptLine(t *testing.T) {
 		t.Fatalf("row %+v", r)
 	}
 	f := &ciFolder{migration: CIMigration{From: "2.3", To: "2.3", State: migrationKept, Reason: "INFERRED_RECORD_INVALID at pacto.inferred.yaml after completion"}}
-	if got := migrationNote(f); got != "pacto.yaml is 2.3, kept at 2.3 (INFERRED_RECORD_INVALID at pacto.inferred.yaml after completion)" {
+	if got := says(migrationNote(f)); got != "pacto.yaml is 2.3, kept at 2.3 (INFERRED_RECORD_INVALID at pacto.inferred.yaml after completion)" {
 		t.Fatalf("after completion %q", got)
 	}
 }
@@ -72,7 +86,7 @@ func TestCIPlanUnchangedBehindLine(t *testing.T) {
 		{"upgrade error", &ciFolder{b: written, asWritten: written, row: ci.Row{Changed: "no"}, migration: CIMigration{From: "2.3", To: "2.3", State: migrationKept, Reason: "boom"}},
 			"pacto.yaml is 2.3, kept at 2.3 (boom)"},
 	} {
-		if got := migrationNote(tc.f); got != tc.want || strings.Contains(got, "raises") != strings.Contains(tc.want, "raises") {
+		if got := says(migrationNote(tc.f)); got != tc.want || strings.Contains(got, "raises") != strings.Contains(tc.want, "raises") {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
@@ -97,7 +111,7 @@ func TestCIPlanCurrentPrintsNoLine(t *testing.T) {
 	if r := pubRow(t, p, "payments"); len(migrationNotes(r)) != 0 {
 		t.Fatalf("notes %q", r.Notes)
 	}
-	if got := migrationNote(&ciFolder{migration: CIMigration{From: contract.Current(), To: contract.Current(), State: migrationCurrent}}); got != "" {
+	if got := says(migrationNote(&ciFolder{migration: CIMigration{From: contract.Current(), To: contract.Current(), State: migrationCurrent}})); got != "" {
 		t.Fatalf("current note %q", got)
 	}
 }

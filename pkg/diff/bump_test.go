@@ -2,6 +2,7 @@ package diff
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -70,7 +71,7 @@ func TestCheckBump(t *testing.T) {
 	}
 }
 
-func TestFloor(t *testing.T) {
+func TestFloorOfBump(t *testing.T) {
 	for _, tc := range []struct {
 		base string
 		need Bump
@@ -82,11 +83,11 @@ func TestFloor(t *testing.T) {
 		{"0.3.1", RequiredBump(Breaking, "0.3.1"), "0.4.0"},
 		{"2.0.0-rc.1", BumpPatch, "2.0.0"},
 	} {
-		if got, err := Floor(tc.base, tc.need); err != nil || got != tc.want {
-			t.Errorf("Floor(%s, %s) = %q, %v; want %s", tc.base, tc.need, got, err, tc.want)
+		if got, err := floor(tc.base, tc.need); err != nil || got != tc.want {
+			t.Errorf("floor(%s, %s) = %q, %v; want %s", tc.base, tc.need, got, err, tc.want)
 		}
 	}
-	if _, err := Floor("latest", BumpPatch); err == nil {
+	if _, err := floor("latest", BumpPatch); err == nil {
 		t.Error("a non-semver base must fail")
 	}
 }
@@ -95,7 +96,7 @@ func TestFloor(t *testing.T) {
 // minor; a non-breaking change that adds none, or adds a description or
 // an environment, a patch; and a breaking one keeps
 // the bump it needs.
-func TestSuggestedBump(t *testing.T) {
+func TestSuggestedBumpRule(t *testing.T) {
 	for _, tc := range []struct {
 		r    Result
 		want Bump
@@ -107,7 +108,7 @@ func TestSuggestedBump(t *testing.T) {
 		{Result{Classification: NonBreaking, Changes: []Change{{Type: Modified}}}, BumpPatch},
 		{Result{Classification: Breaking, Changes: []Change{{Type: Added}}}, BumpMajor},
 	} {
-		if got := SuggestedBump(&tc.r, "1.2.3"); got != tc.want {
+		if got := suggestedBump(&tc.r, "1.2.3"); got != tc.want {
 			t.Errorf("%+v: %s, want %s", tc.r, got, tc.want)
 		}
 	}
@@ -124,5 +125,35 @@ func TestNextVersion(t *testing.T) {
 	}
 	if v, _, _ := NextVersion(ctx, base, local, "latest"); v != "" {
 		t.Fatalf("over a non-semver baseline: %q", v)
+	}
+}
+
+// TestNextTakesTheSuggestedBump: the one version rule derives a minor for an
+// addition of function, and Follows still accepts the patch the rule
+// derived before, above a skipped release.
+func TestNextTakesTheSuggestedBump(t *testing.T) {
+	r := &Result{Classification: NonBreaking, Changes: []Change{{Type: Added, Path: "configurations[db]"}}}
+	if v, b := Next(r, "1.2.3"); v != "1.3.0" || b != BumpMinor {
+		t.Fatalf("Next = %s %s", v, b)
+	}
+	for tag, want := range map[string]bool{"1.3.0": true, "1.2.4": true, "1.2.5": false, "2.0.0": false} {
+		if got := Follows(r, "1.2.3", "", tag); got != want {
+			t.Errorf("Follows(%s) = %v, want %v", tag, got, want)
+		}
+	}
+	if !Follows(r, "1.2.3", "1.2.9", "1.2.10") || !Follows(r, "1.2.3", "1.2.9", "1.3.0") {
+		t.Error("a skipped release raises both rules above it")
+	}
+	if got := Above("1.2.4", ""); got != "1.2.4" {
+		t.Errorf("Above with no skipped = %s", got)
+	}
+}
+
+// TestCheckBumpNamesTheFloor: a refused declaration carries the smallest
+// version CheckBump accepts.
+func TestCheckBumpNamesTheFloor(t *testing.T) {
+	var be *BumpError
+	if err := CheckBump("1.4.2", "1.4.3", BumpMajor); !errors.As(err, &be) || be.Floor != "2.0.0" {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -145,7 +145,8 @@ func (s *Service) awaitEnvironment(ctx context.Context, e *CIEnvironment, hub *C
 			p.Held = "environment " + e.Name + " is not ready for " + r.Service + ": " + cmp.Or(why, errText(err))
 			return
 		}
-		r.Notes = append(r.Notes, "environment "+e.Name+" is ready; a person confirms the promotion with: "+cmp.Or(plan.Next, "pacto delivery propose --service "+r.Service+" --environment "+e.Name+" --to "+d))
+		r.AddNote(ci.Note{Says: "environment " + e.Name + " is ready", Means: "the promotion waits for a person, never for this run",
+			Do: "a person confirms it with: " + cmp.Or(plan.Next, "pacto delivery propose --service "+r.Service+" --environment "+e.Name+" --to "+d)})
 	}
 }
 

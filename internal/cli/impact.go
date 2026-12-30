@@ -72,12 +72,12 @@ func newImpactCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder
 			"The answer ends in a release gate, and the exit status follows it:\n" +
 			"  0  clear: the change is not BREAKING and every service that references its policy passes the new policy, " +
 			"or the snapshot is complete and no service depends on the changed one.\n" +
-			"  1  blocked: a consumer that runs on a known target does not accept the new version of a BREAKING change, " +
-			"or its contract fails the changed service's new policy, whatever the classification.\n" +
+			"  1  blocked: a consumer that declares the dependency does not accept the new version of a BREAKING change, " +
+			"running or not, or a consumer that runs on a known target fails the changed service's new policy, whatever the classification.\n" +
 			"  2  unverified: nothing is shown to block the change, but the answer cannot clear it: a BREAKING change " +
 			"whose answer is partial or whose consumers none is shown to be safe, or a service that references the " +
 			"changed policy and fails it running nowhere known, could not be checked or could not be resolved. " +
-			"A run over --local bundles alone knows no targets, so a BREAKING change with consumers exits 2.\n" +
+			"A run over --local bundles alone knows no targets: a BREAKING change exits 1 when a declared consumer does not accept it, else 2 when it has consumers.\n" +
 			"A command that could not run also exits 1, with nothing on stdout. Add --target-state " +
 			"(or a live source) so the gate can tell deployed impact apart.\n\n" +
 			"Pacto finds consumers only in the sources you pass, such as --local, --root, " +
@@ -459,7 +459,9 @@ func printChangeHeader(w io.Writer, result *impact.Result) {
 		_, _ = fmt.Fprintf(w, "  - %s (%s): %s%s\n", c.Path, c.Type, c.Reason, formatChangeValues(c))
 	}
 	_, _ = fmt.Fprintf(w, "Potentially breaking changes: %d\n", len(result.PotentiallyBreakingChanges))
-	if line := bumpLine(result); line != "" {
+	if result.NewVersionDerived {
+		_, _ = fmt.Fprintln(w, "Next version: "+result.NewVersion+" (derived)")
+	} else if line := bumpLine(result); line != "" {
 		_, _ = fmt.Fprintln(w, "Required bump: "+line)
 	}
 	if result.NewRevisionAdded {
@@ -468,9 +470,10 @@ func printChangeHeader(w io.Writer, result *impact.Result) {
 	printRunning(w, result.Running)
 }
 
-// bumpLine is the bump a change that is not NON_BREAKING needs over its old
-// version, and whether the new version is one: empty for a NON_BREAKING
-// change (flow audit M12).
+// bumpLine formats the bump a change that is not NON_BREAKING needs over its
+// old version, and whether the declared new version is one: empty for a
+// NON_BREAKING change (flow audit M12). A derived new version prints as
+// "Next version" instead: the version rule (diff.Next) chose it.
 func bumpLine(result *impact.Result) string {
 	var c diff.Classification
 	switch result.Classification {

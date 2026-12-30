@@ -135,7 +135,7 @@ func TestCIWaitsForEnvironmentReadiness(t *testing.T) {
 	}
 	r := pubRow(t, p, "payments")
 	if p.Exit != 0 || len(lines) != 2 || !strings.HasPrefix(lines[0], "waiting for environment pr-482: pr-482 held (READINESS_UNKNOWN") ||
-		!strings.Contains(strings.Join(r.Notes, "\n"), "environment pr-482 is ready; a person confirms the promotion with: pacto delivery propose --service payments --confirm") {
+		!strings.Contains(strings.Join(r.Notes, "\n"), "environment pr-482 is ready: the promotion waits for a person, never for this run; a person confirms it with: pacto delivery propose --service payments --confirm") {
 		t.Fatalf("exit %d %q lines %q notes %q", p.Exit, p.Reason, lines, r.Notes)
 	}
 
@@ -168,7 +168,7 @@ func TestCIProductionEnvironmentNeedsPerson(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := pubRow(t, p, "payments")
-	if p.Exit != 0 || len(asked) != 1 || asked[0].Environment != "prod" || !strings.Contains(strings.Join(r.Notes, "\n"), "a person confirms the promotion with: ") {
+	if p.Exit != 0 || len(asked) != 1 || asked[0].Environment != "prod" || !strings.Contains(strings.Join(r.Notes, "\n"), "a person confirms it with: ") {
 		t.Fatalf("exit %d asked %v notes %q", p.Exit, asked, r.Notes)
 	}
 }

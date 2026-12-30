@@ -111,10 +111,7 @@ func DeriveVersion(ctx context.Context, reg Registry, in DeriveInput) (Derived, 
 // version rule).
 func nextVersion(ctx context.Context, base, local *contract.Bundle, d Derived) (string, string, diff.Bump) {
 	version, class, bump := diff.NextVersion(ctx, base, local, d.Baseline) // the baseline is a semver tag
-	if d.skipped != "" && semver.Compare(version, d.skipped) <= 0 {
-		version, _ = diff.Floor(d.skipped, diff.BumpPatch)
-	}
-	return version, class.String(), bump
+	return diff.Above(version, d.skipped), class.String(), bump
 }
 
 // FollowsBaseline reports whether b, a registry declaration read under tag
@@ -122,7 +119,8 @@ func nextVersion(ctx context.Context, base, local *contract.Bundle, d Derived) (
 // below tag that verify accepts is the baseline its record names
 // (declaration.baseline.bundle) and tag is the version nextVersion derives
 // over it; with no final release below tag, tag is first and the record
-// names no baseline. why says why it does not follow; a walk or pull that
+// names no baseline. A tag the rule derived before it took the suggested
+// bump still follows ([diff.Follows]). why says why it does not follow; a walk or pull that
 // could not complete is an error.
 func FollowsBaseline(ctx context.Context, reg Registry, repo string, tags []string, tag string, b *contract.Bundle,
 	verify func(ctx context.Context, tag, ref string) error, first string) (bool, string, error) {
@@ -155,8 +153,9 @@ func FollowsBaseline(ctx context.Context, reg Registry, repo string, tags []stri
 	}
 	c := *b.Contract
 	c.Service.Version = base.Contract.Service.Version // the version is the outcome, never a change
-	if next, _, _ := nextVersion(ctx, base, &contract.Bundle{Contract: &c, RawYAML: b.RawYAML, FS: b.FS}, d); next != tag {
-		return false, "version " + tag + " does not follow " + d.Baseline + ": the next version is " + next, nil
+	if r := diff.Compare(ctx, base.Contract, &c, base.FS, b.FS); !diff.Follows(r, d.Baseline, d.skipped, tag) {
+		next, _ := diff.Next(r, d.Baseline)
+		return false, "version " + tag + " does not follow " + d.Baseline + ": the next version is " + diff.Above(next, d.skipped), nil
 	}
 	return true, "", nil
 }

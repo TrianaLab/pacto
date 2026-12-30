@@ -7,9 +7,9 @@
 
 ### Who this affects
 
-| Consumer | Team | Environment | Confidence |
-|---|---|---|---|
-| `checkout` | `team-checkout` | `production` | contractual |
+| Consumer | Verdict | Team | Environment | Confidence |
+|---|---|---|---|---|
+| `checkout` | `compatible` | `team-checkout` | `production` | contractual |
 
 ```mermaid
 flowchart LR

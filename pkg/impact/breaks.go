@@ -59,6 +59,9 @@ type BreakState struct {
 	Expires string `json:"expires,omitempty" doc:"When the announcement expires (YYYY-MM-DD); empty when none is recorded"`
 	Route   string `json:"route,omitempty" doc:"Whom an acceptance by somebody other than the declared owner waits for, such as 'waiting for the owner of reports: ana@acme.com', or how to get an owner"`
 	Reason  string `json:"reason,omitempty" doc:"Why the break is not accepted, in plain words; it says when acceptances were not read"`
+	// unread says the consumer's acceptances were not all read, so one may
+	// accept the break: its declaration alone never blocks (D1).
+	unread bool
 }
 
 // Text says where the break stands for consumer.
@@ -137,6 +140,7 @@ func (r *Result) breakState(snap *fleet.FleetSnapshot, in *BreakInput, changed f
 	if !complete {
 		r.markAcceptancesTruncated(c.Service)
 	}
+	st.unread = !complete || in.Acceptances == nil
 	admits, why := rangeAdmits(snap, key, changed, r.NewVersion)
 	if admits && len(c.Unmet) == 0 {
 		st.State, why = BreakAccepted, c.Service+"'s ranges admit "+r.NewVersion

@@ -517,7 +517,8 @@ func TestImpactRecordPartition(t *testing.T) {
 	}
 	c := rec.Consumers
 	if rec.Completeness != "partial" || !rec.AsOf.Equal(res.AsOf) ||
-		c.Incompatible != 1 || c.Blocking != 0 || c.Incompatible+c.Unknown+c.Compatible+c.Unclassified != len(res.Consumers) {
+		c.Incompatible != 1 || c.Blocking != 1 || // D1: a declared consumer that does not accept it holds the gate
+		c.Incompatible+c.Unknown+c.Compatible+c.Unclassified != len(res.Consumers) {
 		t.Fatalf("record %s\nresult consumers %d asOf %v", data, len(res.Consumers), res.AsOf)
 	}
 	// A verdict this engine does not recognise is counted, never dropped.

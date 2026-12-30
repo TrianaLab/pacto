@@ -126,8 +126,8 @@ func TestImpactCommand_BreakingCompatibleConsumer(t *testing.T) {
 // TestImpactCommand_AddsNewRevisionToTheSnapshot proves the evaluation's trap is
 // closed: a fleet root that holds only the consumers (not the changed service)
 // used to answer "No affected consumers" and exit 0. The new revision is now
-// added to the snapshot, the consumer is found and the declared-only BREAKING
-// answer exits 2.
+// added to the snapshot, the consumer is found and, since it declares a range
+// the BREAKING change leaves, the answer exits 1 (D1).
 func TestImpactCommand_AddsNewRevisionToTheSnapshot(t *testing.T) {
 	oldDir, newDir := t.TempDir(), t.TempDir()
 	testutil.WriteOrders(t, oldDir, "1.0.0", "service")
@@ -137,8 +137,8 @@ func TestImpactCommand_AddsNewRevisionToTheSnapshot(t *testing.T) {
 
 	out, _, err := execFleet(t, "impact", oldDir, newDir, "--local", root)
 	var exit *cli.ExitError
-	if !errors.As(err, &exit) || exit.Code != 2 {
-		t.Fatalf("expected exit 2, got %v", err)
+	if err == nil || errors.As(err, &exit) || !strings.Contains(err.Error(), "webapp (frontend) declares ^1.0.0, which excludes 2.0.0") {
+		t.Fatalf("expected a blocked exit 1 naming webapp and its owner, got %v", err)
 	}
 	for _, want := range []string{"orders is in none of the fleet sources", "webapp", "compat=incompatible"} {
 		if !strings.Contains(out, want) {

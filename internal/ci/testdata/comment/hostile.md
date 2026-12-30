@@ -3,16 +3,16 @@
 
 ![impact](https://img.shields.io/badge/impact-breaking-c0392b) ![compliance](https://img.shields.io/badge/compliance-invalid-c0392b) ![readiness](https://img.shields.io/badge/readiness-60-c0392b)
 
-This change breaks 1 consumer. Fix the contract or coordinate with their owners before merging.
+This change breaks 1 consumer owned by `@octocat`. Fix the contract or coordinate with their owners before merging.
 
 ✕ ````blocked: @octocat </details> ```suggestion````
 
 ### Who this affects
 
-| Consumer | Team | Environment | Confidence |
-|---|---|---|---|
-| `click C0 call alert() @octocat` | `@octocat` | `prod\|uction`, `<img src=x>` | ✓ observed |
-| `"]:::changed   X["evil` | `[team](https://evil)` | — | ? unknown |
+| Consumer | Verdict | Team | Environment | Confidence |
+|---|---|---|---|---|
+| `click C0 call alert() @octocat` | `breaks` | `@octocat` | `prod\|uction`, `<img src=x>` | ✓ observed |
+| `"]:::changed   X["evil` | `compatible` | `[team](https://evil)` | — | ? unknown |
 
 ```mermaid
 flowchart LR

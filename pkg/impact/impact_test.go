@@ -868,8 +868,9 @@ func TestAnalyze_NotesRangeOnlyMatches(t *testing.T) {
 	if notes["pinned"] != "" {
 		t.Errorf("an incompatible consumer needs no note, got %q", notes["pinned"])
 	}
-	if res.Gate != GateUnverified {
-		t.Errorf("gate = %q, want unverified", res.Gate)
+	// D1: the pinned consumer declares a range 2.0.0 is outside of.
+	if res.Gate != GateBlocked || res.GateCode() != GateCodeConsumersDeclaredIncompatible {
+		t.Errorf("gate = %q (%s), want blocked by a declared consumer", res.Gate, res.GateCode())
 	}
 
 	// The same consumers on a change that breaks nothing carry no note.
@@ -986,16 +987,16 @@ func TestImpactConfigRefConsumer(t *testing.T) {
 			CompatibilityCompatible, "satisfy the schema of postgresql@16.2.0", GateUnverified, false},
 		{"values the new schema rejects", configRefSnap(t, false, refConsumer("orders", "", medium, true)),
 			pgContract("16.2.0", "provisioning", false), pgSchema("small", "large"),
-			CompatibilityIncompatible, "configuration db at /size", GateUnverified, false},
+			CompatibilityIncompatible, "configuration db at /size", GateBlocked, false},
 		{"environment values the new schema rejects", configRefSnap(t, false, withEnv),
 			pgContract("16.2.0", "provisioning", false), pgSchema("small", "large"),
-			CompatibilityIncompatible, "environment prod: configuration db at /db/size", GateUnverified, false},
+			CompatibilityIncompatible, "environment prod: configuration db at /db/size", GateBlocked, false},
 		{"rejected and running", configRefSnap(t, true, refConsumer("orders", "", medium, true)),
 			pgContract("16.2.0", "provisioning", false), pgSchema("small", "large"),
 			CompatibilityIncompatible, "against postgresql@16.2.0", GateBlocked, false},
 		{"selected configuration gone", configRefSnap(t, false, refConsumer("orders", "provisioning", medium, true)),
 			pgContract("16.2.0", "other", false), pgSchema("small", "medium", "large"),
-			CompatibilityIncompatible, `declares no configuration "provisioning"`, GateUnverified, false},
+			CompatibilityIncompatible, `declares no configuration "provisioning"`, GateBlocked, false},
 		{"a second configuration leaves a selector-less reference ambiguous", configRefSnap(t, true, refConsumer("orders", "", medium, true)),
 			twoConfigs, pgSchema("small", "medium", "large"),
 			CompatibilityIncompatible, "set configuration: <name> to pick one", GateBlocked, false},
@@ -1005,7 +1006,7 @@ func TestImpactConfigRefConsumer(t *testing.T) {
 		{"rejected values beat a matching dependency range", configRefSnap(t, false, refConsumer("orders", "", map[string]any{"size": "huge"}, true,
 			contract.Dependency{Name: "postgresql", Ref: "oci://x/postgresql", Compatibility: "^16.0.0"})),
 			pgContract("16.2.0", "provisioning", false), pgSchema("small", "medium", "large"),
-			CompatibilityIncompatible, "configuration db at /size", GateUnverified, false},
+			CompatibilityIncompatible, "configuration db at /size", GateBlocked, false},
 		{"rejected values beat a matching dependency range when running", configRefSnap(t, true, refConsumer("orders", "", map[string]any{"size": "huge"}, true,
 			contract.Dependency{Name: "postgresql", Ref: "oci://x/postgresql", Compatibility: "^16.0.0"})),
 			pgContract("16.2.0", "provisioning", false), pgSchema("small", "medium", "large"),

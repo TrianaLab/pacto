@@ -7,9 +7,9 @@
 
 ### Who this affects
 
-| Consumer | Team | Environment | Confidence |
-|---|---|---|---|
-| `checkout` | `team-checkout` | `production` | contractual |
+| Consumer | Verdict | Team | Environment | Confidence |
+|---|---|---|---|---|
+| `checkout` | `compatible` | `team-checkout` | `production` | contractual |
 
 ```mermaid
 flowchart LR
@@ -28,7 +28,7 @@ flowchart LR
 
 ### What merging triggers
 
-? Pacto could not read the installation ladder: `no verified target snapshot or cluster to read the installation ladder from`
+? Pacto could not read the installation ladder: `no verified target snapshot or cluster to read the installation ladder from`: this comment cannot say which environments merging promotes into; confirm them with the platform team
 
 **Readiness and compliance** · readiness 84 → 86 (minimum 70) · compliance compliant
 

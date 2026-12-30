@@ -349,13 +349,41 @@ func sentence(p *Plan, v string, n int) string {
 	case verdictRefused:
 		return "Pacto refused this run before it built, signed or published anything."
 	case verdictBreaks:
-		return "This change breaks " + words.Count(n, "consumer", "consumers") + ". Fix the contract or coordinate with their owners before merging."
+		return "This change breaks " + words.Count(n, "consumer", "consumers") + breakOwners(p) + ". Fix the contract or coordinate with their owners before merging."
 	case verdictUnknown:
 		return "Pacto cannot verify every consumer of this change, so it does not mark it safe. Each service below says what is missing."
 	case verdictSafe:
 		return words.Count(len(p.Rows), "service", "services") + " checked. Every consumer Pacto found stays compatible."
 	}
 	return words.Count(len(p.Rows), "service", "services") + " checked. No contract changed."
+}
+
+// maxOwners bounds the owners the breaks sentence names.
+const maxOwners = 3
+
+// breakOwners is " owned by a and b" over the distinct owners of the
+// consumers the plan's rows break, at most maxOwners and "and N more"; ""
+// when none declares an owner.
+func breakOwners(p *Plan) string {
+	var owners []string
+	for _, r := range p.Rows {
+		for _, c := range r.Consumers {
+			if o := cmp.Or(c.Owner, c.OwnerKey); c.Verdict == VerdictBreaks && o != "" && !slices.Contains(owners, o) {
+				owners = append(owners, o)
+			}
+		}
+	}
+	if len(owners) == 0 {
+		return ""
+	}
+	if len(owners) > maxOwners {
+		owners = append(owners[:maxOwners], strconv.Itoa(len(owners)-maxOwners)+" more")
+	}
+	last := len(owners) - 1
+	if last == 0 {
+		return " owned by " + mdsafe.Cell(owners[0])
+	}
+	return " owned by " + mdsafe.Cell(strings.Join(owners[:last], ", ")) + " and " + mdsafe.Cell(owners[last])
 }
 
 // badges are the impact, compliance, readiness and production badges.
@@ -501,17 +529,17 @@ func gateMark(r Row) string {
 // consumersTable is "Who this affects": one row per consumer.
 func consumersTable(r Row, level string) string {
 	var b strings.Builder
-	b.WriteString("\n" + level + " Who this affects\n\n| Consumer | Team | Environment | Confidence |\n|---|---|---|---|\n")
+	b.WriteString("\n" + level + " Who this affects\n\n| Consumer | Verdict | Team | Environment | Confidence |\n|---|---|---|---|---|\n")
 	for _, c := range r.Consumers {
 		envs := make([]string, len(c.Environments))
 		for i, e := range c.Environments {
 			envs[i] = mdsafe.Cell(e)
 		}
-		b.WriteString("| " + mdsafe.Cell(consumerName(r, c)) + " | " + mdsafe.Cell(cmp.Or(c.Owner, c.OwnerKey)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
+		b.WriteString("| " + mdsafe.Cell(consumerName(r, c)) + " | " + mdsafe.Cell(c.Verdict) + " | " + mdsafe.Cell(cmp.Or(c.Owner, c.OwnerKey, noOwner)) + " | " + cmp.Or(strings.Join(envs, ", "), "—") +
 			" | " + confidence(c.Confidence) + " |\n")
 	}
 	if more := r.ConsumersTotal - len(r.Consumers); more > 0 {
-		b.WriteString("| and " + strconv.Itoa(more) + " more in the plan artifact | | | |\n")
+		b.WriteString("| and " + strconv.Itoa(more) + " more in the plan artifact | | | | |\n")
 	}
 	return b.String()
 }
@@ -641,7 +669,8 @@ func promotionsLine(p *Plan, r Row) string {
 		return ""
 	}
 	if p.PromotionsUnknown != "" {
-		return "? Pacto could not read the installation ladder: " + mdsafe.Code(p.PromotionsUnknown)
+		return "? " + Note{Says: "Pacto could not read the installation ladder: " + mdsafe.Code(p.PromotionsUnknown),
+			Means: "this comment cannot say which environments merging promotes into", Do: "confirm them with the platform team"}.String()
 	}
 	rungs := make([]string, len(r.Promotions))
 	for i, pr := range r.Promotions {

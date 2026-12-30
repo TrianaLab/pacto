@@ -78,9 +78,9 @@ the one step:
 | --- | --- |
 | `curl -fsSL .../get-pacto.sh \| bash` | The `trianalab/pacto` action and the GitLab template install a pinned Pacto release and check its sha256 |
 | `pacto validate .` | Every `pacto.yaml` under the root is validated as part of the plan |
-| `pacto diff oci://ghcr.io/acme/contracts/my-service .` | Each service is compared with its last published version; `CLASSIFICATION` shows the result. With the action's defaults a `BREAKING` change with consumers reads `unverified` and passes with a warning, where `pacto diff` failed; `fail-on: unverified` keeps the check red |
+| `pacto diff oci://ghcr.io/acme/contracts/my-service .` | Each service is compared with its last published version; `CLASSIFICATION` shows the result. With the action's defaults a `BREAKING` change that a declared consumer does not accept reads `blocked` and fails, as `pacto diff` did; one whose consumers accept it reads `unverified` and passes with a warning, and `fail-on: unverified` keeps the check red |
 | `continue-on-error: true` on the diff before the first publish | A service with no published version plans as a first publish |
-| `pacto impact ... --root ./services/checkout` | The organization index names the consumers; `--root` is needed only for one that is not published yet. Without the delivery trust config a change with consumers reads `unverified`, a warning under the default `fail-on: blocked` |
+| `pacto impact ... --root ./services/checkout` | The organization index names the consumers; `--root` is needed only for one that is not published yet. Without the delivery trust config a change whose declared consumers accept it reads `unverified`, a warning under the default `fail-on: breaking` |
 | `docker buildx create` plus `pacto publish` | `pacto ci --publish` builds with the tool the folder shows, Docker Buildx included, and publishes every changed service |
 | `COSIGN_KEY` written to `cosign.key` | Keyless signing by default; the action's `sign-key` input keeps signing with your key |
 | Raising `service.version` by hand | The version is derived from the change since the last published one |
@@ -168,9 +168,10 @@ Inputs, outputs and moving from the archived `TrianaLab/pacto-actions` are in
 
 ## On every pull request
 
-With the default settings a breaking change with consumers reads `unverified`
-and passes with a warning; `fail-on: unverified` or the delivery trust config
-turns it red ([Who breaks](#on-every-pull-request-who-breaks)).
+With the default settings a breaking change that a declared consumer does not
+accept fails the job, with or without a cluster. One whose consumers accept it
+reads `unverified` and passes with a warning; `fail-on: unverified` or the
+delivery trust config turns it red ([Who breaks](#on-every-pull-request-who-breaks)).
 
 </section>
 <section data-for="plan" data-kicker="Pull request" markdown>
@@ -482,8 +483,12 @@ breaks:
 | `pacto ci --publish` | every changed service published | anything else | |
 
 On GitHub, the action's `fail-on` input decides what fails the
-plan job: `blocked` (the default) passes on `2` with a warning annotation for
-each unverified service; `unverified` fails on it. On GitLab, `pacto-plan`
+plan job, and the action passes it to `pacto ci --fail-on`. `breaking` (the
+default) fails on `1`, which includes a breaking change a declared consumer
+does not accept whether or not it runs, and passes on `2` with a warning
+annotation for each unverified service. `running` fails only when a consumer
+shown running breaks. `unverified` also fails on `2`. `blocked` is the old
+name of `breaking`. On GitLab, `pacto-plan`
 passes with a warning on `2` (`allow_failure: exit_codes: [2]`). An unverified
 plan never reads as a plain pass.
 

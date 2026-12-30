@@ -9,10 +9,10 @@ Pacto cannot verify every consumer of this change, so it does not mark it safe. 
 
 ### Who this affects
 
-| Consumer | Team | Environment | Confidence |
-|---|---|---|---|
-| `checkout` | `team-checkout` | `production` | ? unknown |
-| `reports` | `team-data` | — | ? inferred |
+| Consumer | Verdict | Team | Environment | Confidence |
+|---|---|---|---|---|
+| `checkout` | `unknown` | `team-checkout` | `production` | ? unknown |
+| `reports` | `unknown` | `team-data` | — | ? inferred |
 
 ```mermaid
 flowchart LR

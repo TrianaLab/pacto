@@ -49,6 +49,9 @@ func (p *Plan) NoteIndex(res *impact.Result) {
 	if p.Index == "" || p.indexComplete && !indexComplete(res) {
 		p.Index, p.indexComplete = IndexText(res), indexComplete(res)
 	}
+	if ix := res.ConsumerIndex; ix != nil && ix.Status == impact.IndexRead {
+		p.IndexRepository = ix.Repository
+	}
 }
 
 // indexComplete reports whether IndexText says complete for res.

@@ -47,9 +47,9 @@ inputs:
     required: false
     default: auto
   fail-on:
-    description: 'Which plan fails the job: blocked (exit 1) or unverified (exit 1 or 2)'
+    description: 'Which plan fails the job: breaking (a blocked plan, which includes a BREAKING change a declared consumer does not accept, running or not), running (only a consumer seen running fails; a declared one warns) or unverified (a blocked or unverified plan). blocked is the old name of breaking'
     required: false
-    default: blocked
+    default: breaking
   dashboard-url:
     description: Pacto dashboard URL the comment links to and the agent prompt connects to over MCP
     required: false
@@ -122,7 +122,11 @@ runs:
         set -euo pipefail
         case "$IN_COMMAND" in auto|plan|publish|scan|setup) ;; *) echo "::error::command is auto, plan, publish, scan or setup, got $IN_COMMAND"; exit 1 ;; esac
         case "$IN_COMMENT" in auto|always|off) ;; *) echo "::error::comment is auto, always or off, got $IN_COMMENT"; exit 1 ;; esac
-        case "$IN_FAIL_ON" in blocked|unverified) ;; *) echo "::error::fail-on is blocked or unverified, got $IN_FAIL_ON"; exit 1 ;; esac
+        case "$IN_FAIL_ON" in
+          breaking|running|unverified) fail_on=$IN_FAIL_ON ;;
+          blocked) echo "::warning::fail-on: blocked is now named breaking"; fail_on=breaking ;;
+          *) echo "::error::fail-on is breaking, running or unverified, got $IN_FAIL_ON"; exit 1 ;;
+        esac
         case "$IN_SCAN" in auto|off) ;; *) echo "::error::scan is auto or off, got $IN_SCAN"; exit 1 ;; esac
         command=$IN_COMMAND
         if [ "$command" = auto ]; then
@@ -135,6 +139,7 @@ runs:
         checkout=false
         if [ "$command" != setup ] && ! git -C "$GITHUB_WORKSPACE" rev-parse --git-dir >/dev/null 2>&1; then checkout=true; fi
         echo "command=$command" >> "$GITHUB_OUTPUT"
+        echo "fail-on=$fail_on" >> "$GITHUB_OUTPUT"
         echo "checkout=$checkout" >> "$GITHUB_OUTPUT"
         # The update check calls api.github.com on every command and prints to stderr.
         echo "PACTO_NO_UPDATE_CHECK=1" >> "$GITHUB_ENV"
@@ -183,13 +188,14 @@ runs:
         GH_TOKEN: ${{ inputs.github-token }}
         IN_PATH: ${{ inputs.path }}
         IN_REGISTRY: ${{ inputs.registry }}
+        FAIL_ON: ${{ steps.mode.outputs.fail-on }}
         PACTO_REGISTRY_USERNAME: ${{ inputs.registry-username }}
         PACTO_REGISTRY_PASSWORD: ${{ inputs.registry-password }}
         PACTO_NO_CACHE: ${{ inputs.cache == 'true' && '0' || '1' }}
       run: |
         plan=$RUNNER_TEMP/pacto-plan.json
         set +e
-        GITHUB_STEP_SUMMARY=/dev/null pacto ci "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} --output-format json > "$plan"
+        GITHUB_STEP_SUMMARY=/dev/null pacto ci "$IN_PATH" ${IN_REGISTRY:+--registry "$IN_REGISTRY"} --fail-on "$FAIL_ON" --output-format json > "$plan"
         code=$?
         set -e
         gate=$(jq -r '.gate // empty' "$plan" 2>/dev/null || true)
@@ -225,17 +231,11 @@ runs:
       shell: bash
       env:
         CODE: ${{ steps.plan.outputs.exit-code }}
-        FAIL_ON: ${{ inputs.fail-on }}
       run: |
+        # pacto ci --fail-on already exits 1 on what fails the job.
         case "$CODE" in
           0) ;;
-          2)
-            if [ "$FAIL_ON" = unverified ]; then
-              echo "::error::pacto ci could not verify every service (exit 2)"
-              exit 1
-            fi
-            echo "::warning::pacto ci could not verify every service (exit 2); the check run names them"
-            ;;
+          2) echo "::warning::pacto ci could not verify every service (exit 2); the check run names them" ;;
           *) echo "::error::pacto ci exited $CODE"; exit 1 ;;
         esac
 

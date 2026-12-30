@@ -3,17 +3,17 @@
 
 ![impact](https://img.shields.io/badge/impact-breaking-c0392b) ![compliance](https://img.shields.io/badge/compliance-compliant-2e7d32) ![readiness](https://img.shields.io/badge/readiness-81-f9a825)
 
-This change breaks 2 consumers. Fix the contract or coordinate with their owners before merging.
+This change breaks 2 consumers owned by `team-checkout` and `team-support`. Fix the contract or coordinate with their owners before merging.
 
 ✕ `blocked: 2 consumers break`
 
 ### Who this affects
 
-| Consumer | Team | Environment | Confidence |
-|---|---|---|---|
-| `checkout` | `team-checkout` | `production`, `staging` | ✓ observed |
-| `support-portal` | `team-support` | `production` | ✓ declared and observed |
-| `ledger-sync` | `team-finance` | `staging` | ? declared only |
+| Consumer | Verdict | Team | Environment | Confidence |
+|---|---|---|---|---|
+| `checkout` | `breaks` | `team-checkout` | `production`, `staging` | ✓ observed |
+| `support-portal` | `breaks` | `team-support` | `production` | ✓ declared and observed |
+| `ledger-sync` | `unknown` | `team-finance` | `staging` | ? declared only |
 
 ```mermaid
 flowchart LR

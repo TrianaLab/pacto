@@ -98,7 +98,7 @@ func TestBreakAcceptedBeforeProviderPublish(t *testing.T) {
 	t.Parallel()
 	e := newBreakRepo(t, "2999-01-01")
 	p, res := e.planCI(t, nil)
-	if c := webOf(t, res); p.text != "blocked (web)" || c.Break == nil || c.Break.State != impact.BreakAnnounced {
+	if c := webOf(t, res); p.text != "blocked: web (breaks)" || c.Break == nil || c.Break.State != impact.BreakAnnounced {
 		t.Fatalf("%s %+v", p.text, c.Break)
 	}
 	// ana accepts payments 2.0.0 from its checkout: it is not published.
@@ -112,7 +112,7 @@ func TestBreakAcceptedBeforeProviderPublish(t *testing.T) {
 	}
 	p, res = e.planCI(t, nil)
 	c := webOf(t, res)
-	if p.text == "blocked (web)" || res.Gate == impact.GateBlocked || c.Break.State != impact.BreakAccepted || c.Break.By != "ana@acme.com" || c.Break.Record != acc.Record {
+	if p.text == "blocked: web (breaks)" || res.Gate == impact.GateBlocked || c.Break.State != impact.BreakAccepted || c.Break.By != "ana@acme.com" || c.Break.Record != acc.Record {
 		t.Fatalf("%s %s %+v %s %v", p.text, res.GateReason, c.Break, c.Domain, c.Path)
 	}
 }

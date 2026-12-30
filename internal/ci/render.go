@@ -192,19 +192,22 @@ func header(p *Plan) []string {
 		return append(out, p.Notes...)
 	}
 	if p.OIDC {
-		out = append(out, "OIDC: available, not requested in plan mode")
+		out = append(out, Note{Says: "OIDC: available, not requested in plan mode", Means: "a plan signs nothing", Do: "nothing; publish asks for a token"}.String())
 	}
 	switch {
 	case len(p.Snapshot.Sources) > 0:
 		for _, s := range p.Snapshot.Sources {
 			out = append(out, fmt.Sprintf("Consumer source: %s (%s, asOf %s)", s.Name, s.Status, p.Snapshot.AsOf.UTC().Format("2006-01-02T15:04:05Z")))
 		}
+	case len(p.ConsumerSources) == 0 && p.IndexRepository != "":
+		out = append(out, "Consumer source: index "+p.IndexRepository+" (its consumers are unchecked: add a target source such as --k8s or --target-snapshot to check them)")
 	case len(p.ConsumerSources) == 0:
 		out = append(out, "Consumer source: none (IMPACT reads unverified)")
 	default:
 		// Named but never read: no row reached impact, so no snapshot was built.
 		for _, s := range p.ConsumerSources {
-			out = append(out, "Consumer source: "+s+" (not read: no changed service with a baseline)")
+			out = append(out, Note{Says: "Consumer source: " + s + " (not read: no changed service with a baseline)",
+				Means: "no row reached impact, so nothing was asked of it", Do: "nothing until a published service changes"}.String())
 		}
 	}
 	if p.Index != "" {
@@ -238,12 +241,37 @@ func footer(p *Plan) []string {
 		for _, n := range r.Notes {
 			out = append(out, cell(r.Service)+": "+n)
 		}
+		for _, l := range ConsumerLines(r) {
+			out = append(out, cell(r.Service)+": "+l)
+		}
 		for _, l := range carriedLines(r) {
 			out = append(out, cell(r.Service)+": "+l)
 		}
 	}
 	return out
 }
+
+// ConsumerLines are one line per consumer r's change breaks or cannot
+// judge: who, its owner, the verdict and why, such as "orders (team-shop)
+// breaks: declares ^1.0, which excludes 2.0.0". A compatible consumer has
+// none.
+func ConsumerLines(r Row) []string {
+	var out []string
+	for _, c := range r.Consumers {
+		if c.Verdict == VerdictCompatible {
+			continue
+		}
+		line := c.Service + " (" + cmp.Or(c.Owner, c.OwnerKey, noOwner) + ") " + c.Verdict
+		if c.Why != "" {
+			line += ": " + c.Why
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// noOwner is the owner cell of a consumer that declares none.
+const noOwner = "no owner declared"
 
 // carriedLines are one line per field a registry decision names for r, then
 // where its version comes from; none when it names no field.

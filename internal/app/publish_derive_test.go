@@ -471,7 +471,7 @@ func TestDeriveCountsDeclarationNoPolicyNote(t *testing.T) {
 	e, dir, svc, _ := declaredFolder(t, true, true)
 	publicGoodIs(t, e.ss.Root, nil)
 	res, err := svc.Publish(t.Context(), PublishOptions{Path: dir, Revision: "r2", Plan: true})
-	if err != nil || res.Plan.Baseline != "0.1.0" || !slices.Contains(res.Notes, declarationsPublicGoodNote) {
+	if err != nil || res.Plan.Baseline != "0.1.0" || !slices.Contains(res.Notes, declarationsPublicGoodNote.String()) {
 		t.Fatalf("%v %+v", err, res)
 	}
 }

@@ -14,11 +14,13 @@ import (
 // Plan is one pacto ci run: every detected value with its source, one row
 // per service folder and the gate the rows settle to.
 type Plan struct {
-	Platform string   `json:"platform"`
-	Registry Value    `json:"registry"`
-	Base     Value    `json:"base"`
-	OIDC     bool     `json:"oidc"`
-	Notes    []string `json:"notes,omitempty"`
+	Platform string `json:"platform"`
+	Registry Value  `json:"registry"`
+	Base     Value  `json:"base"`
+	OIDC     bool   `json:"oidc"`
+	// Notes are the text of NoteDetail; add one with AddNote.
+	Notes      []string `json:"notes,omitempty"`
+	NoteDetail []Note   `json:"noteDetail,omitempty"`
 	// Unreadable counts the folders the walk could not read: each may hide
 	// a service, so the plan cannot read clear.
 	Unreadable      int          `json:"unreadable,omitempty"`
@@ -30,13 +32,20 @@ type Plan struct {
 	Index string `json:"index,omitempty"`
 	// indexComplete is whether Index says complete.
 	indexComplete bool
-	Skipped       []Skip `json:"skipped,omitempty"`
+	// IndexRepository is the organization index an answer listed, "" when
+	// none listed one. Its consumers are never a consumer source alone
+	// (CONSUMER_INDEX_UNCHECKED), but the plan says it read them.
+	IndexRepository string `json:"indexRepository,omitempty"`
+	Skipped         []Skip `json:"skipped,omitempty"`
 	// Ranges is the range coverage of every walked service's dependencies
 	// on other services; nil when none was read.
 	Ranges *impact.RangeCoverage `json:"ranges,omitempty"`
 	Rows   []Row                 `json:"rows"`
 	Gate   string                `json:"gate"`
 	Exit   int                   `json:"exit"`
+	// FailOn is which plan exits non-zero (a FailOn constant); "" is
+	// FailOnBreaking.
+	FailOn string `json:"failOn,omitempty"`
 	// Reason is the line a non-zero exit writes to stderr, "" on exit 0.
 	Reason string `json:"reason"`
 	// Refused is why a publish run as a whole was refused, "" when it ran.
@@ -104,8 +113,10 @@ type Row struct {
 	// pacto.yaml (overridden) or not carried (dropped), and why.
 	Carried []Carried `json:"carried,omitempty"`
 	Reason  string    `json:"reason,omitempty"`
-	Notes   []string  `json:"notes,omitempty"`
-	Errors  []string  `json:"errors,omitempty"`
+	// Notes are the text of NoteDetail; add one with AddNote.
+	Notes      []string `json:"notes,omitempty"`
+	NoteDetail []Note   `json:"noteDetail,omitempty"`
+	Errors     []string `json:"errors,omitempty"`
 	// Publish mode only (pacto ci --publish), empty in plan mode: the version
 	// published, the tool that built the image, who signed, the bundle as
 	// <ref>@<digest>, the outcome (a State constant) and the attempts made.
@@ -264,14 +275,17 @@ type Consumer struct {
 	Environments []string `json:"environments,omitempty"`
 	Confidence   string   `json:"confidence"`
 	Verdict      string   `json:"verdict"`
-	Required     bool     `json:"required"`
+	// Why says why the verdict is what it is: the range it declares and the
+	// version it excludes, a guarantee left unmet, else impact's note.
+	Why      string `json:"why,omitempty"`
+	Required bool   `json:"required"`
 }
 
-// The verdicts of a Consumer.
+// The verdicts of a Consumer: impact's own ([impact.AffectedConsumer.Verdict]).
 const (
-	VerdictBreaks     = "breaks"
-	VerdictCompatible = "compatible"
-	VerdictUnknown    = "unknown"
+	VerdictBreaks     = impact.VerdictBreaks
+	VerdictCompatible = impact.VerdictCompatible
+	VerdictUnknown    = impact.VerdictUnknown
 )
 
 // The compliance values of a Row.
@@ -396,6 +410,9 @@ type Impact struct {
 	Gate     string   `json:"gate"` // impact.GateClear, GateBlocked or GateUnverified
 	Text     string   `json:"text"`
 	Blocking []string `json:"blocking,omitempty"`
+	// Code is impact's gate code of a blocked row ([impact.Result.GateCode]),
+	// "" for any other.
+	Code string `json:"code,omitempty"`
 	// Sources are the consumer sources that answered for the row, empty
 	// when none did or impact never ran.
 	Sources []string `json:"sources"`
@@ -404,11 +421,42 @@ type Impact struct {
 	Digest string `json:"digest"`
 }
 
+// The values of Plan.FailOn: breaking exits 1 on any blocked row, which
+// includes a BREAKING change a declared consumer does not accept, running
+// or not (D1); running exits 2 instead when every consumer that blocks a
+// row is seen running nowhere; unverified exits 1 on an unverified plan too.
+const (
+	FailOnBreaking   = "breaking"
+	FailOnRunning    = "running"
+	FailOnUnverified = "unverified"
+)
+
+// FailOns are the values of Plan.FailOn, the default first.
+var FailOns = []string{FailOnBreaking, FailOnRunning, FailOnUnverified}
+
+// gate is r's gate as p.FailOn counts it: a row blocked only by declared
+// consumers seen running nowhere is unverified under FailOnRunning.
+func (p *Plan) gate(r Row) string {
+	if p.FailOn == FailOnRunning && r.Impact.Code == impact.GateCodeConsumersDeclaredIncompatible {
+		return impact.GateUnverified
+	}
+	return r.Impact.Gate
+}
+
 // Settle redacts every note, reason and error the plan carries, then sets
-// its gate, exit code and reason from its rows: any blocked row exits 1,
-// else any unverified row or unreadable folder 2, else 0. No rows under root
-// is unverified: nothing verified is not clear.
+// its gate, exit code and reason from its rows as FailOn counts them (see
+// [Plan.gate]): any blocked row exits 1, else any unverified row or
+// unreadable folder 2 (1 under FailOnUnverified), else 0. No rows under
+// root is unverified: nothing verified is not clear.
 func (p *Plan) Settle(root string) {
+	p.settle(root)
+	if p.FailOn == FailOnUnverified && p.Exit == 2 {
+		p.Exit = 1
+	}
+}
+
+// settle is Settle before FailOnUnverified.
+func (p *Plan) settle(root string) {
 	p.redact()
 	p.Gate, p.Exit, p.Reason = impact.GateClear, 0, ""
 	if len(p.Rows) == 0 {
@@ -417,9 +465,9 @@ func (p *Plan) Settle(root string) {
 	}
 	count := map[string]int{}
 	for i, r := range p.Rows {
-		count[r.Impact.Gate]++
+		count[p.gate(r)]++
 		if r.Impact.Gate == impact.GateBlocked {
-			p.Rows[i].Notes = append(p.Rows[i].Notes, ignoreHint(r.Dir)...)
+			p.Rows[i].AddNote(ignoreHint(r.Dir)...)
 		}
 		if r.Impact.Sources == nil {
 			p.Rows[i].Impact.Sources = []string{}
@@ -445,12 +493,13 @@ var testFolders = map[string]bool{"tests": true, "testdata": true, "scenarios": 
 
 // ignoreHint is the note naming the .pactoignore line that leaves out the
 // test folder the slash path dir sits in, none when it sits in none.
-func ignoreHint(dir string) []string {
+func ignoreHint(dir string) []Note {
 	parts := strings.Split(dir, "/")
 	for i, part := range parts {
 		if testFolders[part] {
 			line := strings.Join(parts[:i+1], "/") + "/"
-			return []string{"a test folder: if it is no service, add " + line + " to .pactoignore to leave it out"}
+			return []Note{{Says: "a test folder", Means: "a test input read as a service holds the gate like one",
+				Do: "if it is no service, add " + line + " to .pactoignore to leave it out"}}
 		}
 	}
 	return nil
@@ -467,7 +516,7 @@ func (p *Plan) SettlePublish(root string) {
 	bad := 0
 	for i, r := range p.Rows {
 		if r.State == StateBlocked {
-			p.Rows[i].Notes = append(p.Rows[i].Notes, ignoreHint(r.Dir)...)
+			p.Rows[i].AddNote(ignoreHint(r.Dir)...)
 		}
 		if r.State == StateFailed || r.State == StateBlocked || r.State == StateRefused {
 			bad++
@@ -493,8 +542,10 @@ func (p *Plan) SettlePublish(root string) {
 // summary can be public.
 func (p *Plan) redact() {
 	redactAll(p.Notes)
+	redactNotes(p.NoteDetail)
 	redactAll(p.ConsumerSources)
 	p.Registry.Value, p.Index, p.Refused, p.Held = Redact(p.Registry.Value), Redact(p.Index), Redact(p.Refused), Redact(p.Held)
+	p.IndexRepository = Redact(p.IndexRepository)
 	p.Environment = Redact(p.Environment)
 	for i := range p.Snapshot.Sources {
 		p.Snapshot.Sources[i].Name = Redact(p.Snapshot.Sources[i].Name)
@@ -506,6 +557,7 @@ func (p *Plan) redact() {
 		redactAll(r.Impact.Sources)
 		redactAll(r.Impact.Blocking)
 		redactAll(r.Notes)
+		redactNotes(r.NoteDetail)
 		redactAll(r.Errors)
 		for j := range r.Carried {
 			c := &r.Carried[j]

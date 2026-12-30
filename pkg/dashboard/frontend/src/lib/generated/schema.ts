@@ -12552,6 +12552,8 @@ export interface components {
             limitationsTruncated?: boolean;
             newRevisionAdded?: boolean;
             newVersion?: string;
+            /** @description The new revision declares no version: newVersion is the one the version rule derives over oldVersion, the version publish would take */
+            newVersionDerived?: boolean;
             nonBreakingChanges?: components["schemas"]["Diff.Change"][] | null;
             /** @description Informational notes, such as a range policy set to warn; never a limitation */
             notes?: string[] | null;
