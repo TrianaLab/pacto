@@ -1029,20 +1029,19 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
   });
 
-  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words, its connection is marked, and a block with no settings says so', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words and its connection is marked', async ({ page }) => {
+    // objectstore is the consumable offering that hands the app nothing (cache now passes its Secret's keys). M17's "This
+    // block has no settings" has no demo offering left to show it: every consumable starter offering has settings
     await open(page, BUILD); await ready(page);
     // C11: dropped on the service, it is added and connected once, said next to it
-    await view(page).locator('[data-cb-pq]').fill('cache');
-    await view(page).locator('[data-cb-pal="off:cache"]').dragTo(named(page, SVC).locator('use'));
-    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses cache`);
+    await view(page).locator('[data-cb-pq]').fill('objectstore');
+    await view(page).locator('[data-cb-pal="off:objectstore"]').dragTo(named(page, SVC).locator('use'));
+    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses objectstore`);
     await expect(view(page).locator('[data-cb-msg]')).not.toContainText('connected already');
-    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
+    await view(page).locator(`[data-cb-conn="${SVC} uses objectstore"]`).click();
     await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');
     await expect(view(page).locator('[data-cb-conn-none]')).not.toContainText('producers.yaml');
     await expect(room(page).locator('.iso-e.sel[data-key]'), 'the selected connection is marked').toHaveCount(1);
-    await view(page).locator('[data-cb-back]').click();
-    await named(page, 'cache').locator('use').click();
-    await expect(view(page).locator('[data-cb-nosettings]')).toContainText('This block has no settings');
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {
