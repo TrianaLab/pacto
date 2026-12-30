@@ -13,7 +13,13 @@ import (
 
 func buildProviders(t *testing.T, sources ...Source) *FleetSnapshot {
 	t.Helper()
-	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, sources...)
+	return buildWith(t, BuildOptions{Now: fixedNow}, sources...)
+}
+
+// buildWith builds sources with opts.
+func buildWith(t *testing.T, opts BuildOptions, sources ...Source) *FleetSnapshot {
+	t.Helper()
+	snap, err := Build(context.Background(), opts, sources...)
 	if err != nil {
 		t.Fatal(err)
 	}

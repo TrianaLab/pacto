@@ -39,14 +39,28 @@ type OwnerPolicy struct {
 	Teams            map[string][]SignerRule `json:"teams,omitempty" doc:"Per team, the signers who count as its members"`
 	EmailIssuers     []string                `json:"emailIssuers,omitempty" doc:"Issuers whose email subjects match an owner's DRI or email contacts"`
 	TeamRepositories map[string][]string     `json:"teamRepositories,omitempty" doc:"Per team, the registry repository patterns (path.Match over host/path) it owns: a person signer entry with no repositories covers an offering only at a repository its person's own team owns"`
+	// TeamSourceRepositories scope CI publishing as TeamRepositories scope
+	// a person: a CI publish of an offering is accepted only at a
+	// registry repository whose owner team lists the certificate's source
+	// repository here.
+	TeamSourceRepositories map[string][]string `json:"teamSourceRepositories,omitempty" doc:"Per team, the source code repository patterns (path.Match over the source repository URL a CI certificate attests, for example https://github.com/acme/payments-*) it owns: a CI publish of an offering is accepted only at a registry repository whose owner team (teamRepositories) owns the certificate's source repository"`
+	AllowAnyIssuer         bool                `json:"allowAnyIssuer,omitempty" doc:"Accept a person's declaration of an offering from every issuer of the signer policy when it names no interactiveIssuers. False refuses them all until interactiveIssuers names the issuers whose tokens only an interactive login gets"`
 }
 
 // Check refuses a rule with no issuer or a subject pattern that is not pinned,
-// an empty email issuer, more than MaxOwnerPolicyRules rules and team
-// repositories that are malformed or claimed by two teams.
+// an empty email issuer, more than MaxOwnerPolicyRules rules, team
+// repositories that are malformed or claimed by two teams and a malformed
+// team source repository pattern.
 func (p OwnerPolicy) Check() error {
 	if err := checkTeamRepositories(p.TeamRepositories); err != nil {
 		return err
+	}
+	for _, team := range slices.Sorted(maps.Keys(p.TeamSourceRepositories)) {
+		for _, pat := range p.TeamSourceRepositories[team] {
+			if _, err := path.Match(pat, ""); pat == "" || err != nil {
+				return fmt.Errorf("teamSourceRepositories of team %s: %q is no repository pattern", team, pat)
+			}
+		}
 	}
 	n := len(p.DefaultApprovers)
 	if err := checkSignerRules("default approver", p.DefaultApprovers); err != nil {

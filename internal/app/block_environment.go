@@ -274,7 +274,7 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 	}
 	out.Record, _ = contract.ReadInferredRecord(b.FS) // an unreadable record reads Inferred
 	out.Contract, out.Block, out.Inferred = b.Contract, blockOf(r, b), validation.UnacceptedOffering(b.FS)
-	out.Declarers = snap.DeclarationSigners()
+	out.Declarers = snap.DeclarationSignersFor(contract.OCIRepository(ref))
 	// The signature check is the one made at ref's own repository: the same
 	// digest read elsewhere was judged as another repository's service.
 	for _, rev := range snap.Revisions {

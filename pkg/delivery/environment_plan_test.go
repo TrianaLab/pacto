@@ -33,7 +33,7 @@ func vclusterParams() schemax.Doc {
 func vclusterOffering() EnvironmentOfferingRevision {
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "environment-vcluster", Version: "1.0.0", Offering: "environment-vcluster"},
 		Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}}
-	return EnvironmentOfferingRevision{Ref: vclusterRef, Contract: c, Signature: acceptedSignature(),
+	return EnvironmentOfferingRevision{Ref: vclusterRef, Contract: c, Signature: acceptedSignature(), Declarers: ciDeclarers(),
 		Block: block.Block{Kind: block.KindOffering, Name: "environment-vcluster", Version: "1.0.0", Params: vclusterParams()}}
 }
 
@@ -707,7 +707,7 @@ func TestEnvironmentOfferingJudgedByTheOneRule(t *testing.T) {
 	} {
 		in := unattendedIn(accepted("payments", now, preview("pr-482", later, nil)))
 		in.Environment.Offering.Signature, in.Environment.Offering.Record = personSigned(carolSubject, contract.SignerClassHuman), rec
-		in.Environment.Offering.Declarers = &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: tc.repos}}}
+		in.Environment.Offering.Declarers = &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: tc.repos}}, InteractiveIssuers: []string{dexIssuer}}
 		if v := verdictOf(t, planOf(in), GateOffering); v.Result != tc.want {
 			t.Errorf("%s: %+v", name, v)
 		}

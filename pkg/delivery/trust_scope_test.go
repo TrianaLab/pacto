@@ -54,7 +54,7 @@ func TestProvisionChainDependencyOnEveryHop(t *testing.T) {
 func TestEnvironmentGateRefusesAMisnamedOffering(t *testing.T) {
 	gate := func(name string) Verdict {
 		ref := "oci://reg.example/payments/pg-cluster@sha256:" + strings.Repeat("4", 64)
-		o := EnvironmentOfferingRevision{Ref: ref, Signature: acceptedSignature(),
+		o := EnvironmentOfferingRevision{Ref: ref, Signature: acceptedSignature(), Declarers: ciDeclarers(),
 			Contract: &contract.Contract{Service: contract.Service{Name: name, Version: "1.0.0", Offering: name},
 				Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}}}
 		return gateVerdict(GateOffering, "pass", environmentOfferingNotes(EnvironmentInput{Name: "dev", Offering: o},
@@ -69,7 +69,7 @@ func TestEnvironmentGateRefusesAMisnamedOffering(t *testing.T) {
 	// An offering whose bundle could not be read names nothing its
 	// repository holds.
 	ref := "oci://reg.example/payments/pg-cluster@sha256:" + strings.Repeat("4", 64)
-	notes := environmentOfferingNotes(EnvironmentInput{Name: "dev", Offering: EnvironmentOfferingRevision{Ref: ref, Signature: acceptedSignature()}},
+	notes := environmentOfferingNotes(EnvironmentInput{Name: "dev", Offering: EnvironmentOfferingRevision{Ref: ref, Signature: acceptedSignature(), Declarers: ciDeclarers()}},
 		EnvironmentDeclaration{Name: "dev", Offering: contract.EnvironmentOffering{Ref: ref}})
 	if v := gateVerdict(GateOffering, "pass", notes); v.Result != Fail {
 		t.Fatalf("no contract: %+v", v)

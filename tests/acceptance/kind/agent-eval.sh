@@ -275,7 +275,7 @@ member_values() {
     --slurpfile signers "$WORK/member-signers.json" --slurpfile extra "$WORK/member-extra.json" \
     '{global: {imageRegistry: ""}, image: {repository: $op, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
       delivery: {image: {repository: $dl, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
-        environments: {createNamespaces: true}, identities: {signers: $signers[0]}}} * $extra[0]')"
+        environments: {createNamespaces: true}, identities: {signers: $signers[0], interactiveIssuers: ([$signers[0][].issuer] | unique)}}} * $extra[0]')"
 }
 
 # trust — the hub verifies publishers against every signing run's root, the

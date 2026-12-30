@@ -420,7 +420,7 @@ steps:
           --set, metrics.secure=false, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
           --set, delivery.environments.enabled=false, --set, delivery.promoter.poll=2s,
           --set, delivery.promoter.registryCredentials.secretName=zot-push,
-          --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${CI_ROOT}",
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}', --set-file, "delivery.publishers.trustedRoot=${CI_ROOT}",
           --set, delivery.recorder.enabled=true, --set, delivery.recorder.poll=5s, --set, delivery.recorder.registryCredentials.secretName=zot-push,
           --set, "controller.secretGrants[0]=billing/zot-push",
           --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,

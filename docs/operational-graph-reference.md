@@ -1242,22 +1242,49 @@ reported it).
   consumable list, the provision and environment gates and a binding's base
   all apply this rule, so a bundle never joins another service's offerings
   under a name its repository does not hold.
-- **Publisher rules.** A revision whose record carries a person's
-  declaration is judged by the signer rule above. When that person is not
-  accepted, only a CI signer that a publisher rule accepts for the source
-  repository its certificate attests can still accept the revision. The
-  derived publisher rule covers every workflow on the default branch of
-  every repository in the organization, so name a publisher rule with
-  `services` when only some repositories may publish offerings.
+- **Publisher rules.** A CI signer that a publisher rule, the derived rule,
+  a pin or the signed policy accepts publishes an offering only into the
+  registry repositories of its own team, the scope a person's declaration
+  has. The owner policy maps each team to its registry repositories
+  (`teamRepositories`) and to its source code repositories
+  (`teamSourceRepositories`, `path.Match` patterns over the source
+  repository URL the certificate attests, such as
+  `https://github.com/acme/payments-*`). A CI publish is accepted only when
+  the team that owns the offering's registry repository also owns the
+  certificate's source repository. A repository no team owns accepts no CI
+  publish and no person's declaration. A rule's `services` and `repository`
+  can narrow this further but never widen it, and a signer whose
+  certificate attests no source repository, such as a person a rule names,
+  never publishes an offering: a person's offering is accepted through
+  their declaration. When a revision's declarer is not accepted, the same
+  scoped CI signer can still accept it.
+- **Upgrading.** An installation that publishes offerings from CI must add
+  `declare.teamSourceRepositories` (and `declare.teamRepositories`, if
+  unset) to its chart values. Until then the gate refuses every CI publish
+  of an offering, naming the missing mapping, and the operator logs a
+  warning at start.
 - **Ambient tokens.** A keyless certificate names the same person for an
   interactive login and for that person's ambient token, such as a cached
   device or application-default credential. An agent that holds such a token
-  can sign and push a declaration outside pacto, and the reader accepts it as
-  that person's. To close this, list in
+  could sign and push a declaration outside pacto. List in
   [`delivery.identities.interactiveIssuers`](integrations/kubernetes/delivery-setup.md#delivery-signed-approvals)
-  the issuers that issue tokens to an interactive login alone. Only their
-  people may then declare. The list is empty by default, which lets every
-  issuer of `delivery.identities.signers` declare.
+  the issuers that issue tokens to an interactive login alone: only their
+  people may then declare an offering. With the list empty, no person's
+  declaration of an offering is accepted unless the installation sets
+  `declare.allowAnyIssuer: true`, and the chart warns at install. An
+  installation upgrading from an earlier release that relied on the empty
+  list must set one of the two.
+- **Edits start from an accepted version.** A person's edit of an offering,
+  a binding, a revision edit or a lifecycle change, starts from the newest
+  version the installation accepts. The version it edits never passes on
+  its declaration or the cluster facts only a declaration vouches for: the
+  new version's declaration is written fresh in the plan and names the
+  adapters the person vouches for. An adapter whose conformance rests on its
+  own publisher's attestation alone is accepted on that attestation only
+  when the declaration names it: the version adds or changes it, a
+  person-declared base vouched for it, or the plan named it for the person
+  to acknowledge. When the fleet knows an accepted version newer than the
+  base, the plan says so: a newer tag was deleted or hidden.
 - **A Pacto target wins.** When a Pacto target runs as the workload, or may run
   as it (two targets name it, or its cluster is unknown), the
   [Pacto target link](#when-a-contract-takes-over) decides and the declaration

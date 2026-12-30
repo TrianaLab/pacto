@@ -436,7 +436,7 @@ steps:
         because: the private Sigstore starts
       - run: [jq, -n, --arg, iss, "${OIDC_ISSUER}", --arg, fulcio, "${FULCIO_URL}", --arg, tsa, "${TSA_URL}", --rawfile, root, "${KEYS}/trusted_root.json",
           '{delivery: {publishers: {trustedRoot: $$root}, identities: {signers: [{issuer: $$iss, clientID: "sigstore", subjects: "carol@example\\.com",
-            fulcioURL: $$fulcio, timestampURL: $$tsa, trustedRoot: $$root}]}},
+            fulcioURL: $$fulcio, timestampURL: $$tsa, trustedRoot: $$root}], interactiveIssuers: [$$iss]}},
             declare: {defaultApprovers: {bootstrap: [{name: "carol", issuer: $$iss, subject: "^carol@example\\.com$$"}]}}}']
         save: SIGSTORE_VALUES
       - write: {path: "${WORK}/sigstore-values.yaml", content: "${SIGSTORE_VALUES}"}

@@ -39,8 +39,16 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if s := got[0].Signature.Signature; got[0].Digest != accepted || s.Status != fleet.SignatureVerified || s.Source != "rule" || s.Signer != acmeSubject {
 		t.Errorf("accepted: %+v", got[0])
 	}
-	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, fleet.DeclarationScope{}); reason != "" {
-		t.Errorf("the gate does not accept a rule-signed offering: %s", reason)
+	// The rule's CI publishes only into its own team's repositories.
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, scope); reason == "" || !strings.Contains(why, "owner policy") {
+		t.Errorf("no owner policy, yet a rule-signed offering is accepted: %s %s", reason, why)
+	}
+	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{},
+		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}}, TeamSourceRepositories: map[string][]string{"payments": {acmeRepo}}}
+	o := w.p.Offerings(t.Context(), []string{ref(accepted)})[0]
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, nil, o.Declarers, scope); reason != "" {
+		t.Errorf("the gate does not accept its team's rule-signed offering: %s %s", reason, why)
 	}
 	if s := got[1].Signature.Signature; s.Status != fleet.SignatureUnsigned {
 		t.Errorf("unsigned: %+v", s)
@@ -87,7 +95,8 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
 	}
-	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}}
+	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}},
+		InteractiveIssuers: []string{"https://accounts.google.com"}}
 	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"payments": {{Issuer: "https://accounts.google.com", Subject: `^dana@example\.com$`}}},
 		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}, "platform": {w.host + "/platform/*"}}}
 	o = w.p.Offerings(t.Context(), []string{ref})[0]
@@ -117,7 +126,7 @@ func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write(ids, `{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com"}]}`)
+	write(ids, `{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com"}],"interactiveIssuers":["https://accounts.google.com"]}`)
 	write(owners, `{"teams":{"payments":[{"issuer":"https://accounts.google.com","subject":"^dana@example\\.com$"}]},"teamRepositories":{"payments":["`+w.host+`/payments"]}}`)
 	w.p.IdentitiesFile, w.p.OwnerPolicyFile = ids, owners
 	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
@@ -177,7 +186,9 @@ func TestPublishersOfferingsScopedByTheRepositorysService(t *testing.T) {
 
 // TestPublishersOfferingsInteractiveIssuers: the mounted identity policy's
 // interactiveIssuers reach the policy offerings are judged with: a person
-// signing through an issuer it leaves out never declares.
+// signing through an issuer it leaves out never declares, and with none
+// listed nobody declares an offering unless the owner policy sets
+// allowAnyIssuer (ambient-token-counts-as-person-by-default).
 func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
 	w := newWatch(t, registryAt("-"))
 	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
@@ -186,7 +197,8 @@ func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
 	ids := filepath.Join(t.TempDir(), "identities.json")
 	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
-	for issuers, accepted := range map[string]bool{`[]`: true, `["https://login.example"]`: false, `["https://accounts.google.com"]`: true} {
+	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{}}
+	for issuers, accepted := range map[string]bool{`[]`: false, `["https://login.example"]`: false, `["https://accounts.google.com"]`: true} {
 		if err := os.WriteFile(ids, []byte(`{"interactiveIssuers":`+issuers+`,"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com","repositories":["`+w.host+`/*"]}]}`), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -195,5 +207,32 @@ func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
 		if how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); (how == fleet.AcceptanceDeclaration) != accepted {
 			t.Errorf("interactiveIssuers %s: %q %s", issuers, how, why)
 		}
+	}
+	w.p.OwnerPolicy.AllowAnyIssuer = true
+	if err := os.WriteFile(ids, []byte(`{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com","repositories":["`+w.host+`/*"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	o := w.p.Offerings(t.Context(), []string{ref})[0]
+	if how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration {
+		t.Errorf("allowAnyIssuer: %q %s", how, why)
+	}
+}
+
+// TestPublishersOfferingsServiceHasNoTag (operator-offerings-service-name-includes-tag):
+// a publisher rule's services match the service the repository holds, its
+// tag dropped by the one ref parser: a rule scoped to *-dev never covers
+// payments through a ref whose tag ends in -dev, and a rule scoped to
+// payments covers a repo:tag@digest ref, as the client judges it.
+func TestPublishersOfferingsServiceHasNoTag(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	d := w.push("1.0.0", "", w.ci(acmeSubject, acmeRepo))
+	tagged := "oci://" + w.host + "/payments:9.9.9-dev@" + d
+	w.p.Rule.Services = []string{"*-dev"}
+	if s := w.p.Offerings(t.Context(), []string{tagged})[0].Signature.Signature; s.Status == fleet.SignatureVerified {
+		t.Errorf("a *-dev rule covers payments through its tag: %+v", s)
+	}
+	w.p.Rule.Services = []string{"payments"}
+	if s := w.p.Offerings(t.Context(), []string{tagged})[0].Signature.Signature; s.Status != fleet.SignatureVerified {
+		t.Errorf("a payments rule does not cover a tagged ref: %+v", s)
 	}
 }

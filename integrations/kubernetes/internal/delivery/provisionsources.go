@@ -9,9 +9,7 @@ package delivery
 
 import (
 	"context"
-	"path"
 	"slices"
-	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -23,7 +21,8 @@ import (
 // Offerings is Cluster.Offerings: who signed the offering each reference
 // names (listed and classified), judged as NewestAccepted judges a version (the rule or the verified
 // policy) for the service its repository holds (the repository's last
-// segment, the one name fleet.OfferingAcceptance accepts the bundle under),
+// segment with no tag, the one name fleet.OfferingAcceptance accepts the
+// bundle under),
 // so a publisher rule's services scope it as the client's check is scoped.
 // A reference with no digest is not checked; a signature that cannot be
 // read is unknown, never refused.
@@ -39,9 +38,11 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 	out := make([]delivery.OfferingRevision, 0, len(refs))
 	for _, ref := range refs {
 		o := delivery.OfferingRevision{Ref: ref, Declarers: declarers}
-		repo, digest, ok := strings.Cut(contract.TrimOCIScheme(ref), "@")
+		// The one ref parser: the repository with no tag, so a tag never
+		// reaches the service name a publisher rule's services match.
+		repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
 		switch {
-		case !ok:
+		case digest == "":
 			o.Err = ref + " pins no digest"
 		case rootErr != nil:
 			o.Digest = digest
@@ -49,7 +50,7 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 				Reason: "Sigstore's trusted root could not be fetched (" + rootErr.Error() + ")"}}
 		default:
 			o.Digest = digest
-			service := delivery.ServiceRef{Name: path.Base(repo)}
+			service := delivery.OfferingService(ref)
 			signers, err := p.signersOf(ctx, reg, tm, repo, digest)
 			signers = slices.Clone(signers)
 			for i := range signers {

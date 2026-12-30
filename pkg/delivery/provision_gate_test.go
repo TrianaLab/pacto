@@ -22,9 +22,23 @@ const strictSchema = `{"type":"object","additionalProperties":false,"properties"
   "storageGi":{"type":"integer","maximum":100,"x-pacto-tier":"tunable"},
   "version":{"type":"string","x-pacto-tier":"contract"}}}`
 
-// acceptedSignature is a signature a publisher rule verified.
+// acceptedSignature is a signature a publisher rule verified, of a CI
+// identity whose certificate attests the platform team's source
+// repository.
 func acceptedSignature() *fleet.BundleProvenance {
-	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme"}}
+	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: platformSource}}
+}
+
+// platformSource is the source repository acceptedSignature's CI attests.
+const platformSource = "https://github.com/acme/platform"
+
+// ciDeclarers is an installation signer policy whose owner policy gives
+// every registry repository to team platform and platformSource to its
+// source repositories: acceptedSignature's CI publishes anywhere.
+func ciDeclarers() *fleet.DeclarationSignerPolicy {
+	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
+		TeamRepositories:       map[string][]string{"platform": {"*", "*/*", "*/*/*", "*/*/*/*", "*/*/*/*/*"}},
+		TeamSourceRepositories: map[string][]string{"platform": {platformSource}}}
 }
 
 // provisionIn is a provision of to, the revision running in staging, after
@@ -40,7 +54,7 @@ func provisionIn(from, to Revision) PlanInput {
 		Snapshot: &fleet.FleetSnapshot{GeneratedAt: now, Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}},
 	}
 	for _, r := range to.ConfigRefs {
-		in.Offerings = append(in.Offerings, OfferingRevision{Ref: r.Ref, Signature: acceptedSignature()})
+		in.Offerings = append(in.Offerings, OfferingRevision{Ref: r.Ref, Signature: acceptedSignature(), Declarers: ciDeclarers()})
 	}
 	return in
 }
@@ -745,5 +759,16 @@ func TestParameterNotesUncheckedRuleIsUnknown(t *testing.T) {
 	n = parameterNotes(r, nil, nil, map[string]any{"host": "a.example.com"}, "staging", &validation.AllowedLists{Domains: []string{"apps.acme.io"}})
 	if len(n) != 1 || n[0].result != Fail || n[0].code != refusal.HostNotAllowed {
 		t.Fatalf("%+v", n)
+	}
+}
+
+// TestOfferingServiceDropsTheTag: the service a publisher rule's services
+// match is the repository's last segment, its scheme, tag and digest
+// dropped by the one ref parser (operator-offerings-service-name-includes-tag).
+func TestOfferingServiceDropsTheTag(t *testing.T) {
+	for _, ref := range []string{"oci://reg.example/offerings/prod-db:9.9.9-dev@sha256:" + strings.Repeat("a", 64), "reg.example/offerings/prod-db", "localhost:5000/prod-db:1"} {
+		if got := OfferingService(ref); got.Name != "prod-db" {
+			t.Errorf("%s: %+v", ref, got)
+		}
 	}
 }

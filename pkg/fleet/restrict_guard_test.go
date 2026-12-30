@@ -43,6 +43,7 @@ var restrictDisposition = map[string]string{
 	"offeringResourcesCapped":   "carried: whether a reader capped the managed resources it kept, names nothing",
 	"stageTies":                 "restricted",
 	"declarationSigners":        "carried: the signer policy Build verifies declarations with, never answered",
+	"signersByRepo":             "carried: the signer policy read per repository offerings are judged with, never answered",
 	"inferredLinkNotes":         "restricted",
 	"hiddenLinkNotes":           "restricted",
 	"hiddenReplacements":        "restricted",

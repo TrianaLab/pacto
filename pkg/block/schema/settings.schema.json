@@ -1928,6 +1928,14 @@
       "additionalProperties": false,
       "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
       "properties": {
+        "allowAnyIssuer": {
+          "description": "Accept a person's declaration of an offering from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        },
         "defaultApprovers": {
           "additionalProperties": false,
           "properties": {
@@ -2017,6 +2025,30 @@
             ]
           },
           "description": "Per team, the registry repository patterns (path.Match over host/path) it owns; a person signer entry with no repositories covers an offering only at a repository its person's own team owns. Two teams claiming one repository are refused.",
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        },
+        "teamSourceRepositories": {
+          "additionalProperties": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": "Per team, the source code repository patterns (path.Match over the source repository URL a CI certificate attests, for example https://github.com/acme/payments-*) it owns; a CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories owns the certificate's source repository.",
           "maxProperties": 256,
           "propertyNames": {
             "maxLength": 63,
@@ -3303,6 +3335,13 @@
               "type": "array"
             },
             "humanGroups": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "interactiveIssuers": {
               "items": {
                 "minLength": 1,
                 "type": "string"

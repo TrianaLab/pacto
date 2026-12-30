@@ -432,10 +432,19 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 // (unified audit R9-14), and neither does a login that names no person
 // (R12-13; a key or no signer already reached here as an agent, through
 // block.Decide).
+//
+// A declaration reaches the push only as its own plan wrote it for the
+// person who publishes: ownDeclaration names that person, and drops every
+// other declaration, an inherited or a planted one (revision-edit-launders-planted-declaration).
 func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
 	if a.Agent || sc.Source == signerLogin && !sc.MayDeclare {
-		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
+		return pushDraftBundle(ctx, reg, repo, ownDeclaration(files, nil), sc.Signer)
 	}
+	var declared *signerChoice
+	if sc.Source == signerLogin {
+		declared = &sc
+	}
+	files = ownDeclaration(files, declared)
 	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
 	if err != nil {
 		return block.Ref{}, err
@@ -584,13 +593,44 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 		// published version beside it; any other edit needs one.
 		return d, revisionUnread(d.repo, err)
 	}
+	// A person's edit of an offering starts from the newest version the
+	// installation accepts, and declares the new one as theirs (editBase).
+	var declarer *signerChoice
+	var base editBase
+	if b != nil && b.Contract.Service.Offering != "" {
+		declarer = plannedDeclarer(ctx)
+	}
+	if declarer != nil && !pinned {
+		if base, err = s.editBase(ctx, reg, d.repo, true, false); err != nil {
+			return d, err
+		}
+		if b = base.bundle; base.how == "" {
+			declarer = nil // no version is accepted: the edit declares nothing
+		}
+	}
 	if pinned {
 		if b, err = reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest); err != nil {
 			return d, refusal.New(refusal.NotFound, "start.revision", "reading "+d.repo+"@"+c.Start.Revision.Digest+": "+err.Error())
 		}
+		if declarer != nil {
+			// A pinned version declares the new one only when it is accepted.
+			base.how, _ = s.offeringAcceptedAt(ctx, reg, d.repo)(c.Start.Revision.Digest, b)
+			if rec, _ := contract.ReadInferredRecord(b.FS); base.how == fleet.AcceptanceDeclaration && rec != nil {
+				base.vouched = rec.Declaration.Adapters
+			}
+			if base.how == "" {
+				declarer = nil
+			}
+		}
 	}
-	if d.files, d.detail, err = edit(path.Base(d.repo), adapterkit.FilesOf(b.FS)); err != nil {
+	if d.files, d.detail, err = edit(path.Base(d.repo), baseFiles(b)); err != nil {
 		return d, err
+	}
+	if declarer != nil {
+		vouched, _ := vouches(adapterkit.FilesOf(b.FS)[producer.OfferingFile], d.files[producer.OfferingFile], base, func(string) bool { return false })
+		if err := s.declareBinding(d.files, *declarer, vouched); err != nil {
+			return d, err
+		}
 	}
 	d.detail = atRegistry(d.detail, path.Dir(d.repo)) // an unknown impact names the step that answers it
 	nc, err := s.allowedValues(ctx, d.repo, d.files)

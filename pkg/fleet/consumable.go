@@ -154,6 +154,7 @@ const (
 	fixValidRevision   = "publish a valid revision"
 	fixWholeView       = "ask with a view that may read every revision of the provider"
 	fixOwnerPolicy     = "ask where the installation's owner policy is read, or scope the signer entry by repositories"
+	fixTeamOwnership   = "ask where the installation's owner policy, which maps each team to its registry and source repositories, is read"
 )
 
 // acceptance is the one acceptance rule of an offering revision: how it is
@@ -190,26 +191,30 @@ func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *Decla
 // judgeAcceptance is [acceptance] before the name rule.
 func judgeAcceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	if rec == nil || rec.Declaration == nil {
-		return signerAcceptance(p)
+		return signerAcceptance(p, policy, scope)
 	}
 	how, publisher, ex = declarationAcceptance(p, rec, policy, scope)
-	if ex.reason == "" || rec.Declaration.State != contract.DeclarationDeclared || !scopedPublisher(p) {
+	if ex.reason == "" || rec.Declaration.State != contract.DeclarationDeclared || !ciPublisher(p) {
 		return how, publisher, ex
 	}
-	return signerAcceptance(p)
+	return signerAcceptance(p, policy, scope)
 }
 
-// scopedPublisher reports whether p's verified signer is a CI identity a
-// publisher rule accepted for the source repository its certificate
-// attests (BundleSignature.SignerRepository): the one publisher path that
-// accepts a declared revision whose declarer is not accepted.
-func scopedPublisher(p *BundleProvenance) bool {
+// ciPublisher reports whether p's verified signer is a CI identity a
+// publisher source accepted, its certificate attesting the source
+// repository (BundleSignature.SignerRepository): the one publisher path
+// that accepts a declared revision whose declarer is not accepted, and
+// then only within its team's scope (signerAcceptance).
+func ciPublisher(p *BundleProvenance) bool {
 	return p != nil && p.Signature.Status == SignatureVerified && p.Signature.SignerRepository != "" &&
 		slices.Contains(publisherSources, p.Signature.Source)
 }
 
-// signerAcceptance is [acceptance] of a revision by its verified signer.
-func signerAcceptance(p *BundleProvenance) (how, publisher string, ex exclusion) {
+// signerAcceptance is [acceptance] of a revision by its verified signer:
+// a publisher source's CI signer, and only for a registry repository its
+// own team owns, whose source repositories hold the certificate's
+// ([DeclarationSignerPolicy.CIPublishes]).
+func signerAcceptance(p *BundleProvenance, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	switch {
 	case p == nil:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
@@ -224,6 +229,12 @@ func signerAcceptance(p *BundleProvenance) (how, publisher string, ex exclusion)
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signature could not be checked", fixSignatureAgain}
 	case p.Signature.Status == SignatureVerified && slices.Contains(publisherSources, p.Signature.Source):
+		switch why, unknown := policy.CIPublishes(p.Signature.SignerRepository, scope.Repository); {
+		case unknown:
+			return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, why, fixTeamOwnership}
+		case why != "":
+			return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: why}
+		}
 		return AcceptancePublisher, p.Signature.Signer, exclusion{}
 	case p.Signature.Source == SignatureSourceOperator:
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "only this installation's operator signed it"}
@@ -251,12 +262,39 @@ func OfferingAcceptance(prov *BundleProvenance, rec *contract.InferredRecord, po
 // RevisionAcceptance is [OfferingAcceptance] of rev, a revision of s, under
 // the installation signer policy s was built with.
 func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
-	return OfferingAcceptance(rev.Provenance, rev.Record, s.declarationSigners, RevisionScope(rev))
+	scope := RevisionScope(rev)
+	return OfferingAcceptance(rev.Provenance, rev.Record, s.DeclarationSignersFor(scope.Repository), scope)
 }
 
-// DeclarationSigners is the installation signer policy s was built with
-// (BuildOptions.DeclarationSigners), nil when none was given.
-func (s *FleetSnapshot) DeclarationSigners() *DeclarationSignerPolicy { return s.declarationSigners }
+// WithDeclarationSigners is s judged under the installation signer policy
+// p, as Build's BuildOptions.DeclarationSigners sets it, for a caller that
+// assembles a snapshot by hand; s is changed and returned.
+func (s *FleetSnapshot) WithDeclarationSigners(p *DeclarationSignerPolicy) *FleetSnapshot {
+	s.declarationSigners = p
+	return s
+}
+
+// DeclarationSignersFor is the installation signer policy an offering
+// revision read at the registry repository repo is judged with: the one
+// read for repo (BuildOptions.DeclarationSignersFor), else the one s was
+// built with (BuildOptions.DeclarationSigners), nil when none was given.
+// A repository no revision of s was read at is read for nobody: unknown
+// is never positive, so it gets a policy whose teams are unread.
+func (s *FleetSnapshot) DeclarationSignersFor(repo string) *DeclarationSignerPolicy {
+	if s.signersByRepo == nil {
+		return s.declarationSigners
+	}
+	if p, ok := s.signersByRepo[repo]; ok {
+		return p
+	}
+	if s.declarationSigners == nil {
+		return nil
+	}
+	p := *s.declarationSigners
+	p.Teams, p.TeamRepositories, p.TeamSourceRepositories, p.AllowAnyIssuer = nil, nil, nil, false
+	p.TeamsUnread = "no revision of this fleet was read at " + repo
+	return &p
+}
 
 // RevisionScope is what rev is judged for as an offering revision: the
 // repository it was resolved and checked at, whose owner the owner policy
@@ -288,7 +326,7 @@ func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, po
 		return AcceptanceDeclaration, signer.Subject, exclusion{}
 	case lim.Code == LimitationDeclarationSignerNotAllowed && (policy == nil || policy.Unread != ""):
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixSignerRule}
-	case lim.Code == LimitationDeclarationSignerNotAllowed && policy.teamsUnknown(rec.Declaration.Asker):
+	case lim.Code == LimitationDeclarationSignerNotAllowed && policy.unknownFor(rec.Declaration.Asker, scope):
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixOwnerPolicy}
 	}
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: lim.Message}
@@ -340,7 +378,8 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
-	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.declarationSigners, RevisionScope(newest))
+	scope := RevisionScope(newest)
+	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.DeclarationSignersFor(scope.Repository), scope)
 	if ex.reason != "" {
 		return ConsumableProvider{}, ex
 	}

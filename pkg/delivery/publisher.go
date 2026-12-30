@@ -127,9 +127,10 @@ func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.V
 // humanGroups make, the one a person's declaration is judged with
 // (fleet.DeclarationAccepted) as its approvals are (ApproverIdentity), with
 // the team members of the installation's owner policy owners (its team
-// rules only: a bundle's owner DRI or contacts never make a member) and the
-// repositories each team owns, which a signer entry naming no repositories
-// needs; ownersFrom says why owners is nil. unread says why the signers
+// rules only: a bundle's owner DRI or contacts never make a member), the
+// registry repositories each team owns, which a signer entry naming no
+// repositories and every CI publish need, the source repositories each team
+// owns, which a CI publish needs, and allowAnyIssuer; ownersFrom says why owners is nil. unread says why the signers
 // could not be read, and then it covers nobody.
 func DeclarationSigners(pol ClassPolicy, owners *OwnerPolicy, ownersFrom, unread string) *fleet.DeclarationSignerPolicy {
 	p := &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, InteractiveIssuers: pol.InteractiveIssuers, Unread: unread}
@@ -137,7 +138,8 @@ func DeclarationSigners(pol ClassPolicy, owners *OwnerPolicy, ownersFrom, unread
 		p.TeamsUnread = cmp.Or(ownersFrom, "no owner policy was read")
 		return p
 	}
-	p.Teams, p.TeamRepositories = map[string][]fleet.TeamMember{}, owners.TeamRepositories
+	p.Teams, p.TeamRepositories, p.TeamSourceRepositories = map[string][]fleet.TeamMember{}, owners.TeamRepositories, owners.TeamSourceRepositories
+	p.AllowAnyIssuer = owners.AllowAnyIssuer
 	for team, rules := range owners.Teams {
 		for _, r := range rules {
 			p.Teams[team] = append(p.Teams[team], fleet.TeamMember{Issuer: r.Issuer, Subject: r.Subject})

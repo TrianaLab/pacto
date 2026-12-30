@@ -1395,3 +1395,53 @@ func TestPinnedRef(t *testing.T) {
 		}
 	}
 }
+
+// TestDeclarationAdaptersChecked: a declaration's adapters are on a
+// declared record only, each <repository>@<digest> once, at most
+// MaxDeclarationAdapters; they read back sorted.
+func TestDeclarationAdaptersChecked(t *testing.T) {
+	ref := func(c string) string { return "reg.example/adapters/a@sha256:" + strings.Repeat(c, 64) }
+	person := InferredSigner{Subject: "carol@example.com", Issuer: "https://dex", Class: SignerClassHuman}
+	rec := func(state string, asker InferredSigner, adapters ...string) *InferredRecord {
+		return &InferredRecord{Format: InferredRecordFormat, Fields: []Inferred{}, Declaration: &InferredDeclaration{State: state, Asker: asker, Adapters: adapters}}
+	}
+	got, err := ParseInferredRecord(rec(DeclarationDeclared, person, ref("b"), ref("a")).Marshal())
+	if err != nil || len(got.Declaration.Adapters) != 2 || got.Declaration.Adapters[0] != ref("a") {
+		t.Fatalf("a declared record's adapters: %+v %v", got, err)
+	}
+	many := make([]string, MaxDeclarationAdapters+1)
+	for i := range many {
+		many[i] = "reg.example/adapters/a" + strings.Repeat("x", i) + "@sha256:" + strings.Repeat("a", 64)
+	}
+	agent := InferredSigner{Issuer: SignerUnsigned, Class: SignerClassAgent}
+	for name, r := range map[string]*InferredRecord{
+		"on a draft":    rec(DeclarationDraft, agent, ref("a")),
+		"with a scheme": rec(DeclarationDeclared, person, OCIScheme+ref("a")),
+		"unpinned":      rec(DeclarationDeclared, person, "reg.example/adapters/a:1.0.0"),
+		"twice":         rec(DeclarationDeclared, person, ref("a"), ref("a")),
+		"over bound":    rec(DeclarationDeclared, person, many...),
+	} {
+		if _, err := ParseInferredRecord(r.Marshal()); err == nil || !strings.Contains(err.Error(), "adapters") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestWithoutDeclarationKeepsWhatAnUndeclaredRecordMay: a record stripped
+// of its declaration verifies as an undeclared record does, and the
+// original is untouched.
+func TestWithoutDeclarationKeepsWhatAnUndeclaredRecordMay(t *testing.T) {
+	r := &InferredRecord{Format: InferredRecordFormat,
+		Inputs:      InferredInputs{Cluster: &InferredClusterInput{}, Sources: []InferredSourceFile{{Path: "cluster:k8s"}, {Path: "go.mod"}}},
+		Coverage:    []InferredCoverage{{Source: "x"}},
+		Hidden:      &InferredHidden{Services: 1},
+		Fields:      []Inferred{{Field: "a", Source: "cluster:k8s"}, {Field: "b", Source: "go.mod:1"}, {Field: "dependencies[x].compatibility", Source: "go.mod:2", Proposed: "^1"}},
+		Declaration: &InferredDeclaration{State: DeclarationDeclared}}
+	c := r.WithoutDeclaration()
+	if c.Declaration != nil || refuseClusterFacts(c) != nil || len(c.Fields) != 1 || len(c.Inputs.Sources) != 1 {
+		t.Fatalf("stripped: %+v", c)
+	}
+	if r.Declaration == nil || len(r.Fields) != 3 || r.Hidden == nil {
+		t.Fatal("the original changed")
+	}
+}

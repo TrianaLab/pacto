@@ -38,9 +38,10 @@ func consumablePG() (*contract.Bundle, string) {
 func consumableSnippetDir(t *testing.T) (string, fleet.ConsumableProvider, *testutil.MockBundleStore) {
 	t.Helper()
 	b, digest := consumablePG()
-	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,
-		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC) }},
+	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", ResolvedRef: "oci://ghcr.io/acme/postgresql@" + digest, Digest: digest,
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: "https://github.com/acme/pg",
+			Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return time.Date(2026, 11, 24, 0, 0, 0, 0, time.UTC) }, DeclarationSigners: ciTeamOwnsAll()},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
 	if err != nil {
 		t.Fatal(err)

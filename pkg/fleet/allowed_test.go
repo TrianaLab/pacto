@@ -26,7 +26,7 @@ func alwTarget(name, env string) RawTarget {
 // in both clusters.
 func alwFleet(t *testing.T, extra ...RawTarget) *Query {
 	t.Helper()
-	return NewQuery(buildProviders(t,
+	return NewQuery(buildWith(t, BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy()},
 		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(alwRouteSchema)}}),
 		NewMemorySource("k8s-1", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-1", "staging", ClusterNameFromContext), Targets: append([]RawTarget{alwTarget("web", "staging")}, extra...)}),
 		NewMemorySource("k8s-2", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-2", "prod-eu", ClusterNameFromContext), Targets: []RawTarget{alwTarget("api", "production")}}),
@@ -148,7 +148,7 @@ func TestConsumableAllowedReadsAsTheSchema(t *testing.T) {
 	const certSchema = `{"type":"object","additionalProperties":false,"required":["host","issuer"],"properties":{
 "host":{"type":"string","description":"The host.","x-pacto-allowed":"domains","x-pacto-tier":"contract"},
 "issuer":{"type":"string","x-pacto-allowed":"issuers","x-pacto-tier":"contract"}}}`
-	q := NewQuery(buildProviders(t,
+	q := NewQuery(buildWith(t, BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy()},
 		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(certSchema)}}),
 		NewMemorySource("k8s-2", SourceKindKubernetes, &Collection{Cluster: clusterOf("uid-2", "prod-eu", ClusterNameFromContext), Targets: []RawTarget{alwTarget("api", "production")}}),
 		NewMemorySource("detection-2", SourceKindDetection, &Collection{Advisory: true, Providers: []Provider{installRow("uid-2", "prod-eu")}, State: &SourceState{Status: SourceAvailable}})))
@@ -196,7 +196,7 @@ func TestConsumableLeavesDeprecatedFieldsOut(t *testing.T) {
 	const schema = `{"type":"object","additionalProperties":false,"properties":{
 "class":{"type":"string","enum":["small"],"x-pacto-tier":"contract"},
 "backupRetentionDays":{"type":"integer","deprecated":true,"x-pacto-tier":"tunable"}}}`
-	q := NewQuery(buildProviders(t, NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(schema)}})))
+	q := NewQuery(buildWith(t, BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy()}, NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmSpaceRev(schema)}})))
 	l, err := q.Entities(EntityFilter{Kinds: []EntityKind{KindOffering}, Consumable: true})
 	if err != nil {
 		t.Fatal(err)

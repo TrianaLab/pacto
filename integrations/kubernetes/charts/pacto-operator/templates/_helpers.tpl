@@ -104,16 +104,21 @@ The controller's ServiceAccount name.
 
 {{/*
 The owner policy JSON (an OwnerPolicy) from the declare block, empty when
-neither defaultApprovers.bootstrap nor teams holds a rule. Nil-safe: a release
+neither defaultApprovers.bootstrap, teams nor teamSourceRepositories holds an
+entry and allowAnyIssuer is false. Nil-safe: a release
 upgraded with --reuse-values from 6.x has no declare key.
 */}}
 {{- define "pacto-operator.ownerPolicy.json" -}}
 {{- $d := .Values.declare | default dict }}
 {{- $approvers := dig "defaultApprovers" "bootstrap" list $d | default list }}
 {{- $teams := dig "teams" dict $d | default dict }}
-{{- if or $approvers $teams }}
+{{- $sources := dig "teamSourceRepositories" dict $d | default dict }}
+{{- $anyIssuer := dig "allowAnyIssuer" false $d | default false }}
+{{- if or $approvers $teams $sources $anyIssuer }}
 {{- $p := dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) }}
 {{- with dig "teamRepositories" dict $d }}{{ $_ := set $p "teamRepositories" . }}{{ end }}
+{{- with $sources }}{{ $_ := set $p "teamSourceRepositories" . }}{{ end }}
+{{- if $anyIssuer }}{{ $_ := set $p "allowAnyIssuer" true }}{{ end }}
 {{- $p | toJson }}
 {{- end }}
 {{- end }}

@@ -36,10 +36,22 @@ type DeclarationSignerPolicy struct {
 	// way a reader refuses a declaration signed with an ambient token.
 	// Empty, every issuer of Signers counts.
 	InteractiveIssuers []string
-	Teams              map[string][]TeamMember
-	TeamRepositories   map[string][]string
-	TeamsUnread        string
-	Unread             string
+	// AllowAnyIssuer, read from the owner policy (declare.allowAnyIssuer),
+	// lets every issuer of Signers declare an offering when
+	// InteractiveIssuers is empty. False, the default, refuses every
+	// person's declaration of an offering until interactiveIssuers names
+	// the issuers whose tokens only an interactive login gets: fail closed.
+	AllowAnyIssuer   bool
+	Teams            map[string][]TeamMember
+	TeamRepositories map[string][]string
+	// TeamSourceRepositories, from the same owner policy, are the source
+	// code repository patterns (path.Match over the source repository URL
+	// a CI certificate attests) each team owns: a CI publish of an offering
+	// is accepted only at a registry repository whose owner team also owns
+	// the certificate's source repository ([DeclarationSignerPolicy.CIPublishes]).
+	TeamSourceRepositories map[string][]string
+	TeamsUnread            string
+	Unread                 string
 }
 
 // TeamMember matches one member of an owner team by the OIDC issuer,
@@ -168,17 +180,26 @@ func (p *DeclarationSignerPolicy) Covers(s contract.InferredSigner, scope Declar
 // judge is Allows (scope nil) or Covers: why no entry takes s, the reason
 // of the first entry of s's issuer when none does.
 func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *DeclarationScope) string {
+	why, _ := p.judgeUnknown(s, scope)
+	return why
+}
+
+// judgeUnknown is judge, and whether only an unread owner policy keeps it
+// from being known: an entry of s's issuer takes s as a person and needs
+// the teams to cover scope, or would cover it but whether allowAnyIssuer
+// is set was not read. Unknown is never positive, nor is it a refusal.
+func (p *DeclarationSignerPolicy) judgeUnknown(s contract.InferredSigner, scope *DeclarationScope) (string, bool) {
 	switch {
 	case p == nil:
-		return noSignerPolicy
+		return noSignerPolicy, false
 	case p.Unread != "":
-		return "the installation signer policy could not be read (" + p.Unread + ")"
+		return "the installation signer policy could not be read (" + p.Unread + ")", false
 	}
 	if len(p.InteractiveIssuers) > 0 && !slices.Contains(p.InteractiveIssuers, s.Issuer) {
-		return notInteractive(s.Issuer)
+		return notInteractive(s.Issuer), false
 	}
 	why := "the installation signer policy lists no issuer " + s.Issuer
-	first := true
+	first, unknown := true, ""
 	for _, e := range p.Signers {
 		if e.Issuer != s.Issuer {
 			continue
@@ -186,15 +207,37 @@ func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *Declar
 		w := e.Person(s.Subject, p.HumanGroups)
 		if w == "" && scope != nil {
 			w = p.covers(e, s, *scope)
+			if w != "" && len(e.Repositories) == 0 && p.Teams == nil {
+				unknown = cmp.Or(unknown, w)
+			}
 		}
 		if w == "" {
-			return ""
+			// A person's declaration of an offering needs an issuer the
+			// installation counts as interactive, or allowAnyIssuer: an
+			// ambient token never counts as the person by default.
+			switch {
+			case scope == nil || len(p.InteractiveIssuers) > 0 || p.AllowAnyIssuer:
+				return "", false
+			case p.Teams == nil:
+				return "whether the installation accepts a declaration from any issuer is unknown: it names no interactiveIssuers and its owner policy, which may set allowAnyIssuer, was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")", true
+			}
+			return noInteractiveIssuers, false
 		}
 		if first {
 			why, first = w, false
 		}
 	}
-	return why
+	if unknown != "" {
+		return unknown, true
+	}
+	return why, false
+}
+
+// unknownFor reports whether only an unread owner policy keeps s's
+// declaration of an offering of scope from being judged (judgeUnknown).
+func (p *DeclarationSignerPolicy) unknownFor(s contract.InferredSigner, scope DeclarationScope) bool {
+	_, unknown := p.judgeUnknown(s, &scope)
+	return unknown
 }
 
 // notInteractive is why a declaration signed through issuer, which
@@ -202,6 +245,11 @@ func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *Declar
 func notInteractive(issuer string) string {
 	return "the installation accepts declarations only from issuers that issue interactive-only tokens (interactiveIssuers), and " + issuer + " is none of them"
 }
+
+// noInteractiveIssuers is why a person's declaration of an offering is
+// refused on an installation that names no interactiveIssuers and does not
+// set allowAnyIssuer: an ambient token never counts as a person by default.
+const noInteractiveIssuers = "the installation names no interactiveIssuers (delivery.identities.interactiveIssuers) and does not set declare.allowAnyIssuer, so no person's declaration of an offering is accepted: an ambient token of the person would count as their login"
 
 // covers is why entry e, which takes s as a person, does not cover scope.
 func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSigner, scope DeclarationScope) string {
@@ -213,36 +261,76 @@ func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSign
 		}
 		return "the installation signer policy's signers of " + s.Issuer + " cover no repository " + strconv.Quote(scope.Repository)
 	}
-	if p.Teams == nil {
-		return "which team owns repository " + strconv.Quote(scope.Repository) + " is unknown: the installation's owner policy was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")"
+	team, why := p.owner(scope.Repository)
+	switch {
+	case why != "":
+		return why + ", so a signer entry with no repositories covers nothing there"
+	case !p.member(s, team):
+		return "the signer is no member of team " + team + ", which owns repository " + strconv.Quote(scope.Repository) + " under the installation's owner policy, and a signer entry with no repositories covers only its person's own teams"
 	}
-	var owners []string // in contract.TeamName's one form: one team's two spellings are one owner
+	return ""
+}
+
+// owner is the one team whose p.TeamRepositories claim repository, in
+// contract.TeamName's one form (one team's two spellings are one owner),
+// or why there is none: the owner policy was not read, or no team or more
+// than one claims it.
+func (p *DeclarationSignerPolicy) owner(repository string) (string, string) {
+	if p.Teams == nil {
+		return "", "which team owns repository " + strconv.Quote(repository) + " is unknown: the installation's owner policy was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")"
+	}
+	var owners []string
 	for t, pats := range p.TeamRepositories {
-		if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, scope.Repository); return ok }) {
+		if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, repository); return ok }) {
 			owners = append(owners, contract.TeamName(t))
 		}
 	}
 	slices.Sort(owners)
 	owners = slices.Compact(owners)
-	switch {
-	case len(owners) != 1 || scope.Repository == "":
-		return "no team of the installation's owner policy claims repository " + strconv.Quote(scope.Repository) + " alone in its teamRepositories, so a signer entry with no repositories covers nothing there"
-	case !p.member(s, owners[0]):
-		return "the signer is no member of team " + owners[0] + ", which owns repository " + strconv.Quote(scope.Repository) + " under the installation's owner policy, and a signer entry with no repositories covers only its person's own teams"
+	if len(owners) != 1 || repository == "" {
+		return "", "no team of the installation's owner policy claims repository " + strconv.Quote(repository) + " alone in its teamRepositories"
 	}
-	return ""
+	return owners[0], ""
 }
 
-// teamsUnknown reports whether only an unread owner policy keeps an entry
-// from covering scope for s: an entry of s's issuer takes s as a person and
-// names no repositories, and the teams were not read. Unknown is never
-// positive, nor is it a refusal.
-func (p *DeclarationSignerPolicy) teamsUnknown(s contract.InferredSigner) bool {
-	return p != nil && p.Unread == "" && p.Teams == nil &&
-		(len(p.InteractiveIssuers) == 0 || slices.Contains(p.InteractiveIssuers, s.Issuer)) &&
-		slices.ContainsFunc(p.Signers, func(e PersonSigner) bool {
-			return e.Issuer == s.Issuer && len(e.Repositories) == 0 && e.Person(s.Subject, p.HumanGroups) == ""
-		})
+// CIPublishes is why a CI signer whose certificate attests the source
+// repository source may not publish an offering at the registry
+// repository repository under p, "" when it may; unknown when only an
+// unread owner policy keeps it from being known. The one owner team of
+// repository (teamRepositories) must also own source (its
+// teamSourceRepositories, path.Match over the source repository URL): a
+// CI identity publishes only into its own team's registry repositories,
+// as a person declares only there. A signer that attests no source
+// repository (a person a publisher rule names) never publishes an
+// offering: a person's offering is accepted through their declaration. A
+// repository no team owns accepts no CI publish.
+func (p *DeclarationSignerPolicy) CIPublishes(source, repository string) (why string, unknown bool) {
+	if source == "" {
+		return "a publisher rule accepts an offering only from a CI identity whose certificate attests its source repository, and its signer attests none: a person's offering is accepted through their own declaration", false
+	}
+	if p == nil {
+		return "which team owns repository " + strconv.Quote(repository) + " is unknown: " + noSignerPolicy, true
+	}
+	team, why := p.owner(repository)
+	switch {
+	case why != "" && p.Teams == nil:
+		return why, true
+	case why != "":
+		return why + ", so no CI publish is accepted there", false
+	}
+	var pats []string
+	for t, ps := range p.TeamSourceRepositories {
+		if contract.SameTeam(t, team) {
+			pats = append(pats, ps...)
+		}
+	}
+	if len(pats) == 0 {
+		return "team " + team + ", which owns repository " + strconv.Quote(repository) + ", maps no source repositories in the owner policy's teamSourceRepositories, so no CI publish is accepted in its repositories: add declare.teamSourceRepositories." + team, false
+	}
+	if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, source); return ok }) {
+		return "", false
+	}
+	return "its CI signer's source repository " + strconv.Quote(source) + " is none of team " + team + "'s source repositories (teamSourceRepositories), and team " + team + " owns repository " + strconv.Quote(repository), false
 }
 
 // member reports whether s matches a rule of team under p.Teams, compared

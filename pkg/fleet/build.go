@@ -87,6 +87,13 @@ type BuildOptions struct {
 	// declared revision's cluster facts are shown only when its verified
 	// signer is a person it allows. Nil or unread shows none of them.
 	DeclarationSigners *DeclarationSignerPolicy
+	// DeclarationSignersFor, when set, is the installation signer policy
+	// an offering revision read at the registry repository repo is judged
+	// with: its owner policy (teams, their registry and source
+	// repositories) read for repo, as the provision gate reads it. Build
+	// calls it once per repository its revisions were read at; nil judges
+	// every revision with DeclarationSigners.
+	DeclarationSignersFor func(repo string) *DeclarationSignerPolicy
 }
 
 // Build composes an immutable [FleetSnapshot] from the given sources. It calls
@@ -231,6 +238,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 			Message: "evidence age was not checked (--freshness 0), so no target is marked stale; stale counts read 0 because they were not computed",
 		})
 	}
+	snap.signersByRepo = signersByRepo(snap, opts.DeclarationSignersFor)
 	sortSnapshot(snap)
 	snap.SnapshotID = computeSnapshotID(snap)
 	return snap, nil
@@ -4260,4 +4268,20 @@ func ingestPlatformFacts(snap *FleetSnapshot, srcID string, col *Collection) {
 	for _, t := range col.StageTies {
 		snap.stageTies = append(snap.stageTies, sourcedStageTie{srcID, t})
 	}
+}
+
+// signersByRepo is for, read once for each repository a revision of snap
+// was read at; nil when for is nil.
+func signersByRepo(snap *FleetSnapshot, signersFor func(string) *DeclarationSignerPolicy) map[string]*DeclarationSignerPolicy {
+	if signersFor == nil {
+		return nil
+	}
+	out := map[string]*DeclarationSignerPolicy{}
+	for _, r := range snap.Revisions {
+		repo := RevisionScope(r).Repository
+		if _, ok := out[repo]; !ok && repo != "" {
+			out[repo] = signersFor(repo)
+		}
+	}
+	return out
 }

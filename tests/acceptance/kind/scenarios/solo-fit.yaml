@@ -303,7 +303,7 @@ steps:
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
           --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
-          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}',
           --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
           --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
           --wait, --timeout, 600s]

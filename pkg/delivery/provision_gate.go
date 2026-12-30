@@ -34,6 +34,16 @@ type OfferingRevision struct {
 	Err       string
 }
 
+// OfferingService is the service an offering revision read at ref is
+// judged for by a publisher rule's services: the last segment of ref's
+// repository, its scheme, tag and digest dropped (contract.OCIRepository),
+// the one name fleet.OfferingAcceptance accepts the bundle under. The
+// promoter and the client both judge with it, so a tag never reaches a
+// services pattern and both reach one verdict.
+func OfferingService(ref string) ServiceRef {
+	return ServiceRef{Name: path.Base(contract.OCIRepository(ref))}
+}
+
 // ProvisionPlanDigest is the sha256 of the canonical JSON of changes, the
 // digest a provision operation's Params.PlanDigest carries so that every
 // approval covers the exact changes, offering digests included.

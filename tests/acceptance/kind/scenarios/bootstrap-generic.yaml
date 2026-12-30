@@ -154,7 +154,7 @@ steps:
     title: the person's private Sigstore, and the approver signer the install takes
     do:
       - background: {name: sigstore, argv: ["${SIGN_BIN}", -root, "${SIGN_ROOT}", -serve, "${WORK}/sigstore.env", -person, "${PERSON}:${PERSON_PW}"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]}
-      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${SIGN_ROOT}", "${WORK}/signers.json", "${OIDC_ISSUER}"]
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}], interactiveIssuers: [$$issuer]}}}' > \"$$2\"", _, "${SIGN_ROOT}", "${WORK}/signers.json", "${OIDC_ISSUER}"]
         because: the install's values name alice's Sigstore as an approver signer
       # The bundled zot exists only once the recipe installed it.
       - background: {name: zot, argv: [bash, -c, "until kubectl -n ${NS} port-forward svc/pacto-zot ${LOCAL_REG_PORT}:5000; do sleep 3; done"]}

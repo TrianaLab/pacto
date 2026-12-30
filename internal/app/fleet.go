@@ -311,8 +311,16 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	if err := checkSourceIDsAreUnique(sources); err != nil {
 		return nil, err
 	}
+	declarers := s.declarationSigners(ctx, opts)
+	var declarersFor func(string) *fleet.DeclarationSignerPolicy
+	if declarers != nil {
+		// Each offering revision is judged with the owner policy read for
+		// its own repository, as the provision gate reads it.
+		declarersFor = func(repo string) *fleet.DeclarationSignerPolicy { return opts.Provenance.DeclarationSigners(ctx, repo) }
+	}
 	return fleet.Build(ctx, fleet.BuildOptions{
-		DeclarationSigners:         s.declarationSigners(ctx, opts),
+		DeclarationSigners:         declarers,
+		DeclarationSignersFor:      declarersFor,
 		ExternalCatalog:            cat,
 		ExternalCatalogLimitations: catLims,
 		Now:                        opts.Now,

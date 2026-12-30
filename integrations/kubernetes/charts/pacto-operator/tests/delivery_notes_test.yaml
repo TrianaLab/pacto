@@ -93,6 +93,39 @@ tests:
       - notMatchRegexRaw:
           pattern: No publisher rule
 
+  - it: warns that no CI publish of an offering is accepted until teams map their source repositories
+    set:
+      delivery.publishers.registry: ghcr.io/acme
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: declare.teamSourceRepositories is empty"
+
+  - it: says nothing about team source repositories once they are mapped
+    set:
+      delivery.publishers.registry: ghcr.io/acme
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-*]
+    asserts:
+      - notMatchRegexRaw:
+          pattern: teamSourceRepositories is empty
+
+  - it: warns that no person declares an offering with no interactive issuers
+    set:
+      delivery.identities.signers:
+        - {issuer: https://accounts.google.com, subjects: "[^@]+@acme\\.com"}
+    asserts:
+      - matchRegexRaw:
+          pattern: "WARNING: delivery.identities.interactiveIssuers is empty"
+
+  - it: says nothing about interactive issuers when they are listed or any issuer is allowed
+    set:
+      delivery.identities.signers:
+        - {issuer: https://accounts.google.com, subjects: "[^@]+@acme\\.com"}
+      declare.allowAnyIssuer: true
+    asserts:
+      - notMatchRegexRaw:
+          pattern: interactiveIssuers is empty
+
   # The proposal is detect.FluxInstallHint, verbatim.
   - it: NOTES offers Flux under platform only when no engine API is served and platform.flux.install is false
     set:

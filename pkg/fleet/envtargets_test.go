@@ -39,7 +39,7 @@ func pcRow(name, source string) envoffering.ProviderConfigRow {
 // targetFleet is envRev(schema) beside a detection advertising obs.
 func targetFleet(t *testing.T, schema string, obs ...ProviderConfigObservation) *Query {
 	t.Helper()
-	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow},
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy()},
 		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{envRev(schema)}}),
 		NewMemorySource("detected", SourceKindDetection, &Collection{Advisory: true, ProviderConfigs: obs}))
 	if err != nil {

@@ -23,14 +23,14 @@ func csmRev(name, version, offering string, prov *BundleProvenance) RawRevision 
 	c := svc24(name, version, offering)
 	c.Workload = contract.WorkloadService
 	r := ociRev(csmDomain, c, nil)
-	r.Provenance = prov
+	r.Provenance, r.ResolvedRef = prov, "oci://"+csmDomain+"/"+name+"@"+r.Digest // read where team t owns the repository
 	return r
 }
 
 // csmProv is a signature check of status by source, signed by the CI
 // workflow of the provider.
 func csmProv(status, source string) *BundleProvenance {
-	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source,
+	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source, SignerRepository: "github.com/acme/pg",
 		Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com"}, Source: "oci"}
 }
 
@@ -42,9 +42,14 @@ func csmRule() *BundleProvenance {
 	return p
 }
 
-// csmFleet builds an OCI source of revs with the signer policy given.
+// csmFleet builds an OCI source of revs with the signer policy given,
+// anaPolicy (team t owns csmDomain and the acme source repositories) for
+// nil.
 func csmFleet(t *testing.T, policy *DeclarationSignerPolicy, revs ...RawRevision) *Query {
 	t.Helper()
+	if policy == nil {
+		policy = anaPolicy()
+	}
 	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow, DeclarationSigners: policy},
 		NewMemorySource("oci", "oci", &Collection{Revisions: revs}))
 	if err != nil {
@@ -172,7 +177,7 @@ func TestConsumableUnsignedNotAccepted(t *testing.T) {
 }
 
 func TestConsumableDeclarationRefusedNotAccepted(t *testing.T) {
-	pol := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@example\.com`}}}
+	pol := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@example\.com`}}, InteractiveIssuers: []string{anaIssuer}}
 	// The dropped cluster facts make the snapshot partial; the list keeps it.
 	q := csmFleet(t, pol, csmDeclRev(t, ana, anaSigned()))
 	wantExcluded(t, consumableList(t, q), LimitationOfferingNotAccepted, "postgresql", "matches none of the subjects", q.snap.Completeness)
@@ -207,7 +212,11 @@ func TestConsumableUncheckedIsUnknownAndPartial(t *testing.T) {
 }
 
 func TestConsumableNoSignerPolicyIsUnknownAndPartial(t *testing.T) {
-	l := consumableList(t, csmFleet(t, nil, csmDeclRev(t, ana, anaSigned())))
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow}, NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmDeclRev(t, ana, anaSigned())}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := consumableList(t, NewQuery(snap))
 	wantExcluded(t, l, LimitationOfferingAcceptanceUnknown, "postgresql", noSignerPolicy, CompletenessPartial)
 	// The fix is the signer policy's, never the signature-source advice.
 	wantExcluded(t, l, LimitationOfferingAcceptanceUnknown, "postgresql", "installation signer rule", CompletenessPartial)
@@ -365,7 +374,7 @@ func TestConsumableTwoProvidersOneRow(t *testing.T) {
 
 func TestConsumableRestrictedViewHidesProviders(t *testing.T) {
 	digest := testDigest(csmDomain, "pg", "17.0.0")
-	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow},
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy()},
 		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmRev("pg", "17.0.0", "postgresql", csmRule())}}),
 		NewMemorySource("k8s", SourceKindKubernetes, &Collection{Targets: []RawTarget{
 			{Scope: "secret", Kind: SourceKindKubernetes, Name: "pg-0", Service: "pg", Domain: csmDomain, Digest: digest, Compliance: StatusCompliant}}}))
@@ -483,7 +492,7 @@ func TestEntitiesWithoutConsumableUnchanged(t *testing.T) {
 // TestOfferingAcceptanceMatchesList: the export judges a revision as the
 // consumable list does, for an accepted, a refused and an unknown one.
 func TestOfferingAcceptanceMatchesList(t *testing.T) {
-	how, publisher, reason, _, _ := OfferingAcceptance(csmRule(), nil, nil, DeclarationScope{})
+	how, publisher, reason, _, _ := OfferingAcceptance(csmRule(), nil, anaPolicy(), DeclarationScope{Repository: csmDomain + "/pg", Service: "pg"})
 	if how != AcceptancePublisher || publisher != csmRule().Signature.Signer || reason != "" {
 		t.Errorf("accepted = %q %q %q", how, publisher, reason)
 	}

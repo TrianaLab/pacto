@@ -507,6 +507,20 @@ It keeps the namespaces Pacto created for services.
 No publisher rule: the first signer of each service is confirmed in the delivery inbox.
 Set delivery.publishers.registry to derive one.
 {{- end }}
+{{- $declare := .Values.declare | default dict }}
+{{- if and (dig "publishers" "registry" "" .Values.delivery) (not (dig "teamSourceRepositories" dict $declare)) }}
+
+WARNING: declare.teamSourceRepositories is empty, so no CI publish of an offering is
+accepted: a CI identity publishes only into the registry repositories its own team
+owns. Map each team to its registry repositories (declare.teamRepositories) and its
+source repositories (declare.teamSourceRepositories).
+{{- end }}
+{{- if and (dig "identities" "signers" list .Values.delivery) (not (dig "identities" "interactiveIssuers" list .Values.delivery)) (not (dig "allowAnyIssuer" false $declare)) }}
+
+WARNING: delivery.identities.interactiveIssuers is empty, so no person's declaration of
+an offering is accepted. List the issuers whose tokens only an interactive login gets,
+or set declare.allowAnyIssuer=true to accept every signer issuer.
+{{- end }}
 {{- if include "pacto-operator.recorderEnabled" . }}
 
 The recorder writes a signed record of every concluded operation to

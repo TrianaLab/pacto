@@ -3944,6 +3944,38 @@
           "maxProperties": 256,
           "x-pacto-tier": "sensitive-person"
         },
+        "teamSourceRepositories": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "Per team, the source code repository patterns (path.Match over the source repository URL a CI certificate attests, for example https://github.com/acme/payments-*) it owns; a CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories owns the certificate's source repository.",
+          "additionalProperties": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 63
+          },
+          "maxProperties": 256,
+          "x-pacto-tier": "sensitive-person"
+        },
+        "allowAnyIssuer": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "description": "Accept a person's declaration of an offering from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
+          "x-pacto-tier": "sensitive-person"
+        },
         "emailIssuers": {
           "x-pacto-tier": "sensitive-person",
           "type": [

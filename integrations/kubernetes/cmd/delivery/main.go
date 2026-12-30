@@ -297,6 +297,9 @@ func runPromoter(args []string) error {
 	provisionSources(&cluster, pubs, evidenceReader(evidenceURLs, remoteEvidenceURLs, *evidenceTrust,
 		oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))))
 	pubs.OwnerPolicy, pubs.Identities = readOwnerPolicy(*ownerPolicy), policy
+	if why := unscopedPublishers(*pubRegistry != "" || *pubPolicy != "", pubs.OwnerPolicy); why != "" {
+		ctrl.Log.Info("WARNING: " + why)
+	}
 	pubs.IdentitiesFile, pubs.OwnerPolicyFile = *identities, *ownerPolicy
 	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
@@ -1047,6 +1050,19 @@ func readOwnerPolicy(path string) *core.OwnerPolicy {
 		ctrl.Log.Error(errors.New(why), "the owner policy is not read: only declared owners accept vulnerability exceptions")
 	}
 	return p
+}
+
+// unscopedPublishers is the warning the operator logs at start when
+// publisher rules exist (rules) but the owner policy maps no team to its
+// source repositories, "" otherwise: every CI publish of an offering is
+// then refused, since a CI identity publishes only into the registry
+// repositories of the team that owns its source repository.
+func unscopedPublishers(rules bool, owners *core.OwnerPolicy) string {
+	if !rules || owners != nil && len(owners.TeamSourceRepositories) > 0 {
+		return ""
+	}
+	return "publisher rules are set but the owner policy maps no team to its source repositories (declare.teamSourceRepositories), " +
+		"so no CI publish of an offering is accepted: map each team to its registry repositories (declare.teamRepositories) and its source repositories (declare.teamSourceRepositories)"
 }
 
 // trustSources sets what the registry watch reads beside the derived rule:

@@ -279,7 +279,8 @@ func TestSourceVerifierPersonSigned(t *testing.T) {
 	unsigned := e.publishBundle(t, repo, "unsigned", files, nil)
 	scoped := func(root string, repos ...string) func(string) bool {
 		pc := &ProvenanceChecker{now: time.Now, TrustedRoot: root, Trust: func(context.Context) (Installation, error) {
-			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", Repositories: repos, TrustedRoot: string(e.ss.RootJSON)}}}, nil
+			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", Repositories: repos, TrustedRoot: string(e.ss.RootJSON)}},
+				InteractiveIssuers: []string{personIssuer}}, nil
 		}}
 		return e.svc.sourceVerifier(t.Context(), FleetOptions{Provenance: pc, Discover: []string{e.host + "/acme"}}, block.Facts{}, repo)
 	}

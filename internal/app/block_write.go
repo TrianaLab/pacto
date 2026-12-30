@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"path"
 	"slices"
 	"strconv"
@@ -71,11 +72,13 @@ func declaredBy(dec contract.InferredDeclaration, c signerChoice) *contract.Infe
 	return &dec
 }
 
-// declareBinding writes into files, an offering binding the person c
-// publishes as a version, the record whose declaration names c
-// (declaredBy); a record the offering already carried keeps everything
-// else. The bundle must still validate.
-func (s *Service) declareBinding(files map[string][]byte, c signerChoice) error {
+// declareBinding writes into files, an offering a person publishes as a
+// version, a fresh record declaration that names c (declaredBy) and
+// vouches for the adapters vouched (repository@digest): nothing of a
+// declaration the version it edits carried, nor the cluster facts only a
+// declaration vouches for, is kept (contract.InferredRecord.WithoutDeclaration).
+// The bundle must still validate.
+func (s *Service) declareBinding(files map[string][]byte, c signerChoice, vouched []string) error {
 	rec, err := contract.ReadInferredRecord(mapFS(files))
 	if err != nil {
 		return refusal.New(refusal.ContractInvalid, contract.InferredRecordFile, err.Error())
@@ -83,11 +86,8 @@ func (s *Service) declareBinding(files map[string][]byte, c signerChoice) error 
 	if rec == nil {
 		rec = &contract.InferredRecord{Format: contract.InferredRecordFormat, Inputs: contract.InferredInputs{Pacto: s.buildVersion()}, Fields: []contract.Inferred{}}
 	}
-	var dec contract.InferredDeclaration
-	if rec.Declaration != nil {
-		dec = *rec.Declaration
-	}
-	rec.Declaration = declaredBy(dec, c)
+	rec = rec.WithoutDeclaration()
+	rec.Declaration = declaredBy(contract.InferredDeclaration{Adapters: vouched}, c)
 	files[contract.InferredRecordFile] = rec.Marshal()
 	if err := validBinding(files); err != nil {
 		return refusal.New(refusal.ContractInvalid, contract.InferredRecordFile, err.Error())
@@ -95,13 +95,27 @@ func (s *Service) declareBinding(files map[string][]byte, c signerChoice) error 
 	return nil
 }
 
-// nameDeclarer writes into files, a binding draft whose planned
-// declaration validated (declareBinding), the person c logged in as in
-// place of the planned asker: only who declares changes.
-func nameDeclarer(files map[string][]byte, c signerChoice) {
-	rec, _ := contract.ReadInferredRecord(mapFS(files)) // declareBinding wrote and validated it
-	rec.Declaration = declaredBy(*rec.Declaration, c)
-	files[contract.InferredRecordFile] = rec.Marshal()
+// ownDeclaration is files as the one write of a reviewed bundle pushes
+// them (pushVersionOrDraft): a declaration its plan wrote for the person
+// who publishes (plannedAsker) names the person declared logged in as;
+// any other declaration, one an edit carried over from the version it
+// edits or one a writer planted there, is dropped with the cluster facts
+// only a declaration vouches for, so no version is ever declared by a
+// person who did not write that declaration in this publish. files is
+// never changed.
+func ownDeclaration(files map[string][]byte, declared *signerChoice) map[string][]byte {
+	rec, err := contract.ReadInferredRecord(mapFS(files))
+	if err != nil || rec == nil || rec.Declaration == nil {
+		return files // an unreadable record was refused at plan time
+	}
+	out := maps.Clone(files)
+	if declared != nil && rec.Declaration.State == contract.DeclarationDeclared && rec.Declaration.Asker.Subject == plannedAsker {
+		rec.Declaration = declaredBy(*rec.Declaration, *declared)
+	} else {
+		rec = rec.WithoutDeclaration()
+	}
+	out[contract.InferredRecordFile] = rec.Marshal()
+	return out
 }
 
 // writeDraft writes the declaration as the next draft-<n> tag: its asker is

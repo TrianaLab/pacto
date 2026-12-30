@@ -157,7 +157,7 @@ SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.
       --set profile=platform --set platform.crossplane.install=true -f "$KEYS/producer-values.yaml")
 helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set platform.flux.install=true --set dashboard.enabled=false \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --set delivery.publishers.registry=ghcr.io/acme \
+  --set delivery.publishers.registry=ghcr.io/acme --set-json 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}' --set-json 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}' \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
   --wait --timeout 300s >/dev/null || fail "helm install pacto on the member did not roll out"

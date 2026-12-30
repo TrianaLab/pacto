@@ -114,6 +114,19 @@ tests:
           path: data["policy.json"]
           value: '{"defaultApprovers":[],"emailIssuers":[],"teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teams":{"payments":[{"issuer":"https://github.com/login/oauth","name":"ana","subject":"^ana@acme\\.com$"}]}}'
 
+  - it: TestDeclareTeamSourceRepositoriesRenderInThePolicy
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamRepositories:
+        payments: [registry.acme.io/payments/*]
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-*]
+      declare.allowAnyIssuer: true
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":["https://github.com/acme/payments-*"]},"teams":{}}'
+
   - it: TestDeclareFlagsInControllerArgs
     template: templates/deployment.yaml
     set:

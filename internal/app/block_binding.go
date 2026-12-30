@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
 	"reflect"
 	"slices"
@@ -49,7 +50,8 @@ type bindingDraft struct {
 	oldContract         []byte       // the contract file of from, nil for new
 	dropped             []block.Note // the values the edit's adapter switch removes
 	declares            bool         // a person's declaration: from is the newest accepted version
-	record              []byte       // the record of the edit before any declaration, nil for none
+	base                editBase     // the version from, as editBase read it
+	named               []string     // adapters the base carries unvouched, proven by self-attestation alone, the person acknowledges
 }
 
 // Plan drafts the binding c's edit sets, with the consumers it reaches.
@@ -69,6 +71,15 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 	p.Notes = append(p.Notes, d.dropped...)
 	if d.declares {
 		p.Notes = append(p.Notes, declarationNote(d))
+	}
+	if len(d.named) > 0 {
+		// adapter-waiver-laundered-by-trivial-person-edit: the person vouches
+		// for each adapter the base carries unvouched whose proof is its
+		// own publisher's attestation alone.
+		p.NeedsPerson = append(p.NeedsPerson, refusal.BindingNeedsPerson)
+		p.Notes = append(p.Notes, block.Note{Code: refusal.BindingNeedsPerson, Path: producer.OfferingFile,
+			Message: d.from + " is not a person's declaration that vouches for " + strings.Join(d.named, ", ") +
+				", whose conformance rests on their own publisher's attestation alone: your declaration vouches for each of them, so the provision gate accepts that attestation"})
 	}
 	pl.impact(ctx, c, d, &p)
 	return p, nil
@@ -166,17 +177,9 @@ func (pl bindingPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	if sc.Source == signerNone {
 		return block.Ref{}, refusal.New(refusal.BlockSignatureUnverified, "--sign-key", "nothing was published: an offering binding is signed by you, and "+sc.Why).WithCLI(signCatalogCLI)
 	}
-	switch {
-	case planned != nil && sc.Source == signerLogin && sc.MayDeclare:
-		nameDeclarer(d.files, sc) // the planned declaration, now naming who logged in
-	case planned != nil:
-		// A login the signer policy does not cover declares nothing: its
-		// version is a draft (pushVersionOrDraft) with the record it edits.
-		d.files[contract.InferredRecordFile] = d.record
-		if d.record == nil {
-			delete(d.files, contract.InferredRecordFile)
-		}
-	}
+	// The planned declaration names who logged in, or, for a login the
+	// signer policy does not cover, is dropped from the draft it writes
+	// (pushVersionOrDraft, ownDeclaration).
 	reg := pl.s.store(caller.Declare)
 	switch head, err := reg.Head(ctx, d.repo+":"+d.version); {
 	case err != nil:
@@ -223,10 +226,70 @@ func (pl bindingPlanner) draft(ctx context.Context, c block.Change, declarer *si
 	if err := validBinding(d.files); err != nil {
 		return d, refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())
 	}
-	if d.record = d.files[contract.InferredRecordFile]; declarer != nil {
-		return d, pl.s.declareBinding(d.files, *declarer)
+	if declarer == nil {
+		return d, nil
 	}
-	return d, nil
+	vouched, named := vouches(d.old, d.files[producer.OfferingFile], d.base, func(ref string) bool { return pl.s.selfAttestedOnly(ctx, ref) })
+	d.named = named
+	return d, pl.s.declareBinding(d.files, *declarer, vouched)
+}
+
+// vouches is what a person's declaration of the binding now, edited from
+// the binding was of base, vouches for (repository@digest, sorted): each
+// adapter now adds or changes, each one a person-declared base vouched
+// for, and each other one base carries whose proof rests on its own
+// publisher's attestation alone (selfAttested), which named lists for the
+// plan to put before the person. An adapter pinned to no digest is
+// vouched for by nobody.
+func vouches(was, now []byte, base editBase, selfAttested func(ref string) bool) (vouched, named []string) {
+	before := adapterSet(was)
+	for _, a := range slices.Sorted(maps.Keys(adapterSet(now))) {
+		switch {
+		case !before[a], base.how == fleet.AcceptanceDeclaration && slices.Contains(base.vouched, a):
+			vouched = append(vouched, a)
+		case selfAttested(a):
+			vouched, named = append(vouched, a), append(named, a)
+		}
+	}
+	return vouched, named
+}
+
+// adapterSet is every adapter raw, a producers file, binds, as
+// repository@digest; an unreadable file or an unpinned adapter adds none.
+func adapterSet(raw []byte) map[string]bool {
+	b, _ := producer.ParseBinding(raw) //nolint:errcheck // an unread binding binds nothing
+	out := map[string]bool{}
+	for _, ref := range b.AdapterRefs() {
+		if repo, _, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); digest != "" {
+			out[repo+"@"+digest] = true
+		}
+	}
+	return out
+}
+
+// selfAttestedOnly reports whether the conformance of the adapter ref
+// rests on its own publisher's attestation alone: every proof a trusted
+// attester signed is the publisher's. Proofs that do not read count as
+// such: fail closed, the person is told.
+func (s *Service) selfAttestedOnly(ctx context.Context, ref string) bool {
+	p := s.adapterProofs(ctx, ref)
+	return p.Err != "" || attestedByPublisherOnly(p)
+}
+
+// attestedByPublisherOnly reports whether p, proofs that read, hold at
+// least one trusted proof and every one is p's own publisher's.
+func attestedByPublisherOnly(p adapterkit.Proofs) bool {
+	attested := false
+	for _, sp := range p.Proofs {
+		if !sp.Attests || sp.Signer == "" {
+			continue
+		}
+		if sp.Signer != p.Publisher || p.Publisher == "" {
+			return false
+		}
+		attested = true
+	}
+	return attested
 }
 
 // dropUndeclared applies block.DropUndeclared to d, each adapter read
@@ -251,24 +314,17 @@ func validBinding(files map[string][]byte) error {
 	return validDeclaration(&contract.Bundle{Contract: c, RawYAML: raw, FS: mapFS(files)})
 }
 
-// current reads into d the version of the offering the edit starts from:
-// for a person's declaration the newest the installation accepts
-// (newestAccepted), else the newest published; none, with implements set,
-// starts a new offering.
+// current reads into d the version of the offering the edit starts from
+// (editBase): for a person's declaration the newest the installation
+// accepts, else the newest published; none, with implements set, starts a
+// new offering.
 func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *bindingDraft) error {
 	reg := pl.s.store(BlockCallerOf(ctx).Declare)
-	var from string
-	var b *contract.Bundle
-	var err error
-	if d.declares {
-		from, b, err = pl.newestAccepted(ctx, reg, d.repo)
-	} else {
-		from, _, b, err = newestPublished(ctx, reg, d.repo, AcceptOptions{})
-	}
+	base, err := pl.s.editBase(ctx, reg, d.repo, d.declares, true)
 	var r *refusal.Refusal
 	switch {
 	case err == nil:
-		d.from, d.files = from, adapterkit.FilesOf(b.FS)
+		d.from, d.files, d.base = base.tag, base.files, base
 		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
 	case errors.As(err, &r) && r.Code == refusal.OfferingNotAccepted:
 		return err
@@ -282,52 +338,122 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	return nil
 }
 
-// newestAccepted is the newest final version of repo the installation
-// accepts as an offering, with its bundle: fleet.OfferingAcceptance, the one
-// rule the provision gate and the consumable list judge with, on its
-// signature checked under the installation's trust (BlockCaller.Accept.Trust)
-// and its own record, for repo and the owner team it names. A version that
-// is not accepted, or whose acceptance is unknown, is passed over: a
-// person's declaration never launders a version nobody accepted. So is a
-// tag whose bundle is another service, or another version (an alias a
-// writer moved): the base is what its tag says, so each digest is a
-// candidate under one tag at most. Every final version is paged through,
-// so unaccepted tags pushed above the newest accepted one never hide it. None accepted is
-// OfferingNotAccepted, saying why the newest is not.
-func (pl bindingPlanner) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, *contract.Bundle, error) {
-	bc := BlockCallerOf(ctx)
-	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
-	keep := func(string, string, *contract.Bundle) string {
-		return "cannot be checked: the registry lists no signatures"
-	}
-	if prov != nil {
-		// The trust is the installation's alone: a root the caller passes
-		// (--trusted-root) never judges whether someone else's version is
-		// accepted.
-		prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
-		prov.withOwnerPolicy(pl.s.fleetOwnerPolicy(""))
-		keep = func(tag, digest string, b *contract.Bundle) string {
-			if b.Contract.Service.Version != tag {
-				return "holds version " + b.Contract.Service.Version + ", not the " + tag + " its tag says"
-			}
-			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
-			how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
-				rec, prov.DeclarationSigners(ctx, repo), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
-			if how != "" {
-				return ""
-			}
-			return "is not accepted: " + why
+// editBase is the version an edit starts from, as editBase reads it: its
+// tag and bundle, every file of the bundle with the record's declaration
+// and cluster facts dropped (contract.InferredRecord.WithoutDeclaration),
+// and, for a person's edit, how the installation accepts it and the
+// adapters it vouched for as a person's declaration.
+type editBase struct {
+	tag     string
+	bundle  *contract.Bundle
+	files   map[string][]byte
+	how     string
+	vouched []string
+}
+
+// editBase is the one base of every edit of an offering, a binding, a
+// revision or a lifecycle change: for a person's edit (person) the newest
+// version of repo the installation accepts (newestAccepted), else the
+// newest published. A base's declaration and the cluster facts only a
+// declaration vouches for never reach a new version: its own declaration
+// is written fresh at plan time, inside the intent digest, and only over
+// an accepted base (how set). A person's edit of an offering none of whose
+// versions is accepted is refused for a binding (strict), whose version
+// always declares; a revision or lifecycle edit starts from the newest
+// published and declares nothing, so it is accepted no more than its base.
+func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo string, person, strict bool) (editBase, error) {
+	var out editBase
+	var err error
+	if person {
+		out.tag, out.bundle, out.how, err = s.newestAccepted(ctx, reg, repo)
+		if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingNotAccepted && !strict {
+			person, err = false, nil
 		}
+	}
+	if !person {
+		out.tag, _, out.bundle, err = newestPublished(ctx, reg, repo, AcceptOptions{})
+	}
+	if err != nil {
+		return out, err
+	}
+	out.files = baseFiles(out.bundle)
+	if rec, _ := contract.ReadInferredRecord(out.bundle.FS); out.how == fleet.AcceptanceDeclaration && rec != nil {
+		out.vouched = rec.Declaration.Adapters // accepted as a declaration: it carries one
+	}
+	return out, nil
+}
+
+// baseFiles is every file of b, the version an edit starts from, its
+// record without a declaration or the cluster facts only a declaration
+// vouches for: an unreadable record is kept for the edit's own checks to
+// refuse.
+func baseFiles(b *contract.Bundle) map[string][]byte {
+	files := adapterkit.FilesOf(b.FS)
+	if rec, err := contract.ReadInferredRecord(b.FS); err == nil && rec != nil && rec.Declaration != nil {
+		files[contract.InferredRecordFile] = rec.WithoutDeclaration().Marshal()
+	}
+	return files
+}
+
+// newestAccepted is the newest final version of repo the installation
+// accepts as an offering, with its bundle and how it is accepted
+// (offeringAcceptedAt). A version that is not accepted, or whose
+// acceptance is unknown, is passed over: a person's declaration never
+// launders a version nobody accepted. So is a tag whose bundle is another
+// version (an alias a writer moved): the base is what its tag says, so
+// each digest is a candidate under one tag at most. Every final version is
+// paged through, so unaccepted tags pushed above the newest accepted one
+// never hide it. None accepted is OfferingNotAccepted, saying why the
+// newest is not.
+func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, *contract.Bundle, string, error) {
+	accepted := s.offeringAcceptedAt(ctx, reg, repo)
+	hows := map[string]string{}
+	keep := func(tag, digest string, b *contract.Bundle) string {
+		if b.Contract.Service.Version != tag {
+			return "holds version " + b.Contract.Service.Version + ", not the " + tag + " its tag says"
+		}
+		how, why := accepted(digest, b)
+		hows[tag] = how
+		return why
 	}
 	tag, _, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
 	switch {
 	case err != nil:
-		return "", nil, err
+		return "", nil, "", err
 	case tag == "":
-		return "", nil, refusal.New(refusal.OfferingNotAccepted, "name", "a person's binding version starts from the newest version of "+repo+
+		return "", nil, "", refusal.New(refusal.OfferingNotAccepted, "name", "a person's edit of an offering starts from the newest version of "+repo+
 			" the installation accepts, and none of its versions is: "+passed)
 	}
-	return tag, b, nil
+	return tag, b, hows[tag], nil
+}
+
+// offeringAcceptedAt judges a bundle of repo by digest as an offering:
+// fleet.OfferingAcceptance, the one rule the provision gate and the
+// consumable list judge with, on its signature checked under the
+// installation's trust (BlockCaller.Accept.Trust) and its own record, for
+// repo and its owner team; how it is accepted, else why it is not.
+func (s *Service) offeringAcceptedAt(ctx context.Context, reg publish.Registry, repo string) func(digest string, b *contract.Bundle) (how, why string) {
+	bc := BlockCallerOf(ctx)
+	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
+	if prov == nil {
+		return func(string, *contract.Bundle) (string, string) {
+			return "", "cannot be checked: the registry lists no signatures"
+		}
+	}
+	// The trust is the installation's alone: a root the caller passes
+	// (--trusted-root) never judges whether someone else's version is
+	// accepted.
+	prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
+	prov.withOwnerPolicy(s.fleetOwnerPolicy(""))
+	return func(digest string, b *contract.Bundle) (string, string) {
+		rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
+		how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
+			rec, prov.DeclarationSigners(ctx, repo), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
+		if how != "" {
+			return how, ""
+		}
+		return "", "is not accepted: " + why
+	}
 }
 
 // installationRoot is the Sigstore trusted root the installation signer
@@ -452,10 +578,13 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		env, _, _ = strings.Cut(env, ".")
 		envs[env], all = true, all || !ok
 	}
-	uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
+	snap, uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
 	if err != nil {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + refusal.Cause(ctx, err)})
 		return
+	}
+	if notes := rollbackNotes(snap, d); d.declares && len(notes) > 0 {
+		p.Notes, p.NeedsPerson = append(p.Notes, notes...), append(p.NeedsPerson, refusal.BindingNeedsPerson)
 	}
 	if partial != "" {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers read in part (completeness partial: " + partial + "): the consumers listed are those read"})
@@ -504,16 +633,44 @@ func (pl bindingPlanner) holdMoves(ctx context.Context, d bindingDraft, p *block
 // consumer the live composites its providers report in an environment in
 // accepts, and why the uses were read in part ("" when whole); a view read
 // in part is an error.
-func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) ([]block.Use, map[string][]string, string, error) {
+func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) (*fleet.FleetSnapshot, []block.Use, map[string][]string, string, error) {
 	snap, err := pl.s.useSnapshot(ctx, d.repo)
 	if err != nil {
-		return nil, nil, "", err
+		return nil, nil, nil, "", err
 	}
 	// An offering's uses fail only as read in part (block.PartialUses),
 	// which still answers the uses read: liveComposites names why.
 	uses, _ := fleet.BlockUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from}) //nolint:errcheck // see above
 	live, partial := liveComposites(snap, path.Base(d.repo), in)
-	return uses, live, partial, nil
+	return snap, uses, live, partial, nil
+}
+
+// rollbackNotes says, for a person's binding d declares, each version of
+// its offering the fleet snap knows accepted that is newer than d.from,
+// the newest the registry lists as accepted (binding-base-rollback-by-tag-deletion):
+// its tag was deleted or hidden, so the new version silently rolls back
+// what the newer one changed. A person decides, with the plan saying so.
+func rollbackNotes(snap *fleet.FleetSnapshot, d bindingDraft) []block.Note {
+	from, err := semver.NewVersion(d.from)
+	if err != nil {
+		return nil
+	}
+	var newer []string
+	for _, rev := range snap.Revisions {
+		v, err := semver.NewVersion(rev.Version)
+		if err != nil || contract.OCIRepository(rev.ResolvedRef) != d.repo || v.Prerelease() != "" || !v.GreaterThan(from) || slices.Contains(newer, rev.Version) {
+			continue
+		}
+		if how, _, _, _, _ := snap.RevisionAcceptance(rev); how != "" {
+			newer = append(newer, rev.Version)
+		}
+	}
+	if len(newer) == 0 {
+		return nil
+	}
+	slices.Sort(newer)
+	return []block.Note{{Code: refusal.BindingNeedsPerson, Path: "version", Message: "the fleet knows version " + strings.Join(newer, ", ") + " of " + d.repo +
+		" accepted, newer than " + d.from + " this version edits, which the registry lists as the newest accepted: a newer tag was deleted or hidden, so this version rolls back what it changed. Restore the tag, or publish knowing this"}}
 }
 
 // stateful says the offering d drafts keeps state: its own state, else

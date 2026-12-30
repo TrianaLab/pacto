@@ -30,7 +30,8 @@ const offeringsRepo = "reg.example/offerings/postgresql"
 // carolPolicy is an installation signer policy covering every example.com
 // person of dexIssuer for the offerings under reg.example/offerings.
 func carolPolicy() *fleet.DeclarationSignerPolicy {
-	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: []string{"reg.example/offerings/*"}}}}
+	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: []string{"reg.example/offerings/*"}}},
+		InteractiveIssuers: []string{dexIssuer}}
 }
 
 // personSigned is the check a person's own publish gets: no publisher rule
@@ -239,6 +240,14 @@ var oracleMatches = map[string][]string{
 	"reg.example/*/postgresql":  {offeringsRepo, "reg.example/billing/postgresql"},
 }
 
+// oracleSources is, for each source repository pattern the generator
+// draws, the certificate source repositories it matches, written out by
+// hand (no path.Match).
+var oracleSources = map[string][]string{
+	"https://github.com/acme/pg*": {"https://github.com/acme/pg"},
+	"https://github.com/acme/*":   {"https://github.com/acme/pg", "https://github.com/acme/app"},
+}
+
 // oracleTeam is the one team each team spelling the generator draws names,
 // resolved by hand (no contract.TeamName).
 var oracleTeam = map[string]string{"t": "t", "Team T": "t", "teams/t": "t", "team-t": "t", "payments": "payments", "ops": "ops"}
@@ -264,10 +273,20 @@ var oracleTeam = map[string]string{"t": "t", "Team T": "t", "teams/t": "t", "tea
 //     offering at a repository exactly one team's owner policy repositories
 //     claim (one team's spellings are one team), when the asker belongs to
 //     that team under its team rules (the bundle's owner.team never counts).
-//   - A revision with no declaration whose verified signer is a publisher
-//     (rule, pin, policy or release) is accepted. A declared revision whose
-//     declarer is not accepted is accepted only by a publisher rule's CI
-//     signer anchored on its certificate's source repository.
+//   - A person covered so is accepted only when the installation lists the
+//     asker's issuer among interactiveIssuers, or lists none and its owner
+//     policy sets allowAnyIssuer; an issuer left out of a list is refused;
+//     with no list and unread team rules, whether allowAnyIssuer is set is
+//     unknown.
+//   - A revision with no declaration, or one whose declarer is not
+//     accepted, is judged by its verified signer: a publisher (rule, pin,
+//     policy or release) whose certificate attests a source repository is
+//     accepted only when exactly one team's owner policy repositories claim
+//     the repository it was read at and that team's source repositories
+//     match the certificate's; unread team rules are unknown, anything else
+//     (no source repository, no owner, no or another team's sources) is
+//     refused. A declared revision whose declarer is not accepted and whose
+//     signer attests no source repository keeps the declarer's verdict.
 //   - Otherwise: an asker who did not sign is refused; an unread policy, or
 //     unread team rules an entry needs, is unknown; anything else refused.
 func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
@@ -277,12 +296,66 @@ func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenanc
 	publisher := p != nil && p.Signature.Status == fleet.SignatureVerified &&
 		(p.Signature.Source == "rule" || p.Signature.Source == "pin" || p.Signature.Source == "policy" || p.Signature.Source == "release")
 	scoped := publisher && p.Signature.SignerRepository != ""
+	matches := func(pattern string) bool {
+		repos, ok := oracleMatches[pattern]
+		if !ok {
+			t.Fatalf("the oracle has no hand table for repository pattern %q", pattern)
+		}
+		return slices.Contains(repos, repo)
+	}
+	team := func(spelling string) string {
+		name, ok := oracleTeam[spelling]
+		if !ok {
+			t.Fatalf("the oracle has no hand table for team %q", spelling)
+		}
+		return name
+	}
+	// owner is the one team whose repositories claim repo, "" for none or two.
+	owner := func() string {
+		var owners []string
+		for spelling, pats := range policy.TeamRepositories {
+			for _, pat := range pats {
+				if matches(pat) && !slices.Contains(owners, team(spelling)) {
+					owners = append(owners, team(spelling))
+				}
+			}
+		}
+		if len(owners) != 1 {
+			return ""
+		}
+		return owners[0]
+	}
+	// ci is the verdict on the CI publisher alone.
+	ci := func() Result {
+		switch {
+		case !scoped:
+			return Fail
+		case policy == nil || policy.Teams == nil:
+			return Unknown
+		}
+		o := owner()
+		if o == "" {
+			return Fail
+		}
+		for spelling, pats := range policy.TeamSourceRepositories {
+			for _, pat := range pats {
+				sources, ok := oracleSources[pat]
+				if !ok {
+					t.Fatalf("the oracle has no hand table for source pattern %q", pat)
+				}
+				if team(spelling) == o && slices.Contains(sources, p.Signature.SignerRepository) {
+					return Pass
+				}
+			}
+		}
+		return Fail
+	}
 	if rec == nil || rec.Declaration == nil {
 		switch {
 		case p == nil || p.Signature.Status == fleet.SignatureUnknown:
 			return Unknown
 		case publisher:
-			return Pass
+			return ci()
 		}
 		return Fail
 	}
@@ -304,22 +377,11 @@ func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenanc
 		}
 		return slices.Contains(people, subject)
 	}
-	matches := func(pattern string) bool {
-		repos, ok := oracleMatches[pattern]
-		if !ok {
-			t.Fatalf("the oracle has no hand table for repository pattern %q", pattern)
-		}
-		return slices.Contains(repos, repo)
-	}
-	team := func(spelling string) string {
-		name, ok := oracleTeam[spelling]
-		if !ok {
-			t.Fatalf("the oracle has no hand table for team %q", spelling)
-		}
-		return name
-	}
 	read := policy != nil && policy.Unread == ""
-	covered, teamsUnknown := false, false
+	covered, teamsUnknown, listedOut := false, false, false
+	if read && len(policy.InteractiveIssuers) > 0 && !slices.Contains(policy.InteractiveIssuers, d.Asker.Issuer) {
+		read, listedOut = false, true
+	}
 	if read {
 		for _, e := range policy.Signers {
 			person := e.Issuer == d.Asker.Issuer && admits(e.Subjects, d.Asker.Subject) &&
@@ -337,33 +399,37 @@ func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenanc
 				teamsUnknown = true
 				continue
 			}
-			var owners []string
-			for spelling, pats := range policy.TeamRepositories {
-				for _, pat := range pats {
-					if matches(pat) && !slices.Contains(owners, team(spelling)) {
-						owners = append(owners, team(spelling))
-					}
-				}
-			}
-			if len(owners) != 1 {
+			o := owner()
+			if o == "" {
 				continue
 			}
 			for spelling, rules := range policy.Teams {
 				for _, m := range rules {
-					covered = covered || team(spelling) == owners[0] && m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
+					covered = covered || team(spelling) == o && m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
 				}
 			}
 		}
 	}
-	switch {
-	case signed && covered, scoped:
-		return Pass
-	case !signed:
-		return Fail
-	case !read, teamsUnknown:
-		return Unknown
+	// A covered person needs an interactive issuer, or allowAnyIssuer.
+	anyIssuerUnknown := false
+	if covered && len(policy.InteractiveIssuers) == 0 && !policy.AllowAnyIssuer {
+		covered, anyIssuerUnknown = false, policy.Teams == nil
 	}
-	return Fail
+	var declarer Result
+	switch {
+	case signed && covered:
+		return Pass
+	case !signed, listedOut:
+		declarer = Fail
+	case !read, teamsUnknown, anyIssuerUnknown:
+		declarer = Unknown
+	default:
+		declarer = Fail
+	}
+	if scoped {
+		return ci()
+	}
+	return declarer
 }
 
 // chainDependency is a consumer dependency the chained gate is judged with:
@@ -440,8 +506,14 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	}
 	policies := []named[*fleet.DeclarationSignerPolicy]{
 		{"none", nil}, {"unread", &fleet.DeclarationSignerPolicy{Unread: "forbidden"}}, {"carol", carolPolicy()},
-		{"acme", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns}},
+		{"acme", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			TeamSourceRepositories: map[string][]string{"Team T": {"https://github.com/acme/pg*"}}, InteractiveIssuers: []string{dexIssuer}}},
 		{"anyone, own team", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns}},
+		{"anyone, own team, any issuer", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			AllowAnyIssuer: true, TeamSourceRepositories: map[string][]string{"payments": {"https://github.com/acme/*"}}}},
+		{"carol, interactive elsewhere", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{carolEntry}, InteractiveIssuers: []string{"https://login.other.example"}}},
+		{"ci of every acme repository, teams unread", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden",
+			TeamSourceRepositories: map[string][]string{"t": {"https://github.com/acme/*"}}}},
 		{"carol for billing", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("reg.example/billing/*")}}},
 		{"carol for another domain", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("other.example/offerings/*")}}},
 		{"carol for every postgresql", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("reg.example/*/postgresql")}}},
@@ -463,7 +535,7 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
 	type signature struct{ source, repository string }
-	signatures := []signature{{"rule", ""}, {"rule", "github.com/acme/pg"}, {"pin", ""}, {"none", ""}, {fleet.SignatureSourceOperator, ""}}
+	signatures := []signature{{"rule", ""}, {"rule", "https://github.com/acme/pg"}, {"policy", "https://github.com/acme/app"}, {"pin", ""}, {"none", ""}, {fleet.SignatureSourceOperator, ""}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
 	seen := map[Result]int{}
 	turn := 0
@@ -476,7 +548,9 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: sig.source, Signer: "ci@acme", SignerRepository: sig.repository}, Source: "oci", Signers: ss.v}
 						for _, p := range []*fleet.BundleProvenance{prov, nil} {
 							turn++
-							at := oracleRepos[turn%len(oracleRepos)]
+							// shifted once a round of policies, so every policy
+							// meets every repository whatever their count
+							at := oracleRepos[(turn+turn/(2*len(policies)))%len(oracleRepos)]
 							next := "oci://" + at.repo + "@sha256:" + strings.Repeat("b", 64)
 							deps := chainDependencies("oci://" + at.repo)
 							dep := deps[turn%len(deps)]
@@ -549,7 +623,7 @@ func TestDeclarationSigners(t *testing.T) {
 	owners := &OwnerPolicy{Teams: map[string][]SignerRule{"t": {{Issuer: dexIssuer, Subject: `^carol@example\.com$`}}},
 		DefaultApprovers: []SignerRule{{Issuer: dexIssuer, Subject: `^.*$`}},
 		TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "payments": {"reg.example/payments/*"}}}
-	withTeams := DeclarationSigners(ClassPolicy{Signers: p.Signers}, owners, "", "")
+	withTeams := DeclarationSigners(ClassPolicy{Signers: p.Signers, InteractiveIssuers: []string{dexIssuer}}, owners, "", "")
 	if why := withTeams.Covers(carol, fleet.DeclarationScope{Repository: offeringsRepo}); why != "" {
 		t.Errorf("carol in t: %s", why)
 	}

@@ -698,9 +698,10 @@ func testBlockRegistryIndexMissing(t *testing.T, e *idxEnv, k *block.Kernel) {
 func testConsumableNames(t *testing.T, e *idxEnv) {
 	t.Helper()
 	b, digest := consumablePG()
-	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", Digest: digest,
-		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
-	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
+	rev := fleet.RawRevision{Bundle: b, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:16.1.0", ResolvedRef: "oci://ghcr.io/acme/postgresql@" + digest, Digest: digest,
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: "https://github.com/acme/pg",
+			Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main"}}}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: ciTeamOwnsAll()}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
 	if err != nil {
 		t.Fatal(err)
 	}

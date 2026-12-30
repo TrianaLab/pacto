@@ -352,7 +352,7 @@ steps:
       - background: {name: sigstore, argv: ["${KEYLESS}", -root, "${KEYS}/trusted_root.json", -serve, "${WORK}/sigstore.env", -person, "${PERSON}:${PERSON_PW}"], envFile: "${WORK}/sigstore.env", exports: [FULCIO_URL, TSA_URL, OIDC_ISSUER]}
       - write: {path: "${SIGN_BIN}", content: "#!/bin/sh\nexec ${KEYLESS} -fulcio ${FULCIO_URL} -tsa ${TSA_URL} \"$$@\"\n"}
       - run: [chmod, +x, "${SIGN_BIN}"]
-      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}]}}}' > \"$$2\"", _, "${KEYS}/trusted_root.json", "${WORK}/signers.json", "${OIDC_ISSUER}"]
+      - run: [bash, -c, "jq -n --rawfile root \"$$1\" --arg issuer \"$$3\" '{delivery: {identities: {signers: [{issuer: $$issuer, usernamePrefix: \"oidc:\", subjects: \"[^@]+@acme\\\\.test\", trustedRoot: $$root}], interactiveIssuers: [$$issuer]}}}' > \"$$2\"", _, "${KEYS}/trusted_root.json", "${WORK}/signers.json", "${OIDC_ISSUER}"]
         because: the install's values name alice's Sigstore as an approver signer
       - write: {path: "${RECIPE_DIR}/pacto.yaml", template: recipe-contract}
       - write: {path: "${RECIPE_DIR}/configuration/extensions.schema.json", template: recipe-inputs}
@@ -402,7 +402,7 @@ steps:
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
           --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
-          --set, delivery.publishers.registry=ghcr.io/acme,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}',
           --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
           --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
           --set, "blocks.publishers[1].identity=${CI_SUBJECT}", --set, "blocks.publishers[1].issuer=https://token.actions.githubusercontent.com",

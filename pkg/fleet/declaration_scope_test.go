@@ -20,7 +20,7 @@ func anaDeclared(asker contract.InferredSigner) *contract.InferredRecord {
 // team-a-postgres and pushes it where consumers read postgres). Same-named
 // services in two domains are two repositories, so they never collide.
 func TestDeclarationScopedByRepository(t *testing.T) {
-	scoped := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/billing/*"}}}}
+	scoped := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/billing/*"}}}, InteractiveIssuers: []string{anaIssuer}}
 	for repo, want := range map[string]bool{
 		"reg.acme.io/billing/db":      true,
 		"reg.acme.io/payments/db":     false,
@@ -91,7 +91,7 @@ func TestDeclarationSameIssuerEntriesAllCount(t *testing.T) {
 		{Issuer: anaIssuer, Subjects: `[^@]+@other\.com`, Repositories: []string{"reg.acme.io/*"}},
 		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/billing/*"}},
 		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/payments/*"}},
-	}}
+	}, InteractiveIssuers: []string{anaIssuer}}
 	for _, repo := range []string{"reg.acme.io/billing/db", "reg.acme.io/payments/db"} {
 		if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != AcceptanceDeclaration {
 			t.Errorf("%s: %q %q", repo, how, why)
@@ -161,12 +161,54 @@ func TestRevisionScopeIsTheReadersFacts(t *testing.T) {
 	p := anaPolicy()
 	rev := csmDeclRev(t, ana, anaSigned())
 	q := csmFleet(t, p, rev)
-	if q.snap.DeclarationSigners() != p {
+	if q.snap.DeclarationSignersFor(csmDomain+"/pg") != p {
 		t.Fatal("the snapshot's signer policy")
 	}
 	for _, rev := range q.snap.Revisions {
 		if sc := RevisionScope(rev); sc.Repository != csmDomain+"/pg" {
 			t.Errorf("scope = %+v of %s", sc, rev.ResolvedRef)
 		}
+	}
+}
+
+// TestOfferingJudgedWithItsOwnRepositorysOwnerPolicy
+// (fleet-list-uses-first-repository-owner-policy): each offering revision
+// is judged with the owner policy read for its own repository, as the
+// provision gate reads it, never with one read beside the first
+// repository: an offering at a repository whose owner policy is not read
+// is unknown in the list, as it is at the gate, even where another
+// repository's policy would accept it.
+func TestOfferingJudgedWithItsOwnRepositorysOwnerPolicy(t *testing.T) {
+	unread := &DeclarationSignerPolicy{Signers: anaPolicy().Signers, InteractiveIssuers: anaPolicy().InteractiveIssuers, TeamsUnread: "no target snapshot beside it"}
+	read := 0
+	snap, err := Build(t.Context(), BuildOptions{Now: fixedNow, DeclarationSigners: anaPolicy(),
+		DeclarationSignersFor: func(repo string) *DeclarationSignerPolicy {
+			read++
+			if repo == csmDomain+"/pg" {
+				return unread
+			}
+			return anaPolicy()
+		}}, NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmDeclRev(t, ana, anaSigned())}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := NewQuery(snap)
+	wantExcluded(t, consumableList(t, q), LimitationOfferingAcceptanceUnknown, "postgresql", "no target snapshot beside it", CompletenessPartial)
+	for _, rev := range snap.Revisions {
+		if _, _, reason, _, _ := snap.RevisionAcceptance(rev); reason != ConsumableExcludedAcceptanceUnknown {
+			t.Errorf("the environment gate's judgement: %q", reason)
+		}
+	}
+	if read != 1 || snap.DeclarationSignersFor(csmDomain+"/pg") != unread {
+		t.Errorf("read %d times", read)
+	}
+	// A repository no revision was read at has no owner policy: unknown.
+	if p := snap.DeclarationSignersFor("other.io/x"); p == nil || p.Teams != nil || p.AllowAnyIssuer || len(p.Signers) != 1 {
+		t.Errorf("an unread repository: %+v", p)
+	}
+	none, err := Build(t.Context(), BuildOptions{Now: fixedNow, DeclarationSignersFor: func(string) *DeclarationSignerPolicy { return nil }},
+		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{csmDeclRev(t, ana, anaSigned())}}))
+	if err != nil || none.DeclarationSignersFor("other.io/x") != nil {
+		t.Errorf("no policy at all: %v", err)
 	}
 }

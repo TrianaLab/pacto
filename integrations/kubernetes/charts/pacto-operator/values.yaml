@@ -1307,7 +1307,8 @@ delivery:
     # only issuers that issue tokens to an interactive login alone. A keyless certificate names the
     # same person for a login and for that person's ambient token (a cached device or
     # application-default credential), so an agent holding such a token could otherwise declare as
-    # the person outside pacto. Empty, every issuer of `signers` may declare.
+    # the person outside pacto. Empty, no person declares an offering unless `declare.allowAnyIssuer`
+    # is true; a service's cluster facts may still be declared through every issuer of `signers`.
     interactiveIssuers: []
 
   recorder:
@@ -1561,6 +1562,18 @@ declare:
   # covers an offering only at a repository its person's own team owns here; the team a bundle names
   # never counts. Two teams claiming one repository are refused and the owner policy reads as unread
   teamRepositories: {}
+  # -- Per team, the source code repository patterns it owns, as `team: [pattern]` (path.Match over the
+  # source repository URL a CI certificate attests, for example `https://github.com/acme/payments-*`). A
+  # CI publish of an offering (a publisher rule, the derived rule, a pin or the signed policy) is accepted
+  # only at a registry repository whose owner team in `teamRepositories` owns the certificate's source
+  # repository here; a repository no team owns accepts none. Empty, no CI publish of an offering is
+  # accepted and the operator warns at start: upgrading from an earlier release, add each team's source
+  # repositories here
+  teamSourceRepositories: {}
+  # -- Accept a person's declaration of an offering from every issuer of `delivery.identities.signers`
+  # when `delivery.identities.interactiveIssuers` is empty. False, the default, refuses them all until
+  # `interactiveIssuers` names the issuers whose tokens only an interactive login gets
+  allowAnyIssuer: false
   # -- Issuers whose email subjects match an owner's DRI or email contacts. Empty uses
   # `https://accounts.google.com`, `https://github.com/login/oauth` and `https://login.microsoftonline.com`
   emailIssuers: []

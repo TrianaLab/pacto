@@ -25,8 +25,10 @@ var ana = contract.InferredSigner{Subject: anaSubject, Issuer: anaIssuer, Class:
 // offerings there.
 func anaPolicy() *DeclarationSignerPolicy {
 	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
-		Teams:            map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
-		TeamRepositories: map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}}}
+		Teams:                  map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
+		TeamRepositories:       map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}},
+		TeamSourceRepositories: map[string][]string{"t": {"github.com/acme/*"}},
+		InteractiveIssuers:     []string{anaIssuer}}
 }
 
 // teamT is the scope of an offering at a repository team t owns.

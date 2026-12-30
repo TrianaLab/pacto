@@ -29,6 +29,9 @@ func TestOwnerPolicyCheck(t *testing.T) {
 	if err := (OwnerPolicy{}).Check(); err != nil {
 		t.Fatalf("empty policy: %v", err)
 	}
+	if err := (OwnerPolicy{TeamSourceRepositories: map[string][]string{"payments": {"https://github.com/acme/payments-*"}}}).Check(); err != nil {
+		t.Fatalf("team source repositories: %v", err)
+	}
 	many := make([]SignerRule, MaxOwnerPolicyRules+1)
 	for i := range many {
 		many[i] = SignerRule{Name: fmt.Sprint(i), Issuer: "https://accounts.google.com", Subject: `^a@b\.c$`}
@@ -41,6 +44,9 @@ func TestOwnerPolicyCheck(t *testing.T) {
 		},
 		"rules":        func(p *OwnerPolicy) { p.DefaultApprovers = many },
 		"emailIssuers": func(p *OwnerPolicy) { p.EmailIssuers = []string{""} },
+		"teamSourceRepositories": func(p *OwnerPolicy) {
+			p.TeamSourceRepositories = map[string][]string{"payments": {"https://github.com/acme/[x"}}
+		},
 	} {
 		p := ownerPolicy()
 		edit(&p)

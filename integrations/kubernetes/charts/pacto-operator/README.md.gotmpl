@@ -58,6 +58,35 @@ helm install pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator 
 
 [Install the operator](https://pacto.run/latest/integrations/kubernetes/installation/) covers pinning a version, common overrides and checking the install. [Upgrade the operator](https://pacto.run/latest/integrations/kubernetes/installation/#hand-older-crds-to-helm) covers the one-time step for CRDs an older chart installed from its `crds/` directory.
 
+### Migration: team-scoped offering acceptance
+
+Offering acceptance is scoped by team ownership for CI and for people alike.
+A CI publish of an offering (a publisher rule, the derived rule, a pin or the
+signed policy) is accepted only at a registry repository whose owner team in
+`declare.teamRepositories` also owns the certificate's source repository in
+`declare.teamSourceRepositories`. A repository no team owns accepts none. A
+person's declaration of an offering needs an issuer listed in
+`delivery.identities.interactiveIssuers`, or `declare.allowAnyIssuer: true`.
+
+An installation upgrading from an earlier release adds the mappings:
+
+```yaml
+declare:
+  teams:
+    payments: [{name: alice, issuer: https://accounts.google.com, subject: '^alice@acme\.com$'}]
+  teamRepositories:
+    payments: ["ghcr.io/acme/payments-*"]
+  teamSourceRepositories:
+    payments: ["https://github.com/acme/payments-*"]
+delivery:
+  identities:
+    interactiveIssuers: ["https://login.acme.example"]
+```
+
+Until then the gate refuses each CI publish of an offering and names the
+missing mapping, the operator logs a warning at start and the install notes
+warn.
+
 ## Dashboard
 
 The dashboard is **enabled by default**. The operator manages the dashboard Deployment, internal Service (`pacto-dashboard`, ClusterIP), ServiceAccount, and RBAC.

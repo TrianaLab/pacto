@@ -848,7 +848,7 @@ steps:
               '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $$r}, {issuer: $$si, subjects: "[^@]+@e\\.com", trustedRoot: $$s}]']
         save: SIGNERS
       - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
-              --set, delivery.publishers.registry=ghcr.io/acme, --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",
+              --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}', --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",
               --set-json, "delivery.identities.signers=${SIGNERS}", --wait, --timeout, 240s]
         timeout: 5m
         because: the pacto-operator chart rolls out the publisher rule and the owner's signer

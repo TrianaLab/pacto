@@ -258,7 +258,7 @@ func TestAdapterProofGate(t *testing.T) {
 				in.Adapters = []AdapterProofs{*tc.proofs}
 			}
 			if tc.byPerson {
-				personDeclares(in)
+				personDeclares(in, cnpgRepo+"@"+cnpgDigest)
 			}
 			v := verdictOf(t, planOf(in), GateOffering)
 			if v.Result != tc.want || tc.want == Fail && v.Citation["code"] != string(refusal.AdapterNotConformant) {
@@ -269,21 +269,22 @@ func TestAdapterProofGate(t *testing.T) {
 }
 
 // personDeclares makes in's offering one carol declared and signed as
-// herself, under a signer policy covering its repository.
-func personDeclares(in PlanInput) {
+// herself, vouching for the adapters vouched (repository@digest), under a
+// signer policy covering its repository.
+func personDeclares(in PlanInput, vouched ...string) {
 	r := in.To.ConfigRefs["database"]
 	fsys := fstest.MapFS{}
 	for k, v := range r.OfferingFS.(fstest.MapFS) {
 		fsys[k] = v
 	}
-	for k, v := range declaredFS(contract.DeclarationDeclared, carol) {
-		fsys[k] = v
-	}
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: carol, Adapters: vouched}}
+	fsys[contract.InferredRecordFile] = &fstest.MapFile{Data: rec.Marshal()}
 	r.OfferingFS = fsys
 	in.To.ConfigRefs["database"] = r
 	in.Offerings[0].Signature = personSigned(carolSubject, contract.SignerClassHuman)
 	in.Offerings[0].Declarers = &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`,
-		Repositories: []string{contract.OCIRepository(r.OfferingRef)}}}}
+		Repositories: []string{contract.OCIRepository(r.OfferingRef)}}}, InteractiveIssuers: []string{dexIssuer}}
 }
 
 // TestAdapterSelfAttestationNeedsTheDeclarer: a self-attested proof holds
@@ -304,10 +305,26 @@ func TestAdapterSelfAttestationNeedsTheDeclarer(t *testing.T) {
 	}
 	in = adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
 	in.Adapters = []AdapterProofs{self}
-	personDeclares(in)
+	personDeclares(in, cnpgRepo+"@"+cnpgDigest)
 	in.Offerings[0].Declarers.Signers[0].Repositories = []string{"reg.example/elsewhere/*"}
 	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail {
 		t.Fatalf("a declarer outside the policy lifted the refusal: %+v", v)
+	}
+	// adapter-waiver-laundered-by-trivial-person-edit: a declared version
+	// that does not vouch for the adapter (it inherited it unnamed from a
+	// base CI published, the person's edit changed a default) never lifts
+	// its publisher's self-attestation.
+	in = adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Adapters = []AdapterProofs{self}
+	personDeclares(in, "reg.example/adapters/other@sha256:"+strings.Repeat("e", 64))
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.AdapterNotConformant) {
+		t.Fatalf("an inherited, unvouched adapter lifted the refusal: %+v", v)
+	}
+	in = adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Adapters = []AdapterProofs{self}
+	personDeclares(in, cnpgRepo+"@"+cnpgDigest)
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("a vouched adapter: %+v", v)
 	}
 }
 

@@ -533,14 +533,14 @@ func TestBindingPublishedByAPersonDeclaresIt(t *testing.T) {
 func TestDeclareBindingRefusals(t *testing.T) {
 	s := &Service{}
 	c := signerChoice{Identity: delivery.PublisherIdentity{Subject: "carol@acme.com", Issuer: personIssuer}}
-	if err := s.declareBinding(map[string][]byte{contract.InferredRecordFile: []byte("format: [")}, c); !isRefusal(err, refusal.ContractInvalid) {
+	if err := s.declareBinding(map[string][]byte{contract.InferredRecordFile: []byte("format: [")}, c, nil); !isRefusal(err, refusal.ContractInvalid) {
 		t.Errorf("an unreadable record: %v", err)
 	}
-	if err := s.declareBinding(map[string][]byte{DefaultContractPath: []byte("service: [")}, c); !isRefusal(err, refusal.ContractInvalid) {
+	if err := s.declareBinding(map[string][]byte{DefaultContractPath: []byte("service: [")}, c, nil); !isRefusal(err, refusal.ContractInvalid) {
 		t.Errorf("an invalid bundle: %v", err)
 	}
 	old := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.4\"\nservice:\n  name: pg\n  version: 1.0.0\n  owner: {team: platform}\n  offering: pg\n")}
-	if err := s.declareBinding(old, c); !isRefusal(err, refusal.ContractInvalid) || !strings.Contains(err.Error(), "2.5") {
+	if err := s.declareBinding(old, c, nil); !isRefusal(err, refusal.ContractInvalid) || !strings.Contains(err.Error(), "2.5") {
 		t.Errorf("an old offering: %v", err)
 	}
 }

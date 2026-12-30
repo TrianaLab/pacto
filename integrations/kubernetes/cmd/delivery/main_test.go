@@ -17,6 +17,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/manager"
 
 	"github.com/trianalab/pacto/integrations/kubernetes/v7/internal/managerx"
+	core "github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -91,6 +92,22 @@ func TestReadOwnerPolicy(t *testing.T) {
 	}
 	if readOwnerPolicy("") != nil || readOwnerPolicy(bad) != nil {
 		t.Fatal("none named or unreadable must be no policy")
+	}
+}
+
+// TestUnscopedPublishersWarns: with publisher rules and no team mapped to
+// its source repositories the promoter warns at start, naming the missing
+// mapping; with a mapping, or with no publisher rule, it does not.
+func TestUnscopedPublishersWarns(t *testing.T) {
+	if why := unscopedPublishers(true, nil); !strings.Contains(why, "declare.teamSourceRepositories") {
+		t.Fatalf("no owner policy: %q", why)
+	}
+	if why := unscopedPublishers(true, &core.OwnerPolicy{TeamRepositories: map[string][]string{"t": {"r/*"}}}); why == "" {
+		t.Fatal("no team source repositories must warn")
+	}
+	mapped := &core.OwnerPolicy{TeamSourceRepositories: map[string][]string{"t": {"https://github.com/acme/*"}}}
+	if unscopedPublishers(true, mapped) != "" || unscopedPublishers(false, nil) != "" {
+		t.Fatal("a mapped policy, or no publisher rule, must not warn")
 	}
 }
 

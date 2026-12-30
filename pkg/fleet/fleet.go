@@ -1995,6 +1995,10 @@ type FleetSnapshot struct {
 	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
+	// signersByRepo is the signer policy read for each registry repository
+	// a revision was read at (BuildOptions.DeclarationSignersFor), nil when
+	// none was given.
+	signersByRepo map[string]*DeclarationSignerPolicy
 	// inferredLinkNotes are the limitations replaceByInferredFrom raised
 	// that name a workload, with that workload and the declaring services,
 	// so a restricted view drops those it may not see.

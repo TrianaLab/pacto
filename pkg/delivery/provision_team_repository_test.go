@@ -28,7 +28,7 @@ func ownersFrom(t *testing.T, json string) (*OwnerPolicy, string) {
 func unscopedCarol(t *testing.T, json string) *fleet.DeclarationSignerPolicy {
 	t.Helper()
 	owners, why := ownersFrom(t, json)
-	return DeclarationSigners(ClassPolicy{Signers: []PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`}}}, owners, why, "")
+	return DeclarationSigners(ClassPolicy{Signers: []PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`}}, InteractiveIssuers: []string{dexIssuer}}, owners, why, "")
 }
 
 // teamVerdicts are the gate's and the list's verdicts on carol's declared

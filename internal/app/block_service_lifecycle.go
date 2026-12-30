@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -63,7 +64,24 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+head+": "+err.Error())
 	}
-	p, err := block.LifecycleDraft(b.Files[DefaultContractPath], c, time.Now())
+	// The base keeps no declaration (baseFiles); a person's edit of an
+	// offering starts from the newest version the installation accepts and
+	// declares the new one as theirs (editBase).
+	files := baseFiles(&contract.Bundle{FS: mapFS(b.Files)})
+	var declarer *signerChoice
+	var base editBase
+	if oc, perr := contract.Parse(bytes.NewReader(files[DefaultContractPath])); perr == nil && oc.Service.Offering != "" {
+		declarer = plannedDeclarer(ctx)
+	}
+	if declarer != nil {
+		if base, err = s.editBase(ctx, s.store(BlockCallerOf(ctx).Declare), repo, true, false); err != nil {
+			return block.Plan{}, err
+		}
+		if files = base.files; base.how == "" {
+			declarer = nil // no version is accepted: the edit declares nothing
+		}
+	}
+	p, err := block.LifecycleDraft(files[DefaultContractPath], c, time.Now())
 	if err != nil {
 		return p, err
 	}
@@ -71,8 +89,13 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 	// specs, an offering's producers, schemas and templates): only its
 	// contract changes, and the draft is checked whole (unified audit R4-38:
 	// a service's deprecation was refused for the interface spec it dropped)
-	files := maps.Clone(b.Files)
 	maps.Copy(files, p.Files)
+	if declarer != nil {
+		vouched, _ := vouches(files[producer.OfferingFile], files[producer.OfferingFile], base, func(string) bool { return false })
+		if err := s.declareBinding(files, *declarer, vouched); err != nil {
+			return block.Plan{}, err
+		}
+	}
 	p.Files, p.IntentDigest = files, filesDigest(files)
 	return p, nil
 }

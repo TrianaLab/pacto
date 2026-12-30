@@ -32,7 +32,7 @@ func (e *canonEnv) carolCtx(t *testing.T) context.Context {
 		bc.Declare.Signing = o
 		bc.Accept.Trust = func(context.Context) (Installation, error) {
 			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`,
-				Repositories: []string{e.registry + "/*"}, TrustedRoot: string(root)}}}, nil
+				Repositories: []string{e.registry + "/*"}, TrustedRoot: string(root)}}, InteractiveIssuers: []string{personIssuer}}, nil
 		}
 	})
 }
@@ -167,7 +167,7 @@ func TestBindingLoginThatMayNotDeclareWritesADraft(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, _ := contract.ReadInferredRecord(b.FS); !strings.HasPrefix(ref.Version, "draft-") || rec != nil {
+	if rec, _ := contract.ReadInferredRecord(b.FS); !strings.HasPrefix(ref.Version, "draft-") || rec != nil && rec.Declaration != nil {
 		t.Fatalf("%s carries %+v", ref.Version, rec)
 	}
 }

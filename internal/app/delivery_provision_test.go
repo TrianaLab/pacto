@@ -227,3 +227,28 @@ func TestCheckOfferingsReadsTheSignerPolicy(t *testing.T) {
 		t.Fatalf("declarers: %+v", d)
 	}
 }
+
+// TestOfferingSignaturesJudgeTheRepositorysService
+// (app-gate-judges-publisher-rules-for-no-service): the client's provision
+// plan judges an offering's signer for the service its repository holds
+// (delivery.OfferingService), as the promoter does, so a publisher rule
+// scoped to that service covers it on both sides; it judged for no
+// service, so a scoped rule covered nothing on the client.
+func TestOfferingSignaturesJudgeTheRepositorysService(t *testing.T) {
+	_, s := ciSigstore(t)
+	old := deriveRule
+	t.Cleanup(func() { deriveRule = old })
+	reg := provenanceTestRegistry(t)
+	ref := pushSigned(t, reg, s)
+	for services, accepted := range map[string]bool{"app": true, "other": false} {
+		deriveRule = func(_, branch string) (delivery.PublisherRule, string) {
+			r, why := delivery.DeriveRule("ghcr.io/acme", branch)
+			r.Services = []string{services}
+			return r, why
+		}
+		sig := offeringSignatures(checkerFor(reg))(t.Context(), []string{ref})[0].Signature.Signature
+		if got := sig.Source == delivery.PublisherSourceInferred && sig.Status == fleet.SignatureUnknown; got != accepted {
+			t.Errorf("a rule for %s: %+v", services, sig)
+		}
+	}
+}

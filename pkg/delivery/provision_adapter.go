@@ -180,7 +180,7 @@ func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef,
 	if ad.Binding.Target != nil {
 		proofs = proofs.On(ad.Binding.Target.Key())
 	}
-	held, unknown, refused := proofs.Judge(rep, bindingByPerson(in, r))
+	held, unknown, refused := proofs.Judge(rep, bindingByPerson(in, r, c))
 	switch {
 	case held:
 		return nil
@@ -191,14 +191,23 @@ func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef,
 }
 
 // bindingByPerson reports whether a person published the bundle that
-// provides the offering r names, whose producers file is the binding: the
-// acceptance rule accepted it as that person's declaration
-// (fleet.AcceptanceDeclaration), so the person is verified, covered by the
-// installation signer policy and scoped to it. A co-signer classed human is
-// no such person.
-func bindingByPerson(in PlanInput, r validation.ResolvedConfigRef) bool {
+// provides the offering r names, whose producers file is the binding, and
+// vouched for the adapter change c renders through: the acceptance rule
+// accepted it as that person's declaration (fleet.AcceptanceDeclaration),
+// so the person is verified, covered by the installation signer policy and
+// scoped to it, and the declaration lists the adapter
+// (contract.InferredDeclaration.Adapters: one its version adds or changes,
+// one a person-declared base vouched for or one its plan named for the
+// person to acknowledge). A co-signer classed human is no such person, and
+// an adapter a version inherited unnamed keeps its publisher's
+// self-attestation refused.
+func bindingByPerson(in PlanInput, r validation.ResolvedConfigRef, c ProvisionChange) bool {
 	how, _, _, _ := offeringAcceptance(in, r)
-	return how == fleet.AcceptanceDeclaration
+	if how != fleet.AcceptanceDeclaration {
+		return false
+	}
+	rec, _ := contract.ReadInferredRecord(r.OfferingFS) // accepted as a declaration: it read
+	return slices.ContainsFunc(rec.Declaration.Adapters, func(a string) bool { return sameAdapter(a, c) })
 }
 
 // adapterValueNotes is the D11 check of the values the configuration r

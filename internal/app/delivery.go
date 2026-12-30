@@ -780,7 +780,9 @@ func offeringSignatures(p *ProvenanceChecker) func(ctx context.Context, refs []s
 			if _, _, o.Digest = contract.SplitOCIRef(ref); o.Digest == "" {
 				o.Err = ref + " pins no digest"
 			} else {
-				o.Signature, o.Declarers = p.Check(ctx, "oci", ref, nil), p.DeclarationSigners(ctx, contract.OCIRepository(ref))
+				// Judged for the service its repository holds, as the promoter
+				// judges it (delivery.OfferingService).
+				o.Signature, o.Declarers = p.checkFor(ctx, "oci", ref, delivery.OfferingService(ref), nil), p.DeclarationSigners(ctx, contract.OCIRepository(ref))
 			}
 			out = append(out, o)
 		}

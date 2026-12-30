@@ -947,6 +947,7 @@ func (r *InferredRecord) Marshal() []byte {
 	if r.Declaration != nil {
 		d := *r.Declaration
 		d.Accepted, d.Requested = sortedAcceptances(d.Accepted), sortedAcceptances(d.Requested)
+		d.Adapters = slices.Sorted(slices.Values(d.Adapters))
 		out.Declaration = &d
 	}
 	out.Migrations = slices.Clone(r.Migrations)
@@ -1118,6 +1119,21 @@ func refuseClusterFacts(rec *InferredRecord) error {
 	return nil
 }
 
+// WithoutDeclaration is a copy of r with no declaration and nothing only a
+// declaration may carry (a cluster field, source or input, coverage, a
+// hidden count, a proposal outside a snapshot): what a new version keeps of
+// the record of the version it edits, which never vouches for it. r is
+// never changed.
+func (r *InferredRecord) WithoutDeclaration() *InferredRecord {
+	c := *r
+	c.Declaration, c.Inputs.Cluster, c.Coverage, c.Hidden = nil, nil, nil, nil
+	c.Inputs.Sources = slices.DeleteFunc(slices.Clone(r.Inputs.Sources), func(s InferredSourceFile) bool { return strings.HasPrefix(s.Path, clusterPrefix) })
+	c.Fields = slices.DeleteFunc(slices.Clone(r.Fields), func(f Inferred) bool {
+		return strings.HasPrefix(f.Source, clusterPrefix) || f.Proposed != "" && !strings.HasPrefix(f.Source, SourceSnapshot)
+	})
+	return &c
+}
+
 // sourceFile is the file a "<path>:<line>" or "<path>" source names.
 func sourceFile(source string) string {
 	i := strings.LastIndexByte(source, ':')
@@ -1277,6 +1293,12 @@ type InferredDeclaration struct {
 	Accepted     []InferredAcceptance `json:"accepted,omitempty" yaml:"accepted,omitempty"`
 	Requested    []InferredAcceptance `json:"requested,omitempty" yaml:"requested,omitempty"`
 	Draft        *InferredDraft       `json:"draft,omitempty" yaml:"draft,omitempty"`
+	// Adapters are the adapters (repository@digest) of an offering binding
+	// the declarer vouches for: those the declared version adds or changes,
+	// those a person-declared base vouched for and those the plan named
+	// for the person to acknowledge. A provision gate lets an adapter's own
+	// publisher attest it only when the declaration lists it.
+	Adapters []string `json:"adapters,omitempty" yaml:"adapters,omitempty"`
 	// Repository is absent when no source named one: unknown is never
 	// written as a value.
 	Repository *InferredSourceRepository `json:"repository,omitempty" yaml:"repository,omitempty"`
@@ -1442,6 +1464,9 @@ func checkDeclaration(d *InferredDeclaration) error {
 	if err := checkDraftRef(d.Draft); err != nil {
 		return err
 	}
+	if err := checkAdapters(d); err != nil {
+		return err
+	}
 	return checkRepository(d.Repository)
 }
 
@@ -1552,6 +1577,32 @@ func checkAcceptances(path string, list []InferredAcceptance) error {
 			return fmt.Errorf("%s[%d].range is not a semver range", path, i)
 		}
 		seen[a.Field] = true
+	}
+	return nil
+}
+
+// MaxDeclarationAdapters bounds the adapters one declaration vouches for.
+const MaxDeclarationAdapters = 64
+
+// checkAdapters is why d's adapters cannot be a declaration's, or nil: on
+// a draft, more than MaxDeclarationAdapters, one listed twice or one that
+// is not repository@digest.
+func checkAdapters(d *InferredDeclaration) error {
+	switch {
+	case len(d.Adapters) == 0:
+		return nil
+	case d.State != DeclarationDeclared:
+		return errors.New(".adapters is only on a declared record")
+	case len(d.Adapters) > MaxDeclarationAdapters:
+		return fmt.Errorf(".adapters lists %d adapters, over the %d bound", len(d.Adapters), MaxDeclarationAdapters)
+	}
+	for i, a := range d.Adapters {
+		switch {
+		case !pinnedRef(a) || strings.HasPrefix(a, OCIScheme):
+			return fmt.Errorf(".adapters[%d] %q is not <repository>@<digest>", i, a)
+		case slices.Contains(d.Adapters[:i], a):
+			return fmt.Errorf(".adapters[%d] %q is listed twice", i, a)
+		}
 	}
 	return nil
 }

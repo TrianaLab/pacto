@@ -96,7 +96,7 @@ member_values() {
     --argjson signers "$MEMBER_SIGNERS" --argjson extra "$MEMBER_EXTRA" \
     '{global: {imageRegistry: ""}, image: {repository: $op, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
       delivery: {image: {repository: $dl, tag: $v, pullPolicy: "Never"}, insecureRegistries: [$reg],
-        environments: {createNamespaces: true}, identities: {signers: $signers}}} * $extra')"
+        environments: {createNamespaces: true}, identities: {signers: $signers, interactiveIssuers: ([$signers[].issuer] | unique)}}} * $extra')"
 }
 
 # trust [EXTRA_HELM_ARGS...] — the hub verifies publishers against every
