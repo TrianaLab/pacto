@@ -52,7 +52,7 @@ it('every Add list handler connects once, and a route lands on the connection', 
   // routeThrough draws the route itself (a route is no call), so the placeService it calls must not join as well
   if (/\bjoin\(/.test(body('routeThrough'))) expect(body('routeThrough'), 'routeThrough places without the call').toMatch(/placeService\(g, false\)/);
   expect(body('placeService'), 'placeService joins only when asked to call').toMatch(/if \(call && /);
-  expect(body('routeThrough')).toMatch(/sel = e\.id; selE\(\)/);
+  expect(body('routeThrough')).toMatch(/selectEdge\(e\.id\)/); // the one way a connection is selected (selectEdge)
 });
 
 // R14-33 (RC-minor): every builder sentence that names a kind with an article reads it through the one article rule
