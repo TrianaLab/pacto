@@ -94,8 +94,10 @@ J+=("taint|t taint node taint.mjs") # API strings never become markup
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
 J+=("bench|t bench node bench.mjs") # the 2D fleet map draws within its p95 budget (window.__perf.bench)
 # every job runs under one cap (JOB_TIMEOUT seconds, then KILL 30 s later), so a job that hangs fails by name and never
-# holds its lane until the step's own timeout (where every job queued behind it went unrun and unreported)
-JOB_TIMEOUT=${JOB_TIMEOUT:-2400}; JOBCAP=; command -v timeout >/dev/null && JOBCAP="timeout -k 30 $JOB_TIMEOUT"
+# holds its lane until the step's own timeout (where every job queued behind it went unrun and unreported). The cap is the
+# one time budget: a job with a wall clock of its own (path-graph's part deadline) reads it from JOB_TIMEOUT and stops
+# before it, so a deadline above the cap can never kill a part that would have reported (ten paths parts, run 52817273358)
+export JOB_TIMEOUT=${JOB_TIMEOUT:-2400}; JOBCAP=; command -v timeout >/dev/null && JOBCAP="timeout -k 30 $JOB_TIMEOUT"
 i=0; ji=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
   if [ -n "$JOB_SHARD" ]; then ji=$((ji+1)); [ $(( (ji - ${JOB_SHARD%/*}) % ${JOB_SHARD#*/} )) -ne 0 ] && continue; fi

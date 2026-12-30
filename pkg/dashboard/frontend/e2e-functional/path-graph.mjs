@@ -11,7 +11,7 @@
 // or a page outside the flow), done, a view that changed in place, or a disabled control that says why. A leaf fails when
 // a click shows an error, does nothing, raises a page error, or lands on a state with a raw refusal code or a dead-end
 // notice (vqa-detect.js raw-code and dead-end, read after every interaction).
-// No caps: an edge that could not be taken (its replay lost the control, or the part ran out of PG_DEADLINE minutes) is
+// No caps: an edge that could not be taken (its replay lost the control, or the part ran out of its time, JOB_TIMEOUT less five minutes) is
 // an unvisited edge, listed in paths.txt, and the job fails while any is left ("# unvisited edges: 0" is the pass).
 // Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
 // Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
@@ -30,7 +30,7 @@ import { browser, pool, finish, routes, shardOf, FLOW, KD } from './paths-lib.mj
 
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
-const DEADLINE = Date.now() + (+process.env.PG_DEADLINE || 50) * 60000; // a part's wall clock: what is left then stays unvisited, and fails
+const DEADLINE = Date.now() + ((+process.env.JOB_TIMEOUT || 3300) - 300) * 1000; // a part's wall clock, five minutes inside run.sh's job cap (its one time budget) so the part writes paths.txt before the cap: what is left then stays unvisited, and fails
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
 // (a declare walk is done once it declared: Declare's signed write comes back to its page with declared=, and what that page
 // shows then is the service's or the catalog's, with its own view toggles, not the flow's)

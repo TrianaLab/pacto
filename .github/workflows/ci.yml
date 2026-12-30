@@ -714,7 +714,7 @@ jobs:
         if: matrix.leg == 'paths'
         timeout-minutes: 75
         env:
-          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited and fails it
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
@@ -776,7 +776,7 @@ jobs:
         if: matrix.leg == 'paths'
         timeout-minutes: 75
         env:
-          PG_DEADLINE: '65' # what a part has not taken by then stays unvisited, and fails it
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited and fails it
           PG_WALKERS: '2' # pages that take one walk's edges from one queue
         run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Detector suite over the built WASM demo
