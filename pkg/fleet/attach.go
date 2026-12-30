@@ -33,7 +33,15 @@ type AttachPair struct {
 // the one attach rule the plan applies. A pair no environment takes is
 // absent; one only some take lists them. Ordered by attachable, target and
 // input.
+//
+// It is one answer per snapshot (memoized on the query): every plan of a draft asks for it, and judging every pair
+// writes a refusal per pair it refuses (refusal.Redact over its message), which a planner asking once per field
+// typed repeated over the whole catalog (TestADraftsOwnPreviewNeverHoldsItsHost: 64% of its time here).
 func (q *Query) Attachments() []AttachPair {
+	return slices.Clone(q.Memo("attachments", func() any { return q.attachments() }).([]AttachPair))
+}
+
+func (q *Query) attachments() []AttachPair {
 	sides := map[string]block.AttachSide{}
 	for _, s := range q.snap.Services {
 		if _, done := sides[s.Offering]; done || q.implementingRevision(s) == nil {
