@@ -123,7 +123,7 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	if opts.Stats, err = demoStats(demoStart, &coverage, grown...); err != nil { // fixed instants: two loads list the same times (R4-14)
 		return nil, err
 	}
-	audit, err := seedAudit(q, &opts)
+	audit, err := seedAudit(q, &opts, func(o string) string { return auditOwners(cur.Load())[o] })
 	if err != nil {
 		return nil, err
 	}
@@ -248,9 +248,10 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 
 // seedAudit is the Audit log: a seeded history of the services q shows, which
 // the story's requests append to, and every promotion the run records hold;
-// Metrics read its promotions too.
-func seedAudit(q *fleet.Query, opts *dashboard.Options) (*demoAuditStore, error) {
-	audit := newDemoAudit(demoStart, auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
+// Metrics read its promotions too. Each record names its object's owner by
+// ownerOf when it is recorded.
+func seedAudit(q *fleet.Query, opts *dashboard.Options, ownerOf func(object string) string) (*demoAuditStore, error) {
+	audit := newOwnedDemoAudit(demoStart, ownerOf, auditServices(q), auditVersions(q), append(orgAudit(q), scale.auditObjects(scaledServices(q))...)...)
 	// every promotion the run records hold is in the Audit log too, with its approval (round 3 W10)
 	if set, err := opts.Stats(context.Background(), nil); err == nil {
 		recs := make([]runrecord.Record, 0, len(set.Entries))

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"maps"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -158,6 +159,10 @@ type demoAuditStore struct {
 	verdicts map[string]string
 	ix       *ociindex.Index
 	reader   *auditlog.Reader
+	// ownerOf is the owner key the fleet names for an object now ("" for none or no fleet); owners is the one each
+	// object's newest record named, what a record about an object the fleet no longer knows (a retired service) names
+	ownerOf func(object string) string
+	owners  map[string]string
 	// gen counts the syncs after the first: what the index reads changes only then (append), so a read derived from
 	// the whole log (the Metrics' promotions) is kept per generation
 	gen atomic.Int64
@@ -175,10 +180,50 @@ func (a *demoAuditStore) append(path, tag string, d ociindex.Descriptor, verdict
 		a.reader.Paths = append(a.reader.Paths, path)
 		slices.Sort(a.reader.Paths)
 	}
+	a.own(d)
 	a.reg.tags[path][tag] = d
 	a.verdicts[d.Digest] = verdict
 	defer a.gen.Add(1)
 	return a.ix.Sync(context.Background(), path)
+}
+
+// own stamps d, and every referrer an index lists, with the owner key its
+// object has when recorded (ociindex.AnnOwner), as a writer records it: the
+// fleet's owner now, else the one the object's earlier records named, so a
+// record keeps the team it belonged to once its service is retired.
+func (a *demoAuditStore) own(d ociindex.Descriptor) {
+	for _, m := range d.Manifests {
+		a.own(m)
+	}
+	obj := d.Annotations[ociindex.AnnObject]
+	if obj == "" {
+		return
+	}
+	if d.Annotations[ociindex.AnnOwner] == "" {
+		o := a.owners[obj]
+		if a.ownerOf != nil {
+			o = cmp.Or(a.ownerOf(obj), o)
+		}
+		if o == "" {
+			return
+		}
+		d.Annotations[ociindex.AnnOwner] = o
+	}
+	a.owners[obj] = d.Annotations[ociindex.AnnOwner]
+}
+
+// auditOwners is the owner key q names for each service by name (its
+// summary owner, contract.Owner.KeyString), read once per fleet.
+func auditOwners(q *fleet.Query) map[string]string {
+	return q.Memo("demo.auditOwners", func() any {
+		out := map[string]string{}
+		for _, sv := range q.SnapshotForSerialization().Services {
+			if k := sv.Owner.KeyString(); k != "" {
+				out[sv.Name] = k
+			}
+		}
+		return out
+	}).(map[string]string)
 }
 
 // operation records o in the Audit log as the recorder's registry index
@@ -280,6 +325,12 @@ func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, str
 // the newest of the versions the fleet holds for it (versions), so every
 // version the Audit log names opens its revision.
 func newDemoAudit(now time.Time, services []string, versions map[string][]string, extra ...auditDemoObject) *demoAuditStore {
+	return newOwnedDemoAudit(now, nil, services, versions, extra...)
+}
+
+// newOwnedDemoAudit is newDemoAudit whose every record, seeded or appended,
+// names the owner its object has when it is recorded (demoAuditStore.own).
+func newOwnedDemoAudit(now time.Time, ownerOf func(object string) string, services []string, versions map[string][]string, extra ...auditDemoObject) *demoAuditStore {
 	reg := demoAuditRegistry{tags: map[string]map[string]ociindex.Descriptor{}, down: map[string]bool{"harbor.labs.acme.io/platform/catalogs": true}}
 	verdicts := map[string]string{}
 	objects := auditDemoObjects(services, versions, extra)
@@ -386,7 +437,12 @@ func newDemoAudit(now time.Time, services []string, versions map[string][]string
 		paths = append(paths, p)
 	}
 	slices.Sort(paths)
-	a := &demoAuditStore{reg: reg, verdicts: verdicts}
+	a := &demoAuditStore{reg: reg, verdicts: verdicts, ownerOf: ownerOf, owners: map[string]string{}}
+	for _, p := range paths {
+		for _, t := range slices.Sorted(maps.Keys(reg.tags[p])) {
+			a.own(reg.tags[p][t])
+		}
+	}
 	// The index's clock runs from the history's now at wall-clock pace: a record
 	// the story appends later is never newer than the index's now, and the
 	// 90-day window is measured from the history's now, so the oldest seeded

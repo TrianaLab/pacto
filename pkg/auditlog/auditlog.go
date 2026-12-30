@@ -173,9 +173,11 @@ type Filter struct {
 	// Verbs keeps the events one of these verbs names (Did): the person's
 	// "who approved", never a guess at action ids. Like Match it is no facet.
 	Verbs []string
-	// Within keeps the events whose object it admits: the Showing filter's
-	// services (a team's); nil keeps every event. Like Match it is no facet.
-	Within       func(object string) bool
+	// Within keeps the events whose object, with the owner key it had when
+	// recorded (ociindex.AnnOwner, "" when the record names none), it admits:
+	// the Showing filter's services (a team's); nil keeps every event. Like
+	// Match it is no facet.
+	Within       func(object, owner string) bool
 	Since, Until time.Time
 	Match        string
 	Limit        int
@@ -565,7 +567,7 @@ func (f Filter) fails(sets [nFilters]map[string]bool, e *ociindex.Entry, danglin
 func (f Filter) refuses(e *ociindex.Entry) bool {
 	return !f.matches(e) || (len(f.Repositories) > 0 && !slices.Contains(f.Repositories, e.Repository)) || (len(f.Environments) > 0 && !slices.Contains(f.Environments, e.Environment)) ||
 		(len(f.Verbs) > 0 && !slices.ContainsFunc(f.Verbs, func(v string) bool { return Did(v, e) })) ||
-		(f.Within != nil && !f.Within(e.Object))
+		(f.Within != nil && !f.Within(e.Object, e.Owner))
 }
 
 func (f Filter) matches(e *ociindex.Entry) bool {

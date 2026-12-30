@@ -115,6 +115,10 @@ const (
 	// AnnCluster is the cluster a record is about, when it is about one:
 	// the cluster an outside-plan record was seen on.
 	AnnCluster = "io.pacto.cluster"
+	// AnnOwner is the owner key (contract.Owner.KeyString, team:payments) of
+	// the record's object when it was recorded, so the record keeps the team
+	// it belonged to once its service is retired and the fleet forgets it.
+	AnnOwner   = "io.pacto.owner"
 	AnnCreated = "org.opencontainers.image.created"
 )
 
@@ -161,6 +165,8 @@ type Fields struct {
 	Run string
 	// Outcome is how the operation ended (AnnOutcome), or "".
 	Outcome string
+	// Owner is the owner key of the object when recorded (AnnOwner), or "".
+	Owner string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -281,7 +287,7 @@ func defaultFields(d Descriptor) Fields {
 	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
 		kind = KindDecision
 	}
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Owner: a[AnnOwner]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

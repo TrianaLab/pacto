@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
@@ -54,8 +55,16 @@ func evidenceAnnotations(pub *contract.Publish, service, action, tool string) ma
 	return ann
 }
 
+// evidenceAnn also records the service's owner as this publish declares it
+// (ociindex.AnnOwner), so its team's Audit log keeps the record once the
+// service is retired.
 func (r *applier) evidenceAnn(action, tool string) map[string]string {
-	return evidenceAnnotations(r.pub, r.in.Bundle.Contract.Service.Name, action, tool)
+	c := r.in.Bundle.Contract
+	ann := evidenceAnnotations(r.pub, c.Service.Name, action, tool)
+	if o := c.Service.Owner.KeyString(); o != "" {
+		ann[ociindex.AnnOwner] = o
+	}
+	return ann
 }
 
 // evidence attaches what an image this publish built carries besides its

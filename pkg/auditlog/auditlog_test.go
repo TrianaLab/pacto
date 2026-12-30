@@ -423,7 +423,7 @@ func TestReadWithinKeepsTheScopesObjects(t *testing.T) {
 	}}}
 	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
 	_ = ix.SyncAll(t.Context(), []string{"ghcr.io/acme/svc"})
-	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o string) bool { return o == "orders" }}, nil)
+	p, _ := Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}.Read(Filter{Within: func(o, _ string) bool { return o == "orders" }}, nil)
 	if p.Total != 1 || p.Events[0].Object != "orders" {
 		t.Fatalf("within orders = %+v", p.Events)
 	}
