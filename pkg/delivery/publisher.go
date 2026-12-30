@@ -132,7 +132,7 @@ func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.V
 // needs; ownersFrom says why owners is nil. unread says why the signers
 // could not be read, and then it covers nobody.
 func DeclarationSigners(pol ClassPolicy, owners *OwnerPolicy, ownersFrom, unread string) *fleet.DeclarationSignerPolicy {
-	p := &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, Unread: unread}
+	p := &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, InteractiveIssuers: pol.InteractiveIssuers, Unread: unread}
 	if owners == nil {
 		p.TeamsUnread = cmp.Or(ownersFrom, "no owner policy was read")
 		return p

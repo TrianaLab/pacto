@@ -262,7 +262,8 @@ func (s *Service) environmentPolicy(ctx context.Context, d *Delivery) (delivery.
 }
 
 // environmentOffering reads the offering ref names: its bundle through
-// the service's registry and its signature check from the fleet.
+// the service's registry and its signature check from the fleet, made at
+// ref's repository.
 func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnapshot, ref string) delivery.EnvironmentOfferingRevision {
 	out := delivery.EnvironmentOfferingRevision{Ref: ref}
 	r := block.ParseRef(ref)
@@ -274,8 +275,10 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 	out.Record, _ = contract.ReadInferredRecord(b.FS) // an unreadable record reads Inferred
 	out.Contract, out.Block, out.Inferred = b.Contract, blockOf(r, b), validation.UnacceptedOffering(b.FS)
 	out.Declarers = snap.DeclarationSigners()
+	// The signature check is the one made at ref's own repository: the same
+	// digest read elsewhere was judged as another repository's service.
 	for _, rev := range snap.Revisions {
-		if r.Digest != "" && rev.Digest == r.Digest {
+		if r.Digest != "" && rev.Digest == r.Digest && contract.OCIRepository(rev.ResolvedRef) == contract.OCIRepository(ref) {
 			out.Signature = rev.Provenance
 		}
 	}

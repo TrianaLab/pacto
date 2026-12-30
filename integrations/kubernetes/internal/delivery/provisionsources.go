@@ -9,6 +9,7 @@ package delivery
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strings"
 
@@ -21,12 +22,15 @@ import (
 
 // Offerings is Cluster.Offerings: who signed the offering each reference
 // names (listed and classified), judged as NewestAccepted judges a version (the rule or the verified
-// policy). A reference with no digest is not checked; a signature that
-// cannot be read is unknown, never refused.
+// policy) for the service its repository holds (the repository's last
+// segment, the one name fleet.OfferingAcceptance accepts the bundle under),
+// so a publisher rule's services scope it as the client's check is scoped.
+// A reference with no digest is not checked; a signature that cannot be
+// read is unknown, never refused.
 //
-// ponytail: no service is named, so a person's per-service pin never
-// accepts an offering; name the offering's service if pinned offerings are
-// needed.
+// ponytail: pins are read for no service, so a person's per-service pin
+// never accepts an offering; read each offering's pins if pinned offerings
+// are needed.
 func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.OfferingRevision {
 	reg := p.Reg()
 	b := p.basisFor(ctx, reg, "", delivery.ServiceRef{}, nil)
@@ -45,12 +49,13 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 				Reason: "Sigstore's trusted root could not be fetched (" + rootErr.Error() + ")"}}
 		default:
 			o.Digest = digest
+			service := delivery.ServiceRef{Name: path.Base(repo)}
 			signers, err := p.signersOf(ctx, reg, tm, repo, digest)
 			signers = slices.Clone(signers)
 			for i := range signers {
 				signers[i] = delivery.Classified(signers[i], b.classes)
 			}
-			v := b.unknownIfDegraded(publish.JudgeRead(digest, signers, err, delivery.ServiceRef{}, "", b.rules, b.source, b.pins, nil))
+			v := b.unknownIfDegraded(publish.JudgeRead(digest, signers, err, service, "", b.rules, b.source, b.pins, nil))
 			sig := signing.BundleSignatureFor(v, "")
 			sig.Reason = v.Reason
 			// Who signed, as the client lists it: the provision gate reads

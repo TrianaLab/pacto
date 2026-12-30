@@ -177,3 +177,22 @@ tests:
       vulnerabilities.scanMaxAge: 7d
     asserts:
       - failedTemplate: {}
+
+  - it: lets every signer issuer declare by default
+    template: templates/delivery/identities.yaml
+    documentIndex: 0
+    asserts:
+      - notMatchRegex:
+          path: data["policy.json"]
+          pattern: interactiveIssuers
+
+  - it: publishes the issuers whose people may declare
+    template: templates/delivery/identities.yaml
+    documentIndex: 0
+    set:
+      delivery.identities.interactiveIssuers:
+        - https://login.acme.example
+    asserts:
+      - matchRegex:
+          path: data["policy.json"]
+          pattern: '"interactiveIssuers":\["https://login.acme.example"\]'

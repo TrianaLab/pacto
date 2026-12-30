@@ -124,6 +124,9 @@ to "" (the exact group T). Unset, whoever may update the Stage's workload answer
 issuer vouches for approve, so it fails the render. */ -}}
 {{- range $i.signers }}{{ if not .subjects }}{{ fail (printf "delivery.identities.signers: the signer for issuer %q needs subjects, the regular expression an approver's whole email must match" .issuer) }}{{ end }}{{ end -}}
 {{- if $i.signers }}{{ $_ := set $p "signers" $i.signers }}{{ end -}}
+{{- /* Only these issuers' people may declare: issuers that issue interactive-only
+tokens, so a person's ambient token never declares. Unset, every issuer counts. */ -}}
+{{- with $i.interactiveIssuers }}{{ $_ := set $p "interactiveIssuers" . }}{{ end -}}
 {{- if include "pacto-operator.delivery.manifestInspector" . }}{{ $_ := set $p "manifestInspector" true }}{{ end -}}
 {{- if .Values.delivery.breakGlass.enabled }}{{ $_ := set $p "breakGlassMinutes" (int .Values.delivery.breakGlass.windowMinutes) }}{{ end -}}
 {{- /* Under profile platform infrastructure reaches a cluster only as a dependency

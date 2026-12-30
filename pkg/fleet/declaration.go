@@ -26,12 +26,20 @@ import (
 // end to end: approvals (delivery.ApproverIdentity) and declarations read
 // the same fields.
 type DeclarationSignerPolicy struct {
-	Signers          []PersonSigner
-	HumanGroups      []string
-	Teams            map[string][]TeamMember
-	TeamRepositories map[string][]string
-	TeamsUnread      string
-	Unread           string
+	Signers     []PersonSigner
+	HumanGroups []string
+	// InteractiveIssuers, when set, are the only issuers whose people may
+	// declare (delivery.identities.interactiveIssuers): issuers that issue
+	// tokens only to an interactive login, never to a cached device or
+	// application-default credential. A keyless certificate cannot tell a
+	// login from an ambient token of the same person, so this is the one
+	// way a reader refuses a declaration signed with an ambient token.
+	// Empty, every issuer of Signers counts.
+	InteractiveIssuers []string
+	Teams              map[string][]TeamMember
+	TeamRepositories   map[string][]string
+	TeamsUnread        string
+	Unread             string
 }
 
 // TeamMember matches one member of an owner team by the OIDC issuer,
@@ -42,14 +50,29 @@ type TeamMember struct {
 	Subject string
 }
 
-// DeclarationScope is what an offering revision a person declared is judged
-// for, read by the reader and never taken from the bundle's claims about
-// itself: Repository the registry repository (host/path) its signature was
-// verified at. Its owner team is the team whose owner policy repositories
-// claim Repository ([DeclarationSignerPolicy.Covers]), never the bundle's
+// DeclarationScope is what an offering revision is judged for: Repository
+// the registry repository (host/path) its signature was verified at, read
+// by the reader and never taken from the bundle's claims about itself, and
+// Service the service name the bundle gives itself, which must be
+// Repository's last segment ([OfferingAcceptance]): a repository holds the
+// service its name says, so a bundle never names itself into another's
+// scope. Its owner team is the team whose owner policy repositories claim
+// Repository ([DeclarationSignerPolicy.Covers]), never the bundle's
 // owner.team.
 type DeclarationScope struct {
 	Repository string
+	Service    string
+}
+
+// misnamed is why the bundle s judges names a service its repository does
+// not hold, "" when Repository's last segment is Service or no repository
+// was read (a revision no registry source read, which no signature check
+// accepts either).
+func (s DeclarationScope) misnamed() string {
+	if s.Repository == "" || path.Base(s.Repository) == s.Service {
+		return ""
+	}
+	return "it is read at " + s.Repository + " but names itself " + s.Service + ": a repository holds the service its name says, so a bundle never names itself into another's scope"
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an
@@ -151,6 +174,9 @@ func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *Declar
 	case p.Unread != "":
 		return "the installation signer policy could not be read (" + p.Unread + ")"
 	}
+	if len(p.InteractiveIssuers) > 0 && !slices.Contains(p.InteractiveIssuers, s.Issuer) {
+		return notInteractive(s.Issuer)
+	}
 	why := "the installation signer policy lists no issuer " + s.Issuer
 	first := true
 	for _, e := range p.Signers {
@@ -169,6 +195,12 @@ func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *Declar
 		}
 	}
 	return why
+}
+
+// notInteractive is why a declaration signed through issuer, which
+// interactiveIssuers leaves out, is refused.
+func notInteractive(issuer string) string {
+	return "the installation accepts declarations only from issuers that issue interactive-only tokens (interactiveIssuers), and " + issuer + " is none of them"
 }
 
 // covers is why entry e, which takes s as a person, does not cover scope.
@@ -207,6 +239,7 @@ func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSign
 // positive, nor is it a refusal.
 func (p *DeclarationSignerPolicy) teamsUnknown(s contract.InferredSigner) bool {
 	return p != nil && p.Unread == "" && p.Teams == nil &&
+		(len(p.InteractiveIssuers) == 0 || slices.Contains(p.InteractiveIssuers, s.Issuer)) &&
 		slices.ContainsFunc(p.Signers, func(e PersonSigner) bool {
 			return e.Issuer == s.Issuer && len(e.Repositories) == 0 && e.Person(s.Subject, p.HumanGroups) == ""
 		})

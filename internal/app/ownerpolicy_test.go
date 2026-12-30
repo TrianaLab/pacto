@@ -177,3 +177,41 @@ func TestOwnerPolicyDeniedSnapshotIsNamed(t *testing.T) {
 		t.Fatalf("%+v %q", p, why)
 	}
 }
+
+// TestOwnerPolicyMissingScopedClusterIsUnverified: every cluster the trust
+// config scopes a key to must have its snapshot read before the owner
+// policy is the clusters' one (attack: someone who can delete registry
+// tags drops the snapshot of every cluster whose policy is stricter and
+// leaves only the most permissive one to compare).
+func TestOwnerPolicyMissingScopedClusterIsUnverified(t *testing.T) {
+	t.Parallel()
+	e := newSnapEnv(t)
+	e.push(t, e.key, snapA, policySnapshot(snapA, snapNow, approvers("admin", "dev")))
+	p, why := e.readOwnerPolicy(t, trustFile(t, e.scoped("rec", snapA, snapB)))
+	if p != nil || !strings.Contains(why, "cluster "+snapB) || !strings.Contains(why, "missing") {
+		t.Fatalf("%+v %q", p, why)
+	}
+}
+
+// TestClientPlanReadsTheOwnerPolicy: a client plan (Delivery.CheckOfferings)
+// judges an offering declaration with the owner policy the target
+// snapshots beside the offering carry, as the operator judges it with the
+// policy it mounts: a signer entry naming no repositories covers the
+// members of the team that owns the repository, so the client plan and
+// the operator agree (the client plan read no owner policy and reported
+// every such declaration unknown).
+func TestClientPlanReadsTheOwnerPolicy(t *testing.T) {
+	e := newSnapEnv(t)
+	owners := &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"t": {{Issuer: personIssuer, Subject: `^ana@acme\.com$`}}},
+		TeamRepositories: map[string][]string{"t": {strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository) + "*"}}}
+	e.push(t, e.key, snapA, policySnapshot(snapA, time.Now(), owners))
+	t.Setenv(TrustEnv, trustFile(t, e.scoped("rec", snapA)))
+	p := newProvenanceChecker(descRegistry{})
+	d := (&Delivery{}).checkOfferings(p)
+	trustingIn(p, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil)
+	ref := "oci://" + strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository) + "postgresql@sha256:" + strings.Repeat("a", 64)
+	got := d.Offerings(t.Context(), []string{ref})
+	if len(got) != 1 || got[0].Declarers == nil || got[0].Declarers.Teams["t"] == nil {
+		t.Fatalf("the client plan read no owner policy: %+v", got[0].Declarers)
+	}
+}

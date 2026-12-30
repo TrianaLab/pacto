@@ -161,30 +161,51 @@ const (
 // why it is not. p is its signature check (its verified signers with their
 // classes), rec the bundle's own inferred record and policy the
 // installation's signer policy, read only from cluster-held trust, and
-// scope what the revision is judged for (where its signature was verified
-// and its owner team), which policy's signer entry must cover
-// ([DeclarationSignerPolicy.Covers]). A revision is accepted when a person
-// declared it (rec carries a declaration) and [DeclarationAccepted] accepts
-// the declarer: a person whose verified signature names the declaration's
-// asker and whose entry covers scope; or when its verified signer is
-// accepted (publisher rule, pin, policy or release signer), whatever record
-// it carries: a declaration an edit inherited never refuses what a
-// publisher rule covers. A draft is never a version. Unknown is never
-// positive: a revision no source checked is acceptance-unknown, never
-// accepted. The consumable list and the provisioning gate both judge with
-// it ([OfferingAcceptance]).
+// scope what the revision is judged for (where its signature was verified,
+// its owner team and the service name the bundle gives itself).
+//
+// A bundle whose service name is not the last segment of the repository it
+// was read at is never accepted (scope.misnamed), whatever signed it. A
+// revision whose record carries a declaration is judged by the declaration
+// rule ([DeclarationAccepted]): a person whose verified signature names the
+// declaration's asker and whose entry covers scope
+// ([DeclarationSignerPolicy.Covers]). When that person is not accepted,
+// only a CI publisher rule anchored on the certificate's source repository
+// accepts it (scopedPublisher): a declaration an edit inherited never
+// refuses a CI publish, and no other publisher source stands in for the
+// declarer's scope. A revision with no declaration is accepted when its
+// verified signer is (publisher rule, pin, policy or release signer). A
+// draft is never a version. Unknown is never positive: a revision no source
+// checked is acceptance-unknown, never accepted. The consumable list, the
+// provisioning and environment gates and a person's binding base all judge
+// with it ([OfferingAcceptance]).
 func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
+	how, publisher, ex = judgeAcceptance(p, rec, policy, scope)
+	if why := scope.misnamed(); why != "" {
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: why}
+	}
+	return how, publisher, ex
+}
+
+// judgeAcceptance is [acceptance] before the name rule.
+func judgeAcceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	if rec == nil || rec.Declaration == nil {
 		return signerAcceptance(p)
 	}
 	how, publisher, ex = declarationAcceptance(p, rec, policy, scope)
-	if ex.reason == "" || rec.Declaration.State != contract.DeclarationDeclared {
+	if ex.reason == "" || rec.Declaration.State != contract.DeclarationDeclared || !scopedPublisher(p) {
 		return how, publisher, ex
 	}
-	if how, publisher, sex := signerAcceptance(p); sex.reason == "" {
-		return how, publisher, sex
-	}
-	return "", "", ex
+	return signerAcceptance(p)
+}
+
+// scopedPublisher reports whether p's verified signer is a CI identity a
+// publisher rule accepted for the source repository its certificate
+// attests (BundleSignature.SignerRepository): the one publisher path that
+// accepts a declared revision whose declarer is not accepted.
+func scopedPublisher(p *BundleProvenance) bool {
+	return p != nil && p.Signature.Status == SignatureVerified && p.Signature.SignerRepository != "" &&
+		slices.Contains(publisherSources, p.Signature.Source)
 }
 
 // signerAcceptance is [acceptance] of a revision by its verified signer.
@@ -239,9 +260,9 @@ func (s *FleetSnapshot) DeclarationSigners() *DeclarationSignerPolicy { return s
 
 // RevisionScope is what rev is judged for as an offering revision: the
 // repository it was resolved and checked at, whose owner the owner policy
-// names (never rev's own owner.team).
+// names (never rev's own owner.team), and the service name it gives itself.
 func RevisionScope(rev *ContractRevision) DeclarationScope {
-	return DeclarationScope{Repository: contract.OCIRepository(rev.ResolvedRef)}
+	return DeclarationScope{Repository: contract.OCIRepository(rev.ResolvedRef), Service: rev.Service}
 }
 
 // noSignatureCheck is why a revision no source checked signatures of is
@@ -282,9 +303,13 @@ func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, po
 // satisfies. Judge each version and offer the newest accepted one if the
 // provisioning gate needs it.
 func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclusion) {
+	// A registry revision whose name its repository does not hold is no
+	// revision of s: it never shadows one that is, though it is judged (and
+	// refused) when s has no other.
+	wrong := func(r *ContractRevision) bool { return RevisionScope(r).misnamed() != "" }
 	var newest *ContractRevision
 	for _, r := range q.revisionsOf(s) {
-		if newest == nil || LessRevisionChrono(newest, r) {
+		if newest == nil || wrong(newest) && !wrong(r) || wrong(newest) == wrong(r) && LessRevisionChrono(newest, r) {
 			newest = r
 		}
 	}

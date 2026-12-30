@@ -3627,6 +3627,13 @@
               "type": "boolean",
               "description": "Deprecated and ignored: people and agents are told apart by how they sign in."
             },
+            "interactiveIssuers": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
             "signers": {
               "type": "array",
               "items": {

@@ -19,7 +19,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -306,17 +305,14 @@ func (pl bindingPlanner) newestAccepted(ctx context.Context, reg publish.Registr
 		// (--trusted-root) never judges whether someone else's version is
 		// accepted.
 		prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
-		prov.OwnerPolicy = func(ctx context.Context) (*delivery.OwnerPolicy, string) { return pl.s.OwnerPolicy(ctx, repo, "") }
+		prov.withOwnerPolicy(pl.s.fleetOwnerPolicy(""))
 		keep = func(tag, digest string, b *contract.Bundle) string {
-			switch {
-			case b.Contract.Service.Name != path.Base(repo):
-				return "is the service " + b.Contract.Service.Name + ", not " + path.Base(repo)
-			case b.Contract.Service.Version != tag:
+			if b.Contract.Service.Version != tag {
 				return "holds version " + b.Contract.Service.Version + ", not the " + tag + " its tag says"
 			}
 			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
 			how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
-				rec, prov.DeclarationSigners(ctx), fleet.DeclarationScope{Repository: contract.OCIRepository(repo)})
+				rec, prov.DeclarationSigners(ctx, repo), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
 			if how != "" {
 				return ""
 			}

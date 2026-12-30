@@ -75,7 +75,7 @@ func envSnapshot(values map[string]any, expires string) *fleet.FleetSnapshot {
 		Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 			"p1": {Key: "p1", Service: "payments", ServiceKey: payments, Version: "0.9.0", ResolvedRef: "oci://reg.example/payments@sha256:p1", Digest: "sha256:p1", Contract: c, Provenance: accepted},
 			"p2": {Key: "p2", Service: "payments", ServiceKey: payments, Version: "1.0.0", Digest: "sha256:p2", Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0"}}},
-			"v1": {Key: "v1", Service: "environment-vcluster", ServiceKey: vcluster, Version: "1.0.0", Digest: "sha256:4b2a", Provenance: accepted,
+			"v1": {Key: "v1", Service: "environment-vcluster", ServiceKey: vcluster, Version: "1.0.0", ResolvedRef: "oci://reg.example/offerings/environment-vcluster@sha256:4b2a", Digest: "sha256:4b2a", Provenance: accepted,
 				Contract: &contract.Contract{Service: contract.Service{Name: "environment-vcluster", Version: "1.0.0", Offering: "environment-vcluster"}}},
 		}}
 }
@@ -453,5 +453,24 @@ func TestEnvironmentRefusedPlanNeverProposes(t *testing.T) {
 		return g.Gate == delivery.GateParameters && g.Verdict == string(delivery.Unknown)
 	}) {
 		t.Fatalf("an unread environment: %+v %v", held, err)
+	}
+}
+
+// TestEnvironmentOfferingSignatureIsItsRepositorys: the environment gate
+// takes the offering's signature check only from a revision read at the
+// repository the environment pins, never from the same digest read at
+// another repository, where it was judged as another service (attack: a
+// bundle team B's rule accepted at reg.example/b/b-cluster is pushed again
+// where the environment pins it).
+func TestEnvironmentOfferingSignatureIsItsRepositorys(t *testing.T) {
+	_, k := envKernel(t)
+	snap := envSnapshot(nil, farFuture)
+	snap.Revisions["v1"].ResolvedRef = "oci://reg.example/b/b-cluster@sha256:4b2a"
+	p, err := k.PlanChange(envCtx(t, snap, &BlockSeen{}, nil), block.Change{Kind: block.KindEnvironmentOffering, Name: "pr-482"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Gates) == 0 || p.Gates[0].Gate != delivery.GateOffering || p.Gates[0].Verdict == string(delivery.Pass) {
+		t.Fatalf("gates %+v", p.Gates)
 	}
 }

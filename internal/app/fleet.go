@@ -386,7 +386,15 @@ func (s *Service) declarationSigners(ctx context.Context, opts FleetOptions) *fl
 	if opts.Provenance == nil || (len(opts.OCIRefs) == 0 && opts.ReadIndex == "" && len(opts.Discover) == 0) || s.BundleStore == nil {
 		return nil
 	}
-	return opts.Provenance.DeclarationSigners(ctx)
+	// The owner policy is the installation's, read as this Service reads it
+	// (its OwnerPolicyPath mount, else the signed target snapshots beside
+	// the first repository the registry sources read).
+	opts.Provenance.withOwnerPolicy(s.fleetOwnerPolicy(opts.TargetSnapshotTrustFile))
+	repo := opts.ReadIndex
+	if repo == "" {
+		repo = slices.Concat(opts.Discover, opts.OCIRefs)[0]
+	}
+	return opts.Provenance.DeclarationSigners(ctx, repo)
 }
 
 // CheckDetectedRef refuses a --detected k8s: reference that does not name

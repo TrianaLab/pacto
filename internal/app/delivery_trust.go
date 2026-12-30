@@ -83,9 +83,10 @@ type PinsFunc func(ctx context.Context, s delivery.ServiceRef) (pins []delivery.
 // the promoter's policy high-water mark: the newest policy a Stage's watch
 // judges with. Unguarded says why the Stages could not be listed, so neither
 // of the promoter's no-rollback guards (policyAt, pinAt) was applied.
-// Signers and HumanGroups are the installation signer policy
-// (ClassPolicy.Signers and HumanGroups) a declaration's signer is judged
-// with (Installation.Declarers); SignersUnread says why it was not read.
+// Signers, HumanGroups and InteractiveIssuers are the installation signer
+// policy (the ClassPolicy fields of those names) a declaration's signer is
+// judged with (Installation.Declarers); SignersUnread says why it was not
+// read.
 type Installation struct {
 	Config                 delivery.PublisherConfig
 	Pins                   PinsFunc
@@ -93,6 +94,7 @@ type Installation struct {
 	Unguarded              string
 	Signers                []delivery.PersonSigner
 	HumanGroups            []string
+	InteractiveIssuers     []string
 	SignersUnread          string
 	// Owners is the installation's owner policy, whose team rules say who
 	// belongs to an offering's owner team (a signer entry naming no
@@ -105,7 +107,7 @@ type Installation struct {
 // Declarers is the installation signer policy in's signers make, the one
 // a person's declaration is judged with (delivery.DeclarationSigners).
 func (in Installation) Declarers() *fleet.DeclarationSignerPolicy {
-	return delivery.DeclarationSigners(delivery.ClassPolicy{Signers: in.Signers, HumanGroups: in.HumanGroups}, in.Owners, in.OwnersFrom, in.SignersUnread)
+	return delivery.DeclarationSigners(delivery.ClassPolicy{Signers: in.Signers, HumanGroups: in.HumanGroups, InteractiveIssuers: in.InteractiveIssuers}, in.Owners, in.OwnersFrom, in.SignersUnread)
 }
 
 // InstallationTrust is what the installation trusts, read as PublisherTrust
@@ -126,7 +128,8 @@ func (d *Delivery) InstallationTrust(ctx context.Context) (Installation, error) 
 		return Installation{Config: cfg}, err
 	}
 	in := Installation{Config: cfg}
-	in.Signers, in.HumanGroups, in.SignersUnread = d.installationSigners(ctx)
+	pol, unread := d.installationSigners(ctx)
+	in.Signers, in.HumanGroups, in.InteractiveIssuers, in.SignersUnread = pol.Signers, pol.HumanGroups, pol.InteractiveIssuers, unread
 	pinAt := map[pinKey]time.Time{}
 	stages, serr := d.readableStages(ctx)
 	if serr != nil {
@@ -211,12 +214,12 @@ func (d *Delivery) DetectionTrust(ctx context.Context) (Installation, error) {
 
 // installationSigners is the installation signer policy, or why it could
 // not be read.
-func (d *Delivery) installationSigners(ctx context.Context) ([]delivery.PersonSigner, []string, string) {
+func (d *Delivery) installationSigners(ctx context.Context) (delivery.ClassPolicy, string) {
 	pol, err := d.classPolicy(ctx)
 	if err != nil {
-		return nil, nil, refusal.Cause(ctx, err)
+		return delivery.ClassPolicy{}, refusal.Cause(ctx, err)
 	}
-	return pol.Signers, pol.HumanGroups, ""
+	return pol, ""
 }
 
 // rfcTime is the RFC 3339 time s, zero when s is not one.

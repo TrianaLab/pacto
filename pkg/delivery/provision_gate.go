@@ -228,12 +228,6 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
-	repo := contract.OCIRepository(r.OfferingRef)
-	if path.Base(repo) != r.Offering.Service.Name {
-		return []note{{Fail, refusal.OfferingNotAccepted, "pin the offering at the repository its service name names",
-			"offering " + slug + " of configuration " + r.Name + " is read at " + repo + " but names itself " + r.Offering.Service.Name +
-				": a repository holds the service its name says, so a bundle never names itself into another's scope"}}
-	}
 	out := acceptanceNotes(in, r, slug)
 	return append(out, dependencyNotes(in, r, slug)...)
 }
@@ -266,7 +260,7 @@ func offeringAcceptance(in PlanInput, r validation.ResolvedConfigRef) (how, reas
 	// ponytail: an unreadable record was refused already (offeringNotes).
 	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
 	how, _, reason, why, fix = fleet.OfferingAcceptance(o.Signature, rec, o.Declarers,
-		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef)})
+		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef), Service: r.Offering.Service.Name})
 	return how, reason, why, fix
 }
 
@@ -283,22 +277,29 @@ func offeringRevision(in PlanInput, r validation.ResolvedConfigRef) OfferingRevi
 
 // dependencyNotes judges the offering r resolved to, the bundle the gate
 // accepts (r.Offering, read at r.OfferingRef), against every dependency of
-// the consumer on its repository: the dependency names that service, its
-// version must be inside the dependency's range, and it must meet every
-// guarantee the dependency requires, all of them listed at once. Nothing an
-// earlier hop of the chain claims is read.
+// the consumer on the repository of any hop of the chain (r.Ref, r.Hops or
+// r.OfferingRef): the dependency names the service that repository holds
+// (its last segment), the offering's version must be inside the
+// dependency's range, and the offering must meet every guarantee the
+// dependency requires, all of them listed at once. A dependency on an
+// earlier hop is judged on the offering it leads to, never skipped; nothing
+// an earlier hop claims is read.
 func dependencyNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
 	c := in.To.Bundle.Contract
-	repo := contract.OCIRepository(r.OfferingRef)
+	hops := []string{contract.OCIRepository(r.OfferingRef), contract.OCIRepository(r.Ref)}
+	for _, h := range r.Hops {
+		hops = append(hops, contract.OCIRepository(h))
+	}
 	version := r.Offering.Service.Version
 	var out []note
 	for _, d := range c.Dependencies {
-		if d.Ref == "" || contract.OCIRepository(d.Ref) != repo {
+		repo := contract.OCIRepository(d.Ref)
+		if d.Ref == "" || !slices.Contains(hops, repo) {
 			continue
 		}
-		if !d.NameFromRef && d.Name != r.Offering.Service.Name {
+		if !d.NameFromRef && d.Name != path.Base(repo) {
 			out = append(out, note{Fail, refusal.OfferingNotAccepted, "name dependency " + d.Name + " after the service its repository holds",
-				"dependency " + d.Name + " names " + repo + ", whose offering " + slug + " is the service " + r.Offering.Service.Name})
+				"dependency " + d.Name + " names " + repo + ", which holds the service " + path.Base(repo) + " (offering " + slug + ")"})
 			continue
 		}
 		if n, ok := rangeNote(d, slug, version); ok {

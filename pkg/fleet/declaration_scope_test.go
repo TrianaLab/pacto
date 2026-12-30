@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"path"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 		"other.io/billing/db":         false,
 		"":                            false,
 	} {
-		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo})
+		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo, Service: path.Base(repo)})
 		if (how == AcceptanceDeclaration) != want || (!want && reason != ConsumableExcludedNotAccepted) {
 			t.Errorf("%q: %q %q %q", repo, how, reason, why)
 		}
@@ -50,14 +51,14 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 func TestDeclarationEmptyScopeCoversOwnTeamOnly(t *testing.T) {
 	p := anaPolicy()
 	p.TeamRepositories["payments"] = []string{"reg.acme.io/x/*"}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
+	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db", Service: "payments-db"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
 		t.Fatalf("another team's offering: %q %q %q", how, reason, why)
 	}
 	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration || who != anaSubject {
 		t.Fatalf("her own team's offering: %q %q %q", how, who, why)
 	}
 	for name, repo := range map[string]string{"no repository": "", "unclaimed": "reg.acme.io/ops/db"} {
-		if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no team of the installation's owner policy claims") {
+		if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no team of the installation's owner policy claims") {
 			t.Fatalf("%s: %q %q %q", name, how, reason, why)
 		}
 	}
@@ -92,7 +93,7 @@ func TestDeclarationSameIssuerEntriesAllCount(t *testing.T) {
 		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/payments/*"}},
 	}}
 	for _, repo := range []string{"reg.acme.io/billing/db", "reg.acme.io/payments/db"} {
-		if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo}); how != AcceptanceDeclaration {
+		if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo, Service: path.Base(repo)}); how != AcceptanceDeclaration {
 			t.Errorf("%s: %q %q", repo, how, why)
 		}
 	}

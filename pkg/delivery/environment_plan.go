@@ -449,8 +449,11 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 			"offering " + slug + " of environment " + env.Name + " is inferred, so nobody accepted its parameters"}}
 	}
 	var out []note
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, o.Record, o.Declarers,
-		fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref)})
+	scope := fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref)}
+	if o.Contract != nil {
+		scope.Service = o.Contract.Service.Name
+	}
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, o.Record, o.Declarers, scope)
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		out = append(out, note{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", "offering " + slug + " is not accepted: " + why})

@@ -94,11 +94,13 @@ type ProvenanceChecker struct {
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
 
-	// OwnerPolicy, when set, reads the installation's owner policy, whose
-	// team rules say who belongs to an offering's owner team for the signer
-	// policy (Installation.Owners). nil reads none: a signer entry naming
-	// no repositories then covers nobody it can name.
-	OwnerPolicy func(ctx context.Context) (*delivery.OwnerPolicy, string)
+	// ownerPolicy reads the installation's owner policy for a bundle
+	// repository, whose team rules say who belongs to an offering's owner
+	// team for the signer policy (Installation.Owners): every checker reads
+	// the signed target snapshots beside the repository, and a fleet read
+	// sets the Service's reader (withOwnerPolicy), which reads a server's
+	// mount (OwnerPolicyPath) instead. Guarded by mu.
+	ownerPolicy OwnerPolicyFunc
 
 	// Budget bounds every check of one fleet refresh: past it, what is left
 	// reads unknown until the next refresh. Zero is the registry source's
@@ -117,7 +119,17 @@ func NewProvenanceChecker() *ProvenanceChecker {
 }
 
 func newProvenanceChecker(reg provenanceRegistry) *ProvenanceChecker {
-	return &ProvenanceChecker{reg: cachingRegistry{reg}, now: time.Now, memo: map[string]provenanceEntry{}}
+	return &ProvenanceChecker{reg: cachingRegistry{reg}, now: time.Now, memo: map[string]provenanceEntry{},
+		ownerPolicy: (&Service{}).fleetOwnerPolicy("")}
+}
+
+// withOwnerPolicy makes read the owner-policy reader of p: a Service's,
+// which reads its OwnerPolicyPath mount when set and its trust config
+// otherwise.
+func (p *ProvenanceChecker) withOwnerPolicy(read OwnerPolicyFunc) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.ownerPolicy = read
 }
 
 // signatureJudge decides what can be said about the signatures of
@@ -468,15 +480,27 @@ type installTrust struct {
 	failed   bool
 	until    time.Time
 	// declare is the installation signer policy declarations are judged
-	// with, nil when no installation trust was read.
+	// with before an owner policy is read, nil when no installation trust
+	// was read; in is the installation it was made from.
 	declare *fleet.DeclarationSignerPolicy
+	in      Installation
 }
 
 // DeclarationSigners is the installation signer policy a declared
-// revision's signer is judged with, read with the installation's trust and
-// remembered with it; nil when no Trust reader is set.
-func (p *ProvenanceChecker) DeclarationSigners(ctx context.Context) *fleet.DeclarationSignerPolicy {
-	return p.installation(ctx).declare
+// revision of the bundle repository repo is judged with, read with the
+// installation's trust (remembered with it) and, unless that trust carries
+// one, the owner policy read for repo; nil when no Trust reader is set.
+func (p *ProvenanceChecker) DeclarationSigners(ctx context.Context, repo string) *fleet.DeclarationSignerPolicy {
+	t := p.installation(ctx)
+	p.mu.Lock()
+	read := p.ownerPolicy
+	p.mu.Unlock()
+	if t.declare == nil || t.declare.Unread != "" || read == nil || t.in.Owners != nil {
+		return t.declare
+	}
+	in := t.in
+	in.Owners, in.OwnersFrom = read(ctx, contract.TrimOCIScheme(repo))
+	return in.Declarers()
 }
 
 // installation is what the installation trusts, read with Trust and
@@ -506,9 +530,6 @@ func (p *ProvenanceChecker) installation(ctx context.Context) *installTrust {
 // derived from the configured registry.
 func (p *ProvenanceChecker) readInstallation(ctx context.Context) *installTrust {
 	in, err := p.Trust(ctx)
-	if p.OwnerPolicy != nil && err == nil {
-		in.Owners, in.OwnersFrom = p.OwnerPolicy(ctx)
-	}
 	if errors.Is(err, ErrNoInstallationTrust) {
 		return &installTrust{inferred: true, operator: in.Config.InferredSigner}
 	}
@@ -519,7 +540,7 @@ func (p *ProvenanceChecker) readInstallation(ctx context.Context) *installTrust 
 	}
 	cfg := in.Config
 	t := &installTrust{pins: in.Pins, source: delivery.PublisherSourceRule, unguarded: in.Unguarded, failed: in.Unguarded != "", operator: cfg.InferredSigner,
-		declare: in.Declarers()}
+		declare: in.Declarers(), in: in}
 	if cfg.Policy != "" {
 		pol, err := verifiedPolicy(ctx, p.reg, cfg, "")
 		if in.PolicyDigest != "" && (err != nil || rfcTime(in.PolicyAt).After(rfcTime(pol.At))) {

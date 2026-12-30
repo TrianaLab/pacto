@@ -34,7 +34,13 @@ func csmProv(status, source string) *BundleProvenance {
 		Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com"}, Source: "oci"}
 }
 
-func csmRule() *BundleProvenance { return csmProv(SignatureVerified, "rule") }
+// csmRule is a check a CI publisher rule accepted, for the source
+// repository the certificate attests.
+func csmRule() *BundleProvenance {
+	p := csmProv(SignatureVerified, "rule")
+	p.Signature.SignerRepository = "github.com/acme/pg"
+	return p
+}
 
 // csmFleet builds an OCI source of revs with the signer policy given.
 func csmFleet(t *testing.T, policy *DeclarationSignerPolicy, revs ...RawRevision) *Query {

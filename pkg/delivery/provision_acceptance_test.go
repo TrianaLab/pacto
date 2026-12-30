@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 const (
@@ -135,14 +137,20 @@ func listVerdict(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.MapFS, 
 // listVerdictOwnedBy is listVerdict of a bundle that names owner team team.
 func listVerdictOwnedBy(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.MapFS, policy *fleet.DeclarationSignerPolicy, team string) Result {
 	t.Helper()
+	return listVerdictAt(t, offeringsRepo, prov, fsys, policy, team)
+}
+
+// listVerdictAt is listVerdictOwnedBy of the bundle read at repo.
+func listVerdictAt(t *testing.T, repo string, prov *fleet.BundleProvenance, fsys fstest.MapFS, policy *fleet.DeclarationSignerPolicy, team string) Result {
+	t.Helper()
 	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "postgresql", Version: "17.0.0", Offering: "postgresql", Owner: contract.Owner{Team: team}},
 		Workload: contract.WorkloadService} // the service the gate's offering names (offeringRef)
 	if fsys == nil {
 		fsys = fstest.MapFS{}
 	}
 	digest := "sha256:" + strings.Repeat("c", 64)
-	rev := fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fsys}, Domain: path.Dir(offeringsRepo), RequestedRef: "oci://" + offeringsRepo + ":17.0.0",
-		ResolvedRef: "oci://" + offeringsRepo + "@" + digest, Digest: digest, Provenance: prov}
+	rev := fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fsys}, Domain: path.Dir(repo), RequestedRef: "oci://" + repo + ":17.0.0",
+		ResolvedRef: "oci://" + repo + "@" + digest, Digest: digest, Provenance: prov}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }, DeclarationSigners: policy},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
 	if err != nil {
@@ -163,6 +171,32 @@ func listVerdictOwnedBy(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.
 	return Fail
 }
 
+// declaredAt is declaredIn with its offering read at repo.
+func declaredAt(repo string, fsys fstest.MapFS, prov *fleet.BundleProvenance, policy *fleet.DeclarationSignerPolicy) PlanInput {
+	in := declaredIn(fsys, prov, policy)
+	for k, r := range in.To.ConfigRefs {
+		_, _, digest := contract.SplitOCIRef(r.Ref)
+		r.Ref = "oci://" + repo + "@" + digest
+		r.OfferingRef = r.Ref
+		in.To.ConfigRefs[k] = r
+		in.To.Bundle.Contract.Configurations[0].Ref = r.Ref
+		in.Offerings[0].Ref = r.Ref
+	}
+	return in
+}
+
+// envVerdict is the environment gate's verdict on the offering bundle at
+// repo, whose files are fsys, signature check p and record rec, under
+// policy: an offering that produces a cluster, with no range.
+func envVerdict(repo string, fsys fstest.MapFS, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+	ref := "oci://" + repo + "@sha256:" + strings.Repeat("e", 64)
+	o := EnvironmentOfferingRevision{Ref: ref, Signature: p, Record: rec, Declarers: policy, Inferred: validation.UnacceptedOffering(fsys),
+		Contract: &contract.Contract{Service: contract.Service{Name: "postgresql", Version: "1.0.0", Offering: "postgresql"},
+			Capabilities: []contract.Capability{{Type: contract.CapabilityExtension, Ref: envoffering.Capability}}}}
+	owner := EnvironmentDeclaration{Name: "dev", Offering: contract.EnvironmentOffering{Ref: ref}}
+	return gateVerdict(GateOffering, "", environmentOfferingNotes(EnvironmentInput{Name: "dev", Offering: o}, owner)).Result
+}
+
 // cloneProv is a deep copy of p: Build may bound its signers.
 func cloneProv(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 	if p == nil {
@@ -175,24 +209,50 @@ func cloneProv(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 
 // oraclePeople is, for each subjects pattern and team rule the generator
 // draws, the generated subjects it admits, written out by hand: the oracle
-// never compiles a pattern the way the code under test does.
+// never compiles a pattern the way the code under test does. A workload
+// URI or a machine account never names a person, whatever pattern admits
+// its text, so no table lists one.
 var oraclePeople = map[string][]string{
 	`[^@]+@example\.com`:   {carolSubject},
 	`^[^@]+@example\.com$`: {carolSubject},
 	`[^@]+@acme\.com`:      {"bob@acme.com"},
-	`.*`:                   {carolSubject, "bob@acme.com"}, // the workload URI matches, but names no person
+	`.*`:                   {carolSubject, "bob@acme.com"},
 }
 
-// oracleScope is where the generated offering is read. The bundle names
-// owner team t; who owns the repository is the policy's to say.
-var oracleScope = struct{ repo string }{offeringsRepo}
+// oracleRepos are the repositories the generator reads the offering
+// (service postgresql) at, each with the service its name holds, written
+// out by hand.
+var oracleRepos = []struct{ repo, holds string }{
+	{offeringsRepo, "postgresql"},
+	{"reg.example/billing/postgresql", "postgresql"},
+	{"reg.example/offerings/teamb-x", "teamb-x"},
+	{"other.example/offerings/postgresql", "postgresql"},
+}
+
+// oracleMatches is, for each repository pattern the generator draws, the
+// oracle repositories it matches, written out by hand (no path.Match).
+var oracleMatches = map[string][]string{
+	"reg.example/offerings/*":   {offeringsRepo, "reg.example/offerings/teamb-x"},
+	"reg.example/billing/*":     {"reg.example/billing/postgresql"},
+	"other.example/offerings/*": {"other.example/offerings/postgresql"},
+	"reg.example/*/*":           {offeringsRepo, "reg.example/billing/postgresql", "reg.example/offerings/teamb-x"},
+	"reg.example/*/postgresql":  {offeringsRepo, "reg.example/billing/postgresql"},
+}
+
+// oracleTeam is the one team each team spelling the generator draws names,
+// resolved by hand (no contract.TeamName).
+var oracleTeam = map[string]string{"t": "t", "Team T": "t", "teams/t": "t", "team-t": "t", "payments": "payments", "ops": "ops"}
 
 // acceptanceOracle is the acceptance rule as its text states it, written
-// apart from the code under test (no fleet helper, no compiled pattern:
-// who a pattern admits is oraclePeople): the verdict on an offering bundle
-// whose signature check is p and whose record is rec, read at
-// oracleScope.repo, under policy.
+// apart from the code under test (no fleet or contract helper, no compiled
+// pattern, no path.Match: who a pattern admits is oraclePeople, what it
+// matches oracleMatches, which team a spelling names oracleTeam): the
+// verdict on an offering bundle named postgresql whose signature check is
+// p and whose record is rec, read at repo (holding service holds), under
+// policy.
 //
+//   - A bundle read at a repository that holds another service is never
+//     accepted.
 //   - A draft is never a version. No signature check or an unknown
 //     signature is unknown.
 //   - A person declared it when a signer the reader verified and classed
@@ -202,15 +262,21 @@ var oracleScope = struct{ repo string }{offeringsRepo}
 //     humanGroups) and covers the offering: an entry naming repositories
 //     covers the repository it was read at; one naming none covers only an
 //     offering at a repository exactly one team's owner policy repositories
-//     claim, when the asker belongs to that team under its team rules (the
-//     bundle's owner.team never counts).
-//   - Whatever record it carries, a revision whose verified signer is a
-//     publisher (rule, pin, policy or release) is accepted.
+//     claim (one team's spellings are one team), when the asker belongs to
+//     that team under its team rules (the bundle's owner.team never counts).
+//   - A revision with no declaration whose verified signer is a publisher
+//     (rule, pin, policy or release) is accepted. A declared revision whose
+//     declarer is not accepted is accepted only by a publisher rule's CI
+//     signer anchored on its certificate's source repository.
 //   - Otherwise: an asker who did not sign is refused; an unread policy, or
 //     unread team rules an entry needs, is unknown; anything else refused.
-func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+func acceptanceOracle(t *testing.T, repo, holds string, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+	if holds != "postgresql" {
+		return Fail
+	}
 	publisher := p != nil && p.Signature.Status == fleet.SignatureVerified &&
 		(p.Signature.Source == "rule" || p.Signature.Source == "pin" || p.Signature.Source == "policy" || p.Signature.Source == "release")
+	scoped := publisher && p.Signature.SignerRepository != ""
 	if rec == nil || rec.Declaration == nil {
 		switch {
 		case p == nil || p.Signature.Status == fleet.SignatureUnknown:
@@ -238,6 +304,20 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 		}
 		return slices.Contains(people, subject)
 	}
+	matches := func(pattern string) bool {
+		repos, ok := oracleMatches[pattern]
+		if !ok {
+			t.Fatalf("the oracle has no hand table for repository pattern %q", pattern)
+		}
+		return slices.Contains(repos, repo)
+	}
+	team := func(spelling string) string {
+		name, ok := oracleTeam[spelling]
+		if !ok {
+			t.Fatalf("the oracle has no hand table for team %q", spelling)
+		}
+		return name
+	}
 	read := policy != nil && policy.Unread == ""
 	covered, teamsUnknown := false, false
 	if read {
@@ -249,8 +329,7 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 			}
 			if len(e.Repositories) > 0 {
 				for _, pat := range e.Repositories {
-					ok, _ := path.Match(pat, oracleScope.repo)
-					covered = covered || ok
+					covered = covered || matches(pat)
 				}
 				continue
 			}
@@ -259,23 +338,25 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 				continue
 			}
 			var owners []string
-			for team, pats := range policy.TeamRepositories {
+			for spelling, pats := range policy.TeamRepositories {
 				for _, pat := range pats {
-					if ok, _ := path.Match(pat, oracleScope.repo); ok && !slices.Contains(owners, team) {
-						owners = append(owners, team)
+					if matches(pat) && !slices.Contains(owners, team(spelling)) {
+						owners = append(owners, team(spelling))
 					}
 				}
 			}
 			if len(owners) != 1 {
 				continue
 			}
-			for _, m := range policy.Teams[owners[0]] {
-				covered = covered || m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
+			for spelling, rules := range policy.Teams {
+				for _, m := range rules {
+					covered = covered || team(spelling) == owners[0] && m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
+				}
 			}
 		}
 	}
 	switch {
-	case signed && covered, publisher:
+	case signed && covered, scoped:
 		return Pass
 	case !signed:
 		return Fail
@@ -285,37 +366,66 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 	return Fail
 }
 
+// chainDependency is a consumer dependency the chained gate is judged with:
+// on the repository of the chain's first hop or of the offering bundle,
+// and whether the offering it leads to (postgresql 1.0.0, no interfaces)
+// fails it.
+type chainDependency struct {
+	name string
+	dep  *contract.Dependency
+	fail bool
+}
+
+// chainDependencies are the dependencies the generator draws: none, one on
+// the first hop the offering satisfies, one on the first hop outside its
+// range, one on the first hop requiring an interface it lacks, and one on
+// the offering bundle outside its range. A dependency on any hop is judged
+// on the offering the chain leads to, never skipped.
+func chainDependencies(offering string) []chainDependency {
+	hop0 := "oci://reg.example/providers/pg-provider"
+	return []chainDependency{
+		{"none", nil, false},
+		{"first hop in range", &contract.Dependency{Name: "pg-provider", Ref: hop0, Compatibility: "^1.0.0"}, false},
+		{"first hop out of range", &contract.Dependency{Name: "pg-provider", Ref: hop0, Compatibility: "^9.0.0"}, true},
+		{"first hop requires db", &contract.Dependency{Name: "pg-provider", Ref: hop0, Requires: []contract.Requirement{{Interface: "db"}}}, true},
+		{"offering out of range", &contract.Dependency{Name: "postgresql", Ref: offering, Compatibility: "^9.0.0"}, true},
+	}
+}
+
 // TestOfferingAcceptanceAgainstTheOracle: over every generated revision
-// (signature status and source, verified signers and their classes, the
-// bundle's declaration), installation signer policy (issuers, subjects,
-// services scope, humanGroups, prefixes) and configuration chain (the
-// offering at the first hop, or reached through a first hop carol signed),
-// the provisioning gate and the consumable list each reach the verdict
-// the rule's text gives (acceptanceOracle), and so agree. The policies
-// draw repository scopes in and out of the offering's repository and
-// domain, entries naming no repositories against the repository owner's
-// team and another (the bundle naming the asker's team for a repository
-// another team owns included), a repository no team or two teams claim,
-// unread team rules and several entries of one issuer.
+// (signature status, source and the source repository a CI certificate
+// attests, verified signers and their classes, the bundle's declaration),
+// installation signer policy (issuers, subjects, repository scopes,
+// humanGroups, prefixes, team spellings) and the repository the offering
+// is read at (four, one holding another service), the provisioning gate,
+// the consumable list, the environment gate and the gate through a
+// configuration chain (with a consumer dependency on the first hop or the
+// offering bundle) each reach the verdict the rule's text gives
+// (acceptanceOracle), and so agree. The repository rotates with the
+// iteration, so every policy meets every repository.
 func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	bob := contract.InferredSigner{Subject: "bob@acme.com", Issuer: dexIssuer, Class: contract.SignerClassHuman}
 	workload := contract.InferredSigner{Subject: "https://github.com/acme/pg/.github/workflows/p.yml@refs/heads/main", Issuer: dexIssuer, Class: contract.SignerClassHuman}
-	signers := map[string][]fleet.VerifiedSigner{
-		"none":              nil,
-		"carol":             {{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassHuman}},
-		"carol as ci":       {{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassCI}},
-		"carol as agent":    {{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassAgent}},
-		"bob":               {{Subject: bob.Subject, Issuer: dexIssuer, Class: contract.SignerClassHuman}},
-		"workload as human": {{Subject: workload.Subject, Issuer: dexIssuer, Class: contract.SignerClassHuman}},
-		"carol and ci": {{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassHuman},
-			{Subject: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com", Class: contract.SignerClassCI}},
+	type named[T any] struct {
+		name string
+		v    T
 	}
-	bundles := map[string]fstest.MapFS{
-		"undeclared":        nil,
-		"declared carol":    declaredFS(contract.DeclarationDeclared, carol),
-		"declared bob":      declaredFS(contract.DeclarationDeclared, bob),
-		"declared workload": declaredFS(contract.DeclarationDeclared, workload),
-		"an agent's draft":  declaredFS(contract.DeclarationDraft, contract.InferredSigner{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassAgent}),
+	signers := []named[[]fleet.VerifiedSigner]{
+		{"none", nil},
+		{"carol", []fleet.VerifiedSigner{{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassHuman}}},
+		{"carol as ci", []fleet.VerifiedSigner{{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassCI}}},
+		{"carol as agent", []fleet.VerifiedSigner{{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassAgent}}},
+		{"bob", []fleet.VerifiedSigner{{Subject: bob.Subject, Issuer: dexIssuer, Class: contract.SignerClassHuman}}},
+		{"workload as human", []fleet.VerifiedSigner{{Subject: workload.Subject, Issuer: dexIssuer, Class: contract.SignerClassHuman}}},
+		{"carol and ci", []fleet.VerifiedSigner{{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassHuman},
+			{Subject: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com", Class: contract.SignerClassCI}}},
+	}
+	bundles := []named[fstest.MapFS]{
+		{"undeclared", nil},
+		{"declared carol", declaredFS(contract.DeclarationDeclared, carol)},
+		{"declared bob", declaredFS(contract.DeclarationDeclared, bob)},
+		{"declared workload", declaredFS(contract.DeclarationDeclared, workload)},
+		{"an agent's draft", declaredFS(contract.DeclarationDraft, contract.InferredSigner{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassAgent})},
 	}
 	carolEntry := carolPolicy().Signers[0]
 	unscoped := fleet.PersonSigner{Issuer: dexIssuer, Subjects: carolEntry.Subjects}
@@ -328,44 +438,65 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 		e.Repositories = patterns
 		return e
 	}
-	policies := map[string]*fleet.DeclarationSignerPolicy{
-		"none": nil, "unread": {Unread: "forbidden"}, "carol": carolPolicy(),
-		"acme":                        {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns},
-		"anyone, own team":            {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns},
-		"carol for billing":           {Signers: []fleet.PersonSigner{repos("reg.example/billing/*")}},
-		"carol for another domain":    {Signers: []fleet.PersonSigner{repos("other.example/offerings/*")}},
-		"carol, her team owns it":     {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"), TeamRepositories: tOwns},
-		"carol, another team owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("payments"), TeamRepositories: tOwns},
-		"carol, the bundle names her team, payments owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
-			TeamRepositories: map[string][]string{"payments": {"reg.example/offerings/*"}}},
-		"carol, no team claims it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t")},
-		"carol, two teams claim it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
-			TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "ops": {"reg.example/*/postgresql"}}},
-		"carol, teams not read": {Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden"},
-		"carol, second entry":   {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.example/*/*"}}, repos("reg.example/billing/*"), carolEntry}},
-		"carol, humanGroups":    {Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}},
-		"carol as system users": {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}},
+	policies := []named[*fleet.DeclarationSignerPolicy]{
+		{"none", nil}, {"unread", &fleet.DeclarationSignerPolicy{Unread: "forbidden"}}, {"carol", carolPolicy()},
+		{"acme", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns}},
+		{"anyone, own team", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns}},
+		{"carol for billing", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("reg.example/billing/*")}}},
+		{"carol for another domain", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("other.example/offerings/*")}}},
+		{"carol for every postgresql", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{repos("reg.example/*/postgresql")}}},
+		{"carol, her team owns it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"), TeamRepositories: tOwns}},
+		{"carol, another team owns it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("payments"), TeamRepositories: tOwns}},
+		{"carol, the bundle names her team, payments owns it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
+			TeamRepositories: map[string][]string{"payments": {"reg.example/offerings/*"}}}},
+		{"carol, her team spelled two ways", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("Team T"),
+			TeamRepositories: map[string][]string{"teams/t": {"reg.example/offerings/*"}}}},
+		{"carol, two spellings of her team claim it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
+			TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "team-t": {"reg.example/*/postgresql"}}}},
+		{"carol, no team claims it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t")}},
+		{"carol, two teams claim it", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
+			TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "ops": {"reg.example/*/postgresql"}}}},
+		{"carol, teams not read", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden"}},
+		{"carol, second entry", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.example/*/*"}}, repos("reg.example/billing/*"), carolEntry}}},
+		{"carol, humanGroups", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}}},
+		{"carol as system users", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}}},
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
-	sources := []string{"rule", "pin", "none", fleet.SignatureSourceOperator}
+	type signature struct{ source, repository string }
+	signatures := []signature{{"rule", ""}, {"rule", "github.com/acme/pg"}, {"pin", ""}, {"none", ""}, {fleet.SignatureSourceOperator, ""}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
 	seen := map[Result]int{}
+	turn := 0
 	for _, status := range statuses {
-		for _, source := range sources {
-			for sn, ss := range signers {
-				for bn, fsys := range bundles {
-					rec, _ := contract.ReadInferredRecord(fsys)
-					for pn, policy := range policies {
-						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: source, Signer: "ci@acme"}, Source: "oci", Signers: ss}
+		for _, sig := range signatures {
+			for _, ss := range signers {
+				for _, b := range bundles {
+					rec, _ := contract.ReadInferredRecord(b.v)
+					for _, pol := range policies {
+						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: sig.source, Signer: "ci@acme", SignerRepository: sig.repository}, Source: "oci", Signers: ss.v}
 						for _, p := range []*fleet.BundleProvenance{prov, nil} {
-							want := acceptanceOracle(t, p, rec, policy)
+							turn++
+							at := oracleRepos[turn%len(oracleRepos)]
+							next := "oci://" + at.repo + "@sha256:" + strings.Repeat("b", 64)
+							deps := chainDependencies("oci://" + at.repo)
+							dep := deps[turn%len(deps)]
+							want := acceptanceOracle(t, at.repo, at.holds, p, rec, pol.v)
 							seen[want]++
-							const at = "status %s source %s signers %q bundle %q policy %q checked %v"
-							gate := verdictOf(t, planOf(declaredIn(fsys, cloneProv(p), policy)), GateOffering).Result
-							list := listVerdict(t, cloneProv(p), fsys, policy)
-							chained := verdictOf(t, planOf(chainIn(t, chainB, fsys, map[string]*fleet.BundleProvenance{chainA: byCarol, chainB: cloneProv(p)}, policy)), GateOffering).Result
-							if gate != want || list != want || chained != want {
-								t.Errorf(at+": oracle %s, gate %s, list %s, chained gate %s", status, source, sn, bn, pn, p != nil, want, gate, list, chained)
+							chainedWant := want
+							if dep.fail {
+								chainedWant = Fail
+							}
+							gate := verdictOf(t, planOf(declaredAt(at.repo, b.v, cloneProv(p), pol.v)), GateOffering).Result
+							list := listVerdictAt(t, at.repo, cloneProv(p), b.v, pol.v, "t")
+							env := envVerdict(at.repo, b.v, cloneProv(p), rec, pol.v)
+							in := chainIn(t, next, b.v, map[string]*fleet.BundleProvenance{chainA: byCarol, next: cloneProv(p)}, pol.v)
+							if dep.dep != nil {
+								in.To.Bundle.Contract.Dependencies = []contract.Dependency{*dep.dep}
+							}
+							chained := verdictOf(t, planOf(in), GateOffering).Result
+							if gate != want || list != want || env != want || chained != chainedWant {
+								t.Errorf("status %s signature %+v signers %q bundle %q policy %q repo %s dependency %q checked %v: oracle %s (chained %s), gate %s, list %s, environment gate %s, chained gate %s",
+									status, sig, ss.name, b.name, pol.name, at.repo, dep.name, p != nil, want, chainedWant, gate, list, env, chained)
 							}
 						}
 					}

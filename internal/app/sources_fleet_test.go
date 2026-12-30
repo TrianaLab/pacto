@@ -293,6 +293,17 @@ func TestSourceVerifierPersonSigned(t *testing.T) {
 	if verifier(filepath.Join(t.TempDir(), "missing.json"))(signed) {
 		t.Fatal("trusted with no trusted root read")
 	}
+	// Team ownership never covers a data source: ana's team owning the
+	// repository under the owner policy does not make an entry naming no
+	// repositories cover it.
+	owned := &ProvenanceChecker{now: time.Now, TrustedRoot: e.root, Trust: func(context.Context) (Installation, error) {
+		return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}},
+			Owners: &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"t": {{Issuer: personIssuer, Subject: `^ana@acme\.com$`}}},
+				TeamRepositories: map[string][]string{"t": {repo}}}}, nil
+	}}
+	if e.svc.sourceVerifier(t.Context(), FleetOptions{Provenance: owned, Discover: []string{e.host + "/acme"}}, block.Facts{}, repo)(signed) {
+		t.Fatal("trusted through the team that owns its repository")
+	}
 }
 
 // TestApplierSources: the instances of every registry's pacto-sources, for

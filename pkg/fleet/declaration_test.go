@@ -30,7 +30,7 @@ func anaPolicy() *DeclarationSignerPolicy {
 }
 
 // teamT is the scope of an offering at a repository team t owns.
-var teamT = DeclarationScope{Repository: "reg.acme.io/t/db"}
+var teamT = DeclarationScope{Repository: "reg.acme.io/t/db", Service: "db"}
 
 // anaSigned is a provenance whose verified signers include ana, a person.
 func anaSigned() *BundleProvenance {

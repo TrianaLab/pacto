@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"time"
 
@@ -65,7 +66,10 @@ func notFoundReason(ref string, look *impact.RegistryLookup) string {
 }
 
 // snapshotOwnerPolicy is the one owner policy every cluster's snapshot in the
-// pacto-targets repository path carries.
+// pacto-targets repository path carries: every cluster trust scopes a key
+// to must have one (delivery.TargetSnapshotClusters), so dropping a
+// cluster's tag never leaves only the most permissive policy to compare,
+// and clusters that disagree are unknown.
 func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *delivery.TrustConfig) (*delivery.OwnerPolicy, string) {
 	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
 	var tags []string
@@ -89,6 +93,11 @@ func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *d
 			return nil, "clusters disagree on the owner policy"
 		}
 		policy, canonical = p, c
+	}
+	for _, c := range delivery.TargetSnapshotClusters(trust) {
+		if !slices.Contains(tags, delivery.TargetSnapshotTagPrefix+c) {
+			return nil, "the target snapshot of cluster " + c + ", whose key the trust config scopes to it, is missing, so the clusters' owner policies cannot all be compared"
+		}
 	}
 	return policy, ""
 }

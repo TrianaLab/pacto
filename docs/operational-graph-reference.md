@@ -1237,6 +1237,27 @@ reported it).
   Only a registry read checks signatures, so a hand-over never happens in a
   `--local` fleet or from the Kubernetes source alone. Otherwise the twin stays
   inferred and `INFERRED_LINK_IGNORED` says why and names the fix.
+- **Name and repository.** An offering revision is accepted only when its
+  service name is the last segment of the repository it was read at. The
+  consumable list, the provision and environment gates and a binding's base
+  all apply this rule, so a bundle never joins another service's offerings
+  under a name its repository does not hold.
+- **Publisher rules.** A revision whose record carries a person's
+  declaration is judged by the signer rule above. When that person is not
+  accepted, only a CI signer that a publisher rule accepts for the source
+  repository its certificate attests can still accept the revision. The
+  derived publisher rule covers every workflow on the default branch of
+  every repository in the organization, so name a publisher rule with
+  `services` when only some repositories may publish offerings.
+- **Ambient tokens.** A keyless certificate names the same person for an
+  interactive login and for that person's ambient token, such as a cached
+  device or application-default credential. An agent that holds such a token
+  can sign and push a declaration outside pacto, and the reader accepts it as
+  that person's. To close this, list in
+  [`delivery.identities.interactiveIssuers`](integrations/kubernetes/delivery-setup.md#delivery-signed-approvals)
+  the issuers that issue tokens to an interactive login alone. Only their
+  people may then declare. The list is empty by default, which lets every
+  issuer of `delivery.identities.signers` declare.
 - **A Pacto target wins.** When a Pacto target runs as the workload, or may run
   as it (two targets name it, or its cluster is unknown), the
   [Pacto target link](#when-a-contract-takes-over) decides and the declaration

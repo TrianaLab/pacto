@@ -82,7 +82,7 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	ref := "oci://" + w.host + "/payments@" + person
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
-	scope := fleet.DeclarationScope{Repository: w.host + "/payments"}
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
 	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
@@ -95,7 +95,7 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
 	}
 	// An entry naming no repositories covers only her own team's offerings.
-	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: w.host + "/platform/db"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
+	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: w.host + "/platform/db", Service: "db"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
 		t.Errorf("another team's offering: %q %s", how, reason)
 	}
 }
@@ -120,7 +120,7 @@ func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
 	write(ids, `{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com"}]}`)
 	write(owners, `{"teams":{"payments":[{"issuer":"https://accounts.google.com","subject":"^dana@example\\.com$"}]},"teamRepositories":{"payments":["`+w.host+`/payments"]}}`)
 	w.p.IdentitiesFile, w.p.OwnerPolicyFile = ids, owners
-	scope := fleet.DeclarationScope{Repository: w.host + "/payments"}
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
 	judge := func() (string, string) {
 		o := w.p.Offerings(t.Context(), []string{ref})[0]
 		how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope)
@@ -154,5 +154,46 @@ func TestPublishersOfferingsUnknownWhenUnread(t *testing.T) {
 	if o := w.p.Offerings(t.Context(), []string{ref(accepted)})[0]; o.Digest != accepted || o.Signature.Signature.Status != fleet.SignatureUnknown ||
 		!strings.Contains(o.Signature.Signature.Reason, "tuf unreachable") {
 		t.Errorf("no root: %+v", o)
+	}
+}
+
+// TestPublishersOfferingsScopedByTheRepositorysService: the operator judges
+// an offering's signer for the service its repository holds, so a
+// publisher rule's services scope offerings as the client's check scopes
+// them: a rule for payments accepts the offering at .../payments and one
+// for orders does not (the operator judged every offering for no service,
+// so a scoped rule accepted none and only an unscoped rule ever applied).
+func TestPublishersOfferingsScopedByTheRepositorysService(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	signed := w.push("1.0.0", "", w.ci(acmeSubject, acmeRepo))
+	ref := "oci://" + w.host + "/payments@" + signed
+	for services, want := range map[string]string{"payments": fleet.SignatureVerified, "orders": fleet.SignatureUnverified} {
+		w.p.Rule.Services = []string{services}
+		if s := w.p.Offerings(t.Context(), []string{ref})[0].Signature.Signature; s.Status != want {
+			t.Errorf("a rule for %s: %+v, want %s", services, s, want)
+		}
+	}
+}
+
+// TestPublishersOfferingsInteractiveIssuers: the mounted identity policy's
+// interactiveIssuers reach the policy offerings are judged with: a person
+// signing through an issuer it leaves out never declares.
+func TestPublishersOfferingsInteractiveIssuers(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
+	ref := "oci://" + w.host + "/payments@" + person
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
+	ids := filepath.Join(t.TempDir(), "identities.json")
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Service: "payments"}
+	for issuers, accepted := range map[string]bool{`[]`: true, `["https://login.example"]`: false, `["https://accounts.google.com"]`: true} {
+		if err := os.WriteFile(ids, []byte(`{"interactiveIssuers":`+issuers+`,"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com","repositories":["`+w.host+`/*"]}]}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		w.p.IdentitiesFile = ids
+		o := w.p.Offerings(t.Context(), []string{ref})[0]
+		if how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); (how == fleet.AcceptanceDeclaration) != accepted {
+			t.Errorf("interactiveIssuers %s: %q %s", issuers, how, why)
+		}
 	}
 }

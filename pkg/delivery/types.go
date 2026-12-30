@@ -568,6 +568,14 @@ type ClassPolicy struct {
 	// is an agent. Empty, people and agents are told apart by how they sign
 	// in (ClassifyBy).
 	HumanGroups []string `json:"humanGroups,omitempty"`
+	// InteractiveIssuers, when set, are the only issuers whose people may
+	// declare an offering or a service's cluster facts: issuers that issue
+	// tokens only to an interactive login. A keyless certificate names the
+	// same person for a login and for that person's ambient token (a cached
+	// device or application-default credential), so no reader can tell
+	// them apart otherwise. Empty (the default), every issuer of Signers
+	// counts.
+	InteractiveIssuers []string `json:"interactiveIssuers,omitempty"`
 	// GateProviders names the type of each gate provider the chart
 	// configures (delivery.gates.providers), never its URL or signers, so a
 	// client's plan reads which checks run on an eval provider as the

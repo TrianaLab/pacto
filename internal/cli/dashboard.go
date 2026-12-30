@@ -166,7 +166,6 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 
 			fopts := dashboardFleetOptions(dir, repos, namespaces, observation, det)
 			fopts.Provenance.Trust = publisherTrust(cmd, d, det.detected)
-			fopts.Provenance.OwnerPolicy = dashboardOwnerPolicy(svc.OwnerPolicyPath)
 			fopts.LiveEdges.Receiver = receiver
 			fopts.ClusterJoins = dashboardJoins(d, clusterCfg, det.detected, v.GetString("dashboard.delivery-namespace"))
 			configured := configuredSources(fopts)

@@ -228,6 +228,30 @@ func OpenTargetSnapshot(bundle []byte, trust *TrustConfig, open func(TrustedKey)
 	return st, v, nil
 }
 
+// TargetSnapshotClusters are the clusters trust expects a target snapshot
+// of: each literal cluster UID a record key that is not revoked is scoped
+// to (a stream pattern that starts with it and covers its snapshot
+// stream). A pattern whose cluster segment holds a wildcard names no
+// cluster it could list. A reader that compares the clusters' snapshots
+// (the owner policy) reads one of these missing as unknown: whoever can
+// delete tags in the registry never chooses which clusters are compared.
+func TargetSnapshotClusters(trust *TrustConfig) []string {
+	var out []string
+	for _, k := range trust.Keys {
+		if k.Role != "" || k.UntilRecord != "" {
+			continue
+		}
+		for _, p := range k.Streams {
+			c, _, _ := strings.Cut(p, "/")
+			if c != "" && !strings.ContainsAny(c, `*?[\`) && covers([]string{p}, TargetSnapshotStream(c)) {
+				out = append(out, c)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
 // scopedTo reports whether one of patterns starts with the literal cluster
 // UID and covers stream.
 func scopedTo(patterns []string, cluster, stream string) bool {

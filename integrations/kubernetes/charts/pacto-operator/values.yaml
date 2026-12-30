@@ -1303,6 +1303,12 @@ delivery:
     # settings declaration, agent-access grant or adoption step, with delivery off too. Privacy: public-good Fulcio logs every certificate,
     # the approver's email included, to Certificate Transparency.
     signers: []
+    # -- Issuers whose people may declare an offering or a service's cluster facts, when set. List
+    # only issuers that issue tokens to an interactive login alone. A keyless certificate names the
+    # same person for a login and for that person's ambient token (a cached device or
+    # application-default credential), so an agent holding such a token could otherwise declare as
+    # the person outside pacto. Empty, every issuer of `signers` may declare.
+    interactiveIssuers: []
 
   recorder:
     # -- (bool or null) Run the recorder, which writes a signed record of every concluded operation

@@ -34,33 +34,46 @@ func TestProvenanceListsVerifiedSigners(t *testing.T) {
 
 // TestProvenanceDeclarationSigners: the installation signer policy comes
 // with the installation's trust; none is read without a Trust reader, and a
-// trust that cannot be read is an unread policy.
+// trust that cannot be read is an unread policy. Every checker reads the
+// owner policy for the repository judged: the signed target snapshots by
+// default (here no trust config verifies them, so who belongs to a team is
+// unknown and says why), a Service's reader once one is set.
 func TestProvenanceDeclarationSigners(t *testing.T) {
 	t.Parallel()
 	pc := newProvenanceChecker(descRegistry{})
-	if pc.DeclarationSigners(t.Context()) != nil {
+	if pc.DeclarationSigners(t.Context(), "ghcr.io/acme/pg") != nil {
 		t.Fatal("no Trust reader read a policy")
 	}
 	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, SignersUnread: ""}, nil)
+	if got := pc.DeclarationSigners(t.Context(), "ghcr.io/acme/pg"); got == nil || !strings.HasPrefix(got.TeamsUnread, "trust missing") {
+		t.Fatalf("the default reader reads the target snapshots: %+v", got)
+	}
 	// The whole signer reaches the policy: one signer policy type end to end.
+	pc.withOwnerPolicy(nil)
 	want := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, TeamsUnread: "no owner policy was read"}
-	if got := pc.DeclarationSigners(t.Context()); !reflect.DeepEqual(got, want) {
+	if got := pc.DeclarationSigners(t.Context(), "ghcr.io/acme/pg"); !reflect.DeepEqual(got, want) {
 		t.Fatalf("policy %+v", got)
 	}
-	// The owner policy's team rules, when a reader of it is set, make the
-	// team members a signer entry naming no repositories covers.
-	pc.trust = nil
-	pc.OwnerPolicy = func(context.Context) (*delivery.OwnerPolicy, string) {
+	// The owner policy's team rules, read for the repository judged, make
+	// the team members a signer entry naming no repositories covers.
+	var asked string
+	pc.withOwnerPolicy(func(_ context.Context, repo string) (*delivery.OwnerPolicy, string) {
+		asked = repo
 		return &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"pay": {{Issuer: provIssuer, Subject: `^ana@acme\.com$`}}}}, ""
-	}
+	})
 	want.Teams, want.TeamsUnread = map[string][]fleet.TeamMember{"pay": {{Issuer: provIssuer, Subject: `^ana@acme\.com$`}}}, ""
-	if got := pc.DeclarationSigners(t.Context()); !reflect.DeepEqual(got, want) {
-		t.Fatalf("policy with teams %+v", got)
+	if got := pc.DeclarationSigners(t.Context(), "oci://ghcr.io/acme/pg"); !reflect.DeepEqual(got, want) || asked != "ghcr.io/acme/pg" {
+		t.Fatalf("policy with teams %+v, read for %q", got, asked)
 	}
-	pc.OwnerPolicy = nil
+	// An owner policy the trust reader carries wins.
+	pc.trust = nil
+	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, Owners: &delivery.OwnerPolicy{}}, nil)
+	if got := pc.DeclarationSigners(t.Context(), "ghcr.io/acme/pg"); got.Teams == nil || len(got.Teams) != 0 {
+		t.Fatalf("the trust's owner policy %+v", got)
+	}
 	pc.trust = nil
 	trustingIn(pc, Installation{}, errors.New("forbidden"))
-	if got := pc.DeclarationSigners(t.Context()); got == nil || got.Unread != "forbidden" {
+	if got := pc.DeclarationSigners(t.Context(), "ghcr.io/acme/pg"); got == nil || got.Unread != "forbidden" {
 		t.Fatalf("unread policy %+v", got)
 	}
 }

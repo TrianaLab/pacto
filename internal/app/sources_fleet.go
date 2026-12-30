@@ -127,8 +127,9 @@ func (s *Service) heldSources(ctx context.Context, opts FleetOptions, facts bloc
 // sourceVerifier reports whether the instance at repo@digest is signed by
 // someone the installation trusts to publish data sources: a publisher
 // blocks.publishers names with kind source (its key or keyless identity),
-// or a person the installation signer policy allows. Nothing read trusts
-// nobody: unknown is never positive.
+// or a person the installation signer policy takes through an entry whose
+// repositories name repo (team ownership never covers a data source).
+// Nothing read trusts nobody: unknown is never positive.
 func (s *Service) sourceVerifier(ctx context.Context, opts FleetOptions, facts block.Facts, repo string) func(digest string) bool {
 	caller := BlockCallerOf(ctx)
 	caller.Facts = facts
@@ -160,10 +161,14 @@ func (s *Service) sourceVerifier(ctx context.Context, opts FleetOptions, facts b
 			return false
 		}
 		signers, _ := publish.SignersOf(ctx, reg, tm, caller.Declare.Signing.TrustedRoot == "", repo, digest)
+		// A data source has no owner team: only a signer entry whose
+		// repositories name the repository it was verified at covers it,
+		// so the entries naming none, which the owner policy's team
+		// ownership would scope, are left out.
+		named := *policy
+		named.Signers = slices.DeleteFunc(slices.Clone(policy.Signers), func(e fleet.PersonSigner) bool { return len(e.Repositories) == 0 })
 		return slices.ContainsFunc(signers, func(id delivery.PublisherIdentity) bool {
-			// A data source has no owner team: only a signer entry whose
-			// repositories name the repository it was verified at covers it.
-			return policy.Covers(contract.InferredSigner{Subject: id.Subject, Issuer: id.Issuer}, fleet.DeclarationScope{Repository: contract.OCIRepository(repo)}) == ""
+			return named.Covers(contract.InferredSigner{Subject: id.Subject, Issuer: id.Issuer}, fleet.DeclarationScope{Repository: contract.OCIRepository(repo)}) == ""
 		})
 	}
 }
