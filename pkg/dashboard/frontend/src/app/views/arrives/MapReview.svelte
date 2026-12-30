@@ -19,7 +19,9 @@
   import { proposedSaid } from '../../kit/propose.ts';
   import OwnerLine from '../../kit/OwnerLine.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
-  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
+  import { FieldCheck } from '../../kit/fieldCheck.svelte.ts';
+  import { holding } from '../../kit/validation.ts';
+  import { edLoad, edSave, edFrom, edGraph, edAsked, edCode, mapYaml, mapChanges, mapRefusals, readClusterNames, readClusterLabels, readEnvOfferings, selMatch, edSaveCode, edKey, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import type { ClusterLabels } from '../../data/builder/reads.ts';
   import { fact, factSaid } from '../../data/facts.registry.ts';
   import { homeScope } from '../../data/shell/home.ts';
@@ -104,6 +106,12 @@
   // the draft's changes, held here: the objects it changes and the fields under them
   // whether the open draft changes anything (the person's own edits: listed under Review, never counted here)
   const pending = $derived(sentences.length > 0);
+  // path graph (run 52754829273): a draft the platform map plan refuses (a step moved so environments take their versions
+  // from each other) holds Review with that refusal before the press, as every form's Review is held by its first
+  // refusal (kit/validation holding), instead of opening a drawer that only then says the change cannot publish. The
+  // typed Code plans itself in the drawer
+  const fc = new FieldCheck(() => (map && d && pending && !code ? mapRefusals(map, d) : null), () => '');
+  const refused = $derived(holding(fc.refusals ?? []));
 </script>
 
 {#if said && !pending}<p class="more" role="status" data-bk-asked="1">{said}</p>{/if}
@@ -113,7 +121,7 @@
     <!-- R5-04 (RC50): a person who may publish and a person who asks alike open the one Review and publish; an ask sends
          the planned change to team platform from it, after the same fresh sign-in. An agent reads that agents propose -->
     {#if actor().agent}{@render edit()}<p class="bk-n"><OwnerLine owner={PLATFORM} asks={[{ label: 'Publish the changes', change }]} primary onasked={asked} /></p>
-    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" owner={PLATFORM} home="#/build/path" {sentences} {holds} drawer {edit} />{/if}
+    {:else}<ChangeFlow {flow} kind="ladder" name="platform-map" owner={PLATFORM} home="#/build/path" {sentences} {holds} drawer {edit} blocked={refused} />{/if}
     {#if said && pending}<p class="more" role="status">{said}</p>{/if}
     {#if unErr}<RefusalNote r={unErr} />{/if}
   </div>
