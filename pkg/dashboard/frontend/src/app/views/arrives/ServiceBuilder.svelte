@@ -216,14 +216,19 @@
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
   // ownWant carries no owner since R13-01 (it asks of the reader's own objects, MINE): a new service with no owner named is
   // the team the server reads for what the reader makes (mineTeam), and its permission is asked of MINE (mayNew)
-  const svcTeam = $derived(model ? model.team : svcV.owner || mineTeam());
+  const teamOf = (n?: CNode) => (n ? n.owner || n.base?.owner || owners[n.name] || '' : '');
+  // teamOf: a service block's team as its form starts from (its own pick, its published base, the fleet's owner). The drawn
+  // service's team is its own block's, never the form's of the block selected: placing api-gateway beside an adopted
+  // legacy-billing selected it, and Try in a temporary environment then asked team platform-foundations (path-graph alike)
+  const drawnTeam = $derived(teamOf(c.nodes.find((n) => n.kind === 'service' && n.name === scope)));
+  const svcTeam = $derived(model ? model.team : drawnTeam || mineTeam());
   // audit r3 W03 (RC02): the one permission result (kit/acting mayDraft) decides up front: a view-only person or an agent
   // builds nothing; a person off the owning team draws a draft the team reviews
   // placed: the block the person placed last, which the drawing brings into view when nothing is selected (a block the
   // builder connects for them leaves the selection empty, and was left cut off at the drawing's edge)
   let placed = $state('');
   const drawWant = $derived<Want>(svcTeam ? { owner: svcTeam, verb: 'edit', what: scope || 'the service' } : ownWant('create', scope || 'a new service'));
-  const drawMay = $derived(model || svcV.owner ? mayDraft(svcTeam, scope || 'the service') : mayNew('create', 'a new service'));
+  const drawMay = $derived(model || drawnTeam ? mayDraft(svcTeam, scope || 'the service') : mayNew('create', 'a new service'));
   // RC85: while the answer loads nothing is drawn as editable (busy), and no refusal is said
   const can = $derived(when(drawMay, { loading: false, allowed: true, refused: false }));
   // undo: reactive, so Undo says "Nothing to undo yet." exactly while the stack is empty (kit/Act)
@@ -640,7 +645,6 @@
   // (one per refusal of probe.errs, in its order: the call's own, then each plan's)
   const refusedNode = (svcName: string, r: { configuration?: string }) => { const svc = c.nodes.find((n) => n.kind === 'service' && n.name === svcName); return (r.configuration && c.nodes.find((n) => n.kind === 'offering' && n.name === r.configuration && ownerOf(c, n.id) === svc?.id)) || svc; };
   const refusedNodes = $derived([...(probe.refused ? [undefined] : []), ...probe.plans.flatMap((p) => [...(p.refused ? [p.refused] : []), ...(p.plan?.refusals ?? [])].map((r) => refusedNode(p.c.name ?? '', r)))]);
-  const teamOf = (n: CNode) => n.owner || owners[n.name] || '';
   // R14-01 (RC85): a published service's owner, one field read by its owner line and its Remove alike, stated once
   const pubOwnerOf = (n: CNode) => n.base?.owner || owners[n.name] || '';
   // the service's panel already states its owner (data-cb-owner), so a removal menu inside it never says it again
@@ -1633,7 +1637,7 @@
   $effect(() => void readTeams().then((x) => (teams = x), () => {}));
   // the name is the node's, followed (nm): a rename the name check applies after anything else reset the form (the
   // session's owner landing while the check ran) shows the new name in the form and the drawing (typed), never the old one
-  $effect.pre(() => { const n = selN, b = n?.base, nm = n?.name; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: nm } : {}), owner: n.owner ?? b?.owner ?? owners[n.name] ?? '', domain: n.domain ?? b?.domain ?? '' }; }); });
+  $effect.pre(() => { const n = selN, b = n?.base, nm = n?.name; if (n?.kind === 'service') untrack(() => { svcV = { ...(isNewN(n) ? { name: nm } : {}), owner: teamOf(n), domain: n.domain ?? b?.domain ?? '' }; }); });
   function setOwn(n: CNode, k: string, raw: string) {
     const v = raw.trim();
     if (k === 'name') return rename(n, v);

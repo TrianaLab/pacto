@@ -53,3 +53,24 @@ it('a click while the run its own click started is busy is a repeat: dropped, so
   document.querySelector('button')!.click(); flushSync();
   expect(log, 'a later click acts again').toEqual(['click', 'click']);
 });
+
+// r17 M4 (CI): the builder's plan of a new service ran past 4 s on a hosted runner, and a kept click that expired then
+// opened nothing. A kept click waits as long as the action is busy; only a reason appearing drops it
+it('a kept click runs however long the action stays busy, and a reason appearing drops it', async () => {
+  const { vi } = await import('vitest');
+  vi.useFakeTimers();
+  try {
+    const log: string[] = [];
+    const p = $state({ busy: true, why: '', action: 'local', children: label, onclick: () => log.push('click') });
+    app = mount(Act, { target: document.body, props: p as never });
+    flushSync();
+    document.querySelector('button')!.click();
+    vi.advanceTimersByTime(60_000);
+    p.busy = false; flushSync(); vi.runAllTimers();
+    expect(log).toEqual(['click']);
+    p.busy = true; flushSync();
+    document.querySelector('button')!.click();
+    p.why = 'Add or change something first.'; p.busy = false; flushSync(); vi.runAllTimers();
+    expect(log, 'a reason drops the kept click').toEqual(['click']);
+  } finally { vi.useRealTimers(); }
+});

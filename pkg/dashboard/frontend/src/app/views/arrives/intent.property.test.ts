@@ -58,3 +58,14 @@ it('offers Discard draft for every kept draft, never behind the permission', () 
   const at = src.indexOf('data-cb-discard-draft="1"');
   expect(src.slice(at - 200, at)).not.toMatch(/\{#if can\}/);
 });
+
+// path-graph (alike, the adopted legacy-billing): svcV is the selected block's form, so a permission that read it followed
+// the selection: placing api-gateway asked team platform-foundations for Try in a temporary environment, placing another
+// service asked its own team. Every permission the builder asks (a Want, may, mayDraft, mayNew, canAct) is of the drawn
+// service's team (svcTeam, drawnTeam from its own block), never of whichever block is selected
+it('asks every permission of the drawn service\'s team, never of the selected block\'s form', () => {
+  const stmts = src.split(/\n/).filter((l) => /\b(Want\b|may\(|mayDraft\(|mayNew\(|canAct\(|svcTeam\b|drawnTeam\b)/.test(l) && /\$derived|=>|const /.test(l) && !/^\s*\/\//.test(l));
+  expect(stmts.length).toBeGreaterThan(3);
+  expect(stmts.filter((l) => /\bsvcV\b/.test(l) && !/ownerLossWords/.test(l))).toEqual([]);
+  expect(src).toMatch(/const svcTeam = \$derived\(model \? model\.team : drawnTeam \|\| mineTeam\(\)\)/);
+});
