@@ -60,8 +60,12 @@ const pk = (route) => pageKey(route.replace(/^#/, '').split('?')[0] || '/');
 const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // homeRx: a home route as a regex over a page key: ":name" one segment (vals[name] when the figure names that object), "*"
 // one segment, a trailing "/*" any rest. A home covers no sub-page the router does not fold into it
-export const homeRx = (h, vals = {}) => { const segs = pk(h).split('/'); const tail = segs.length > 1 && segs.at(-1) === '*' ? (segs.pop(), '(?:/.*)?') : '';
+const homeRx = (h, vals = {}) => { const segs = pk(h).split('/'); const tail = segs.length > 1 && segs.at(-1) === '*' ? (segs.pop(), '(?:/.*)?') : '';
   return new RegExp('^' + segs.map((s) => (s === '*' ? '[^/]+' : s[0] === ':' ? (vals[s.slice(1)] != null ? esc(vals[s.slice(1)]) : '[^/]+') : esc(s))).join('/') + tail + '$'); };
+// onHome: route (an address or a link's href, with its # and query) is on home's page. homeRx is a regex over a page key
+// (pk), never over an address: a caller that tested an address with it never matched a home (stress.spec's total check
+// read every link to the Audit log as leading nowhere), so only this and the rules here test it
+export const onHome = (home, route) => homeRx(home).test(pk(route.replace(/^[^#]*/, '')));
 // SCOPE_HOMES: a population taken over ONE object's scope is counted on that object's page (pkg/facts scopeHomes, written
 // to testdata/facts-scope-homes.json by TestScopeHomesGolden): its dimensions joined by "+", each ":name" its value. A key
 // over {object} is at home on its own key's home with that object in its ":name" segments (homeVals)

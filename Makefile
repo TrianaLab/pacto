@@ -273,7 +273,7 @@ FN_GREP ?=
 FN_SPECS ?=
 test-browser-functional:
 	cd pkg/dashboard/frontend && npm ci --ignore-scripts
-	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
+	$(if $(filter gate all,$(FN_LEG)),cd pkg/dashboard/frontend && node --test e2e-functional/*.test.mjs && node e2e-functional/copy-lint.mjs && node e2e-functional/gate.mjs)
 	$(if $(filter crawl journeys detectors paths facts all,$(FN_LEG)),$(MAKE) -C examples/demo build && cd pkg/dashboard/frontend && npx playwright install chromium)
 	$(if $(filter journeys all,$(FN_LEG)),CGO_ENABLED=0 go build -o $(CURDIR)/.functional-pacto ./cmd/pacto)
 	$(if $(filter crawl all,$(FN_LEG)),cd pkg/dashboard/frontend && FN_PORT=$(FN_PORT) FN_SHARD=$(FN_SHARD) bash e2e-functional/crawl.sh)

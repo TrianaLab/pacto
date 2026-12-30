@@ -6,7 +6,7 @@ import { loaded, machineFactor } from './page';
 import { overlapCheck } from './iso-overlap';
 import { whitespaceCheck, oneOfEachFamily } from './whitespace';
 import { itemPk } from '../src/app/data/api/findings';
-import { HOMES, homeRx } from '../e2e-functional/fact-divergence-lib.mjs';
+import { HOMES, onHome } from '../e2e-functional/fact-divergence-lib.mjs';
 
 // The cardinality stress harness (#600 M13b2, maintainer 2026-12-05): every route of the use-case catalog
 // (e2e-functional/use-cases.yaml, opened at its e2e-functional/route-map.yaml address, the story's own names) at 1280x800,
@@ -156,7 +156,6 @@ const LABELS = 'h1,h2,h3,h4,h5,h6,summary,caption,legend,label,th,dt,dd,button,a
 // findings, the services with a contract and the ones only found running
 const READ_KEY: [RegExp, string][] = [[/^GET \/api\/audit\?/, 'audit.events'], [/^GET \/api\/fleet\/attention\?/, 'findings.open'],
   [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=declared\b/, 'services.declared'], [/^GET \/api\/fleet\/entities\?(?=.*\bkinds=service\b).*\bdeclaration=inferred\b/, 'services.inferred']];
-const pathOf = (h: string) => h.replace(/^[^#]*/, '').split('?')[0].replace(/\/$/, '') || '#';
 const homeOfRead = (p: string): string => { const k = READ_KEY.find(([re]) => re.test(p))?.[1]; return k ? (HOMES as Record<string, string>)[k] ?? '' : ''; };
 
 async function totalProblems(page: Page, mark: number): Promise<string[]> {
@@ -181,8 +180,8 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
     if (r.total === undefined || POLLS.has(r.path) || (held.get(walkKey(r.path)) ?? 0) >= r.total) continue;
     const n = r.total;
     const home = homeOfRead(r.path);
-    if (home && !homeRx(home.replace(/\/$/, '') || '#').test(pathOf(here))) {
-      if (!links.some((l) => l.bare && homeRx(home.replace(/\/$/, '') || '#').test(pathOf(l.href)))) out.push(`${r.path} lists part of what ${home} counts, and no link there with no number leads to it`);
+    if (home && !onHome(home, here)) {
+      if (!links.some((l) => l.bare && onHome(home, l.href))) out.push(`${r.path} lists part of what ${home} counts, and no link there with no number leads to it`);
       continue;
     }
     const forms = [String(n), n.toLocaleString('en-US'), `${Math.round(n / 1000)}k`, `${(n / 1000).toFixed(1)}k`, `${Math.round(n / 1000)}K`, `${(n / 1000).toFixed(1)}K`];
