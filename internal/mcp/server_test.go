@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -127,18 +126,9 @@ func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 
 func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
-		// The agent context sentence opens every server that serves the flow
-		// prompts (the publish server serves none); the remote text follows.
-		got := strings.TrimPrefix(catalogSession(t, server).InitializeResult().Instructions, positioning.Text()+"\n\n")
-		// the restart line, when the server lacks fleet reads or delivery, opens them (cold test 6, B5)
-		if strings.HasPrefix(got, "This server does not serve ") {
-			_, got, _ = strings.Cut(got, "\n\n")
-		}
-		if strings.HasPrefix(got, "Read "+agentContextURI) {
-			_, got, _ = strings.Cut(got, "\n\n")
-		}
-		if !strings.HasPrefix(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
-			t.Errorf("%s: instructions do not open with the remote text: %q", name, got)
+		// the remote guidance is the agent context's; the instructions name only served tools (compose_test.go)
+		if got := agentContextOf(t, server); !strings.Contains(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
+			t.Errorf("%s: the agent context lacks the remote text", name)
 		}
 	}
 	rest := strings.Replace(remoteInstructions, remoteAuthoringSentence, "", 1)
@@ -149,9 +139,6 @@ func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	}
 	if !strings.Contains(remoteInstructions, "pacto_edit and pacto_check run beside the agent") {
 		t.Error("remote instructions do not say where the file tools run")
-	}
-	if !strings.HasPrefix(baseFor(Authoring{}), stdioInstructions) {
-		t.Error("a stdio server lost its authoring instructions")
 	}
 }
 

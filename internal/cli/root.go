@@ -21,7 +21,6 @@ import (
 	"github.com/trianalab/pacto/v5/internal/authn"
 	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
-	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/ebpf"
 	"github.com/trianalab/pacto/v5/internal/runtimewatch/evalsink"
@@ -36,6 +35,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -172,10 +172,9 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	v := viper.New()
 
 	root := &cobra.Command{
-		Use:   "pacto",
-		Short: positioning.Tagline,
-		Long: positioning.Text() + "\n\nA contract (pacto.yaml) describes one service: who owns it, what it offers, which services it calls and which of their versions it accepts. Its delivery component, which ships the changes the contract graph clears, is opt-in and runs on Kubernetes.\n\n" +
-			"What you can build:\n" + block.TaskIndexCLI() + "\n" + pactomcp.ToolFamilyModes(),
+		Use:           "pacto",
+		Short:         positioning.Tagline,
+		Long:          positioning.Text() + "\n\n" + startHere(),
 		SilenceUsage:  true,
 		SilenceErrors: true,
 	}
@@ -333,9 +332,39 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
+	groupCommands(root)
 	attachBanner(root, d)
 	wrapJSONExit(root, v)
 	return root
+}
+
+// startHere is root help's "Start here": each Start task's command and
+// name, from the task registry.
+func startHere() string {
+	var b strings.Builder
+	b.WriteString("Start here:")
+	for _, t := range tasks.Start() {
+		fmt.Fprintf(&b, "\n  %-16s %s", "pacto "+t.Command, t.Name)
+	}
+	return b.String()
+}
+
+// commandGroups are the steps of the promise root help groups commands by.
+var commandGroups = []*cobra.Group{{ID: "see", Title: "See:"}, {ID: "gate", Title: "Gate:"}, {ID: "deliver", Title: "Deliver:"}}
+
+// groupCommands puts each top-level command in the group of the first task
+// that runs it (tasks.Tasks); a command no task runs stays ungrouped, a
+// hole pkg/tasks/testdata/gaps.yaml names.
+func groupCommands(root *cobra.Command) {
+	root.AddGroup(commandGroups...)
+	for _, c := range root.Commands() {
+		for _, t := range tasks.Tasks() {
+			if first, _, _ := strings.Cut(t.Command, " "); first == c.Name() {
+				c.GroupID = t.Group
+				break
+			}
+		}
+	}
 }
 
 // sendUpdate posts an update-check result without ever blocking. The channel is

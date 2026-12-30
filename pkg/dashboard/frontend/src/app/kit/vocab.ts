@@ -2,7 +2,7 @@
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
 import GATES from '../../lib/generated/gates.json' with { type: 'json' };
 import NAMES from '../../lib/generated/names.json' with { type: 'json' };
-import { builderHref, NEW_SERVICE_WORD } from './doors.ts';
+import { builderHref, DOOR_TITLE } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];
 // sigOf reads a verdict, or an event whose dangling flag outranks its verdict, as the server words it (pkg/facts States
@@ -71,10 +71,12 @@ export const NEW_LADDER = '#/build/path?new=ladder';
 export type Door = 'service' | 'platform' | 'catalog';
 // lv: the levels a door opens, as [first, last] of BUILD_LEVELS (numbered from 1); none for the platform, apart from them.
 // Each card names every level it opens with that level's one line (cold test 13 C22), never a bare range.
-export const BUILD_DOORS: { id: Door; t: string; says: string; h: string; lv?: [number, number] }[] = [
-  { id: 'service', t: NEW_SERVICE_WORD, says: 'Start a new service or change one.', h: builderHref({}, 'build'), lv: [1, 1] },
-  { id: 'platform', t: 'The platform', says: 'Where services run and under which rules.', h: '#/build/path' },
-  { id: 'catalog', t: 'The catalog', says: 'What teams can use, as deep as you need:', h: '#/build/catalog', lv: [2, 5] },
+// Each door's title is the task registry's (pkg/tasks Doors, mirrored in doors.json by TestTasksMirror, #706 B4); its
+// line is DOOR_LINE, which only Build and its Create menu load; its address and levels stay here.
+export const BUILD_DOORS: { id: Door; t: string; h: string; lv?: [number, number] }[] = [
+  { id: 'service', t: DOOR_TITLE.service, h: builderHref({}, 'build'), lv: [1, 1] },
+  { id: 'platform', t: DOOR_TITLE.platform, h: '#/build/path' },
+  { id: 'catalog', t: DOOR_TITLE.catalog, h: '#/build/catalog', lv: [2, 5] },
 ];
 // Where each create goal starts, and the door it belongs to: one start per goal, so no goal is reached two ways (the
 // goal-divergence test in arrives.test.ts holds every Build word, menu item and palette command to this table)

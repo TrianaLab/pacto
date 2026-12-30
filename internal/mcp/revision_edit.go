@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // RevisionEdit is what an edit of a published revision answers as its
@@ -49,7 +50,7 @@ type ImpactNext struct {
 func (r RevisionEdit) AtRegistry(registry string) any {
 	if r.ImpactUnknown != "" && registry != "" {
 		r.ImpactNext = &ImpactNext{CLI: "pacto block list --registry " + registry + " --kind service",
-			MCP: "ask the person to restart this server as pacto mcp --fleet --index " + IndexOf(registry) + " --registry " + registry + ", then plan again"}
+			MCP: "ask the person to restart this server as pacto mcp --fleet --index " + tasks.IndexOf(registry) + " --registry " + registry + ", then plan again"}
 	}
 	return r
 }

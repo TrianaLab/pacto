@@ -11,7 +11,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // useCase is one use case of the dashboard's catalog, with its CLI and
@@ -65,7 +65,7 @@ func TestEveryWriteGoalHasAnAgentPath(t *testing.T) {
 			}
 		}
 	}
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Tasks() {
 		for _, g := range task.Goals {
 			u, ok := byID[g]
 			if !ok {
@@ -91,7 +91,7 @@ func TestEveryWriteGoalHasAnAgentPath(t *testing.T) {
 func TestTaskExamplesNameRequiredArguments(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
 	call := regexp.MustCompile(`(pacto_[a-z_]+) \{([^}]*)`)
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Tasks() {
 		for _, m := range call.FindAllStringSubmatch(task.MCP, -1) {
 			tl := tools[m[1]]
 			if tl == nil {
@@ -128,7 +128,7 @@ func TestTaskFlagsAreToolArguments(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
 	flag := regexp.MustCompile(`--([a-z][a-z-]*)`)
 	plan := regexp.MustCompile(`pacto block plan ([a-z-]+)/`)
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Tasks() {
 		if p := plan.FindAllStringSubmatch(task.CLI, -1); len(p) > 0 && p[len(p)-1][1] == "service" && task.Level != 1 {
 			t.Errorf("task %q plans a service edit but reads level %d", task.Name, task.Level)
 		}

@@ -10,21 +10,11 @@ import (
 )
 
 // TestInstructionsOpenWithThePromise: every server shape's instructions
-// open with the promise block (product review #706, section 2), then the
-// agent context sentence on a server that serves the flow prompts.
+// open with the promise block (product review #706, section 2).
 func TestInstructionsOpenWithThePromise(t *testing.T) {
-	for name, server := range instructionCombos(t) {
-		instr := catalogSession(t, server).InitializeResult().Instructions
-		rest, ok := strings.CutPrefix(instr, positioning.Text()+"\n\n")
-		if !ok {
+	for name, server := range everyShape(t) {
+		if instr := catalogSession(t, server).InitializeResult().Instructions; !strings.HasPrefix(instr, positioning.Text()+"\n\n") {
 			t.Errorf("%s: instructions open %q", name, instr[:min(80, len(instr))])
-			continue
-		}
-		if strings.HasPrefix(rest, "This server does not serve ") {
-			_, rest, _ = strings.Cut(rest, "\n\n")
-		}
-		if strings.Contains(instr, agentContextSentence()) && !strings.HasPrefix(rest, agentContextSentence()) {
-			t.Errorf("%s: the agent context sentence does not follow the promise: %q", name, rest[:min(80, len(rest))])
 		}
 	}
 }

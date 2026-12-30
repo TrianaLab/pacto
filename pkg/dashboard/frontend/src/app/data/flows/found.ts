@@ -3,7 +3,7 @@
 // catalog, an unclaimed external system owned from its page. Every door that offers to bring one in says FOUND_VERB and
 // opens foundHome, so no kind is offered under two verbs (Offer it, Declare, accept) or approved from two pages.
 import { detailHref } from '../../kit/kit.ts';
-import { clusterJoinHref } from '../../kit/doors.ts';
+import { clusterJoinHref, DOOR_TITLE } from '../../kit/doors.ts';
 export type FoundKind = 'cluster' | 'source' | 'offering' | 'golden path' | 'external system';
 export const FOUND_VERB: Record<FoundKind, string> = { cluster: 'Join', source: 'Connect', offering: 'Offer it', 'golden path': 'Save as a golden path' /* R12-30: a portal's template starts services, never offered as an offering */, 'external system': 'Take ownership' };
 export function foundHome(kind: FoundKind, name: string): string {
@@ -30,4 +30,4 @@ export function foundSaid(o: { n: string; xrd: boolean; producer?: string; summa
 // R13-32 (RC37): the one door that imports another installation's catalog (Build › The catalog › Add to the catalog from a
 // reference › Import a catalog). Every page that tells a person to import one (Share a catalog, the offer wizard's starters)
 // names and links this door, never a path of its own.
-export const IMPORT_DOOR = { href: '#/build/catalog?import=catalog', said: 'Build › The catalog › Import a catalog' } as const;
+export const IMPORT_DOOR = { href: '#/build/catalog?import=catalog', said: `Build › ${DOOR_TITLE.catalog} › Import a catalog` } as const;

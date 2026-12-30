@@ -11,10 +11,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // EditOptions are what the server that registers pacto_edit adds to an edit.
@@ -283,7 +283,7 @@ func declaresTemporary(input EditInput) bool {
 // the contract declares is created only once a version is published and
 // delivered, and a preview tries the change before that.
 func previewStep(service string, served func(string) bool) ChainStep {
-	t := block.PreviewTask()
+	t := tasks.PreviewTask()
 	return step(served, t.Tool, t.CLI, "preview it: plan this change with pacto_block_plan {kind: service, name: "+cmp.Or(service, "<name>")+
 		", edit} and run that plan in a temporary environment with "+t.MCP+" before you publish; the temporary environment this edit declares "+
 		"is created only once a version is published and delivered")

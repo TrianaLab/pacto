@@ -21,6 +21,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
@@ -607,7 +608,7 @@ func serviceOf(ctx context.Context, q *fleet.Query, a fleetGetArgs, budgets Erro
 // when what was asked is not in its fleet; any other error stays as it is.
 func folderNotFound(q *fleet.Query, err error) error {
 	if nf := new(fleet.NotFoundError); errors.As(err, &nf) && q.ReadsOnlyFolders() {
-		return refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(RestartCommand("<registry>")).WithMCP("")
+		return refusal.New(refusal.NotFound, nf.Kind, nf.Error()+": "+noRegistryNext).WithCLI(tasks.RestartCommand("<registry>")).WithMCP("")
 	}
 	return err
 }
@@ -616,7 +617,7 @@ func folderNotFound(q *fleet.Query, err error) error {
 // server that reads only folders (cold test r14 C19): a service published
 // to a registry is not in this fleet until the server reads that registry.
 var noRegistryNext = "this server reads only local folders, so a service published to a registry is not in its fleet: " +
-	askRestart + RestartCommand("<registry>") + " (pacto_capabilities answers restartAs with the registry filled in when it knows it)"
+	tasks.AskRestart + tasks.RestartCommand("<registry>") + " (" + tasks.RestartAsNote + ")"
 
 // localService is a service view read from a checkout: the folder and how
 // pacto_block_plan names it, since no registry holds it by name (cold test

@@ -15,6 +15,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/cli"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/plugin"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 //go:embed prose/front-matter.md
@@ -123,10 +124,16 @@ func main() {
 
 	fmt.Printf("Generated %s\n", outputPath)
 
-	// The default run also writes the refusal reference.
+	// The default run also writes the refusal reference and the tool tables.
 	if err := writeRefusalPage(len(os.Args) == 1); err != nil {
 		fmt.Fprintf(os.Stderr, "error writing %s: %v\n", refusalReferencePath, err)
 		os.Exit(1)
+	}
+	if len(os.Args) == 1 {
+		if err := writeToolTables(); err != nil {
+			fmt.Fprintf(os.Stderr, "error writing the tool tables: %v\n", err)
+			os.Exit(1)
+		}
 	}
 }
 
@@ -293,7 +300,8 @@ func formatCommand(cmd *cobra.Command, path, md string, depth int) string {
 	// Append additional notes for this command.
 	if note, err := notes.ReadFile("prose/notes/" + path + ".md"); err == nil {
 		sb.WriteString("\n")
-		sb.Write(note) // each note file ends in its own newline
+		doc, _ := tasks.WithToolTable(string(note)) // the mcp note holds the tool table
+		sb.WriteString(doc)                         // each note file ends in its own newline
 	}
 
 	sb.WriteString("\n")

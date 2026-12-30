@@ -48,7 +48,6 @@ import (
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
-	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
@@ -59,6 +58,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // SeedCommand is the one line that seeds a registry, every flag at its
@@ -181,7 +181,7 @@ The registry forgets everything when this command stops (Ctrl+C).
 // passed, with the index it reads. It is the restart command less
 // --delivery, since the seed has no cluster.
 func mcpCommand(registry string) string {
-	return strings.Replace(pactomcp.RestartCommand(registry), " --delivery", "", 1)
+	return strings.Replace(tasks.RestartCommand(registry), " --delivery", "", 1)
 }
 
 // trustConfig is the trust config whose template keys are the catalog's

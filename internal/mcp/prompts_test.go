@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 var promptNames = []string{"pacto_create_infrastructure", "pacto_promote", "pacto_investigate", "fix_problem", "fix_all_in_scope", "prepare_decision"}
@@ -87,12 +88,12 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 		}
 	}
 	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_create_infrastructure", nil)
-	if !strings.Contains(text, "pacto_delivery_operation_plan"+notServedHere) || !strings.Contains(text, RestartCommand("<registry>")) ||
+	if !strings.Contains(text, "pacto_delivery_operation_plan"+notServedHere) || !strings.Contains(text, tasks.RestartCommand("<registry>")) ||
 		!strings.Contains(text, "--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>") {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
 	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, askRestart + RestartCommand("<registry>")} {
+	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, tasks.AskRestart + tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
@@ -296,7 +297,7 @@ func TestAgentContextResourceNamesOnlyServedTools(t *testing.T) {
 	ctx := context.Background()
 	server := mustNew("test", Authoring{Remote: true}, fleetOnlyModes(t))
 	session := catalogSession(t, server)
-	res, err := session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	res, err := session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,8 +314,8 @@ func TestAgentContextResourceNamesOnlyServedTools(t *testing.T) {
 }
 
 func TestOnlyLiveInstructionsNameTopics(t *testing.T) {
-	if !strings.Contains(instructionsFor(Authoring{}, liveDeliveryModes(t)), "Subscribe to pacto://changes/fleet") ||
-		strings.Contains(instructionsFor(Authoring{}, fleetOnlyModes(t)), "Subscribe to") {
+	if !strings.Contains(contextOf(t, Authoring{}, liveDeliveryModes(t)), "Subscribe to pacto://changes/fleet") ||
+		strings.Contains(contextOf(t, Authoring{}, fleetOnlyModes(t)), "Subscribe to") {
 		t.Error("only a live server's instructions name the change topics")
 	}
 }
@@ -331,8 +332,8 @@ func TestServedOver(t *testing.T) {
 	if _, err := ServedOver("ws", false, false); err == nil || !strings.Contains(err.Error(), "stdio or http") {
 		t.Errorf("ws: %v", err)
 	}
-	if strings.Contains(AgentContext(http), "pacto_edit") {
-		t.Error("the http agent context names pacto_edit")
+	if ctx := AgentContext(http); strings.Contains(strings.ReplaceAll(ctx, "pacto_edit"+notServedHere, ""), "pacto_edit (") || !strings.Contains(ctx, "pacto_edit"+notServedHere) {
+		t.Error("the http agent context names pacto_edit without marking it not served")
 	}
 }
 
@@ -446,18 +447,6 @@ func TestCreateFlowStepsHold(t *testing.T) {
 	for _, c := range calls {
 		if (c.Tool == "pacto_delivery_operation_plan" || c.Tool == "pacto_delivery_operation_propose") && c.When != running {
 			t.Errorf("create: %s runs %q, not only on a running change", c.Tool, c.When)
-		}
-	}
-}
-
-// TestInstructionsOpenWithAgentContext: the instructions open with the
-// sentence that points at the flow prompts, pacto_impact and pacto_feedback,
-// so a client that shows only their start keeps it.
-func TestInstructionsOpenWithAgentContext(t *testing.T) {
-	for name, m := range map[string]Modes{"none": {}, "fleet only": fleetOnlyModes(t), "live delivery": liveDeliveryModes(t)} {
-		got := instructionsFor(Authoring{}, m)
-		if first, _, _ := strings.Cut(got, "\n\n"); first != agentContextSentence() || !strings.Contains(first, "pacto_feedback") {
-			t.Errorf("%s: instructions open with %q", name, first)
 		}
 	}
 }
@@ -600,7 +589,7 @@ func TestCreateInfrastructurePromptNamesNext(t *testing.T) {
 // (unified audit U53).
 func TestServerForIsTheRestartCommand(t *testing.T) {
 	for _, tool := range []string{"pacto_delivery_operation_plan", "pacto_fleet_get"} {
-		if got := serverFor(tool); !strings.HasPrefix(got, RestartCommand("<registry>")) {
+		if got := serverFor(tool); !strings.HasPrefix(got, tasks.RestartCommand("<registry>")) {
 			t.Errorf("%s: %s", tool, got)
 		}
 	}

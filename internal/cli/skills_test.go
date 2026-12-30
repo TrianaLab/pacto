@@ -10,6 +10,7 @@ import (
 
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 type failWriter struct{}
@@ -19,13 +20,14 @@ func (failWriter) Write([]byte) (int, error) { return 0, errors.New("closed") }
 func TestSkillsCommandPrintsContext(t *testing.T) {
 	out, _, err := runRoot(t, defaultDeps(), nil, "skills")
 	all, _ := pactomcp.ServedOver("stdio", false, false)
-	expect(t, err == nil && out == pactomcp.AgentContext(all) && !strings.Contains(out, "pacto_fleet_search") && strings.Contains(out, pactomcp.RestartCommand("<registry>")),
+	expect(t, err == nil && out == pactomcp.AgentContext(all) && !strings.Contains(out, "pacto_fleet_search") && strings.Contains(out, tasks.RestartCommand("<registry>")),
 		"pacto skills describes pacto mcp with no flag (cold test r3 C14): %v\n%s", err, out)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--fleet", "--delivery")
 	expect(t, err == nil && strings.Contains(out, "pacto_fleet_get") && strings.Contains(out, "pacto_delivery_status") && !strings.Contains(out, "pacto_publish,"),
 		"pacto skills --fleet --delivery: %v\n%s", err, out)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "http")
-	expect(t, err == nil && strings.Contains(out, "pacto_schema") && !strings.Contains(out, "pacto_edit"), "pacto skills --for http: %v\n%s", err, out)
+	expect(t, err == nil && strings.Contains(out, "pacto_schema") && strings.Count(out, "pacto_edit") == strings.Count(out, "pacto_edit (not served here)"),
+		"pacto skills --for http names pacto_edit unmarked: %v\n%s", err, out)
 	_, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "ws")
 	expect(t, err != nil && strings.Contains(err.Error(), "stdio or http"), "pacto skills --for ws: %v", err)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--output-format", "json")

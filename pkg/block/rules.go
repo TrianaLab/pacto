@@ -43,9 +43,17 @@ const (
 		"A preview never moves the head, so afterwards publish the plan you previewed, then discard the preview " +
 		"(pacto block preview --discard, by a person) or let its ttl end it."
 
-	// RuleTwoPeople is the two-person rule every agent write follows.
+	// RuleTwoPeople is the two-person rule every agent write follows; who
+	// approves is RuleNeverApprove's alone, so no text says it twice.
 	RuleTwoPeople = "The two-person rule, to tell the person up front: you write a draft and the person named on_behalf_of accepts it with their " +
-		"own signature; you never publish or approve. needsPerson codes and floor.human also wait for a person."
+		"own signature, so you never publish it yourself. needsPerson codes and floor.human also wait for a person."
+
+	// RuleNeverApprove is the second of the three rules every server's
+	// instructions state (product review #706, section 4.5).
+	RuleNeverApprove = "You never approve: a person approves every change, and autonomy never lifts that."
+
+	// RuleUnknown is the third: what an answer cannot see is unknown.
+	RuleUnknown = "Unknown is never positive: when an answer's completeness is partial, a missing result is unknown, never absent."
 
 	// RuleDeliver is what the person's "publish" means and how far an
 	// agent goes (cold test 5, C24).

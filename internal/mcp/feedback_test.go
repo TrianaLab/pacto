@@ -12,6 +12,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // recordingSink is a FeedbackSink that keeps what it was asked to write.
@@ -151,7 +152,7 @@ func TestFeedbackMessageBounded(t *testing.T) {
 
 func TestFeedbackUnknownToolRefused(t *testing.T) {
 	server := mustNew("test", Authoring{}, Modes{})
-	for _, tool := range []string{"pacto_nope", agentContextURI, "pacto_fleet_status"} {
+	for _, tool := range []string{"pacto_nope", tasks.AgentContextURI, "pacto_fleet_status"} {
 		r := structuredRefusal(t, callToolOn(t, server, "pacto_feedback", map[string]any{"tool": tool, "outcome": "failed"}))
 		if r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "tool" || r.MCP != "pacto_capabilities" {
 			t.Errorf("%s: %+v", tool, r)

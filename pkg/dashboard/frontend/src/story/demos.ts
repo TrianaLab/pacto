@@ -7,7 +7,7 @@
 //   environment  add an environment: Path to production > '+' between test and prod > staging > publish > the new ladder
 //   preview      try a change before it ships: Build a service > from scratch > Try in a temporary environment > ready > Discard
 import { api } from '../lib/api.ts';
-import { builderHref } from '../app/kit/doors.ts';
+import { builderHref, DOOR_TITLE } from '../app/kit/doors.ts';
 import type { Frame, Story } from './frames.types.ts';
 import { actAs, approve, approved, approveHeld, bookend, decisionHref, goto, path, q, signin, stay, until, verdict } from './frames.ts';
 
@@ -135,7 +135,7 @@ export const OFFER: Story = {
   id: 'offer', title: 'Offer something to teams', line: 'Build a new offering from an interface, with the adapter each environment uses, and publish it for every team.',
   acts: { build: 'Build', pick: 'Start', built: 'How it is built', publish: 'Publish', see: 'Offerings' },
   recap: [
-    ['Build', 'The catalog > Offer to teams'],
+    ['Build', `${DOOR_TITLE.catalog} > Offer to teams`],
     ['Start', `${NEWOFF}, from the ${IFACE} interface teams ask for on every platform`],
     ['How it is built', 'the adapter that builds it in every environment'],
     ['Publish', `${NEWOFF} 0.1.0, signed as you`],
@@ -145,8 +145,8 @@ export const OFFER: Story = {
   frames: [
     bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'Offer something to teams.' }),
     step({
-      id: 'build', act: 'build', pace: 'hold', action: 'Open The catalog.', detected: 'The catalog opened',
-      narration: 'You are Pat, of the platform team. Build is where the platform team builds what teams get. Open The catalog.',
+      id: 'build', act: 'build', pace: 'hold', action: `Open ${DOOR_TITLE.catalog}.`, detected: `${DOOR_TITLE.catalog} opened`,
+      narration: `You are Pat, of the platform team. Build is where the platform team builds what teams get. Open ${DOOR_TITLE.catalog}.`,
       route: () => stay(path() === '/build/catalog', '#/build'),
       target: () => q<HTMLElement>('#app [data-bk-door="catalog"]'),
       done: () => path() === '/build/catalog' || onNew(),
