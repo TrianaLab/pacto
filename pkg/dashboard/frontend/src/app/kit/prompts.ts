@@ -36,7 +36,9 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // deltas: what the change sets, before and after (an agent's draft), drawn first; code: the YAML behind it, behind Code.
 // go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
 // owner: the team whose object the action changes; ActionConfirm asks may() with it (round 3 M2)
-export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[] };
+export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string;
+  // undo: the confirm holds the write in the one Undo window (kit/acting.ts windowed); only then is an undo promised (R18-14)
+  undo?: boolean; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

@@ -332,7 +332,9 @@ export function serviceEdit(c: Canvas, s: CNode, offs: readonly Off[], refs: Rea
   // a host typed in the block's own field answers in every environment, unless an environment's address was set apart
   const withAddress = (t: CNode) => {
     const g = String(t.values?.gateway ?? ''), typed = t.values?.host ?? '';
-    if (!g) return t.values ?? {};
+    // R18-06 (RC05): a block with a host of its own in each environment (a certificate on a database the service runs in
+    // test and prod) writes it once and, in each environment where it differs, that environment's values
+    if (!g) { const hs = t.hosts && Object.keys(t.hosts).length > 1 ? address(t.name, '', t.hosts, true) : ''; return hs ? { ...t.values, host: hs } : t.values ?? {}; }
     const top = address(t.name, g, { ...Object.fromEntries((where?.envs ?? []).map((e) => [e, typed])), ...t.hosts }, tunable(offs.find((x) => x.n === t.offering), 'host'));
     return top ? { ...t.values, host: top } : t.values ?? {};
   };
@@ -1181,8 +1183,9 @@ export const dnsWords = (host: string, target: string) => `Pacto creates no DNS 
 // certificate panel offers. The same answer picks the issuer a certificate is given and says each allowed issuer in words
 // (cold test 3 C4, pkg/prereq DefaultIssuer and IssuersOf): issuers, as the offering's input schema lists them; inCluster,
 // the target is a block the app reaches inside the cluster. No target: no host, the issuers alone.
-export function certHostAsk(target: CNode | undefined, scope: string, domains: readonly string[], issuer = '', issuers: readonly string[] = [], inCluster = false) {
-  const q = { target: target?.name ?? '', service: scope, onService: target?.kind === 'service', issuer, domains: [...domains], issuers: [...issuers], inCluster };
+export function certHostAsk(target: CNode | undefined, scope: string, domains: readonly string[], issuer = '', issuers: readonly string[] = [], inCluster = false, environments: readonly string[] = []) {
+  // R18-06 (RC05): the environments the service runs in, so the server suggests a host of its own in each
+  const q = { target: target?.name ?? '', service: scope, onService: target?.kind === 'service', issuer, domains: [...domains], issuers: [...issuers], inCluster, environments: [...environments] };
   return { own: Object.entries(target?.values ?? {}).find(([k, v]) => /(^|\.)host$/.test(k) && v)?.[1] ?? '', q, key: JSON.stringify(q) };
 }
 // C5: the connections the drawing draws: a claim on a block that goes on another (a certificate on the database) is

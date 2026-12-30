@@ -223,6 +223,10 @@ export const DRAFT_EFFECT: Record<WriteOp, 'clear' | 'asked' | 'none'> = {
 // never lists "Your draft offering, not named yet" after the offering was sent
 export function heard(op: string, obj: { kind: string; name: string }, proposal = ''): void {
   const fx = DRAFT_EFFECT[op as WriteOp] ?? 'none';
+  // R18-05 (RC46): withdrawing a proposal (its id is the write's answer; obj is the object the draft edits, or the draft
+  // itself when that does not read) ends what it held: the kept draft it was asked from (the platform map's) goes with it,
+  // so the map draws the published view again, never the withdrawn change
+  if (op === 'blockDraftWithdraw') { const id = proposal || obj.name; for (const r of all().filter((x) => x.proposal && x.proposal === id)) drop(r); }
   const hit = all().filter((r) => r.target?.kind === obj.kind && r.target.name === obj.name);
   const editors = new Set(hit.map((r) => `${r.kind}\u0000${r.name}`));
   const unnamed = fx === 'none' ? [] : all().filter((r) => !r.target?.name && r.target?.kind === obj.kind && editors.has(`${r.kind}\u0000${r.name}`));

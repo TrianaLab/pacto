@@ -416,20 +416,20 @@ func (m PlatformMap) checkLadder(l MapLadder) []refusal.Refusal {
 		e := m.environment(step)
 		switch {
 		case e == nil:
-			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" steps through "+step+", which the platform map holds no environment for"))
+			out = append(out, *ladderFix(refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" steps through "+step+", which the platform map holds no environment for"), "environments."+step+".offerings", []string{}))
 		case i > 0 && step == l.Path[i-1]:
 			out = append(out, *refusal.New(refusal.EnvironmentSelfUpstream, at+".path", "ladder "+l.Name+" steps from "+step+" into itself: an environment takes its versions from another one"))
 		case slices.Contains(l.Path[:i], step):
 			out = append(out, *refusal.New(refusal.LadderCycle, at+".path", "ladder "+l.Name+" passes through "+step+" twice: a ladder is one straight path"))
 		case i > 0 && len(e.Upstreams) > 0 && !slices.Contains(e.Upstreams, l.Path[i-1]):
-			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" goes from "+l.Path[i-1]+" to "+step+
-				", whose upstreams are "+listed(e.Upstreams)+": add "+l.Path[i-1]+" to them or reorder the path"))
+			out = append(out, *ladderFix(refusal.New(refusal.LadderNotLinear, at+".path", "ladder "+l.Name+" goes from "+l.Path[i-1]+" to "+step+
+				", whose upstreams are "+listed(e.Upstreams)+": add "+l.Path[i-1]+" to them or reorder the path"), "environments."+step+".upstreams", append(slices.Clone(e.Upstreams), l.Path[i-1])))
 		}
 	}
 	for _, seg := range slices.Sorted(maps.Keys(l.Gates)) {
 		from, to, _ := strings.Cut(seg, ">")
 		if i := slices.Index(l.Path, from); i < 0 || i+1 >= len(l.Path) || l.Path[i+1] != to {
-			out = append(out, *refusal.New(refusal.LadderNotLinear, at+".gates."+seg, "ladder "+l.Name+" takes no step from "+from+" to "+to+", so no gate sits there"))
+			out = append(out, *ladderFix(refusal.New(refusal.LadderNotLinear, at+".gates."+seg, "ladder "+l.Name+" takes no step from "+from+" to "+to+", so no gate sits there"), at+".gates."+seg, nil))
 		}
 	}
 	return out
@@ -620,4 +620,19 @@ func ReferenceChanges(was, now PlatformMap) (added, removed []MapReference) {
 		}
 	}
 	return added, removed
+}
+
+// ladderFix is r with the one runnable next step its cause takes (R17-29, RC18): the same plan with the edit that fixes it
+// (the missing environment added, the step before added to the upstreams, the gate on a step the ladder does not take
+// dropped with null), as a CLI --set and an MCP edit alike.
+func ladderFix(r *refusal.Refusal, path string, value any) *refusal.Refusal {
+	enc := func(v any) string { // as written: a > in a gate segment and the <name> placeholder stay readable
+		var b strings.Builder
+		e := json.NewEncoder(&b)
+		e.SetEscapeHTML(false)
+		_ = e.Encode(v) // a string list, null or a map of them always encodes
+		return strings.TrimSpace(b.String())
+	}
+	return r.WithCLI("pacto block plan ladder/<name> --set '" + path + "=" + enc(value) + "'").
+		WithMCP("pacto_block_plan " + enc(map[string]any{"kind": "ladder", "name": "<name>", "edit": map[string]any{path: value}}))
 }

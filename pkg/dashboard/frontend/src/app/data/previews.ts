@@ -96,7 +96,7 @@ let installed = false;
 const DISCARD = 'discard:';
 // owner: the team whose service the temporary environment runs, the one person.may asks (kit/acting.ts wantOf)
 export function discardPlan(environment: string, owner = '') {
-  return { owner, title: `Discard the temporary environment ${environment}`, go: 'Discard', plan: [`Pacto stops what runs in ${environment} and removes it`, 'Every service keeps the version it has published; nothing else changes'], impact: `Nothing runs in ${environment} once it is discarded; making it again starts it from the change.`, why: '', signed: true, done: `Temporary environment ${environment} discarded` };
+  return { undo: true, owner, title: `Discard the temporary environment ${environment}`, go: 'Discard', plan: [`Pacto stops what runs in ${environment} and removes it`, 'Every service keeps the version it has published; nothing else changes'], impact: `Nothing runs in ${environment} once it is discarded; making it again starts it from the change.`, why: '', signed: true, done: `Temporary environment ${environment} discarded` };
 }
 function installDiscard() {
   if (installed) return;

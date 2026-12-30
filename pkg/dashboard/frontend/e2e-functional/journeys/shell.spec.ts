@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as yaml from 'js-yaml';
-import { test, expect, open, settled, view, title, api, codeOf, publishes } from './lib';
+import { test, expect, open, settled, view, title, api, codeOf, publishes, acceptGates } from './lib';
 import { PERSON_ONLY } from '../../src/app/kit/agentGuard';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -108,5 +108,33 @@ test.describe('permissions', () => {
     await expect(page.locator('[data-bk-asked]')).toHaveText("Proposed. It waits in team platform's Review.", { timeout: 15_000 });
     const l = await api(page, 'GET', '/api/block/drafts');
     expect(l.body.drafts.some((d: { actorClass: string; kind: string; name: string }) => d.actorClass === 'person' && d.kind === 'ladder' && d.name === 'platform-map'), JSON.stringify(l.body)).toBe(true);
+  });
+  // R18-05 (RC46): a sent map change is drawn as proposed, across a reload, and a withdrawal restores the published view
+  test('[UC-AGENT] edge: as alice, staging sent onto main draws as proposed and Withdraw restores the published map', async ({ page }) => {
+    await open(page, '#/build/path');
+    await expect(view(page).locator('[data-mseg-new]'), 'the published map draws nothing proposed').toHaveCount(0);
+    await view(page).locator('[data-mins="test>prod|1"]').click();
+    await view(page).locator('[data-envc-name]').fill('staging');
+    await view(page).locator('[data-envc-use="staging"]').click();
+    await view(page).locator('[data-envc-useadd="staging"]').click();
+    await expect(view(page).locator('[data-mseg-new="draft"]').first(), 'the unsent step is the draft\'s').toBeAttached();
+    await page.locator('.bk-bar [data-cf-review]').click();
+    await publishes(page, page.locator('[data-cf-drawer] [data-cf-publish]', { hasText: /^Send to team platform for review/ }));
+    await expect(view(page).locator('[data-mseg-new="proposed"]').first(), 'the sent step is drawn as proposed').toBeAttached({ timeout: 15_000 });
+    await page.reload();
+    await expect(view(page).locator('[data-mseg-new="proposed"]').first(), 'and still after a reload').toBeAttached({ timeout: 30_000 });
+    await expect(view(page).locator('[data-bk-proposal]'), 'the map says what it draws is proposed').toBeVisible();
+    await page.goto(page.url().replace(/#.*/, '#/build'));
+    const w = view(page).locator('.pend-drafts [data-act^="draft-withdraw:"]').filter({ visible: true }).first();
+    await w.click();
+    const d = page.locator('[role=dialog]:visible, dialog[open]').last();
+    await acceptGates(d);
+    await d.locator('[data-confirm]').click();
+    await expect(page.locator('#toast')).toContainText('withdrawn', { timeout: 15_000 });
+    await page.goto(page.url().replace(/#.*/, '#/build/path'));
+    await expect(view(page).locator('[data-mst="prod"]').first()).toBeAttached({ timeout: 30_000 });
+    await expect(view(page).locator('[data-mseg-new]'), 'the withdrawn change is drawn no more').toHaveCount(0);
+    await expect(view(page).locator('[data-bk-proposal]')).toHaveCount(0);
+    expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:') && k.includes('platform-map'))), 'no kept map draft').toEqual([]);
   });
 });

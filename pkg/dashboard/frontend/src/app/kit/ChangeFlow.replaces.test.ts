@@ -38,6 +38,10 @@ it('a removal says the data stores it deletes, from plan.destroys only', async (
   flushSync();
   d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(d.querySelector('[data-cf-destroys]')!.textContent).toBe('Removing it deletes the postgresql data of database and the postgresql data of reports: the data in them is gone once the removal is published.');
+  // R18-07 (RC64): its primary control names what it does, Remove, drawn as the destructive action, never Publish
+  const go = d.querySelector('[data-cf-publish]')!;
+  expect(go.textContent).toMatch(/^Remove /);
+  expect(go.className).toContain('danger');
 });
 it('a change whose plan names no data store says nothing it deletes', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);

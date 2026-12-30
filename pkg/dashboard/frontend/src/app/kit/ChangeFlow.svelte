@@ -70,7 +70,10 @@
   const ref = $derived(objRef(kind === 'external system' ? 'external' : kind, name));
   // RC84: the services that call what the change edits, named in What changes even when none of them needs a change: the
   // object's one served caller list (pkg/facts service.callers, external.callers), never a list its host assembles
-  const CF = $derived(kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
+  // R18-07 (RC64): only a change to what callers read (the contract) names them: an exception or a removal of a record
+  // changes nothing a caller sees, so its Review names no call it does not touch
+  const contractless = $derived(flow.plans.length > 0 && flow.plans.every((p) => !!(p.c as { acceptVulnerability?: unknown }).acceptVulnerability));
+  const CF = $derived(contractless ? null : kind === 'external system' ? fact('external.callers', { object: name }) : kind === 'service' || kind === 'canvas' ? fact('service.callers', { object: name }) : null);
   // a kind no caller list serves has none; a list still read or that Pacto cannot tell is its state, never no caller
   const callers = $derived(CF?.state === 'known' ? CF.rows.map((r) => callerOfRow(r).name) : CF ? CF.state : []);
   // RC02: Publish is the one action component's, asked of the one permission selector: a change sent to the owning team
@@ -95,6 +98,9 @@
   const destroys = $derived(plans.flatMap((p) => p!.destroys ?? []));
   // R17-27 (RC96): a change that deletes draws the one destructive style on its publish, never the green of a publish
   const deletes = $derived(flow.plans.some((p) => (p.c as { action?: string }).action === 'delete'));
+  // R18-07 (RC64): a removal (a delete, or a retire of a service's only version) is named for what it does: its primary
+  // control reads Remove, never Publish, and is drawn as the destructive action whenever its plan deletes data
+  const removing = $derived(flow.plans.length > 0 && flow.plans.every((p) => ['delete', 'retire'].includes(String((p.c as { action?: string }).action ?? ''))));
   // the plan's notes a person reads as lines; one the server marks a warning is a finding of the verdict instead, listed once
   const planNotes = $derived([...new Set(plans.flatMap((p) => (p.notes ?? []).filter((x) => !x.warning).map((x) => x.message)).filter(Boolean))]);
   // the one verdict (readiness.ts): the worst finding sets it, each finding once, a next step listed apart
@@ -129,7 +135,7 @@
   const person = $derived({ agent: actor().agent, view: isViewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it
   const proposal = $derived(flow.proposeTo ? { team: flow.proposeTo, why: '' } : null);
-  const verb = $derived(proposal ? proposeVerb(proposal) : approve || flow.verb || verbOf({ request, ...person }));
+  const verb = $derived(proposal ? proposeVerb(proposal) : approve || flow.verb || (removing && !person.view ? 'Remove' : verbOf({ request, ...person })));
   const reached = $derived([...new Set(plans.flatMap((p) => (p.impact ?? []).map((a) => a.service)))]);
   // cold test 14 C10: each service the change reaches with how, from the plan's own reason
   const reachedSaid = $derived(reached.map((svc) => { const why = plans.flatMap((p) => p.impact ?? []).find((a) => a.service === svc && a.why)?.why?.replace(/\.$/, ''); return why ? `${svc} (${why})` : svc; }));
@@ -189,7 +195,7 @@
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? pubWho : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
-  <div class="actions">{#if n && !commit}<Act action={publishWant} class={deletes ? 'btn danger' : 'btn primary'} data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && (flow.errs.length > 0 || flow.hold?.hold === 'moved')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
+  <div class="actions">{#if n && !commit}<Act action={publishWant} class={deletes || destroys.length ? 'btn danger' : 'btn primary'} data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && (flow.errs.length > 0 || flow.hold?.hold === 'moved')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
 {/snippet}
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;

@@ -709,7 +709,9 @@ describe('the canvas model (#452 Lane M)', () => {
     const a = svc(c, 'payments-webhooks'), db = offering(c, 'postgresql'), route = addNode(c, { kind: 'offering', name: 'web', offering: 'http-route', values: { host: 'pay.example.com' } });
     expect(certHostAsk(route, 'payments-webhooks', []).own, 'a route: its own host').toBe('pay.example.com');
     const ask = certHostAsk(db, 'payments-webhooks', ['*.apps.example.com', 'apps.example.io'], 'internal-ca');
-    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false }, key: JSON.stringify(ask.q) });
+    expect(ask).toEqual({ own: '', q: { target: 'postgresql', service: 'payments-webhooks', onService: false, issuer: 'internal-ca', domains: ['*.apps.example.com', 'apps.example.io'], issuers: [], inCluster: false, environments: [] }, key: JSON.stringify(ask.q) });
+    // R18-06 (RC05): the environments the service runs in ride with the ask, so the server answers a host for each
+    expect(certHostAsk(db, 'payments-webhooks', [], 'internal-ca', [], false, ['test', 'prod']).q.environments).toEqual(['test', 'prod']);
     // cold test 3 C4: the issuers and whether the target is reached inside the cluster ride with the ask; no target, no host asked
     expect(certHostAsk(db, 'x', [], '', ['internal-ca', 'public-ca'], true).q).toMatchObject({ issuers: ['internal-ca', 'public-ca'], inCluster: true });
     expect(certHostAsk(undefined, 'x', [], '', ['corp']).q.target).toBe('');
@@ -1423,4 +1425,21 @@ it('a database\'s form drops the field the backup attachment lands on, and from 
   const none = { properties: { size: { type: 'string' } } };
   expect(noBackupField(none, 'keeper')).toBe(none);
   expect(noBackupField(none, 'keeper.x')).toBe(none);
+});
+
+// R18-06 (RC05): a block with a host of its own in each environment (a certificate the builder preset per environment
+// from the server's suggestion) writes the first once and the other environment's in that environment's values, so two
+// environments sharing a cluster never ask for one host
+describe('a block with a host per environment', () => {
+  it('writes the first host once and each other environment\'s apart', () => {
+    const c = empty(); c.scope = 'api';
+    const api = svc(c, 'api');
+    const cert = offering(c, 'postgresql-certificate', 'certificate');
+    cert.values = { host: 'postgresql.test' }; cert.hosts = { test: 'postgresql.test', prod: 'postgresql.prod' };
+    c.edges.push({ id: `claim:${api.id}:${cert.id}`, kind: 'claim', from: api.id, to: cert.id });
+    const CERT = OFFS.map((o) => (o.n === 'certificate' ? { ...o, tune: [...o.tune, { k: 'host', kind: 'any' as const, p: { tier: 'tunable' } as never }] } : o));
+    const ed = changesOf(c, CERT, {}, { envs: ['test', 'prod'], declared: ['test', 'prod'], gws: {} }).now[0].edit as Record<string, Record<string, unknown>[]>;
+    expect(JSON.stringify(ed.add_configuration_refs)).toContain('postgresql.test');
+    expect(ed.set_environment_values).toEqual([{ environment: 'prod', configuration: 'postgresql-certificate', values: { host: 'postgresql.prod' } }]);
+  });
 });

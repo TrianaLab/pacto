@@ -28,8 +28,9 @@
   // kind: the entity kind of a drill on something that is no service; a source has no callers to name. owner: the team
   // asked to fix it (the finding's owner, else the service's)
   // checks: the conformance checks a drift item is the parent of (R5-15), each listed with its own fix
-  let { it, edges = [], callers = [], nbErr = false, find, checks = [], asOf = '', partial = false, impactHref, drawEvidence = true, kind, owner = '' }: {
-    it: AttItem; edges?: Edge[]; callers?: Ref[] | null; nbErr?: boolean; find?: DrillFinding; checks?: DrillFinding[]; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string; owner?: string;
+  // ownerSaid: false where the cause before it in the same list already says who fixes it (R18-26: said once per page)
+  let { it, edges = [], callers = [], nbErr = false, find, checks = [], asOf = '', partial = false, impactHref, drawEvidence = true, kind, owner = '', ownerSaid = true }: {
+    it: AttItem; edges?: Edge[]; callers?: Ref[] | null; nbErr?: boolean; find?: DrillFinding; checks?: DrillFinding[]; asOf?: string; partial?: boolean; impactHref: string; drawEvidence?: boolean; kind?: string; owner?: string; ownerSaid?: boolean;
   } = $props();
   const c = $derived(causeOf(it, edges));
   const svc = $derived(it.service || it.entity?.label || it.label);
@@ -71,7 +72,7 @@
   <h3>{c.title}</h3>
   <p class="dc-why" title={why}>{why}</p>
   {#if !kind}<p class="dc-keeps" data-keeps>{todo?.keeps ?? keepsText(null)}{#if keepsWhy}: <b>{keepsWhy}</b>{/if}</p>{/if}
-  <p class="dc-owner">{askedToFix(who)}</p>
+  {#if ownerSaid}<p class="dc-owner">{askedToFix(who)}</p>{/if}
   <!-- V16: the next step opens the fix (the editor on the field, or the fix flow below), never a link back to this page -->
   {#if nextSay}<p class="dc-next"><b>Next step:</b> <a href={nextTo} data-dc-next data-flow={step.flow} data-next-role={nextActs ? 'act' : 'look'}>{nextSay}</a>{#if c.cli && !c.next.includes(c.cli)}{' '}<span class="more">(Ask an agent carries the command)</span>{/if}.</p>{:else}<p class="dc-next more">Pacto names no next step for this finding. {#if fixHere}Fix below changes it, or{:else}<a href={nextTo} data-dc-next data-next-role={stepActs(step) ? 'act' : 'look'}>{step.label}</a>, or{/if} Ask an agent shows what can be done.</p>{/if}
   {#if kids.length}<ul class="dc-kids" aria-label="Failing conformance checks">{#each kids as x, i (i)}{@const l = checkStepOf(x, svcOf(it)).label}<li><a href={kidHref(x)} data-dc-check={x.code}>{sentenceOf(x.message || human(x.code))}</a> <span title={stepFirst(l) === l ? undefined : l}>{stepFirst(l)}.</span></li>{/each}</ul>{/if}
