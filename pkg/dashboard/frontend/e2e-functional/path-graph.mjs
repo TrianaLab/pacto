@@ -261,7 +261,7 @@ async function walk(B, seed, mode) {
       const outs = [];
       // the dirty-form guard asked before the step dropped the typed input, and the walker discarded it (serve-mem leaveGuard)
       if ((p.leaveAsked || 0) > ask0) outs.push('asks before it drops the typed input');
-      if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 100)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 100)}`); }
+      if (p.errs.length > e0) { outs.push('FAIL page error ' + p.errs.slice(e0).join(' | ').slice(0, 300)); F(`${w2} @ ${b.hash}`, `page error: ${p.errs.slice(e0).join(' | ').slice(0, 300)}`); }
       if (newErr.length && a.kind === 'fill') outs.push(`validates the filled values: ${newErr[0].slice(0, 80)}`); /* the walker's own values may be refused; a raw code there still fails below */
       // a removal's dialog opens on its Check step, which plans the removal and says the kernel's answer (VersionInUse names
       // what still relies on it): that answer is the step's outcome, not an error of the click (kit/DelMenu.svelte)
