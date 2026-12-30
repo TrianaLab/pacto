@@ -26,7 +26,9 @@ func TestSentenceProperty(t *testing.T) {
 	if r.Message != "The repository holds nothing: dial tcp: refused." || r.Served().Message != "The repository holds nothing: "+CauseHidden+"." {
 		t.Errorf("WithCause: %q, served %q", r.Message, r.Served().Message)
 	}
-	if got := New(NotFound, "p", "x").WithMessage(Clause("the host is held.") + "; ask its team").Message; got != "The host is held; ask its team." {
+	m := New(NotFound, "p", "x")
+	m.WithMessage(Clause("the host is held.") + "; ask its team")
+	if got := m.Message; got != "The host is held; ask its team." {
 		t.Errorf("WithMessage: %q", got)
 	}
 	if Sentence("").String() != "" {
