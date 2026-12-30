@@ -59,7 +59,7 @@
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
   import type { PlanCheck } from '../../kit/fieldCheck.svelte.ts';
   type PreviewState = Awaited<ReturnType<typeof readPreviewState>>;
-  import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords } from '../../kit/kit.ts';
+  import { plural, withQ, q, andList, localStamp, offWhy, stepDownHref, ownerChoices, ownerLossWords, pointAt } from '../../kit/kit.ts';
   import { readTeams } from '../../data/builder/reads.ts';
   import StepDown from '../../kit/StepDown.svelte';
   import { inputSchemaOf, slotsOf, withEntries, catalogWithFacts, usersOf, configsOf, checkValues, requestResultHref, type Catalog, type Off } from '../../data/builder/reads.ts';
@@ -1425,8 +1425,8 @@
   }
   // the one Discard control (W07): a notice that says to discard moves focus to it, so it is never a dead end
   // the Discard is the one action component (kit/Act), which keeps its button to itself: it is found by its data attribute
-  // (while it waits on a read, the row it stands in takes the focus, where its reason is said: never a link that does nothing)
-  const discardEl = { focus: () => { const b = document.querySelector<HTMLButtonElement>('[data-cb-discard]'); if (b && !b.disabled) b.focus(); else pvRowEl?.focus(); } };
+  // (while it cannot run, its reason's way forward or the reason takes the focus, kit pointAt: never a link that does nothing)
+  const discardEl = { focus: () => { if (!pointAt(document.querySelector<HTMLElement>('[data-cb-discard]'))) pvRowEl?.focus(); } };
   let dsBusy = $state(false);
   // R18-30: the blocks the service uses in the temporary environment, each with what the app receives (read once)
   const pvUses = $derived(pv && me ? c.edges.filter((e) => e.kind === 'claim' && e.from === me.id).flatMap((e) => { const n = node(c, e.to); return n?.offering ? [{ id: e.id, n }] : []; }) : []);
