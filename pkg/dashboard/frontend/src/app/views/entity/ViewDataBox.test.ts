@@ -135,7 +135,9 @@ describe('a data box\'s page', () => {
     const said = t.querySelector('[data-db-restore-from]')!;
     expect(said.textContent).toBe('Restores from a backup (1 backup kept). Scheduled backups need no bucket. Point-in-time restore needs a backup bucket. Set a backup bucket on database.');
     expect(said.querySelector('a[data-db-pit-fix]')!.getAttribute('href')).toContain('focus=database');
-    expect(t.querySelector('[data-db-run="succeeded"]')!.textContent, 'kinds in words').toContain('database backup db-1302');
+    // text diet: a run row names the run; its kind in words is its tooltip
+    expect(t.querySelector('[data-db-run="succeeded"]')!.textContent).toContain('db-1302');
+    expect(t.querySelector('[data-db-run="succeeded"] .more[title]')!.getAttribute('title'), 'kinds in words').toBe('database backup');
     apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = '';
     serveFacts({ 'databox.backupsKept': { total: 0, known: true, rows: [], unit: 'backup' }, 'databox.failedSinceSuccess': { total: 0, known: true, rows: [], unit: 'run' } });
     t = page({ restore: ['snapshot', 'pointInTime'], range: { from: '2026-12-01T00:00:00Z', to: '2026-12-08T00:00:00Z', continuous: true, since: 'retention', days: 7 } }, ['prod']);

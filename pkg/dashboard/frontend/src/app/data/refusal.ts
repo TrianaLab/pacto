@@ -9,7 +9,7 @@ import { refusalWord, type RefusalWord } from './refusalWords.svelte.ts';
 // never a table kept here; a code with no words of its own reads by its message with every code-like word taken out.
 // what: the action asked for, in words, when the next step is Ask for access (kit/State names it in the request)
 export type Next = { text: string; href?: string; cli?: string; what?: string };
-export type Said = { cause: string; next: Next };
+export type Said = { served?: boolean; cause: string; next: Next };
 // allowed: the values the refused input may take (the allowed hosts, the accepted versions), named in plain words when the
 // refusal carries them (unified audit round 1, U17, RC16: a refusal names what is allowed, never only a config key)
 export type RefusalLike = { code?: string; message?: string; cli?: string; subject?: string; closest?: string; path?: string; allowed?: string[] };
@@ -87,7 +87,8 @@ export function refusalSaid(r0: RefusalLike): Said {
   // the server's own message adds the detail the served cause leaves out (which host, which field), once
   const detail = w && msg && msg.toLowerCase() !== cause.toLowerCase() && /[a-z]{3}/.test(msg) ? ` ${msg}` : '';
   const allowed = r.allowed?.length ? ` Allowed: ${r.allowed.length > 1 ? `${r.allowed.slice(0, -1).join(', ')} and ${r.allowed.at(-1)}` : r.allowed[0]}.` : '';
-  return { cause: cause + detail + allowed, next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
+  // served: the cause is the server's (its registry's words for the code, or its own message), never the page's
+  return { cause: cause + detail + allowed, served: !!(w?.cause || msg), next: r.cli && !next.cli && !next.href ? { ...next, cli: r.cli } : next };
 }
 // refusalLine: the same as one line of text, for a toast or a dialog line that cannot hold a link
 // (V24 RC22: a line holds no command; the command stays behind the dialog's Code)
