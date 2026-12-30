@@ -120,6 +120,21 @@ func (s *FleetSnapshot) declaredEdges() iter.Seq[*Relationship] {
 	}
 }
 
+// DeclaredCompatibilities is, for each service whose contract declares a
+// dependency on to, the range it accepts: its first declared dependency's
+// that names one, as GetService's Dependencies list them. One pass over the
+// declared edges answers every caller of to, where a GetService per caller
+// built a whole view (its Meta read every cluster) to read one field.
+func (q *Query) DeclaredCompatibilities(to ServiceKey) map[ServiceKey]string {
+	out := map[ServiceKey]string{}
+	for rel := range q.snap.declaredEdges() {
+		if rel.ToService == to && !rel.tried && rel.Type == RelationshipDependency && rel.Provenance == ProvenanceDeclared {
+			out[rel.FromService] = cmp.Or(out[rel.FromService], rel.Compatibility)
+		}
+	}
+	return out
+}
+
 // goldenPath reports whether the service k is a golden path.
 func (q *Query) goldenPath(k ServiceKey) bool {
 	s := q.snap.Services[k]

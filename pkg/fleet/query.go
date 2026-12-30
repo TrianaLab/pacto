@@ -89,6 +89,25 @@ type Query struct {
 	affected *atomic.Pointer[affectedMemo]
 	// facts memoizes Memo's aggregates (pkg/facts), per snapshot.
 	facts *sync.Map
+	// clusters memoizes clusterSummaries over snap for every answer's meta:
+	// built per answer, it read every cluster's sources on each GetService
+	// and Graph (a service's callers at scale 1000 spent most of their time
+	// there).
+	clusters func() clusterCut
+}
+
+// clusterCut is clusterSummaries' answer: the summaries and whether they
+// were cut at MaxMetaClusters.
+type clusterCut struct {
+	list []ClusterSummary
+	cut  bool
+}
+
+// clusterMeta is the memoized clusterSummaries, a copy of its list per
+// answer.
+func (q *Query) clusterMeta() ([]ClusterSummary, bool) {
+	c := q.clusters()
+	return slices.Clone(c.list), c.cut
 }
 
 // NewQuery wraps a snapshot in a query view. It projects the external
@@ -101,6 +120,7 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
+	q.clusters = sync.OnceValue(func() clusterCut { l, c := clusterSummaries(q.snap); return clusterCut{l, c} })
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	q.currentOwners = sync.OnceValue(q.buildCurrentOwners)
 	q.content = sync.OnceValue(s.ContentID)
@@ -335,7 +355,7 @@ type Meta struct {
 func (q *Query) meta() Meta {
 	srcs, srcTrunc := boundSources(cloneSources(q.snap.Sources))
 	lims, limTrunc := BoundLimitations(cloneLimitations(q.snap.Limitations))
-	clusters, clusterTrunc := clusterSummaries(q.snap)
+	clusters, clusterTrunc := q.clusterMeta()
 	return Meta{
 		SchemaVersion:        q.snap.SchemaVersion,
 		SnapshotID:           q.snap.SnapshotID,
