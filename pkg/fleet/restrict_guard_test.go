@@ -64,6 +64,7 @@ var restrictDisposition = map[string]string{
 	"templateNotes":             "carried: limitations of the inferred templates, in no cluster or namespace",
 	"templateEdges":             "restricted",
 	"catalog":                   "carried: the external catalog, configuration every reader shares",
+	"starterOfferings":          "carried: the public starter catalog's offering names, configuration every reader shares",
 	"provisioningWindow":        "carried: a duration",
 	"provisioningDropped":       "restricted",
 	"adapterSilence":            "carried: a duration",
