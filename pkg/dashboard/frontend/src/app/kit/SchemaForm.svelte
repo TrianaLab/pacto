@@ -205,6 +205,7 @@
 <script lang="ts">
   import { untrack, type Snippet } from 'svelte';
   import AskAccess from './AskAccess.svelte';
+  import { isPending } from './validation.ts';
   import { FieldCheck, fieldResult } from './fieldCheck.svelte.ts';
 
   type Props = {
@@ -307,7 +308,7 @@
   // since it was judged, or a required field not reached yet (only ParameterRequired at it), shows nothing meanwhile
   // (quiet: the page says the missing ones itself, with its way to them, so a missing value is marked on its field and
   // never said under it, 3ebb7b8cc0: at() is what the field says, marked() what marks it)
-  const unreached = (rs: readonly Refusal[], q = quiet) => (q || !touched) && rs.every((r) => r.code === 'ParameterRequired');
+  const unreached = (rs: readonly Refusal[], q = quiet) => (q || !touched) && rs.every(isPending);
   const at = (k: string) => (fresh(k) && !unreached(fc.at(k) as Refusal[]) ? fc.at(k) : []) as Refusal[];
   const marked = (k: string) => (fresh(k) && !unreached(fc.at(k) as Refusal[], false) ? fc.at(k) : []) as Refusal[];
   // a field's one validation result: the plan check's refusals at it

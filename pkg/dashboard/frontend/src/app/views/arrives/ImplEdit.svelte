@@ -36,7 +36,7 @@
   import { adapterChoices, bindingEdit, bindingValues, platformFields, providedBy, scopeWords, choiceWord, confWords, type AdapterChoice, type Binding, type Implementation } from '../../data/builder/reads.ts';
   import PlanFields from '../../kit/PlanFields.svelte';
   import SchemaForm, { flat, valuesOf, labelOf, leaves, type FormSlot, type JsonSchema } from '../../kit/SchemaForm.svelte';
-  import { validation, required } from '../../kit/validation.ts';
+  import { validation, required, isPending } from '../../kit/validation.ts';
   import { refusalsAt } from '../../kit/fieldCheck.svelte.ts';
   import { planFields, filled, unfielded } from '../../kit/planFields.ts';
   import type { Refusal } from '../../data/errors.ts';
@@ -69,7 +69,7 @@
   // plan requires that the form draws no field for becomes one (kit/planFields). A plan refused only at fields the form
   // draws goes straight back to the form, so the person reads each refusal where they fix it
   let refusals = $state<Refusal[]>([]);
-  const atField = (r: Refusal) => fpaths.includes(strip(r.path)) || (r.code === 'ParameterRequired' && !!r.path);
+  const atField = (r: Refusal) => fpaths.includes(strip(r.path)) || (isPending(r) && !!r.path);
   $effect(() => { if (!flow.plans.length || flow.busy) return; const e = flow.errs; refusals = e; if (e.length && e.every(atField)) untrack(() => flow.reset()); });
   let extra = $state<Record<string, string>>({});
   // the picked adapter's form: its platform fields, read from its input schema; null while none is picked or read

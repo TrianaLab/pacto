@@ -1,6 +1,7 @@
 <script lang="ts">
   import { figAttrs } from '../../data/figures.ts';
   import { hrefFor } from '../../router.ts';
+  import { isPending } from '../../kit/validation.ts';
 import { memberState } from '../../data/facts.ts';
   import { wordOf } from '../../data/states.ts';
   import { joinedClusterNames, missingOn, isMissing } from '../../data/sources.ts';
@@ -163,7 +164,7 @@ import { memberState } from '../../data/facts.ts';
   // section draws no field for becomes one (kit/planFields, round 9 B6), and a plan refused only for such values goes
   // straight back to the form to draw them
   let ciAll = $state<RefusalT[]>([]);
-  $effect(() => { if (!ci.plans.length || ci.busy) return; const e = ci.errs; ciAll = e; if (e.length && e.every((r) => r.code === 'ParameterRequired' && !!r.path)) untrack(() => ci.reset()); });
+  $effect(() => { if (!ci.plans.length || ci.busy) return; const e = ci.errs; ciAll = e; if (e.length && e.every((r) => isPending(r) && !!r.path)) untrack(() => ci.reset()); });
   $effect(() => { src = id?.source ?? ''; principal = id?.principal ?? ''; ci.reset(); ciAll = []; ciExtra = {}; checked = ''; });
   let ciExtra = $state<Record<string, string>>({});
   const ciFields = $derived(planFields(ciAll, ['identity', 'identity.source', 'identity.principal'], ciExtra));
