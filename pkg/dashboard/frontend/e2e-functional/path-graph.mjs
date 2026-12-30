@@ -156,7 +156,12 @@ const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin
 // fields are empty. A choice or tab already on is no transition.
 // a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn; loose, once any copy is,
 // after the waits, for a live list that draws fewer (apply() then takes its last copy)
-const has = (s, a, loose) => a.kind === 'fill' || a.kind === 'signin' || a.kind === 'goto' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+const has = (s, a, loose) => (a.kind === 'fill' ? s.fields > 0 : a.kind === 'signin') /* a fill only where a field is empty: a state of one signature may hold its fields filled (a draft opened by its address) */ || a.kind === 'goto' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+// the copy of a's control this state draws (its nth, else its last), and whether it is drawn as a was: enabled or not and
+// chosen or not. A state of the same signature opened by its address (or stood on) may draw the control disabled or already
+// chosen (a fresh flow's defaults): pressing it there is another edge than the one registered
+const copyOf = (s, a) => { const c = s.acts.filter((x) => x.key === a.key); return c[a.nth || 0] || c[c.length - 1] || null; };
+const drawnAs = (s, a) => { const c = copyOf(s, a); return !c || (c.dis === a.dis && c.on === a.on); };
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
@@ -229,12 +234,15 @@ async function walk(B, seed, mode) {
       // there), or on it opened by its address: a path that left those steps out replayed to another state, its control
       // missing ("the replay did not reach the control", 82 and 113 edges of two parts, each after two fresh documents)
       const atHere = w.here === PK(pth) && !!w.at; w.here = null; let base = pth; const at = w.at; w.at = null;
-      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true)) { b = s; base = at; reused++; } }
-      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
+      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = at; reused++; } }
+      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
       for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < (t === 2 ? 30 : 8) && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws; the last try waits 12 s for a live list */ if (has(s, a, true)) b = s; }
       if (b) w2 = [...base, a].map(desc).join(' > ');
+      // a replay reaches the edge's state as it stands now: its control is judged as this state draws it (disabled, it says
+      // why or fails; chosen, choosing it again keeps it), never as the state that first registered the edge drew it
+      { const c = b && a.kind !== 'fill' ? copyOf(b, a) : null; if (c) { a = { ...a, dis: c.dis, why: c.why, on: c.on }; if (a.dis) return disabled(); } }
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups; const ask0 = p.leaveAsked || 0;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }

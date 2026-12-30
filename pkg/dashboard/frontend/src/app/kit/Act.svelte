@@ -66,6 +66,13 @@
     if (el) { if (!el.id) el.id = `${own}-said`; said = el.id; } };
     // the sentence it repeats may draw after this control (a section whose read lands later): looked for again a moment on
     queueMicrotask(look); const ts = [400, 1500].map((ms) => setTimeout(look, ms)); return () => { on = false; ts.forEach(clearTimeout); }; });
+  // a reason said elsewhere (another control's sentence, or the shared whyId) is followed while it stands: that sentence goes
+  // when its own control's state changes (its reason lifts, it points on in turn), and this control then says its reason
+  // itself, so a disabled control never names a sentence that is gone (a builder Review pointed at a Try's reason that left)
+  $effect(() => { const t = said || (whyShared && there ? whyId : ''); if (!t || !why) return;
+    const gone = () => { const e = document.getElementById(t); return !e || !!e.closest('[hidden]'); };
+    const mo = new MutationObserver(() => { if (!gone()) return; mo.disconnect(); if (said === t) said = ''; else there = false; });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] }); return () => mo.disconnect(); });
   const shared = $derived((whyShared && there) || !!said);
   const id = $derived(said || (whyShared && !there ? own : whyId || own));
   const by = $derived(why ? id : undefined);
