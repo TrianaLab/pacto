@@ -132,8 +132,11 @@ describe('an unknown parameter value is said (R18-10)', () => {
     expect(await unknownFocus('/build/path', new URLSearchParams('focus=ladder:nope'), m)).toMatch(/no ladder called nope/);
     expect(await unknownFocus('/delivery', new URLSearchParams('focus=env:prod'), m)).toBe('');
     expect(await unknownFocus('/delivery', new URLSearchParams('focus=env:nosuch'), async () => null)).toBe('');
+    // an environment's zoom on one of its gates names the environment before /gate: (BuildPath's step links draw it)
+    expect(await unknownFocus('/build/path', new URLSearchParams('focus=env:prod/gate:main:test>prod'), m)).toBe('');
+    expect(await unknownFocus('/build/path', new URLSearchParams('focus=env:nosuch/gate:main:test>nosuch'), m)).toMatch(/no environment called nosuch,/);
   });
   it('RenderView says it through the one notice', () => {
-    expect(readFileSync(join(__dirname, 'RenderView.svelte'), 'utf8')).toMatch(/await unknownFocus\(r\.route\.path, r\.route\.query, focusNames\); if \(why\) refuseParam\('focus', why\)/);
+    expect(readFileSync(join(__dirname, 'RenderView.svelte'), 'utf8')).toMatch(/await unknownFocus\(r\.route\.path, r\.route\.query, focusNames\); if \(why\) refuse\('focus', why\)/);
   });
 });

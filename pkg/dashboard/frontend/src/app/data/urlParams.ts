@@ -26,8 +26,16 @@ export function trackParams() {
     (P as unknown as Record<string, unknown>)[m] = function (this: URLSearchParams, k: string, ...a: unknown[]) { read.add(k); return f.call(this, k, ...a); };
   }
 }
-// newRead: every read of a page re-reads its values (refused ones are judged again); a new page also starts its own record
-export function newRead(page: boolean) { refused.clear(); if (page) read.clear(); }
+// newRead: every read of a page re-reads its values (refused ones are judged again); a new page also starts its own record.
+// The refusals belong to the address the read was for: a read of another address of the same page (a link from
+// focus=env:nosuch to focus=env:prod, a soft return to a seed) tells the notice they are gone (onRefused) as it starts,
+// so the notice never names another address's refusal; a re-read of the same address (a live tick) keeps them drawn
+// until it judges them again
+let readAt: string | null = null;
+export function newRead(page: boolean) {
+  refused.clear(); if (page) read.clear();
+  const h = globalThis.location?.hash ?? ''; if (h !== readAt) { readAt = h; for (const f of onRefusal) f(); }
+}
 // refuseParam: a page read a parameter whose value it cannot use (?metric=bogus, ?focus=env:nope) and says so through the
 // one notice (RenderView) instead of falling back silently; why names what it did instead
 const refused = new Map<string, string>();
@@ -124,7 +132,9 @@ export const seg = (v: string): string => encodeURIComponent(once(String(v)));
 export type MapNames = () => Promise<{ rungs: readonly { id: string; name: string }[]; ladders: readonly { id: string; name: string }[] } | null>;
 export async function unknownFocus(path: string, q: URLSearchParams, names: MapNames): Promise<string> {
   const { FOCUS_TOKENS } = await import('../router.ts');
-  const v = FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : '', [kind, name] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
+  // an environment's zoom on one of its gates (env:prod/gate:main:test>prod, delivery.ts mFocus) names the environment
+  // before /gate:
+  const f = FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : '', v = f.includes('/gate:') ? f.slice(0, f.indexOf('/gate:')) : f, [kind, name] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
   if (kind !== 'env' && kind !== 'ladder') return '';
   const m = await names().catch(() => null);
   const held = m && (kind === 'env' ? m.rungs : m.ladders).some((x) => x.id === name || x.name === name);
