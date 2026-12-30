@@ -1,5 +1,5 @@
 # seconds each detector job took on a CI runner (name seconds), read by run.sh's deal() to split the shards by time.
-# Refresh from a run's detector artifacts: cat <artifacts>/e2e-functional/.out/ra.*/*.meta | cut -d' ' -f1,2
+# Refresh from a run's detector artifacts: cat <artifacts>/e2e-functional/.out/last/*.meta | cut -d' ' -f1,2
 aud-section-test 8
 ax-codes 0
 ax-names 0
