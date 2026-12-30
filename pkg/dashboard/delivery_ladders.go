@@ -27,15 +27,15 @@ import (
 // The gate types a step shows, in the order they are drawn: one per type
 // per step (amendment "one gate per type per step").
 const (
-	GateTypeCheck     = "check"
-	GateTypeImpact    = "impact"
-	GateTypeReadiness = "readiness"
-	GateTypePerson    = "person"
-	GateTypeVerify    = "verify"
-	GateTypeSoak      = "soak"
-	GateTypeVuln      = "vuln"
-	GateTypeBudget    = "budget"
-	GateTypeWaves     = "waves"
+	GateTypeCheck     = delivery.StepGateCheck
+	GateTypeImpact    = delivery.StepGateImpact
+	GateTypeReadiness = delivery.StepGateReadiness
+	GateTypePerson    = delivery.StepGatePerson
+	GateTypeVerify    = delivery.StepGateVerify
+	GateTypeSoak      = delivery.StepGateSoak
+	GateTypeVuln      = delivery.StepGateVuln
+	GateTypeBudget    = delivery.StepGateBudget
+	GateTypeWaves     = delivery.StepGateWaves
 )
 
 var gateTypeOrder = []string{GateTypeCheck, GateTypeImpact, GateTypeReadiness, GateTypeVuln, GateTypeBudget, GateTypeWaves, GateTypePerson, GateTypeVerify, GateTypeSoak}
@@ -438,7 +438,7 @@ func segmentOf(from, to string, into []*delivery.StageObject, production []strin
 		}
 	}
 	mergeGateGroups(byType)
-	for _, t := range gateTypeOrder {
+	for _, t := range mapGateOrder {
 		g := byType[t]
 		if g == nil {
 			continue
@@ -578,13 +578,13 @@ func gateHolds(ladders []DeliveryLadder) []GateHold {
 // unknown and a passing one (nil when none).
 type typedVerdicts struct{ fail, unknown, pass *delivery.Verdict }
 
-// gateVerdicts sorts vs by the gate type each shows as (gateTypeOfVerdict),
+// gateVerdicts sorts vs by the gate type each shows as (delivery.GateTypeOf),
 // leaving out the pre-gates no step draws: the one classification the step
 // evaluation's gate judgement (judgeGates) reads.
 func gateVerdicts(vs []delivery.Verdict) map[string]typedVerdicts {
 	out := map[string]typedVerdicts{}
 	for i, v := range vs {
-		t := gateTypeOfVerdict(v.Gate)
+		t := delivery.GateTypeOf(v)
 		if t == "" {
 			continue
 		}
@@ -600,33 +600,6 @@ func gateVerdicts(vs []delivery.Verdict) map[string]typedVerdicts {
 		out[t] = tv
 	}
 	return out
-}
-
-// gateTypeOfVerdict is the gate type a verdict's gate shows as; "" for the
-// pre-gates every promote runs that no step draws.
-func gateTypeOfVerdict(gate string) string {
-	switch gate {
-	case delivery.GateContract:
-		return GateTypeCheck
-	case delivery.GateImpact, delivery.GateDiff:
-		return GateTypeImpact
-	case delivery.GateReadiness:
-		return GateTypeReadiness
-	case delivery.GateVulnerabilities:
-		return GateTypeVuln
-	case delivery.GateErrorBudget:
-		return GateTypeBudget
-	case delivery.GateWaves:
-		return GateTypeWaves
-	case delivery.GateAutonomy:
-		return GateTypePerson
-	case delivery.GateRuntime, delivery.GateSuites:
-		return GateTypeVerify
-	}
-	if strings.HasPrefix(gate, "pacto.") {
-		return ""
-	}
-	return GateTypeVerify // a provider the Stage names
 }
 
 // minOr is the smaller of a and b, b when a is -1 (none yet).

@@ -797,7 +797,7 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 		// their questions: a breaking change still asks its consumers'
 		// owners, and accepting the unknown never skips them.
 		if unread != "" {
-			defer holdFor(p, AcceptUnknown, "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
+			defer holdUnknown(p, p.Verdicts[len(p.Verdicts)-1], "Pacto cannot tell "+unread, "Pacto cannot tell "+unread+". Accept the unknown?")
 		}
 	}
 	// Readiness and vulnerabilities are judged before a person is asked
@@ -807,14 +807,15 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 	if !judged {
 		return
 	}
-	for _, why := range unread {
-		defer holdFor(p, AcceptUnknown, why, why+". Accept the unknown?")
+	for _, v := range unread {
+		defer holdUnknown(p, v, v.Message, v.Message+". Accept the unknown?")
 	}
 	if pub.Result == Unknown {
 		if offeringRefused(in, p) {
 			return
 		}
-		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
+		p.Floor = Floor{Human: true}
+		p.Floor.askUnknown(pub)
 		p.Question = "Pacto cannot tell whether pacto publish published " + RevisionWord(p) + ": " + pub.Message + ". Accept the unknown?"
 		return
 	}
@@ -828,7 +829,8 @@ func promoteGates(ctx context.Context, in PlanInput, p *Plan) {
 			if offeringRefused(in, p) {
 				return
 			}
-			p.Floor = Floor{Human: true, Decision: AcceptUnknown}
+			p.Floor = Floor{Human: true}
+			p.Floor.askUnknown(diffV)
 			p.Question = "Pacto cannot see enough to judge " + RevisionWord(p) + ": " + diffV.Message + ". Accept the unknown?"
 		}
 		return
@@ -890,7 +892,7 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 		askServiceTeam(in, p)
 	case len(unverified) > 0:
 		v.Result, v.Message = Unknown, strings.Join(unverified, "; ")
-		holdFor(p, AcceptUnknown, v.Message, "Pacto cannot verify the values of environment "+env+" in "+short(p.To)+": "+v.Message+". Accept the unknown?")
+		holdUnknown(p, v, v.Message, "Pacto cannot verify the values of environment "+env+" in "+short(p.To)+": "+v.Message+". Accept the unknown?")
 		askServiceTeam(in, p)
 	default:
 		v.Message = "the values of environment " + env + " satisfy the configuration schemas"
@@ -898,7 +900,7 @@ func environmentGate(in PlanInput, p *Plan, ins ManifestInspection) bool {
 	switch why := cmp.Or(a.unchecked(c, in.To.Bundle.FS, i, env), observedElsewhere(in, env)); {
 	case why != "":
 		v.Result, v.Message = Unknown, v.Message+"; "+why
-		holdFor(p, AcceptUnknown, why, "Pacto cannot verify the values of environment "+env+" in "+short(p.To)+": "+why+". Accept the unknown?")
+		holdUnknown(p, v, why, "Pacto cannot verify the values of environment "+env+" in "+short(p.To)+": "+why+". Accept the unknown?")
 		askServiceTeam(in, p)
 	case a.chart:
 		v.Citation["checkedValues"] = fmt.Sprintf("environments[%d].file", i)
@@ -1082,8 +1084,9 @@ func environmentFindings(c *contract.Contract, bundleFS fs.FS, refs validation.C
 }
 
 // gatesBeforeAsking runs pacto.readiness, then pacto.vulnerabilities. ok is
-// false when one failed; unread are, in that order, what they could not tell.
-func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unread []string) {
+// false when one failed; unread are, in that order, the Unknown verdicts they
+// gave (each gate's own, the last it planned), for a person to accept.
+func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unread []Verdict) {
 	readiness := func(_ context.Context, in PlanInput, p *Plan) (bool, string) { return readinessGate(in, p) }
 	for _, gate := range []func(context.Context, PlanInput, *Plan) (bool, string){readiness, vulnerabilityGate} {
 		var passed bool
@@ -1093,7 +1096,7 @@ func gatesBeforeAsking(ctx context.Context, in PlanInput, p *Plan) (ok bool, unr
 			return false, nil
 		}
 		if why != "" {
-			unread = append(unread, why)
+			unread = append(unread, p.Verdicts[len(p.Verdicts)-1])
 		}
 	}
 	return true, unread
@@ -1204,14 +1207,9 @@ func suitesGate(in PlanInput, p *Plan) {
 		return
 	}
 	msg := strings.Join(missing, "; ")
-	p.Verdicts = append(p.Verdicts, Verdict{Gate: GateSuites, Phase: "pre", Result: Unknown, Message: msg,
-		Citation: map[string]string{"contract": in.To.ContractRef}})
-	if p.Floor.Human {
-		p.Question = msg + ". " + p.Question
-		return
-	}
-	p.Floor = Floor{Human: true, Decision: AcceptUnknown}
-	p.Question = "Pacto cannot verify " + RevisionWord(p) + ": " + msg + ". Accept the unknown?"
+	v := Verdict{Gate: GateSuites, Phase: "pre", Result: Unknown, Message: msg, Citation: map[string]string{"contract": in.To.ContractRef}}
+	p.Verdicts = append(p.Verdicts, v)
+	holdUnknown(p, v, msg, "Pacto cannot verify "+RevisionWord(p)+": "+msg+". Accept the unknown?")
 }
 
 // publishedGate admits only a version pacto publish published. From a
@@ -1426,7 +1424,8 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 	case len(unseen) > 0:
 		v.Result = Unknown
 		v.Message = strings.Join(unseen, "; ")
-		p.Floor = Floor{Human: true, Decision: AcceptUnknown}
+		p.Floor = Floor{Human: true}
+		p.Floor.askUnknown(v)
 		p.Question = "Pacto cannot see enough to clear " + in.Stage.Service.Name + " " + res.NewVersion + ": " + v.Message + ". Accept the unknown?"
 	default:
 		// RC10: who the change reaches is counted once, on the step's record (the dashboard joins this plan's floor with

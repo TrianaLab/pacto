@@ -628,19 +628,17 @@ func claimsText(env EnvironmentInput, c ProvisionChange) string {
 // changes from persistent to temporary. No autonomy level is read.
 func environmentFloor(env EnvironmentInput, plan ProvisionPlan, verdicts []Verdict) (Floor, []string) {
 	owner := env.owner()
-	f := Floor{Decision: Approve}
+	var f Floor
 	if owner != nil && owner.Owner != "" {
 		f.Owners = []string{owner.Owner}
 	}
+	f = unknownsFloor(f, verdicts)
 	reasons := targetReasons(env, plan)
 	if owner != nil && rendering(plan) && plan.Changes[0].Action == ProvisionCreate {
 		reasons = append(reasons, capReasons(env.Floor, owner.ServiceOwner)...)
 		if owner.Source == DeclaredByContract && owner.Lifetime != contract.EnvironmentTemporary {
 			reasons = append(reasons, "a contract declares "+env.Name+" with no temporary lifetime, and only a temporary one is created with no person")
 		}
-	}
-	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
-		f.Decision = AcceptUnknown
 	}
 	for _, v := range verdicts {
 		if v.Result == Unknown {

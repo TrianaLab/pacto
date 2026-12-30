@@ -17,10 +17,10 @@ import (
 // field sets: a policy bundle, a change window, an external verdict and the
 // runtime match.
 const (
-	GateTypePolicy   = "policy"
-	GateTypeWindow   = "window"
-	GateTypeExternal = "external"
-	GateTypeRuntime  = "runtime"
+	GateTypePolicy   = delivery.StepGatePolicy
+	GateTypeWindow   = delivery.StepGateWindow
+	GateTypeExternal = delivery.StepGateExternal
+	GateTypeRuntime  = delivery.StepGateRuntime
 )
 
 // mapGateOrder is gateTypeOrder with the types only a gate block sets.
@@ -106,13 +106,12 @@ func withMapGates(ladders []DeliveryLadder, m *block.PlatformMap, gates map[stri
 }
 
 // nameGate gives seg's gate of the type of the gate block name (values, nil
-// when the block was not read: its name is then its type) the block's name,
+// when the block was not read: delivery.GateBlockKind types it by its name) the block's name,
 // or adds the gate when no Stage on seg runs it. A block of a type no gate
 // shows is skipped.
 func nameGate(seg *LadderSegment, name string, values map[string]any) {
 	t, _ := values["type"].(string)
-	t = cmp.Or(t, name)
-	t = facts.GateDrawnAs(t)
+	t = delivery.GateBlockKind(name, t)
 	if !slices.Contains(mapGateOrder, t) {
 		return
 	}

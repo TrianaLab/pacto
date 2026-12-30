@@ -511,10 +511,7 @@ func productionUnclear(name, lifetime string, onLadder bool) bool {
 // service-wide raise lifts outside production). It decides the first three
 // before it reads the level, so no autonomy level lifts them.
 func provisionFloor(in PlanInput, verdicts []Verdict) Floor {
-	person := Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
-	if slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
-		person.Decision = AcceptUnknown
-	}
+	person := unknownsFloor(Floor{Human: true, Owners: serviceTeam(in)}, verdicts)
 	switch {
 	case slices.ContainsFunc(verdicts, func(v Verdict) bool { return v.Result == Unknown }):
 		return person

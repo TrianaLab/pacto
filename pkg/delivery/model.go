@@ -1038,6 +1038,11 @@ type Floor struct {
 	// Consumers are the services that made the floor.
 	// +optional
 	Consumers []string `json:"consumers,omitempty"`
+	// Unknowns are the Unknown verdicts the person accepts by deciding, each
+	// by step gate and check: written only by askUnknown, so a floor that asks
+	// to accept an unknown names every one.
+	// +optional
+	Unknowns []UnknownCheck `json:"unknowns,omitempty"`
 }
 
 // Prediction is what plan() expects the promoter to do.

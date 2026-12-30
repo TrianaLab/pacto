@@ -157,10 +157,7 @@ func planRestoreOp(in PlanInput, p *Plan) {
 		p.Verdicts = append(p.Verdicts, restoreDestructive(change))
 	}
 	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown }) {
-		p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
-		if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
-			p.Floor.Decision = AcceptUnknown
-		}
+		p.Floor = unknownsFloor(Floor{Human: true, Owners: serviceTeam(in)}, p.Verdicts)
 		p.Question = restoreQuestion(in, change, p.Verdicts)
 	}
 }

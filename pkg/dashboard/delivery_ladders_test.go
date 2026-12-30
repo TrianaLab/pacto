@@ -189,14 +189,6 @@ func checkReadinessMinimums(t *testing.T, strict, loose, newer *delivery.StageOb
 	expect(t, readiness().Rule == "The declared readiness meets its minimum score of 70; unknown on the 1 whose contract declares no readiness", "an undeclared readiness: %+v", readiness())
 }
 
-func TestGateTypeOfVerdict(t *testing.T) {
-	for gate, want := range map[string]string{delivery.GateContract: GateTypeCheck, delivery.GateImpact: GateTypeImpact, delivery.GateDiff: GateTypeImpact,
-		delivery.GateReadiness: GateTypeReadiness, delivery.GateAutonomy: GateTypePerson, delivery.GateRuntime: GateTypeVerify,
-		delivery.GateSuites: GateTypeVerify, delivery.GateEnvironment: "", "http-errors": GateTypeVerify, delivery.GateVulnerabilities: GateTypeVuln} {
-		expect(t, gateTypeOfVerdict(gate) == want, "%s: %q", gate, gateTypeOfVerdict(gate))
-	}
-}
-
 func TestMovingChanges(t *testing.T) {
 	test, prod := ladderStage("payments", "test", ""), ladderStage("payments", "prod", "test")
 	prod.Spec.Gates.Verify.Checks = []delivery.GateCheck{{Name: "errors"}, {Name: "latency"}}

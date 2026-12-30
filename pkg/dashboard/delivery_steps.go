@@ -40,20 +40,24 @@ const (
 
 // StepGateResult is one gate on a step and its result for the candidate.
 type StepGateResult struct {
-	Type      string `json:"type" doc:"The gate type, as LadderSegment gates name it"`
-	Name      string `json:"name,omitempty" doc:"The verdict's own gate, for a check the step draws no gate for (a provider the Stage names)"`
-	Block     string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
-	Platform  bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
-	Rule      string `json:"rule" doc:"The rule, in words"`
-	Result    string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun,nothere"`
-	Reason    string `json:"reason,omitempty" doc:"Why it has that result, in words"`
-	Cause     string `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
-	Remedy    string `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
-	By        string `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
-	At        string `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
-	Measured  string `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
-	Threshold string `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
-	Blocking  bool   `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
+	Type     string `json:"type" doc:"The gate type, as LadderSegment gates name it"`
+	Name     string `json:"name,omitempty" doc:"The verdict's own gate, for a check the step draws no gate for (a provider the Stage names)"`
+	Block    string `json:"block,omitempty" doc:"The platform map's gate block, when the published map names one for this step"`
+	Platform bool   `json:"platform" doc:"The platform map names it; false is a gate only the Stage's own delivery declaration adds"`
+	Rule     string `json:"rule" doc:"The rule, in words"`
+	Result   string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun,nothere"`
+	// Verdict and Accept are the decision's served judgement (W9): what the evidence says, whoever decided, and whether a
+	// decision accepts it as an unknown. A page that offers a decision reads these, never Result, to say a gate's kind.
+	Verdict   delivery.Kind `json:"verdict" enum:"Pass,Fail,Unknown,NotApplicable" doc:"What the gate's evidence says of the candidate, whoever decided: Pass, Fail, Unknown (Pacto cannot tell, or it has not run) or NotApplicable (this Stage does not run it). A person's gate is Pass once approved, Fail once rejected and Unknown while it waits"`
+	Accept    bool          `json:"accept,omitempty" doc:"A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do"`
+	Reason    string        `json:"reason,omitempty" doc:"Why it has that result, in words"`
+	Cause     string        `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
+	Remedy    string        `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
+	By        string        `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
+	At        string        `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
+	Measured  string        `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
+	Threshold string        `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
+	Blocking  bool          `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
 	// Score and MinScore are a readiness gate's figures (convergence round 3, item 10): what a page says the candidate
 	// needs ("now 62 of 80") reads them, never a number taken from the reason's words.
 	Score    *int `json:"score,omitempty" doc:"A readiness gate: the readiness score the candidate declares; absent when the gate read none"`
@@ -509,7 +513,7 @@ func evaluateStep(in stepIn) StepEvaluation {
 		}
 	} else if in.plan != nil {
 		ev.Candidate, ev.Waves = cmp.Or(in.read[st.Status.Candidate].Version, in.plan.ToVersion), in.plan.Waves
-		j.verdicts, j.judged, j.candidate = in.plan.Verdicts, true, ev.Candidate
+		j.verdicts, j.judged, j.candidate, j.unknowns = in.plan.Verdicts, true, ev.Candidate, in.plan.Floor.Unknowns
 	}
 	j.stage = delivery.StageKey(st.Metadata, st.Metadata.Name)
 	// a step lists Progressive rollout once (foldRollout); the ladder's segment states keep judging each gate (judgeGates)
@@ -524,9 +528,10 @@ type gateJudgement struct {
 	verdicts  []delivery.Verdict
 	approvals []StepApproval
 	owners    []string
-	approvedT []string // the teams whose approval is recorded, of owners
-	asked     bool     // held before it applied: the change waits for a person whatever its gates say
-	judged    bool     // a change or a plan is judged
+	approvedT []string                // the teams whose approval is recorded, of owners
+	unknowns  []delivery.UnknownCheck // the unknowns the plan's floor asks a person to accept
+	asked     bool                    // held before it applied: the change waits for a person whatever its gates say
+	judged    bool                    // a change or a plan is judged
 	env       string
 	candidate string
 	stage     string // the judged Stage's key; "" when none (the ladder's chips judge a step, not a Stage)
@@ -539,7 +544,7 @@ func judgementOf(o *delivery.OperationObject, env, candidate string) gateJudgeme
 		if len(j.verdicts) == 0 {
 			j.verdicts = p.Verdicts
 		}
-		j.owners = p.Floor.Owners
+		j.owners, j.unknowns = p.Floor.Owners, p.Floor.Unknowns
 	}
 	j.approvedT = o.Status.ApprovedTeams
 	for _, a := range o.Status.Approvals {
@@ -566,8 +571,20 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	byType := gateVerdicts(j.verdicts)
 	// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
 	// necessary), or one a person decided, lists the person's gate, so a recorded approval is never left out
+	n := len(gates)
 	if (j.asked || d.approved != nil || d.rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
 		gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
+	}
+	// a gate block the platform map lists on the step judged the change (D8: the step's block and the Stage's own gate of
+	// one type are one gate, the stricter verdict wins), so it is a gate of the type it declares on the step, where the
+	// Stage itself declares none of that type too; a block of a type no step draws stays a check in its own name
+	for _, v := range j.verdicts {
+		_, declared := v.Citation["type"]
+		if t := delivery.GateTypeOf(v); declared && t != GateTypeVerify && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) {
+			gates = append(slices.Clip(gates), SegmentGate{Type: t, Rule: "Set by the gate block " + v.Gate, Block: v.Gate})
+		}
+	}
+	if len(gates) > n { // a copy (Clip): the step's own list is never reordered in place
 		slices.SortStableFunc(gates, func(a, b SegmentGate) int {
 			return cmp.Compare(slices.Index(mapGateOrder, a.Type), slices.Index(mapGateOrder, b.Type))
 		})
@@ -578,11 +595,13 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	// a check the step draws no gate for is listed after them in its own name: every one where the Stage is on no step (a
 	// flat organization), else only one that did not pass, so a failing provider check is never left out
 	for _, v := range j.verdicts {
-		t := gateTypeOfVerdict(v.Gate)
+		t := delivery.GateTypeOf(v)
 		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) || len(gates) > 0 && v.Result == delivery.Pass {
 			continue
 		}
-		out = append(out, verdictGate(t, v))
+		r := verdictGate(t, v)
+		r.Accept = asksAcceptance(r, j)
+		out = append(out, r)
 	}
 	return out
 }
@@ -627,9 +646,11 @@ func foldRollout(gs []StepGateResult) []StepGateResult {
 			continue
 		}
 		have, rules := out[i], []string{g.Rule, out[i].Rule}
+		verdict, accept := delivery.WorseKind(have.Verdict, g.Verdict), have.Accept || g.Accept
 		if slices.Index(resultRank, g.Result) < slices.Index(resultRank, have.Result) {
 			have = g
 		}
+		have.Verdict, have.Accept = verdict, accept
 		slices.Sort(rules)
 		have.Rule = strings.Join(rules, "; ")
 		out[i] = have
@@ -669,7 +690,47 @@ func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) Ste
 		measure(&r, *v)
 	}
 	r.Remedy = remedyOf(r)
+	r.Verdict = kindOfResult(r, tv)
+	r.Accept = asksAcceptance(r, j)
 	return r
+}
+
+// kindOfResult is the kind r's evidence says (StepGateResult.Verdict), from its result and its verdicts tv: an accepted
+// gate keeps the verdict a person decided past, a gate waiting on a pass that holds passed, a person's gate passes once
+// approved, fails once rejected and is Unknown while it waits; one that has not run is Unknown (Pacto cannot observe
+// it, which is no contradiction) and one this Stage does not run is NotApplicable.
+func kindOfResult(r StepGateResult, tv typedVerdicts) delivery.Kind {
+	switch r.Result {
+	case StepPass:
+		return delivery.KindPass
+	case StepFail:
+		return delivery.KindFail
+	case StepNotHere:
+		return delivery.KindNotApplicable
+	case StepAccepted, StepWaiting:
+		switch {
+		case r.Type == GateTypePerson && r.Result == StepAccepted:
+			return delivery.KindPass
+		case r.Type == GateTypePerson:
+			return delivery.KindUnknown
+		case tv.fail != nil:
+			return delivery.KindFail
+		case tv.unknown != nil:
+			return delivery.KindUnknown
+		case tv.pass != nil:
+			return delivery.KindPass
+		}
+	}
+	return delivery.KindUnknown
+}
+
+// asksAcceptance is whether a decision on the change j judges accepts r as an unknown (StepGateResult.Accept): r is
+// Unknown and undecided, it is no person's gate (Approve answers that), the change is still open and the plan's floor
+// names an unknown of r's gate (of r's own check, for a check the step draws no gate for).
+func asksAcceptance(r StepGateResult, j gateJudgement) bool {
+	return r.Result == StepUnknown && r.Verdict == delivery.KindUnknown && r.Type != GateTypePerson &&
+		(j.op == nil || j.op.Status.Phase != delivery.PhaseConcluded) &&
+		slices.ContainsFunc(j.unknowns, func(u delivery.UnknownCheck) bool { return u.Gate == r.Type && (r.Name == "" || u.Check == r.Name) })
 }
 
 // measure sets the value r's verdict read against the gate's threshold, from
@@ -810,6 +871,7 @@ func verdictGate(t string, v delivery.Verdict) StepGateResult {
 	}
 	measure(&r, v)
 	r.Remedy = remedyOf(r)
+	r.Verdict = kindOfResult(r, typedVerdicts{})
 	return r
 }
 

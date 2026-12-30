@@ -38,7 +38,7 @@ func wavesGate(in PlanInput, p *Plan) {
 	case string(refusal.WaveFailed):
 		holdFor(p, Approve, GateWaves+": "+v.Message, GateWaves+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
 	case string(refusal.WavesUnknown):
-		holdFor(p, AcceptUnknown, GateWaves+" is unknown: "+v.Message, GateWaves+" is unknown: "+v.Message+". Accept the unknown?")
+		holdUnknown(p, v, GateWaves+" is unknown: "+v.Message, GateWaves+" is unknown: "+v.Message+". Accept the unknown?")
 	}
 }
 

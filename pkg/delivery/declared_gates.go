@@ -74,7 +74,7 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 				}
 			}
 		default:
-			holdFor(p, AcceptUnknown, "the gate "+g.Name+" is unknown: "+v.Message, "The gate "+g.Name+" is unknown: "+v.Message+". Accept the unknown?")
+			holdUnknown(p, v, "the gate "+g.Name+" is unknown: "+v.Message, "The gate "+g.Name+" is unknown: "+v.Message+". Accept the unknown?")
 		}
 	}
 }

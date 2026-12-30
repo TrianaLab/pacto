@@ -5078,6 +5078,7 @@ export interface components {
             decision?: string;
             human?: boolean;
             owners?: string[] | null;
+            unknowns?: components["schemas"]["Delivery.UnknownCheck"][] | null;
         };
         "Delivery.GateCheck": {
             name: string;
@@ -6069,6 +6070,10 @@ export interface components {
             untilRecord?: string;
             /** Format: int64 */
             untilSeq?: number;
+        };
+        "Delivery.UnknownCheck": {
+            check: string;
+            gate?: string;
         };
         "Delivery.UnplacedMember": {
             name: string;
@@ -16600,6 +16605,8 @@ export interface components {
             waves?: components["schemas"]["Delivery.WavePlan"];
         };
         StepGateResult: {
+            /** @description A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do */
+            accept?: boolean;
             /** @description It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted */
             after?: boolean;
             /** @description When they decided (RFC 3339) */
@@ -16642,6 +16649,11 @@ export interface components {
             threshold?: string;
             /** @description The gate type, as LadderSegment gates name it */
             type: string;
+            /**
+             * @description What the gate's evidence says of the candidate, whoever decided: Pass, Fail, Unknown (Pacto cannot tell, or it has not run) or NotApplicable (this Stage does not run it). A person's gate is Pass once approved, Fail once rejected and Unknown while it waits
+             * @enum {string}
+             */
+            verdict: "Pass" | "Fail" | "Unknown" | "NotApplicable";
         };
         StepHold: {
             /**

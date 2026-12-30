@@ -160,7 +160,8 @@ func autonomyGate(in PlanInput, p *Plan) {
 		v.Result = Unknown
 		v.Message = "Pacto has not proposed " + string(to) + " for " + stage + blockerText(prop)
 	}
-	p.Floor.Decision = AcceptUnknown
+	p.Floor.Decision = ""
+	p.Floor.askUnknown(v)
 	p.Question = v.Message + ". Accept the unknown and raise it anyway?"
 }
 

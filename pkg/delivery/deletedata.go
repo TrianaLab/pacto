@@ -130,10 +130,7 @@ func planDeleteDataOp(in PlanInput, p *Plan) {
 	}
 	p.Verdicts = append(p.Verdicts, gateVerdict(GateDeleteData, "retiring "+configuration+" kept data a delete-data may delete", notes),
 		gateVerdict(GateDestructive, "", []note{{Unknown, refusal.DestructiveNeedsPerson, "approve it as a person", "deleting the data retiring " + configuration + " kept deletes " + what}}))
-	p.Floor = Floor{Human: true, Decision: Approve, Owners: serviceTeam(in)}
-	if slices.ContainsFunc(p.Verdicts, func(v Verdict) bool { return v.Result == Unknown && v.Gate != GateDestructive }) {
-		p.Floor.Decision = AcceptUnknown
-	}
+	p.Floor = unknownsFloor(Floor{Human: true, Owners: serviceTeam(in)}, p.Verdicts)
 	p.Question = "Delete the data retiring " + in.Stage.Service.Name + " configuration " + configuration + " in " + in.Stage.Environment + " kept: " + what + ". It cannot be undone. Approve?"
 }
 

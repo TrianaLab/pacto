@@ -25,7 +25,7 @@ func errorBudgetGate(ctx context.Context, in PlanInput, p *Plan) {
 	case string(refusal.ErrorBudgetLow):
 		holdFor(p, Approve, GateErrorBudget+": "+v.Message, GateErrorBudget+": "+v.Message+". Approve "+RevisionWord(p)+"?")
 	case string(refusal.ErrorBudgetUnknown):
-		holdFor(p, AcceptUnknown, GateErrorBudget+" is unknown: "+v.Message, GateErrorBudget+" is unknown: "+v.Message+". Accept the unknown?")
+		holdUnknown(p, v, GateErrorBudget+" is unknown: "+v.Message, GateErrorBudget+" is unknown: "+v.Message+". Accept the unknown?")
 	}
 }
 

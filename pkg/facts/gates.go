@@ -3,6 +3,8 @@ package facts
 import (
 	"cmp"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // The path to production's figures (convergence round 2, frontend-data
@@ -66,7 +68,7 @@ var GateKinds = struct {
 	// a gate block whose name a form made, and of a gate a draft adds before it is published
 	Labels map[string]string `json:"labels"`
 }{
-	DrawnAs:    map[string]string{"approval": "person", "vulnerability": "vuln", "progressive": "waves"},
+	DrawnAs:    delivery.GateBlockDrawnAs,
 	Dimensions: map[string]string{"readiness": "readiness", "check": "contract", "health": "health", "verify": "runtime"},
 	Groups:     map[string]string{"waves": "rollout", "budget": "rollout", "errorBudget": "rollout"},
 	Names: map[string]string{
@@ -83,8 +85,8 @@ func init() {
 	}
 }
 
-// GateDrawnAs is the step gate type a gate block type t draws as; any other type draws as itself.
-func GateDrawnAs(t string) string { return cmp.Or(GateKinds.DrawnAs[t], t) }
+// GateDrawnAs is the step gate type a gate block type t draws as; any other type draws as itself (delivery.GateDrawnAs).
+func GateDrawnAs(t string) string { return delivery.GateDrawnAs(t) }
 
 // GateLabel is gate block name, of gate block type t, as every sentence names it: "the change window gate", by the one
 // name of its group (GateKinds), with name after it only when a person gave it one. A name a form makes is never one: the
@@ -100,10 +102,7 @@ func GateLabel(name, t string) string {
 
 // GateKindOf is the gate kind a gate block named name draws as when no published block says its type: the kind a form
 // made the name from (<kind>-into-<environment>), else the name itself (a gate type a step names directly).
-func GateKindOf(name string) string {
-	kind, _, _ := strings.Cut(name, "-into-")
-	return GateDrawnAs(kind)
-}
+func GateKindOf(name string) string { return delivery.GateBlockKind(name, "") }
 
 // GateGroup is the one gate a gate type (or gate block type) is part of, by GateKinds: the ladder step merges the Stages
 // a group runs on by it, the step evaluation folds a group's results by it and every list draws one gate per group by it.

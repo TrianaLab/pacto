@@ -724,6 +724,24 @@ spec:
                         items:
                           type: string
                         type: array
+                      unknowns:
+                        description: |-
+                          Unknowns are the Unknown verdicts the person accepts by deciding, each
+                          by step gate and check: written only by askUnknown, so a floor that asks
+                          to accept an unknown names every one.
+                        items:
+                          description: |-
+                            UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                            that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                          properties:
+                            check:
+                              type: string
+                            gate:
+                              type: string
+                          required:
+                          - check
+                          type: object
+                        type: array
                     type: object
                   from:
                     type: string
@@ -2686,6 +2704,24 @@ spec:
                           (the default), else any person.
                         items:
                           type: string
+                        type: array
+                      unknowns:
+                        description: |-
+                          Unknowns are the Unknown verdicts the person accepts by deciding, each
+                          by step gate and check: written only by askUnknown, so a floor that asks
+                          to accept an unknown names every one.
+                        items:
+                          description: |-
+                            UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                            that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                          properties:
+                            check:
+                              type: string
+                            gate:
+                              type: string
+                          required:
+                          - check
+                          type: object
                         type: array
                     type: object
                   from:

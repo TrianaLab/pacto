@@ -207,6 +207,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.plan.floor.decision` | `string` | no |  |  | Decision is what a human approval says. |
 | `status.plan.floor.human` | `boolean` | no |  |  |  |
 | `status.plan.floor.owners` | `[]string` | no |  |  | Owners are the teams the question is routed to and the only ones whose members may answer it: the owners of the consumers that made the floor, or else the team of the Stage's own service. Empty means no team is declared: nobody may answer when identities.requireOwnerTeam is true (the default), else any person. |
+| `status.plan.floor.unknowns` | `[]object` | no |  |  | Unknowns are the Unknown verdicts the person accepts by deciding, each by step gate and check: written only by askUnknown, so a floor that asks to accept an unknown names every one. |
+| `status.plan.floor.unknowns[].check` | `string` | yes |  |  |  |
+| `status.plan.floor.unknowns[].gate` | `string` | no |  |  |  |
 | `status.plan.from` | `string` | no |  |  |  |
 | `status.plan.impactDigest` | `string` | no |  |  | ImpactDigest is the sha256 of the pkg/impact answer the floor came from. |
 | `status.plan.intentDigest` | `string` | yes |  |  |  |
