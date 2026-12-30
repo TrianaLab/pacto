@@ -229,7 +229,9 @@ export function mayOf(a: Served, want: Exclude<Want, 'local'>): May {
   if (a === null) return { may: 'loading', why: READING(what), who };
   if (a === 'unknown') return { may: 'loading', why: READING(what), who, unknown: true };
   if (a.allowed) return ALLOWED(a.who);
-  const r = (why: string, ask: Ask = a.ask, w = a.who) => refused(why, w, ask);
+  // a removal (Delete, Remove, Retire, Deprecate: verb remove) is offered only to a person the server allows: refused, it
+  // is not drawn at all, and the page's owner line asks instead (destructive.hidden.test.ts)
+  const r = (why: string, ask: Ask = a.ask, w = a.who) => refused(why, w, ask, want.verb === 'remove');
   switch (a.why) {
     case 'noowner': return r(NO_OWNER_WHY);
     // R13-01: an object Pacto read nobody owns: a person on a team claims it first; never "unknown who may act"

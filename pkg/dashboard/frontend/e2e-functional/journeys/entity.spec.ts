@@ -73,9 +73,10 @@ test.describe('UC-SERVICE-LIFECYCLE', () => {
 test.describe('UC-SERVICE-LIFECYCLE one path', () => {
   // one path per action (cold test 5 f): retire, deprecate and remove live in the service page's More, never on its contract page
   test('[UC-SERVICE-LIFECYCLE] edge: the contract page offers no retire or deprecate, the service page holds them', async ({ page }) => {
-    await open(page, '#/services/stripe-api/contract');
+    // stripe-api is the external system Stripe since W0: payments-service is a service alice's team retires
+    await open(page, '#/services/payments-service/contract');
     await expect(view(page).locator('[data-del], button.ph-del'), 'no second path on the contract page').toHaveCount(0);
-    await open(page, '#/services/stripe-api');
+    await open(page, '#/services/payments-service');
     await view(page).locator('.ph-more > button').click();
     await expect(page.locator('[data-del^="retire:"]').filter({ visible: true }), 'the service page holds the retire').toHaveCount(1);
   });
@@ -245,7 +246,8 @@ test.describe('UC-SERVICE', () => {
     await open(page, `#/services/${SVC}`);
     await view(page).locator('.ph-actions button[aria-label="More actions"]').click();
     await menuItem(page, 'Change owner').click();
-    await expect(dialog(page)).toContainText(`Change owner ${SVC}`);
+    // the one Edit of the owner card: owner, summary, domain and contact routes (OwnerEdit)
+    await expect(dialog(page)).toContainText(new RegExp(`^Change owner\\b.* ${SVC}`));
   });
   test('[UC-SERVICE] edge: the impact verdict is never Clear with an incompatible caller, and counts callers for real', async ({ page }) => {
     await open(page, `#/services/${SVC}/changes?compare=2.1.2..2.1.3`);
@@ -418,7 +420,7 @@ test.describe('UC-EXTERNAL', () => {
 test.describe('UC-OWNERS', () => {
   test('[UC-OWNERS] happy: a team, a person and a domain each show what they own', async ({ page }) => {
     await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
-    await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams does');
+    await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams do they belong to?'); // R17-20: asks only what it answers
     await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
     // its latest changes: the quiet Audit log section about the domain's services, newest first (feedback 5)
     await expect(view(page).getByRole('region', { name: /^Audit log/ }).getByRole('listitem').first(), 'the domain lists its latest changes').toBeVisible();
