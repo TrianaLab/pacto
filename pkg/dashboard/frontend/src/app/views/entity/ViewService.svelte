@@ -36,7 +36,6 @@ import { sourceTone } from '../../data/facts.ts';
   // each Stage page. One truth: the strip, the verdict and the drawing read the same statusOf answer.
   import Crumb from '../../kit/Crumb.svelte';
   import PageHeader, { headStep } from '../../PageHeader.svelte';
-  import { frame } from '../../data/frame.svelte.ts';
   import Strip4 from '../../kit/Strip4.svelte';
   import ApAll from '../../kit/ApAll.svelte';
   import Fig from '../../kit/Fig.svelte';
@@ -72,7 +71,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { may, door, ownWant, objRef, editDoor } from '../../kit/acting.ts';
   import { scopeQuery } from '../../data/shell/home.ts';
   import TodoRail from '../../kit/TodoRail.svelte';
-  import { attention, todoOf, nextOf, att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
+  import { decideRead, attention, todoOf, nextOf, att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
   import { live } from '../../../lib/live.svelte.ts';
   import NextStep from '../../kit/NextStep.svelte';
@@ -103,7 +102,7 @@ import { sourceTone } from '../../data/facts.ts';
   const editD = $derived(isDeclared(m) ? editDoor(m.name, may({ owner: m.team || '\u0000', verb: 'edit' })) : null);
   // the verdict sentence and its one primary action: a promotion waiting for a person first, then the first Fix
   // R12-25 (RC63): the header's primary is the first of the ordered to-dos once the decisions are read (PageHeader headStep)
-  const step = $derived(headStep(todo, { decideRead: !!A && (A.known.decide || !!A.viewOnly || frame.caps?.delivery !== true), fixOk: (x) => !!x.raw && !!fixLineOf(x.raw) }));
+  const step = $derived(headStep(todo, { decideRead: decideRead(A), fixOk: (x) => !!x.raw && !!fixLineOf(x.raw) }));
   const dec = $derived(todo.find((x) => x.group === 'decide'));
   const fixes = $derived(todo.filter((x) => x.group === 'fix' && x.raw && fixLineOf(x.raw)));
   const fix1 = $derived(fixes[0]);

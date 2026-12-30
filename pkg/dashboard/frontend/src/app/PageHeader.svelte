@@ -10,6 +10,13 @@
     if (!o.decideRead) return undefined;
     return items.find((x) => x.group === 'fix' && (o.fixOk?.(x) ?? true)) ?? null;
   }
+  // nextStep (#706 4.1 rule 5): a to do list's one primary, the rail's and Home's alike: headStep, then the first review
+  // once the decisions are read; null when nothing waits (Home then offers its first-run or its next step), undefined
+  // while reading
+  export function nextStep<T extends Step>(items: readonly T[], o: { decideRead: boolean; fixOk?: (x: T) => boolean }): T | null | undefined {
+    const s = headStep(items, o);
+    return s === null ? items.find((x) => x.group === 'review') ?? null : s;
+  }
 </script>
 
 <script lang="ts">

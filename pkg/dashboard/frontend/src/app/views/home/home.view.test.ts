@@ -432,22 +432,29 @@ describe('Home', () => {
     const blocks = () => [...document.querySelectorAll('[data-home-block]')].map((x) => x.getAttribute('data-home-block'));
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
     const POOL = ['platform', 'payments', 'orders', 'a'.repeat(200)];
-    let seen: string | null = null;
-    for (let i = 0; i < 24; i++) {
-      const teams = POOL.filter((_, j) => (i >> j) & 1);
-      for (const hash of ['#/', '#/?show=all', '#/?show=orders']) {
-        serveFacts({ 'services.declared': svc(40) });
-        scope.mine = teams.map((t) => ({ label: t, key: t }));
-        show(mapAnswer(), attention(), hash, full);
-        await settle();
-        const b = JSON.stringify(blocks());
-        expect(b, `${teams.join(',')} ${hash}`).toBe(seen ?? b);
-        seen = b;
-        unmount(app!); app = undefined; document.body.innerHTML = '';
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
+    vi.spyOn(api, 'door').mockResolvedValue([] as never);
+    // each fleet state (past its first run, empty, small) draws one block list, the same for every persona and scope
+    const want: Record<number, string[]> = { 40: ['watch', 'map'], 0: ['watch', 'first-run', 'map'], 2: ['watch', 'first-run', 'map'] };
+    for (const declared of [40, 0, 2]) {
+      let seen: string | null = null;
+      for (let i = 0; i < 24; i++) {
+        const teams = POOL.filter((_, j) => (i >> j) & 1);
+        for (const hash of ['#/', '#/?show=all', '#/?show=orders']) {
+          serveFacts({ 'services.declared': svc(declared) });
+          scope.mine = teams.map((t) => ({ label: t, key: t }));
+          show(mapAnswer(), attention(), hash, full);
+          await settle();
+          const b = JSON.stringify(blocks());
+          expect(b, `${declared} declared, ${teams.join(',')} ${hash}`).toBe(seen ?? b);
+          seen = b;
+          unmount(app!); app = undefined; document.body.innerHTML = '';
+        }
       }
+      expect(JSON.parse(seen!), `${declared} declared`).toEqual(want[declared]);
     }
     scope.mine = [];
-    expect(JSON.parse(seen!)).toEqual(['watch', 'map']);
+    vi.restoreAllMocks();
   });
 
   it('watches the platform facts for a member of team platform, as links to their homes with no number', async () => {
@@ -487,6 +494,25 @@ describe('Home', () => {
     vi.restoreAllMocks();
   });
 
+  // rule 5: past its first run, a fleet with nothing to decide, fix or review still has one next action, the registry's
+  // home: next step; the first-run state's steps are links then, never a second primary
+  it('offers the one next step when nothing waits past the first run', async () => {
+    resetCore();
+    serveFacts({ 'services.declared': { total: 40, known: true, rows: [], unit: 'service' } });
+    show(mapAnswer(), attention(), '#/', none);
+    await settle(); await settle();
+    const n = document.querySelector<HTMLAnchorElement>('[data-home-next] a.btn.primary');
+    expect(n?.getAttribute('href')).toBe('#/changes');
+    expect(n?.textContent).toBe('See which services a change breaks');
+    expect(document.querySelectorAll('.page .btn.primary').length, 'one primary next action').toBe(1);
+    expect(document.querySelector('[data-home-block="first-run"]')).toBeNull();
+  });
+
+  it('names the starting points by the glossary labels', async () => {
+    const { startLabel } = await import('../../data/shell/home.ts');
+    expect(['laptop', 'free-cloud', 'credits', 'moon'].map(startLabel)).toEqual(['Laptop', 'Free cloud', 'Credits', 'moon']);
+  });
+
   it('reads the starting points as unknown when the door read fails, never as none', async () => {
     resetCore();
     serveFacts({ 'services.declared': { total: 1, known: true, rows: [], unit: 'service' } });
@@ -495,7 +521,7 @@ describe('Home', () => {
     show(mapAnswer(), attention(), '#/', none);
     await settle(); await settle();
     expect(document.querySelector('[data-fr-doors-unknown]')).not.toBeNull();
-    expect(document.querySelector('[data-fr-budget]')?.textContent).toBe('not set');
+    expect(document.querySelector('[data-fr-budget]')?.textContent, 'a failed settings read is unknown, never not set').toBe('unknown');
     vi.restoreAllMocks();
   });
 });

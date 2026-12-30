@@ -32,6 +32,7 @@ import { sameOwner } from '../../lib/team.ts';
 import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
+import { frame } from './frame.svelte.ts';
 import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
 import { teamSaid, teamsSaid, teamHref } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
@@ -78,6 +79,9 @@ export type AttItem = {
 // empty state with Show your team, never another scope's to-dos
 export type Known = { decide: boolean; fix: boolean; review: boolean };
 export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+// decideRead (R12-25, #706 4.1 rule 5): the decisions are read, or there is none to read (a view-only reader, or no
+// delivery engine to ask): the one test every page's primary (PageHeader nextStep) waits on before it falls to a fix
+export const decideRead = (A: Attention | null | undefined): boolean => !!A && (A.known.decide || !!A.viewOnly || frame.caps?.delivery !== true);
 
 // knownOf: which reads of an input answered, each answered when the input does not say (a test's input, a scope with no read),
 // a part whose served rows are unread never answered

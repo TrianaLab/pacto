@@ -37,6 +37,10 @@ type crudCell struct {
 	Dashboard *crudControl `yaml:"dashboard"`
 	Journey   string       `yaml:"journey"`
 	Pending   string       `yaml:"pending"`
+	// Also is a second start of the same operation in the dashboard (the
+	// service create's blank start beside its golden path start), each
+	// with its own control and journey.
+	Also []crudCell `yaml:"also"`
 }
 
 type crudRow struct {
@@ -180,6 +184,12 @@ func crudCellProblems(t *testing.T, refs *crudRefs, c crudCell) (problems []stri
 	problems = append(problems, crudFrontProblems(t, refs, c)...)
 	if (c.Dashboard == nil || c.Journey == "") && c.Pending == "" {
 		problems = append(problems, "no dashboard control or no journey, and no pending owner")
+	}
+	for _, a := range c.Also {
+		problems = append(problems, crudFrontProblems(t, refs, a)...)
+		if a.Dashboard == nil || a.Journey == "" {
+			problems = append(problems, "an also cell names its dashboard control and its journey")
+		}
 	}
 	return problems, c.Pending != ""
 }

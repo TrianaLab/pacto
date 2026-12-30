@@ -310,6 +310,10 @@ crud:
       cli: block plan
       dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
+      also:
+        # the blank start, Build > A service > From scratch (#706 4.1: the one start of a new service)
+        - dashboard: {route: "#/build/service", file: views/arrives/ServiceBuilder.svelte, marker: "function addService(start: Start, name: string"}
+          journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: a service created from scratch and published"
     read:
       api: fleet-service-detail
       mcp: pacto_fleet_get
@@ -562,7 +566,7 @@ crud:
       mcp: pacto_block_publish
       cli: block publish
       dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: '<ChangeFlow flow={setFlow} owner={PLATFORM} kind="settings"'}
-      journey: "e2e-functional/journeys/platform.spec.ts: [UC-SETTINGS] happy: settings show the installation and edit a value"
+      journey: "e2e-functional/journeys/home.spec.ts: [UC-WELCOME] happy: Set a spending budget from Home's first run opens the field and plans the settings block"
     delete:
       api: block-plan
       mcp: pacto_block_plan
@@ -1158,6 +1162,10 @@ crud:
       cli: publish
       dashboard: {route: "#/build/service?gp=<name>", file: views/arrives/ServiceBuilder.svelte, marker: "if (gp) void startFrom(gp)"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-GP-CREATE] happy: publish from the golden path"
+      also:
+        # the blank start, Build > A service > From scratch (#706 4.1: the one start of a new service)
+        - dashboard: {route: "#/build/service", file: views/arrives/ServiceBuilder.svelte, marker: "function addService(start: Start, name: string"}
+          journey: "e2e-functional/journeys/service-builder.spec.ts: [UC-SERVICE-BUILD] happy: a service created from scratch and published"
     read:
       api: delivery-published
       mcp: pacto_delivery_published

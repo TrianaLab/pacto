@@ -8,6 +8,12 @@
     "cli": "pacto init \u003cname\u003e"
   },
   {
+    "name": "See which services a change breaks",
+    "home": "next",
+    "page": "#/changes",
+    "cli": "pacto impact \u003cold\u003e \u003cnew\u003e"
+  },
+  {
     "name": "Add Pacto to CI",
     "home": "first-run",
     "cli": "pacto ci init"

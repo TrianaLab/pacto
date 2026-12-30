@@ -21,9 +21,10 @@
   import RenderDrill from './RenderDrill.svelte';
   import { homeHref, lensOf, platformMember, EVERY_TEAM } from '../../kit/scope.ts';
   import { GAP_KINDS, toggleGap, type GapKind } from '../../../lib/fleetMap/modes';
-  import { scopeQuery, homeScope, homeWatch, WATCH_SAID, firstRun, type HomeExtra } from '../../data/shell/home.ts';
+  import { scopeQuery, homeScope, homeWatch, WATCH_SAID, firstRun, NEXT_STEP, type HomeExtra } from '../../data/shell/home.ts';
   import { REGISTRY } from '../../data/facts.registry.ts';
-  import { attention as attModel } from '../../data/attention.svelte.ts';
+  import { attention as attModel, decideRead } from '../../data/attention.svelte.ts';
+  import { nextStep } from '../../PageHeader.svelte';
   import HomeLead from './HomeLead.svelte';
   import Missing from '../../kit/Missing.svelte';
   import { drill } from '../../kit/drill.ts';
@@ -82,13 +83,13 @@
   const sq = $derived((void hash, scopeQuery()));
   const watch = $derived(homeWatch(platformMember() ? 'platform' : 'team'));
   const atOf = (k: string) => ((REGISTRY as Record<string, { scope: string }>)[k]?.scope === 'view' ? homeScope() : {});
-  // first run (spec 5.2): an empty or small fleet, whatever the page shows; its first step is Home's one next action only
-  // when To decide holds nothing (rule 5: one primary)
+  // first run (spec 5.2): an empty or small fleet, whatever the page shows. Rule 5, one primary: the To do rail's next step
+  // (PageHeader nextStep, as the rail picks it) while one waits; with none, the first-run's first step, or past the first
+  // run the registry's next step (pkg/tasks home: next)
   const FD = $derived(fact('services.declared', EVERY_TEAM));
   const first = $derived(firstRun(FD));
   const A = $derived(attModel());
-  // decisions read (or no delivery engine to ask), as the service page's headStep reads them
-  const nothingToDecide = $derived(!!A && (A.known.decide || frame.caps?.delivery !== true) && !A.items.length);
+  const nothingWaits = $derived(nextStep(A?.items ?? [], { decideRead: decideRead(A) }) === null);
   // the calm map under the To decide rail: the stylesheet hides the map's legend under body.me-mode (its Legend fold keeps
   // it), and the class never outlives Home
   $effect(() => {
@@ -116,7 +117,7 @@
   <!-- the watch strip lists what needs watching (a known none is left out, an unknown stays): a figure Home is the home of
        as its FactFig, any other as a link to its home with no number -->
   <ul class="home-watch" data-home-block="watch" aria-label="What to watch">{#each watch as k (k)}{@const F = fact(k, atOf(k))}{#if F.state === 'known' && !F.total}{:else if homeOf(k as never) === '#/'}<li data-watch={k}><span data-fact={k}><FactFig f={F} /></span> {WATCH_SAID[k]}</li>{:else}<li data-watch={k}><a href={homeOf(k as never)} data-home-of={k} data-src-tally={k === 'sources.down' ? '' : undefined}>{WATCH_SAID[k]}</a></li>{/if}{/each}</ul>
-  {#if first}<FirstRun primary={nothingToDecide} />{/if}{/if}
+  {#if first}<FirstRun primary={nothingWaits} />{:else if nothingWaits && NEXT_STEP.page}<p class="home-next" data-home-next><a class="btn primary" href={NEXT_STEP.page}>{NEXT_STEP.name}</a></p>{/if}{/if}
   <Missing {missing} what="which services have a problem" />
   <!-- full screen hides the lead, never the installations -->
   <!-- R9-11 (RC32): a lens's answer comes first: under a lens the installations and Your platform follow the drawing -->

@@ -419,4 +419,17 @@ func TestFirstRunSteps(t *testing.T) {
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Errorf("first-run steps %v, want %v", names, want)
 	}
+	// rule 5: past the first run, Home's one next action when nothing waits is exactly one row, with a page
+	var next []string
+	for _, s := range Tasks() {
+		if s.Home == HomeNext {
+			if s.Page == "" {
+				t.Errorf("Home's next step %q has no dashboard page", s.Name)
+			}
+			next = append(next, s.Name)
+		}
+	}
+	if len(next) != 1 {
+		t.Errorf("Home's next steps %v, want exactly one", next)
+	}
 }

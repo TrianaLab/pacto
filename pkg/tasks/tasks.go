@@ -65,7 +65,8 @@ type Task struct {
 	Goal string `json:"goal,omitempty"`
 	// Home is "first-run" for a step the dashboard's Home lists while
 	// the fleet is empty or small (product review #706, section 4.1 and
-	// 5.2), in registry order; Page is the dashboard address that does
+	// 5.2), in registry order, and "next" for the one step Home offers
+	// when nothing waits past the first run; Page is the dashboard address that does
 	// the step.
 	Home string `json:"home,omitempty"`
 	Page string `json:"page,omitempty"`
@@ -105,7 +106,7 @@ var productTasks = []Task{
 		CLI: "pacto validate <dir>", MCP: "pacto_check {path}", Tool: "pacto_check"},
 	{Name: "See what a change breaks in a contract", Group: "gate", Start: true, Docs: "developers.md#step-4-of-6-check-a-change-before-it-ships",
 		CLI: "pacto diff <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
-	{Name: "See which services a change breaks", Group: "gate", Start: true, Docs: "quickstart.md#step-5-of-5-find-the-affected-consumers",
+	{Name: "See which services a change breaks", Group: "gate", Start: true, Home: HomeNext, Page: "#/changes", Docs: "quickstart.md#step-5-of-5-find-the-affected-consumers",
 		CLI: "pacto impact <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
 	{Name: "Add Pacto to CI", Group: "gate", Start: true, Docs: "ci.md#add-pacto-to-your-pipeline", CLI: "pacto ci init", Home: FirstRun},
 	{Name: "Invite a teammate", Group: "deliver", Home: FirstRun, Page: "#/settings", Docs: "run-alone-or-small-team.md",
@@ -124,6 +125,10 @@ var productTasks = []Task{
 
 // FirstRun marks the steps Home lists for an empty or small fleet.
 const FirstRun = "first-run"
+
+// HomeNext marks the one step Home offers as its next action when a fleet
+// past its first run has nothing to decide, fix or review.
+const HomeNext = "next"
 
 // FirstRunSteps is the steps Home lists while the fleet is empty or
 // small, in registry order.

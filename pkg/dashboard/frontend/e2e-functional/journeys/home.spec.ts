@@ -697,8 +697,39 @@ test.describe('UC-WELCOME', () => {
     await expect(fr.locator('[data-fr-door], [data-fr-doors-unknown]').first()).toBeVisible();
     await expect(fr.locator('[data-fr-step="Set a spending budget"] [data-fr-budget]')).toBeVisible();
     await expect(fr.locator('.btn.primary')).toHaveCount(1);
-    await fr.locator('[data-fr-step="Set a spending budget"] a').click();
+  });
+
+  test("[UC-WELCOME] happy: Set a spending budget from Home's first run opens the field and plans the settings block", async ({ page }) => {
+    await page.goto('?live=0&empty=1&as=pat#/');
+    await settled(page);
+    await page.locator('[data-fr-step="Set a spending budget"] a').click();
     await expect(page).toHaveURL(/#\/settings\?q=budget/);
+    await settled(page);
+    const f = view(page).locator('#set-budget-monthly');
+    await expect(f, 'the budget field of the settings schema form, never a second editor').toBeVisible();
+    await f.fill('25'); await f.blur();
+    const p = view(page).locator('#set-pend');
+    await expect(p, 'the change waits in the pending card').toContainText('Budget › Monthly: not set → 25');
+    await p.locator('[data-cf-review]').click();
+    await expect(p.locator('[data-cf-verdict]'), 'the kernel planned the settings block').toBeVisible({ timeout: 15_000 });
+    await expect(p.locator('[data-tri="Problem"]'), 'planned with no refusal').toHaveCount(0);
+  });
+
+  test('[UC-WELCOME] happy: Invite a teammate from Home opens People and copies the dashboard link to send', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+    await page.goto('?live=0&empty=1&as=pat#/');
+    await settled(page);
+    await page.locator('[data-fr-step="Invite a teammate"] a').click();
+    await expect(page).toHaveURL(/#\/settings$/);
+    await settled(page);
+    const b = view(page).locator('[data-set-invite] button');
+    await b.click();
+    await expect(b, 'the control that copied confirms it').toHaveAttribute('data-copied', '');
+    await expect(page.locator('#copy-live')).toContainText('add them under Default approvers');
+    // the palette finds it too (spec 5.2)
+    await page.keyboard.press('Control+k');
+    await page.locator('#sq').fill('invite');
+    await expect(page.locator('#sres [role=option]').filter({ hasText: 'Invite a teammate' }).first()).toBeVisible();
   });
 
   test('[UC-WELCOME] edge: a platform member lands in platform scope with the platform watch strip; an app-team member in team scope', async ({ page }) => {

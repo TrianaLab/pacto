@@ -335,3 +335,15 @@ describe('R7-18: a builder door survives a reload (RC25)', () => {
     expect(vb).not.toMatch(/'Let an agent act'/);
   });
 });
+
+// #706 W2 P1: Data sources left the sidebar; The platform door names it as a link with no number until W5 moves it
+it('links The platform door to Data sources with no number', async () => {
+  location.hash = '#/build';
+  const r = route('#/build');
+  if (r.kind !== 'area') throw new Error('no area');
+  app = mount(ViewBuild, { target: document.body, props: { route: r.route, cat: { offerings: [], offTotal: 0, gpTotal: 0 } as never } });
+  flushSync(); await tick();
+  const a = document.querySelector<HTMLAnchorElement>('[data-bk-qs="platform"] a[data-bk-see="sources"]');
+  expect(a?.getAttribute('href')).toBe('#/sources');
+  expect(a?.textContent).toBe('Data sources');
+});

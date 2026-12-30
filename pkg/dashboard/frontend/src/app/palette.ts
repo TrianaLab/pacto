@@ -6,7 +6,7 @@ import { NAV, type PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, COMBINE, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref, DOOR_TITLE } from './kit/doors.ts';
-import { SETI, setWords } from './data/shell/home.ts';
+import { SETI, setWords, FIRST_RUN } from './data/shell/home.ts';
 import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
 import { hrefFor } from './router.ts';
 import type { AuditQuery } from '../lib/api.ts';
@@ -32,6 +32,7 @@ const NAV_WORDS: Record<string, [words: string, pin?: number]> = {
   build: ['new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1], metrics: ['stats verdicts cost run records dora mttr'],
   audit: ['registry artifacts signatures history'], settings: ['installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'],
 };
+const FR_WORDS: Record<string, string> = { 'Invite a teammate': 'invite add a person teammate colleague approver sign in link share', 'Set a spending budget': 'budget spending cost ceiling money monthly' };
 export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
@@ -55,6 +56,8 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Take ownership of a service', 'ask:take ownership of ', 'claim take ownership own adopt unowned'),
   // the to-do on Home under the words people use for it (R5-19: 'to do', 'attention', 'urgent' never only the glossary)
   A('Open your to do on Home', hrefFor('/'), 'to do todo attention needs attention urgent what needs me my queue waiting for me', 1),
+  // spec 5.2: Home's first-run steps are commands too (a builder step is already its goal's start above)
+  ...FIRST_RUN.filter((s) => s.page && !s.page.startsWith('#/build')).map((s) => A(s.name, s.page!, FR_WORDS[s.name] ?? '')),
   A('New agent access', G.agent[1], 'agent access mcp read only view only propose changes restricted'),
   // R13-24 (RC15): an outside system (Stripe) is no owned service: taking ownership of one is its own command, under claim too
   A('Take ownership of an external system', hrefFor('/', { fold: 'externals' }), 'claim own take ownership external system outside third party vendor stripe saas'),

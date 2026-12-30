@@ -6,7 +6,7 @@ export { entPk, drillKey, rangeKey, parseDrill, dimOf, svcOf, keyName, familyOf,
 export { drillEntAttention, scopeQuery, homeScope, attFactScope, factScopeOf, EVERY_TEAM, ownFactScope, problemsOf, type DrillFinding, type HomeExtra, homeExtra, readAttention, attentionTally, teamRows, unownedOf, listPage, type ListPage, type ListRow, type TeamRow, drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages } from '../api/home.ts';
 export { fleetStore, fleetMapRead, groupByOf, groupOf } from '../api/map.ts';
 export { readStats } from '../api/ops.ts';
-export { FIRST_RUN, readBudget, readDoors, type DoorAnswer, type FirstRunStep } from '../api/door.ts';
+export { FIRST_RUN, NEXT_STEP, readBudget, readDoors, startLabel, type Budget, type DoorAnswer, type FirstRunStep } from '../api/door.ts';
 
 // Home's watch strip (#706 4.1, D12): the facts a persona watches, one selector. A member of team platform watches the
 // catalog's health (offerings teams cannot add), the drafts waiting for review and the data sources that did not answer;
