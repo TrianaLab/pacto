@@ -239,15 +239,17 @@ func (r tabBlocks) Resolve(ctx context.Context, ref block.Ref) (block.Block, err
 }
 
 func (r tabBlocks) List(ctx context.Context, q block.ListQuery) (block.ListPage, error) {
+	// a listing filters by name before it holds a block, as the registry's own lister does (internal/app block list):
+	// registry.held asks one name per service, and a copy of every service block per question was the cost at scale
 	page, err := r.own.List(ctx, q)
-	page.Blocks = append(r.tab.list(q), page.Blocks...)
+	page.Blocks = slices.DeleteFunc(append(r.tab.list(q), page.Blocks...), func(b block.Block) bool { return !q.Named(b.Name) })
 	if fq := r.query(); fq != nil && err == nil && q.Kind == block.KindService {
 		named := map[string]bool{}
 		for _, b := range page.Blocks {
 			named[b.Name] = true
 		}
 		for _, b := range fleetServiceBlocks(fq.SnapshotForSerialization()) {
-			if !named[b.Name] {
+			if !named[b.Name] && q.Named(b.Name) {
 				page.Blocks = append(page.Blocks, b)
 			}
 		}

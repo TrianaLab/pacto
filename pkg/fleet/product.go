@@ -547,7 +547,7 @@ func (q *Query) productMetaWith(derived []Limitation) ProductMeta {
 	// Deep copies, then hard caps: a consumer may mutate the returned meta without
 	// reaching back into the snapshot or a later answer, and the meta never grows
 	// unbounded with the fleet's source or limitation count.
-	srcs, srcTrunc := boundSources(cloneSources(q.snap.Sources))
+	srcs, srcTrunc := q.metaSources()
 	lims, limTrunc := BoundLimitations(append(derived, cloneLimitations(q.snap.Limitations)...))
 	clusters, clusterTrunc := q.clusterMeta()
 	return ProductMeta{
