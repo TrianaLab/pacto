@@ -447,7 +447,7 @@
   // the gateways whose read has answered (with facts or none): the review waits for them, then plans again
   const gwRead = $state<Record<string, boolean>>({});
   const gwReading = $derived(routeGws.filter((g) => !gwRead[g] || !gwAddr[addrKey(g)]));
-  $effect(() => { if (reading.length || gwReading.length || refUnread.length) return; untrack(() => { if (flow.hold?.hold === 'reading') void flow.preview(); if (probe.hold?.hold === 'reading') queuePlan(); }); });
+  $effect(() => { if (reading.length || gwReading.length || refUnread.length || !acc) return; untrack(() => { if (flow.hold?.hold === 'reading') void flow.preview(); if (probe.hold?.hold === 'reading') queuePlan(); }); });
   function whereOf(name: string) {
     if (whereAsked.has(name)) return; whereAsked.add(name);
     const self = scope;
