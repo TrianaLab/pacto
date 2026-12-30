@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -230,7 +231,7 @@ func missingPack(at string, err error) *refusal.Refusal {
 	r := refusal.New(refusal.RegistryUnreadable, at, "reading the catalog "+at+": "+err.Error())
 	if v, ok := strings.CutPrefix(at, defaultCatalogPack+":"); ok {
 		r.WithMessage(refusal.Clause(r.Message) + "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet")
-		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout"
+		r.CLI = "name a catalog you hold with --catalog <repository>:<version>; to try Pacto with no installation, start on your laptop: " + positioning.StartPage
 	}
 	return r
 }

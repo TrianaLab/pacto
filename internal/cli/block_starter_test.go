@@ -27,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -128,7 +129,7 @@ func TestBlockStarter(t *testing.T) {
 		t.Fatal(err, out)
 	}
 	if help, _ := run("--help"); !strings.Contains(help, "current kubeconfig context") || !strings.Contains(help, "--no-cluster") ||
-		!strings.Contains(help, "go run ./cmd/seedregistry") || !strings.Contains(help, "keeps naming the canonical interfaces") {
+		!strings.Contains(help, positioning.StartPage) || !strings.Contains(help, "the one way to import it") || !strings.Contains(help, "keeps naming the canonical interfaces") {
 		t.Fatal(help)
 	}
 	if out, err := run("--catalog", pack+"1.0.0"); err != nil || !strings.Contains(out, "was imported already") {

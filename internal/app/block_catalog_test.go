@@ -34,6 +34,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
@@ -585,7 +586,7 @@ func TestCatalogDefaultRefAbsentSaysWhatToDo(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	if r := missingPack(defaultCatalogPack+":9.9.9", errors.New("name unknown")); !strings.Contains(r.Message, "the release of Pacto 9.9.9 publishes it") ||
-		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, "go run ./cmd/seedregistry") {
+		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, positioning.StartPage) {
 		t.Fatalf("%+v", r)
 	}
 }

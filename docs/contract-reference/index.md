@@ -7738,9 +7738,9 @@ that digest.
 
 When you install the operator chart with `registry` set, the operator runs a
 Job once that imports the starter catalog of its own Pacto version into that
-registry. The Job runs `pacto block starter`, which plans the catalog start of
-the offering kind and publishes that plan, the same path as the manual copy
-below, signed with the installation key:
+registry. The Job runs `pacto block starter`, the one way to import the
+catalog, signed with the installation key. Underneath, it plans the catalog
+start of the offering kind and publishes that plan:
 
 - Every offering in [What it holds](#what-it-holds) lands at
   `<registry>/<name>` with its canonical interface and adapters, so the
@@ -7806,18 +7806,17 @@ of the same interface, use the block flow, as with any offering.
 
 ### Copy it into your registry
 
-Plan the copy, review it, then publish exactly that plan:
+Where no Job imports it, run the command the Job runs:
 
 ```bash
-pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json > catalog.plan.json
-pacto block publish --plan catalog.plan.json
+pacto block starter --registry ghcr.io/acme/pacto --sign-key <installation key> -o json > starter.json
 ```
 
-Run the plan without `-o json` to read its rows.
-
-`--start catalog` reads the catalog published with your Pacto version.
-`--start catalog:oci://ghcr.io/trianalab/pacto/starter-catalog:<version>`
-names one version, and any other signed catalog works the same way.
+With no `--catalog` it reads the catalog published with your Pacto version.
+`--catalog ghcr.io/trianalab/pacto/starter-catalog:<version>` names one
+version, and any other signed catalog works the same way. Underneath, it
+runs the catalog start of the offering kind
+(`pacto block plan offering --start catalog`) and publishes that plan.
 
 Before it reads a byte of the catalog, Pacto checks its signature: by default
 against the Pacto release workflow, or against `--trust-publisher` and
@@ -7825,9 +7824,8 @@ against the Pacto release workflow, or against `--trust-publisher` and
 refuses a catalog whose own version differs from the tag you named. Each
 entry is then judged as an import: its signer must be the catalog's or one
 of the publishers your installation trusts (`blocks.publishers`), and the
-conformance suite runs on it here. The publish checks the catalog again, so
-give it the same `--trust-publisher`, `--trust-issuer` or `--trust-key`. The
-plan lists one row per entry:
+conformance suite runs on it here, and again when the plan is published.
+Its `entries` hold one row per entry:
 
 - `copy`: the entry lands at `<registry>/<name>`, and a Crossplane package at
   `<registry>/crossplane/<name>`, byte for byte with its signatures. Your
@@ -7846,7 +7844,7 @@ plan lists one row per entry:
 
 #### Publish the copies { #starter-catalog-publishers }
 
-The plan also lists `publishers`: the `blocks.publishers` entry your
+The plan it runs also lists `publishers`: the `blocks.publishers` entry your
 installation adds to accept the copies. It trusts the catalog's signer for
 the interfaces, copied byte for byte, and as the attester of each adapter's
 conformance proof. Your copies of adapters and offerings are signed as you,
@@ -7857,13 +7855,13 @@ the entry untagged and the next plan copies it again. The publish prints
 each entry's action, where it landed and its organization index entry.
 
 The copy writes with the credentials of the person who runs
-`pacto block publish`.
+`pacto block starter`.
 
-The plan also holds one Crossplane `Configuration` per package it copies,
-after its first document. Apply them once the publish succeeds:
+The import's `declarations` hold one Crossplane `Configuration` per package it
+copies, after their first document. Apply them once the import succeeds:
 
 ```bash
-jq -r .declarations catalog.plan.json | awk 'seen; /^---$/ { seen = 1 }' | kubectl apply -f -
+jq -r .declarations starter.json | awk 'seen; /^---$/ { seen = 1 }' | kubectl apply -f -
 ```
 
 ### Accept what you copied

@@ -36,7 +36,7 @@ func (e *catEnv) starter(t *testing.T, ref block.Ref) StarterResult {
 func TestStarterImportsOnceAndRecordsIt(t *testing.T) {
 	e := newCatEnv(t, false)
 	res := e.starter(t, e.ref)
-	if res.Outcome != StarterImported || res.Imported != "" || len(res.Entries) != 3 {
+	if res.Outcome != StarterImported || res.Imported != "" || len(res.Entries) != 3 || !strings.Contains(res.Declarations, "kind: Configuration") {
 		t.Fatalf("%+v", res)
 	}
 	if h := e.head(t, e.registry+"/postgresql:1.0.0"); h == nil || h.Digest != e.pg {

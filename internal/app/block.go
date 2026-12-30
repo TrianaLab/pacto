@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/orgindex"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -698,7 +699,7 @@ func (g blockRegistry) index(ctx context.Context, registry, kind string) (*index
 // step fills it or names the registry that holds the blocks.
 func indexMissing(registry string) *refusal.Refusal {
 	return refusal.New(refusal.IndexMissing, "registry", "The registry "+registry+" holds no organization index, so no block is published there yet. "+
-		"To try a plan with no installation, run go run ./cmd/seedregistry in a Pacto checkout: it serves the starter catalog on localhost").
+		"To try Pacto with no installation, start on your laptop: "+positioning.StartPage).
 		WithCLI("pacto block starter --registry " + registry + " --sign-key <installation key>, or ask the platform team which registry holds your blocks")
 }
 

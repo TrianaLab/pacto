@@ -46,7 +46,11 @@ type StarterResult struct {
 	Imported string             `json:"imported,omitempty"`
 	Record   string             `json:"record,omitempty"`
 	Entries  []CatalogPublished `json:"entries,omitempty"`
-	Plan     *block.Plan        `json:"-"`
+	// Declarations are what the first import published, the Crossplane
+	// Configuration of each package it copied after the first document:
+	// what a cluster with no operator applies.
+	Declarations string      `json:"declarations,omitempty"`
+	Plan         *block.Plan `json:"-"`
 }
 
 // starterRecord is the signed body of the record of one import.
@@ -128,7 +132,7 @@ func (s *Service) firstStarterImport(ctx context.Context, k *block.Kernel, c blo
 	if _, err := k.Publish(ctx, p, block.Approval{}); err != nil {
 		return res, err
 	}
-	res.Entries = caller.Seen.Catalog
+	res.Entries, res.Declarations = caller.Seen.Catalog, string(p.Declarations)
 	version := c.Start.Catalog.Version
 	now := s.env().now().UTC()
 	body, _ := json.Marshal(starterRecord{Action: StarterImported, Actor: StarterActor, Catalog: res.Catalog, At: now.Format(time.RFC3339), Entries: res.Entries}) // plain data

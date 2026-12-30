@@ -44,6 +44,11 @@ var Doors = []Door{
 	{"Start as a small team", "run-alone-or-small-team.md", ""},
 }
 
+// StartPage is the published start page, the second door: it starts on
+// your laptop with no installation, then a CI check and one small node.
+// Help that offers a way to try Pacto with no installation names it.
+var StartPage = Doors[1].URL(DocsBase)
+
 // URL is the door's target: relative to docs/ when base is "", else the
 // published page under base.
 func (d Door) URL(base string) string {

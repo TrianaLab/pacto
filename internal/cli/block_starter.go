@@ -10,6 +10,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -27,20 +28,18 @@ func newBlockStarterCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 		Use:   "starter",
 		Short: "Import the starter catalog into the installation registry, once",
 		Long: `Imports the starter catalog Pacto's release publishes (its canonical
-interfaces, adapters, offerings and golden paths) into --registry through
-the catalog start of the offering kind, as pacto block plan offering
---start catalog and pacto block publish --plan do. The operator runs it
-once per version on install (starterCatalog.import), signed with the
-installation key. With no --catalog it imports the starter catalog of this
+interfaces, adapters, offerings, golden paths, gates and ladder) into
+--registry. It is the one way to import it: the operator runs it once per
+version on install (starterCatalog.import), signed with the installation
+key. Underneath it runs the catalog start of the offering kind (pacto block
+plan offering --start catalog, then pacto block publish --plan). With no --catalog it imports the starter catalog of this
 Pacto version, ghcr.io/trianalab/pacto/starter-catalog:<version>, which
 the release of that version publishes; a development build names none, so
 pass --catalog. Like pacto block plan it reads the fleet through the
 current kubeconfig context to tell which blocks are in use; --no-cluster
 skips that read, for a registry no cluster uses yet.
 
-To try it with no installation, run the seeded demo registry from a Pacto
-checkout (go run ./cmd/seedregistry): it serves the starter catalog,
-already imported, on localhost.
+To try Pacto with no installation, start on your laptop: ` + positioning.StartPage + `.
 
 With no import recorded in <registry>/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a

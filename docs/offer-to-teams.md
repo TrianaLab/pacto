@@ -54,8 +54,9 @@ An offering has four starts, each planned the same way:
 
 - **The starter catalog.** Each Pacto release publishes a signed
   [starter catalog](contract-reference/index.md#starter-catalog). Pacto
-  checks its signature and never overwrites a tagged repository:
-  `pacto block plan offering --start catalog --registry ghcr.io/acme/pacto`.
+  checks its signature and never overwrites a tagged repository. The
+  operator imports it on install with `pacto block starter`, which you can
+  also run: `pacto block starter --registry ghcr.io/acme/pacto --sign-key <installation key>`.
 - **What Pacto found.** The operator publishes each Crossplane XRD it reads
   as an [inferred offering](contract-reference/index.md#inferred-offerings),
   offered to nobody until a person accepts it with `--start inferred:<ref>`.
