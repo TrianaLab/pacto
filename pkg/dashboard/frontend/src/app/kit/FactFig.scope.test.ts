@@ -43,7 +43,7 @@ it('a figure still read marks itself busy, and an answered one is not', () => {
   apps.push(mount(FactFig, { target: d, props: { f: { state: 'loading', key: 'ladders.services' } } }));
   flushSync();
   expect(d.querySelector('.fact')!.getAttribute('aria-busy')).toBe('true');
-  for (const f of [F('ladders.services', {}, 'service'), fromWire({ key: 'ladders.services', known: false, rows: [], unit: 'service', scope: {}, asOf: '' })]) {
+  for (const f of [F('ladders.services', {}, 'service'), fromWire({ key: 'ladders.services', total: 0, known: false, rows: [], unit: 'service', scope: {}, asOf: '' })]) {
     const e = document.createElement('p'); document.body.append(e);
     apps.push(mount(FactFig, { target: e, props: { f } }));
     flushSync();
