@@ -14,7 +14,7 @@
    "key": "platform",
    "label": "platform",
    "kind": "domain",
-   "services": 14,
+   "services": 15,
    "attention": {
     "errors": 0,
     "warnings": 3
@@ -523,6 +523,16 @@
    }
   },
   {
+   "key": "team:team-storage",
+   "label": "storage",
+   "kind": "team",
+   "services": 2,
+   "attention": {
+    "errors": 0,
+    "warnings": 0
+   }
+  },
+  {
    "key": "dri:partner-integrations",
    "label": "partner-integrations",
    "kind": "team",
@@ -575,16 +585,6 @@
   {
    "key": "team:platform-security",
    "label": "platform-security",
-   "kind": "team",
-   "services": 1,
-   "attention": {
-    "errors": 0,
-    "warnings": 0
-   }
-  },
-  {
-   "key": "team:team-storage",
-   "label": "storage",
    "kind": "team",
    "services": 1,
    "attention": {

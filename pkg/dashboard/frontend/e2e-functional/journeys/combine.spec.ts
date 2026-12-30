@@ -61,6 +61,25 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect.poll(async () => (await api(page, 'GET', '/api/fleet/entities?name=payments-stack&limit=5')).body?.entities?.[0]?.template, { message: 'payments-stack is a golden path', timeout: 30_000 }).toBe(true);
   });
 
+  // offering to teams is the platform's to publish (draftOwner): a person off team platform reads who publishes it and the
+  // served Next step names that team's Review, never "once published, the change is done" beside a Publish they may not press
+  test('[UC-SERVICE-BUILD] edge: a combined block offered to teams by a person off team platform names team platform as its next step', async ({ page }) => {
+    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+    await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    const blocks: string[] = [];
+    for (const o of ['postgresql', 'cache']) blocks.push(await pal(page, o));
+    await named(page, blocks[0]).click({ modifiers: ['Shift'] });
+    await named(page, blocks[1]).click({ modifiers: ['Shift'] });
+    await view(page).locator('[data-cb-combine-box] [data-cb-combine]').click();
+    const from = view(page).locator(`[data-cmb-from="${SVC}"]`);
+    await from.locator('[data-cmb="name"]').fill('alice-stack');
+    await view(page).locator('[data-cf-review]').click();
+    const d = view(page).locator('.cf-sents').locator('xpath=..');
+    await expect(d.getByText('Team platform reviews it in their Review'), 'the served next step names who publishes it').toBeVisible({ timeout: 30_000 });
+    await expect(d.getByText('Pacto names no step after this one')).toHaveCount(0);
+    await expect(d.locator('[data-cf-publish]')).toBeDisabled();
+  });
+
   test('[UC-SERVICE-BUILD] edge: combine opened with nothing selected says how to select and opens the builder; one block is not enough', async ({ page }) => {
     await open(page, '#/build/new?goal=offer&step=1&tab=combined');
     const empty = view(page).locator('[data-cmb-empty]');
