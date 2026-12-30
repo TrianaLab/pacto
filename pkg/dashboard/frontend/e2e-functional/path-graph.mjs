@@ -107,6 +107,8 @@ const SENSE = () => {
   const fields = [...root.querySelectorAll('input:not([type=hidden]):not([type=radio]):not([type=checkbox]):not([type=search]), textarea')].filter((x) => vis(x) && !x.readOnly && !x.disabled && !x.closest(SKIP) && !x.value);
   const errSel = '.ferr:not([hidden]), .cf-block, [role=alert], .callout.err, .err-msg, .fld-err';
   const errors = [...document.querySelectorAll(errSel)].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
+  // a value not given yet, said as a hint (kit/validation pristine: role=status data-pending) until its action is pressed
+  const hints = [...document.querySelectorAll('[data-pending]')].filter((e) => vis(e) && e.textContent.trim()).map((e) => e.textContent.trim().replace(/\s+/g, ' ').slice(0, 120));
   const head = (dlg?.querySelector('h1, h2, h3, header, .dlg-h') || document.querySelector('#cf-h, main h2, main h1'))?.textContent.trim().replace(/\s+/g, ' ').slice(0, 60) || '';
   // the kinds of the chosen controls, never their values (amendment 2026-12-18): picking one card or another of a group is
   // the same state; a select counts once it holds a value, a field once it holds text
@@ -117,7 +119,7 @@ const SENSE = () => {
   // fp: the whole concrete state (every control, on or not, and the empty fields), so a soft reset that kept a choice the
   // flow holds in memory is told from a fresh start
   const fp = [hash, ...acts.map((a) => a.key + (a.on ? '*' : '') + (a.dis ? '!' : '') + (a.val ? '=' + a.val : '')), fields.length].join('|');
-  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, check: !!dlg?.querySelector('.del-steps'), done, toast: (document.querySelector('#toast')?.innerText || '').trim().slice(0, 200), text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
+  return { hash, fp, sig: [ROUTE(hash), dlg ? 'dialog' : 'page', [...kinds].sort().join('+') || 'nothing chosen'].join(' # '), head, dlg: !!dlg, sign: !!signOn, acts: keep, dropped, nActs: acts.length, fields: fields.length, errors, hints, check: !!dlg?.querySelector('.del-steps'), done, toast: (document.querySelector('#toast')?.innerText || '').trim().slice(0, 200), text: [...(root.innerText || '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 0) }; // the text's hash: a line that names another draft keeps its length
 };
 const DONE_SRC = `const DONE = (h) => ${DONE_H}.test(h); const ROUTE = ${ROUTE.toString()};`;
 // ---- one action on a page: true when it was applied ----
@@ -256,6 +258,9 @@ async function walk(B, seed, mode) {
       // a removal's dialog opens on its Check step, which plans the removal and says the kernel's answer (VersionInUse names
       // what still relies on it): that answer is the step's outcome, not an error of the click (kit/DelMenu.svelte)
       else if (newErr.length && s2.check && !b.check) outs.push(`opens its removal check, which answers: ${newErr[0].slice(0, 80)}`);
+      // the pristine rule's press (kit/validation press): Review or Try with a value not given yet starts nothing and says the
+      // hint the state showed as its alert: the answer of the press, never an error the click raised
+      else if (newErr.length && newErr.every((x) => b.hints.includes(x))) outs.push(`says what is still missing: ${newErr[0].slice(0, 80)}`);
       else if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
       const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
@@ -266,6 +271,8 @@ async function walk(B, seed, mode) {
       // the control the step before pressed, pressed again (an Edit that is open, a pick already made): its first press
       // was judged on the state before, and doing nothing more is its answer
       else if (base.length && base[base.length - 1].key === a.key && (base[base.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
+      // a choice already chosen (aria-pressed, checked): choosing it again keeps it, the only answer it has
+      else if (a.kind === 'choice' && a.on) outs.push('in place: already chosen');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
