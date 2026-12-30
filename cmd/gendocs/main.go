@@ -38,6 +38,20 @@ var footer string
 //go:embed prose/notes
 var notes embed.FS
 
+// outputPathOf is where the CLI reference is written: the first argument, or
+// docs/cli-reference.md. A flag such as --help is never an output path to
+// overwrite: it prints the usage and exits 2.
+func outputPathOf(args []string) string {
+	if len(args) < 2 {
+		return filepath.Join("docs", "cli-reference.md")
+	}
+	if strings.HasPrefix(args[1], "-") {
+		fmt.Fprintln(os.Stderr, "usage: gendocs [registry | <output.md>]")
+		os.Exit(2)
+	}
+	return args[1]
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "registry" {
 		if err := printRegistry(os.Stdout, filepath.Join("pkg", "evidence")); err != nil {
@@ -47,15 +61,7 @@ func main() {
 		return
 	}
 
-	outputPath := filepath.Join("docs", "cli-reference.md")
-	if len(os.Args) > 1 {
-		if strings.HasPrefix(os.Args[1], "-") {
-			// A flag such as --help is never an output path to overwrite.
-			fmt.Fprintln(os.Stderr, "usage: gendocs [registry | <output.md>]")
-			os.Exit(2)
-		}
-		outputPath = os.Args[1]
-	}
+	outputPath := outputPathOf(os.Args)
 
 	keychain := oci.NewKeychain(oci.CredentialOptions{})
 	store := oci.NewCachedStore(oci.NewClient(keychain))
