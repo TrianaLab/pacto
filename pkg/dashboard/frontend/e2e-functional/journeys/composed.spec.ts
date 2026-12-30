@@ -17,7 +17,8 @@ test.describe('UC-SERVICE composed services', () => {
     const svg = st.locator('svg.iso-svg');
     // the head is titled from its offering's schema, never by a component's name
     await expect(svg, 'the head is one box with its parts in one line').toContainText('LGTM stack');
-    await expect(svg).toContainText('10 parts, all Ready');
+    // plates show names only (one figure, one place): the parts line is the head's own name, read by its label and hover
+    await expect(st.locator('g.iso-n[aria-label*="LGTM stack"]')).toHaveAttribute('aria-label', /LGTM stack ▸ 10 parts, all Ready/);
     await expect(st.locator('g.iso-n[aria-label*="grafana-db"]'), 'folded, no part is drawn').toHaveCount(0);
     await st.locator('[data-iso-far]').click();
     await expect(st.locator('[data-iso-far]')).toHaveAttribute('aria-pressed', 'true');
@@ -71,8 +72,9 @@ test.describe('UC-SERVICE-BUILD ask for access', () => {
     // the block, named after what it goes on, opens its settings
     await view(page).locator('.cb-room .iso-n[data-name^="observability"]').last().click();
     const side = view(page).locator('.cb-side');
-    const backend = side.locator('[name="p.backend"]');
-    await backend.fill(STACK, { timeout: 30_000 }); await backend.press('Tab');
+    // the backend is a served slot: a picker of the registry's stacks, never free text
+    await side.getByRole('combobox', { name: 'Backend' }).click({ timeout: 30_000 });
+    await page.getByRole('option', { name: new RegExp(`^${STACK}\\b`) }).first().click();
     const ask = side.locator(`[data-ask-access="${STACK}"]`).first();
     await expect(ask, 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`${STACK} has not allowed ${SVC} yet`, { timeout: 30_000 });
     // an action's toast stands over the panel for its window: the ask waits it out, as a person would
@@ -96,7 +98,8 @@ test.describe('UC-SERVICE-BUILD fill an empty need', () => {
     await st.locator('[data-iso-far]').click();
     const sock = st.locator('g.iso-n[aria-label*="needs a bucket"]');
     await expect(sock, 'the empty need is a socket').toHaveCount(1, { timeout: 20_000 });
-    await sock.click();
+    // the socket's box spans its model and its plate, so its centre is open ground: it is pressed as a person on a keyboard would
+    await sock.focus(); await page.keyboard.press('Enter');
     const sheet = st.locator('.iso-side');
     await expect(sheet.locator('h2')).toHaveText("Fill lgtm's storage: it needs a bucket");
     await expect(sheet.locator('li a'), 'Create new, then each bucket of the service, nothing else').toHaveText(['Create new', 'Use backups', 'Use telemetry']);
