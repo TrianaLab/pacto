@@ -6,7 +6,6 @@ import Root from './Root.svelte';
 import GlossTip from './kit/GlossTip.svelte';
 import { installSelection } from './kit/selection.ts';
 import { installActing } from './kit/acting.ts';
-import { installPost } from './kit/post.ts';
 import { installOvm } from './kit/ovm.ts';
 import { installZoom } from './kit/zoom.ts';
 import { nav, toast } from './ui.svelte.ts';
@@ -47,7 +46,9 @@ void homeData.then((h) => h.installAccept());
 // the drafts' publish and withdraw planners load with the write path they drive, beside the first load like Accept (its
 // buttons are drawn only by a page that loads the same module, so it has landed before one is pressed)
 void import('./data/api/drafts.ts').then((d) => d.installDrafts());
-installPost();
+// the page post-processors (themed selects, titles, scroller fades, problem marks) load beside the first load: they
+// work on what a page drew, and run over the whole page once they land (installPost runs them at once)
+void import('./kit/post.ts').then((m) => m.installPost());
 installOvm();
 // the detector suite's globals load on their own: they draw nothing, so they stay out of the first load's budget
 void import('./hooks.ts').then((m) => m.installHooks());

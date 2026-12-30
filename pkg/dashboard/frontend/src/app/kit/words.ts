@@ -34,6 +34,8 @@ export const W = {
 
 // What a signed decision or acceptance says once it is written (r4 M5): who signed it, by the name the header shows, and
 // where the record is kept; never the record's raw ID
+// a press that waits on the platform map read says so (the did-nothing rule, kit/press.silent.arch.test.ts)
+export const mapReading = (what: string) => `Pacto is still reading the platform map: ${what} waits for it.`;
 export const signedSaid = (who: string) => `Signed as ${who || 'you'}. The Audit log keeps the record.`;
 
 // The removal verbs (del.ts): Retire a version, Deprecate a service, Delete a block, Withdraw a pending request, Remove a

@@ -4,6 +4,7 @@
 </script>
 
 <script lang="ts">
+  import { mapReading } from '../../kit/words.ts';
   import { atHomeOf } from '../../data/facts.registry.ts';
   // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
   import { homeScope as shownSc } from '../../data/shell/home.ts';
@@ -129,7 +130,7 @@
   // (GateRule, R15-09): a refusal, a check still running or one that failed keeps it off with the reason beside it
   let ruleV = $state<Validation | undefined>(undefined);
   const lacks = $derived(editing ? (ruleV ? ruleV.why : CHECKING) : '');
-  const save = () => { const e = editing; if (!e || !full) { said = e ? 'Pacto is still reading the platform map: Add to draft waits for it.' : 'The gate editor is closed: open it again to add the gate.'; return; } edit((x) => edCheck(x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); editing = null; };
+  const save = () => { const e = editing; if (!e || !full) { said = e ? mapReading('Add to draft') : 'The gate editor is closed: open it again to add the gate.'; return; } edit((x) => edCheck(x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); editing = null; };
   const stepLid = () => (r && G ? steps.find((s) => s.b === r.id && (!from || s.a === from) && s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type))?.l.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
   const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); }, `${gateName(t)} is off ${steps.length === 1 ? 'that step' : 'those steps'} in this draft.`); };

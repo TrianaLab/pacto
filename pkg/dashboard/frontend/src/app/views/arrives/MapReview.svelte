@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mapReading } from '../../kit/words.ts';
   import { toast } from '../../ui.svelte.ts';
   import { W } from '../../kit/words.ts';
   import { send } from '../../data/write.ts';
@@ -100,7 +101,7 @@
   // R6-10 (RC46): Discard is the one removal of a draft (data/facts removeDraft): 10 s Undo puts the draft back whole, and
   // a proposal of it that still waits is named
   const show = (x: EdDraft) => { if (draft && onedit) onedit(x); else own = x; };
-  const discard = () => { if (!map) { toast('Pacto is still reading the platform map: Discard draft waits for it.'); return; } const m = map; removeDraft(edKey(), 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
+  const discard = () => { if (!map) { toast(mapReading('Discard draft')); return; } const m = map; removeDraft(edKey(), 'the platform map', () => show(edLoad(m))); edSave(null); code = null; show(edFrom(map)); flow.reset(); };
   // R8-07 (RC73): once planned, Review says what the bytes it sends change (writtenMapSaid), never the edits it meant
   const sentences = $derived.by(() => { void askedN; void gen; return map && d ? mapPlan(map, d, offs) : []; });
   // the bar's figure is Review and publish's (ChangeFlow counts changeCount(sentences) alike): objects, fields under them

@@ -363,7 +363,7 @@
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
   // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made), and
   // says so: a press never ends in silence (the did-nothing rule, kit/press.silent.arch.test.ts)
-  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) { say('Nothing changed: the draft already holds that.'); return; } lastConnect = null; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
+  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) { say('That changes nothing: the draft already holds it.'); return; } lastConnect = null; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
   // Undo is enabled only when it changes the drawing (cold test 11 m8: it looked enabled with 0 changes): a history entry
   // equal to what is drawn now takes nothing back (back skips it); after Discard draft the entry is the draft, so Undo brings
@@ -1453,7 +1453,7 @@
   // Discard is held in the one 10 s Undo window (data/previews.ts discardHeld, cold test 11 m9): the temporary environment
   // stays drawn until the discard is written, and Undo keeps it running
   function discard() {
-    if (!pv) { say('No temporary environment runs: there is nothing to discard.'); return; }
+    if (!pv) { say('There is no temporary environment to discard.'); return; }
     if (dsBusy) { say(`Discarding ${pv.environment} already: it is said here once it is gone.`); return; }
     const p = pv, gone = p.environment;
     discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
@@ -1469,7 +1469,7 @@
   const EXTEND_MIN = 120;
   let extBusy = $state(false), pvSaid = $state('');
   async function extend() {
-    if (!pv) { say('No temporary environment runs: there is nothing to extend.'); return; }
+    if (!pv) { say('There is no temporary environment to extend.'); return; }
     if (extBusy) { say(`Extending ${pv.environment} already: its new end is said here once it answers.`); return; }
     extBusy = true; pvSaid = '';
     try {
@@ -1484,7 +1484,7 @@
   // environment of its own, then the old one is discarded; one that does not start leaves the old one running
   async function tryAgain() {
     const old = pv;
-    if (!old) { say('No temporary environment runs: Try in a temporary environment starts one.'); return; }
+    if (!old) { say('There is no temporary environment to update: Try in a temporary environment starts one.'); return; }
     await preview();
     if (pvErr || pv === old) return;
     // cold test 8 M13: the result names the environment that replaced the old one
