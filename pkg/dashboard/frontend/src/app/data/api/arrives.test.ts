@@ -300,6 +300,20 @@ describe('the arrives-with routes (M10)', () => {
     unmount(app);
   });
 
+  it('removing the last agent identity holds Continue with its reason and shows no error at the field (path-graph: Remove walk-x)', () => {
+    drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] }, { base: { rev: '' }, source: '' });
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
+    const typed = document.body.querySelector<HTMLInputElement>('[data-cf-ids] input[data-cff="ids"]')!;
+    typed.value = 'sa:agents:a'; typed.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
+    document.body.querySelector<HTMLButtonElement>('[data-cf-id-add]')!.click(); flushSync();
+    document.body.querySelector<HTMLButtonElement>('[data-cf-id-rm]')!.click(); flushSync();
+    const go = document.body.querySelector<HTMLButtonElement>('[data-cfnext="3"]')!;
+    expect(go.disabled).toBe(true);
+    expect(document.getElementById(go.getAttribute('aria-describedby')!)!.textContent).toBe('Give at least one agent identity.');
+    expect(document.getElementById('cf-e-ids')?.hidden ?? true).toBe(true);
+    unmount(app); document.body.innerHTML = ''; (sessionStorage.clear(), localStorage.clear());
+  });
+
   it('keeps the agent flow\'s Continue disabled with its reason until the step passes (path coverage, root cause 2)', () => {
     drafts.save('wizard', 'agent', { name: 'reviewers', mode: 'read', ids: '', envs: [] }, { base: { rev: '' }, source: '' });
     const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=3'), map: null, clusters: null } }); flushSync();
