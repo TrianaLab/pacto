@@ -725,7 +725,7 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
@@ -787,7 +787,7 @@ jobs:
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
       - name: Upload crawl report and traces
-        if: failure() || matrix.leg == 'paths' # path-graph's paths.txt is its coverage record, kept when it passes too
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
