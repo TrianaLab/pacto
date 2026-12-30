@@ -1508,3 +1508,37 @@ func TestGetServicePublishedOutranksLocal(t *testing.T) {
 		t.Error("ReadsOnlyFolders")
 	}
 }
+
+// TestDeclaredCompatibilitiesMatchTheView holds the one-pass index to
+// GetService: for every service and each dependent, the range the index
+// gives is the dependent's first declared dependency on it that names one.
+func TestDeclaredCompatibilitiesMatchTheView(t *testing.T) {
+	q := queryFleet(t)
+	seen := 0
+	for k := range q.Snapshot().Services {
+		to, err := q.GetService(string(k))
+		if err != nil {
+			t.Fatal(err)
+		}
+		idx := q.DeclaredCompatibilities(k)
+		for _, d := range to.Dependents {
+			dv, err := q.GetService(string(d))
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := ""
+			for _, r := range dv.Dependencies {
+				if r.ToService == k && want == "" {
+					want = r.Compatibility
+				}
+			}
+			if idx[d] != want {
+				t.Errorf("%s -> %s: index %q, view %q", d, k, idx[d], want)
+			}
+			seen++
+		}
+	}
+	if seen == 0 {
+		t.Fatal("the fixture has no dependent: the check holds nothing")
+	}
+}

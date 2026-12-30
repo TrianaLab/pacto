@@ -32,9 +32,8 @@
   import { problemOfRow, kindKeyOfRow } from '../../data/factRows.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   type Item = NonNullable<ProductAttentionList['items']>[number];
-  // services: the server's count of the scope's services at their worst open finding (facts services.error, services.warning)
-  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean; total?: number; services?: ProductAttentionList['services'] | null };
-  let { items, externals, group, hash, map, truncated = false, total = 0, services = null }: Props = $props();
+  type Props = { items: Item[]; externals: HomeExtra['externals']; group: string; hash: string; map: FleetMapAnswer; truncated?: boolean };
+  let { items, externals, group, hash, map, truncated = false }: Props = $props();
   const p = $derived((void hash, new URLSearchParams(location.hash.split('?')[1] || '')));
   const fo = $derived(p.get('fold'));
   // what dresses a row of the Problems fold: each service once, by its worst problem, errors first. Which services the

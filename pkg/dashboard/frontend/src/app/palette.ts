@@ -5,7 +5,7 @@ import { W } from './kit/words.ts';
 import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, COMBINE, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
-import { builderHref } from './kit/doors.ts';
+import { builderHref, DOOR_TITLE } from './kit/doors.ts';
 import { SETI, setWords } from './data/shell/home.ts';
 import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
 import { hrefFor } from './router.ts';
@@ -31,7 +31,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
   A('Go to Build', hrefFor('/build'), 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
-  A('Build: The catalog', doorOf('catalog').h, 'offer something to teams offerings golden paths templates add from a reference'),
+  A(`Build: ${DOOR_TITLE.catalog}`, doorOf('catalog').h, 'offer something to teams offerings golden paths templates add from a reference'),
   A(COMBINE.t, G.combine[1], `combine group bundle stack blocks ${COMBINE.ex}`),
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates release check release checks data sources agent permissions'),
   A(W.newEnvironment, G.environment[1], 'create an environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),

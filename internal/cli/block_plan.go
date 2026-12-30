@@ -31,6 +31,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/impact"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
@@ -511,7 +512,7 @@ func registryFleet(ctx context.Context, svc *app.Service, c block.Change, regist
 	if c.Kind != block.KindService || c.Start != nil && c.Start.Name() != "external" || registry == "" || svc.BundleStore == nil {
 		return nil
 	}
-	snap, err := svc.Fleet(ctx, app.FleetOptions{ReadIndex: pactomcp.IndexOf(registry)})
+	snap, err := svc.Fleet(ctx, app.FleetOptions{ReadIndex: tasks.IndexOf(registry)})
 	if err != nil {
 		return nil
 	}

@@ -1,5 +1,9 @@
 // One word per concept (#600 M15l, the product DRY audit): every page names the same action or list with the words here,
 // so a person never wonders whether two labels mean two things. dry.test.ts fails a page that brings back a retired word.
+/** What a person reads beside a control an agent may not use (kit/agentGuard.ts). It lives here so the first load
+ *  never carries the guard: only an agent's session loads it (Frame.svelte). */
+export const AGENTS_PROPOSE = 'Agents propose; a person publishes';
+
 export const W = {
   // who owns a contract: the one dialog for every kind that has service.owner
   changeOwner: 'Change owner',
@@ -91,3 +95,12 @@ export const modKey = (nav?: { platform?: string; userAgent?: string }): string 
 // the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered: busy, never refused. Here, not
 // in kit/validation.ts, so the shell's Act reads it without pulling the form kit into the first load (TestFirstLoadBudget)
 export const CHECKING = 'Pacto is checking these values.';
+
+// a served reason reads as a sentence: capitalised, with a full stop; a sentence that opens on a name (billing-cycles accepts …)
+// keeps the name's case
+export const sentenceOf = (s: string, names: string[] = []) => {
+  const t = s.trim();
+  if (!t) return '';
+  const keep = names.some((n) => t.startsWith(n) && !/[A-Za-z0-9]/.test(t[n.length] ?? ' '));
+  return (keep ? t : t[0].toUpperCase() + t.slice(1)) + (/[.!?]$/.test(t) ? '' : '.');
+};

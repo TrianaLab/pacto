@@ -28,6 +28,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // usageHook runs check on the usage run prints, while the registry still
@@ -370,20 +371,21 @@ func TestHelpOpensWithTheSeedCommand(t *testing.T) {
 }
 
 // taskNotRun are the tasks whose command a seeded registry cannot run, each
-// with why: they write with a person's login or read a cluster. Their
+// with why: they write with a person's login, write a folder or read a cluster. Their
 // commands still parse (checkTaskExamples).
 var taskNotRun = map[string]string{
-	"Preview a change in a temporary environment":                   "it writes, signed by a person's login",
-	"Publish a planned change":                                      "it writes, signed by a person's login",
-	"Deliver a version to an environment":                           "it reads the hub's Stages",
-	"Install a producer and limit its scope":                        "it resolves the members on the hub",
-	"Read a Stage's, a policy's or the platform map's schema first": "",
-	"Run a day-2 operation, such as a restart":                      "it proposes on the hub's Stages",
-	"Back up a data box now, or restore it from a backup":           "it proposes on the hub's Stages",
-	"Emergency access: elevate on a Stage, time-boxed":              "it proposes on the hub's Stages",
-	"Accept a Backstage template as a golden path":                  "it reads a Backstage catalog",
-	"Add a gate to a promotion step":                                "the seed's one step already holds its one gate block",
-	"Reinstall from an exported Helm chart":                         "it reads the hub's clusters",
+	"Create a service": "it writes a contract folder where it runs",
+	"Preview a change in a temporary environment":                       "it writes, signed by a person's login",
+	"Publish a planned change":                                          "it writes, signed by a person's login",
+	"Deliver a version to an environment":                               "it reads the hub's Stages",
+	"Install a producer and limit its scope":                            "it resolves the members on the hub",
+	"Read a Stage's, a gate's or the path to production's schema first": "",
+	"Run a day-2 operation, such as a restart":                          "it proposes on the hub's Stages",
+	"Back up a data store now, or restore it from a backup":             "it proposes on the hub's Stages",
+	"Emergency access: elevate on a Stage, time-boxed":                  "it proposes on the hub's Stages",
+	"Accept a Backstage template as a golden path":                      "it reads a Backstage catalog",
+	"Add a gate to a promotion step":                                    "the seed's one step already holds its one gate block",
+	"Reinstall from an exported Helm chart":                             "it reads the hub's clusters",
 }
 
 // checkTaskExamples (unified audit V20, RC18): every task line pacto --help
@@ -402,12 +404,15 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io",
 		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate,
 		"<golden path ref>", ref("golden-path", block.GatewayGoldenPath))
-	names := map[string]string{"Create a service": "fresh-svc", "Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer infrastructure to teams as an offering": "pg2",
+	names := map[string]string{"Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer to teams": "pg2",
 		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, or change its default": "postgresql",
 		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
 	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
-	for _, task := range block.Tasks() {
+	for _, task := range tasks.Build() {
+		if task.CLI == "" {
+			continue // a hole pkg/tasks/testdata/gaps.yaml names
+		}
 		name := cmp.Or(names[task.Name], ExampleService)
 		if task.Level >= 2 && task.Level <= 5 && names[task.Name] == "" {
 			name = "postgresql"

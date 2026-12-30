@@ -167,7 +167,7 @@ test.describe('UC-CONTRACT', () => {
     // "and more" past them
     const rows = dialog(page).locator('.del-uses li');
     const listed = await rows.filter({ hasNotText: /^and more$/ }).count(), more = (await rows.filter({ hasText: /^and more$/ }).count()) > 0;
-    const refused = +(t.match(/(\d+) consumers? still accepts?/)?.[1] ?? NaN);
+    const refused = +(t.match(/(\d+) consumers? that still accepts?/)?.[1] ?? NaN);
     // uses Pacto could not read, and none it could, are unknown: the dialog then claims no count; the consumers it did
     // read are counted even when the rest of the fleet was read in part
     if (/could not be read/.test(t) && Number.isNaN(refused)) expect(t, 'an unread list claims no count').toMatch(/Consumers\s+unknown/);

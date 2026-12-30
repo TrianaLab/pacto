@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DOOR_TITLE } from '../../kit/doors.ts';
   import { wordOf } from '../../data/states.ts';
   // #/interfaces/<name> and #/adapters/<name> (#600 M16 phase 9): the old address of an interface or adapter page. It is
   // edited where it is used, in How it is built on Build's page of an offering (#600 M16 phase 13b-2), so the address shows
@@ -18,9 +19,9 @@
 </script>
 
 {#if !canon}
-  <NotFound kind={wordOf('entity.kind', kind)} {name} back={['The catalog', '#/build/catalog']} />
+  <NotFound kind={wordOf('entity.kind', kind)} {name} back={[DOOR_TITLE.catalog, '#/build/catalog']} />
 {:else}
-  <Crumb parts={[['Build', '#/build'], ['The catalog', '#/build/catalog'], [canon.n]]} level={kind === 'interface' ? 3 : 4} />
+  <Crumb parts={[['Build', '#/build'], [DOOR_TITLE.catalog, '#/build/catalog'], [canon.n]]} level={kind === 'interface' ? 3 : 4} />
   <PageHeader title={canon.n} asOf={canon.asOf} />
   <p class="purpose">{kind === 'interface' ? 'An interface is what services ask for, the same on every platform.' : `An adapter builds ${canon.facts.interface || 'an interface'} on one platform.`} Open the offering that {kind === 'interface' ? 'implements' : 'binds'} it to see how it is built.</p>
   {#if offs.length}<ul class="rows" data-choose={kind} aria-label="Offerings">{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>

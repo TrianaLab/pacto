@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/pkg/positioning"
+
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -18,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // composedModes is fleet, delivery and the shadow bundle in one server.
@@ -143,26 +146,107 @@ func instructionCombos(t *testing.T) map[string]*mcpsdk.Server {
 
 var pactoName = regexp.MustCompile(`pacto_[a-z_]+`)
 
-// sentenceEnd splits instructions into sentences.
-var sentenceEnd = regexp.MustCompile(`[.!?](\s+|$)|\n+`)
+// everyShape is every server shape a session can start: instructionCombos,
+// the drafts server and an HTTP server whose agent-access grant narrows
+// the caller to two tools (product review #706, finding B3).
+func everyShape(t *testing.T) map[string]*mcpsdk.Server {
+	t.Helper()
+	out := instructionCombos(t)
+	out["drafts"] = mustNew("test", Authoring{Remote: true}, Modes{Transport: "http",
+		Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Plans: true, Drafts: true, Pending: unreachableDrafts(t)}})
+	out["http+granted"] = mustNew("test", Authoring{Remote: true}, Modes{Transport: "http", Fleet: composedModes(t, false).Fleet,
+		ToolGrant: func(context.Context) (block.AgentGrant, bool) {
+			return block.AgentGrant{Tools: []string{"pacto_schema", "pacto_fleet_get"}}, true
+		}})
+	return out
+}
 
-// TestInstructionsNameOnlyServedTools: every tool or prompt the
-// instructions name is one the server serves, or marked not served here
-// (cold test r3 C14); only a live server's instructions name the change topics.
+// sessionServed is what session lists: its tools and prompts.
+func sessionServed(t *testing.T, session *mcpsdk.ClientSession) served {
+	t.Helper()
+	names := map[string]bool{}
+	for tl, err := range session.Tools(context.Background(), nil) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		names[tl.Name] = true
+	}
+	for p, err := range session.Prompts(context.Background(), nil) {
+		if err == nil {
+			names[p.Name] = true
+		}
+	}
+	return func(n string) bool { return names[n] }
+}
+
+// TestInstructionsNameOnlyServedTools (product review #706, finding B3):
+// on every server shape, every tool or prompt the instructions name is one
+// the session lists; no "not served here" and no other server's flags
+// excuse one.
 func TestInstructionsNameOnlyServedTools(t *testing.T) {
-	for name, server := range instructionCombos(t) {
+	for name, server := range everyShape(t) {
 		session := catalogSession(t, server)
-		served := servedNames(context.Background(), server)
+		s := sessionServed(t, session)
 		instr := session.InitializeResult().Instructions
-		for _, sentence := range sentenceEnd.Split(instr, -1) {
-			for _, tool := range pactoName.FindAllString(sentence, -1) {
-				tool = strings.TrimRight(tool, "_")
-				if !served(tool) && !strings.Contains(instr, tool+notServedHere) && !strings.Contains(sentence, "pacto mcp --") {
-					t.Errorf("%s: instructions name %s, which this server does not register, without saying which server does: %q", name, tool, sentence)
-				}
+		for _, tool := range pactoName.FindAllString(instr, -1) {
+			if tool = strings.TrimRight(tool, "_"); !s(tool) {
+				t.Errorf("%s: the instructions name %s, which this session is not served:\n%s", name, tool, instr)
+			}
+		}
+		if instr != tasks.Instructions(s) {
+			t.Errorf("%s: the instructions are not the registry's rendering of what the session is served", name)
+		}
+	}
+}
+
+// TestInstructionsFitTheBudget (product review #706, section 4.5): every
+// shape's instructions are at most 20 lines of text, open with the
+// promise and hold the three rules and the agent context to read.
+func TestInstructionsFitTheBudget(t *testing.T) {
+	for name, server := range everyShape(t) {
+		instr := catalogSession(t, server).InitializeResult().Instructions
+		lines := 0
+		for _, l := range strings.Split(instr, "\n") {
+			if strings.TrimSpace(l) != "" {
+				lines++
+			}
+		}
+		if lines > 20 {
+			t.Errorf("%s: the instructions are %d lines, over 20:\n%s", name, lines, instr)
+		}
+		if !strings.HasPrefix(instr, positioning.Text()) {
+			t.Errorf("%s: the instructions do not open with the promise", name)
+		}
+		for _, want := range append(slices.Clone(tasks.Rules), tasks.AgentContextURI) {
+			if !strings.Contains(instr, want) {
+				t.Errorf("%s: the instructions lack %q", name, want)
 			}
 		}
 	}
+}
+
+// agentContextOf is the agent context server serves.
+func agentContextOf(t *testing.T, server *mcpsdk.Server) string {
+	t.Helper()
+	return readAgentContext(t, catalogSession(t, server))
+}
+
+// readAgentContext is the agent context session reads.
+func readAgentContext(t *testing.T, session *mcpsdk.ClientSession) string {
+	t.Helper()
+	res, err := session.ReadResource(context.Background(), &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
+	if err != nil || len(res.Contents) != 1 {
+		t.Fatalf("read %s: %v", tasks.AgentContextURI, err)
+	}
+	return res.Contents[0].Text
+}
+
+// contextOf is the agent context of a server with contract tools a and
+// modes m: where the guidance of each mode lives (the instructions name
+// only what the session is served).
+func contextOf(t *testing.T, a Authoring, m Modes) string {
+	t.Helper()
+	return agentContextOf(t, mustNew("test", a, m))
 }
 
 // TestMutatingToolsPointAtTheirFlow: every Pacto tool that changes

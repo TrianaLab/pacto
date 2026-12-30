@@ -7,42 +7,47 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v5/internal/app"
-	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
-	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
-// TestEveryBuilderTaskHasACLIPathInHelp (cold test 9, B7): pacto --help
-// and pacto block --help name every builder task with its command, every
-// command is one the tree has, with every flag it names, and pacto --help
-// names the pacto mcp flag of every tool family.
+// TestEveryBuilderTaskHasACLIPathInHelp (cold test 9, B7): pacto block
+// --help names every builder task the CLI does with its command, every
+// task's command is one the tree has, with every flag it names, and pacto
+// mcp --help names the pacto mcp flag of every tool family.
 func TestEveryBuilderTaskHasACLIPathInHelp(t *testing.T) {
 	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
 	blockCmd, _, err := root.Find([]string{"block"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(root.Long, pactomcp.ToolFamilyModes()) {
-		t.Errorf("pacto --help names no tool family modes:\n%s", root.Long)
+	mcpCmd, _, err := root.Find([]string{"mcp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(mcpCmd.Long, tasks.FamilyModes()) {
+		t.Errorf("pacto mcp --help names no tool family modes:\n%s", mcpCmd.Long)
 	}
 	// Each kind the agent of cold test 10 (B8) looked for is found by its word.
 	for _, kind := range []string{"database", "backup", "certificate", "route", "preview", "temporary environment"} {
-		if !strings.Contains(strings.ToLower(root.Long), kind) {
-			t.Errorf("pacto --help names no %s", kind)
+		if !strings.Contains(strings.ToLower(blockCmd.Long), kind) {
+			t.Errorf("pacto block --help names no %s", kind)
 		}
 	}
-	for _, task := range block.Tasks() {
-		for name, long := range map[string]string{"pacto": root.Long, "pacto block": blockCmd.Long} {
-			if !strings.Contains(long, task.Name+" (") || !strings.Contains(long, task.CLI) {
-				t.Errorf("%s --help does not name %q with %s", name, task.Name, task.CLI)
-			}
+	for _, task := range tasks.Build() {
+		if task.CLI != "" && (!strings.Contains(blockCmd.Long, task.Name+" (") || !strings.Contains(blockCmd.Long, task.CLI)) {
+			t.Errorf("pacto block --help does not name %q with %s", task.Name, task.CLI)
 		}
-		checkTaskCommand(t, root, task)
+	}
+	for _, task := range tasks.Tasks() {
+		if task.CLI != "" {
+			checkTaskCommand(t, root, task)
+		}
 	}
 }
 
 // checkTaskCommand: task's CLI names a command the tree has, with every flag
 // it names.
-func checkTaskCommand(t *testing.T, root *cobra.Command, task block.Task) {
+func checkTaskCommand(t *testing.T, root *cobra.Command, task tasks.Task) {
 	t.Helper()
 	words := strings.Fields(task.CLI)
 	var path []string

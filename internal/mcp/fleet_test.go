@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 var fixedNow = time.Date(2026, 7, 29, 12, 0, 0, 0, time.UTC)
@@ -358,8 +359,8 @@ func TestNoFleetMode_OnlyAuthoringTools(t *testing.T) {
 			t.Errorf("did not expect %s without a fleet mode", ft)
 		}
 	}
-	if strings.Contains(session.InitializeResult().Instructions, fleetInstructions) {
-		t.Error("fleet instructions should not be appended without a fleet mode")
+	if strings.Contains(readAgentContext(t, session), fleetInstructions) {
+		t.Error("the fleet guidance should not be in the agent context without a fleet mode")
 	}
 }
 
@@ -375,8 +376,8 @@ func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 		}
 	}
 	// Where a tool this server lacks runs is marked in the text (markUnserved).
-	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(session.InitializeResult().Instructions, first) {
-		t.Error("fleet instructions should be appended when a query is set")
+	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(strings.ReplaceAll(readAgentContext(t, session), notServedHere, ""), first) {
+		t.Error("the fleet guidance should be in the agent context when a query is set")
 	}
 }
 
@@ -1224,7 +1225,7 @@ func TestWithCheckout(t *testing.T) {
 func TestFleetNothingFoundOnFoldersOnly(t *testing.T) {
 	folders := fleet.NewQuery(&fleet.FleetSnapshot{Sources: []fleet.SourceState{{ID: "local", Kind: "local"}}})
 	res := callHandler(t, fleetGetTool(), fleetGetHandler(folders, nil, nil), map[string]any{"service": "ghost"})
-	if txt := resultText(t, res); !res.IsError || !strings.Contains(txt, RestartCommand("<registry>")) {
+	if txt := resultText(t, res); !res.IsError || !strings.Contains(txt, tasks.RestartCommand("<registry>")) {
 		t.Errorf("NotFound on folders only = %s", txt)
 	}
 	for _, r := range []*mcpsdk.CallToolResult{

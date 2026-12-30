@@ -5,8 +5,9 @@
 // A state's signature is its route plus the set of kinds of the chosen controls, never their values: picking one card or
 // another of a group lands on the same state, so alike picks collapse while each card is still an edge of its own.
 // Every edge is taken once in each mode: ?live=0 and live, after the data settled (the whole graph) and before it settled
-// (the first screen's edges, on a fresh document each, the only moment a click can race the load). An edge is replayed
-// from its seed along the path that first reached its state. Every leaf is judged: a next step (a new or a known state,
+// (the first screen's edges, on a fresh document each, the only moment a click can race the load). An edge is taken where
+// the page stands when it is on the edge's state, else on the state opened by its address (its hash) when that lands on the
+// same signature, else replayed from its seed along the path that first reached its state. Every leaf is judged: a next step (a new or a known state,
 // or a page outside the flow), done, a view that changed in place, or a disabled control that says why. A leaf fails when
 // a click shows an error, does nothing, raises a page error, or lands on a state with a raw refusal code or a dead-end
 // notice (vqa-detect.js raw-code and dead-end, read after every interaction).
@@ -158,7 +159,13 @@ const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
 async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
-  const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0;
+  const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0; let jumped = 0;
+  // a state's address is its key where the app keeps the state in it: the walker opens the edge's state by its hash (the same
+  // document by p.soft, a fresh one after a write) and takes the edge there when the page lands on the same signature and
+  // draws the control, instead of replaying the whole path to it (a settled builder or Path to production walk replayed 5.6
+  // clicks an edge on average and ran out of its part's time). A route whose address does not hold its state (a draft kept in
+  // sessionStorage, a typed field) misses; after JUMP_MISS misses with no hit its edges replay from the seed straight away
+  const jumps = new Map(); const JUMP_MISS = 3;
   const PK = (pth) => pth.map(desc).join(' > '); // a path's key: where a walker's page stands
   // the refusals each fill of this mode drew for the walker's own values (by the fill's path key): the same refusal shown
   // again later on that path (a step left and come back to, its values kept in the address) is still the fill's answer
@@ -192,7 +199,12 @@ async function walk(B, seed, mode) {
       // an alike control (one key, a copy per data row): its last copy is taken too, and the two must reach one signature
       const same = s.acts.filter((x) => x.key === a.key), copies = same.length; if (/\|a service to call /.test(a.key) && copies > 1) { const l = { ...e, k: k + ' :: last', a: { ...a, nth: copies - 1, dk: same[copies - 1].dk }, alike: { of: e, copies } }; E.set(l.k, l); mine.push(l); } }
     if (n) states++; };
-  return { p, replay, seen, here: null }; };
+  // jump(e): the page on e's state by its address, or null (then the edge replays its path)
+  const jump = async (e) => { const r = ROUTE(e.hash); const j = jumps.get(r) || jumps.set(r, { hit: 0, miss: 0 }).get(r); if (!j.hit && j.miss >= JUMP_MISS) return null;
+    if (await p.writes()) await p.open(e.hash); else await p.soft(e.hash);
+    let s = await senseKeep(p).catch(() => null); if (!s || s.sig !== e.sig) { await p.settle(); s = await stable(p); }
+    if (s && s.sig === e.sig) { j.hit++; return s; } j.miss++; return null; };
+  return { p, replay, seen, jump, here: null }; };
   const w0 = await walker();
   try {
     if (!(await w0.replay([]))) throw new Error('the seed did not open');
@@ -209,6 +221,7 @@ async function walk(B, seed, mode) {
       // replay, when the control is there; else the replay below
       const atHere = w.here === PK(pth); w.here = null;
       if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true)) { b = s; reused++; } }
+      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true)) { b = s; jumped++; } }
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
       for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < (t === 2 ? 30 : 8) && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws; the last try waits 12 s for a live list */ if (has(s, a, true)) b = s; }
@@ -240,7 +253,7 @@ async function walk(B, seed, mode) {
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); const st = (await stable(p)) || s2; e.settled = `next: ${st.sig}`; await seen(st, [...pth, a]); w.here = PK([...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); if (s2.sig === b.sig && !s2.dlg === !b.dlg) w.here = PK(pth); } /* in place on the same signature: the state's next edge is taken where the page stands */
       else if (p.popups > pop0) outs.push('next: opens a new tab');
       // the control the step before pressed, pressed again (an Edit that is open, a pick already made): its first press
       // was judged on the state before, and doing nothing more is its answer
@@ -257,7 +270,7 @@ async function walk(B, seed, mode) {
       lines.push(`${seed} | ${tag} | (alike) | ${l.a.label}: ${l.alike.copies} copies at ${l.sig}, the first and the last ${same ? 'reach the same signature: one edge' : `differ (${f.settled ?? f.out} / ${l.settled ?? l.out})`}`);
       if (!same && f.st === 'taken' && l.st === 'taken') F(`(alike) @ ${l.hash}`, `the copies of "${l.a.label}" reach different states, so they are not one edge`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
-  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, with no replay · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
+  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, ${jumped} on the state opened by its address, with no replay · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
   await w0.p.close2().catch(() => {});
 }
 

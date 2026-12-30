@@ -7,7 +7,6 @@ import (
 	"io"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -132,7 +131,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	if state == nil {
 		state = NewAgentState()
 	}
-	opts := mcpsdk.ServerOptions{Instructions: instructionsFor(a, m)}
+	opts := mcpsdk.ServerOptions{}
 	if m.SessionID != "" {
 		opts.GetSessionID = func() string { return m.SessionID }
 	}
@@ -178,23 +177,8 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
-	server.AddReceivingMiddleware(unservedHints)
+	server.AddReceivingMiddleware(unservedHints, sessionInstructions)
 	return server, nil
-}
-
-// agentContextSentence points every server's agent at its agent context
-// and the flow prompts, at when to call pacto_impact (block.RuleImpact;
-// unservedHints says where it runs when this server does not serve it)
-// and at pacto_feedback.
-func agentContextSentence() string {
-	prompts := make([]string, len(flowPrompts))
-	for i, p := range flowPrompts {
-		prompts[i] = p.prompt.Name + " (" + strings.ToLower(p.prompt.Title[:1]) + p.prompt.Title[1:] + ")"
-	}
-	return "Read " + agentContextURI + " for the model, the tools, the refusal codes and the safe flows. " +
-		"Before a change of more than one step, read the prompt that matches it and follow its steps in order: " +
-		strings.Join(prompts[:len(prompts)-1], ", ") + " and " + prompts[len(prompts)-1] + ". " +
-		block.RuleImpact + " When a tool's answer did not help you, report it with pacto_feedback."
 }
 
 // registerAgentFlows adds what leads an agent through the common flows: the
@@ -211,46 +195,11 @@ func registerAgentFlows(server *mcpsdk.Server, src FleetQuerySource, m Modes) {
 	}
 	registerFlows(server, src, view, reads)
 	registerPrompts(server)
-	registerAgentContext(server)
-}
-
-// instructionsFor opens with the agent context sentence, so a client that
-// shows only the start of the instructions still points its agent at the
-// flow prompts, pacto_impact and pacto_feedback, then joins the texts of the
-// contract tools and of every active mode, in registration order.
-func instructionsFor(a Authoring, m Modes) string {
-	parts := []string{agentContextSentence(), baseFor(a)}
-	if m.Blocks != nil {
-		parts = append(parts, blockSentence(m.Blocks), block.TaskIndexMCP())
-	}
-	if m.Fleet != nil {
-		parts = append(parts, fleetInstructions)
-		if m.Fleet.Opts.Stats != nil {
-			parts = append(parts, statsInstructions)
-		}
-		if m.Fleet.Opts.Audit != nil {
-			parts = append(parts, auditInstructions)
-		}
-		if m.Fleet.Opts.Clusters != nil {
-			parts = append(parts, clustersInstructions)
-		}
-	}
-	if m.Delivery != nil {
-		parts = append(parts, deliveryInstructions)
-		if m.Delivery.Writes {
-			parts = append(parts, deliveryWritesInstructions)
-		}
-		if m.Delivery.Reads != nil {
-			parts = append(parts, deliveryReadsInstructions)
-		}
-	}
+	var bundle string
 	if m.Bundle != nil {
-		parts = append(parts, capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts))
+		bundle = capabilityInstructions(m.Bundle.Bundle, m.Bundle.Opts)
 	}
-	if m.Fleet != nil && m.Fleet.Live {
-		parts = append(parts, "Subscribe to "+strings.Join(topicURIs(), ", ")+" to be notified of what changes.")
-	}
-	return strings.Join(append(parts, capabilitiesInstructions), "\n\n")
+	registerAgentContext(server, bundle)
 }
 
 // editOptions is what pacto_edit adds on a server with modes

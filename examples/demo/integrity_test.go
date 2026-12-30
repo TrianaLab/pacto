@@ -312,7 +312,7 @@ func integrityCallerPages(t *testing.T, get func(string, any), q *fleet.Query) {
 		for _, r := range served(t, get, "service.callers", url.Values{"object": {string(s.Key)}}).Rows {
 			v, _ := url.ParseQuery(r)
 			if at := cmp.Or(v.Get("key"), v.Get("name")); at != "" {
-				if _, err := q.GetService(at); err != nil {
+				if _, err := q.LookupService(at); err != nil {
 					t.Errorf("%s: caller %q opens no service page (%v)", s.Key, at, err)
 				}
 			}

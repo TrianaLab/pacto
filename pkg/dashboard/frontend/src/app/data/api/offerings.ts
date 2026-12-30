@@ -259,9 +259,13 @@ export async function requestStatus(name: string, svc: string): Promise<RequestS
   // says it could not load and offers Try again instead of "may have been removed"
   const o = await offering(name);
   if (!o) return null;
-  const d = await Promise.resolve().then(() => api.fleetEntityDetail('offering', o.key)).catch((e: { status?: number }) => { if (e?.status === 404) return null; throw e; });
-  if (d?.entity.kind !== 'offering') return null;
-  const use = ((d as OfferingEntityDetail).offering.consumers?.items ?? []).filter((u) => u.consumer.label === svc);
+  // the service's own uses (its consumedOfferings), never the offering's consumer preview: that preview is bounded, so a
+  // service past its first page (an offering a thousand services use) read as not using it, and its request page said
+  // Requested beside the list's Claimed, not created (fact-divergence rule 7 at scale 1000)
+  const l = await cached(`databox:svc:${svc}`, () => api.fleetEntities({ kinds: ['service'], name: svc, limit: 5 }));
+  const key = l.entities?.find((e) => e.label === svc)?.key;
+  const d = key ? await cached(`det:service:${key}`, () => api.fleetEntityDetail('service', key)) : null;
+  const use = d?.entity.kind === 'service' ? ((d as ServiceEntityDetail).service.consumedOfferings?.items ?? []).filter((u) => u.offering === o.n) : [];
   return { uses: use.length > 0, provisioning: use.flatMap((u) => u.provisioning ?? []), owner: teamOf(o), claim: await claimPhase(svc, name) };
 }
 // claimPhase: the served phase of svc's claim on offering (service.claims rows: <offering>\t<phase>\t<tone>\t<word>)

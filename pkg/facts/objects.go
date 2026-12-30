@@ -89,7 +89,10 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 	// a caller routed through the gateway carries its (first) route however
 	// else it is seen calling: the route is the caller's, never a second row
 	behind := q.RoutesBehind(v.Service.Key)
-	cs := &callerSet{q: q, snap: snap, to: v.Service.Key, at: map[string]int{}, routes: map[string]string{}}
+	cs := &callerSet{snap: snap, at: map[string]int{}, routes: map[string]string{}}
+	if len(v.Dependents) > 0 { // a declared range is a dependent's: no dependent, no range to read
+		cs.compat = q.DeclaredCompatibilities(v.Service.Key)
+	}
 	for _, r := range slices.Backward(behind) {
 		cs.routes[r.Service] = r.Configuration
 	}
@@ -108,7 +111,7 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 			cs.add(sv.Name, k, "declared", false)
 		}
 	}
-	if g, err := q.Graph(fleet.GraphQuery{Service: string(v.Service.Key), Direction: fleet.DirectionDependents, IncludeObserved: true}); err == nil {
+	if g, err := q.Graph(fleet.GraphQuery{Service: string(v.Service.Key), Direction: fleet.DirectionDependents, IncludeObserved: true, MaxDepth: 1}); err == nil {
 		for _, n := range g.Nodes {
 			name := n.Name
 			if sv := snap.Services[n.Key]; sv != nil {
@@ -126,9 +129,8 @@ func Callers(q *fleet.Query, service string) ([]ServiceCaller, error) {
 // callerSet is the callers of one service being gathered: each once by name,
 // in the order first seen, with the route each takes through a gateway.
 type callerSet struct {
-	q      *fleet.Query
 	snap   *fleet.FleetSnapshot
-	to     fleet.ServiceKey
+	compat map[fleet.ServiceKey]string
 	at     map[string]int
 	routes map[string]string
 	out    []ServiceCaller
@@ -151,24 +153,9 @@ func (cs *callerSet) add(name string, key fleet.ServiceKey, recon string, inferr
 		}
 		c.Status, c.Domain = sv.Status, sv.BusinessDomain
 		c.Inferred = c.Inferred || sv.Declaration == fleet.DeclarationInferred
-		c.Compatibility = declaredCompatibility(cs.q, key, cs.to)
+		c.Compatibility = cs.compat[key]
 	}
 	cs.out = append(cs.out, c)
-}
-
-// declaredCompatibility is the range the caller's contract declares it
-// accepts of the service it calls: the first declared dependency's.
-func declaredCompatibility(q *fleet.Query, caller, to fleet.ServiceKey) string {
-	// caller is a key the view's snapshot holds (callerSet.add reads it
-	// there), and an exact key always resolves
-	cv, _ := q.GetService(string(caller))
-	var compat string
-	for _, r := range cv.Dependencies {
-		if r.ToService == to && r.Provenance == fleet.ProvenanceDeclared {
-			compat = cmp.Or(compat, r.Compatibility)
-		}
-	}
-	return compat
 }
 
 // reconOf is how a caller's call is known, by the provenance the fleet

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { atHomeOf } from '../../data/facts.registry.ts';
-  import { clusterJoinHref } from '../../kit/doors.ts';
+  import { clusterJoinHref, DOOR_TITLE } from '../../kit/doors.ts';
   import Identifier from '../../kit/Identifier.svelte';
   import { PLATFORM } from '../../../lib/session.svelte.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -182,7 +182,7 @@ import { clusterPending } from '../../data/facts.ts';
         {#if A.n}{@const H = instHits(k)}{#if A.many}<label class="fld src-q"><span>Find an instance</span><input type="search" data-srcq="1" autocomplete="off" spellcheck="false" aria-describedby="src-qn" bind:value={iq}></label>{/if}<ul class="rows src-insts">{#each H.slice(0, 6) as x, i (x.n + i)}{@const s = srcSt(x.st, x.miss)}<li class="src-i" data-i={i}><span class="t1">{#if x.src}<a href="#/sources/{encodeURIComponent(x.src)}"><b>{x.n}</b></a>{:else}<b>{x.n}</b>{/if}{#if x.ep}{' '}<span class="mono more">{x.ep}</span>{/if}</span><span class="more"><span title={x.why}>covers {x.scope.join(', ')}</span> · <Sw status={s[0]} word={s[1]} />{#if x.prov}{' · '}{x.prov}{/if}{#if x.read}{' · '}last read {ago(x.read)}{/if}</span>{#if x.src}{@const ed = editOf(x.src)}<span class="actions">{#if ed}<a class="btn sm" href={ed}>Fix</a>{/if}<DelMenu items={[delOf(x.src)]} owner={PLATFORM} sm /></span>{/if}</li>{/each}</ul>{#if A.many}<p class="more" id="src-qn" role="status">{H.length > 6 ? 'More match than these; narrow the search' : iq.trim() ? `Every instance that matches "${iq.trim()}" is listed` : 'Every instance is listed'}</p>{/if}{:else}<p class="more">None connected yet. Connect one and Pacto reads {k.g} from it.</p>{/if}
         <div class="actions"><a class="btn" href="#/sources/connect?kind={k.id}&step=2">{A.n ? 'Connect another' : 'Connect it'}</a></div>
         <!-- R4-32 (RC26): producers and the clusters they act on have one home, Build > The catalog -->
-        {#if k.id === 'crossplane'}<p class="more" data-producers-home>{#if xpBare.length}Crossplane is not seen on {xpBare.join(', ')}. {/if}The producers Crossplane runs, and the clusters and cloud accounts each may act on, live in Build › The catalog. <a href="#/build/catalog?open=producers">Open the producers</a></p>{/if}
+        {#if k.id === 'crossplane'}<p class="more" data-producers-home>{#if xpBare.length}Crossplane is not seen on {xpBare.join(', ')}. {/if}The producers Crossplane runs, and the clusters and cloud accounts each may act on, live in Build › {DOOR_TITLE.catalog}. <a href="#/build/catalog?open=producers">Open the producers</a></p>{/if}
     {/if}
   </section>
 {/snippet}

@@ -130,7 +130,10 @@ test.describe('cold test round 5, lane F', () => {
     await open(page, '#/build');
     // one figure, one place (2026-12-29): a door names what it opens; its page counts the services
     await expect(view(page).locator('[data-bk-count]')).toHaveCount(0);
-    await expect(view(page).locator('[data-bk-door="platform"]')).toContainText('the order a version moves through them (its ladder)');
+    // a door says its one line from the task registry (pkg/tasks, W0c); the page it opens says what a ladder is
+    await expect(view(page).locator('[data-bk-door="platform"]')).toContainText('Where services run and under which rules.');
+    await view(page).locator('[data-bk-door="platform"]').click();
+    await expect(view(page).locator('[data-bk-def]')).toContainText('is the order a change moves through them');
     await open(page, '#/services/payments-webhooks');
     const fit = view(page).locator('.strip4 .s4', { hasText: 'Dependencies fit' }).locator('.s4w');
     await expect(fit).toHaveText(/^(OK|Problem|Can't tell)$/, { timeout: 20_000 });

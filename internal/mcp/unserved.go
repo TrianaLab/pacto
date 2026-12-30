@@ -9,16 +9,9 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
-
-// isPactoTool reports whether name is a tool some Pacto server registers
-// (toolFamilies), never a prompt, a resource or a word that looks like one.
-func isPactoTool(name string) bool {
-	return slices.ContainsFunc(toolFamilies, func(f toolFamily) bool { return slices.Contains(f.tools, name) })
-}
 
 // toolNameRE finds every tool name a text may name.
 var toolNameRE = regexp.MustCompile(`pacto_[a-z_]*[a-z]`)
@@ -33,7 +26,7 @@ const notServedHere = " (not served here)"
 func markUnserved(text string, s served) string {
 	var seen []string
 	return toolNameRE.ReplaceAllStringFunc(text, func(n string) string {
-		if s(n) || !isPactoTool(n) || slices.Contains(seen, n) {
+		if s(n) || !tasks.IsTool(n) || slices.Contains(seen, n) {
 			return n
 		}
 		seen = append(seen, n)
@@ -45,7 +38,7 @@ func markUnserved(text string, s served) string {
 // server that serves it when the restart line's command does not (unified
 // audit R5-38: pacto_fleet_clusters was promised with no reason).
 func unservedMark(n string) string {
-	switch m := modeOf(n); m {
+	switch m := tasks.ModeOf(n); m {
 	case "", "--fleet", "--delivery":
 		return notServedHere
 	default:
@@ -53,77 +46,58 @@ func unservedMark(n string) string {
 	}
 }
 
-// markUnservedTasks is text with each builder task whose tool s does not
-// serve marked notServedHere after its name, as pacto_capabilities marks
-// the same tasks servedHere false (unified audit R5-38): a task that only
-// repeats a tool marked earlier is marked too.
-func markUnservedTasks(text string, s served) string {
-	for _, t := range block.Tasks() {
-		if !s(t.Tool) {
-			text = strings.Replace(text, t.Name+": ", t.Name+notServedHere+": ", 1)
-		}
-	}
-	return text
-}
-
-// restartLine is the one line that says what s lacks of a whole change
-// (the fleet reads and delivery) and the command that adds it (cold test
-// r3 B6), "" when s serves both.
+// restartLine is the agent context's restart line (tasks.RestartLine),
+// with what a tool marked notServedHere means.
 func restartLine(s served) string {
-	var lacks []string
-	if !s("pacto_fleet_get") {
-		lacks = append(lacks, "the fleet reads")
-	}
-	if !s("pacto_delivery_status") {
-		lacks = append(lacks, "delivery")
-	}
-	if len(lacks) == 0 {
+	line := tasks.RestartLine(s)
+	if line == "" {
 		return ""
 	}
-	return "This server does not serve " + strings.Join(lacks, " or ") + "; a tool marked" + notServedHere + " runs on another server. For a whole change " +
-		askRestart + RestartCommand("<registry>") + " (pacto_capabilities answers restartAs with the registry filled in when this server knows it; " +
-		"otherwise ask the person which registry their services are published to), or to connect you to the dashboard's /mcp."
+	return line + " A tool marked" + notServedHere + " runs on another server."
 }
 
-// unservedHints marks in every tool description and the instructions the
-// tools the caller is not served (markUnserved), and opens the
-// instructions with the one restart line (cold test r2 B6, r3 C14): what a
-// caller lists is what it is served, after every narrowing (a grant
-// included).
+// unservedHints marks in every tool description and refusal the tools the
+// caller is not served (markUnserved; cold test r3 C14): what a caller
+// lists is what it is served, after every narrowing (a grant included).
 // ponytail: the first page of tools/list only; a server lists far fewer
 // than a page (1000) of tools.
 func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
 	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
 		res, err := next(ctx, method, req)
-		var instr *string
 		switch r := res.(type) {
 		case *mcpsdk.ListToolsResult:
 			return hintedTools(r), err
+		case *mcpsdk.CallToolResult:
+			if r != nil && hasRefusal(r) {
+				if l, ok := sessionTools(ctx, next, req); ok {
+					markRefusal(r, l)
+				}
+			}
+		}
+		return res, err
+	}
+}
+
+// sessionInstructions renders every session's instructions from what that
+// session is served, after every narrowing (tasks.Instructions; product
+// review #706, finding B3): they name no tool the session lacks. The last
+// middleware a server adds, so the tools it reads are the caller's.
+func sessionInstructions(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		res, err := next(ctx, method, req)
+		var instr *string
+		switch r := res.(type) {
 		case *mcpsdk.InitializeResult:
 			c := *r
 			res, instr = &c, &c.Instructions
 		case *mcpsdk.DiscoverResult:
 			c := *r
 			res, instr = &c, &c.Instructions
-		case *mcpsdk.CallToolResult:
-			if r == nil || !hasRefusal(r) {
-				return res, err
-			}
-			if l, ok := sessionTools(ctx, next, req); ok {
-				markRefusal(r, l)
-			}
-			return res, err
 		default:
 			return res, err
 		}
 		if l, ok := sessionTools(ctx, next, req); ok {
-			*instr = markUnserved(markUnservedTasks(*instr, l), l)
-			// the restart line follows the promise (cold test 6, B5; product review #706, section 2): the agent reads it
-			// before it calls any tool
-			if line := restartLine(l); line != "" {
-				promise := positioning.Text() + "\n\n"
-				*instr = promise + line + "\n\n" + strings.TrimPrefix(*instr, promise)
-			}
+			*instr = tasks.Instructions(l)
 		}
 		return res, err
 	}
@@ -183,7 +157,7 @@ func hintedTools(r *mcpsdk.ListToolsResult) *mcpsdk.ListToolsResult {
 		desc := markUnserved(t.Description, s)
 		var inSchema []string
 		for _, n := range toolNameRE.FindAllString(string(schema), -1) {
-			if !s(n) && isPactoTool(n) && !strings.Contains(t.Description, n) && !slices.Contains(inSchema, n) {
+			if !s(n) && tasks.IsTool(n) && !strings.Contains(t.Description, n) && !slices.Contains(inSchema, n) {
 				inSchema = append(inSchema, n)
 			}
 		}

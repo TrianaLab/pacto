@@ -24,6 +24,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 func TestMCPCommand_Help(t *testing.T) {
@@ -44,7 +45,7 @@ func TestMCPCommand_Help(t *testing.T) {
 	if !strings.Contains(output, "stdio") {
 		t.Errorf("expected stdio mention, got: %s", output)
 	} // Cold test r3 B6: the help names the one whole-change server once.
-	if strings.Count(output, pactomcp.RestartCommand("<registry>")) != 1 || !strings.Contains(output, "restartAs") {
+	if strings.Count(output, tasks.RestartCommand("<registry>")) != 1 || !strings.Contains(output, "restartAs") {
 		t.Errorf("mcp --help does not name the whole-change server once: %s", output)
 	}
 }

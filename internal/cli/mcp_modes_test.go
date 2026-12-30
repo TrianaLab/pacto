@@ -6,8 +6,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/app"
-	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
-	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // TestEveryNamedMCPModeIsAFlag (unified audit W25, RC19): every pacto mcp
@@ -15,8 +14,8 @@ import (
 // flag pacto mcp parses, so no surface sends an agent to a server mode that
 // does not exist (pacto mcp --trust-file was named before it was served).
 func TestEveryNamedMCPModeIsAFlag(t *testing.T) {
-	texts := []string{pactomcp.ToolFamilyModes(), pactomcp.RestartCommand("reg.example/acme")}
-	for _, task := range block.Tasks() {
+	texts := []string{tasks.FamilyModes(), tasks.RestartCommand("reg.example/acme")}
+	for _, task := range tasks.Tasks() {
 		if task.Mode != "" {
 			texts = append(texts, "pacto mcp "+task.Mode)
 		}

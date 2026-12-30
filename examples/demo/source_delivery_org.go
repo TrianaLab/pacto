@@ -585,15 +585,17 @@ func (w *orgWorld) tick(now time.Time) {
 		if r, ok := w.refused[env+"/"+s.Name]; moving[env+"/"+s.Name] || d.released[s.Name] || d.stage(env, s.Name).Status.Frozen || ok && r == m {
 			continue
 		}
+		if env == story.Test {
+			delivery.Publish(&w.stage(s, env).Status, orgArtifact(s.Name, s.Version(m))) // its CI published it
+		}
 		// the tick runs on a timer nobody on the page set: it admits no promote a person must decide, so the decisions to
 		// take are the seeded ones, the same on every load and at every moment a reader opens a page; one it would hold is
-		// never asked for again, as a refused one
+		// never asked for again, as a refused one. The hold is judged on the Stage the promote is admitted to, after its CI
+		// published the version: judged before, a publish that turns the plan to held (payouts-service, 81 ticks in) let a
+		// decision reach the payments team's To do with nobody acting (fact-divergence rule 5, slow-read)
 		if w.holds(s, env, m, now) {
 			w.refused[env+"/"+s.Name] = m
 			continue
-		}
-		if env == story.Test {
-			delivery.Publish(&w.stage(s, env).Status, orgArtifact(s.Name, s.Version(m))) // its CI published it
 		}
 		w.admit(s, env, m, now)
 		return

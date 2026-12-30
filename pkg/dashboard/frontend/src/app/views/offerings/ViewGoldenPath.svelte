@@ -1,5 +1,6 @@
 <script lang="ts">
   import { rowSaid } from '../../data/flows/reads.ts';
+  import { DOOR_TITLE } from '../../kit/doors.ts';
   import { toneOf } from '../../data/states.ts';
   import { svcKeyOfRow } from '../../data/factRows.ts';
   import FactList from '../../kit/FactList.svelte';
@@ -47,7 +48,7 @@
   type Edit = { dels: (kids: string[], created: Fact, version: string) => DelItem[]; more?: Snippet; drafts?: Snippet; bundled?: Snippet<[string]> };
   let { gp: page, name, map = null, edit = null }: { gp: GoldenPathPage | InferredGoldenPath | null; name: string; map?: PlatformMap; edit?: Edit | null } = $props();
   const seeHref = $derived(`#/golden-paths/${encodeURIComponent(name)}`), editHref = $derived(`#/build/golden-paths/${encodeURIComponent(name)}`);
-  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], ['The catalog', '#/build/catalog?open=golden'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
+  const crumb = $derived<[string, string?][]>(edit ? [['Build', '#/build'], [DOOR_TITLE.catalog, '#/build/catalog?open=golden'], [name]] : [['Offerings', '#/offerings'], ['Start a new service', withQ('#/offerings', { tab: 'start' })], [name]]);
   // the ladder a service created from it follows: the platform map's assignment, never a copy in the template
   const follows = $derived(followsWords(map));
   const gp = $derived(page && 'd' in page ? page : null);
@@ -94,7 +95,7 @@
   <div class="folds"><Fold title="Every service it created" summary="unknown until it is accepted"><p class="more">Pacto cannot tell which services came from an inferred template.</p></Fold></div>
   <AuditSection page={page.audit} objs={[name]} ref="golden-path/{name}" />
 {:else if !gp || !t}
-  <NotFound kind="Golden path" {name} back={edit ? ['The catalog', '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
+  <NotFound kind="Golden path" {name} back={edit ? [DOOR_TITLE.catalog, '#/build/catalog?open=golden'] : ['Offerings', withQ('#/offerings', { tab: 'start' })]} />
   <!-- R16-07 (RC46): on Build's page (edit), one that exists only as a proposal lists that proposal, the page a draft's See the
        draft opens (data/draftPage.ts ownPage), never only "not live yet" -->
   {@render edit?.drafts?.()}

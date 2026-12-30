@@ -14272,6 +14272,14 @@
   "button:⌕Listfine search": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Try it on your laptop (no account)": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:Start as a small team": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "metrics-runs@1440": {
@@ -14440,7 +14448,7 @@
  "metrics-runs@390": {
   "button:Next page": {
    "kind": "button",
-   "eff": "nav+text+ctl+scroll"
+   "eff": "nav+text+ctl"
   },
   "button:Page #": {
    "kind": "button",
@@ -14503,10 +14511,6 @@
    "kind": "select",
    "eff": "value",
    "editable": true
-  },
-  "link:its Audit record": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:⌕Search / table view": {
    "kind": "button",

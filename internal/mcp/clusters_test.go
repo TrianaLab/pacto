@@ -52,7 +52,7 @@ func TestClusterListToolAbsentWithoutProvider(t *testing.T) {
 	if listTools(t, mustNew("test", Authoring{}, m))["pacto_fleet_clusters"] != nil {
 		t.Error("pacto_fleet_clusters registered without a provider")
 	}
-	if strings.Contains(instructionsFor(Authoring{}, m), "pacto_fleet_clusters") {
+	if strings.Contains(contextOf(t, Authoring{}, m), "pacto_fleet_clusters") {
 		t.Error("instructions name pacto_fleet_clusters without a provider")
 	}
 }
@@ -75,7 +75,7 @@ var agentCluster = regexp.MustCompile(`(?i)\b(agent cluster|cluster agent|agent 
 func TestMCPTextNeverCallsAClusterAnAgent(t *testing.T) {
 	m := composedModes(t, true)
 	server := mustNew("test", Authoring{}, m)
-	texts := []string{instructionsFor(Authoring{}, m)}
+	texts := []string{contextOf(t, Authoring{}, m)}
 	for _, tool := range listTools(t, server) {
 		texts = append(texts, tool.Description)
 	}

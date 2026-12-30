@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // camelFields walks t and reports every exported field an answer would
@@ -44,7 +45,7 @@ func camelFields(t reflect.Type, path string, seen map[reflect.Type]bool, bad *[
 // block tool answers is named in camelCase by its JSON tag, never by its
 // Go name, so an agent reads the same keys the CLI's -o json prints.
 func TestBlockAnswersNameFieldsInCamelCase(t *testing.T) {
-	for _, v := range []any{block.Report{}, block.Requirement{}, block.Call{}, block.Task{}, block.Note{}, draftSummary{}, publish.Result{}, publish.Plan{}} {
+	for _, v := range []any{block.Report{}, block.Requirement{}, block.Call{}, tasks.Task{}, block.Note{}, draftSummary{}, publish.Result{}, publish.Plan{}} {
 		var bad []string
 		camelFields(reflect.TypeOf(v), reflect.TypeOf(v).Name(), map[reflect.Type]bool{}, &bad)
 		if len(bad) > 0 {

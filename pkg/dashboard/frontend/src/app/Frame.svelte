@@ -31,7 +31,7 @@
   import { typingIn } from '../lib/live.svelte.ts';
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
-  import { installAgentGuard, AGENTS_PROPOSE } from './kit/agentGuard.ts';
+  import { AGENTS_PROPOSE } from './kit/words.ts';
   import { confirmWant, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
@@ -69,7 +69,9 @@
   // R14-01 (RC85): who is signed in while it reads says Loading once; once Pacto stopped answering (frame.unreachable) and
   // this tab never read a person, the menu is the plain Menu, never a skeleton that waits for ever
   const who = $derived(user === undefined && frame.unreachable ? null : user);
-  $effect(() => { if (agent) return installAgentGuard(document.body); });
+  // the guard loads with an agent's session only (the first-load budget, server_test.go): a person's never carries it,
+  // and the server refuses an agent's person-only writes on its own while it loads
+  $effect(() => { if (!agent) return; let off: (() => void) | undefined, gone = false; void import('./kit/agentGuard.ts').then((m) => { if (!gone) off = m.installAgentGuard(document.body); }); return () => { gone = true; off?.(); }; });
   // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
   // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
   // Offerings never marks New service

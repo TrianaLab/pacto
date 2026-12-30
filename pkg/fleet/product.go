@@ -549,7 +549,7 @@ func (q *Query) productMetaWith(derived []Limitation) ProductMeta {
 	// unbounded with the fleet's source or limitation count.
 	srcs, srcTrunc := boundSources(cloneSources(q.snap.Sources))
 	lims, limTrunc := BoundLimitations(append(derived, cloneLimitations(q.snap.Limitations)...))
-	clusters, clusterTrunc := clusterSummaries(q.snap)
+	clusters, clusterTrunc := q.clusterMeta()
 	return ProductMeta{
 		SchemaVersion:        ProductSchemaVersion,
 		SnapshotID:           q.snap.SnapshotID,

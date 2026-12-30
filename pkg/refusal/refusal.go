@@ -319,10 +319,11 @@ func Clause(message string) string {
 }
 
 // WithMessage sets r's message, as New words it (Sentence): the one way a
-// refusal's words change after it is built.
-func (r *Refusal) WithMessage(message string) *Refusal {
+// refusal's words change after it is built. It returns nothing: a
+// *Refusal is an error, and a returned one at a bare call reads as an
+// unchecked error (errcheck).
+func (r *Refusal) WithMessage(message string) {
 	r.Message = sentence(Redact(message))
-	return r
 }
 
 // PersonPublishCommand is the one command a person publishes a plan

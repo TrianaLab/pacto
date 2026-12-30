@@ -53,7 +53,8 @@ test.describe('cold test round 12, drafts, permissions and decisions', () => {
     const rows = view(page).locator('.pend-drafts [data-draft]');
     await expect(rows).toHaveCount(1, { timeout: 20_000 });
     await expect(rows.first()).toContainText('Change adapters and allowed accounts of offering postgresql');
-    await expect(rows.first()).toContainText('Proposed by Alice (you)'); // the signed-in person by their name (one user formatter)
+    // the signed-in person by their name (one user formatter), on the row's one line's title (W1 batch 4: rows say one line)
+    await expect(rows.first().locator('span.s[title]').first()).toHaveAttribute('title', /^Proposed by Alice \(you\), not published yet/);
     await expect(rows.first()).not.toContainText('agent');
     // cold test 15 M13: no disabled Review and publish for her own draft; the line says why
     await expect(rows.first().locator('[data-act^="draft-publish:"]')).toHaveCount(0);

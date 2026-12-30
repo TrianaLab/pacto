@@ -65,8 +65,8 @@ for k in 0 1; do J+=("text-budget-$k|SHARD=$k/2 t 'text-budget $k/2' node text-b
 # expected red until the preview-1 fix batch (known-defects.yaml jobs:)
 for c in too-close list-rhythm focus-ring-overlap; do for k in 0 1; do J+=("$c-$k|SHARD=$k/2 CAT=$c t '$c $k/2' node layout-cats.mjs"); done; done
 for k in 0 1; do J+=("dead-column-$k|SHARD=$k/2 CAT=dead-column t 'dead-column $k/2' node layout-cats.mjs"); done # no column ends far above the one beside it, at 1280, 1440 and 1920 (maintainer finding 2026-12-26) # two parts each: 95 routes at three widths ran 13 minutes in one
-for k in 0 1 2 3 4 5; do J+=("overflow-$k|SHARD=$k/6 CAT=overflow t 'overflow $k/6' node layout-cats.mjs"); done # no text outside the box it is seen in, no identifier broken inside itself, four fixtures, folds and menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29)
-for k in 0 1 2 3; do J+=("raw-id-$k|SHARD=$k/4 t 'raw-id $k/4' node raw-id.mjs"); done # no raw form on any route, a digest only in kit/Identifier, four fixtures, folds and menus open (maintainer finding 2026-12-29)
+for k in $(seq 0 11); do J+=("overflow-$k|SHARD=$k/12 CAT=overflow t 'overflow $k/12' node layout-cats.mjs"); done # no text outside the box it is seen in, no identifier broken inside itself, four fixtures, folds and menus open, at 1280, 1440 and 390 (maintainer finding 2026-12-29); twelve parts, six ran past half an hour each beside the rest of a detectors shard
+for k in $(seq 0 7); do J+=("raw-id-$k|SHARD=$k/8 t 'raw-id $k/8' node raw-id.mjs"); done # no raw form on any route, a digest only in kit/Identifier, four fixtures, folds and menus open (maintainer finding 2026-12-29)
 for t in label-occlusion tab-title; do J+=("$t|t $t node $t.mjs"); done
 for w in 1440 390; do J+=("create-flow-$w|W=$w t 'create-flow $w' node create-flow.mjs"); done
 for w in 1440 390; do J+=("zoom-in-viewport-$w|W=$w t 'zoom-in-viewport $w' node zoom-in-viewport.mjs"); done

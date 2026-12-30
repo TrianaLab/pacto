@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // writePattern is the pattern every write prompt states.
@@ -227,16 +228,11 @@ func (s served) step(text string, names ...string) string {
 const proposeCommand = "pacto delivery propose --stage <the plan's Stage> --type <the plan's type> --to <the plan's to> --reason <the plan's reason> " +
 	"--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>"
 
-// askRestart opens where a tool runs that only another server serves: an
-// agent cannot restart its own server, so the person reads the flags from
-// the agent (cold test r2 B6).
-const askRestart = "you cannot restart your own server, so ask the person to restart it as "
-
 // serverFor is the pacto mcp that serves name.
 func serverFor(name string) string {
 	switch {
 	case strings.HasPrefix(name, "pacto_delivery_"):
-		return RestartCommand("<registry>") // the one restart command initialize and every prompt name (unified audit U53)
+		return tasks.RestartCommand("<registry>") // the one restart command initialize and every prompt name (unified audit U53)
 	case strings.HasPrefix(name, changesURI):
 		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
 	case name == "pacto_publish" || name == "pacto_publish_plan":
@@ -250,7 +246,7 @@ func serverFor(name string) string {
 	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
 		return "pacto mcp --transport stdio"
 	}
-	return RestartCommand("<registry>") + " (add --k8s to read what the cluster runs)"
+	return tasks.RestartCommand("<registry>") + " (add --k8s to read what the cluster runs)"
 }
 
 // whereServed says how to reach a server that serves name.
@@ -265,7 +261,7 @@ func whereServed(name string) string {
 	case strings.HasPrefix(name, "pacto_block_") && name != "pacto_block_drafts" && name != "pacto_block_withdraw":
 		return "start " + serverFor(name)
 	}
-	return askRestart + serverFor(name) + ", or connect you to the dashboard's /mcp"
+	return tasks.AskRestart + serverFor(name) + ", or connect you to the dashboard's /mcp"
 }
 
 // arg is a prompt argument, or a placeholder naming it.

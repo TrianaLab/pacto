@@ -12,6 +12,7 @@ import { session } from '../../../lib/session.svelte.ts';
 import { api } from '../../../lib/api.ts';
 import { ui } from '../../ui.svelte.ts';
 import { forget } from '../../data/core.ts';
+import { DOOR_TITLE } from '../../kit/doors.ts';
 import { checksIdle } from '../../kit/fieldCheck.testkit.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
@@ -46,7 +47,7 @@ describe('the Create menu (C2)', () => {
     document.querySelector<HTMLButtonElement>('[data-createm]')!.click();
     await settle();
     const items = [...document.querySelectorAll('[role=menuitem] b')].map((b) => b.textContent);
-    expect(items, 'the three doors, under the names Build uses').toEqual(['A service', 'The platform', 'The catalog']);
+    expect(items, 'the three doors, under the names Build uses').toEqual([DOOR_TITLE.service, DOOR_TITLE.platform, DOOR_TITLE.catalog]);
     for (const away of ['Connect a data source', 'Install a producer', 'Let agents act', 'Change settings', 'Create a service']) expect(items, away).not.toContain(away);
     for (const a of document.querySelectorAll<HTMLAnchorElement>('[role=menuitem]')) expect(a.getAttribute('href'), a.textContent!).toMatch(/^#\/build/);
   });

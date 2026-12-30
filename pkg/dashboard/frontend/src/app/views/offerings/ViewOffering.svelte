@@ -1,5 +1,6 @@
 <script lang="ts">
   import { rowSaid } from '../../data/flows/reads.ts';
+  import { DOOR_TITLE } from '../../kit/doors.ts';
   import { rowText } from '../../data/factRows.ts';
   import { possessive } from '../../kit/words.ts';
   import { fact, factSaid } from '../../data/fact.svelte.ts';
@@ -113,7 +114,7 @@
 {#snippet reqCell(c: (typeof cs)[number])}<a href={requestResultHref(c.consumer.label, name)} data-req-result={c.consumer.label}>Is it ready?</a>{/snippet}
 
 {#if !o}
-  <NotFound kind="Offering" {name} back={edit ? ['The catalog', '#/build/catalog'] : ['Offerings', '#/offerings']} />
+  <NotFound kind="Offering" {name} back={edit ? [DOOR_TITLE.catalog, '#/build/catalog'] : ['Offerings', '#/offerings']} />
   <!-- R16-07 (RC46): on Build's page (edit), one that exists only as a proposal lists that proposal, the page a draft's See the
        draft opens (data/draftPage.ts ownPage), never only "not live yet" -->
   {@render edit?.drafts?.()}

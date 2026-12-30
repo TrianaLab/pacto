@@ -76,7 +76,7 @@ type result struct {
 	// GoRoot and GoK8s are the affected packages of each module; nil when
 	// All, which means every package.
 	GoRoot, GoK8s []string
-	EngineShards  []string // app, rest
+	EngineShards  []string // app, examples, rest
 	KindGroups    []group  // the groups to run, each narrowed to its selected scenarios
 	KindOwn       []string // the selected scenarios with a job of their own
 	// VitestRelated holds the changed frontend sources, relative to the
@@ -173,7 +173,7 @@ func fullReason(changed []string, ev event, m *selectionMap) string {
 }
 
 func everything(m *selectionMap, reason string) result {
-	r := result{All: true, Reason: reason, EngineShards: []string{"app", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil), Paths: shards(pathsLeg)}
+	r := result{All: true, Reason: reason, EngineShards: []string{"app", "examples", "rest"}, DashboardE2E: m.Dashboard.E2E, Functional: functional(nil), Paths: shards(pathsLeg)}
 	r.KindGroups = m.Kind.Groups
 	r.KindOwn = m.Kind.Own
 	return r
@@ -202,16 +202,18 @@ func affectedPackages(changed []string, idx *index, m *selectionMap) []string {
 	return slices.Compact(out)
 }
 
-// engineShards: app when internal/app is affected, rest when any other root
-// package is (ci-gates already runs tests/{architecture,catalog,release}) or a
-// local acceptance script changed.
+// engineShards: app when internal/app is affected, examples when a package under examples/ is (their tests, under -race,
+// outgrew the rest shard's hour beside its coverage run), rest when any other root package is (ci-gates already runs
+// tests/{architecture,catalog,release}) or a local acceptance script changed.
 func engineShards(goRoot, changed []string, idx *index) []string {
-	var app, rest bool
+	var app, examples, rest bool
 	for _, p := range goRoot {
 		dir := idx.dirs[p]
 		switch {
 		case p == appPkg:
 			app = true
+		case dir == "examples" || strings.HasPrefix(dir, "examples/"):
+			examples = true
 		case !slices.ContainsFunc(gatesOnly, func(g string) bool { return dir == g || strings.HasPrefix(dir, g+"/") }):
 			rest = true
 		}
@@ -220,6 +222,9 @@ func engineShards(goRoot, changed []string, idx *index) []string {
 	out := []string{}
 	if app {
 		out = append(out, "app")
+	}
+	if examples {
+		out = append(out, "examples")
 	}
 	if rest {
 		out = append(out, "rest")

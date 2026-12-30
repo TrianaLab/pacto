@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // newBlockCommand is pacto block: the one CLI path to every building block,
@@ -37,7 +38,7 @@ reviewed and runs a block's conformance suite. pacto validate and pacto init
 --from call the same kernel.
 
 What you can build:
-` + block.TaskIndexCLI(),
+` + tasks.TaskIndexCLI(),
 	}
 	cmd.AddCommand(newBlockListCommand(svc, v, d), newBlockGetCommand(svc, v, d), newBlockCheckCommand(svc, v),
 		newBlockPlanCommand(svc, v, d), newBlockPublishCommand(svc, v, d), newBlockPreviewCommand(svc, v, d), newBlockTestCommand(svc, v, d), newBlockDraftsCommand(v, d), newBlockStarterCommand(svc, v, d))

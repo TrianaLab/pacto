@@ -23,7 +23,7 @@ Status
 
 Unknown
   - service.summary: the golden path's summary was not carried over
-  - origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it
+  - The field origin.ref is a local path; publish the golden path and use its oci:// reference so others can resolve it
 
 Would add
   + pacto.yaml

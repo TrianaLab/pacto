@@ -1353,7 +1353,7 @@ b10() {
   eventually 30 frozen || fail "the payments prod Stage did not freeze on the missing record"
   out="$(KUBECONFIG="$AGENT_KC" "$PACTO" delivery propose -n prod --stage payments --type unfreeze --name b10-agent-unfreeze --reason "B10" --on-behalf-of dana@example.com 2>&1 || true)"
   # The client refuses before it creates the Operation admission would refuse.
-  { grep -q NotPermitted <<<"$out" && grep -q "an agent may not raise delivery.pacto.trianalab.io/unfreeze" <<<"$out"; } || fail "pay-agent's unfreeze was not refused: $out"
+  { grep -q NotPermitted <<<"$out" && grep -qi "an agent may not raise delivery.pacto.trianalab.io/unfreeze" <<<"$out"; } || fail "pay-agent's unfreeze was not refused: $out"
   echo "  pay-agent tries to unfreeze it: refused NotPermitted, an agent may not raise an unfreeze"
   # The same signed bundle restores the record: its id is the digest of its
   # payload, whatever manifest carries it.

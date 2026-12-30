@@ -181,32 +181,32 @@ covers your own issuer and turning the endpoint off.
 How you start the server decides what the agent can reach. If it must change
 nothing at all, use `--root`.
 
-| Start it with | The agent can | It can change |
-|---|---|---|
-| `pacto mcp` | Write and check contracts in local folders | Contract files on disk |
-| `pacto mcp --root oci://...` | Read published contracts and what they depend on | Nothing |
-| `pacto mcp --fleet` | Everything the default does, plus answer questions about your fleet | Contract files on disk |
-| `pacto mcp ./my-service --base-url https://...` | Everything the default does, plus call the service's own API, one tool per operation. The bundle is a folder or an `oci://` reference; `--base-url` is where the running service answers | Contract files; the live service only with `--allow-writes` |
-| `pacto mcp --publish` | Everything the default does, plus publish a version to your registry | Contract files and your registry |
-| `pacto mcp --delivery` | Everything the default does, plus read delivery state and, if the cluster counts it as an agent, ask for or cancel a change | Contract files and its own requests; it can never approve |
-| `pacto mcp --fleet --delivery` | Both in one session: answer questions about your fleet, read what the dashboard's delivery views show and ask for a change | Contract files and its own requests; it can never approve |
+Every tool, by family, with the `pacto mcp` flags that serve it, generated
+from the task registry like the [MCP reference](mcp-reference.md#which-server-serves-each-tool):
 
-| Tools | Mode | Read or write |
+<!-- pacto:tools -->
+| Family | Tools | Served by |
 |---|---|---|
-| `pacto_edit` | every mode but `--root`, over stdio only | Write contract files |
-| `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_test`, `pacto_block_plan`, `pacto_block_publish` | every mode but `--root`; over HTTP `pacto_block_plan` answers every kind as a draft that waits for a person and `pacto_block_publish` is absent | Read, plan and write blocks. `pacto_block_plan` with start `scratch` and a `dir` does what `pacto init` does for a folder (see [What pacto init reads](contract-reference/index.md#pactify)) |
-| `pacto_check` | every mode but `--root`, over stdio only | Read |
-| `pacto_schema` | every mode but `--root` | Read |
-| `pacto_capabilities` | every mode but `--root` | Read: what this server serves and who the caller is |
-| `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_status`, `pacto_fleet_explain`, `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_attention`, `pacto_fleet_neighborhood`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_fleet_overview`, `pacto_impact`, `pacto_stats` | `--fleet` (`pacto_stats` over HTTP only with `--stats-read-registry`) | Read |
-| `pacto_catalog_revision`, plus two MCP resources (documents the agent reads): `pacto://catalog` and `pacto://catalog/closure`, the contracts you named plus everything they depend on | `--root` | Read |
-| One tool per API operation, named by its `operationId` (or `<method>_<path>`) | a bundle | Calls your service: read-only, or its write operations too with `--allow-writes` |
-| `pacto_skill` | a bundle | Read: returns the notes a bundle ships for agents in `skills/*.md` |
-| `pacto_publish_plan` | `--publish` | Read |
-| `pacto_publish` | `--publish` | Writes to your registry |
-| `pacto_delivery_status`, `pacto_delivery_operation_types`, `pacto_delivery_candidates`, `pacto_delivery_operation_plan`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_undo_plan`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_lifecycle` | `--delivery` | Read |
-| `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_environments`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `--delivery` | Read: what the dashboard's delivery views show, with the caller's identity |
-| `pacto_delivery_operation_propose`, `pacto_delivery_cancel` | `--delivery`, agents only | Ask for or cancel a change |
+| Contract files | `pacto_edit`, `pacto_check`, `pacto_schema` | `pacto mcp` |
+| Registry writes | `pacto_publish_plan`, `pacto_publish` | `pacto mcp --publish` |
+| Building blocks | `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish`, `pacto_block_test` | `pacto mcp` |
+| Building blocks | `pacto_block_drafts`, `pacto_block_withdraw` | `pacto mcp --registry <registry>` |
+| Fleet reads | `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_explain`, `pacto_fleet_attention`, `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_status`, `pacto_fleet_facts`, `pacto_fleet_overview`, `pacto_fleet_map`, `pacto_fleet_neighborhood`, `pacto_fleet_graph`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_impact`, `pacto_stats`, `pacto_export` | `pacto mcp --fleet` |
+| Fleet reads | `pacto_fleet_clusters` | `pacto mcp --fleet --k8s --detected k8s:<namespace>/<release>` |
+| Fleet reads | `pacto_fleet_audit` | `pacto mcp --fleet --oci <repository>` |
+| Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
+| Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
+| This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
+| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+
+`pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
+<!-- /pacto:tools -->
+
+A bundle server (`pacto mcp ./my-service --base-url https://...`) also serves
+one tool per API operation of the service, named by its `operationId` (or
+`<method>_<path>`); `--base-url` is where the running service answers. No
+server approves a change: the delivery tools ask for or cancel one, and only
+for an agent.
 
 The contract tools write to the folder the agent names, relative to where the
 server started, so start it in the project the agent should work on. Calls to

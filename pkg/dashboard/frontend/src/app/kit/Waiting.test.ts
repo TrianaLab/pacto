@@ -19,6 +19,12 @@ describe('Waiting (U01: every load has a time bound)', () => {
     expect(retry).toHaveBeenCalledOnce();
     expect(document.querySelector('[data-waiting-late]')).toBeNull();
   });
+  // every part still read is busy, so a page that draws through Waiting never says it has drawn while a part will still grow
+  // under its reader (stress build-catalog: the offerings' cards landed after drawn and moved Bring in out of view)
+  it('marks its part busy while it reads', () => {
+    app = mount(Waiting, { target: document.body, props: { say: 'Reading offerings…' } }); flushSync();
+    expect(document.querySelector('[data-waiting]')?.getAttribute('aria-busy')).toBe('true');
+  });
   it('names the large fleet while the engine builds it and offers the usual one', () => {
     vi.useFakeTimers();
     const w = window as W; w.__pactoReady = Promise.resolve(); w.__pactoFixture = { id: 'scale=1000', scale: '1000', usual: '?live=0' };

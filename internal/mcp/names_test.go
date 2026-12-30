@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/glossary"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // TestEveryToolAndPromptIsNamed: every tool any server registers and every
@@ -15,8 +16,8 @@ import (
 func TestEveryToolAndPromptIsNamed(t *testing.T) {
 	named := glossary.Names(func(r glossary.Row) []string { return r.MCP })
 	var names []string
-	for _, f := range toolFamilies {
-		names = append(names, f.tools...)
+	for _, f := range tasks.Families {
+		names = append(names, f.Tools...)
 	}
 	seen := map[string]bool{}
 	for _, n := range append(names, promptNamesOf()...) {

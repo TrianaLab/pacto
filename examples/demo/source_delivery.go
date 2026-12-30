@@ -1406,11 +1406,11 @@ func (d *demoDelivery) step(f func()) {
 
 // pactoView is the Pacto evaluation of service at version in env, a fixed
 // input: Compliant, with the node agent's full view, plus findings.
-func pactoView(env string, r delivery.Revision, findings ...delivery.FindingView) delivery.PactoView {
+func pactoView(env string, r delivery.Revision, at time.Time, findings ...delivery.FindingView) delivery.PactoView {
 	var p delivery.PactoView
 	c := r.Bundle.Contract
 	p.Metadata.Namespace, p.Metadata.Name = env, c.Service.Name
-	p.Status.ContractStatus, p.Status.LastReconciledAt, p.Status.Findings = "Compliant", stamp(time.Now()), findings
+	p.Status.ContractStatus, p.Status.LastReconciledAt, p.Status.Findings = "Compliant", stamp(at), findings
 	p.Status.EvaluatedRevision = &delivery.EvaluatedView{ContractDigest: delivery.ContractDigest(r.ContractRef), KernelCoverage: "Complete"}
 	return p
 }
@@ -1430,7 +1430,7 @@ func (d *demoDelivery) checks(env, svc, digest string, in delivery.GateInput, at
 	if svc == "payments" && v == "2.4.2" {
 		findings = append(findings, undeclared)
 	}
-	pv := pactoView(env, r, findings...)
+	pv := pactoView(env, r, at, findings...)
 	if d.invalid != nil {
 		if bad := d.invalid(r.ContractRef); len(bad) > 0 {
 			pv.Status.ContractStatus, pv.Status.Findings = "Invalid", append(pv.Status.Findings, bad...)
