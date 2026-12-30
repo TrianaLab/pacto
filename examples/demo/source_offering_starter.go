@@ -2,12 +2,15 @@ package main
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -46,13 +49,21 @@ func planStarter(c block.Change) (block.Plan, error) {
 }
 
 // starterRevision is the first revision of the starter offering p plans,
-// published by who: signed by the person, whom the tab's publisher rule for
-// the platform team covers, so a team can request it at once.
+// published by who: declared by the person, whom the installation signer
+// policy covers for the demo registry, vouching for every adapter it binds,
+// so a team can request it at once.
 func starterRevision(p block.Plan, who string) (fleet.RawRevision, error) {
-	rev, err := requestRevision(p, who)
-	if err == nil {
-		rev.Provenance.Signature = fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: who, Issuer: demoSignIssuer, Bundles: 1,
-			Reason: "signed by " + who + ", whom the publisher rule for team platform covers"}
+	files := maps.Clone(p.Files)
+	var vouched []string
+	b, _ := producer.ParseBinding(files[producer.OfferingFile]) //nolint:errcheck // an unread binding binds nothing
+	for _, ref := range b.AdapterRefs() {
+		if repo, _, d := contract.SplitOCIRef(contract.TrimOCIScheme(ref)); d != "" && !slices.Contains(vouched, repo+"@"+d) {
+			vouched = append(vouched, repo+"@"+d)
+		}
 	}
-	return rev, err
+	files[contract.InferredRecordFile] = (&contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Adapters: vouched,
+			Asker: contract.InferredSigner{Subject: who, Issuer: demoSignIssuer, Class: contract.SignerClassHuman}}}).Marshal()
+	p.Files = files
+	return requestRevision(p, who)
 }

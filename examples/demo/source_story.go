@@ -498,9 +498,12 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 			continue
 		}
 		subject := "https://github.com/trianalab/" + r.Offering.Service.Name + "/.github/workflows/publish.yml@refs/heads/main"
-		out = append(out, delivery.OfferingRevision{Ref: r.OfferingRef, Digest: digest, Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{
+		// The CI certificate attests its source repository, which the owner
+		// policy maps to the team that owns the offering's repository.
+		out = append(out, delivery.OfferingRevision{Ref: r.OfferingRef, Digest: digest, Declarers: demoHandoverSigners(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{
 			Status: fleet.SignatureVerified, Source: "rule", Signer: subject, Issuer: "https://token.actions.githubusercontent.com", Bundles: 1,
-			Reason: "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"}}})
+			SignerRepository: "https://github.com/trianalab/" + r.Offering.Service.Name,
+			Reason:           "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"}}})
 	}
 	return out
 }

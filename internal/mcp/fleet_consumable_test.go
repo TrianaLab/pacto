@@ -23,12 +23,12 @@ func consumableFleet(t *testing.T) *fleet.Query {
 	rev := func(name, offering string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		c := &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService, Service: contract.Service{Name: name, Version: "1.0.0", Offering: offering}}
 		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "ghcr.io/acme",
-			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", Digest: digest, Provenance: prov}
+			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", ResolvedRef: "oci://ghcr.io/acme/" + name + "@" + digest, Digest: digest, Provenance: prov}
 	}
-	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci"}})
+	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}})
 	pg.Bundle.Contract.Configurations = []contract.Configuration{{Name: "db", Schema: "s.json", Required: true}}
 	pg.Bundle.FS = fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer"}}}`)}}
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: ciScope()},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{pg, rev("redis", "redis", nil)}}),
 		fleet.NewMemorySource("k8s", fleet.SourceKindKubernetes, &fleet.Collection{Targets: []fleet.RawTarget{
 			{Scope: "secret", Kind: fleet.SourceKindKubernetes, Name: "pg-0", Service: "pg", Domain: "ghcr.io/acme", Digest: digest, Compliance: fleet.StatusCompliant}}}))
@@ -88,13 +88,13 @@ func TestMCPFleetEntitiesConsumableSignedInRestricted(t *testing.T) {
 // allowed values of the installation the server reads, so an agent picks a
 // host the installation allows; without one the list reads unknown.
 func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
-	pg := fleet.RawRevision{Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/route:1.0.0", Digest: "sha256:" + strings.Repeat("4c", 32),
-		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci"}},
+	pg := fleet.RawRevision{Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/route:1.0.0", ResolvedRef: "oci://ghcr.io/acme/route@sha256:" + strings.Repeat("4c", 32), Digest: "sha256:" + strings.Repeat("4c", 32),
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}},
 		Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService,
 			Service:        contract.Service{Name: "route", Version: "1.0.0", Offering: "http-route"},
 			Configurations: []contract.Configuration{{Name: "route", Schema: "s.json", Required: true}}},
 			FS: fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"host":{"type":"string","x-pacto-allowed":"domains"}}}`)}}}}
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: ciScope()},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{pg}}),
 		fleet.NewMemorySource("detection", fleet.SourceKindDetection, &fleet.Collection{Advisory: true, State: &fleet.SourceState{Status: fleet.SourceAvailable},
 			Providers: []fleet.Provider{{ID: "installation", Name: "Installation", Status: fleet.SourceAvailable, Provenance: fleet.ProvenanceDeclared, ClusterID: "uid-1"}}}))
@@ -152,4 +152,14 @@ func TestMCPFleetEntitiesNoneConsumable(t *testing.T) {
 	for _, b := range checkMCPNext(toolRegistry(t), fleet.NoneConsumable+" "+out.Next) {
 		t.Error(b)
 	}
+}
+
+// ciScope is an installation signer policy whose owner policy gives every
+// registry repository to team platform, whose CI publishes from the acme
+// source repositories: a CI publish of an offering is accepted only in its
+// team's repositories.
+func ciScope() *fleet.DeclarationSignerPolicy {
+	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
+		TeamRepositories:       map[string][]string{"platform": {"*/*", "*/*/*", "*/*/*/*"}},
+		TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}
 }

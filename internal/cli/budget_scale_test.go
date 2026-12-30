@@ -4,6 +4,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -19,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/internal/fleetgen"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -178,9 +180,15 @@ func TestAgentBudgetEnvironmentPlan(t *testing.T) {
 	}
 	row := cliBudgetRowFor(t, "mcp", "pacto_block_plan")
 	for _, n := range sizes {
-		snap := mapFleet(t, n).Snapshot()
+		snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return mapNow }, DeclarationSigners: ciScope()},
+			fleet.NewMemorySource("fleetgen", fleet.SourceKindKubernetes, fleetgen.Collection(n, 1, mapNow)))
+		if err != nil {
+			t.Fatal(err)
+		}
 		for _, rev := range snap.Revisions {
-			rev.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme"}}
+			// Published by the CI of a source repository team platform owns.
+			rev.Provenance = &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: "https://github.com/acme/" + rev.Service}}
+			rev.ResolvedRef = cmp.Or(rev.ResolvedRef, rev.RequestedRef)
 		}
 		store := &testutil.MockBundleStore{PullFn: func(context.Context, string) (*contract.Bundle, error) { return nil, errors.New("not published") }}
 		svc := app.NewService(store, nil)

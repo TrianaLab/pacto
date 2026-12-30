@@ -141,10 +141,6 @@ func TestAmbientTokenRefusedByDefault(t *testing.T) {
 	if _, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, teamT); reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "none was given to this reader") {
 		t.Errorf("a scoped entry, owner policy unread: %q %q", reason, why)
 	}
-	// A snapshot assembled by hand takes the policy it is given.
-	if (&FleetSnapshot{}).WithDeclarationSigners(open).DeclarationSignersFor("any") != open {
-		t.Error("WithDeclarationSigners")
-	}
 }
 
 // TestCIPublishScopedToItsTeam (publisher-fallback-unscoped-still-open,

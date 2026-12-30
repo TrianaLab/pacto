@@ -90,9 +90,9 @@ func newCreateHostWith(t *testing.T, extra map[string]string, local, write bool,
 	}
 	pathDigest, path := h.pushBundle(t, host+"/acme/paths/go-http:1.2.0", pathFiles)
 	pin := "oci://" + host + "/acme/paths/go-http@" + pathDigest
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
-		{Bundle: pg, Domain: host + "/acme", RequestedRef: "oci://" + host + "/acme/pg:17.0.0", Digest: pgDigest,
-			Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "platform@acme.com"}}},
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: ciScope()}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
+		{Bundle: pg, Domain: host + "/acme", RequestedRef: "oci://" + host + "/acme/pg:17.0.0", ResolvedRef: "oci://" + host + "/acme/pg@" + pgDigest, Digest: pgDigest,
+			Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "platform@acme.com", SignerRepository: "https://github.com/acme/platform"}}},
 		{Bundle: path, Domain: host + "/acme", RequestedRef: "oci://" + host + "/acme/paths/go-http:1.2.0", ResolvedRef: pin, Digest: pathDigest},
 	}}))
 	if err != nil {

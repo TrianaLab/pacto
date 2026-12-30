@@ -1,6 +1,8 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -9,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 )
 
 // plantedRecord is a record whose declaration names carol as its declarer,
@@ -230,5 +233,144 @@ func TestRollbackNotes(t *testing.T) {
 	}
 	if notes := rollbackNotes(snap, bindingDraft{repo: "reg.example/offerings/other", from: "1.0.0"}); len(notes) != 0 {
 		t.Errorf("another repository: %+v", notes)
+	}
+}
+
+// flakyTags lists repositories until its n-th call, then fails.
+type flakyTags struct {
+	publish.Registry
+	n *int
+}
+
+func (f flakyTags) Tags(ctx context.Context, repo string) ([]string, error) {
+	if *f.n--; *f.n < 0 {
+		return nil, errors.New("tags down")
+	}
+	return f.Registry.Tags(ctx, repo)
+}
+
+// TestPersonEditBaseBranches: a pinned version that is accepted declares
+// the new one, one that is not declares nothing; an offering none of
+// whose versions is accepted is edited from the newest published,
+// declaring nothing; a base that does not vouch for an inherited adapter
+// passes it on unvouched; a registry that fails after the first read, or
+// an edit that leaves the contract invalid, is refused. The lifecycle
+// edit of an offering reads its base the same way.
+func TestPersonEditBaseBranches(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	carol := e.carolCtx(t)
+	_, first := publishBinding(t, carol, offeringPlanner{e.svc}, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	b, err := e.reg.Pull(t.Context(), first.Repo+"@"+first.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := adapterkit.FilesOf(b.FS)
+	rec, _ := contract.ReadInferredRecord(b.FS)
+	rec.Declaration.Adapters = nil
+	files[contract.InferredRecordFile] = rec.Marshal()
+	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), "version: 1.0.0", "version: 1.0.1", 1))
+	sc, err := e.svc.declareSigner(carol, BlockCallerOf(carol).Declare.Signing, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacy, err := pushSignedBundle(carol, e.reg, first.Repo, "1.0.1", files, sc.Signer, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), "version: 1.0.1", "version: 1.4.0", 1))
+	planted := e.pushFiles(t, first.Repo, "1.4.0", files, e.vendor)
+	keep := func(_ string, old map[string][]byte) (map[string][]byte, any, error) { return old, nil, nil }
+	change := func(digest string) block.Change {
+		c := block.Change{Kind: block.KindOffering, Name: "pg", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}
+		if digest != "" {
+			c.Start = &block.Start{Revision: &block.Ref{Repo: first.Repo, Digest: digest}}
+		}
+		return c
+	}
+	declarer := func(d revisionDraft) string {
+		rec, _ := contract.ReadInferredRecord(mapFS(d.files))
+		if rec == nil || rec.Declaration == nil {
+			return ""
+		}
+		return strings.Join(rec.Declaration.Adapters, ",")
+	}
+	adapter := e.adapter.Repo + "@" + e.adapter.Digest
+	if d, err := e.svc.revisionDraftWith(carol, change(first.Digest), keep); err != nil || declarer(d) != adapter {
+		t.Fatalf("an accepted pinned version: %q %v", declarer(d), err)
+	}
+	if d, err := e.svc.revisionDraftWith(carol, change(planted), keep); err != nil || declarer(d) != "" {
+		t.Fatalf("an unaccepted pinned version: %q %v", declarer(d), err)
+	}
+	// The legacy base 1.0.1 vouches for nothing, so its adapter stays
+	// unvouched on a revision edit (a binding edit names it instead).
+	if d, err := e.svc.revisionDraftWith(carol, change(legacy), keep); err != nil || d.files == nil || declarer(d) != "" {
+		t.Fatalf("a base that vouches for nothing: %q %v", declarer(d), err)
+	}
+	broken := func(_ string, old map[string][]byte) (map[string][]byte, any, error) {
+		old[DefaultContractPath] = []byte("service: [")
+		return old, nil, nil
+	}
+	if _, err := e.svc.revisionDraftWith(carol, change(""), broken); err == nil {
+		t.Fatal("an edit that leaves the contract invalid")
+	}
+	n := 1
+	flaky := WithBlockCaller(t.Context(), func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Store = flakyTags{e.reg, &n}; return bc }())
+	if _, err := e.svc.revisionDraftWith(flaky, change(""), keep); err == nil {
+		t.Fatal("a registry that fails after the first read")
+	}
+	// An offering none of whose versions is accepted.
+	other := e.registry + "/mysql"
+	e.pushFiles(t, other, "1.0.0", map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: mysql\n  version: 1.0.0\n  owner: {team: platform}\n  offering: mysql\n")}, e.vendor)
+	if d, err := e.svc.revisionDraftWith(carol, block.Change{Kind: block.KindOffering, Name: "mysql", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}, keep); err != nil || declarer(d) != "" || d.from.Contract.Service.Version != "1.0.0" {
+		t.Fatalf("no accepted version: %v", err)
+	}
+	// The lifecycle edit of an offering: from the newest accepted version,
+	// declared afresh; from the newest published when none is accepted.
+	life := block.Change{Kind: block.KindOffering, Registry: e.registry, Name: "pg", Edit: &block.Edit{Set: map[string]any{"service.summary": "Card payments"}}}
+	p, err := planLifecycle(carol, e.svc, life)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec, _ := contract.ReadInferredRecord(mapFS(p.Files)); rec == nil || rec.Declaration == nil || rec.Declaration.Asker.Subject != plannedAsker {
+		t.Fatalf("a lifecycle edit's declaration: %+v", rec)
+	}
+	life.Name = "mysql"
+	if p, err := planLifecycle(carol, e.svc, life); err != nil || p.Files[contract.InferredRecordFile] != nil {
+		t.Fatalf("a lifecycle edit with no accepted version: %v", err)
+	}
+	life.Name, n = "pg", 1
+	if _, err := planLifecycle(flaky, e.svc, life); err == nil {
+		t.Fatal("a lifecycle edit over a registry that fails after the first read")
+	}
+}
+
+// TestPersonBindingShowsARollback (binding-base-rollback-by-tag-deletion):
+// a person's binding plan whose base is older than a version the fleet
+// knows accepted holds for the person and says so.
+func TestPersonBindingShowsARollback(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	carol := e.carolCtx(t)
+	pl := offeringPlanner{e.svc}
+	publishBinding(t, carol, pl, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	repo := e.registry + "/pg"
+	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "pg"}}
+	d := "sha256:" + strings.Repeat("c", 64)
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}}
+	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
+		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: c}, RequestedRef: "oci://" + repo + ":1.2.0",
+			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: ci}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := WithBlockCaller(t.Context(), func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Fleet = snap; return bc }())
+	p, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(planNotes(p), "the fleet knows version 1.2.0") || len(p.NeedsPerson) == 0 {
+		t.Fatalf("notes %s, needs %v", planNotes(p), p.NeedsPerson)
 	}
 }

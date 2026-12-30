@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/semver"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // InferredRecordFile is the bundle file that holds what Pacto completed for a
@@ -1594,7 +1595,7 @@ func checkAdapters(d *InferredDeclaration) error {
 	case d.State != DeclarationDeclared:
 		return errors.New(".adapters is only on a declared record")
 	case len(d.Adapters) > MaxDeclarationAdapters:
-		return fmt.Errorf(".adapters lists %d adapters, over the %d bound", len(d.Adapters), MaxDeclarationAdapters)
+		return fmt.Errorf(".adapters lists %s, over the %d bound", words.Count(len(d.Adapters), "adapter", "adapters"), MaxDeclarationAdapters)
 	}
 	for i, a := range d.Adapters {
 		switch {

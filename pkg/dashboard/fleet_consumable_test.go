@@ -20,12 +20,14 @@ func consumableDashboardQuery(t *testing.T) *fleet.Query {
 	rev := func(name, offering string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		c := &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService, Service: contract.Service{Name: name, Version: "1.0.0", Offering: offering}}
 		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "ghcr.io/acme",
-			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", Digest: validDigest("a"), Provenance: prov}
+			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", ResolvedRef: "oci://ghcr.io/acme/" + name + "@" + validDigest("a"), Digest: validDigest("a"), Provenance: prov}
 	}
-	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci"}})
+	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}})
 	pg.Bundle.Contract.Configurations = []contract.Configuration{{Name: "db", Schema: "s.json", Required: true}}
 	pg.Bundle.FS = fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer","minimum":1,"x-pacto-tier":"tunable"}}}`)}}
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
+	// Team platform owns every repository and the acme source repositories.
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
+		TeamRepositories: map[string][]string{"platform": {"*/*", "*/*/*"}}, TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{pg, rev("redis", "redis", nil)}}),
 		fleet.NewMemorySource("k8s", fleet.SourceKindKubernetes, &fleet.Collection{Targets: []fleet.RawTarget{
 			{Scope: "secret", Kind: fleet.SourceKindKubernetes, Name: "pg-0", Service: "pg", Domain: "ghcr.io/acme", Digest: validDigest("a"), Compliance: fleet.StatusCompliant}}}))

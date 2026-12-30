@@ -266,14 +266,6 @@ func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publishe
 	return OfferingAcceptance(rev.Provenance, rev.Record, s.DeclarationSignersFor(scope.Repository), scope)
 }
 
-// WithDeclarationSigners is s judged under the installation signer policy
-// p, as Build's BuildOptions.DeclarationSigners sets it, for a caller that
-// assembles a snapshot by hand; s is changed and returned.
-func (s *FleetSnapshot) WithDeclarationSigners(p *DeclarationSignerPolicy) *FleetSnapshot {
-	s.declarationSigners = p
-	return s
-}
-
 // DeclarationSignersFor is the installation signer policy an offering
 // revision read at the registry repository repo is judged with: the one
 // read for repo (BuildOptions.DeclarationSignersFor), else the one s was

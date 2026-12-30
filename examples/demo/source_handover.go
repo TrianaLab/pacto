@@ -50,10 +50,25 @@ const handoverManifest = "kind: Deployment\nmetadata:\n  name: invoices\n"
 func demoHandoverSigners() *fleet.DeclarationSignerPolicy {
 	// dana belongs to team-storage under the owner policy, which owns the
 	// objectstore repository, so the entry (no repositories) covers it.
+	// Team platform's CI publishes the demo's signed services, the generated
+	// teams' services and the starter catalog: CI publishes only into the
+	// registry repositories of the team that owns its source repository.
+	// Both issuers issue tokens to an interactive login alone.
+	demo := func(names ...string) []string {
+		out := make([]string, len(names))
+		for i, n := range names {
+			out[i] = contract.OCIRepository(demoRegistry + n)
+		}
+		return out
+	}
 	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: handoverIssuer, Subjects: `[^@]+@acme\.example`},
-		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`}},
-		Teams:            map[string][]fleet.TeamMember{"team-storage": {{Issuer: handoverIssuer, Subject: "^" + regexp.QuoteMeta(demoObjectstoreAsker) + "$"}}},
-		TeamRepositories: map[string][]string{"team-storage": {contract.OCIRepository(demoRegistry + "objectstore")}}}
+		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`, Repositories: []string{contract.OCIRepository(demoRegistry + "*")}}},
+		InteractiveIssuers: []string{handoverIssuer, demoSignIssuer},
+		Teams:              map[string][]fleet.TeamMember{"team-storage": {{Issuer: handoverIssuer, Subject: "^" + regexp.QuoteMeta(demoObjectstoreAsker) + "$"}}},
+		TeamRepositories: map[string][]string{"team-storage": {contract.OCIRepository(demoRegistry + "objectstore")},
+			"platform": append(demo("postgresql", "payments-service", "orders-service", "shipping-rates"),
+				contract.OCIRepository(orgRegistry+"*"), contract.OCIRepository(catalogRegistry+"*"), contract.OCIRepository(catalogRegistry+"*/*"), "ghcr.io/trianalab/pacto/*")},
+		TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/trianalab/*", "https://github.com/acme/*"}}}
 }
 
 // demoHandover is a person declaring a running workload: the invoices

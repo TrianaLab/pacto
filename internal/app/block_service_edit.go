@@ -623,14 +623,11 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 			}
 		}
 	}
-	if d.files, d.detail, err = edit(path.Base(d.repo), baseFiles(b)); err != nil {
-		return d, err
+	if d.files, d.detail, err = edit(path.Base(d.repo), baseFiles(b)); err == nil {
+		err = s.declareEdit(d.files, declarer, base, adapterkit.FilesOf(b.FS)[producer.OfferingFile])
 	}
-	if declarer != nil {
-		vouched, _ := vouches(adapterkit.FilesOf(b.FS)[producer.OfferingFile], d.files[producer.OfferingFile], base, func(string) bool { return false })
-		if err := s.declareBinding(d.files, *declarer, vouched); err != nil {
-			return d, err
-		}
+	if err != nil {
+		return d, err
 	}
 	d.detail = atRegistry(d.detail, path.Dir(d.repo)) // an unknown impact names the step that answers it
 	nc, err := s.allowedValues(ctx, d.repo, d.files)
@@ -647,6 +644,21 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 	d.version = block.PreviewVersion(d.version, b.Contract.Service.Version, c.Preview, block.PreviewExtends(c))
 	d.files[DefaultContractPath], _ = producer.SetYAML(d.files[DefaultContractPath], []string{"service", "version"}, d.version)
 	return d, nil
+}
+
+// declareEdit writes into files, a person's edit of an offering over
+// base, whose producers file was was, the declaration declarer publishes
+// (declareBinding): it vouches for the adapters the edit adds or changes
+// and those a person-declared base vouched for. A revision or lifecycle
+// edit names no inherited adapter for acknowledgement: one the base does
+// not vouch for stays unvouched, and a binding edit vouches for it. A nil
+// declarer declares nothing.
+func (s *Service) declareEdit(files map[string][]byte, declarer *signerChoice, base editBase, was []byte) error {
+	if declarer == nil {
+		return nil
+	}
+	vouched, _ := vouches(was, files[producer.OfferingFile], base, func(string) bool { return false })
+	return s.declareBinding(files, *declarer, vouched)
 }
 
 // atRegistry is detail at registry when it names a step for it, else

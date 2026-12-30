@@ -81,20 +81,17 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 			declarer = nil // no version is accepted: the edit declares nothing
 		}
 	}
-	p, err := block.LifecycleDraft(files[DefaultContractPath], c, time.Now())
-	if err != nil {
-		return p, err
-	}
 	// every kind keeps every other file of its bundle (a service's interface
 	// specs, an offering's producers, schemas and templates): only its
 	// contract changes, and the draft is checked whole (unified audit R4-38:
 	// a service's deprecation was refused for the interface spec it dropped)
-	maps.Copy(files, p.Files)
-	if declarer != nil {
-		vouched, _ := vouches(files[producer.OfferingFile], files[producer.OfferingFile], base, func(string) bool { return false })
-		if err := s.declareBinding(files, *declarer, vouched); err != nil {
-			return block.Plan{}, err
-		}
+	p, err := block.LifecycleDraft(files[DefaultContractPath], c, time.Now())
+	if err == nil {
+		maps.Copy(files, p.Files)
+		err = s.declareEdit(files, declarer, base, files[producer.OfferingFile])
+	}
+	if err != nil {
+		return p, err
 	}
 	p.Files, p.IntentDigest = files, filesDigest(files)
 	return p, nil

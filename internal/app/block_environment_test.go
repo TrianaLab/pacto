@@ -70,14 +70,25 @@ func envSnapshot(values map[string]any, expires string) *fleet.FleetSnapshot {
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "payments", Version: "0.9.0", Owner: contract.Owner{Team: "team-payments"}},
 		Environments: []contract.Environment{{Name: "pr-482", Lifetime: contract.EnvironmentTemporary, Expires: expires,
 			Offering: &contract.EnvironmentOffering{Ref: envOfferingRef, Compatibility: "^1.0.0", Values: values}}}}
-	return (&fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete,
+	return withSigners(&fleet.FleetSnapshot{Completeness: fleet.CompletenessComplete,
 		Services: map[fleet.ServiceKey]*fleet.ServiceRecord{payments: {Key: payments, Name: "payments", Revisions: []fleet.RevisionKey{"p1", "p2"}}, vcluster: {Key: vcluster, Name: "environment-vcluster", Offering: "environment-vcluster", Revisions: []fleet.RevisionKey{"v1"}}},
 		Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{
 			"p1": {Key: "p1", Service: "payments", ServiceKey: payments, Version: "0.9.0", ResolvedRef: "oci://reg.example/payments@sha256:p1", Digest: "sha256:p1", Contract: c, Provenance: accepted},
 			"p2": {Key: "p2", Service: "payments", ServiceKey: payments, Version: "1.0.0", Digest: "sha256:p2", Contract: &contract.Contract{Service: contract.Service{Name: "payments", Version: "1.0.0"}}},
 			"v1": {Key: "v1", Service: "environment-vcluster", ServiceKey: vcluster, Version: "1.0.0", ResolvedRef: "oci://reg.example/offerings/environment-vcluster@sha256:4b2a", Digest: "sha256:4b2a", Provenance: accepted,
 				Contract: &contract.Contract{Service: contract.Service{Name: "environment-vcluster", Version: "1.0.0", Offering: "environment-vcluster"}}},
-		}}).WithDeclarationSigners(ciTeamOwnsAll())
+		}}, ciTeamOwnsAll())
+}
+
+// withSigners is snap, assembled by hand, judged under the installation
+// signer policy p, as Build judges a snapshot it is given one for.
+func withSigners(snap *fleet.FleetSnapshot, p *fleet.DeclarationSignerPolicy) *fleet.FleetSnapshot {
+	out, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: p})
+	if err != nil {
+		panic(err)
+	}
+	out.Services, out.Revisions, out.Completeness, out.Limitations, out.Sources = snap.Services, snap.Revisions, snap.Completeness, snap.Limitations, snap.Sources
+	return out
 }
 
 // ciTeamOwnsAll is an installation signer policy whose owner policy gives
