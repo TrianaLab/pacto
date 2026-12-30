@@ -878,7 +878,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      # the History chip folds how Pacto governs itself and the dashboard's exposure: its headings show once it is opened
+      - id: pacto-governs-itself
+        heading: h2:Pacto governs itself
+        aboveFold: true
+      - id: pacto-dashboard
+        heading: h2:Pacto dashboard
+        aboveFold: true
       # 1a399f8ff4: every agent's autonomy is listed where it changes, beside what each agent may do
       - id: agent-autonomy
         heading: h2:How far each agent goes on its own…
@@ -1101,7 +1106,12 @@ routes:
       - id: title
         heading: h1
         aboveFold: true
-      # the History chip folds how Pacto governs itself and the dashboard's exposure: its headings show once it is opened
+      - id: pacto-governs-itself
+        heading: h2:Pacto governs itself
+        aboveFold: true
+      - id: pacto-dashboard
+        heading: h2:Pacto dashboard
+        aboveFold: true
     actions:
       - Ask an agent
       - '{ } Code'
