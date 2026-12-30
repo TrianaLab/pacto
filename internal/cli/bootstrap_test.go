@@ -6,9 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -339,7 +342,7 @@ func TestBootstrapOraclePlanShowsTheEstimate(t *testing.T) {
 		}
 		return out.String()
 	}
-	out := run("oracle", "domain", "region", "compartment", "sshPublicKey", "backupS3Endpoint", "backupBucket")
+	out := run("oracle", "region", "compartment")
 	raw, _ := os.ReadFile(plan)
 	var p bootstrapPlan
 	if err := json.Unmarshal(raw, &p); err != nil || len(p.Steps) < 5 || p.Estimate == nil {
@@ -425,5 +428,200 @@ func TestInstallationFound(t *testing.T) {
 	}
 	if !installationFound() {
 		t.Error("a pacto.yaml here was not found")
+	}
+}
+
+// oraclePlan plans the starter recipe's oracle target with region and
+// compartment plus extra.
+func oraclePlan(t *testing.T, extra map[string]string) recipe.Plan {
+	t.Helper()
+	b := pactoK3s(t)
+	doc, err := block.Setup(b, "oracle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]string{"region": k3sInputs["region"], "compartment": k3sInputs["compartment"]}
+	maps.Copy(in, extra)
+	p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// planHas reports whether a kept step's command holds each of subs.
+func planHas(p recipe.Plan, subs ...string) bool {
+	return slices.ContainsFunc(p.Steps, func(s recipe.Step) bool {
+		return !slices.ContainsFunc(subs, func(sub string) bool { return !strings.Contains(s.Command, sub) })
+	})
+}
+
+// TestOracleRecipeNeedsNoDomain: the default oracle path plans with region
+// and compartment alone. It opens 443 and 80, issues a Let's Encrypt
+// certificate and serves the dashboard's Ingress, and runs no cloudflared
+// and asks for no tunnel token, SSH key or access key.
+func TestOracleRecipeNeedsNoDomain(t *testing.T) {
+	p := oraclePlan(t, nil)
+	if !planHas(p, `"min\":443`, `"min\":80`) || !planHas(p, "kind: ClusterIssuer", "acme-v02.api.letsencrypt.org") ||
+		!planHas(p, "cert-manager.io/cluster-issuer: letsencrypt", "host: $HOST") || !planHas(p, ".sslip.io") {
+		t.Fatalf("the default path misses the public listener: %+v", p.Steps)
+	}
+	if planHas(p, "cloudflared") || planHas(p, "tunnelToken") {
+		t.Fatal("the default path runs the Cloudflare tunnel")
+	}
+	for _, name := range []string{"tunnelToken", "domain", "sshPublicKey", "backupAccessKeyID", "backupSecretAccessKey", "backupS3Endpoint"} {
+		if _, ok := p.Inputs[name]; ok {
+			t.Errorf("the default path asks for %s", name)
+		}
+	}
+}
+
+// TestOracleRecipeWithDomainKeepsTunnel: with a domain the host opens no
+// public port and serves the dashboard through Cloudflare Tunnel.
+func TestOracleRecipeWithDomainKeepsTunnel(t *testing.T) {
+	p := oraclePlan(t, map[string]string{"domain": "pacto.example.com"})
+	if !planHas(p, "cloudflared", `"${tunnelToken}"`) || p.Inputs["tunnelToken"] != "<from env tunnelToken>" {
+		t.Fatalf("the domain path lost the tunnel: %v", p.Inputs)
+	}
+	if planHas(p, `"min\":443`) || planHas(p, "kind: ClusterIssuer") || planHas(p, "sslip.io") || planHas(p, "certManager") {
+		t.Fatal("the domain path opens the public listener")
+	}
+}
+
+// TestOracleRecipeRefusesAPIKey: the recipe signs in with the CLI's
+// session; an API signing key is refused with the reason.
+func TestOracleRecipeRefusesAPIKey(t *testing.T) {
+	b := pactoK3s(t)
+	doc, _ := block.Setup(b, "oracle")
+	_, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], map[string]string{"region": "eu-madrid-1",
+		"compartment": k3sInputs["compartment"], "auth": "apiKey"})
+	if r, ok := refusal.As(err); !ok || r.Code != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "long-lived signing key") {
+		t.Fatalf("%v", err)
+	}
+	if p := oraclePlan(t, nil); !planHas(p, "OCI_CLI_AUTH=security_token") || planHas(p, "oci setup config") {
+		t.Fatal("the recipe does not sign in with the session")
+	}
+}
+
+// hostURL is a line of a kept step that names a host the dashboard is
+// reached at: a host or hosts key, a URL, an issuer or a redirect.
+var hostURL = regexp.MustCompile(`https?://[^\s"'#)]+|\bhosts?: \S+|- hosts: \S+|redirectURL|(^|\s)issuer:`)
+
+// fixedHosts are the third-party addresses a step may name: they never
+// name the installation.
+var fixedHosts = []string{"https://api.ipify.org", "https://get.k3s.io", "https://acme-v02.api.letsencrypt.org/directory",
+	"https://127.0.0.1:6443", "https://127.0.0.1:16443", "http://127.0.0.1:15000", "http://pacto-dashboard.pacto-operator-system.svc:3000"}
+
+// TestOracleRecipeHostHasOneSource: on both paths, every host-bearing value
+// in a kept step is $HOST or a fixed third-party address, and the domain
+// appears only in the one line that writes HOST.
+func TestOracleRecipeHostHasOneSource(t *testing.T) {
+	for _, extra := range []map[string]string{nil, {"domain": "pacto.example.com"}} {
+		p := oraclePlan(t, extra)
+		writes := 0
+		for _, s := range p.Steps {
+			for _, line := range strings.Split(s.Command, "\n") {
+				if strings.Contains(line, "'HOST=%s") {
+					writes++
+				}
+				if strings.Contains(line, "pacto.example.com") && !strings.Contains(line, "'HOST=%s") {
+					t.Errorf("step %d names the domain outside the HOST line: %s", s.N, line)
+				}
+				for _, m := range hostURL.FindAllString(line, -1) {
+					if !strings.Contains(m, "$HOST") && !slices.Contains(fixedHosts, strings.TrimSuffix(m, "/")) &&
+						!strings.HasPrefix(m, "- hosts: [$HOST]") {
+						t.Errorf("step %d names a host that is not $HOST: %q in %s", s.N, m, line)
+					}
+				}
+			}
+		}
+		if writes != 1 {
+			t.Errorf("domain %v: %d steps write HOST, want 1", extra, writes)
+		}
+	}
+}
+
+// TestOracleLaunchRetryIsBounded: the launch step tries a fixed number of
+// times with a growing pause, refuses with exit 75 when Oracle has no A1
+// capacity and never loops without end.
+func TestOracleLaunchRetryIsBounded(t *testing.T) {
+	p := oraclePlan(t, nil)
+	i := slices.IndexFunc(p.Steps, func(s recipe.Step) bool { return strings.Contains(s.Command, "oci compute instance launch") })
+	if i < 0 {
+		t.Fatal("no launch step")
+	}
+	cmd := p.Steps[i].Command
+	for _, want := range []string{"for pause in 60 120 240 480 0", `sleep "$pause"`, "exit 75", "out of host capacity", fmt.Sprintf("--from %d", p.Steps[i].N)} {
+		if !strings.Contains(cmd, want) {
+			t.Errorf("the launch step misses %q", want)
+		}
+	}
+	if regexp.MustCompile(`while\s+(true|:)|until\s+false`).MatchString(cmd) {
+		t.Error("the launch step loops without end")
+	}
+}
+
+// TestOracleRecipeStaysFree: the oracle target creates only the Always
+// Free shape and size, checks the free totals before it creates anything
+// and reads no long-lived key.
+func TestOracleRecipeStaysFree(t *testing.T) {
+	p := oraclePlan(t, nil)
+	first := slices.IndexFunc(p.Steps, func(s recipe.Step) bool { return strings.Contains(s.Command, " create ") })
+	pre := slices.IndexFunc(p.Steps, func(s recipe.Step) bool { return strings.Contains(s.Command, "FreeTierA1InUse") })
+	if pre < 0 || first < 0 || pre >= first {
+		t.Fatalf("the free-tier preflight (%d) does not run before the first create (%d)", pre, first)
+	}
+	all := ""
+	for _, s := range p.Steps {
+		all += s.Command + "\n"
+	}
+	for _, shape := range regexp.MustCompile(`--shape \S+`).FindAllString(all, -1) {
+		if shape != "--shape VM.Standard.A1.Flex" {
+			t.Errorf("a shape outside Always Free: %s", shape)
+		}
+	}
+	for _, bad := range []string{"customer-secret-key", "api-key", "oci setup config", "load-balancer", "--shape-config '{\"ocpus\":4"} {
+		if strings.Contains(all, bad) {
+			t.Errorf("the oracle recipe holds %q", bad)
+		}
+	}
+	if !strings.Contains(all, `--shape-config '{"ocpus":2,"memoryInGBs":12}'`) || !strings.Contains(all, "--boot-volume-size-in-gbs 50") {
+		t.Error("the A1 VM is not the free 2 OCPU, 12 GB, 50 GB shape")
+	}
+}
+
+// TestPactoK3sStepsAreBash: every step every target runs, on each path,
+// parses as bash, so a quoting slip fails here and not on a new VM.
+func TestPactoK3sStepsAreBash(t *testing.T) {
+	b := pactoK3s(t)
+	for _, target := range []string{"oracle", "hetzner", "generic", "aws", "gcp", "azure"} {
+		doc, err := block.Setup(b, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, domain := range []string{"", "pacto.example.com"} {
+			given := map[string]string{}
+			for name, v := range k3sInputs {
+				if strings.Contains(doc.Steps, "${"+name+"}") {
+					given[name] = v
+				}
+			}
+			if domain == "" && target == "oracle" {
+				delete(given, "domain")
+			}
+			p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
+			if err != nil {
+				t.Fatalf("%s: %v", target, err)
+			}
+			for _, s := range p.Steps {
+				if s.NoRun {
+					continue // a manual step shows placeholders a person fills
+				}
+				c := exec.CommandContext(t.Context(), "bash", "-n", "-c", s.Command)
+				if out, err := c.CombinedOutput(); err != nil {
+					t.Errorf("%s step %d: %v\n%s", target, s.N, err, out)
+				}
+			}
+		}
 	}
 }

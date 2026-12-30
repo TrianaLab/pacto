@@ -4,8 +4,11 @@
 //
 // The setup file is a numbered list whose items each hold at most one
 // fenced bash block, plus an optional "## Risks" section. A fence tagged
-// "bash no-run" is a manual step: shown, never run. Any other fence, or a
-// second fence, in an item is ArgumentInvalid. Any other heading ends the list, so
+// "bash no-run" is a manual step: shown, never run. A fence tagged
+// "when=NAME" (or "when=!NAME") is a step that runs only when the input NAME
+// is set (or unset): the plan leaves it out otherwise, keeps every step's
+// number in the file and asks only for the inputs and secrets the kept steps
+// read. Any other fence, or a second fence, in an item is ArgumentInvalid. Any other heading ends the list, so
 // the "## Check the setup" commands are never steps. In a command, ${NAME}
 // is an input from the block's configuration schema; a recipe uses $NAME
 // for its own shell variables.
@@ -26,6 +29,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 )
 
 // Step is one numbered item of a setup file: the list item text and the
@@ -35,6 +39,7 @@ type Step struct {
 	Title   string `json:"title"`
 	Command string `json:"command"`
 	NoRun   bool   `json:"noRun,omitempty"`
+	When    string `json:"when,omitempty"` // the input the step needs set (NAME) or unset (!NAME)
 }
 
 // Plan is what a person reviews before a recipe runs. Inputs holds a
@@ -45,6 +50,7 @@ type Plan struct {
 	Provider  string            `json:"provider"`
 	Inputs    map[string]string `json:"inputs"`
 	Steps     []Step            `json:"steps"`
+	Dropped   []Step            `json:"dropped,omitempty"`  // the steps whose input condition is false: number, title and condition only
 	Estimate  *block.Estimate   `json:"estimate,omitempty"` // what the target costs a month, nil when the caller priced nothing
 	Risks     []string          `json:"risks,omitempty"`
 	Readiness []string          `json:"readiness,omitempty"`
@@ -54,6 +60,7 @@ var (
 	itemRE  = regexp.MustCompile(`^\d+\.\s+(.*)$`)
 	fenceRE = regexp.MustCompile("^(\\s*)```(.*)$")
 	varRE   = regexp.MustCompile(`\$\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+	whenRE  = regexp.MustCompile(`^when=(!?)([A-Za-z_][A-Za-z0-9_]*)$`)
 	// ponytail: a filled-in value is limited to characters with no shell
 	// meaning, so an input never injects a command; quote per use if a
 	// recipe ever needs more.
@@ -89,19 +96,36 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 			return Plan{}, invalid(name, "The input "+name+" is a secret: set it in the environment, never as an input")
 		case !safeRE.MatchString(v):
 			return Plan{}, invalid(name, "the value of "+name+" holds a character with a shell meaning")
+		case !validation.ValueAccepted(props[name], v):
+			return Plan{}, invalid(name, fmt.Sprintf("The recipe takes no %s=%s. %v", name, v, props[name]["description"]))
 		}
 		p.Inputs[name] = v
 	}
-	if p.Steps, p.Risks, err = scan(doc.Steps); err != nil {
+	steps, risks, err := scan(doc.Steps)
+	if err != nil {
 		return Plan{}, err
 	}
-	for i := range p.Steps {
-		if p.Steps[i].Command, err = fill(p.Steps[i].Command, p.Inputs, secret); err != nil {
+	p.Risks = risks
+	for _, s := range steps {
+		name, neg := strings.CutPrefix(s.When, "!")
+		switch {
+		case s.When == "":
+		case props[name] == nil || secret[name]:
+			return Plan{}, invalid(fmt.Sprintf("steps[%d]", s.N), fmt.Sprintf("step %d runs when=%s, and %s is no input of the recipe: a condition names an input, never a secret", s.N, s.When, name))
+		case (p.Inputs[name] != "") == neg:
+			p.Dropped = append(p.Dropped, Step{N: s.N, Title: s.Title, When: s.When})
+			continue
+		}
+		if s.Command, err = fill(s.Command, p.Inputs, secret); err != nil {
 			return Plan{}, err
 		}
-	}
-	for name := range secret {
-		p.Inputs[name] = fromEnv + name + ">"
+		// Only the secrets a kept step reads are asked for.
+		for _, m := range varRE.FindAllStringSubmatch(s.Command, -1) {
+			if secret[m[1]] {
+				p.Inputs[m[1]] = fromEnv + m[1] + ">"
+			}
+		}
+		p.Steps = append(p.Steps, s)
 	}
 	return p, nil
 }
@@ -196,14 +220,15 @@ func (sc *scanner) line(line string) {
 		sc.inFence, sc.indent, sc.body = true, m[1], nil
 		if s := sc.last(); s != nil {
 			tag := strings.TrimSpace(m[2])
+			noRun, when, ok := fenceTag(tag)
 			switch {
-			case tag != "bash" && tag != "bash no-run":
-				sc.fail(s, fmt.Sprintf("step %d has a %q fence: a step runs only a bash fence, or shows a bash no-run one", s.N, tag))
+			case !ok:
+				sc.fail(s, fmt.Sprintf("step %d has a %q fence: a step runs only a bash fence, or shows a bash no-run one, either tagged when=NAME or when=!NAME at most once", s.N, tag))
 			case sc.fenced:
 				sc.fail(s, fmt.Sprintf("step %d has a second fence: a step holds one bash fence", s.N))
 			}
 			sc.fenced = true
-			s.NoRun = tag == "bash no-run"
+			s.NoRun, s.When = noRun, when
 		}
 		return
 	}
@@ -223,6 +248,27 @@ func (sc *scanner) line(line string) {
 			s.Title += " " + t
 		}
 	}
+}
+
+// fenceTag reads a step fence's info string: bash, then no-run and one
+// when=NAME or when=!NAME, each at most once.
+func fenceTag(tag string) (noRun bool, when string, ok bool) {
+	f := strings.Fields(tag)
+	if len(f) == 0 || f[0] != "bash" {
+		return false, "", false
+	}
+	for _, t := range f[1:] {
+		m := whenRE.FindStringSubmatch(t)
+		switch {
+		case t == "no-run" && !noRun:
+			noRun = true
+		case m != nil && when == "":
+			when = m[1] + m[2]
+		default:
+			return false, "", false
+		}
+	}
+	return noRun, when, true
 }
 
 // fail keeps the first refusal of the setup file.
@@ -264,7 +310,22 @@ func (p Plan) Render(w io.Writer) {
 		}
 	}
 	pf("\nSteps:\n")
-	for _, s := range p.Steps {
+	dropped := map[int]bool{}
+	for _, s := range p.Dropped {
+		dropped[s.N] = true
+	}
+	all := append(slices.Clone(p.Steps), p.Dropped...)
+	slices.SortStableFunc(all, func(a, b Step) int { return a.N - b.N })
+	for _, s := range all {
+		if dropped[s.N] {
+			name, neg := strings.CutPrefix(s.When, "!")
+			with := "with"
+			if neg {
+				with = "without"
+			}
+			pf("  (step %d runs only %s %s)\n", s.N, with, name)
+			continue
+		}
 		note := ""
 		if s.NoRun {
 			note = " (manual: you do this one, Pacto never runs it)"
@@ -321,13 +382,18 @@ type Runner struct {
 	Out  io.Writer
 }
 
-// Run runs the steps from from (1-based) to the last, in order, skipping
-// manual ones. It stops at the first failure and returns the steps done,
-// with an error naming the --from that resumes; done is len(p.Steps) when
-// every step ran.
+// Run runs the kept steps numbered from from (the step's number in the
+// file) to the last, in order, skipping manual ones. It stops at the first
+// failure and returns the number of the last step done, with an error naming
+// the --from that resumes; done is the last kept step's number when every
+// step ran.
 func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error) {
-	if from < 1 || from > len(p.Steps) {
-		return 0, invalid("from", fmt.Sprintf("The flag --from %d is outside steps 1 to %d", from, len(p.Steps)))
+	last := 0
+	if n := len(p.Steps); n > 0 {
+		last = p.Steps[n-1].N
+	}
+	if from < 1 || from > last {
+		return 0, invalid("from", fmt.Sprintf("The flag --from %d is outside steps 1 to %d", from, last))
 	}
 	out := r.Out
 	if out == nil {
@@ -341,7 +407,10 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 		}
 	}
 	pf := printer(out)
-	for _, s := range p.Steps[from-1:] {
+	for _, s := range p.Steps {
+		if s.N < from {
+			continue
+		}
 		if s.NoRun {
 			pf("==> %d. %s (manual: do it yourself before the next step)\n", s.N, s.Title)
 			continue
@@ -355,5 +424,5 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 			return s.N - 1, fmt.Errorf("%s. Fix the cause and resume with --from %d", msg, s.N)
 		}
 	}
-	return len(p.Steps), nil
+	return last, nil
 }

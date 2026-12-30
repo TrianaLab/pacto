@@ -7,7 +7,7 @@
   "properties": {
     "domain": {
       "type": "string",
-      "description": "The host name people reach the dashboard at, in a Cloudflare zone you own, such as pacto.example.com.",
+      "description": "Optional on oracle: a host name in a Cloudflare zone you own, such as pacto.example.com. With it the host opens no public port and people reach it through Cloudflare Tunnel. Without it the oracle host opens 443 and gets an sslip.io name. The other cloud targets need it.",
       "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)+$",
       "maxLength": 253,
       "x-pacto-tier": "contract",
@@ -29,9 +29,19 @@
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
     },
+    "auth": {
+      "type": "string",
+      "default": "securityToken",
+      "enum": [
+        "securityToken"
+      ],
+      "description": "How the OCI CLI signs in for the oracle target: security_token, the short-lived session oci session authenticate opens in the browser. apiKey is refused: the recipe never reads a long-lived signing key.",
+      "x-pacto-tier": "contract",
+      "x-pacto-owner": "platform"
+    },
     "sshPublicKey": {
       "type": "string",
-      "description": "The OpenSSH public key the host takes for its default user, such as the content of ~/.ssh/id_ed25519.pub.",
+      "description": "The OpenSSH public key the host takes for its default user, such as the content of ~/.ssh/id_ed25519.pub. The oracle target makes a key for each installation and reads none.",
       "pattern": "^ssh-(ed25519|rsa) [A-Za-z0-9+/=]+( [A-Za-z0-9._@-]+)?$",
       "maxLength": 1024,
       "x-pacto-tier": "contract",
@@ -40,14 +50,14 @@
     "tunnelToken": {
       "type": "string",
       "writeOnly": true,
-      "description": "The token of the Cloudflare tunnel that routes the domain to the dashboard, read from the environment variable tunnelToken.",
+      "description": "The token of the Cloudflare tunnel that routes the domain to the dashboard, read from the environment variable tunnelToken. Asked for only with a domain.",
       "maxLength": 4096,
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
     },
     "backupS3Endpoint": {
       "type": "string",
-      "description": "The S3 endpoint of the off-host bucket the nightly backup writes to, such as a Cloudflare R2 account endpoint.",
+      "description": "The S3 endpoint of the off-host bucket the nightly backup writes to, such as a Cloudflare R2 account endpoint. The oracle target writes to Object Storage in the compartment instead and reads none.",
       "pattern": "^https://[a-z0-9]([-.a-z0-9]*[a-z0-9])?(:[0-9]{1,5})?$",
       "maxLength": 255,
       "x-pacto-tier": "contract",
@@ -55,16 +65,17 @@
     },
     "backupBucket": {
       "type": "string",
-      "description": "The bucket the nightly backup writes to.",
+      "description": "The bucket the nightly backup writes to. On oracle the recipe creates it, private, in the compartment.",
       "pattern": "^[a-z0-9][-.a-z0-9]{1,61}[a-z0-9]$",
       "maxLength": 63,
       "x-pacto-tier": "contract",
-      "x-pacto-owner": "platform"
+      "x-pacto-owner": "platform",
+      "default": "pacto-backup"
     },
     "backupAccessKeyID": {
       "type": "string",
       "writeOnly": true,
-      "description": "The access key id that writes to the backup bucket, read from the environment variable backupAccessKeyID.",
+      "description": "The access key id that writes to the backup bucket, read from the environment variable backupAccessKeyID. The oracle target reads none.",
       "maxLength": 128,
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
@@ -72,7 +83,7 @@
     "backupSecretAccessKey": {
       "type": "string",
       "writeOnly": true,
-      "description": "The secret access key that writes to the backup bucket, read from the environment variable backupSecretAccessKey.",
+      "description": "The secret access key that writes to the backup bucket, read from the environment variable backupSecretAccessKey. The oracle target reads none.",
       "maxLength": 128,
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"

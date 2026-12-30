@@ -15,7 +15,8 @@
 #
 # Risks: the registry speaks plain HTTP without authentication inside the
 # cluster, and the recorder's signing key sits in a Secret the operator can
-# read. Keep the node's ports closed and reach it through a tunnel.
+# read. With no domain, the recipe opens 443 and 80 to the dashboard's Ingress
+# only. The registry, the evidence server and the operator stay on ClusterIP.
 #
 # To graduate, run `pacto export helm` and install the chart it writes on a
 # managed cluster, then point an environment's adapter binding in the

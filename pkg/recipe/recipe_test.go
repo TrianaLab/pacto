@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"math/rand/v2"
 	"slices"
 	"strings"
 	"testing"
@@ -235,6 +237,230 @@ func TestRenderShowsTheEstimate(t *testing.T) {
 		"  unknown cost: k3s/hetzner: priced in EUR, the budget is in USD\n"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+}
+
+// whenSchema and whenSteps are a setup file whose steps depend on inputs:
+// step 2 runs only with domain, step 3 only without it, step 4 always.
+const whenSchema = `{"type":"object","properties":{
+ "domain":{"type":"string"},
+ "region":{"type":"string","default":"eu-1"},
+ "auth":{"type":"string","default":"security_token","enum":["security_token"]},
+ "tunnel":{"type":"string","writeOnly":true},
+ "always":{"type":"string","writeOnly":true}}}`
+
+const whenSteps = "1. Create the host in ${region}\n\n   ```bash\n   mkhost ${region} \"${always}\"\n   ```\n\n" +
+	"1. Make the tunnel in the console\n\n   ```bash no-run when=domain\n   open ${domain}\n   ```\n\n" +
+	"1. Open 443\n\n   ```bash when=!domain\n   open443\n   ```\n\n" +
+	"1. Run the tunnel\n\n   ```bash when=domain\n   tunnel ${domain} \"${tunnel}\"\n   ```\n\n" +
+	"1. Install\n\n   ```bash\n   install\n   ```\n"
+
+func whenParse(t *testing.T, inputs map[string]string) Plan {
+	t.Helper()
+	p, err := Parse(block.SetupDoc{Provider: "oracle", Steps: whenSteps}, []byte(whenSchema), inputs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func stepNs(steps []Step) []int {
+	var ns []int
+	for _, s := range steps {
+		ns = append(ns, s.N)
+	}
+	return ns
+}
+
+func TestParseDropsStepsWhoseConditionIsFalse(t *testing.T) {
+	if got := stepNs(whenParse(t, nil).Steps); !slices.Equal(got, []int{1, 3, 5}) {
+		t.Fatalf("without domain: %v", got)
+	}
+	p := whenParse(t, map[string]string{"domain": "a.example"})
+	if got := stepNs(p.Steps); !slices.Equal(got, []int{1, 2, 4, 5}) || p.Steps[1].When != "domain" || !p.Steps[1].NoRun {
+		t.Fatalf("with domain: %+v", p.Steps)
+	}
+	if got := stepNs(p.Dropped); !slices.Equal(got, []int{3}) || p.Dropped[0].When != "!domain" || p.Dropped[0].Command != "" {
+		t.Fatalf("dropped: %+v", p.Dropped)
+	}
+}
+
+func TestParseWhenNotTakesEmptyAsFalse(t *testing.T) {
+	if got := stepNs(whenParse(t, map[string]string{"domain": ""}).Steps); !slices.Equal(got, []int{1, 3, 5}) {
+		t.Fatalf("an empty domain must count as unset: %v", got)
+	}
+}
+
+func TestParseDroppedStepNeedsNoInput(t *testing.T) {
+	// ${domain} sits only in steps that need domain, so the default path
+	// plans with no domain at all.
+	p := whenParse(t, nil)
+	for _, s := range p.Steps {
+		if strings.Contains(s.Command, "${domain}") || strings.Contains(s.Command, "tunnel") {
+			t.Fatalf("a dropped step leaked: %+v", s)
+		}
+	}
+}
+
+func TestParseWhenNamesAKnownInput(t *testing.T) {
+	for name, md := range map[string]string{
+		"unknown input":  "1. Run\n\n   ```bash when=nope\n   ls\n   ```\n",
+		"secret input":   "1. Run\n\n   ```bash when=tunnel\n   ls\n   ```\n",
+		"two conditions": "1. Run\n\n   ```bash when=domain when=region\n   ls\n   ```\n",
+		"unknown tag":    "1. Run\n\n   ```bash once\n   ls\n   ```\n",
+	} {
+		if _, err := Parse(block.SetupDoc{Steps: md}, []byte(whenSchema), nil); !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+// TestParseRefusesAValueTheSchemaRefuses: an input is held to its schema
+// node, so an enum's reason reaches the person (auth=api_key).
+func TestParseRefusesAValueTheSchemaRefuses(t *testing.T) {
+	_, err := Parse(block.SetupDoc{Steps: whenSteps}, []byte(whenSchema), map[string]string{"auth": "api_key"})
+	if !isRefusal(err, refusal.ArgumentInvalid) || !strings.Contains(err.Error(), "auth") {
+		t.Fatalf("%v", err)
+	}
+}
+
+func TestRunChecksOnlySecretsKeptStepsRead(t *testing.T) {
+	t.Setenv("always", "x")
+	t.Setenv("tunnel", "")
+	p := whenParse(t, nil)
+	if _, ok := p.Inputs["tunnel"]; ok {
+		t.Fatalf("the default path asks for the tunnel secret: %v", p.Inputs)
+	}
+	r := Runner{Exec: func(context.Context, string) error { return nil }}
+	if _, err := r.Run(t.Context(), p, 1); err != nil {
+		t.Fatalf("a secret only a dropped step reads blocked the run: %v", err)
+	}
+	if p := whenParse(t, map[string]string{"domain": "a"}); p.Inputs["tunnel"] != "<from env tunnel>" {
+		t.Fatalf("the tunnel path forgot its secret: %v", p.Inputs)
+	}
+}
+
+func TestRunFromIsTheFileNumber(t *testing.T) {
+	t.Setenv("always", "x")
+	t.Setenv("tunnel", "x")
+	p := whenParse(t, map[string]string{"domain": "a"}) // steps 1 2 4 5, step 3 dropped
+	var ran []string
+	r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
+	done, err := r.Run(t.Context(), p, 4)
+	if err != nil || done != 5 || !slices.Equal(ran, []string{`tunnel a "${tunnel}"`, "install"}) {
+		t.Fatalf("%d %v %q", done, err, ran)
+	}
+	ran = nil
+	if _, err := r.Run(t.Context(), p, 3); err != nil || len(ran) != 2 {
+		t.Fatalf("--from a dropped step resumes at the next kept one: %v %q", err, ran)
+	}
+	r.Exec = func(_ context.Context, sh string) error {
+		if sh == "install" {
+			return errors.New("boom")
+		}
+		return nil
+	}
+	if done, err := r.Run(t.Context(), p, 1); done != 4 || err == nil || !strings.Contains(err.Error(), "--from 5") {
+		t.Fatalf("%d %v", done, err)
+	}
+	if _, err := r.Run(t.Context(), p, 6); !isRefusal(err, refusal.ArgumentInvalid) {
+		t.Fatalf("from past the last step: %v", err)
+	}
+}
+
+func TestRenderNamesDroppedSteps(t *testing.T) {
+	var out bytes.Buffer
+	whenParse(t, nil).Render(&out)
+	for _, want := range []string{"  (step 2 runs only with domain)\n", "  (step 4 runs only with domain)\n", "  3. Open 443\n"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in\n%s", want, out.String())
+		}
+	}
+	out.Reset()
+	whenParse(t, map[string]string{"domain": "a"}).Render(&out)
+	if !strings.Contains(out.String(), "  (step 3 runs only without domain)\n") {
+		t.Error(out.String())
+	}
+}
+
+// TestWhenProperty is the class test of input-dependent steps: for
+// generated setup files and inputs, every kept step's condition holds, no
+// dropped step runs, the plan asks for no secret outside the kept steps and
+// each step keeps its number in the file.
+func TestWhenProperty(t *testing.T) {
+	const sch = `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"},"s":{"type":"string","writeOnly":true},"t":{"type":"string","writeOnly":true}}}`
+	conds := []string{"", "when=a", "when=!a", "when=b", "when=!b"}
+	secrets := []string{"", "s", "t"}
+	rng := rand.New(rand.NewPCG(7, 706))
+	for range 500 {
+		n := 1 + rng.IntN(8)
+		var md strings.Builder
+		type gen struct{ cond, secret string }
+		var gens []gen
+		for i := range n {
+			g := gen{conds[rng.IntN(len(conds))], secrets[rng.IntN(len(secrets))]}
+			gens = append(gens, g)
+			body := fmt.Sprintf("cmd%d", i+1)
+			if g.secret != "" {
+				body += ` "${` + g.secret + `}"`
+			}
+			fmt.Fprintf(&md, "1. Step %d\n\n   ```bash %s\n   %s\n   ```\n\n", i+1, g.cond, body)
+		}
+		in := map[string]string{}
+		for _, k := range []string{"a", "b"} {
+			if rng.IntN(2) == 0 {
+				in[k] = "v"
+			}
+		}
+		p, err := Parse(block.SetupDoc{Steps: md.String()}, []byte(sch), in)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, md.String())
+		}
+		holds := func(c string) bool {
+			name, neg := strings.CutPrefix(strings.TrimPrefix(c, "when="), "!")
+			return c == "" || (in[name] != "") != neg
+		}
+		asked := map[string]bool{}
+		all := append(slices.Clone(p.Steps), p.Dropped...)
+		slices.SortFunc(all, func(x, y Step) int { return x.N - y.N })
+		if len(all) != n {
+			t.Fatalf("%d steps of %d", len(all), n)
+		}
+		kept := map[int]bool{}
+		for _, s := range p.Steps {
+			kept[s.N] = true
+		}
+		for i, s := range all {
+			g := gens[i]
+			if s.N != i+1 || kept[s.N] != holds(g.cond) {
+				t.Fatalf("step %d (%q): N %d, kept %v\n%s", i+1, g.cond, s.N, kept[s.N], md.String())
+			}
+			if kept[s.N] && g.secret != "" {
+				asked[g.secret] = true
+			}
+		}
+		for _, sec := range []string{"s", "t"} {
+			if _, ok := p.Inputs[sec]; ok != asked[sec] {
+				t.Fatalf("secret %s asked %v, read by a kept step %v\n%s", sec, ok, asked[sec], md.String())
+			}
+			t.Setenv(sec, "x")
+		}
+		if len(p.Steps) == 0 {
+			continue
+		}
+		var ran []string
+		r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
+		if _, err := r.Run(t.Context(), p, 1); err != nil {
+			t.Fatal(err)
+		}
+		for i, sh := range ran {
+			if sh != p.Steps[i].Command {
+				t.Fatalf("ran %q, a step the plan did not keep", sh)
+			}
+		}
+		if len(ran) != len(p.Steps) {
+			t.Fatalf("ran %d of %d kept steps", len(ran), len(p.Steps))
 		}
 	}
 }

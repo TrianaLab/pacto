@@ -2,52 +2,91 @@
 
 One Ampere A1 VM with 2 OCPUs and 12 GB in your Oracle Cloud home region,
 inside the Always Free allowance, running k3s and the Pacto chart with the
-solo profile. People reach the dashboard at your domain through Cloudflare
-Tunnel; the VM opens no port but SSH from this machine's address.
+solo profile. With no domain, the VM opens 443 and 80 to the dashboard's
+Ingress and people reach it at an sslip.io name derived from its public IP,
+with a Let's Encrypt certificate issued in the cluster. With
+`--input domain=`, a name in a Cloudflare zone you own, the VM opens no port
+but SSH and people reach it through Cloudflare Tunnel. The recipe signs in
+with the OCI CLI's short-lived session and never asks for an API key.
 
 <!--
-Commands read on 2026-12-20 from:
+Commands read on 2026-12-30 from:
 - OCI CLI reference: https://docs.oracle.com/en-us/iaas/tools/oci-cli/latest/oci_cli_docs/
+- OCI CLI environment variables (OCI_CLI_AUTH): https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/clienvironmentvariables.htm
+- Token-based authentication: https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/clitoken.htm
 - Always Free resources: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
-- k3s quick start: https://docs.k3s.io/quick-start
+- Public IP addresses: https://docs.oracle.com/en-us/iaas/Content/Network/Tasks/managingpublicIPs.htm
+- Instance principals: https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/callingservicesfrominstances.htm
+- k3s quick start and Traefik: https://docs.k3s.io/quick-start, https://docs.k3s.io/networking/networking-services
+- cert-manager HTTP-01: https://cert-manager.io/docs/configuration/acme/http01/
+- sslip.io: https://sslip.io (served as https://nip.io/)
+- Let's Encrypt rate limits: https://letsencrypt.org/docs/rate-limits/
 - A remotely managed tunnel: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/get-started/create-remote-tunnel/
-- cloudflared on Kubernetes: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/deployment-guides/kubernetes/
 -->
 
-1. Install the OCI CLI, kubectl, Helm and pacto, then log in to Oracle
-   Cloud with an API signing key.
+1. Install the OCI CLI, kubectl, Helm and pacto, then sign in to Oracle
+   Cloud in the browser. The session lasts one hour and the CLI refreshes
+   it; the recipe never reads an API signing key.
 
    ```bash no-run
-   oci setup config
+   oci session authenticate --region ${region} --profile-name DEFAULT
    ```
 
 2. Create the Cloudflare tunnel in the Cloudflare dashboard: under Zero
    Trust > Networks > Tunnels, create a tunnel of type Cloudflared named
    pacto. Add your domain as the public hostname, with the
    service http://pacto-dashboard.pacto-operator-system.svc:3000, which
-   also creates its DNS record. Copy the tunnel's token, then export it
-   with the backup bucket's keys in the shell that runs the recipe.
+   also creates its DNS record. Copy the tunnel's token, then export it in
+   the shell that runs the recipe.
 
-   ```bash no-run
-   export tunnelToken='<the tunnel token>' backupAccessKeyID='<key id>' backupSecretAccessKey='<secret key>'
+   ```bash no-run when=domain
+   export tunnelToken='<the tunnel token>'
    ```
 
-3. Check the tools, the login and the compartment.
+3. Check the tools, the session and the compartment, then check that the
+   Always Free totals are still unused: no A1 VM in the home region, and
+   room for a 50 GB boot volume in the 200 GB of block storage. Nothing
+   is created when either is taken.
 
    ```bash
-   for tool in oci kubectl helm ssh curl pacto; do
+   case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   for tool in oci kubectl helm ssh ssh-keygen curl awk pacto; do
      command -v "$tool" >/dev/null || { echo "install $tool first" >&2; exit 1; }
    done
-   oci iam availability-domain list --compartment-id ${compartment} --region ${region} --query 'data[0].name' --raw-output
+   oci iam compartment get --compartment-id ${compartment} --query data.name --raw-output
+   q="query instance, bootvolume, volume resources where lifecycleState != 'TERMINATED' && lifecycleState != 'TERMINATING'"
+   used=$(for id in $(oci search resource structured-search --region ${region} --query-text "$q" \
+       --query 'join(`" "`, data.items[].identifier)' --raw-output); do
+     case "$id" in
+       ocid1.instance.*) oci compute instance get --region ${region} --instance-id "$id" --raw-output \
+         --query 'data.shape == `"VM.Standard.A1.Flex"` && join(`" "`, [`"a1"`, to_string(data."shape-config".ocpus), to_string(data."shape-config"."memory-in-gbs")]) || `"other 0 0"`' ;;
+       ocid1.bootvolume.*) oci bv boot-volume get --region ${region} --boot-volume-id "$id" --raw-output \
+         --query 'join(`" "`, [`"disk"`, to_string(data."size-in-gbs")])' ;;
+       ocid1.volume.*) oci bv volume get --region ${region} --volume-id "$id" --raw-output \
+         --query 'join(`" "`, [`"disk"`, to_string(data."size-in-gbs")])' ;;
+     esac
+     echo
+   done | awk '$1=="a1"{c+=$2; m+=$3} $1=="disk"{d+=$2} END{printf "%s %s %s", c+0, m+0, d+0}')
+   set -- $used
+   if [ "$1" != 0 ] || [ "$2" != 0 ]; then
+     echo "FreeTierA1InUse: A1 VMs in ${region} already use $1 of the 2 Always Free OCPUs and $2 of the 12 GB, and Oracle disables A1 VMs past that total. Remove them, or the leftover of an earlier run, then run again." >&2
+     exit 78
+   fi
+   if awk -v d="$3" 'BEGIN{exit !(d + 50 > 200)}'; then
+     echo "FreeTierBlockStorage: volumes in ${region} already use $3 of the 200 GB of Always Free block storage, and the VM's boot volume needs 50 GB more." >&2
+     exit 78
+   fi
    ```
 
 4. Create the network: a VCN, its internet gateway and route, a security
    list that opens only SSH from this machine's address and a subnet.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
+   case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    mkdir -p "$S"
-   ip=$(curl -fsS https://api.ipify.org)
+   chmod 700 "$S"
+   me=$(curl -fsS https://api.ipify.org)
    vcn=$(oci network vcn create --compartment-id ${compartment} --region ${region} --cidr-blocks '["10.0.0.0/16"]' \
      --display-name pacto --query data.id --raw-output)
    igw=$(oci network internet-gateway create --compartment-id ${compartment} --region ${region} --vcn-id "$vcn" \
@@ -57,89 +96,231 @@ Commands read on 2026-12-20 from:
      --query data.id --raw-output)
    sl=$(oci network security-list create --compartment-id ${compartment} --region ${region} --vcn-id "$vcn" --display-name pacto \
      --egress-security-rules '[{"destination":"0.0.0.0/0","protocol":"all"}]' \
-     --ingress-security-rules "[{\"source\":\"$ip/32\",\"protocol\":\"6\",\"tcpOptions\":{\"destinationPortRange\":{\"min\":22,\"max\":22}}}]" \
+     --ingress-security-rules "[{\"source\":\"$me/32\",\"protocol\":\"6\",\"tcpOptions\":{\"destinationPortRange\":{\"min\":22,\"max\":22}}}]" \
      --query data.id --raw-output)
    subnet=$(oci network subnet create --compartment-id ${compartment} --region ${region} --vcn-id "$vcn" --display-name pacto \
      --cidr-block 10.0.0.0/24 --route-table-id "$rt" --security-list-ids "[\"$sl\"]" --query data.id --raw-output)
-   printf 'VCN=%s\nSUBNET=%s\n' "$vcn" "$subnet" > "$S/oracle.env"
+   printf 'VCN=%s\nSUBNET=%s\nSL=%s\nME=%s\n' "$vcn" "$subnet" "$sl" "$me" > "$S/oracle.env"
    ```
 
-5. Launch the A1 VM (VM.Standard.A1.Flex, 2 OCPUs, 12 GB) on Ubuntu 24.04,
-   with cloud-init installing k3s. When the region is out of host capacity
-   this step fails: resume it later with --from 5.
+5. Open 443 to everyone, and 80 for the Let's Encrypt HTTP-01 challenge and
+   the redirect to HTTPS. SSH stays open to this machine's address only.
+
+   ```bash when=!domain
+   case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   . "$S/oracle.env"
+   oci network security-list update --region ${region} --security-list-id "$SL" --force --ingress-security-rules "[
+     {\"source\":\"$ME/32\",\"protocol\":\"6\",\"tcpOptions\":{\"destinationPortRange\":{\"min\":22,\"max\":22}}},
+     {\"source\":\"0.0.0.0/0\",\"protocol\":\"6\",\"tcpOptions\":{\"destinationPortRange\":{\"min\":443,\"max\":443}}},
+     {\"source\":\"0.0.0.0/0\",\"protocol\":\"6\",\"tcpOptions\":{\"destinationPortRange\":{\"min\":80,\"max\":80}}}]" \
+     --query data.id --raw-output
+   ```
+
+6. Launch the A1 VM (VM.Standard.A1.Flex, 2 OCPUs, 12 GB, a 50 GB boot
+   volume) on Ubuntu 24.04 with an ephemeral public IP and an SSH key made
+   for this installation, with cloud-init installing k3s. When the region
+   is out of host capacity, the step tries every availability domain up to
+   5 times, waiting 1, 2, 4 and then 8 minutes between tries, then stops
+   with no VM launched.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
+   case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/oracle.env"
-   ad=$(oci iam availability-domain list --compartment-id ${compartment} --region ${region} --query 'data[0].name' --raw-output)
+   [ -f "$S/id" ] || ssh-keygen -q -t ed25519 -N '' -C pacto-oracle -f "$S/id"
+   ads=$(oci iam availability-domain list --compartment-id ${compartment} --region ${region} \
+     --query 'join(`" "`, data[].name)' --raw-output)
    image=$(oci compute image list --compartment-id ${compartment} --region ${region} --operating-system "Canonical Ubuntu" \
      --operating-system-version "24.04" --shape VM.Standard.A1.Flex --sort-by TIMECREATED --sort-order DESC \
      --query 'data[0].id' --raw-output)
-   printf '%s\n' "${sshPublicKey}" > "$S/id.pub"
+   # The security list is the boundary. The host firewall lets 80 and 443 in
+   # and lets the pod network forward, before k3s starts.
    cat > "$S/cloud-init.yaml" <<'EOF'
    #cloud-config
    runcmd:
+     - iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j ACCEPT
+     - iptables -I FORWARD 1 -s 10.42.0.0/16 -j ACCEPT
+     - iptables -I FORWARD 1 -d 10.42.0.0/16 -j ACCEPT
+     - if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
      - curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 600
    EOF
-   id=$(oci compute instance launch --compartment-id ${compartment} --region ${region} --availability-domain "$ad" \
-     --display-name pacto --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' --image-id "$image" \
-     --subnet-id "$SUBNET" --assign-public-ip true --ssh-authorized-keys-file "$S/id.pub" \
-     --user-data-file "$S/cloud-init.yaml" --wait-for-state RUNNING --query data.id --raw-output)
+   id=
+   for pause in 60 120 240 480 0; do
+     for ad in $ads; do
+       if id=$(oci compute instance launch --compartment-id ${compartment} --region ${region} --availability-domain "$ad" \
+         --display-name pacto --shape VM.Standard.A1.Flex --shape-config '{"ocpus":2,"memoryInGBs":12}' --image-id "$image" \
+         --boot-volume-size-in-gbs 50 --subnet-id "$SUBNET" --assign-public-ip true --ssh-authorized-keys-file "$S/id.pub" \
+         --user-data-file "$S/cloud-init.yaml" --wait-for-state RUNNING --query data.id --raw-output 2>"$S/launch.err"); then
+         break 2
+       fi
+       grep -qi 'out of host capacity' "$S/launch.err" || { cat "$S/launch.err" >&2; exit 1; }
+       id=
+     done
+     [ "$pause" -gt 0 ] || break
+     echo "Oracle has no A1 capacity in ${region} yet: trying again in $pause seconds" >&2
+     sleep "$pause"
+   done
+   if [ -z "$id" ]; then
+     echo "Oracle has no A1 capacity in ${region} right now, and no VM was launched. Run again later with --from 6, or choose another home region." >&2
+     exit 75
+   fi
    ip=$(oci compute instance list-vnics --instance-id "$id" --region ${region} --query 'data[0]."public-ip"' --raw-output)
-   printf 'IP=%s\nHOSTUSER=ubuntu\n' "$ip" > "$S/host.env"
+   printf 'ID=%s\nIP=%s\n' "$id" "$ip" > "$S/host.env"
+   printf 'Host pacto\n  HostName %s\n  User ubuntu\n  IdentityFile %s/id\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n  UserKnownHostsFile %s/known_hosts\n' \
+     "$ip" "$S" "$S" > "$S/ssh_config"
    ```
 
-6. Copy the cluster's kubeconfig once k3s answers, and reach its API
-   through an SSH tunnel: the host opens no port but SSH.
+7. Name the host after its public IP through sslip.io, and write the chart
+   values that serve the dashboard there with a Let's Encrypt certificate.
+
+   ```bash when=!domain
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   . "$S/host.env"
+   HOST="$(printf %s "$IP" | tr . -).sslip.io"
+   printf 'HOST=%s\n' "$HOST" > "$S/hostname.env"
+   cat > "$S/public.yaml" <<EOF
+   platform:
+     certManager:
+       install: true
+   dashboard:
+     ingress:
+       enabled: true
+       className: traefik
+       annotations:
+         cert-manager.io/cluster-issuer: letsencrypt
+         traefik.ingress.kubernetes.io/router.middlewares: pacto-operator-system-https-redirect@kubernetescrd
+       hosts:
+         - host: $HOST
+           paths: [{path: /, pathType: Prefix}]
+       tls:
+         - hosts: [$HOST]
+           secretName: pacto-dashboard-tls
+   EOF
+   ```
+
+8. Name the host after your domain; Cloudflare Tunnel serves it, so the
+   chart takes no Ingress.
+
+   ```bash when=domain
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   printf 'HOST=%s\n' "${domain}" > "$S/hostname.env"
+   printf '{}\n' > "$S/public.yaml"
+   ```
+
+9. Copy the cluster's kubeconfig once k3s answers, and reach its API
+   through an SSH tunnel: the API never listens on a public port.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
-   . "$S/host.env"
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    for i in $(seq 60); do
-     ssh -o StrictHostKeyChecking=accept-new -o ConnectTimeout=5 "$HOSTUSER@$IP" sudo test -s /etc/rancher/k3s/k3s.yaml && break
+     ssh -F "$S/ssh_config" -o ConnectTimeout=5 pacto sudo test -s /etc/rancher/k3s/k3s.yaml && break
      sleep 10
    done
-   ssh "$HOSTUSER@$IP" sudo cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://127.0.0.1:16443#' > "$S/kubeconfig"
+   ssh -F "$S/ssh_config" pacto sudo cat /etc/rancher/k3s/k3s.yaml | sed 's#https://127.0.0.1:6443#https://127.0.0.1:16443#' > "$S/kubeconfig"
    chmod 600 "$S/kubeconfig"
-   ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
+   ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
    KUBECONFIG="$S/kubeconfig" kubectl wait --for=condition=Ready node --all --timeout=300s
    ```
 
-7. Install the Pacto chart with the solo profile.
+10. Make Traefik send plain HTTP to HTTPS and keep its dashboard, ping and
+   metrics off the public entry points.
+
+   ```bash when=!domain
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   export KUBECONFIG="$S/kubeconfig"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
+   for i in $(seq 60); do kubectl get crd middlewares.traefik.io >/dev/null 2>&1 && break; sleep 5; done
+   kubectl create namespace pacto-operator-system --dry-run=client -o yaml | kubectl apply -f -
+   kubectl apply -f - <<'EOF'
+   apiVersion: traefik.io/v1alpha1
+   kind: Middleware
+   metadata: {name: https-redirect, namespace: pacto-operator-system}
+   spec:
+     redirectScheme: {scheme: https, permanent: true}
+   ---
+   apiVersion: helm.cattle.io/v1
+   kind: HelmChartConfig
+   metadata: {name: traefik, namespace: kube-system}
+   spec:
+     valuesContent: |-
+       ingressRoute:
+         dashboard:
+           enabled: false
+       ports:
+         traefik:
+           expose:
+             default: false
+         metrics:
+           expose:
+             default: false
+   EOF
+   ```
+
+11. Install the Pacto chart with the solo profile.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
-   . "$S/host.env"
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    export KUBECONFIG="$S/kubeconfig"
-   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
    rm -rf "$S/pacto-operator"
    helm pull oci://ghcr.io/trianalab/pacto/charts/pacto-operator --untar --untardir "$S"
    helm upgrade --install pacto-operator "$S/pacto-operator" -n pacto-operator-system --create-namespace \
-     -f "$S/pacto-operator/values-solo.yaml" --set fullnameOverride=pacto-operator \
+     -f "$S/pacto-operator/values-solo.yaml" -f "$S/public.yaml" --set fullnameOverride=pacto-operator \
      --set registry=pacto-zot.pacto-operator-system.svc:5000/pacto --wait --timeout 900s
    ```
 
-8. Wait for the operator, the registry and the dashboard.
+12. Wait for the operator, the registry and the dashboard.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
-   . "$S/host.env"
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    export KUBECONFIG="$S/kubeconfig"
-   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
    kubectl -n pacto-operator-system rollout status deploy/pacto-operator --timeout=300s
    kubectl -n pacto-operator-system rollout status statefulset/pacto-zot --timeout=300s
    until kubectl -n pacto-operator-system get deploy/pacto-dashboard >/dev/null 2>&1; do sleep 5; done
    kubectl -n pacto-operator-system rollout status deploy/pacto-dashboard --timeout=300s
    ```
 
-9. Run cloudflared in the cluster with the tunnel's token, so your domain
+13. Issue the dashboard's certificate from Let's Encrypt in the cluster:
+   cert-manager answers the HTTP-01 challenge on port 80 and keeps the
+   certificate in a Secret, so a restart issues nothing again.
+
+   ```bash when=!domain
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
+   export KUBECONFIG="$S/kubeconfig"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
+   for i in $(seq 90); do kubectl get crd clusterissuers.cert-manager.io >/dev/null 2>&1 && break; sleep 10; done
+   kubectl wait --for condition=established crd/clusterissuers.cert-manager.io --timeout=60s
+   ok=
+   for i in $(seq 30); do
+     if kubectl apply -f - <<'EOF'
+   apiVersion: cert-manager.io/v1
+   kind: ClusterIssuer
+   metadata: {name: letsencrypt}
+   spec:
+     acme:
+       server: https://acme-v02.api.letsencrypt.org/directory
+       privateKeySecretRef: {name: letsencrypt-account}
+       solvers:
+         - http01:
+             ingress: {ingressClassName: traefik}
+   EOF
+     then ok=1; break; fi
+     sleep 10
+   done
+   [ -n "$ok" ] || { echo "cert-manager never took the ClusterIssuer" >&2; exit 1; }
+   for i in $(seq 60); do kubectl -n pacto-operator-system get certificate/pacto-dashboard-tls >/dev/null 2>&1 && break; sleep 5; done
+   kubectl -n pacto-operator-system wait certificate/pacto-dashboard-tls --for condition=Ready --timeout 600s
+   ```
+
+14. Run cloudflared in the cluster with the tunnel's token, so your domain
    reaches the dashboard with no public port and no load balancer.
 
-   ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
-   . "$S/host.env"
+   ```bash when=domain
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    export KUBECONFIG="$S/kubeconfig"
-   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
    kubectl -n pacto-operator-system create secret generic cloudflared-token --from-literal=token="${tunnelToken}" \
      --dry-run=client -o yaml | kubectl apply -f -
    kubectl apply -f - <<'EOF'
@@ -163,15 +344,14 @@ Commands read on 2026-12-20 from:
    kubectl -n pacto-operator-system rollout status deploy/cloudflared --timeout=300s
    ```
 
-10. Adopt the settings the release runs with as the installation's first
+15. Adopt the settings the release runs with as the installation's first
    declaration, signed by you, through a port-forward to the bundled
    registry.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
-   . "$S/host.env"
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    export KUBECONFIG="$S/kubeconfig"
-   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
    kubectl -n pacto-operator-system port-forward svc/pacto-zot 15000:5000 >/dev/null 2>&1 &
    pf=$!
    trap 'kill $pf' EXIT
@@ -183,17 +363,48 @@ Commands read on 2026-12-20 from:
    pacto block publish settings --registry "$reg" --detected k8s:pacto-operator-system/pacto-operator --intent "$intent"
    ```
 
-11. Schedule the nightly backup off the host: the registry's data and, once
-   the Secret pacto-backup-db holds the service database's connection URI
-   (key uri), a pg_dump of it, to the bucket you name.
+16. Schedule the nightly backup off the host to a private Object Storage
+   bucket in the compartment: the registry's data and, once the Secret
+   pacto-backup-db holds the service database's connection URI (key uri),
+   a pg_dump of it, kept one per weekday. The VM writes with its own
+   instance principal, so no access key exists.
 
    ```bash
-   S="$HOME/.pacto/bootstrap/${domain}"
+   case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/host.env"
    export KUBECONFIG="$S/kubeconfig"
-   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
-   kubectl -n pacto-operator-system create secret generic pacto-backup-s3 --from-literal=AWS_ACCESS_KEY_ID="${backupAccessKeyID}" \
-     --from-literal=AWS_SECRET_ACCESS_KEY="${backupSecretAccessKey}" --dry-run=client -o yaml | kubectl apply -f -
+   kubectl get --raw /readyz >/dev/null 2>&1 || ssh -F "$S/ssh_config" -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 pacto
+   ns=$(oci os ns get --region ${region} --query data --raw-output)
+   oci os bucket get --region ${region} --bucket-name ${backupBucket} >/dev/null 2>&1 ||
+     oci os bucket create --region ${region} --compartment-id ${compartment} --name ${backupBucket} --public-access-type NoPublicAccess >/dev/null
+   # A dynamic group lives in the tenancy: walk up from the compartment.
+   t=${compartment}
+   for i in 1 2 3 4 5 6 7; do
+     [ "${t#ocid1.tenancy.}" = "$t" ] || break
+     t=$(oci iam compartment get --compartment-id "$t" --query 'data."compartment-id"' --raw-output)
+   done
+   rule="ALL {instance.id = '$ID'}"
+   dg=$(oci iam dynamic-group list --compartment-id "$t" --name pacto-backup --query 'data[0].id' --raw-output)
+   if [ -n "$dg" ]; then
+     oci iam dynamic-group update --dynamic-group-id "$dg" --matching-rule "$rule" --force >/dev/null
+   else
+     oci iam dynamic-group create --compartment-id "$t" --name pacto-backup --matching-rule "$rule" \
+       --description "The Pacto host that writes its nightly backup" >/dev/null
+   fi
+   statements="[\"Allow dynamic-group pacto-backup to read buckets in compartment id ${compartment} where target.bucket.name = '${backupBucket}'\",
+     \"Allow dynamic-group pacto-backup to manage objects in compartment id ${compartment} where target.bucket.name = '${backupBucket}'\"]"
+   pol=$(oci iam policy list --compartment-id ${compartment} --name pacto-backup --query 'data[0].id' --raw-output)
+   if [ -n "$pol" ]; then
+     oci iam policy update --policy-id "$pol" --statements "$statements" --force >/dev/null
+   else
+     oci iam policy create --compartment-id ${compartment} --name pacto-backup --statements "$statements" \
+       --description "The Pacto host writes only its backup bucket" >/dev/null
+   fi
+   kubectl -n pacto-operator-system create configmap pacto-backup --from-literal=OS_NAMESPACE="$ns" \
+     --from-literal=BUCKET=${backupBucket} --dry-run=client -o yaml | kubectl apply -f -
+   # ponytail: the registry syncs to one prefix (blobs never change, so only
+   # new ones upload, one PUT each); prune old blobs by hand if 20 GB fills.
    kubectl apply -f - <<'EOF'
    apiVersion: batch/v1
    kind: CronJob
@@ -216,11 +427,9 @@ Commands read on 2026-12-20 from:
                  volumeMounts: [{name: backup, mountPath: /backup}]
              containers:
                - name: upload
-                 image: amazon/aws-cli:2.44.8
-                 command: [sh, -c, 'd=$(date +%F); aws s3 sync /var/lib/registry "s3://${backupBucket}/$d/registry" --endpoint-url "${backupS3Endpoint}" && if [ -f /backup/service.sql ]; then aws s3 cp /backup/service.sql "s3://${backupBucket}/$d/service.sql" --endpoint-url "${backupS3Endpoint}"; fi']
-                 env:
-                   - {name: AWS_REGION, value: auto}
-                 envFrom: [{secretRef: {name: pacto-backup-s3}}]
+                 image: ghcr.io/oracle/oci-cli:20261223
+                 command: [sh, -c, 'oci os object sync --auth instance_principal -ns "$OS_NAMESPACE" -bn "$BUCKET" --src-dir /var/lib/registry --prefix registry/ && if [ -f /backup/service.sql ]; then oci os object put --auth instance_principal -ns "$OS_NAMESPACE" -bn "$BUCKET" --file /backup/service.sql --name "service/$(date +%u).sql" --force; fi']
+                 envFrom: [{configMapRef: {name: pacto-backup}}]
                  volumeMounts:
                    - {name: backup, mountPath: /backup}
                    - {name: registry, mountPath: /var/lib/registry, readOnly: true}
@@ -234,18 +443,24 @@ Commands read on 2026-12-20 from:
 ## Risks
 
 - Oracle may reclaim an Always Free instance whose 95th-percentile CPU, network and memory stay under 20 % for 7 days.
-- A1 capacity can be unavailable in a region (out of host capacity); the recipe stops at that step and resumes with --from.
-- Back up off the host: the recipe schedules a nightly backup to the bucket you name.
+- A1 capacity can be unavailable in a region (out of host capacity); the launch step tries again for about 15 minutes, then stops with no VM launched, and resumes with --from.
+- With no domain, 443 and 80 are open to the internet: every route but sign-in, its callback and the static assets needs sign-in, and 80 only answers the ACME challenge and redirects to HTTPS.
+- With no domain, the name comes from sslip.io, which says it is for development only and that a name is lost for good on a takedown notice: pass --input domain= for production.
+- The sslip.io name follows the VM's ephemeral public IP: it survives a stop and start, and a new VM gets a new name.
+- Let's Encrypt issues at most 5 certificates a week for the same name: reinstalling the cluster more often than that leaves the dashboard without one until the week passes.
+- Back up off the host: the recipe schedules a nightly backup to a private bucket in the compartment, inside the 20 GB and 50,000 requests a month Always Free gives Object Storage.
 - The nightly backup dumps PostgreSQL only once the Secret pacto-backup-db in pacto-operator-system holds the service database's connection URI under the key uri.
 - A step that fails part way can leave what it already created: check the provider's console before you resume with --from.
 
 ## Check the setup
 
 ```bash
-export KUBECONFIG=~/.pacto/bootstrap/<domain>/kubeconfig
-kubectl -n pacto-operator-system get deploy pacto-operator pacto-dashboard cloudflared
+S=~/.pacto/bootstrap/oracle-<region>
+export KUBECONFIG=$S/kubeconfig
+. $S/hostname.env
+kubectl -n pacto-operator-system get deploy pacto-operator pacto-dashboard
 kubectl -n pacto-operator-system get cronjob pacto-backup
-curl -fsS https://<domain>/health
+curl -fsS https://$HOST/health
 ```
 
 When all three answer, mark the readiness claim `setup-host` done.
