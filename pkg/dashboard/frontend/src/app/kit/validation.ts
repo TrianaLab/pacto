@@ -28,6 +28,28 @@ export const shellArg = (v: string) => (/^[A-Za-z0-9_./:=@%+-]+$/.test(v) ? v : 
 // shown: a message a field shows while the person types only once they left the field or tried the action (no "No team is
 // called bil" mid-word); the action's enabled state reads the result at once either way
 export const shown = (why: string, f: { touched?: boolean; tried?: boolean }) => (f.touched || f.tried ? why : '');
+// pristine (r5 C18, owner decision 2026-12-30): the same rule over a plan's refusals. A required value not given yet (the
+// server's ParameterRequired, pending) is a hint (role=status) until the person pressed the action that uses it; it never
+// holds that action. Pressing it (press) with a pending value left marks the refusals standing then as tried, starts
+// nothing (no drawer, no preview), and shown moves them into the alert. Every other refusal holds the action and is the
+// alert at once. A refusal that appears after the press (another block added) starts as a hint again.
+type Judged = { code?: string; path?: string; message?: string };
+export const isPending = (r: Judged) => r.code === 'ParameterRequired';
+const keyOf = (r: Judged) => `${r.code}\u0000${r.path ?? ''}\u0000${r.message ?? ''}`;
+export function pristine<R extends Judged>(rs: readonly R[], tried: ReadonlySet<string>) {
+  const holds = rs.filter((r) => !isPending(r)), pending = rs.filter(isPending);
+  const on = (r: R) => !isPending(r) || tried.has(keyOf(r));
+  return { holds, pending, alert: rs.filter(on), hint: rs.filter((r) => !on(r)) };
+}
+// holding: the words an action waits on, the first refusal that holds it (a pending value never does)
+export const holding = (rs: readonly Judged[]) => rs.find((r) => !isPending(r))?.message ?? '';
+// press: the one handler of an action under the pristine rule: the new tried set when a pending value is left (the action
+// does not run), else the action runs and tried is kept
+export function press(rs: readonly Judged[], tried: ReadonlySet<string>, act: () => unknown): ReadonlySet<string> {
+  const pending = rs.filter(isPending);
+  if (!pending.length) { act(); return tried; }
+  return new Set([...tried, ...pending.map(keyOf)]);
+}
 // prefilled: a field that starts with a suggestion offers it as a placeholder, never as a value typing appends to
 // ('eu-stagingPayments Asia #1'); a form uses the value when the field is left empty
 export const valueOr = (typed: string, suggestion: string) => typed.trim() || suggestion;
