@@ -11,6 +11,7 @@ package dashboard
 import (
 	"cmp"
 	"context"
+	"crypto/tls"
 	"fmt"
 	"io/fs"
 	"log/slog"
@@ -50,6 +51,8 @@ const ContentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 
 	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
 
 // securityHeaders sets the headers every answer carries, signed in or not.
+// An answer that reached the browser over HTTPS also keeps it on HTTPS for a
+// year; one over plain HTTP (a local dashboard) never pins the scheme.
 func securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
@@ -57,8 +60,50 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
+		if requestIsHTTPS(r.TLS, r.Header.Get) {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// requestIsHTTPS reports whether a request reached the dashboard over HTTPS:
+// on a TLS connection, or through a proxy that terminated TLS and says so in
+// X-Forwarded-Proto. It is the package's one read of that header.
+func requestIsHTTPS(conn *tls.ConnectionState, header func(string) string) bool {
+	return conn != nil || header("X-Forwarded-Proto") == "https"
+}
+
+// OutsideAccess is what lets a caller through a route mounted before sign-in.
+type OutsideAccess int
+
+const (
+	// Bearer: the handler refuses a request without its own credential.
+	Bearer OutsideAccess = iota
+	// Public: the handler serves a document built from no fleet read, the
+	// same to everyone.
+	Public
+)
+
+// OutsideRoute is a handler mounted before sign-in and the claim it makes
+// about who it answers.
+type OutsideRoute struct {
+	Handler http.Handler
+	Access  OutsideAccess
+}
+
+// UIFile reports whether a path names a file of ui, the paths the identity
+// layer may serve without a session. A directory or a path that is not clean
+// is never a file.
+func UIFile(ui fs.FS) func(path string) bool {
+	return func(p string) bool {
+		name, ok := strings.CutPrefix(p, "/")
+		if ui == nil || !ok || !fs.ValidPath(name) {
+			return false
+		}
+		info, err := fs.Stat(ui, name)
+		return err == nil && !info.IsDir()
+	}
 }
 
 // Options configures a [Server]. Every field is optional.
@@ -219,11 +264,11 @@ type Options struct {
 	// Now is the server's clock: the stats window and its buckets, and when
 	// a preview starts or an extend moves its end; nil is time.Now.
 	Now func() time.Time
-	// Outside are handlers mounted before sign-in, by path pattern. Each path
-	// either serves public metadata (GET-only, static JSON, no fleet data) or
-	// refuses a request without its credential: the session guard never runs
-	// for them. CORS and the security headers still do.
-	Outside map[string]http.Handler
+	// Outside are handlers mounted before sign-in, by path pattern. Each one
+	// claims its access: Public serves a document built from no fleet read,
+	// Bearer refuses a request without its credential. The session guard never
+	// runs for them; CORS and the security headers still do.
+	Outside map[string]OutsideRoute
 	// MCPServed and MCPSource say whether the host serves MCP beside the
 	// dashboard, and where, for capabilities.installation.mcp. An empty
 	// source keeps the default text.
@@ -389,8 +434,8 @@ func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	mux.Handle("/", http.FileServer(http.FS(s.opts.UI)))
 	if len(s.opts.Outside) > 0 {
 		top := http.NewServeMux()
-		for pattern, h := range s.opts.Outside {
-			top.Handle(pattern, h)
+		for pattern, o := range s.opts.Outside {
+			top.Handle(pattern, o.Handler)
 		}
 		top.Handle("/", handler)
 		handler = top

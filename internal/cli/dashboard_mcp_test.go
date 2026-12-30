@@ -86,7 +86,7 @@ type dashMCPWorld struct {
 	tokens   []string // the bearer of every client built
 	reviewed []string // every token a TokenReview body carried
 	created  []string // the bearer of every client that created an Operation
-	outside  map[string]http.Handler
+	outside  map[string]dashboard.OutsideRoute
 	fleet    *fleet.Query // nil: viewFleet
 }
 
@@ -174,7 +174,7 @@ func newDashMCPWorld(t *testing.T, tune func(v *viper.Viper)) *dashMCPWorld {
 	return w
 }
 
-func (w *dashMCPWorld) build(t *testing.T) (map[string]http.Handler, error) {
+func (w *dashMCPWorld) build(t *testing.T) (map[string]dashboard.OutsideRoute, error) {
 	t.Helper()
 	q := w.fleet
 	if q == nil {
@@ -189,7 +189,7 @@ func (w *dashMCPWorld) mcp(t *testing.T) http.Handler {
 	outside, err := w.build(t)
 	expect(t, err == nil, "dashboard mcp: %v", err)
 	w.outside = outside
-	return outside["/mcp"]
+	return outside["/mcp"].Handler
 }
 
 func (w *dashMCPWorld) clientTokens() []string {
@@ -610,11 +610,11 @@ func TestDashboardMCPMountsOutsideSignIn(t *testing.T) {
 func TestDashboardMCPKeepsMemberRoute(t *testing.T) {
 	w := newDashMCPWorld(t, nil)
 	member := http.NotFoundHandler()
-	opts := dashboard.Options{Outside: map[string]http.Handler{memberlink.Path: member}}
+	opts := dashboard.Options{Outside: map[string]dashboard.OutsideRoute{memberlink.Path: {Handler: member}}}
 	_, err := mountDashboardMCP(w.v, app.NewService(nil, nil), "v", nil, w.id, func(context.Context) (*fleet.Query, error) { return viewFleet(t), nil }, nil, w.d, &opts)
 	expect(t, err == nil, "mount: %v", err)
 	_, hasMCP := opts.Outside["/mcp"]
-	expect(t, hasMCP && opts.Outside[memberlink.Path] != nil && opts.MCPServed, "outside routes: %v", opts.Outside)
+	expect(t, hasMCP && opts.Outside[memberlink.Path].Handler != nil && opts.MCPServed, "outside routes: %v", opts.Outside)
 }
 
 // TestDashboardMCPServesSubscriptions: the dashboard's /mcp is live: an
@@ -636,8 +636,8 @@ func TestDashboardMCPServesSubscriptions(t *testing.T) {
 func TestDashboardServesAgentContext(t *testing.T) {
 	out := withAgentContext(nil)
 	mux := http.NewServeMux()
-	for p, h := range out {
-		mux.Handle(p, h)
+	for p, o := range out {
+		mux.Handle(p, o.Handler)
 	}
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/llms.txt", nil))

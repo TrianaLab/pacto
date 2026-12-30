@@ -52,7 +52,7 @@ type connectInput struct {
 // its /mcp is served at.
 func (in *connectInput) Resolve(ctx huma.Context) []error {
 	scheme := "http"
-	if ctx.TLS() != nil || ctx.Header("X-Forwarded-Proto") == "https" {
+	if requestIsHTTPS(ctx.TLS(), ctx.Header) {
 		scheme = "https"
 	}
 	in.base = scheme + "://" + ctx.Host()

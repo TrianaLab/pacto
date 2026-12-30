@@ -223,7 +223,7 @@ func TestOpenMode(t *testing.T) {
 func TestSharedModeGatesTheAPI(t *testing.T) {
 	f := newIdP(t)
 	o := newTestOIDC(t, f)
-	h := NewShared(o, nil).Middleware(echo(&State{}))
+	h := NewShared(o, nil).WithStatic(func(p string) bool { return p == "/assets/index.js" }).Middleware(echo(&State{}))
 	c := cookieNamed(t, login(t, o, f, ""), SessionCookie)
 	get := func(path string, cookie bool) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, "https://dash.example"+path, nil)
@@ -238,7 +238,8 @@ func TestSharedModeGatesTheAPI(t *testing.T) {
 		"/api/refresh": http.StatusUnauthorized, "/api/delivery/stages": http.StatusUnauthorized, "/metrics": http.StatusUnauthorized,
 		"/api/backstage/entities": http.StatusUnauthorized, "/health": http.StatusTeapot,
 		"/api/session": http.StatusTeapot, "/auth/login": http.StatusTeapot,
-		"/": http.StatusTeapot, "/assets/index.js": http.StatusTeapot,
+		"/": http.StatusTeapot, "/assets/index.js": http.StatusTeapot, "/openapi.json": http.StatusUnauthorized,
+		"/docs": http.StatusUnauthorized, "/somewhere": http.StatusUnauthorized,
 	} {
 		out := get(path, false)
 		if out.Code != want {
@@ -457,9 +458,24 @@ func TestNeedsSessionCoversBadge(t *testing.T) {
 			t.Errorf("%s answers differently: %v %q", path, out.Header(), out.Body)
 		}
 	}
-	if !needsSession("/badge/x/ci-plan.svg") || needsSession("/badges") {
-		t.Error("needsSession covers exactly the /badge/ prefix")
+}
+
+// TestPublicPathDeniesByDefault: shared mode answers a signed-out caller on a
+// short list of paths and the files of the UI; every other path, one no route
+// serves included, needs a session, so a new route is never public by accident.
+func TestPublicPathDeniesByDefault(t *testing.T) {
+	d := NewShared(nil, NewTokenLogin((&bearerFake{}).review, Lifetime{Idle: time.Minute, Max: time.Hour})).
+		WithStatic(func(p string) bool { return p == "/assets/index.js" })
+	for _, p := range []string{"/x", "/api/anything", "/metrics", "/badge/x", "/badge/x/ci-plan.svg", "/openapi.json", "/docs",
+		"/schemas/X.json", "/api/backstage/entities", "/assets/", "/auth/../api/fleet/services", "//api/session", "/mcp"} {
+		expect(t, !d.publicPath(p), "%s needs a session", p)
 	}
+	for _, p := range []string{"/", "/health", "/api/session", "/auth/callback", "/auth/token", "/assets/index.js"} {
+		expect(t, d.publicPath(p), "%s is public", p)
+	}
+	expect(t, !NewShared(nil, d.tokens).publicPath("/assets/index.js"), "without a UI no asset is public")
+	rec := serve(d.Middleware(echo(&State{})), httptest.NewRequest(http.MethodGet, "https://dash.example/no-such-route", nil))
+	expect(t, rec.Code == http.StatusUnauthorized && strings.Contains(rec.Body.String(), "LoginRequired"), "an unknown path: %d %s", rec.Code, rec.Body)
 }
 
 // TestBearerReaderReadsFederation (KB-S14-4): a parent reads the federation

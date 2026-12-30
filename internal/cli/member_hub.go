@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"maps"
-	"net/http"
 	"net/url"
 	"slices"
 	"strings"
@@ -19,6 +18,7 @@ import (
 	"github.com/spf13/viper"
 
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/evidenceenvelope"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -137,11 +137,11 @@ func (m *memberHub) reviewer(uid string) authn.Review {
 // outside is the one dashboard route mounted before sign-in for members:
 // the signed nonce authenticates a member, never a session. Nil without a
 // hub.
-func (m *memberHub) outside() map[string]http.Handler {
+func (m *memberHub) outside() map[string]dashboard.OutsideRoute {
 	if m == nil {
 		return nil
 	}
-	return map[string]http.Handler{memberlink.Path: m.hub}
+	return map[string]dashboard.OutsideRoute{memberlink.Path: {Handler: m.hub, Access: dashboard.Bearer}}
 }
 
 // linksFunc is the fleet's member link facts over the hub, nil without one.

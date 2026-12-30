@@ -21,7 +21,7 @@ func outsideServer(t *testing.T, guarded *int) string {
 	}
 	outside := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("outside")) })
 	return serveOptions(t, Options{Fleet: fleetOf(viewQuery(t)), Auth: &Auth{Routes: http.NotFoundHandler(), Middleware: guard},
-		Outside: map[string]http.Handler{"/agents": outside}})
+		Outside: map[string]OutsideRoute{"/agents": {Handler: outside}}})
 }
 
 func TestOutsideRoutesSkipSessionGuard(t *testing.T) {

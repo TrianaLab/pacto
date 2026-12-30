@@ -95,7 +95,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	}
 	switch {
 	case o != nil || t != nil:
-		id.auth = authn.NewShared(o, t).AcceptBearer(review).WithSigner(id.signing.login())
+		id.auth = authn.NewShared(o, t).AcceptBearer(review).WithSigner(id.signing.login()).WithStatic(dashboard.UIFile(dashboard.EmbeddedUI()))
 		home := newHomeCluster(cluster, d)
 		id.viewer, id.homeUID = clusterViewer(entries, home, d, mode, namespaces, members), home.UID
 	case netguard.IsLoopback(host):

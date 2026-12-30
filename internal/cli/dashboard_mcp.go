@@ -55,7 +55,7 @@ func mountDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos [
 	// Added to, never replacing, the routes already outside sign-in (the
 	// member review channel).
 	if opts.Outside == nil {
-		opts.Outside = map[string]http.Handler{}
+		opts.Outside = map[string]dashboard.OutsideRoute{}
 	}
 	maps.Copy(opts.Outside, outside)
 	opts.MCPServed, opts.MCPSource = true, dashboardMCPSourceFor(v, id)
@@ -79,7 +79,7 @@ func dashboardMCPSourceFor(v *viper.Viper, id *dashboardIdentity) string {
 // request carries a bearer the handlers verify themselves, so they mount
 // outside the session guard (dashboard.Options.Outside).
 func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []string, id *dashboardIdentity, src pactomcp.FleetQuerySource,
-	prov *app.ProvenanceChecker, read func(context.Context, []string) (stats.RecordSet, error), d deps, audit *auditlog.Reader) (map[string]http.Handler, error) {
+	prov *app.ProvenanceChecker, read func(context.Context, []string) (stats.RecordSet, error), d deps, audit *auditlog.Reader) (map[string]dashboard.OutsideRoute, error) {
 	issuer, resource, exchange := v.GetString("dashboard.oidc-issuer-url"), v.GetString("dashboard.mcp-url"), v.GetString("dashboard.mcp-exchange-audience")
 	if err := checkDashboardMCP(id, issuer, resource, exchange); err != nil {
 		return nil, err
@@ -132,7 +132,11 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 		s.issuer = issuer
 	}
 	h := mcpHandler(s)
-	return map[string]http.Handler{"/mcp": h, "/.well-known/oauth-protected-resource": h, "/.well-known/oauth-protected-resource/mcp": h}, nil
+	// The RFC 9728 metadata names the resource and its issuer, read from the
+	// request and the flags, never from the fleet.
+	meta := dashboard.OutsideRoute{Handler: h, Access: dashboard.Public}
+	return map[string]dashboard.OutsideRoute{"/mcp": {Handler: h, Access: dashboard.Bearer},
+		"/.well-known/oauth-protected-resource": meta, "/.well-known/oauth-protected-resource/mcp": meta}, nil
 }
 
 // factsRecords is the run records pacto_fleet_facts counts its metrics over,
@@ -304,15 +308,15 @@ func dashboardMCPImpact(svc *app.Service, prov *app.ProvenanceChecker) func(cont
 // --for http prints (docs/llms.txt), which the Agents panel links to, served
 // by the dashboard itself so the link answers on any host. It is static public
 // text with no fleet data, so it sits outside sign-in.
-func withAgentContext(outside map[string]http.Handler) map[string]http.Handler {
+func withAgentContext(outside map[string]dashboard.OutsideRoute) map[string]dashboard.OutsideRoute {
 	if outside == nil {
-		outside = map[string]http.Handler{}
+		outside = map[string]dashboard.OutsideRoute{}
 	}
 	served, _ := pactomcp.ServedOver("http", true, true)
 	text := pactomcp.AgentContext(served)
-	outside["GET /llms.txt"] = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	outside["GET /llms.txt"] = dashboard.OutsideRoute{Access: dashboard.Public, Handler: http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		_, _ = io.WriteString(w, text)
-	})
+	})}
 	return outside
 }

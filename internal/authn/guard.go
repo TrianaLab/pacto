@@ -30,8 +30,9 @@ const launchCookie = "pacto-launch"
 // one, a same-origin Origin.
 //
 // Shared: people sign in, with OIDC or by pasting a Kubernetes bearer token
-// (TokenLogin), before the dashboard answers anything about the fleet. Every API endpoint and /metrics need a session; the static UI,
-// /health, /api/session and /auth/* stay open, so the page can load, show its
+// (TokenLogin), before the dashboard answers anything about the fleet. Every
+// path needs a session but a short public list (see publicPath): the static
+// UI, /health, /api/session and /auth/*, so the page can load, show its
 // sign-in screen and sign the person in. Every mutating request that carries
 // the session cookie must come with the session's CSRF header and a
 // same-origin Origin.
@@ -62,6 +63,12 @@ type Dashboard struct {
 	bearerReview TokenReview
 	// signer runs the signing login; nil serves no /auth/sign.
 	signer *Signer
+	// static reports whether a path is a file of the served UI; nil: none is.
+	static func(path string) bool
+	// limit counts refused sign-ins per client address: the token form and
+	// the OIDC callback, the two that ask the cluster or the identity
+	// provider. /auth/login only redirects.
+	limit signInLimit
 }
 
 // NewOpen is a shared dashboard without sign-in, answering on the names
@@ -101,6 +108,13 @@ func (d *Dashboard) WithSigner(s *Signer) *Dashboard {
 	return d
 }
 
+// WithStatic names the files of the UI the dashboard serves, which shared
+// mode answers without a session. It returns d.
+func (d *Dashboard) WithStatic(static func(path string) bool) *Dashboard {
+	d.static = static
+	return d
+}
+
 // Local reports whether this is local mode.
 func (d *Dashboard) Local() bool { return !d.SignsIn() && !d.open }
 
@@ -114,17 +128,17 @@ func (d *Dashboard) Routes() http.Handler {
 	mux := http.NewServeMux()
 	if d.oidc != nil {
 		mux.HandleFunc("GET /auth/login", d.oidc.Login)
-		mux.HandleFunc("GET /auth/callback", func(w http.ResponseWriter, r *http.Request) {
+		mux.HandleFunc("GET /auth/callback", d.limit.wrap(func(w http.ResponseWriter, r *http.Request) {
 			d.endToken(r) // an identity provider sign-in replaces a token session
 			d.oidc.Callback(w, r)
-		})
+		}))
 	}
 	if d.signer != nil {
 		mux.HandleFunc("GET /auth/sign", d.signer.Start)
 		mux.HandleFunc("GET /auth/sign/callback", d.signer.Callback)
 	}
 	if d.tokens != nil {
-		mux.HandleFunc("POST /auth/token", d.tokens.Login)
+		mux.HandleFunc("POST /auth/token", d.limit.wrap(d.tokens.Login))
 	}
 	if d.SignsIn() {
 		mux.HandleFunc("POST /auth/logout", func(w http.ResponseWriter, r *http.Request) {
@@ -303,12 +317,20 @@ func (d *Dashboard) refuseLocal(r *http.Request, st State) string {
 	return ""
 }
 
-// needsSession: the paths shared mode answers only to a signed-in caller, every
-// API endpoint, /metrics and the badges under /badge/. /api/session stays open
-// so the page can tell it is signed out; the static UI, /health and /auth/*
-// hold no fleet data.
-func needsSession(path string) bool {
-	return path == "/metrics" || strings.HasPrefix(path, "/badge/") || (strings.HasPrefix(path, "/api/") && path != "/api/session")
+// publicPath reports whether shared mode answers p to a signed-out caller. It
+// denies by default: only /health, /api/session (the page has to know it is
+// signed out), /auth/* (sign-in, callback, token form, logout), / and the
+// files of the UI hold no fleet data. A path that is not already clean is
+// never public, so no ".." walks from a public prefix to another route.
+func (d *Dashboard) publicPath(p string) bool {
+	if path.Clean(p) != p {
+		return false
+	}
+	switch {
+	case p == "/", p == "/health", p == "/api/session", strings.HasPrefix(p, "/auth/"):
+		return true
+	}
+	return d.static != nil && d.static(p)
 }
 
 // refuseShared says why a shared dashboard refuses a request, or "". With a
@@ -411,7 +433,7 @@ func (d *Dashboard) shared(w http.ResponseWriter, r *http.Request) (State, bool)
 	}
 	_, hasCookie := r.Cookie(SessionCookie)
 	st := d.sessionState(r)
-	if !st.SignedIn && needsSession(r.URL.Path) {
+	if !st.SignedIn && !d.publicPath(r.URL.Path) {
 		loginRequired(w)
 		return State{}, false
 	}

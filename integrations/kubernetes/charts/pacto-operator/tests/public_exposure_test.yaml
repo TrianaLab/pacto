@@ -1,0 +1,78 @@
+# The Oracle recipe's default path (no domain) serves the dashboard on a
+# public sslip.io name: the solo profile plus the recipe's public.yaml. Only
+# the dashboard is reachable from the internet; everything else stays on
+# ClusterIP or behind the SSH tunnel.
+suite: public exposure of the solo profile
+templates:
+  - templates/dashboard-ingress.yaml
+  - templates/dashboard-httproute.yaml
+  - templates/dashboard-service.yaml
+  - templates/evidence-ingress.yaml
+  - templates/evidence-httproute.yaml
+  - templates/evidence-service.yaml
+  - templates/metrics-service.yaml
+  - templates/delivery/metrics.yaml
+  - templates/idp/flux.yaml
+  - templates/idp/crossplane.yaml
+  - charts/zot/templates/service.yaml
+  - charts/zot/templates/ingress.yaml
+  - charts/zot/templates/httproute.yaml
+release:
+  name: pacto-operator
+  namespace: pacto-operator-system
+capabilities:
+  apiVersions:
+    - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+values:
+  - ../values-solo.yaml
+  - values/public-sslip.yaml
+set:
+  fullnameOverride: pacto-operator
+tests:
+  - it: routes the public name only to the dashboard Service on 3000, over TLS
+    template: templates/dashboard-ingress.yaml
+    asserts:
+      - hasDocuments: {count: 1}
+      - equal: {path: 'spec.rules[0].host', value: 1-2-3-4.sslip.io}
+      - lengthEqual: {path: spec.rules, count: 1}
+      - lengthEqual: {path: 'spec.rules[0].http.paths', count: 1}
+      - equal: {path: 'spec.rules[0].http.paths[0].backend.service', value: {name: pacto-operator-dashboard, port: {number: 3000}}}
+      - equal: {path: 'spec.tls[0].hosts', value: [1-2-3-4.sslip.io]}
+      - equal:
+          path: metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"]
+          value: pacto-operator-system-https-redirect@kubernetescrd
+
+  - it: renders no other Ingress or HTTPRoute
+    asserts:
+      - hasDocuments: {count: 0}
+        template: templates/dashboard-httproute.yaml
+      - hasDocuments: {count: 0}
+        template: templates/evidence-ingress.yaml
+      - hasDocuments: {count: 0}
+        template: templates/evidence-httproute.yaml
+      - hasDocuments: {count: 0}
+        template: charts/zot/templates/ingress.yaml
+      - hasDocuments: {count: 0}
+        template: charts/zot/templates/httproute.yaml
+      - hasDocuments: {count: 0}
+        template: templates/evidence-service.yaml
+
+  - it: keeps the dashboard, registry and metrics Services off node ports and load balancers
+    asserts:
+      - equal: {path: spec.type, value: ClusterIP}
+        template: templates/dashboard-service.yaml
+      - equal: {path: spec.type, value: ClusterIP}
+        template: charts/zot/templates/service.yaml
+      - notExists: {path: spec.type}
+        template: templates/metrics-service.yaml
+      - notExists: {path: spec.type}
+        template: templates/delivery/metrics.yaml
+
+  - it: keeps the Services the platform installs off node ports and load balancers
+    asserts:
+      - notExists: {path: spec.type}
+        template: templates/idp/crossplane.yaml
+        documentSelector: {path: kind, value: Service, matchMany: true}
+      - equal: {path: spec.type, value: ClusterIP}
+        template: templates/idp/flux.yaml
+        documentSelector: {path: kind, value: Service, matchMany: true}

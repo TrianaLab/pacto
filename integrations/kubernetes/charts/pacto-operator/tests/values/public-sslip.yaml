@@ -1,0 +1,17 @@
+# The public.yaml the Oracle recipe writes on its default path (oracle.md step 7).
+platform:
+  certManager:
+    install: true
+dashboard:
+  ingress:
+    enabled: true
+    className: traefik
+    annotations:
+      cert-manager.io/cluster-issuer: letsencrypt
+      traefik.ingress.kubernetes.io/router.middlewares: pacto-operator-system-https-redirect@kubernetescrd
+    hosts:
+      - host: 1-2-3-4.sslip.io
+        paths: [{path: /, pathType: Prefix}]
+    tls:
+      - hosts: [1-2-3-4.sslip.io]
+        secretName: pacto-dashboard-tls
