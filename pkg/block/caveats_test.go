@@ -38,3 +38,16 @@ func TestBuildLevelsAreTheDashboards(t *testing.T) {
 		}
 	}
 }
+
+// TestLevelNameOutsideTheLevels: a level no builder level holds reads as the
+// platform plane.
+func TestLevelNameOutsideTheLevels(t *testing.T) {
+	for _, l := range []int{0, len(BuildLevels) + 1} {
+		if got := LevelName(l); got != "platform plane" {
+			t.Errorf("LevelName(%d) = %q", l, got)
+		}
+	}
+	if got := LevelName(1); !strings.HasPrefix(got, "level 1, ") {
+		t.Errorf("LevelName(1) = %q", got)
+	}
+}
