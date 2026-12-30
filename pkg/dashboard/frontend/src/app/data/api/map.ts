@@ -12,8 +12,11 @@ import type { MapEdge, MapNode } from '../../../lib/fleetMap/lens.ts';
 export const MAX_PARALLEL = 4;
 /** Group pages kept. */
 export const LRU_SIZE = 64;
-/** Nodes asked for a request (the server's default page). */
-export const PAGE_LIMIT = 1000;
+/** Nodes asked for a request: the server's largest page (pkg/fleet MaxMapNodes). The map joins every node of a group onto
+ *  its drawing, so a group is read whole in one answer; paging is only the transport past that bound, never a list whose
+ *  total a label owes (stress home-security: a domain of 1242 at x1000 read as two pages of a list no label counted). */
+// ponytail: a group past 5000 nodes still walks pages; raise the server's bound if one ever must arrive in one answer.
+export const PAGE_LIMIT = 5000;
 
 export type GroupBy = 'domain' | 'team' | 'environment';
 /** The address's Group by (?group=domain|team|env); an old link's cluster grouping reads as environment, where clusters nest. */

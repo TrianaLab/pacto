@@ -1,6 +1,6 @@
 // The map adapter keeps the Svelte store's behaviour (its tests, run against the plain port) and tells the map to redraw.
 import { describe, it, expect, vi } from 'vitest';
-import { FleetMapStore, LRU_SIZE, MAX_PARALLEL, type Fetchers } from './map.ts';
+import { FleetMapStore, LRU_SIZE, MAX_PARALLEL, PAGE_LIMIT, type Fetchers } from './map.ts';
 import { mapAnswer, nodesPage } from '../../../lib/fleetMap/testkit.ts';
 import type { FleetMapNodesPage } from '../../../lib/api.ts';
 
@@ -43,6 +43,23 @@ describe('fleet map store', () => {
     // A cached group is never asked for again.
     s.request(1, ['a']);
     expect(fetchers.nodes).toHaveBeenCalledTimes(5);
+  });
+
+  // the map joins a group's every node onto its drawing: it asks the server's largest page (fleet.MaxMapNodes), so a group
+  // within it arrives whole in one answer and no read is a paged list whose total a label would owe (stress home-security)
+  it('reads a group within the server bound in one answer', async () => {
+    const fetchers: Fetchers = {
+      map: async () => mapAnswer(),
+      nodes: vi.fn(async (q) => nodesPage(q.group, Array.from({ length: Math.min(q.limit ?? 1000, 1242) }, () => ({})), { limit: q.limit, total: 1242, truncated: (q.limit ?? 1000) < 1242 })),
+    };
+    const s = new FleetMapStore(fetchers);
+    await s.load();
+    s.request(1, ['big']);
+    await tick(); await tick();
+    expect(PAGE_LIMIT).toBe(5000);
+    expect(fetchers.nodes).toHaveBeenCalledTimes(1);
+    expect(fetchers.nodes).toHaveBeenCalledWith(expect.objectContaining({ limit: 5000, offset: 0 }));
+    expect(s.page('big')?.nodes).toHaveLength(1242);
   });
 
   it('reads every page of a large group', async () => {
