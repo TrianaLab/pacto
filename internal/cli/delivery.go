@@ -286,7 +286,7 @@ func addRequestFlags(cmd *cobra.Command) {
 		"delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it")
 	_ = cmd.RegisterFlagCompletionFunc("type", staticCompletions(types...))
 	cmd.Flags().String("to", "", "where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), "+
-		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); "+
+		"where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery status --view candidates --stage <stage>); "+
 		"for "+delivery.TypeAutonomy+" a level (observe, advise, auto-nonbreaking or autonomous); "+
 		"for "+delivery.TypeProvision+" a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)")
 	cmd.Flags().String("from", "", "where the Stage is now: a digest, a level for "+delivery.TypeAutonomy+" or a contract reference for "+delivery.TypeProvision+
@@ -392,6 +392,9 @@ func newDeliveryPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 			if err != nil {
 				return err
 			}
+			if err := writePlanOut(cmd, plan); err != nil {
+				return err
+			}
 			return formatResult(cmd, v.GetString(outputFormatKey), plan, func() error {
 				if plan.Members != nil {
 					printMemberPlan(cmd.OutOrStdout(), *plan.Members)
@@ -403,6 +406,7 @@ func newDeliveryPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 		},
 	}
 	addRequestFlags(cmd)
+	addPlanOut(cmd)
 	return cmd
 }
 
@@ -1416,6 +1420,9 @@ func newDeliveryUndoCommand(v *viper.Viper, d deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if err := writePlanOut(cmd, u); err != nil {
+				return err
+			}
 			return formatResult(cmd, v.GetString(outputFormatKey), u, func() error {
 				w := cmd.OutOrStdout()
 				_, _ = fmt.Fprintf(w, "undo %s: %s: %s\n", u.Operation, u.Kind, u.Note)
@@ -1428,6 +1435,7 @@ func newDeliveryUndoCommand(v *viper.Viper, d deps) *cobra.Command {
 		},
 	}
 	cmd.Flags().String("stage", "", "the operation's Stage, needed only when the Operation was deleted and must be found in the records")
+	addPlanOut(cmd)
 	return cmd
 }
 

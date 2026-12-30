@@ -100,7 +100,7 @@ func TestFleetProvidersClusterColumnOnlyWithManyClusters(t *testing.T) {
 }
 
 func TestFleetProvidersNoKubernetesSource(t *testing.T) {
-	res := cliJSON(t, []string{"--local", t.TempDir()}, "fleet", "providers")
+	res := cliJSON(t, emptyFleetSource(t), "fleet", "providers")
 	expect(t, strings.Contains(res, `"providers": []`) && strings.Contains(res, fleet.ProductSchemaVersion), "pacto fleet providers json: %s", res)
 	out, _ := providersText(t, providersQuery(t, fleet.NewMemorySource("local", "local", &fleet.Collection{})).Providers())
 	expect(t, strings.TrimSpace(out) == "No providers detected: this view reads no Kubernetes cluster (add --k8s)", "no k8s:\n%s", out)

@@ -283,7 +283,7 @@ func TestDeliveryCommandReadVerbs(t *testing.T) {
 		{"text", append(plan, "--to", "v2"), false, []string{"-> " + cliB}},
 		{"text", append(plan, "--to", "1.0.0"), false, []string{"-> " + cliB}},
 		{"text", append(plan, "--to", "9.9.9"), true, []string{`no version "9.9.9" was published for Stage prod/payments-prod. It may take 1.0.0 (` + cliB + ")",
-			"pacto delivery candidates --stage <stage>"}},
+			"pacto delivery status --view candidates --stage <stage>"}},
 		{"text", plan, true, []string{"to is required: name the version to move to"}},
 		{"text", []string{"candidates", "-n", "prod", "--stage", "payments-prod"}, false, []string{
 			"stage prod/payments-prod (payments) runs " + cliA + ", candidates from the candidate OCIRepository payments", "VERSION", "1.0.0", cliB}},

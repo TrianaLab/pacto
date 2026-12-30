@@ -124,6 +124,9 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 				q.Gate, q.Exit, q.Reason = gate, code, reason
 				printed = &q
 			}
+			if err := writePlanOut(cmd, printed); err != nil {
+				return err
+			}
 			if err := printCI(cmd, svc, v.GetString(outputFormatKey), printed, row, results[explain], root, bundles); err != nil {
 				return err
 			}
@@ -136,6 +139,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 	cmd.Flags().String("registry", "", "registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform")
 	cmd.Flags().String("fail-on", ci.FailOnBreaking, "which plan exits non-zero: breaking (a blocked row, which includes a declared consumer that does not accept a BREAKING change), "+
 		"running (a declared consumer seen running nowhere exits 2) or unverified (an unverified plan exits 1 too)")
+	addPlanOut(cmd)
 	cmd.Flags().String("explain", "", "explain one service's row: its folder, baseline, why it changed, its inferred fields and its consumers")
 	cmd.Flags().Bool("publish", false, "publish every changed service, on the merged commit only")
 	cmd.Flags().StringArray("image", nil, "with --publish: the image <service> deploys, pinned by digest, as <service>=<repo>@sha256:...; Pacto builds, signs and copies none. A bare <repo>@sha256:... needs exactly one changed service")

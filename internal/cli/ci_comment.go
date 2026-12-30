@@ -38,7 +38,7 @@ func newCICommentCommand() *cobra.Command {
 			"An API error is reported and never fails the step: the gate decides the job.",
 
 		Example: `  # Render the comment for a plan
-  pacto ci --output-format json > plan.json
+  pacto ci --out plan.json
   pacto ci comment plan.json --dashboard-url https://pacto.acme.io --commit "$GITHUB_SHA"
 
   # Post it on the pull request from a GitHub Actions job

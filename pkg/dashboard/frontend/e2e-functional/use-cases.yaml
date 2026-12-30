@@ -68,7 +68,7 @@ usecases:
     actions: [The catalog, Offer to teams, Save as a golden path, Import a catalog, Import an interface, Import an adapter, Install a producer, Copy reference, Your own, Continue with this release, Continue to choices]
     sections: ['A producer hosted by Pacto', 'Producers Pacto installs', 'Build from scratch', 'Starter catalog', 'Create ▾', 'Create flow', 'Code in every builder path', 'Federation']
     ops: [block-check, block-get, block-list, block-plan, block-publish]
-    cli: [pacto block, pacto block check, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
+    cli: [pacto block, pacto validate, pacto block get, pacto block list, pacto block publish, pacto block starter, pacto block test]
     mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test]
     stories: [463, 515-S5b, 515-S8, 512-S7b, 515-S13]
     docs: [Create infrastructure]
@@ -119,7 +119,7 @@ usecases:
     actions: [test, prod, prod-eu, prod-us, edge-cluster/staging, Temporary]
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-steps, delivery-inflight, delivery-ladder-confirm]
-    cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery steps, pacto delivery types, pacto delivery candidates, pacto delivery targets, pacto delivery targets publish]
+    cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery targets, pacto delivery targets publish]
     mcp: [pacto_promote, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_steps, pacto_delivery_candidates]
     stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
     docs: [Deliver a change]
@@ -181,7 +181,7 @@ usecases:
     actions: [The platform, test, prod, + New environment, + New ladder]
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
-    cli: [pacto delivery environments, pacto delivery lifecycle, pacto block preview]
+    cli: [pacto delivery status, pacto delivery history, pacto block preview]
     mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
     stories: [467, 511-S5]
     docs: [Deliver a change]
@@ -257,7 +257,7 @@ usecases:
     routes: [build-registry]
     actions: [Remove imported catalog]
     sections: ['OCIOps']
-    cli: [pacto pull, pacto push, pacto block plan]
+    cli: [pacto pull, pacto publish, pacto block plan]
     stories: [515-S14]
     docs: [Connect your tools]
   - id: UC-AUDIT
@@ -346,7 +346,7 @@ usecases:
     kind: parity
     routes: [delivery-published]
     ops: [delivery-published]
-    cli: [pacto delivery published, pacto publish, pacto pack, pacto lock, pacto migrate, pacto update, pacto key, pacto key generate]
+    cli: [pacto delivery published, pacto publish, pacto lock, pacto migrate, pacto update, pacto key, pacto key generate]
     mcp: [pacto_delivery_published, pacto_publish, pacto_publish_plan]
     stories: [508-S6, 509-S5, 509-S6, 512-S1, 512-S2, 512-S3, 508-S7]
     docs: [Check a change in CI]
@@ -367,7 +367,7 @@ usecases:
     title: Write, validate and document a contract with the CLI or an agent
     kind: parity
     routes: [contract]
-    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto graph, pacto skills, pacto version, pacto completion, pacto run]
+    cli: [pacto validate, pacto generate, pacto doc, pacto explain, pacto fleet map, pacto skills, pacto version, pacto completion, pacto run]
     mcp: [pacto_edit, pacto_check, pacto_schema, pacto_block_plan]
     stories: [508-S1, 508-S4, 508-S5, 513-S1, 513-S2]
     docs: [Describe a service]
@@ -375,7 +375,7 @@ usecases:
     title: Send, sign and verify evidence and run records; publish stats
     kind: parity
     routes: [target, metrics-runs]
-    cli: [pacto evidence, pacto evidence keygen, pacto evidence provisioned, pacto evidence send, pacto evidence serve, pacto evidence sign, pacto evidence usage, pacto evidence verify, pacto stats publish]
+    cli: [pacto evidence, pacto key generate, pacto evidence provisioned, pacto evidence send, pacto evidence serve, pacto evidence sign, pacto evidence usage, pacto evidence verify, pacto stats publish]
     mcp: [pacto_delivery_record_get, pacto_delivery_record_verify, pacto_stats]
     stories: [493-s1, 493-s2, 509-S10, 516-S9]
     docs: [Investigate a problem]
@@ -431,7 +431,7 @@ usecases:
     actions: [Domain, Team, Environment, Both, Expected, Observed, Gaps only]
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller, get-facts]
-    cli: [pacto delivery caller, pacto fleet, pacto fleet overview, pacto fleet attention, pacto fleet status, pacto fleet map, pacto fleet facts]
+    cli: [pacto delivery caller, pacto fleet, pacto fleet attention, pacto fleet map, pacto fleet facts]
     mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_fleet_facts, pacto_investigate]
     stories: [457, 460, 509-S12]
     docs: [See who a change affects]
@@ -441,7 +441,7 @@ usecases:
     routes: [graph]
     actions: [Domain, Team, Environment]
     ops: [fleet-neighborhood, get-global-graph]
-    cli: [pacto fleet graph, pacto fleet neighborhood, pacto fleet snapshot]
+    cli: [pacto fleet map, pacto fleet get, pacto fleet snapshot]
     mcp: [pacto_fleet_graph, pacto_fleet_neighborhood]
     stories: [509-S4, 509-S7]
     docs: [See who a change affects]
@@ -451,7 +451,7 @@ usecases:
     routes: [audit, delivery-history]
     actions: [Previous page, Next page]
     ops: [fleet-feed, fleet-history, delivery-history, delivery-blame, delivery-record]
-    cli: [pacto delivery history, pacto delivery blame]
+    cli: [pacto delivery history]
     mcp: [pacto_delivery_history, pacto_delivery_blame]
     stories: [459]
     docs: [Investigate a problem]
@@ -462,7 +462,7 @@ usecases:
     actions: [Copy platform]
     sections: ['Services:', 'Service page', 'Detail pages']
     ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs, delivery-logs, fleet-prerequisites]
-    cli: [pacto fleet get, pacto fleet entity, pacto fleet explain]
+    cli: [pacto fleet get, pacto fleet explain]
     mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain, pacto_delivery_logs]
     stories: [458, 514-S7]
     docs: [See who a change affects]
@@ -539,7 +539,7 @@ usecases:
   - id: UC-LEGACY-READS
     title: The service list, sources and stats reads the offline export and older clients use still answer
     kind: read
-    cli: [pacto fleet status, pacto stats]
+    cli: [pacto fleet attention, pacto stats]
     mcp: [pacto_fleet_status, pacto_stats]
     routes: [home]
     ops: [get-sources, list-services, get-service-sources]

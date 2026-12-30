@@ -126,8 +126,7 @@ func TestFleetOfferingsConsumableRefusesInferred(t *testing.T) {
 func TestFleetOfferingsConsumablePartialSaysUnknown(t *testing.T) {
 	// A local fleet checks no signature: nothing is consumable and the
 	// answer is partial, so a missing offering is unknown.
-	dir := t.TempDir()
-	out, _, err := runRoot(t, defaultDeps(), nil, "fleet", "offerings", "--consumable", "--local", dir, "--output-format", "json")
+	out, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "offerings", "--consumable", "--output-format", "json"}, emptyFleetSource(t)...)...)
 	doc := decode(t, out)
 	if err != nil || doc["offerings"] == nil || doc["asOf"] == nil || doc["completeness"] == nil {
 		t.Fatalf("err %v, doc %v", err, doc)

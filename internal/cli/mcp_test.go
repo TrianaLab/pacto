@@ -59,7 +59,7 @@ func TestPlanFlagsTakeAFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if u := cmd.Flags().Lookup("plan").Usage; !strings.Contains(u, "a file path") || !strings.Contains(u, "-o json > plan.json") {
+		if u := cmd.Flags().Lookup("plan").Usage; !strings.Contains(u, "a file path") || !strings.Contains(u, "--out plan.json") {
 			t.Errorf("%v --plan: %s", path, u)
 		}
 	}

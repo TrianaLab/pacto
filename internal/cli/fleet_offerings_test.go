@@ -105,7 +105,7 @@ func TestFleetOfferingsInferredListsInferredRows(t *testing.T) {
 	}
 
 	// JSON: one document with the offerings, asOf and completeness.
-	out, _, err := runRoot(t, defaultDeps(), nil, "fleet", "offerings", "--inferred", "--local", t.TempDir(), "--output-format", "json")
+	out, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "offerings", "--inferred", "--output-format", "json"}, emptyFleetSource(t)...)...)
 	doc := decode(t, out)
 	if err != nil || doc["offerings"] == nil || doc["asOf"] == nil || doc["completeness"] == nil {
 		t.Fatalf("err %v, doc %v", err, doc)

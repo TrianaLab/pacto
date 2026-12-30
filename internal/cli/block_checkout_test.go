@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,14 +55,11 @@ func TestBlockPlanCheckout(t *testing.T) {
 		err := Execute(context.Background(), root, args)
 		return out.String(), err
 	}
-	// the help's example, as it is: its arguments, and its stdout into the file it names
+	// the help's example, as it is: its arguments, saving the plan to the file its --out names
 	argv, file := exampleArgs(t, checkoutPlanExample)
 	plan, err := run(argv...)
-	if err != nil || !strings.Contains(plan, "PlannedOnCheckout") || file != "plan.json" {
-		t.Fatal(err, plan)
-	}
-	if err := os.WriteFile(file, []byte(plan), 0o600); err != nil {
-		t.Fatal(err)
+	if _, serr := os.Stat(file); err != nil || serr != nil || !strings.Contains(plan, "PlannedOnCheckout") || file != "plan.json" {
+		t.Fatal(err, serr, plan)
 	}
 	argv, _ = exampleArgs(t, checkoutPublishExample)
 	out, err := run(argv...)
@@ -76,11 +74,10 @@ func TestBlockPlanCheckout(t *testing.T) {
 }
 
 // exampleArgs is a one-line help example as pacto's arguments, its single
-// quotes kept whole, and the file a trailing "> file" sends stdout to.
+// quotes kept whole, and the file its --out names.
 func exampleArgs(t *testing.T, example string) (argv []string, file string) {
 	t.Helper()
-	line, file, _ := strings.Cut(example, " > ")
-	for i, part := range strings.Split(line, "'") {
+	for i, part := range strings.Split(example, "'") {
 		if i%2 == 1 {
 			argv = append(argv, part)
 			continue
@@ -90,5 +87,8 @@ func exampleArgs(t *testing.T, example string) (argv []string, file string) {
 	if len(argv) == 0 || argv[0] != "pacto" {
 		t.Fatalf("no pacto example: %s", example)
 	}
-	return argv[1:], strings.TrimSpace(file)
+	if i := slices.Index(argv, "--out"); i >= 0 && i+1 < len(argv) {
+		file = argv[i+1]
+	}
+	return argv[1:], file
 }

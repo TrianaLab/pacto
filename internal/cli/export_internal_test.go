@@ -125,7 +125,7 @@ func TestExportBackstagePartialFailsByDefault(t *testing.T) {
 	missing := filepath.Join(t.TempDir(), "missing.yaml")
 	for name, args := range map[string][]string{
 		"partial": {"--local", exportBundle(t, t.TempDir(), "pay"), "--target-state", missing},
-		"empty":   nil,
+		"empty":   emptyFleetSource(t),
 	} {
 		out, errOut, err := execExport(t, append(args, "-o", file)...)
 		if exportExitCode(err) != 2 || out != "" {

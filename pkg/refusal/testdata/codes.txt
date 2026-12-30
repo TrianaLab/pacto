@@ -314,6 +314,7 @@ ToolNotGranted
 FederationCycle
 FederationDepthExceeded
 BlockUndecodable
+NoSource
 ALLOWED_LIST_UNCHECKED
 DEPENDENCY_OFFERING_UNCHECKED
 SECRET_VALUE_UNCHECKED

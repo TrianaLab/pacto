@@ -111,7 +111,7 @@ func TestProgressOf(t *testing.T) {
 			})}},
 		{name: "no candidate", state: "blocked", codes: []string{"NoCandidate"},
 			in:  ProgressInput{Stage: progStage(LevelAdvise, func(s *StageStatus) { s.Candidate, s.Pointer = "", "" })},
-			fix: map[string]string{"NoCandidate": "pacto delivery candidates -n prod --stage payments"}},
+			fix: map[string]string{"NoCandidate": "pacto delivery status --view candidates -n prod --stage payments"}},
 		{name: "runs the newest, so no candidate", state: "up-to-date", codes: nil, auto: "no eligible candidate",
 			in: ProgressInput{Stage: progStage(LevelAutonomous, func(s *StageStatus) { s.Candidate = "" })}},
 		{name: "runs the newest with a held change", state: "needs-person", codes: []string{"Held"},
@@ -176,7 +176,7 @@ func TestProgressOf(t *testing.T) {
 			in: ProgressInput{Stage: progStage(LevelAutonomous, func(s *StageStatus) {
 				s.Candidate, s.FailedDigests, s.Frozen = "", []string{rowRun}, true
 			})},
-			fix: map[string]string{"NoCandidate": "pacto delivery candidates"}},
+			fix: map[string]string{"NoCandidate": "pacto delivery status --view candidates"}},
 		{name: "status older than the spec", state: "unknown", codes: []string{"StatusStale"}, auto: "-",
 			in: ProgressInput{Stage: func() StageObject {
 				st := progStage(LevelAutonomous, func(s *StageStatus) { s.ObservedGeneration = 1 })

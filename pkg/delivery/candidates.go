@@ -14,7 +14,7 @@ import (
 // CandidatesHint says where to find a valid value for an operation's to: the
 // CLI command and the MCP tool that list a Stage's candidates.
 const CandidatesHint = "list the versions this Stage may take, with their digests, with " +
-	"`pacto delivery candidates --stage <stage>` or the pacto_delivery_candidates tool"
+	"`pacto delivery status --view candidates --stage <stage>` or the pacto_delivery_candidates tool"
 
 // CandidateVersions are the versions a Stage may be promoted to: what its
 // candidate source offers that pacto publish published, newest first.

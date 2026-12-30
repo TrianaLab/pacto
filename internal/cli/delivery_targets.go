@@ -46,7 +46,7 @@ func newDeliveryTargetsCommand(v *viper.Viper, d deps) *cobra.Command {
 			"the cluster's existing tag.\n\n" +
 			"Production clusters publish from the operator once the chart's registry value is set. This command is for demos, tests and installations that build " +
 			"the document themselves.\n\n" +
-			"--key takes a PEM private key or a `pacto evidence keygen` seed. After a push the command writes <key>.pub.pem when it " +
+			"--key takes a PEM private key or a `pacto key generate --purpose evidence` seed. After a push the command writes <key>.pub.pem when it " +
 			"is absent; it refuses to publish while that file holds another key. A reader verifies the snapshot only with a trust entry that holds that public key and is scoped to the " +
 			"cluster (streams: [\"<cluster>/*/*\"]).",
 		Args: cobra.ExactArgs(1),
@@ -64,7 +64,7 @@ func newDeliveryTargetsCommand(v *viper.Viper, d deps) *cobra.Command {
 		},
 	}
 	publish.Flags().String("registry", "", "registry host and path the snapshot is written under, as <registry>/"+delivery.TargetSnapshotRepository)
-	publish.Flags().String("key", "", "the signing key: a PEM private key or a seed that pacto evidence keygen wrote")
+	publish.Flags().String("key", "", "the signing key: a PEM private key or a seed that pacto key generate --purpose evidence wrote")
 	_ = publish.MarkFlagRequired("registry")
 	_ = publish.MarkFlagRequired("key")
 	cmd.AddCommand(publish)
@@ -155,7 +155,7 @@ func readTargetSnapshot(file string) (delivery.TargetSnapshot, error) {
 }
 
 // loadTargetsKey reads a PEM private key or, when the file is none, a
-// `pacto evidence keygen` seed (base64 of 32 bytes).
+// `pacto key generate --purpose evidence` seed (base64 of 32 bytes).
 func loadTargetsKey(path string) (*signing.Keypair, error) {
 	kp, pemErr := signing.LoadKey(path)
 	if pemErr == nil {
@@ -167,7 +167,7 @@ func loadTargetsKey(path string) (*signing.Keypair, error) {
 	}
 	seed, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
 	if err != nil || len(seed) != ed25519.SeedSize {
-		return nil, fmt.Errorf("%w; it is no pacto evidence keygen seed either", pemErr)
+		return nil, fmt.Errorf("%w; it is no pacto key generate --purpose evidence seed either", pemErr)
 	}
 	return signing.FromPrivateKey(ed25519.NewKeyFromSeed(seed))
 }

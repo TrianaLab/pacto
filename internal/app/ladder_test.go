@@ -207,7 +207,7 @@ func TestLadderRungsBoundedBeforeSigning(t *testing.T) {
 	for i := range 15 {
 		v.Confirmed = append(v.Confirmed, delivery.LadderRung{Name: fmt.Sprintf("c%d", i), Provenance: delivery.RungConfirmed})
 	}
-	if _, _, err := LadderRungs(v, nil); err == nil || err.Error() != "17 rungs would be kept, over the 16 a confirmation holds: leave at least 1 out with --drop" {
+	if _, _, err := LadderRungs(v, nil); err == nil || err.Error() != "17 steps would be kept, over the 16 a confirmation holds: leave at least 1 out with --drop" {
 		t.Fatalf("%v", err)
 	}
 	if _, _, err := LadderRungs(v, []string{"qa"}); err != nil {

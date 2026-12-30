@@ -4,7 +4,9 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -379,11 +381,76 @@ func deliveryNarrowing(list []string) string {
 // so the budget test (TestAgentBudgetCLI) times each command over one
 // generated snapshot, its build excluded.
 var buildQuery = func(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error) {
-	snap, err := svc.Fleet(cmd.Context(), fleetOptions(cmd))
+	snap, err := fleetSnapshot(cmd, svc)
 	if err != nil {
 		return nil, err
 	}
 	return fleet.NewQuery(snap), nil
+}
+
+// fleetSnapshot is the snapshot every fleet read builds from the source
+// flags, refused at once when they name no source (requireFleetSource).
+func fleetSnapshot(cmd *cobra.Command, svc *app.Service) (*fleet.FleetSnapshot, error) {
+	opts := fleetOptions(cmd)
+	// a malformed flag is the caller's error, said before a missing source
+	if err := app.CheckExternalCatalogRef(opts.ExternalCatalogRef); err != nil {
+		return nil, err
+	}
+	if err := requireFleetSource(cmd); err != nil {
+		return nil, err
+	}
+	return svc.Fleet(cmd.Context(), opts)
+}
+
+// fleetSources are the shared fleet flags that each name a source; --local
+// counts only when a folder it names holds a pacto.yaml.
+var fleetSources = []string{"root", "target-state", "tf-state", "evidence-url", "service-map-source", "backstage-url", "opencost", "traces", "oci",
+	"cache", "k8s", "context", "detected", "target-snapshot", "index", "discover", "registry"}
+
+// requireFleetSource refuses NoSource when cmd's flags and environment name
+// no source of a fleet (product review #706, C6): an answer read from none
+// would only say it read nothing, an empty list a reader takes for an
+// empty fleet.
+func requireFleetSource(cmd *cobra.Command) error {
+	f := cmd.Flags()
+	for _, n := range fleetSources {
+		if fl := f.Lookup(n); fl != nil && fl.Changed {
+			return nil
+		}
+	}
+	if os.Getenv("PACTO_REGISTRY") != "" || os.Getenv(app.EvidenceSourceEnv) != "" {
+		return nil
+	}
+	locals, _ := f.GetStringArray("local")
+	for _, dir := range locals {
+		if dir != "" && holdsContract(dir) {
+			return nil
+		}
+	}
+	return refusal.New(refusal.NoSource, "--local", "No source is configured: no --local folder holds a pacto.yaml, and no other source flag is set.").
+		WithCLI(cmd.CommandPath() + " --local <dir>")
+}
+
+// holdsContract is whether dir or a folder under it holds a pacto.yaml.
+// ponytail: stops after maxContractScan entries and then answers yes, so a
+// huge tree is never refused on a guess.
+func holdsContract(dir string) bool {
+	const maxContractScan = 20000
+	seen, found := 0, false
+	_ = filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {
+		seen++
+		switch {
+		case err != nil:
+			return nil
+		case e.Name() == app.DefaultContractPath && !e.IsDir(), seen > maxContractScan:
+			found = true
+			return filepath.SkipAll
+		case e.IsDir() && path != dir && (strings.HasPrefix(e.Name(), ".") || e.Name() == "node_modules"):
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	return found
 }
 
 // warnPartial prints a completeness warning and each limitation to stderr for
@@ -772,7 +839,7 @@ func newFleetSnapshotCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Short: "Emit the whole fleet snapshot",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			snap, err := svc.Fleet(cmd.Context(), fleetOptions(cmd))
+			snap, err := fleetSnapshot(cmd, svc)
 			if err != nil {
 				return err
 			}

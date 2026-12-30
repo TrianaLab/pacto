@@ -110,7 +110,7 @@ func TestFleetStatusCoveragePartialSnapshot(t *testing.T) {
 func TestFleetStatusCoverageEmptySnapshotWritten(t *testing.T) {
 	statsOff(t)
 	file := filepath.Join(t.TempDir(), "coverage.json")
-	_, stderr, err := runRoot(t, defaultDeps(), nil, "fleet", "status", "--local", t.TempDir(), "--stats-file", file)
+	_, stderr, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "status", "--stats-file", file}, emptyFleetSource(t)...)...)
 	data, rerr := os.ReadFile(file)
 	if err != nil || rerr != nil {
 		t.Fatalf("err %v %v, stderr %s", err, rerr, stderr)

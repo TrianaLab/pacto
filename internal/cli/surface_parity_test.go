@@ -968,6 +968,12 @@ func blockRows() []surfaceRow {
 		alike("block plan", "", "", "pacto_block_plan and POST /api/block/plan name an adoption's kind and step in body.values {kind, namespace, step}", "kind", "step"),
 		alike("block publish", "", "", "the CLI plans the adoption step again before it publishes; pacto_block_publish and POST /api/block/publish take the plan by intent digest, whose kind and step pacto_block_plan already named in body.values", "kind", "step"),
 		alike("block plan", "", "", "a local file a person commits: MCP and the dashboard answer the patch as the plan's declarations", "out", "force"),
+		// --out saves the plan a command prints as a local file: MCP and the
+		// dashboard answer the plan itself
+		alike("ci", "", "", planOutWhy, "out"),
+		alike("delivery plan", "", "", planOutWhy, "out"),
+		alike("delivery undo", "", "", planOutWhy, "out"),
+		alike("publish", "", "", planOutWhy, "out"),
 		alike("", "", "GET /api/delivery/adoptions", "covered by pacto_block_plan: {kind: adoption} answers one declared object by name with the same step, Stage, open Operation, refusal and revert; the paged list of them is the dashboard's Adoption block", "namespace", "offset", "limit"),
 		alike("block plan", "", "", whyOrphan, "orphan"),
 		alike("block publish", "", "", whyOrphan, "orphan"),
@@ -1564,6 +1570,10 @@ var filterSurfaces = []struct {
 	{fleet.MapNodesQuery{}, []string{"fleet map", "pacto_fleet_map.", "/api/fleet/map/nodes?"}},
 	{fleet.MapFocusQuery{}, []string{"fleet map", "pacto_fleet_map.", "/api/fleet/map/focus?"}},
 }
+
+// planOutWhy is why --out, which saves a plan to a local file, has no MCP
+// or dashboard twin.
+const planOutWhy = "a local file: MCP and the dashboard answer the plan itself"
 
 // unexposedFields are the filter fields no surface takes as a parameter,
 // each with why.

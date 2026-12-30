@@ -740,7 +740,7 @@ func touchedOverHTTP(environment string) *refusal.Refusal {
 		"pacto_delivery_environments lists each Stage in "+env+" and what it runs, and pacto_delivery_status a service's Stages with the applier "+
 		"that applies each; every object Pacto touches is listed by pacto mcp --transport stdio beside you, or pacto block list --touched on your machine").
 		WithMCP(`pacto_delivery_environments {"environment":"` + env + `"}`).
-		WithCLI("pacto delivery environments --environment " + env)
+		WithCLI("pacto delivery status --view environments --environment " + env)
 }
 
 // blockGet is the block a.ref pins, as its summary or the one view detail

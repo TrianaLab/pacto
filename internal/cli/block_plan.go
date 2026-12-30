@@ -91,7 +91,7 @@ type blockArgs struct {
 // register adds the shared flags to f.
 // planFileUsage is what every --plan flag takes: a file path (cold test r3
 // M26).
-const planFileUsage = "a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json"
+const planFileUsage = "a file path: the plan pacto block plan --out plan.json saved"
 
 func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.start, "start", "", "where the draft starts: scratch (a blank contract), scratch:<folder> (an existing service folder, read as pacto init reads it), workload:<name>, inferred:<ref>, wrap:<file>, golden-path:<ref>, external:<identity>, catalog:<ref>, import:<ref> or import:<catalog>/<entry>, upgrade-origin:<ref>, revision:<digest> or adopt-live")
@@ -583,7 +583,7 @@ func revisionEditor(svc *app.Service) app.ContractEditor {
 // checkoutPlanExample and checkoutPublishExample are the help's checkout
 // edit, run as they are by TestBlockPlanCheckout (cold test r12 B7).
 const (
-	checkoutPlanExample    = `pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json`
+	checkoutPlanExample    = `pacto block plan service/./svc --set 'summary="Bills every order"' --out plan.json`
 	checkoutPublishExample = `pacto block publish --plan plan.json`
 )
 
@@ -749,7 +749,7 @@ block get --detail schema --path does.
   pacto block plan golden-path --upgrade-origin --dir .
 
   # Plan copying a signed catalog into your registry
-  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub -o json > plan.json
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub --out plan.json
 
   # Plan importing another installation's postgresql offering, narrowed
   pacto block plan offering/postgresql --start import:ghcr.io/platform-a/offerings/postgresql:1.0.0 --registry ghcr.io/acme/offerings --overlay narrow.json

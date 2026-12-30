@@ -176,7 +176,7 @@ const ServiceEditCLIExample = `pacto block plan service/payments-webhooks --regi
 // published service, a folder or none (cold test r2 B8), in the commands
 // a person runs; each surface names its own tools beside it.
 const ChangeChain = `From a plan to a running change:
-  1. pacto block plan service/<name> -o json > plan.json checks the
+  1. pacto block plan service/<name> --out plan.json checks the
      change and saves the plan with its intent digest.
   2. pacto block publish --plan plan.json publishes the new revision to
      the registry, signed by you. An agent writes a draft instead, and the

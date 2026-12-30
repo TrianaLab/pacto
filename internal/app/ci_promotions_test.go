@@ -107,7 +107,7 @@ func TestUnreadLadderIsUnknownInThePlan(t *testing.T) {
 	}{
 		{nil, noLadder},
 		{ladderOf(delivery.EnvironmentsView{}, errors.New("forbidden")), "forbidden"},
-		{ladderOf(delivery.EnvironmentsView{}, nil), "the installation ladder holds no rung"},
+		{ladderOf(delivery.EnvironmentsView{}, nil), "the installation ladder holds no step"},
 	} {
 		p := promotionsPlan(impact.GateClear, nil)
 		ciPromotions(t.Context(), p, []*contract.Contract{nil, nil}, c.ladder, time.Now())

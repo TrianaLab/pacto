@@ -68,7 +68,7 @@ names, never a value. A
 readiness, liveness or startup probe becomes a health check. A folder that
 already holds pacto.yaml at pactoVersion 2.5 (or none) is completed, never
 with --cluster: Pacto never changes it and lists what the folder adds, which
-pacto pack and pacto publish put in pacto.inferred.yaml. An older pacto.yaml
+pacto publish --archive and pacto publish put in pacto.inferred.yaml. An older pacto.yaml
 is not completed, and the plan says to raise its pactoVersion.
 
 Neither contract has a publish section or a service.version: pacto ci

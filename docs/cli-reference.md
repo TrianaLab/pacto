@@ -641,7 +641,7 @@ revision the registry holds, so a checkout is published before it is
 previewed.
 
 From a plan to a running change:
-  1. pacto block plan service/&lt;name&gt; -o json > plan.json checks the
+  1. pacto block plan service/&lt;name&gt; --out plan.json checks the
      change and saves the plan with its intent digest.
   2. pacto block publish --plan plan.json publishes the new revision to
      the registry, signed by you. An agent writes a draft instead, and the
@@ -682,7 +682,7 @@ pacto block plan <kind>[/<name>] [flags]
   pacto block plan service/oci://ghcr.io/acme/reports --proposed
 
   # Plan an edit of the checkout pacto init wrote, then write it into the folder (pacto publish pushes it)
-  pacto block plan service/./svc --set 'summary="Bills every order"' -o json > plan.json
+  pacto block plan service/./svc --set 'summary="Bills every order"' --out plan.json
   pacto block publish --plan plan.json
 
   # Plan accepting the break ledger 3.0.0 announces, before it is published
@@ -725,7 +725,7 @@ pacto block plan <kind>[/<name>] [flags]
   pacto block plan golden-path --upgrade-origin --dir .
 
   # Plan copying a signed catalog into your registry
-  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub -o json > plan.json
+  pacto block plan offering --start catalog:oci://ghcr.io/acme/catalogs/platform:1.0.0 --registry ghcr.io/acme/pacto --trust-key platform.pub --out plan.json
 
   # Plan importing another installation's postgresql offering, narrowed
   pacto block plan offering/postgresql --start import:ghcr.io/platform-a/offerings/postgresql:1.0.0 --registry ghcr.io/acme/offerings --overlay narrow.json
@@ -869,7 +869,7 @@ revision the registry holds, so a checkout is published before it is
 previewed.
 
 From a plan to a running change:
-  1. pacto block plan service/&lt;name&gt; -o json > plan.json checks the
+  1. pacto block plan service/&lt;name&gt; --out plan.json checks the
      change and saves the plan with its intent digest.
   2. pacto block publish --plan plan.json publishes the new revision to
      the registry, signed by you. An agent writes a draft instead, and the
@@ -926,7 +926,7 @@ pacto block preview [flags]
       --on-behalf-of string      with --draft, the person the drafts are written for: required, as pacto block publish --draft requires it
   -o, --output string            output: text or json (default "text")
       --pending stringArray      the id of a pending preview draft an agent wrote (pacto block drafts), stored under --registry: start it, signed by you; repeat it for more
-      --plan stringArray         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it for more
+      --plan stringArray         a file path: the plan pacto block plan --out plan.json saved; repeat it for more
       --registry string          the registry the services are published to, as host/path
       --rekor-url string         Rekor transparency log the signature is recorded in (with --sign-key: none unless set, as pacto mcp signs) (default "https://rekor.sigstore.dev")
       --sign-key string          sign with this key file: a key names no person, so the run writes a draft
@@ -1039,7 +1039,7 @@ pacto block publish [<kind>[/<name>]] [flags]
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
       --pending string                      the id of a pending draft an agent wrote (pacto block drafts), stored under --registry
-      --plan stringArray                    a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json; repeat it to publish several in dependency order under one --change-set
+      --plan stringArray                    a file path: the plan pacto block plan --out plan.json saved; repeat it to publish several in dependency order under one --change-set
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
@@ -1259,7 +1259,7 @@ pacto block test <oci://repo:version@digest> | <kind>/<name> | <kind>[/<name>] -
   -o, --output string                       output: text or json (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
-      --plan string                         a file path: the plan pacto block plan -o json printed, saved with pacto block plan ... -o json > plan.json, to test its draft
+      --plan string                         a file path: the plan pacto block plan --out plan.json saved, to test its draft
       --pr[=true|false]                     with workload:, open a pull request with your own Git token after the bundle is written
       --proposed[=true|false]               with no start, accept every dependency range the service's newest published version proposes
       --reason string                       with --accept-vulnerability or --withdraw-vulnerability, why (1 to 500 characters)
@@ -1420,6 +1420,7 @@ pacto ci [root] [flags]
       --no-transparency-log[=true|false]   with --publish and --sign-key: keep the signatures out of the transparency log
       --oci stringArray                    registry reference to include as a published-baseline revision (repeatable)
       --opencost stringArray               an OpenCost API whose cost joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from PACTO_OPENCOST_TOKEN (repeatable) (default [])
+      --out string                         write the plan as JSON to this file, as --output-format json prints it, and print it as text
       --policy stringArray                 range policy for a BREAKING change, repeatable: unknown-range=warn|fail and uncontracted=warn|fail:<window> (such as fail:7d); default warn
       --publish[=true|false]               publish every changed service, on the merged commit only
       --registry string                    registry the services publish to, for example ghcr.io/acme; default from the installation advertisement or the CI platform
@@ -1453,7 +1454,7 @@ pacto ci comment <plan.json> [flags]
 
 ```
   # Render the comment for a plan
-  pacto ci --output-format json > plan.json
+  pacto ci --out plan.json
   pacto ci comment plan.json --dashboard-url https://pacto.acme.io --commit "$GITHUB_SHA"
 
   # Post it on the pull request from a GitHub Actions job
@@ -1757,7 +1758,7 @@ pacto dashboard [sources...] [flags]
       --agent-access string               with --mcp: the mounted agent-access grant the operator applied from OCI (values.yaml of <release>-agent-access); an identity it names calls only the tools it lists (also PACTO_DASHBOARD_AGENT_ACCESS)
       --allow-anonymous[=true|false]      serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)
       --allowed-hosts strings             with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)
-      --audit-checkpoint-key string       the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote (also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)
+      --audit-checkpoint-key string       the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto key generate --purpose evidence wrote (also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)
       --audit-checkpoints string          repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)
       --audit-repositories stringArray    repositories the Audit log reads beside the oci:// sources and the stats repository, such as block, settings and catalog repositories, as <registry>/<path>; repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)
       --backstage-url string              base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from PACTO_BACKSTAGE_TOKEN (also PACTO_DASHBOARD_BACKSTAGE_URL)
@@ -2087,6 +2088,7 @@ pacto delivery plan [flags]
       --member stringArray                 member mode: a member to request on, by its uid or an 8-character prefix (repeatable; default every placed member)
       --minutes int32                      for emergency access: how long the elevation lasts, in minutes: at least 10 (the shortest token the apiserver issues) and at most the installation's window
       --on-behalf-of string                the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --out string                         write the plan as JSON to this file, as --output-format json prints it, and print it as text
       --reason string                      why, for the record
       --record string                      for delivery.pacto.trianalab.io/acknowledge: the record id (sha256:...) of the upstream stand-in, as the Stage's Ready message names it
       --registry string                    member mode: the registry the members publish to, or its pacto-targets repository
@@ -2098,7 +2100,7 @@ pacto delivery plan [flags]
       --role string                        for emergency access, the only way to elevate (never edit RBAC directly): the fixed role (view, edit) in the Stage's namespace
       --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
-      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery status --view candidates --stage <stage>); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
       --type string                        operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); backup takes one now (--restore-configuration); delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
       --undoes string                      for a rollback: the name of the operation it undoes
 ```
@@ -2144,7 +2146,7 @@ pacto delivery propose [flags]
       --service string                     member mode: the service to promote on the members of this hub, with --environment and a sha256: --to
       --stage string                       the Stage to change; or name --service and --environment to request a promote on the hub's members
       --timestamp-url string               member mode: timestamp authority to date the signature with, when the hub's signer names none
-      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery candidates); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
+      --to string                          where to move: for a pointer type a version (3.0.0), a tag or an artifact digest (sha256:...), where a version or tag must name exactly one version pacto publish published that the Stage may take (list them with pacto delivery status --view candidates --stage <stage>); for delivery.pacto.trianalab.io/autonomy a level (observe, advise, auto-nonbreaking or autonomous); for delivery.pacto.trianalab.io/provision a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)
       --type string                        operation type (promote, rollback, override, unfreeze, freeze, autonomy, autonomy-ramp, acknowledge, trust, provision, restore, backup, delete-data, adopt, release, restart, scale-override, rotate-secret, pause, resume, break-glass, unplanned-change; see pacto delivery types); provision plans the resources the revision running on the Stage asks of its offerings, from the revision the last provision handed off; restore brings back a configuration's backup (--restore-configuration, --restore-snapshot or --restore-point-in-time, --restore-target-namespace); backup takes one now (--restore-configuration); delete-data deletes what a retire of a configuration kept on purpose (--delete-data-configuration), once a person approves it (default "delivery.pacto.trianalab.io/promote")
       --undoes string                      for a rollback: the name of the operation it undoes
 ```
@@ -2294,7 +2296,7 @@ Signs a target snapshot document and pushes it to &lt;registry&gt;/pacto-targets
 
 Production clusters publish from the operator once the chart's registry value is set. This command is for demos, tests and installations that build the document themselves.
 
---key takes a PEM private key or a `pacto evidence keygen` seed. After a push the command writes &lt;key&gt;.pub.pem when it is absent; it refuses to publish while that file holds another key. A reader verifies the snapshot only with a trust entry that holds that public key and is scoped to the cluster (streams: ["&lt;cluster&gt;/*/*"]).
+--key takes a PEM private key or a `pacto key generate --purpose evidence` seed. After a push the command writes &lt;key&gt;.pub.pem when it is absent; it refuses to publish while that file holds another key. A reader verifies the snapshot only with a trust entry that holds that public key and is scoped to the cluster (streams: ["&lt;cluster&gt;/*/*"]).
 
 ```
 pacto delivery targets publish <file> [flags]
@@ -2304,7 +2306,7 @@ pacto delivery targets publish <file> [flags]
 
 ```
   -h, --help[=true|false]   help for publish
-      --key string          the signing key: a PEM private key or a seed that pacto evidence keygen wrote
+      --key string          the signing key: a PEM private key or a seed that pacto key generate --purpose evidence wrote
       --registry string     registry host and path the snapshot is written under, as <registry>/pacto-targets
 ```
 
@@ -2357,6 +2359,7 @@ pacto delivery undo <operation> [flags]
 
 ```
   -h, --help[=true|false]   help for undo
+      --out string          write the plan as JSON to this file, as --output-format json prints it, and print it as text
       --stage string        the operation's Stage, needed only when the Operation was deleted and must be found in the records
 ```
 
@@ -2749,7 +2752,7 @@ pacto export helm [flags]
       --pacto-namespace stringArray   a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)
       --push string                   push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>
       --registry string               the registry the members publish to, or its pacto-targets repository: read for the hub's approved members (default: the one the hub's detection advertises)
-      --sign-key file                 sign the pushed chart with the file key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)
+      --sign-key file                 sign the pushed chart with the file key: a PEM private key or a seed pacto key generate --purpose evidence wrote (default: keyless with your login)
       --version string                the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)
 ```
 
@@ -2955,7 +2958,7 @@ pacto fleet entities [text] [flags]
       --failed[=true|false]              with --kind offering, offerings with at least one failed provisioning request
       --family string                    interfaces, adapters and implementing offerings of this interface family, from the same table
       --gap string                       services whose contracts leave this out (no-summary, no-domain, no-interface-docs, no-readiness, not-deployed, unverified-capability: an extension capability no evaluator or trusted producer checks), or unknown for those Pacto cannot judge
-      --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet entity --output-format json)
+      --group string                     inferred services the cluster groups under this key (rule/namespace/name: workload.group.key in pacto fleet get --entity --output-format json)
       --has-non-compliant[=true|false]   owners and domains with at least one non-compliant service only
   -h, --help[=true|false]                help for entities
       --kind string                      entity kind (service, revision, target, owner, source, domain, offering, external, repository, environment, interface, adapter; empty lists services, owners, domains and offerings)
@@ -3138,7 +3141,7 @@ Builds the fleet snapshot from the source flags and, for every external system i
 
 Clusters publish from the operator once the chart's registry value is set. This command is for installations that run no operator, such as the Compose demo; never run it against a registry an operator already writes.
 
---key takes a PEM private key or a `pacto evidence keygen` seed. Readers recognise its signature as the operator's only when their --detected advertisement names its public key; otherwise they say the signature could not be checked.
+--key takes a PEM private key or a `pacto key generate --purpose evidence` seed. Readers recognise its signature as the operator's only when their --detected advertisement names its public key; otherwise they say the signature could not be checked.
 
 ```
 pacto fleet publish-inferred [flags]
@@ -3148,7 +3151,7 @@ pacto fleet publish-inferred [flags]
 
 ```
   -h, --help[=true|false]   help for publish-inferred
-      --key string          the installation signing key: a PEM private key or a seed that pacto evidence keygen wrote
+      --key string          the installation signing key: a PEM private key or a seed that pacto key generate --purpose evidence wrote
       --registry string     registry host and path the installation repositories live under, as <registry>/pacto-inferred/<identity>
 ```
 
@@ -3429,7 +3432,7 @@ names, never a value. A
 readiness, liveness or startup probe becomes a health check. A folder that
 already holds pacto.yaml at pactoVersion 2.5 (or none) is completed, never
 with --cluster: Pacto never changes it and lists what the folder adds, which
-pacto pack and pacto publish put in pacto.inferred.yaml. An older pacto.yaml
+pacto publish --archive and pacto publish put in pacto.inferred.yaml. An older pacto.yaml
 is not completed, and the plan says to raise its pactoVersion.
 
 Neither contract has a publish section or a service.version: pacto ci
@@ -4017,6 +4020,7 @@ pacto publish [dir] [flags]
       --index string                       organization index repository for this version's entry, as <registry>/pacto-index with no tag or digest (default <registry>/pacto-index from the contract's repository; none writes no entry)
       --no-transparency-log[=true|false]   with --sign-key: keep the signatures out of the transparency log
       --on-behalf-of string                with --propose, the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change
+      --out string                         write the plan as JSON to this file, as --output-format json prints it, and print it as text
   -o, --output string                      output file path (default: <name>-<version>.tar.gz) (with --archive)
   -p, --path string                        path to contract directory, the same as [dir] (default: current directory)
       --plan[=true|false]                  show what is missing and what refuses it; change nothing

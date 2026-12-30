@@ -284,7 +284,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		"repeatable or comma-separated (also PACTO_DASHBOARD_AUDIT_REPOSITORIES)")
 	cmd.Flags().String("audit-checkpoints", "", "repository the Audit log index keeps its signed checkpoints in, as <registry>/<path>, so a restart reads only what changed since the newest one; "+
 		"needs --audit-checkpoint-key and push access; empty walks every repository again on each start (also PACTO_DASHBOARD_AUDIT_CHECKPOINTS)")
-	cmd.Flags().String("audit-checkpoint-key", "", "the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto evidence keygen wrote "+
+	cmd.Flags().String("audit-checkpoint-key", "", "the key the Audit log checkpoints are signed with and the only one a checkpoint is loaded under, such as the key Secret the operator creates for the dashboard: a PEM private key or a seed that pacto key generate --purpose evidence wrote "+
 		"(also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)")
 	cmd.Flags().StringArray("traces", nil, "OTLP/JSON trace file to fold observed dependencies from (repeatable; also PACTO_DASHBOARD_TRACES)")
 	cmd.Flags().StringArray("trace-source", nil, "named offline OTLP/JSON trace source as NAME=PATH, where NAME is its stable data-source identity (repeatable; also PACTO_DASHBOARD_TRACE_SOURCES)")

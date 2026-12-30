@@ -88,6 +88,11 @@ func newPublishCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorde
 				timeout, _ := cmd.Flags().GetDuration("propose-timeout")
 				err = proposePublished(cmd, d, ns, stage, res, timeout, format)
 			}
+			if plan {
+				if werr := writePlanOut(cmd, res); werr != nil {
+					return werr
+				}
+			}
 			if format == "json" {
 				return printJSONExit(cmd, res, planRefusal(res.Plan, err))
 			}
@@ -97,6 +102,7 @@ func newPublishCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorde
 	}
 	cmd.Flags().StringP("path", "p", "", "path to contract directory, the same as [dir] (default: current directory)")
 	cmd.Flags().Bool("plan", false, "show what is missing and what refuses it; change nothing")
+	addPlanOut(cmd)
 	cmd.Flags().String("revision", "", "source revision stamped on every artifact (default: the git commit of the contract directory, which must have no uncommitted changes)")
 	cmd.Flags().String("propose", "", "after publishing, propose the deploy artifact on <namespace>/<stage> (needs delivery.enabled on the pacto-operator chart)")
 	cmd.Flags().String("on-behalf-of", "", "with --propose, the person an agent acts for, as the Kubernetes username the cluster authenticates them as (what kubectl auth whoami prints for them, any OIDC prefix included); asserted, not verified; required when an agent proposes, never a service account or other system user, and that person may not approve the change")

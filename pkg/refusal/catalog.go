@@ -464,6 +464,9 @@ const (
 	CursorExpired        Code = "CursorExpired"
 	CursorInvalid        Code = "CursorInvalid"
 	FeedbackRateLimited  Code = "FeedbackRateLimited"
+	// NoSource: a command that reads a fleet source was given none, so its
+	// answer would only say it read nothing (product review #706, C6).
+	NoSource Code = "NoSource"
 	// ToolNotGranted: the agent-access grant that names the caller lists
 	// no such tool (WrittenOutsideBlock's sibling on the MCP side).
 	ToolNotGranted Code = "ToolNotGranted"
@@ -880,7 +883,7 @@ var catalog = []Entry{
 	{Code: AskedAgain, Family: FamilyDelivery, Meaning: "Pacto checked when the decision was given and the question was asked again after it", Next: "decide on the question as it stands now", MCP: explain},
 	{Code: TooLate, Family: FamilyDelivery, Meaning: "Pacto checked the operation and it already moved the pointer or concluded", Next: "pacto delivery get <operation>", MCP: readOnly},
 	{Code: UnknownType, Family: FamilyDelivery, Meaning: "Pacto checked the operation type and it is not one Pacto knows", Next: "pacto delivery types", MCP: "pacto_delivery_operation_types"},
-	{Code: UnknownVersion, Family: FamilyDelivery, Meaning: "Pacto checked the version named and it is not a version of the Stage", Next: "pacto delivery candidates <stage>", MCP: "pacto_delivery_candidates"},
+	{Code: UnknownVersion, Family: FamilyDelivery, Meaning: "Pacto checked the version named and it is not a version of the Stage", Next: "pacto delivery status --view candidates --stage <stage>", MCP: "pacto_delivery_candidates"},
 	{Code: WrongFacet, Family: FamilyDelivery, Meaning: "Pacto checked the facet the operation changes and it is not the one its type changes", Next: nextPlan, MCP: opPlan},
 	{Code: NotPermitted, Family: FamilyDelivery, Meaning: "Pacto checked the actor class and it may not raise this operation type", Next: "ask a person to propose the change", MCP: explain},
 	{Code: NoStage, Family: FamilyDelivery, Meaning: "Pacto checked for the Stage named and found none", Next: "create the Stage or let its ladder place it, then plan again", MCP: status},
@@ -905,9 +908,9 @@ var catalog = []Entry{
 	{Code: Unplannable, Family: FamilyDelivery, Meaning: "Pacto checked the request and could not build a plan from it", Next: nextPlan, MCP: opPlan},
 	{Code: Refused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it", Next: nextExplain, MCP: explain},
 	{Code: ClusterRefused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it with the reason at the start of the message", Next: nextExplain, MCP: explain},
-	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
-	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
-	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery lifecycle <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
 	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install pacto-operator with delivery.enabled=true", MCP: "pacto_capabilities"},
 	{Code: ClusterUnreachable, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and could not reach it", Next: "retry once the cluster answers", MCP: status},
 	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_fleet_clusters"},
@@ -995,6 +998,7 @@ var catalog = []Entry{
 	{Code: FederationCycle, Family: FamilyCall, Meaning: "Pacto checked the installations a federated read went through and this installation is already on its path", Next: "remove the pacto-installation source that points back up the federation", MCP: "pacto_fleet_status"},
 	{Code: FederationDepthExceeded, Family: FamilyCall, Meaning: "Pacto checked how many installations a federated read went through and it reached the most a read may", Next: "read the deeper installation from a parent closer to it", MCP: "pacto_fleet_status"},
 	{Code: BlockUndecodable, Family: FamilyCall, Meaning: "The registry answered with the artifact the reference names, and it does not decode as a block of the kind its repository holds", Next: "pacto block list --kind <kind> --registry " + RegistryPlaceholder + ", then read a row it answers", MCP: `pacto_block_list {"kind":"<kind>","registry":"` + RegistryPlaceholder + `"}`},
+	{Code: NoSource, Family: FamilyCall, Meaning: "Pacto checked where this command reads from and no source is configured, so an answer would only say it read nothing", Next: sameCommand + " with --local <dir> (a folder that holds a pacto.yaml), --k8s or --registry " + RegistryPlaceholder, MCP: sameTool + " on a server started with --local <dir>, --k8s or --registry " + RegistryPlaceholder},
 	// info
 	{Code: AllowedListUnchecked, Family: FamilyInfo, Meaning: "Pacto checked for the installation list a field names and read none: the Stage gate checks the value against the list of the installation each environment targets", Next: "nothing to do before publishing: the Stage gate checks this value against the allowed list of the installation each environment targets before the change reaches it, and refuses a value the list lacks; ask the platform team which values it allows", MCP: "pacto_check", Sentence: "This value is not checked here against your platform's allowed list; each environment checks it before the change reaches it. Ask the platform team which values it allows if you are unsure"},
 	{Code: DependencyOfferingUnchecked, Family: FamilyInfo, Meaning: "Pacto checked the configuration a field names and could not resolve it, so whether it provides the offering the field asks for is unknown", Next: "resolve the configuration's ref, then pacto validate --closure", MCP: "pacto_check"},

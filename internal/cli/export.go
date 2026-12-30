@@ -169,7 +169,7 @@ func newExportHelmCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comma
 	f.String("version", "", "the chart's version (default: the installation revision, 1.0.0-r<12 hex of its content>)")
 	f.StringP("output", "o", "", "the folder to write the chart to (default ./<name>, unless --push)")
 	f.String("push", "", "push the chart as an OCI Helm chart to oci://<registry>/<path>, as <path>/<name>:<version>")
-	f.String("sign-key", "", "sign the pushed chart with the `file` key: a PEM private key or a seed pacto evidence keygen wrote (default: keyless with your login)")
+	f.String("sign-key", "", "sign the pushed chart with the `file` key: a PEM private key or a seed pacto key generate --purpose evidence wrote (default: keyless with your login)")
 	f.String("issuer", "", "the approver signer's OIDC issuer a keyless signature uses, when the hub lists several")
 	f.StringArray("pacto-namespace", nil, "a namespace where Pacto's objects live, read one by one when you may not list a kind cluster-wide (repeatable; the namespaces of the objects found are added)")
 	f.String("registry", "", "the registry the members publish to, or its pacto-targets repository: read for the hub's approved members (default: the one the hub's detection advertises)")

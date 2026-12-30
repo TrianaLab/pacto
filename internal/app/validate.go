@@ -258,7 +258,7 @@ func withOfferingSchemaRules(stages []validation.Stage, c *contract.Contract, fs
 
 // unreadProfile ends an unpinned offering warning when no profile was
 // given: the same reference is an error under the platform profile.
-const unreadProfile = "; profile not read: under profile " + block.ProfilePlatform + " this is an error (pacto block check --profile " + block.ProfilePlatform + ")"
+const unreadProfile = "; profile not read: under profile " + block.ProfilePlatform + " this is an error (pacto validate --block --profile " + block.ProfilePlatform + ")"
 
 // withUnpinnedOfferings adds to the configuration-refs stage
 // OfferingRefNotPinned for each offering reference of c that names no

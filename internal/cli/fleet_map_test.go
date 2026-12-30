@@ -216,8 +216,8 @@ func TestFleetMapCursorJSON(t *testing.T) {
 // question it asks does not read.
 func TestFleetMapFlags(t *testing.T) {
 	statsOff(t)
-	dir := t.TempDir()
-	if out, _, err := runRoot(t, defaultDeps(), nil, "fleet", "map", "--local", dir, "--group-by", "team"); err != nil || !strings.Contains(out, "Grouped by team") {
+	src := emptyFleetSource(t)
+	if out, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "map", "--group-by", "team"}, src...)...); err != nil || !strings.Contains(out, "Grouped by team") {
 		t.Errorf("fleet map = %v:\n%s", err, out)
 	}
 	for _, args := range [][]string{
@@ -225,14 +225,14 @@ func TestFleetMapFlags(t *testing.T) {
 		{"--offset", "1"}, {"--limit", "1"}, {"--group", "ghost", "--offset", "1"}, {"--page-size", "5"}, {"--cursor", "x"},
 		{"--environment", "nope"}, {"--group-by", "environment", "--group", "prod", "--environment", "staging"},
 	} {
-		if _, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "map", "--local", dir}, args...)...); err == nil {
+		if _, _, err := runRoot(t, defaultDeps(), nil, append(append([]string{"fleet", "map"}, src...), args...)...); err == nil {
 			t.Errorf("fleet map %v is no error", args)
 		}
 	}
 	if _, _, err := runRoot(t, defaultDeps(), nil, "fleet", "map", "--source", "bogus://x"); err == nil {
 		t.Error("an unreadable source is no error")
 	}
-	if _, _, err := runRoot(t, defaultDeps(), nil, "fleet", "map", "--local", dir, "--detected", "k8s:nons"); err == nil || !strings.Contains(err.Error(), "is not k8s:<namespace>/<name>") {
+	if _, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "map", "--detected", "k8s:nons"}, src...)...); err == nil || !strings.Contains(err.Error(), "is not k8s:<namespace>/<name>") {
 		t.Errorf("a malformed --detected ref: %v", err)
 	}
 }

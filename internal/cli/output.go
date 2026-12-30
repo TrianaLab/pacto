@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -935,6 +936,31 @@ func printLockResult(cmd *cobra.Command, r *app.LockResult, format string) error
 		_, _ = fmt.Fprintf(w, "%swrote %s (%s, %s)\n", okGlyph(w), r.Path, words.Count(r.Dependencies, "dependency", "dependencies"), words.Count(r.References, "reference", "references"))
 		return nil
 	}, nil)
+}
+
+// planOutUsage is --out on every command that plans: one idiom saves a
+// plan (product review #706, M1).
+const planOutUsage = "write the plan as JSON to this file, as --output-format json prints it, and print it as text"
+
+// addPlanOut registers --out on a command that plans.
+func addPlanOut(cmd *cobra.Command) {
+	cmd.Flags().String("out", "", planOutUsage)
+}
+
+// writePlanOut writes plan to the --out file, when there is one.
+func writePlanOut(cmd *cobra.Command, plan any) error {
+	file, _ := cmd.Flags().GetString("out")
+	if file == "" {
+		return nil
+	}
+	raw, err := json.MarshalIndent(plan, "", "  ")
+	if err == nil {
+		err = os.WriteFile(file, append(raw, '\n'), 0o644)
+	}
+	if err == nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s\n", file)
+	}
+	return err
 }
 
 func printJSON(cmd *cobra.Command, v any) error {

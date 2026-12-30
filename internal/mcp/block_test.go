@@ -880,7 +880,7 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	// The managed-objects run: the refusal points at the delivery board for
 	// the environment named, never at a workload service plan.
 	r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true, "environment": "eu-prod", "relation": "managed"}))
-	if r == nil || r.MCP != `pacto_delivery_environments {"environment":"eu-prod"}` || r.CLI != "pacto delivery environments --environment eu-prod" ||
+	if r == nil || r.MCP != `pacto_delivery_environments {"environment":"eu-prod"}` || r.CLI != "pacto delivery status --view environments --environment eu-prod" ||
 		!strings.Contains(r.Message, "pacto_delivery_status") {
 		t.Errorf("touched in eu-prod over HTTP: %+v", r)
 	}

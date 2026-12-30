@@ -157,7 +157,7 @@ func (p *progress) candidateReasons(failed bool) {
 	}
 	fix := ""
 	if p.commands() {
-		fix = "pacto delivery candidates -n " + p.ns + " --stage " + p.name
+		fix = "pacto delivery status --view candidates -n " + p.ns + " --stage " + p.name
 	}
 	p.add("NoCandidate", msg, fix)
 }

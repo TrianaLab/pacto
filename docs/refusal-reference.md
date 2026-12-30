@@ -240,7 +240,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `AskedAgain` | Pacto checked when the decision was given and the question was asked again after it | decide on the question as it stands now | `pacto_delivery_explain` |
 | `TooLate` | Pacto checked the operation and it already moved the pointer or concluded | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `UnknownType` | Pacto checked the operation type and it is not one Pacto knows | `pacto delivery types` | `pacto_delivery_operation_types` |
-| `UnknownVersion` | Pacto checked the version named and it is not a version of the Stage | `pacto delivery candidates <stage>` | `pacto_delivery_candidates` |
+| `UnknownVersion` | Pacto checked the version named and it is not a version of the Stage | `pacto delivery status --view candidates --stage <stage>` | `pacto_delivery_candidates` |
 | `WrongFacet` | Pacto checked the facet the operation changes and it is not the one its type changes | `pacto delivery plan --service <service> --environment <environment> --to <digest>` | `pacto_delivery_operation_plan` |
 | `NotPermitted` | Pacto checked the actor class and it may not raise this operation type | ask a person to propose the change | `pacto_delivery_explain` |
 | `NoStage` | Pacto checked for the Stage named and found none | create the Stage or let its ladder place it, then plan again | `pacto_delivery_status` |
@@ -265,9 +265,9 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `Unplannable` | Pacto checked the request and could not build a plan from it | `pacto delivery plan --service <service> --environment <environment> --to <digest>` | `pacto_delivery_operation_plan` |
 | `Refused` | Pacto checked the request with the cluster and the cluster refused it | `pacto delivery explain <operation>` | `pacto_delivery_explain` |
 | `ClusterRefused` | Pacto checked the request with the cluster and the cluster refused it with the reason at the start of the message | `pacto delivery explain <operation>` | `pacto_delivery_explain` |
-| `LifecycleInvalid` | Pacto checked the lifecycle request and it does not validate | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
-| `LifecycleNotFound` | Pacto checked for the lifecycle named and found none | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
-| `LifecycleUnresolved` | Pacto checked the lifecycle and could not resolve it | `pacto delivery lifecycle <service>` | `pacto_delivery_lifecycle` |
+| `LifecycleInvalid` | Pacto checked the lifecycle request and it does not validate | `pacto delivery history --view lifecycle --service <service>` | `pacto_delivery_lifecycle` |
+| `LifecycleNotFound` | Pacto checked for the lifecycle named and found none | `pacto delivery history --view lifecycle --service <service>` | `pacto_delivery_lifecycle` |
+| `LifecycleUnresolved` | Pacto checked the lifecycle and could not resolve it | `pacto delivery history --view lifecycle --service <service>` | `pacto_delivery_lifecycle` |
 | `DeliveryNotInstalled` | Pacto checked the cluster for delivery and it is not installed | install pacto-operator with delivery.enabled=true | `pacto_capabilities` |
 | `ClusterUnreachable` | Pacto checked the cluster and could not reach it | retry once the cluster answers | `pacto_delivery_status` |
 | `ClusterUnknown` | Pacto checked the clusters this dashboard reads and the one named is not among them | `pacto cluster list` | `pacto_fleet_clusters` |
@@ -366,6 +366,7 @@ These codes say Pacto could not finish a call; a call that fails may or may not 
 | `FederationCycle` | Pacto checked the installations a federated read went through and this installation is already on its path | remove the pacto-installation source that points back up the federation | `pacto_fleet_status` |
 | `FederationDepthExceeded` | Pacto checked how many installations a federated read went through and it reached the most a read may | read the deeper installation from a parent closer to it | `pacto_fleet_status` |
 | `BlockUndecodable` | The registry answered with the artifact the reference names, and it does not decode as a block of the kind its repository holds | `pacto block list --kind <kind> --registry <host/path>, then read a row it answers` | `pacto_block_list {"kind":"<kind>","registry":"<host/path>"}` |
+| `NoSource` | Pacto checked where this command reads from and no source is configured, so an answer would only say it read nothing | the same command with --local &lt;dir&gt; (a folder that holds a pacto.yaml), --k8s or --registry &lt;host/path&gt; | the same tool on a server started with --local &lt;dir&gt;, --k8s or --registry &lt;host/path&gt; |
 
 ## Notes Pacto reports
 
