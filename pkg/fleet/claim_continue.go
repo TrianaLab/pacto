@@ -104,3 +104,19 @@ func ContinueClaim(ctx context.Context, base *contract.Bundle, k ExternalKey, ow
 	}
 	return out, nil
 }
+
+// ServedOwners is the owner key (contract.Owner.KeyString) s serves for each
+// service by name: the one owner lookup every writer of an audit record that
+// holds a fleet stamps a record's owner with (ociindex.Record).
+func (s *FleetSnapshot) ServedOwners() map[string]string {
+	out := map[string]string{}
+	if s == nil {
+		return out
+	}
+	for _, sv := range s.Services {
+		if k := sv.Owner.KeyString(); k != "" {
+			out[sv.Name] = k
+		}
+	}
+	return out
+}

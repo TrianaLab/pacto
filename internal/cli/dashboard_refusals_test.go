@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
@@ -54,7 +55,7 @@ func refusalsFixture(t *testing.T) (*httptest.Server, *remote.Repository, *dashb
 	repo, _ := ocireferrer.Open(path, ocireferrer.Options{})
 	_, key, _ := ed25519.GenerateKey(rand.Reader)
 	for _, b := range [][]byte{signedRefusal(t, key, "payments", "2.4.3", "2026-10-22T10:00:00Z"), signedRefusal(t, key, "payments", "2.4.4", "2026-10-22T11:00:00Z")} {
-		if err := deliveryrecord.PushRefusal(ctx, repo, b); err != nil {
+		if err := deliveryrecord.PushRefusal(ctx, repo, b, ociindex.NoOwner); err != nil {
 			t.Fatal(err)
 		}
 	}

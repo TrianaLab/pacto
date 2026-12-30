@@ -107,7 +107,7 @@ func (w *writer) recordEnvironment(ctx context.Context, stream string, op *dv1.O
 		if check, msg := delivery.CheckRecord(in, st); check != "" {
 			st = delivery.NewUnrecordable(in, check, msg)
 		}
-		if rec, err = w.sign(ctx, st, l, &in); err != nil {
+		if rec, err = w.sign(ctx, st, l, &in, w.serviceOwners(ctx, nil)); err != nil {
 			return err
 		}
 	}

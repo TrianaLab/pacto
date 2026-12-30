@@ -199,31 +199,31 @@ func (a *demoAuditStore) own(d ociindex.Descriptor) {
 	if obj == "" {
 		return
 	}
-	if d.Annotations[ociindex.AnnOwner] == "" {
-		o := a.owners[obj]
-		if a.ownerOf != nil {
-			o = cmp.Or(a.ownerOf(obj), o)
-		}
-		if o == "" {
-			return
-		}
-		d.Annotations[ociindex.AnnOwner] = o
+	ociindex.Record(a.ownerFor, d.Annotations)
+	if o := d.Annotations[ociindex.AnnOwner]; o != "" {
+		a.owners[obj] = o
 	}
-	a.owners[obj] = d.Annotations[ociindex.AnnOwner]
 }
+
+// ownerFor is the store's owner resolver (ociindex.Owners): the fleet's
+// owner of obj now, else the one obj's earlier records named.
+func (a *demoAuditStore) ownerFor(obj string) string {
+	o := a.owners[obj]
+	if a.ownerOf != nil {
+		o = cmp.Or(a.ownerOf(obj), o)
+	}
+	return o
+}
+
+// ownedOnWrite is the resolver of a record the demo builds before it is
+// written: the demo's store is its registry, and it stamps each record's
+// owner as the record is written (own), the way every writer stamps it.
+func ownedOnWrite(string) string { return "" }
 
 // auditOwners is the owner key q names for each service by name (its
 // summary owner, contract.Owner.KeyString), read once per fleet.
 func auditOwners(q *fleet.Query) map[string]string {
-	return q.Memo("demo.auditOwners", func() any {
-		out := map[string]string{}
-		for _, sv := range q.SnapshotForSerialization().Services {
-			if k := sv.Owner.KeyString(); k != "" {
-				out[sv.Name] = k
-			}
-		}
-		return out
-	}).(map[string]string)
+	return q.Memo("demo.auditOwners", func() any { return q.SnapshotForSerialization().ServedOwners() }).(map[string]string)
 }
 
 // operation records o in the Audit log as the recorder's registry index
@@ -527,7 +527,7 @@ func auditDemoDigest(s string) string {
 
 func auditDemoDesc(path, id, kind, action, actor, object, subject string, at time.Time) ociindex.Descriptor {
 	return ociindex.Descriptor{Digest: auditDemoDigest(path + "@" + id + "#" + kind), MediaType: "application/vnd.oci.image.manifest.v1+json", ArtifactType: kind, Subject: subject,
-		Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.UTC().Format(time.RFC3339)}}
+		Annotations: ociindex.Record(ownedOnWrite, map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: actor, ociindex.AnnObject: object, ociindex.AnnCreated: at.UTC().Format(time.RFC3339)})}
 }
 
 // auditServices are the declared services of q by name, sorted: the objects

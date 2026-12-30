@@ -325,3 +325,14 @@ func addDependency(root *yaml.Node, key, name string, m map[string]any) error {
 	deps.Content = append(deps.Content, d)
 	return nil
 }
+
+// RemovalAction is the Audit log action of a delete or a retire c, on every
+// surface and in the demo alike: "removed" when it leaves no version of its
+// object (a delete always does), the word the Remove service dialog uses,
+// and "retired" when versionsLeft.
+func RemovalAction(c Change, versionsLeft bool) string {
+	if c.Action == ActionRetire && versionsLeft {
+		return "retired"
+	}
+	return "removed"
+}

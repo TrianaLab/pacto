@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -73,7 +74,7 @@ func TestPublishGeneratesSBOMWithSyft(t *testing.T) {
 	expect(t, len(tools.scans) == 1 && tools.scans[0] == nil, "Scan was not asked for an SBOM: %v", tools.scans)
 	expect(t, res.SBOMs["api"] != "" && res.Scans["api"] != "", "attached: %v %v", res.SBOMs, res.Scans)
 	ann := referrerAnn(t, reg, host+"/payments", res.SBOMs["api"])
-	expect(t, ann[AnnotationTool] == "syft 1.0.0, grype 0.80.0" && ann[AnnotationAction] == ActionSBOMAttached, "SBOM annotations: %v", ann)
+	expect(t, ann[AnnotationTool] == "syft 1.0.0, grype 0.80.0" && ann[ociindex.AnnAction] == ActionSBOMAttached, "SBOM annotations: %v", ann)
 }
 
 // TestPublishFallsBackToTrivy: a CycloneDX SBOM (trivy's) is attached under
@@ -191,7 +192,7 @@ func TestEvidenceAnnotations(t *testing.T) {
 	expect(t, err == nil, "publish: %v", err)
 	for action, d := range map[string]string{ActionSBOMAttached: res.SBOMs["api"], ActionScanAttached: res.Scans["api"], ActionVEXAttached: res.VEX["api"][0]} {
 		ann := referrerAnn(t, reg, host+"/payments", d)
-		got := line(ann[AnnotationAction], ann[AnnotationActor], ann[AnnotationObject], ann[AnnotationCreated])
+		got := line(ann[ociindex.AnnAction], ann[AnnotationActor], ann[ociindex.AnnObject], ann[AnnotationCreated])
 		expect(t, got == action+" key cosign.key payments 2026-11-29T10:00:00Z", "%s annotations: %s", action, got)
 	}
 }

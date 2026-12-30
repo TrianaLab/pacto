@@ -45,26 +45,32 @@ func actorOf(sign contract.PublishSign) string {
 
 // evidenceAnnotations are the annotations of an evidence referrer: its
 // action, its signer, the service it speaks for, when it was attached and
-// the tool that made it, when one did.
-func evidenceAnnotations(pub *contract.Publish, service, action, tool string) map[string]string {
-	ann := map[string]string{AnnotationAction: action, AnnotationActor: actorOf(SignOf(pub)), AnnotationObject: service,
-		AnnotationCreated: now().UTC().Format(time.RFC3339)}
-	if tool != "" {
-		ann[AnnotationTool] = tool
-	}
-	return ann
+// the tool that made it, when one did, with the owner owners serves for the
+// service (ociindex.Record), so its team's Audit log keeps the record once
+// the service is retired.
+func evidenceAnnotations(pub *contract.Publish, owners ociindex.Owners, service, action, tool string) map[string]string {
+	return ociindex.Record(owners, map[string]string{ociindex.AnnAction: action, AnnotationActor: actorOf(SignOf(pub)), ociindex.AnnObject: service,
+		AnnotationCreated: now().UTC().Format(time.RFC3339), AnnotationTool: tool})
 }
 
-// evidenceAnn also records the service's owner as this publish declares it
-// (ociindex.AnnOwner), so its team's Audit log keeps the record once the
-// service is retired.
+// DeclaredOwners is the owner resolver of a writer that holds the contract
+// it writes for: the owner c declares, for c's service, the owner the fleet
+// serves once c is published.
+func DeclaredOwners(c *contract.Contract) ociindex.Owners {
+	owner := c.Service.Owner.KeyString()
+	return func(obj string) string {
+		if obj == c.Service.Name {
+			return owner
+		}
+		return ""
+	}
+}
+
+// evidenceAnn is the annotations of an evidence referrer this publish
+// attaches, owned as its contract declares.
 func (r *applier) evidenceAnn(action, tool string) map[string]string {
 	c := r.in.Bundle.Contract
-	ann := evidenceAnnotations(r.pub, c.Service.Name, action, tool)
-	if o := c.Service.Owner.KeyString(); o != "" {
-		ann[ociindex.AnnOwner] = o
-	}
-	return ann
+	return evidenceAnnotations(r.pub, DeclaredOwners(c), c.Service.Name, action, tool)
 }
 
 // evidence attaches what an image this publish built carries besides its
@@ -152,8 +158,11 @@ func vexReferrer(ctx context.Context, reg Registry, repo string, v VEXFile, ann 
 // RefreshInput is what Refresh keeps fresh: the versions of one service's
 // published bundle, its VEX documents and how old a scan may be.
 type RefreshInput struct {
-	Publish    *contract.Publish
-	Service    string
+	Publish *contract.Publish
+	Service string
+	// Owners stamps each record's owner (ociindex.Record): DeclaredOwners
+	// of the service's contract.
+	Owners     ociindex.Owners
 	Versions   []string
 	VEX        []VEXFile
 	MaxScanAge time.Duration
@@ -261,7 +270,7 @@ func (f *refresher) image(version string, img ImageRecord) error {
 		}
 	}
 	for _, v := range f.in.VEX {
-		ann := evidenceAnnotations(f.in.Publish, f.in.Service, ActionVEXAttached, "")
+		ann := evidenceAnnotations(f.in.Publish, f.in.Owners, f.in.Service, ActionVEXAttached, "")
 		if err := f.attach(vexReferrer(f.ctx, f.reg, img.Repository, v, ann), version, img); err != nil {
 			return fmt.Errorf("%s: %w", v.Name, err)
 		}
@@ -309,7 +318,7 @@ func (f *refresher) rescan(version string, img ImageRecord, ref string) error {
 	}
 	body := func() ([]byte, error) { return out.Scan, checkScan("the output of "+out.Tool, out.Scan) }
 	r := referrer{artifactType: ScanType, what: "the scan", body: body, keep: func(string) bool { return false },
-		ann: evidenceAnnotations(f.in.Publish, f.in.Service, ActionScanAttached, out.Tool)}
+		ann: evidenceAnnotations(f.in.Publish, f.in.Owners, f.in.Service, ActionScanAttached, out.Tool)}
 	return f.attach(r, version, img)
 }
 

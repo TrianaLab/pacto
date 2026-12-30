@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -59,5 +60,27 @@ func TestMemoKeysNeverFormatAValue(t *testing.T) {
 	}
 	if found < 10 {
 		t.Fatalf("the scan read %d Memo calls: it reads the wrong tree", found)
+	}
+}
+
+// TestMemoKeyRefusesWhatIsNoData: a key of a value JSON cannot hold (a func)
+// is a bug, never a key every such value shares.
+func TestMemoKeyRefusesWhatIsNoData(t *testing.T) {
+	defer func() {
+		if recover() == nil {
+			t.Fatal("a func value was keyed")
+		}
+	}()
+	memoKey("x", func() {})
+}
+
+// TestServedOwnersAreTheOwnerKeysByName: each service the snapshot holds
+// with an owner answers its owner key by name; an ownerless one and a nil
+// snapshot answer none.
+func TestServedOwnersAreTheOwnerKeysByName(t *testing.T) {
+	s := &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{"a": {Name: "payments", Owner: contract.Owner{Team: "payments"}}, "b": {Name: "orphan"}}}
+	got := s.ServedOwners()
+	if len(got) != 1 || got["payments"] != "team:payments" || len((*FleetSnapshot)(nil).ServedOwners()) != 0 {
+		t.Fatalf("served owners %v", got)
 	}
 }

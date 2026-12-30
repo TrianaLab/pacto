@@ -18,6 +18,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/evidenceingest"
 	"github.com/trianalab/pacto/v5/pkg/oci"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 )
@@ -74,6 +75,31 @@ type Store struct {
 	// admit says a record read back may be used (evidenceingest.Admitted
 	// under the server's trust store); nil admits every valid record.
 	admit func(evidenceingest.Record) bool
+
+	// owner is the owner key the contract revision subject declares, the
+	// owner the fleet serves for its service; nil stamps none.
+	owner func(ctx context.Context, subject Subject) string
+}
+
+// WithOwner stamps each accepted record with the owner key owner answers for
+// its subject's contract (ociindex.Record), so the record keeps the team it
+// belonged to once its service is retired.
+func (s *Store) WithOwner(owner func(ctx context.Context, subject Subject) string) *Store {
+	s.owner = owner
+	return s
+}
+
+// ownersOf is the owner resolver of a record about service stored on subj.
+func (s *Store) ownersOf(ctx context.Context, subj Subject, service string) ociindex.Owners {
+	if s.owner == nil {
+		return ociindex.NoOwner
+	}
+	return func(obj string) string {
+		if obj != service {
+			return ""
+		}
+		return s.owner(ctx, subj)
+	}
 }
 
 // WithAdmit reads back only the records admit takes: the history List
@@ -462,7 +488,7 @@ func (s *Store) Commit(ctx context.Context, rec evidenceingest.Record) error {
 	}
 
 	rec.Cluster = s.cluster
-	art, err := BuildArtifact(rec, subj, sr.descriptor())
+	art, err := BuildArtifact(rec, subj, sr.descriptor(), s.ownersOf(ctx, subj, rec.Service))
 	if err != nil {
 		return fmt.Errorf("%w: %w", evidenceingest.ErrStoreWrite, err)
 	}

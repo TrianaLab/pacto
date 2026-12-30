@@ -422,3 +422,19 @@ func checkOfferingUses(t *testing.T, q *Query, svcKeys []ServiceKey) (uses, coun
 	}
 	return uses, counted
 }
+
+// TestRelationshipIteratorsStopWhenAsked: a reader that stops early (a
+// break in its range) is yielded nothing more, from the list or the index.
+func TestRelationshipIteratorsStopWhenAsked(t *testing.T) {
+	snap := &FleetSnapshot{Relationships: []Relationship{{FromService: "a", ToService: "b"}, {FromService: "a", ToService: "c"}}}
+	for name, seq := range map[string]func(func(*Relationship) bool){"list": relsOf(snap.Relationships), "index": (&Query{snap: snap}).relsAt(false, "a")} {
+		n := 0
+		for range seq {
+			n++
+			break
+		}
+		if n != 1 {
+			t.Fatalf("%s: yielded %d after a break", name, n)
+		}
+	}
+}

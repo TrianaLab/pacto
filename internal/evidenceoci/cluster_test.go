@@ -86,7 +86,7 @@ func scanOne(t *testing.T, cluster string) (string, int) {
 	subj, desc := seedContract(t, host, RepositoryOptions{})
 	rec := recordN(subj, 1)
 	rec.Cluster = cluster
-	art, err := BuildArtifact(rec, subj, desc)
+	art, err := BuildArtifact(rec, subj, desc, ociindex.NoOwner)
 	if err != nil {
 		t.Fatal(err)
 	}

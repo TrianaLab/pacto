@@ -113,7 +113,7 @@ func TestRecordStoreList(t *testing.T) {
 	// A real record reads back.
 	st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "st"}, 1, delivery.Chain{Stream: "s", Seq: 1}, a.desc.Digest.String(), "t")
 	bundle, id, _ := delivery.SignRecord(ctx, edSigner(key), st)
-	if err := s.write(ctx, bundle, st, locations{anchor: a}); err != nil {
+	if err := s.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatal(err)
 	}
 	if recs, _, err := s.list(ctx, a); err != nil || len(recs) != 1 || recs[0].ID != id {
@@ -195,12 +195,12 @@ func TestRecordStoreWriteFailures(t *testing.T) {
 		"confirm": from(1, http.MethodGet, "/referrers/"),
 	} {
 		reg.fault = fault
-		if err := s.write(ctx, bundle, st, locations{anchor: a}); err == nil {
+		if err := s.write(ctx, bundle, st, locations{anchor: a}, ociindex.NoOwner); err == nil {
 			t.Errorf("%s: a failed write succeeded", name)
 		}
 		// The same failure on a placement outside the streams repository.
 		to, _ := resolve(ctx, a.repo, a.desc.Digest.String())
-		if err := s.write(ctx, bundle, st, locations{to: to, anchor: a}); err == nil {
+		if err := s.write(ctx, bundle, st, locations{to: to, anchor: a}, ociindex.NoOwner); err == nil {
 			t.Errorf("%s: a failed placement write succeeded", name)
 		}
 	}
@@ -232,7 +232,7 @@ func TestRecordStoreKeepsNativeReferrerPlacement(t *testing.T) {
 	}
 	st := delivery.NewGap("cid", delivery.ObjectMeta{Name: "st"}, 1, delivery.Chain{Stream: "s", Seq: 1}, a.desc.Digest.String(), "t")
 	bundle, _, _ := delivery.SignRecord(ctx, edSigner(key), st)
-	if err := s.write(ctx, bundle, st, locations{to: l.to, anchor: a}); err != nil {
+	if err := s.write(ctx, bundle, st, locations{to: l.to, anchor: a}, ociindex.NoOwner); err != nil {
 		t.Fatalf("a referrer on the apply repository outside the scope = %v", err)
 	}
 	var on []ocispec.Descriptor

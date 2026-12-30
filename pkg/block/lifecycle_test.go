@@ -199,3 +199,16 @@ func TestAddDependencyStartsTheList(t *testing.T) {
 		t.Fatalf("dependencies = %+v", d)
 	}
 }
+
+// TestRemovalAction: a delete always removes; a retire removes when it
+// leaves no version and retires one otherwise.
+func TestRemovalAction(t *testing.T) {
+	for c, want := range map[struct {
+		a    Action
+		left bool
+	}]string{{ActionDelete, true}: "removed", {ActionRetire, false}: "removed", {ActionRetire, true}: "retired"} {
+		if got := RemovalAction(Change{Action: c.a}, c.left); got != want {
+			t.Errorf("%s left=%v: %s, want %s", c.a, c.left, got, want)
+		}
+	}
+}

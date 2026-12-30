@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
 // published publishes payments 1.0.0 with one image whose SBOM and scan
@@ -23,7 +25,7 @@ func published(t *testing.T, scan ScanOutput) (Registry, *fakeTools, string, Ref
 	res, err := Apply(context.Background(), reg, tools, scanInput(b))
 	expect(t, err == nil, "publish: %v", err)
 	tools.scans = nil
-	return reg, tools, host + "/payments@" + res.Digests["api"], RefreshInput{Publish: b.Contract.Publish, Service: "payments", Versions: []string{"1.0.0"}, MaxScanAge: 24 * time.Hour}
+	return reg, tools, host + "/payments@" + res.Digests["api"], RefreshInput{Publish: b.Contract.Publish, Service: "payments", Owners: DeclaredOwners(b.Contract), Versions: []string{"1.0.0"}, MaxScanAge: 24 * time.Hour}
 }
 
 func at(day int) { now = func() time.Time { return time.Date(2026, 11, day, 0, 0, 0, 0, time.UTC) } }
@@ -129,4 +131,14 @@ func TestRefreshFailures(t *testing.T) {
 	tools.failSign = true
 	_, err = Refresh(ctx, reg, tools, in)
 	expect(t, errors.Is(err, errTest), "sign: %v", err)
+}
+
+// TestDeclaredOwnersAnswerTheirServiceOnly: a contract declares the owner of
+// its own service, and of no other object.
+func TestDeclaredOwnersAnswerTheirServiceOnly(t *testing.T) {
+	c := &contract.Contract{Service: contract.Service{Name: "payments", Owner: contract.Owner{Team: "payments"}}}
+	owners := DeclaredOwners(c)
+	if owners("payments") != "team:payments" || owners("orders") != "" {
+		t.Fatalf("owners: %q %q", owners("payments"), owners("orders"))
+	}
 }

@@ -528,6 +528,18 @@ func (r contractResolver) Resolve(ctx context.Context, ref string) (contract.Con
 	return *b.Contract, nil
 }
 
+// evidenceOwner is the owner key the contract revision subj declares, the
+// owner the fleet serves for its service, stamped on each record accepted
+// on it; an unreadable contract stamps none, and the record is still
+// accepted.
+func (s *Service) evidenceOwner(ctx context.Context, subj evidenceoci.Subject) string {
+	c, err := s.EvidenceResolver().Resolve(ctx, subj.Ref())
+	if err != nil {
+		return ""
+	}
+	return c.Service.Owner.KeyString()
+}
+
 // EvidenceResolver returns a ContractResolver backed by this Service, resolving
 // an evidence set's ContractRef to its parsed contract.
 func (s *Service) EvidenceResolver() evidenceingest.ContractResolver {
@@ -634,6 +646,7 @@ func (s *Service) buildEvidenceHost(opts ServeOptions) (*http.ServeMux, evidence
 		store.WithCluster(opts.Cluster.ID)
 	}
 	store.WithAdmit(func(r evidenceingest.Record) bool { return evidenceingest.Admitted(trust, r) })
+	store.WithOwner(s.evidenceOwner)
 	acceptor := evidenceingest.NewAcceptor(trust, s.EvidenceResolver(), store, nil)
 	timeout := s.env().readinessTimeout
 	handler := evidenceingest.NewHandler(acceptor, opts.Producers, func(ctx context.Context) bool {

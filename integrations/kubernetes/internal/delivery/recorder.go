@@ -36,6 +36,7 @@ import (
 	dv1 "github.com/trianalab/pacto/integrations/kubernetes/v7/api/delivery/v1"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/words"
@@ -611,6 +612,28 @@ func (w *writer) record(ctx context.Context, it item) (time.Duration, error) {
 	return 0, w.release(ctx, op, rec)
 }
 
+// serviceOwners is the owner resolver of a record of the Stage's service:
+// the owner the first readable contract of digests (on the Stage's apply
+// repository) declares, the version the operation delivers before the one
+// running, which is the owner the fleet serves for the service. A record
+// about anything else, or with no apply repository, names no owner.
+func (w *writer) serviceOwners(ctx context.Context, apply *source, digests ...string) ociindex.Owners {
+	return func(obj string) string {
+		if apply == nil || obj != w.stage.Spec.Service.Name {
+			return ""
+		}
+		for _, d := range digests {
+			if d == "" {
+				continue
+			}
+			if rev := delivery.ResolveRevision(ctx, w.Cluster.registryFor(apply), apply.repo, d); rev.Bundle != nil && rev.Bundle.Contract != nil {
+				return rev.Bundle.Contract.Service.Owner.KeyString()
+			}
+		}
+		return ""
+	}
+}
+
 // write builds, checks, signs and pushes the record of op at the stream head.
 func (w *writer) write(ctx context.Context, op *dv1.Operation) (*stored, error) {
 	in, err := w.input(ctx, op)
@@ -636,7 +659,7 @@ func (w *writer) write(ctx context.Context, op *dv1.Operation) (*stored, error) 
 	if check, msg := delivery.CheckRecord(in, st); check != "" {
 		st, l = delivery.NewUnrecordable(in, check, msg), locations{anchor: w.anchor}
 	}
-	rec, err := w.sign(ctx, st, l, &in)
+	rec, err := w.sign(ctx, st, l, &in, w.serviceOwners(ctx, apply, op.Spec.Params.To, op.Spec.Params.From, w.stage.Status.Pointer))
 	if err == nil {
 		w.Events.emit(ctx, w.stage, rec.Statement, rec.ID, op.Status.Applied, w.Now())
 	}
@@ -982,7 +1005,8 @@ func (w *writer) provisionRefusal(ctx context.Context, r delivery.ProvisionRefus
 // sign signs st and attaches it at l. A record of in whose bundle is larger
 // than a reader fetches is signed as unrecordable instead, on the anchor only:
 // a record no reader can read would stop the stream.
-func (w *writer) sign(ctx context.Context, st delivery.Statement, l locations, in *delivery.RecordInput) (*stored, error) {
+// owners stamps the record's owner (ociindex.Record).
+func (w *writer) sign(ctx context.Context, st delivery.Statement, l locations, in *delivery.RecordInput, owners ociindex.Owners) (*stored, error) {
 	bundle, id, err := delivery.SignRecord(ctx, w.Signer, st)
 	if n := int64(len(bundle)); err == nil && in != nil && n > deliveryrecord.MaxBytes {
 		st, l = delivery.NewUnrecordable(*in, delivery.CheckSize,
@@ -992,7 +1016,7 @@ func (w *writer) sign(ctx context.Context, st delivery.Statement, l locations, i
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errSigner, err)
 	}
-	if err := w.Store.write(ctx, bundle, st, l); err != nil {
+	if err := w.Store.write(ctx, bundle, st, l, owners); err != nil {
 		return nil, err
 	}
 	w.recs = append(w.recs, stored{ID: id, Statement: st})
@@ -1057,7 +1081,7 @@ func (w *writer) gap(ctx context.Context, seq int64) (time.Duration, error) {
 		chain := delivery.Chain{Stream: w.stage.Status.Stream.ID, Seq: h.Statement.Predicate.Chain.Seq + 1, Parent: h.ID}
 		st := delivery.NewGap(w.ClusterID, meta, seq, chain, w.anchor.desc.Digest.String(), w.Now().UTC().Format(time.RFC3339))
 		st.Predicate.Trust = w.Trust
-		if _, err := w.sign(ctx, st, locations{anchor: w.anchor}, nil); err != nil {
+		if _, err := w.sign(ctx, st, locations{anchor: w.anchor}, nil, w.serviceOwners(ctx, nil)); err != nil {
 			return 0, err
 		}
 	}

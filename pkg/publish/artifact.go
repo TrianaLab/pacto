@@ -58,13 +58,11 @@ const (
 
 // Annotations on every SBOM, scan and VEX referrer Pacto attaches: what it
 // did, who signed it, the service it speaks for and the tool that made it.
-// AnnotationAction is the key the registry index reads an entry's action
-// from.
+// Their action and object keys are ociindex.AnnAction and AnnObject,
+// written through ociindex.Record.
 const (
-	AnnotationAction = ociindex.AnnAction
-	AnnotationActor  = ociindex.AnnActor
-	AnnotationObject = ociindex.AnnObject
-	AnnotationTool   = "io.pacto.tool"
+	AnnotationActor = ociindex.AnnActor
+	AnnotationTool  = "io.pacto.tool"
 )
 
 // The io.pacto.action values of the evidence referrers.

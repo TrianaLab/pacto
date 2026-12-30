@@ -172,13 +172,13 @@ func (pl sourcePlanner) Publish(ctx context.Context, p block.Plan, a block.Appro
 	case len(now.NeedsPerson) > 0 && (a.Agent || c.Class != delivery.ClassHuman):
 		return block.Ref{}, refusal.New(refusal.SettingNeedsPerson, string(now.NeedsPerson[0]), "only a person publishes this change of source "+p.Change.Name+": hand the plan to a person, who publishes it")
 	}
-	ann := map[string]string{ociindex.AnnAction: "source", ociindex.AnnActor: c.Identity.Subject, ociindex.AnnObject: p.Change.Name}
-	if a.OnBehalfOf != "" {
-		ann["io.pacto.onBehalfOf"] = a.OnBehalfOf
-	}
+	deleted := ""
 	if d.deleted {
-		ann[annDeleted] = "true"
+		deleted = "true"
 	}
+	// a source is the installation's own object, which no team owns
+	ann := ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnAction: "source", ociindex.AnnActor: c.Identity.Subject, ociindex.AnnObject: p.Change.Name,
+		"io.pacto.onBehalfOf": a.OnBehalfOf, annDeleted: deleted})
 	reg := pl.s.env().publishRegistry()
 	digest, err := reg.Write(ctx, d.repo, publish.Blob(sourceType, d.body, ann))
 	if err == nil {

@@ -23,14 +23,9 @@ const (
 // wrote, what and when, and where. Unsigned conveniences: the signed
 // statement stays the truth. A value p does not carry is left out.
 func OutsidePlanAnnotations(p delivery.OutsidePlan) map[string]string {
-	a := map[string]string{ociindex.AnnAction: p.Action(), ociindex.AnnActor: p.Actor(), ociindex.AnnObject: p.Object(),
-		AnnAt: p.At, AnnEnvironment: p.Environment, AnnCluster: cmp.Or(p.ClusterName, p.Cluster)}
-	for k, v := range a {
-		if v == "" {
-			delete(a, k)
-		}
-	}
-	return a
+	// its object is a cluster object, which no team of the fleet owns
+	return ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnAction: p.Action(), ociindex.AnnActor: p.Actor(), ociindex.AnnObject: p.Object(),
+		AnnAt: p.At, AnnEnvironment: p.Environment, AnnCluster: cmp.Or(p.ClusterName, p.Cluster)})
 }
 
 // PushOutsidePlan writes bundle, the signed record p

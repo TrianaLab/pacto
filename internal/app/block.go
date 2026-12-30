@@ -235,7 +235,7 @@ func InstallationFacts(d *fleet.InstallationDeclared, st fleet.SourceState) bloc
 // thin caller of the engine that planned the kind before the kernel; the
 // producer planner reads package schemas through schema.
 func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block.Target) (producer.Schema, error)) map[block.Kind]block.Planner {
-	return map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
+	planners := map[block.Kind]block.Planner{block.KindService: servicePlanner{s}, block.KindOffering: offeringPlanner{s}, block.KindGoldenPath: goldenPathPlanner{s},
 		block.KindProducer: producerPlanner{reg: blockRegistry{s}, members: s.producerMembers, publish: s.publishProducer, schema: schema,
 			fetch: helmFetch, publisherKeys: producerPublisherKeys, pushChart: s.pushProducerChart},
 		block.KindEnvironmentOffering: environmentPlanner{s}, block.KindSource: sourcePlanner{s},
@@ -245,6 +245,10 @@ func (s *Service) blockPlanners(schema func(context.Context, producer.Doc, block
 		block.KindCatalog:   catalogDocPlanner{documentPlanner{block.KindCatalog}, s},
 		block.KindStage:     stagePlanner{documentPlanner{block.KindStage}, s},
 		block.KindInterface: canonicalPlanner{importPlanner{s, block.KindInterface}}, block.KindAdapter: canonicalPlanner{importPlanner{s, block.KindAdapter}}}
+	for k, pl := range planners {
+		planners[k] = removalRecorder{pl, s} // every kind's delete and retire is recorded
+	}
+	return planners
 }
 
 // BlockCaller is what a surface knows of its caller and the kernel's change
