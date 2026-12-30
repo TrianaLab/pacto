@@ -97,6 +97,11 @@ func TestDemoFleetGolden(t *testing.T) {
 // read that copies the whole fleet, or a snapshot built and thrown away, fails
 // here before it fails in a tab.
 func TestScaleBootMemory(t *testing.T) {
+	// the race detector doubles what the boot allocates (9856 MiB against 4786 MiB without it, run 52682546322), so the
+	// bound is the product's only without it: test-fleet-budgets (ci-engine rest) runs this test with no race detector
+	if raceEnabled {
+		t.Skip("a memory bound of the product: run without the race detector by test-fleet-budgets")
+	}
 	const (
 		allocBound = 6 << 30    // every byte the boot allocates, garbage included
 		sysBound   = 1536 << 20 // the memory it takes from the system past what the process held (about 1 GiB)
