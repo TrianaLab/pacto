@@ -505,10 +505,10 @@ test.describe('UC-SERVICE-BUILD', () => {
     // (kit/doors doorTitle, 1a4e74ebaf); alice is on two teams, so a new service is named for no team (/api/me owner, 0a22349c59)
     await expect(view(page).locator('h1')).toHaveText('New service new-service');
     await view(page).locator('[data-cb-remove]').click();
-    const side = view(page).locator('.cb-side');
     await expect(view(page).locator('[data-cb-msg]')).toContainText('new-service was deleted.');
-    await expect(side.getByRole('heading', { name: 'Which service?' }), 'the next step: pick a service or start one').toBeVisible();
-    await expect(side.locator('[data-cb-start="scratch"]')).toBeVisible();
+    // R8-21: the New service door's next step is to start one again (data-cb-pickh, startFirst), changing one that runs below it
+    await expect(view(page).locator('[data-cb-pickh]'), 'the next step: start a new service or pick one').toHaveText('Start a new service');
+    await expect(view(page).locator('[data-cb-start="scratch"]')).toBeVisible();
     await expect(view(page).locator('h1')).toHaveText('New service');
     await expect(view(page).getByText(/Reading new-service/)).toHaveCount(0);
   });
@@ -1032,16 +1032,16 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words, its connection is marked, and a block with no settings says so', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     // C11: dropped on the service, it is added and connected once, said next to it
-    await view(page).locator('[data-cb-pq]').fill('redis');
-    await view(page).locator('[data-cb-pal="off:redis"]').dragTo(named(page, SVC).locator('use'));
-    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses redis`);
+    await view(page).locator('[data-cb-pq]').fill('cache');
+    await view(page).locator('[data-cb-pal="off:cache"]').dragTo(named(page, SVC).locator('use'));
+    await expect(page.locator('#toast')).toContainText(`Connected: ${SVC} uses cache`);
     await expect(view(page).locator('[data-cb-msg]')).not.toContainText('connected already');
-    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');
     await expect(view(page).locator('[data-cb-conn-none]')).not.toContainText('producers.yaml');
     await expect(room(page).locator('.iso-e.sel[data-key]'), 'the selected connection is marked').toHaveCount(1);
     await view(page).locator('[data-cb-back]').click();
-    await named(page, 'redis').locator('use').click();
+    await named(page, 'cache').locator('use').click();
     await expect(view(page).locator('[data-cb-nosettings]')).toContainText('This block has no settings');
   });
 
