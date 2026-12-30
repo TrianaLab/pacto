@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,7 +17,7 @@ import (
 // Metrics opens) counts the backup runs its Backups section lists, never 0
 // beside 3 runs: the run records join the runs the cluster keeps.
 func TestFactBackupsMetricCountsTheBoxRuns(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,7 +118,7 @@ func deref(p *int64) any {
 // two, and the figure is its drill's records: the box's figure read only the
 // environment the service runs in, so it said "0 backups" after both.
 func TestBackUpNowCountsOnItsBoxInEveryEnvironment(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"maps"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"syscall"
@@ -57,7 +56,7 @@ type demoFixture struct {
 // (boot.js FIXTURES: long and large are scales).
 func demoFixtures() []demoFixture {
 	in := func(f func(*bootInput)) bootInput {
-		b := bootInput{Bundles: os.DirFS("bundles"), Partners: os.DirFS("partners"), Story: os.DirFS("story")}
+		b := bootInput{Bundles: treeFS("bundles"), Partners: treeFS("partners"), Story: treeFS("story")}
 		if f != nil {
 			f(&b)
 		}

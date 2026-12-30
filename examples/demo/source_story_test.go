@@ -30,11 +30,11 @@ import (
 func testStoryWorld(t *testing.T) *storyWorld {
 	t.Helper()
 	src := bundlesFS(t)
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	inputs, err := NewEmbedSource(os.DirFS("story"))
+	inputs, err := NewEmbedSource(treeFS("story"))
 	if err != nil {
 		t.Fatal(err)
 	}

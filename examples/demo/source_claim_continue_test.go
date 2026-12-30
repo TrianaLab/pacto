@@ -1,7 +1,6 @@
 package main
 
 import (
-	"os"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -17,7 +16,7 @@ import (
 // demoFleetRefs is the demo fleet and the bundles it read, by resolved ref.
 func demoFleetRefs(t *testing.T) (*fleet.Query, func(string) *contract.Bundle) {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

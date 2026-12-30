@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
 	"slices"
 	"testing"
 
@@ -54,7 +53,7 @@ func pageReads(s string) []string {
 // PACTO_UPDATE_GOLDEN=1, writes the file, else fails when the committed
 // figures differ from what the handlers answer now.
 func TestFactsUIFixture(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

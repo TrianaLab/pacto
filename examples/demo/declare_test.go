@@ -263,7 +263,7 @@ func TestDemoDeclarerPlansNoAcceptance(t *testing.T) {
 // revisions it last got are in *claims.
 func claimDemo(t *testing.T, who *string, claims *[]fleet.RawRevision) (http.Handler, *demoDeclarer) {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -434,7 +434,7 @@ func (f *claimFlow) personSignsAndPublishes(p *dashboard.DeclarePlan) {
 // routing it.
 func (f *claimFlow) fleetReadsClaimed(before []string) {
 	t := f.t
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

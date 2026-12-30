@@ -17,11 +17,11 @@ import (
 // BenchmarkDemoFleetX1000 builds and precomputes the demo's fleet at
 // ?scale=1000, what the tab does before its first paint.
 func BenchmarkDemoFleetX1000(b *testing.B) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		b.Fatal(err)
 	}
-	src, err := NewEmbedSource(os.DirFS("bundles"))
+	src, err := NewEmbedSource(treeFS("bundles"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func BenchmarkDemoFleetX1000(b *testing.B) {
 // faster Build is held to the same fleet. Rewrite with PACTO_UPDATE_GOLDEN=1
 // only when a change means to alter it.
 func TestDemoFleetGolden(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

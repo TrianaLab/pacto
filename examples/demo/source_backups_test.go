@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ import (
 // runs read from the simulated cluster.
 func demoBackupsOf(t *testing.T) func(svc, conf string) *fleet.BackupsView {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

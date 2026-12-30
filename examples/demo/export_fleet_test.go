@@ -16,7 +16,7 @@ import (
 // Compose scenario, which cannot read the narrative's bundles, are the
 // narrative's golden path digest and object store.
 func TestOrgFleetNamesTheNarrative(t *testing.T) {
-	src, err := NewEmbedSource(os.DirFS("bundles"))
+	src, err := NewEmbedSource(treeFS("bundles"))
 	if err != nil {
 		t.Fatal(err)
 	}

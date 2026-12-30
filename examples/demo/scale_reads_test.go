@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"slices"
 	"testing"
 
@@ -16,7 +15,7 @@ import (
 // in an environment its own targets run in (prod-us where the fleet says prod-us, never a test/prod of its own), every
 // Delivery ladder's Stage has its promotions too, and with no scale the read is the story's exactly.
 func TestScaleReachesTheRunRecords(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

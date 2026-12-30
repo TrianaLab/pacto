@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/examples/story"
@@ -17,7 +16,7 @@ import (
 // the page never says "no backup" over a read it could not make, and a Back
 // up now concludes into a run the page lists.
 func TestDemoBackUpNowOnAStageOnlyBoxReadsBack(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

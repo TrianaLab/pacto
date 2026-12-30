@@ -62,7 +62,7 @@ func TestFactsOverTheDemoFleet(t *testing.T) {
 // rows, and it names its window and environment (the team strip read 211
 // promotions beside Metrics' 115, with no environment named).
 func TestDemoMetricFactsScope(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

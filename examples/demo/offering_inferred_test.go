@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -266,7 +265,7 @@ func TestDemoAcceptOfferingFoldsForAPerson(t *testing.T) {
 	if a.Published != claims[0].ResolvedRef {
 		t.Errorf("published %q, the fleet serves %q", a.Published, claims[0].ResolvedRef)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

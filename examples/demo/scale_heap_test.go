@@ -39,7 +39,7 @@ func TestScaleX1000StaysInHeapBudget(t *testing.T) {
 		}
 		return
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

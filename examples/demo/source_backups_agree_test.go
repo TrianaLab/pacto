@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -24,7 +23,7 @@ func TestDemoRestoreDialogAndGateReadOneInventory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +158,7 @@ func TestDemoRecoveryRecordAgreesWithTheGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -229,7 +228,7 @@ func TestDemoEveryBackUpNowIsItsOwnBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
