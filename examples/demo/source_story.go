@@ -547,7 +547,8 @@ func (pl storyPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 	if b == nil {
 		return p, nil
 	}
-	if cls := diff.Compare(ctx, b.bundle.Contract, e.bundle.Contract, b.bundle.FS, e.bundle.FS).Classification; diff.CheckBump(baseline, c.Version, diff.RequiredBump(cls, baseline)) != nil {
+	cls := diff.Compare(ctx, b.bundle.Contract, e.bundle.Contract, b.bundle.FS, e.bundle.FS).Classification
+	if _, err := diff.CheckDeclared(cls, baseline, c.Version); err != nil {
 		return p, refusal.New(refusal.VersionBumpRequired, "service.version", fmt.Sprintf("the version rule refuses %s %s: %s since %s", c.Name, c.Version, cls, baseline))
 	}
 	refs := maps.Clone(w.fold.byRef)

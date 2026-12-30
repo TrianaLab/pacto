@@ -110,16 +110,18 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 			code, reason := p.Exit, p.Reason
 			printed := p
 			if publishing, _ := cmd.Flags().GetBool("publish"); row != nil && !publishing {
-				// --explain exits with the row's code, so the JSON document
-				// says the row's gate, exit and reason too. A publish run
-				// keeps its own: every service was published or not, and the
-				// plan-mode impact says nothing about that.
-				code, reason = gateExit[row.Impact.Gate], ""
-				if code != 0 {
+				// --explain exits with the row's code as --fail-on counts it,
+				// so the JSON document says the row's gate, exit and reason
+				// too. A publish run keeps its own: every service was
+				// published or not, and the plan-mode impact says nothing
+				// about that.
+				var gate string
+				gate, code = p.RowExit(*row)
+				if reason = ""; code != 0 {
 					reason = row.Service + ": " + row.Impact.Text
 				}
 				q := *p
-				q.Gate, q.Exit, q.Reason = row.Impact.Gate, code, reason
+				q.Gate, q.Exit, q.Reason = gate, code, reason
 				printed = &q
 			}
 			if err := printCI(cmd, svc, v.GetString(outputFormatKey), printed, row, results[explain], root, bundles); err != nil {
@@ -275,9 +277,6 @@ func ciPublishRecord(cmd *cobra.Command, rec *runRecorder, files map[string]bool
 	}
 	rec.write(cmd, rec.stamp(cmd, *out), reg, file)
 }
-
-// gateExit is the exit code of each gate verdict.
-var gateExit = map[string]int{impact.GateClear: 0, impact.GateBlocked: 1, impact.GateUnverified: 2}
 
 // exitStatus is the error that ends the process with code and reason, nil for 0.
 func exitStatus(code int, reason string) error {

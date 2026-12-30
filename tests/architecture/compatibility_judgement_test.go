@@ -15,7 +15,9 @@ import (
 // TestOneCompatibilityJudgement: the verdict on a consumer has one source,
 // impact.AffectedConsumer.Verdict (and RangeExcludes). Outside pkg/impact no
 // non-test Go file in the repository names impact's compatibility values,
-// so none re-judges a consumer by comparing CompatibilityVerdict to them.
+// nor compares or switches on a CompatibilityVerdict field against anything
+// (a constant, a string literal or a variable), so none re-judges a
+// consumer by hand.
 // The derived version has one source too, diff.Next: diff's floor and
 // suggested bump are unexported, so nothing outside pkg/diff combines a
 // bump with a floor.
@@ -43,6 +45,24 @@ func TestOneCompatibilityJudgement(t *testing.T) {
 		if err != nil {
 			return err
 		}
+		isVerdict := func(e ast.Expr) bool {
+			sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+			return ok && sel.Sel.Name == "CompatibilityVerdict"
+		}
+		const judge = "judge a consumer with AffectedConsumer.Verdict or RangeExcludes"
+		ast.Inspect(f, func(n ast.Node) bool {
+			switch n := n.(type) {
+			case *ast.BinaryExpr:
+				if (n.Op == token.EQL || n.Op == token.NEQ) && (isVerdict(n.X) || isVerdict(n.Y)) {
+					t.Errorf("%s: compares CompatibilityVerdict; %s", fset.Position(n.Pos()), judge)
+				}
+			case *ast.SwitchStmt:
+				if n.Tag != nil && isVerdict(n.Tag) {
+					t.Errorf("%s: switches on CompatibilityVerdict; %s", fset.Position(n.Pos()), judge)
+				}
+			}
+			return true
+		})
 		names := map[string]bool{}
 		for _, im := range f.Imports {
 			if p, _ := strconv.Unquote(im.Path.Value); p == impactPath {
@@ -59,7 +79,7 @@ func TestOneCompatibilityJudgement(t *testing.T) {
 		ast.Inspect(f, func(n ast.Node) bool {
 			if sel, ok := n.(*ast.SelectorExpr); ok {
 				if x, ok := sel.X.(*ast.Ident); ok && names[x.Name] && banned[sel.Sel.Name] {
-					t.Errorf("%s: names impact.%s; judge a consumer with AffectedConsumer.Verdict or RangeExcludes", fset.Position(sel.Pos()), sel.Sel.Name)
+					t.Errorf("%s: names impact.%s; %s", fset.Position(sel.Pos()), sel.Sel.Name, judge)
 				}
 			}
 			return true

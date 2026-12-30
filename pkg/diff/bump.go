@@ -91,6 +91,27 @@ func suggestedBump(r *Result, base string) Bump {
 	return need
 }
 
+// CheckDeclared is the version rule on a version a person declares: the
+// bump a change of classification c needs over base ([RequiredBump]), and
+// nil when next takes it, else the error [CheckBump] returns. Publish, pacto
+// ci, pacto impact, an edit of a published revision and the promoter all
+// check a declared version with it.
+func CheckDeclared(c Classification, base, next string) (Bump, error) {
+	need := RequiredBump(c, base)
+	return need, CheckBump(base, next, need)
+}
+
+// ParseClassification is the classification its [Classification.String]
+// names, false for any other name ("UNKNOWN" and "" included).
+func ParseClassification(s string) (Classification, bool) {
+	for _, c := range []Classification{NonBreaking, PotentialBreaking, Breaking} {
+		if c.String() == s {
+			return c, true
+		}
+	}
+	return NonBreaking, false
+}
+
 // CheckBump returns nil when next is at least the bump need above base, and an
 // error that names the smallest acceptable version otherwise. Both must be
 // semver; next must be higher than base.

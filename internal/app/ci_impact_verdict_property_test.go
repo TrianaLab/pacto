@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/ci"
@@ -19,15 +20,18 @@ import (
 // verdictCase is one generated change: how the provider changes, whether
 // its new revision declares a version, and its consumers.
 type verdictCase struct {
-	change    string // drop (BREAKING), add (adds an interface) or summary
+	change    string // drop (BREAKING), add (adds an interface), summary or guarantee (stops offering idempotent)
 	declared  bool
 	consumers []verdictConsumer
 }
 
-// verdictConsumer is one generated consumer of payments.
+// verdictConsumer is one generated consumer of payments: declared by ref
+// with a range, by name with no range (unknown), or inferred only (its
+// catalog file names payments); requiring the interface's idempotent
+// guarantee or not.
 type verdictConsumer struct {
-	name, rng, owner string
-	running          bool
+	name, kind, rng, owner string
+	requires, running      bool
 }
 
 func (c verdictCase) String() string {
@@ -37,15 +41,44 @@ func (c verdictCase) String() string {
 
 // genVerdictCase draws one case from r.
 func genVerdictCase(r *rand.Rand) verdictCase {
-	c := verdictCase{change: []string{"drop", "add", "summary"}[r.Intn(3)], declared: r.Intn(2) == 0}
+	c := verdictCase{change: []string{"drop", "add", "summary", "guarantee"}[r.Intn(4)], declared: r.Intn(2) == 0}
 	for i := range r.Intn(5) {
-		v := verdictConsumer{name: fmt.Sprintf("c%d", i), rng: []string{"^1.0.0", ">=1.0.0"}[r.Intn(2)], running: r.Intn(2) == 0}
+		v := verdictConsumer{name: fmt.Sprintf("c%d", i), kind: []string{"ref", "ref", "name", "inferred"}[r.Intn(4)], running: r.Intn(2) == 0}
+		if v.kind == "ref" {
+			v.rng = []string{"^1.0.0", ">=1.0.0", "^2.0.0"}[r.Intn(3)]
+		}
+		v.requires = v.kind != "inferred" && r.Intn(2) == 0
 		if r.Intn(2) == 0 {
 			v.owner = fmt.Sprintf("team-%d", i)
 		}
 		c.consumers = append(c.consumers, v)
 	}
 	return c
+}
+
+// files are k's pacto.yaml below head, naming payments under host, and
+// the catalog file discovery infers its dependency from when it is
+// inferred only.
+func (k verdictConsumer) files(head, host string) map[string]string {
+	owner := ""
+	if k.owner != "" {
+		owner = ", owner: {team: " + k.owner + "}"
+	}
+	doc := head + "service: {name: " + k.name + ", version: 1.0.0" + owner + "}\n"
+	dep := ""
+	switch k.kind {
+	case "ref":
+		dep = "  - name: payments\n    ref: oci://" + host + "/acme/payments\n    compatibility: \"" + k.rng + "\"\n"
+	case "name":
+		dep = "  - name: payments\n"
+	case "inferred":
+		return map[string]string{k.name + "/pacto.yaml": doc, k.name + "/catalog-info.yaml": "apiVersion: backstage.io/v1alpha1\nkind: Component\n" +
+			"metadata: {name: " + k.name + "}\nspec: {dependsOn: [component:payments]}\n"}
+	}
+	if k.requires {
+		dep += "    requires: [{interface: api, idempotent: true}]\n"
+	}
+	return map[string]string{k.name + "/pacto.yaml": doc + "dependencies:\n" + dep}
 }
 
 // TestCIAndImpactSameVerdict: pacto ci and pacto impact judge one change the
@@ -58,24 +91,42 @@ func TestCIAndImpactSameVerdict(t *testing.T) {
 	t.Parallel()
 	const cases = 200
 	r := rand.New(rand.NewSource(706)) //nolint:gosec // a fixed seed replays a failure
+	var mu sync.Mutex
+	seen := map[string]bool{}
+	// The generator reaches every outcome the verdict has, so no copy of it
+	// passes by agreeing on the easy ones: breaks by range and by an unmet
+	// guarantee, compatible, unknown, and an inferred consumer.
+	t.Cleanup(func() {
+		for _, o := range []string{"breaks range", "breaks unmet", impact.VerdictCompatible, impact.VerdictUnknown, string(impact.ConfidenceInferred)} {
+			if !seen[o] {
+				t.Errorf("no generated case reached %q: the generator no longer covers the verdict", o)
+			}
+		}
+	})
 	for i := range cases {
 		c := genVerdictCase(r)
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
-			sameVerdict(t, c)
+			for _, o := range sameVerdict(t, c) {
+				mu.Lock()
+				seen[o] = true
+				mu.Unlock()
+			}
 		})
 	}
 }
 
-func sameVerdict(t *testing.T, c verdictCase) {
+// sameVerdict checks one case and returns the outcomes its impact answer
+// reached (see TestCIAndImpactSameVerdict).
+func sameVerdict(t *testing.T, c verdictCase) []string {
 	t.Helper()
 	cur := contract.Current()
 	e := newCIRepo(t)
 	head := "pactoVersion: \"" + cur + "\"\n"
 	e.svc.BundleStore = oci.NewClient(anonymous, oci.WithInsecureRegistries(e.host))
-	e.write(t, map[string]string{"payments/pacto.yaml": head + "service: {name: payments, version: 1.0.0}\n" + interfaceYAML, "payments/openapi.yaml": openAPIFile})
+	e.write(t, map[string]string{"payments/pacto.yaml": head + "service: {name: payments, version: 1.0.0}\n" + idempotentYAML, "payments/openapi.yaml": openAPIFile})
 	e.publish(t, "payments", "acme/payments", "1.0.0", nil)
-	version, body := "", interfaceYAML
+	version, body := "", idempotentYAML
 	switch c.change {
 	case "drop":
 		version, body = "2.0.0", ""
@@ -83,9 +134,11 @@ func sameVerdict(t *testing.T, c verdictCase) {
 			t.Fatal(err)
 		}
 	case "add":
-		version, body = "1.1.0", interfaceYAML+"  - name: admin\n    type: openapi\n    ref: openapi.yaml\n"
+		version, body = "1.1.0", idempotentYAML+"  - name: admin\n    type: openapi\n    ref: openapi.yaml\n"
 	case "summary":
 		version = "1.0.1"
+	case "guarantee":
+		version, body = "2.0.0", interfaceYAML
 	}
 	svc := "service: {name: payments"
 	if c.declared {
@@ -97,12 +150,7 @@ func sameVerdict(t *testing.T, c verdictCase) {
 	e.write(t, map[string]string{"payments/pacto.yaml": head + svc + "}\n" + body})
 	var running []string
 	for _, k := range c.consumers {
-		owner := ""
-		if k.owner != "" {
-			owner = ", owner: {team: " + k.owner + "}"
-		}
-		e.write(t, map[string]string{k.name + "/pacto.yaml": head + "service: {name: " + k.name + ", version: 1.0.0" + owner + "}\ndependencies:\n" +
-			"  - ref: ../payments\n    compatibility: \"" + k.rng + "\"\n"})
+		e.write(t, k.files(head, e.host))
 		if k.running {
 			running = append(running, k.name)
 		}
@@ -128,7 +176,21 @@ func sameVerdict(t *testing.T, c verdictCase) {
 	if got, want := rowVerdicts(row), impactVerdicts(res); !slices.Equal(got, want) {
 		t.Errorf("%s: row consumers %q, impact consumers %q; impact limitations %+v", c, got, want, res.Limitations)
 	}
+	var out []string
+	for _, k := range res.Consumers {
+		out = append(out, k.Verdict(), string(k.Confidence))
+		if k.RangeExcludes() {
+			out = append(out, "breaks range")
+		}
+		if len(k.Unmet) > 0 {
+			out = append(out, "breaks unmet")
+		}
+	}
+	return out
 }
+
+// idempotentYAML is interfaceYAML offering the idempotent guarantee.
+const idempotentYAML = interfaceYAML + "    guarantees: {idempotent: true}\n"
 
 // rowVerdicts are a row's consumers as sorted "service owner verdict".
 func rowVerdicts(r ci.Row) []string {

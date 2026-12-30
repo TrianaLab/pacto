@@ -23,6 +23,8 @@ import (
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/internal/ci"
 )
 
 // The root action.yml is the one GitHub Action of this repository, listed on
@@ -627,26 +629,31 @@ func resolveStep(t *testing.T, d actionDoc, event, command, scan, failOn string)
 	return string(printed), string(written), err
 }
 
-// TestActionFailOn: D1. fail-on defaults to breaking, takes breaking,
-// running or unverified, accepts blocked as the old name of breaking with a
-// warning, refuses anything else, and the plan step passes it to pacto ci.
+// TestActionFailOn: D1. fail-on defaults to pacto ci's default, takes every
+// value of ci.FailOns, accepts blocked as the old name of breaking with a
+// warning, refuses anything else naming them all, and the plan step passes
+// it to pacto ci.
 func TestActionFailOn(t *testing.T) {
 	b := actionBytes(t)
 	d := parseAction(t, b)
-	if in, ok := d.Inputs["fail-on"]; !ok || in.Default != "breaking" {
-		t.Fatalf("fail-on input = %+v, want default breaking", in)
+	if in, ok := d.Inputs["fail-on"]; !ok || in.Default != ci.FailOns[0] {
+		t.Fatalf("fail-on input = %+v, want default %s", in, ci.FailOns[0])
 	}
-	for _, c := range []struct{ in, want, warn string }{
-		{"breaking", "breaking", ""}, {"running", "running", ""}, {"unverified", "unverified", ""},
-		{"blocked", "breaking", "::warning::fail-on: blocked is now named breaking"},
-	} {
+	type failOn struct{ in, want, warn string }
+	cases := []failOn{{"blocked", ci.FailOnBreaking, "::warning::fail-on: blocked is now named breaking"}}
+	for _, f := range ci.FailOns {
+		cases = append(cases, failOn{f, f, ""})
+	}
+	for _, c := range cases {
 		printed, outputs, err := resolveStep(t, d, "pull_request", "auto", "auto", c.in)
 		if err != nil || !strings.Contains(outputs, "fail-on="+c.want+"\n") || !strings.Contains(printed, c.warn) {
 			t.Errorf("fail-on %s: err %v, outputs %q, printed %q; want fail-on=%s", c.in, err, outputs, printed, c.want)
 		}
 	}
-	if printed, _, err := resolveStep(t, d, "pull_request", "auto", "auto", "sometimes"); err == nil || !strings.Contains(printed, "fail-on is breaking, running or unverified") {
-		t.Errorf("fail-on sometimes passed: %v %s", err, printed)
+	n := len(ci.FailOns)
+	named := "fail-on is " + strings.Join(ci.FailOns[:n-1], ", ") + " or " + ci.FailOns[n-1]
+	if printed, _, err := resolveStep(t, d, "pull_request", "auto", "auto", "sometimes"); err == nil || !strings.Contains(printed, named) {
+		t.Errorf("fail-on sometimes passed or does not say %q: %v %s", named, err, printed)
 	}
 	if !strings.Contains(string(b), `--fail-on "$FAIL_ON"`) {
 		t.Error("the plan step does not pass --fail-on to pacto ci")

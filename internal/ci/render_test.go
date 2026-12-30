@@ -273,7 +273,8 @@ func TestConsumerLinesAndIndexSource(t *testing.T) {
 
 // TestFailOnRunning: under --fail-on running a row blocked only by declared
 // consumers seen running nowhere exits 2; under breaking it exits 1; under
-// unverified an unverified plan exits 1.
+// unverified an unverified plan exits 1. A row alone (--explain) exits as
+// the plan of that one row does.
 func TestFailOnRunning(t *testing.T) {
 	declared := Row{Service: "a", Impact: Impact{Gate: impact.GateBlocked, Code: impact.GateCodeConsumersDeclaredIncompatible}}
 	for _, c := range []struct {
@@ -289,6 +290,9 @@ func TestFailOnRunning(t *testing.T) {
 		p := &Plan{FailOn: c.failOn, Rows: c.rows}
 		if p.Settle("."); p.Exit != c.exit {
 			t.Errorf("fail-on %q, rows %+v: exit %d, want %d", c.failOn, c.rows, p.Exit, c.exit)
+		}
+		if gate, exit := p.RowExit(c.rows[0]); gate != p.Gate || exit != p.Exit {
+			t.Errorf("fail-on %q, row %+v alone: %s exit %d, the plan %s exit %d", c.failOn, c.rows[0], gate, exit, p.Gate, p.Exit)
 		}
 	}
 }

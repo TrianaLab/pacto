@@ -830,7 +830,7 @@ func (bs baselines) version(ctx context.Context, f *ciFolder, bases []string) bo
 		}
 		change := classify(ctx, base.b, f.b)
 		if declared != "" {
-			if err := diff.CheckBump(tag, declared, diff.RequiredBump(change.Classification, tag)); err != nil {
+			if _, err := diff.CheckDeclared(change.Classification, tag, declared); err != nil {
 				f.decide(impact.GateBlocked, err.Error())
 				return false
 			}

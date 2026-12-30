@@ -491,8 +491,9 @@ func bumpCheck(ctx context.Context, reg Registry, b *contract.Bundle, p *Plan, r
 		return Failed("version", repo+":"+baseline, refusal.RegistryUnreadable, "the published "+baseline+" could not be read: "+err.Error())
 	}
 	d := diff.Compare(ctx, base.Contract, b.Contract, base.FS, b.FS)
-	p.Classification, p.RequiredBump = d.Classification.String(), diff.RequiredBump(d.Classification, baseline)
-	if err := diff.CheckBump(baseline, p.Version, p.RequiredBump); err != nil {
+	need, err := diff.CheckDeclared(d.Classification, baseline, p.Version)
+	p.Classification, p.RequiredBump = d.Classification.String(), need
+	if err != nil {
 		ch := Failed("version", "service.version", refusal.VersionBumpRequired, d.Classification.String()+" since "+baseline+": "+err.Error())
 		if be := (*diff.BumpError)(nil); errors.As(err, &be) {
 			ch.Next = "pacto publish --set service.version=" + be.Floor

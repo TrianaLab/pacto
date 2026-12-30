@@ -1483,12 +1483,11 @@ func bumpRefusal(res *impact.Result) string {
 	if res.Classification == diff.NonBreaking.String() {
 		return "" // any version, the same one included, carries a change that breaks no one
 	}
-	cls := diff.PotentialBreaking
-	if res.Classification == diff.Breaking.String() {
-		cls = diff.Breaking
+	cls, ok := diff.ParseClassification(res.Classification)
+	if !ok {
+		cls = diff.PotentialBreaking // a classification Pacto cannot read needs at least a minor
 	}
-	need := diff.RequiredBump(cls, res.OldVersion)
-	if err := diff.CheckBump(res.OldVersion, res.NewVersion, need); err != nil {
+	if need, err := diff.CheckDeclared(cls, res.OldVersion, res.NewVersion); err != nil {
 		return fmt.Sprintf("%s is %s but not a %s bump over %s, so consumer ranges cannot judge it (%v)",
 			res.NewVersion, res.Classification, need, res.OldVersion, err)
 	}
@@ -1514,11 +1513,11 @@ func citeCallers(in PlanInput, res *impact.Result, citation map[string]string) {
 }
 
 // unknownConsumer reports whether Pacto cannot tell if the change breaks c:
-// its evidence is unknown, or it is a direct consumer with no usable range of
-// a change that is not plainly non-breaking.
+// its evidence is unknown, or it is a direct consumer whose verdict is
+// unknown of a change that is not plainly non-breaking.
 func unknownConsumer(res *impact.Result, c impact.AffectedConsumer) bool {
 	return c.Confidence == impact.ConfidenceUnknown ||
-		c.Direct && c.CompatibilityVerdict == impact.CompatibilityUnknown && res.Classification != diff.NonBreaking.String()
+		c.Direct && c.Verdict() == impact.VerdictUnknown && res.Classification != diff.NonBreaking.String()
 }
 
 // unseenConsumersOf says which consumers the impact gate cannot see: a

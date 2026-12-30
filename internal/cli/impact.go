@@ -475,20 +475,15 @@ func printChangeHeader(w io.Writer, result *impact.Result) {
 // NON_BREAKING change (flow audit M12). A derived new version prints as
 // "Next version" instead: the version rule (diff.Next) chose it.
 func bumpLine(result *impact.Result) string {
-	var c diff.Classification
-	switch result.Classification {
-	case diff.Breaking.String():
-		c = diff.Breaking
-	case diff.PotentialBreaking.String():
-		c = diff.PotentialBreaking
-	default:
+	c, ok := diff.ParseClassification(result.Classification)
+	if !ok || c == diff.NonBreaking {
 		return ""
 	}
-	need := diff.RequiredBump(c, result.OldVersion)
+	need, err := diff.CheckDeclared(c, result.OldVersion, result.NewVersion)
 	if result.OldVersion == "" || result.NewVersion == "" {
 		return string(need)
 	}
-	if err := diff.CheckBump(result.OldVersion, result.NewVersion, need); err != nil {
+	if err != nil {
 		return string(need) + ": " + err.Error()
 	}
 	return string(need) + " (" + result.NewVersion + " is one)"

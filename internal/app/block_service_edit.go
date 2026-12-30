@@ -641,7 +641,7 @@ func (d *revisionDraft) raise(newest string, set any) error {
 // when the edit adds something).
 func EditVersion(d *diff.Result, newest string, set any) (string, error) {
 	if v, ok := set.(string); ok {
-		if err := diff.CheckBump(newest, v, diff.RequiredBump(d.Classification, newest)); err != nil {
+		if _, err := diff.CheckDeclared(d.Classification, newest, v); err != nil {
 			return "", refusal.New(refusal.VersionBumpRequired, "edit.version", err.Error())
 		}
 		return v, nil

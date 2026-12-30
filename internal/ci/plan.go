@@ -450,9 +450,23 @@ func (p *Plan) gate(r Row) string {
 // root is unverified: nothing verified is not clear.
 func (p *Plan) Settle(root string) {
 	p.settle(root)
-	if p.FailOn == FailOnUnverified && p.Exit == 2 {
-		p.Exit = 1
+	p.Exit = p.exit(p.Exit)
+}
+
+// RowExit is the gate and exit code of row r alone, by the rule Settle
+// applies to the whole plan: --explain exits with it.
+func (p *Plan) RowExit(r Row) (string, int) {
+	gate := p.gate(r)
+	return gate, p.exit(map[string]int{impact.GateBlocked: 1, impact.GateUnverified: 2}[gate])
+}
+
+// exit is code as FailOn counts it: unverified (2) exits 1 under
+// FailOnUnverified.
+func (p *Plan) exit(code int) int {
+	if p.FailOn == FailOnUnverified && code == 2 {
+		return 1
 	}
+	return code
 }
 
 // settle is Settle before FailOnUnverified.
