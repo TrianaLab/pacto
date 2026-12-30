@@ -363,10 +363,11 @@ test.describe('UC-SETTINGS', () => {
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
     await open(page, '#/settings/agents', { as: 'alice' });
     // round 3 W34 (RC58): the same form, which goes to team platform as a draft, with one permission sentence
-    await expect(view(page).getByRole('link', { name: /Give an agent read-only access/ })).toHaveCount(1);
+    const give = view(page).getByRole('link', { name: /Give an agent read-only access/ }).or(view(page).getByRole('button', { name: /Give an agent read-only access/ }));
+    await expect(give).toHaveCount(1);
     await expect.poll(async () => ((await view(page).innerText()).match(/view only|goes to them as a draft/gi) ?? []).length, 'one permission sentence').toBe(1);
     await open(page, '#/settings/agents', { as: 'pat' });
-    await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).first().click({ timeout: 3000 }));
+    await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).or(view(page).getByRole('button', { name: /Give an agent read-only access/ })).first().click({ timeout: 3000 }));
     await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
     await open(page, '#/settings/safety');

@@ -421,7 +421,7 @@ test.describe('UC-OWNERS', () => {
   test('[UC-OWNERS] happy: a team, a person and a domain each show what they own', async ({ page }) => {
     await open(page, '#/owners/payments'); await expect(view(page)).toContainText('Every service it owns');
     await open(page, '#/people/james.wilson'); await expect(view(page)).toContainText('Which teams do they belong to?'); // R17-20: asks only what it answers
-    await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does payments serve');
+    await open(page, '#/domains/payments'); await expect(view(page)).toContainText('Which domains does it serve and rely on?'); // a page's prose never names its own object (W1)
     // its latest changes: the quiet Audit log section about the domain's services, newest first (feedback 5)
     await expect(view(page).getByRole('region', { name: /^Audit log/ }).getByRole('listitem').first(), 'the domain lists its latest changes').toBeVisible();
   });
