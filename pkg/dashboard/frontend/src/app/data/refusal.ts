@@ -2,6 +2,7 @@
 // at boot imports it when a refusal arrives.
 import { NO_ANSWER } from './errors.ts';
 import { refusalWord, type RefusalWord } from './refusalWords.svelte.ts';
+import { personMessage } from '../../lib/refusalText.ts';
 
 // refusalSaid turns any refusal into one plain cause and one next step, never its code: kit/Refusal.svelte draws it and
 // every write path (plans, publishes, connects, gates) uses it. The code stays on the element (data-code) for tools.
@@ -57,21 +58,15 @@ const clean = (m: string, code: string) => m
   .replace(/^\s*[:\-–]\s*/, '').replace(/\s+([.,;:])/g, '$1').replace(/\s{2,}/g, ' ');
 // a sentence that starts with a name (a host, a service: argo.internal, payments-api) keeps its case
 const sentence = (s: string) => { const t = s.trim(); return t ? (/^\S*[.\-/:]\S/.test(t) ? t[0] : t[0].toUpperCase()) + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.') : ''; };
-// R6-14 (rule 1.3): what the server adds for an agent (where to read a block's fields: a pacto block get call, its MCP form,
-// a pinned oci:// reference) stays on the CLI and over MCP; the person's sentence names the field to fill in
-export const withoutAgentHints = (m: string) => m
-  .replace(/;\s*the adapter's fields and their values:[^;]*?(?=;\s*also\b|$)/, '')
-  // the parameters hint a next step ends with (refusal.ParamsHint: "; pacto block get <ref> --detail input_schema lists the parameters")
-  .replace(/;\s*pacto block get \S+ --detail \S+[^;]*/g, '')
-  .replace(/\s*\(pacto_[a-z_]+\s*\{[^}]*\}\)/g, '')
-  .replace(/\boci:\/\/[^\s,;)]+/g, 'the block');
+// R6-14 (rule 1.3): what the server adds for an agent and a command it names are left out by the one person form
+// (lib/refusalText.ts), which every answer's refusals already went through (lib/api.ts unwrap); a refusal built here reads
+// through it too
 export function refusalSaid(r0: RefusalLike): Said {
-  const r = r0.message ? { ...r0, message: withoutAgentHints(r0.message) } : r0;
+  const r = r0.message ? { ...r0, message: personMessage(r0.message) } : r0;
   const code = r.code ?? '';
   const w = code ? wordOf(code) : undefined;
-  // W28 RC22: a command the message names reads as the CLI in the sentence; its exact form is the refusal's served cli,
-  // behind Code (R15-fields: never taken out of the words)
-  const msg = sentence(clean((r.message ?? '').replace(/`?pacto (?:block (?:plan|publish|list|get|preview|starter|drafts|test)|cluster [a-z]+|ci(?: [a-z]+)?|publish|delivery [a-z]+|fleet [a-z]+|mcp|migrate|init|validate|verify)\b`?/g, 'the CLI'), code));
+  // W28 RC22: a command the message names reads as the CLI (personMessage); its exact form is the served cli, behind Code
+  const msg = sentence(clean(r.message ?? '', code));
   if (!w && (!code || NO_REFUSAL.test(code)) && (!msg || /^(TypeError: )?(Failed to fetch|NetworkError|Load failed)/i.test(r.message ?? ''))) return { cause: NO_ANSWER + '.', next: { text: 'Try again in a moment' } };
   const field = r.path && !/[:/]/.test(r.path) ? words(r.path.split('.').pop()!) : '';
   const cause = w?.cause ?? (msg || (code ? sentence(words(code)) : NO_ANSWER + '.'));

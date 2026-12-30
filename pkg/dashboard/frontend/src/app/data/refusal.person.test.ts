@@ -1,7 +1,8 @@
 // R6-14 (rule 1.3), the class detector: a refusal a person reads never carries what the server adds for an agent (a
 // pacto block get call, its MCP form, a pinned oci:// reference or a digest); the field to fill in stays
 import { it, expect } from 'vitest';
-import { refusalSaid, refusalLine, withoutAgentHints } from './refusal.ts';
+import { refusalSaid, refusalLine } from './refusal.ts';
+import { withoutAgentHints } from '../../lib/refusalText.ts';
 
 const AGENT = /pacto_[a-z_]+|pacto block|--detail|oci:\/\/|sha256:/;
 const msgs = [
