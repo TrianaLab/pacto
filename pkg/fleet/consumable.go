@@ -255,10 +255,10 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if lifecycle == LifecycleSunset {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedSunset}
 	}
-	if consumeRepo(q.snap, s, newest) == "" {
+	if consumeRepo(q, s, newest) == "" {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNotPublished}
 	}
-	sn := consumeSnippet(q.snap, s, newest)
+	sn := consumeSnippet(q, s, newest)
 	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}

@@ -1169,3 +1169,16 @@ func TestConsumeSnippet_ExposeUIWithoutRequiredValues(t *testing.T) {
 		t.Errorf("snippet = %+v", sn)
 	}
 }
+
+// TestUISlotEntryPassesOverAnInferredProvider: a slot is filled only by a
+// declared provider of its offering (the offering's providers, read from
+// providersOf), so one only found running leaves it asking for a ref.
+func TestUISlotEntryPassesOverAnInferredProvider(t *testing.T) {
+	q := &Query{snap: &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{
+		"web": {Key: "web", Name: "web", Offering: "http-route", Declaration: DeclarationInferred},
+	}}}
+	e, skel, s := uiSlotEntry(q, "app-ui-route", "route", schemax.Slot{Offering: "http-route"})
+	if s.Ref != "" || e.Ref != "<http-route ref>" || !strings.Contains(skel, "no provider of http-route") {
+		t.Errorf("entry %+v, slot %+v, skeleton %q", e, s, skel)
+	}
+}
