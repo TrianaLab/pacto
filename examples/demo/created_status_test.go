@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -41,7 +43,7 @@ func TestCreatedServiceContractIsValid(t *testing.T) {
 // the write later (atWrite), and the retire of the only version as removed,
 // the word the Remove service dialog uses (cold test 5 M10).
 func TestCreatedServiceRetires(t *testing.T) {
-	_, w := reachDemo(t)
+	h, w := reachDemo(t)
 	c := newDemoCreator(func(*http.Request) string { return story.Alice.User })
 	c.tab = newTab(w.fold, w, w.delivery, func(err error) { t.Error(err) })
 	text := "pactoVersion: \"2.6\"\nservice:\n  name: refund-notifier\n  version: 0.1.0\n  owner:\n    team: payments\n"
@@ -74,6 +76,15 @@ func TestCreatedServiceRetires(t *testing.T) {
 	}
 	if !at["published"].Equal(made) || !at["removed"].Equal(made.Add(2*time.Minute)) {
 		t.Fatalf("the Audit log of refund-notifier = %v, want published at %s and removed two minutes later", at, made)
+	}
+	// the retired service's history stays in the team it belonged to, and in no other team (auditScopeWithin)
+	for teams, want := range map[string]int{"team:payments": 2, "team:platform": 0} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/audit?object=refund-notifier&scope=teams&teams="+teams, nil))
+		var p auditlog.Page
+		if err := json.Unmarshal(rec.Body.Bytes(), &p); err != nil || p.Total != want {
+			t.Fatalf("the Audit log of refund-notifier under %s = %d %s, want %d events", teams, rec.Code, rec.Body, want)
+		}
 	}
 	if gone, _ := c.tab.onRetire(block.Change{Kind: block.KindService, Name: "payments", Action: block.ActionRetire, Version: "2.1.0"}, story.Alice.User); gone {
 		t.Fatal("a version the story's own fleet holds left it")

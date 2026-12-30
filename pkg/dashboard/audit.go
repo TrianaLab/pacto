@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -186,22 +187,33 @@ func (s *Server) auditScope(ctx context.Context, in AuditFilterParams, f *auditl
 	if err != nil || aud == nil {
 		return err
 	}
-	f.Within = auditScopeWithin(view, view.AudienceHas(aud))
+	f.Within = auditScopeWithin(view, aud)
 	return nil
 }
 
 // auditScopeWithin is the one rule for which events a scope holds: those
 // whose object is a service keep keeps. A golden path's template is no
 // service of the team (the team page leaves it out too): its events are the
-// golden path's.
-func auditScopeWithin(view *fleet.Query, keep func(fleet.ServiceKey) bool) func(string) bool {
-	names := map[string]bool{}
+// golden path's. An object the fleet no longer knows (a retired service) is
+// held by the team it belonged to when the event was recorded: the owner key
+// the event carries (ociindex.AnnOwner) is one of the scope's, so a retired
+// service's history stays in its team's log. The platform's own objects carry
+// no owner and stay in the whole-fleet log.
+func auditScopeWithin(view *fleet.Query, aud *fleet.Audience) func(object, owner string) bool {
+	keep := view.AudienceHas(aud)
+	known, names := map[string]bool{}, map[string]bool{}
 	for k, sv := range view.SnapshotForSerialization().Services {
+		known[sv.Name] = true
 		if keep(k) && !sv.Template {
 			names[sv.Name] = true
 		}
 	}
-	return func(o string) bool { return names[o] }
+	return func(o, owner string) bool {
+		if known[o] {
+			return names[o]
+		}
+		return owner != "" && slices.ContainsFunc(aud.OwnerKeys, func(k string) bool { return contract.SameOwnerKey(k, owner) })
+	}
 }
 
 // auditRead is the filter and the visibility every Audit log read takes from

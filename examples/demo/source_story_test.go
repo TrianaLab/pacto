@@ -49,7 +49,7 @@ func testStoryWorld(t *testing.T) *storyWorld {
 		t.Fatal(err)
 	}
 	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: func() {}}
-	audit := newDemoAudit(time.Now(), auditServices(cur.Load()), nil)
+	audit := newOwnedDemoAudit(time.Now(), func(o string) string { return auditOwners(cur.Load())[o] }, auditServices(cur.Load()), nil) // as boot seeds it
 	return newStoryWorld(time.Now(), src, inputs, folder, audit, d)
 }
 

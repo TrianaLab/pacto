@@ -178,6 +178,59 @@ func TestAuditReadsTheShowingScope(t *testing.T) {
 	}
 }
 
+// TestAuditKeepsARetiredServiceInItsTeam: a service the fleet no longer
+// knows (retired) keeps its events in the team it belonged to when they were
+// recorded (ociindex.AnnOwner), so its history stays findable under that
+// team's scope and no other; the platform's own objects carry no owner and
+// stay out of every team. The scope's figure (audit.events) and its export
+// hold exactly the page's rows.
+func TestAuditKeepsARetiredServiceInItsTeam(t *testing.T) {
+	owned := func(d ociindex.Descriptor, owner string) ociindex.Descriptor {
+		d.Annotations[ociindex.AnnOwner] = owner
+		return d
+	}
+	reg := auditRegistry{"ghcr.io/acme/svc": {
+		"orders-1":   auditDesc("a", "published", "orders", ago(30)),
+		"retired-1":  owned(auditDesc("b", "published", "retired-svc", ago(20)), "team:t"),
+		"retired-2":  owned(auditDesc("c", "removed", "retired-svc", ago(15)), "team:T-team"), // one team in another spelling
+		"other-1":    owned(auditDesc("d", "removed", "elsewhere-svc", ago(12)), "team:other"),
+		"platform-1": auditDesc("e", "published", "postgresql", ago(10)),
+	}}
+	ix := ociindex.New(reg, ociindex.Options{Now: func() time.Time { return statsNowAt }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/svc"); err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Audit: &auditlog.Reader{Index: ix, Paths: []string{"ghcr.io/acme/svc"}}, Fleet: fleetOf(statsFleetQuery(t, false))}
+	objects := func(p auditlog.Page) []string {
+		var out []string
+		for _, e := range p.Events {
+			out = append(out, e.Object)
+		}
+		slices.Sort(out)
+		return out
+	}
+	for q, want := range map[string][]string{
+		"scope=teams&teams=team:t":      {"orders", "retired-svc", "retired-svc"},
+		"scope=teams&teams=team:other":  {"elsewhere-svc"},
+		"scope=teams&teams=team:nobody": nil,
+		"":                              {"elsewhere-svc", "orders", "postgresql", "retired-svc", "retired-svc"},
+	} {
+		p := auditPage(t, opts, "?"+q)
+		if got := objects(p); !slices.Equal(got, want) || p.Total != len(want) {
+			t.Errorf("%q: %v (total %d), want %v", q, got, p.Total, want)
+		}
+		code, raw := fetch(t, statsServer(t, opts), "/api/facts?keys=audit.events&object="+url.QueryEscape(q))
+		var a facts.Answer
+		if code != http.StatusOK || json.Unmarshal([]byte(raw), &a) != nil || len(a.Facts) != 1 || !a.Facts[0].Known || a.Facts[0].Total != p.Total {
+			t.Errorf("%q: audit.events = %d %s, the page holds %d rows", q, code, raw, p.Total)
+		}
+		code, csv := fetch(t, statsServer(t, opts), "/api/audit/export?format=csv&"+q)
+		if code != http.StatusOK || strings.Contains(csv, "retired-svc") != slices.Contains(want, "retired-svc") {
+			t.Errorf("%q: export = %d %s", q, code, csv)
+		}
+	}
+}
+
 func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)
