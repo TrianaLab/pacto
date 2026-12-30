@@ -4,6 +4,7 @@
   import Act from '../../kit/Act.svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import Refusal from '../../kit/Refusal.svelte';
+  import { ApiError } from '../../data/shell/session.ts';
   // One ladder, seen and edited in one place (#600 M15i, M16 phase 9). Path to production's ladder and Delivery's ladder
   // zoom draw this panel; first only picks whether the definition opens. Its title is its steps in order. The steps run
   // as one horizontal strip with the gates on the way into each and, where Delivery's map reads them, the changes on each
@@ -86,7 +87,9 @@
     const m = M, base = D && d ? ($state.snapshot(D) as EdDraft) : null, p = [...path];
     if (!m || !base || p.length < 2) { cyc = {}; return; }
     let live = true;
-    const cycles = (x: EdDraft) => Promise.resolve().then(mapRefusals(m, x)).then((rs) => rs.filter((r) => r.code === 'LadderCycle').map((r) => r.message ?? ''), () => [] as string[]);
+    // a plan the server does not answer (ApiError) holds no move: Review plans the same draft and says it; any other throw is a
+    // fault and stays loud, never read as "no cycle"
+    const cycles = (x: EdDraft) => mapRefusals(m, x)().then((rs) => rs.filter((r) => r.code === 'LadderCycle').map((r) => r.message ?? ''), (e: unknown) => { if (e instanceof ApiError) return [] as string[]; throw e; });
     void cycles(base).then((had) => Promise.all(p.slice(0, -1).map((_, i) => { const x = structuredClone(base); const q = [...p]; [q[i], q[i + 1]] = [q[i + 1], q[i]]; edLadderPath(x, id, q); return cycles(x).then((c) => [i, c.find((w) => !had.includes(w)) ?? ''] as const); })))
       .then((r) => { if (live) cyc = Object.fromEntries(r.filter(([, w]) => w)); });
     return () => { live = false; };
