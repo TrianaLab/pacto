@@ -21,9 +21,17 @@ const CLI = new RegExp(String.raw`(?<![\w/.-])\`?pacto [a-z][a-z-]*(?: (?:${SUB}
 // a snake_case key or enum (input_schema, not_affected) in words; a path, a file or a reference keeps its form
 const SNAKE = /(?<![\w./:@-])[a-z]+_[a-z]+(?:_[a-z]+)*(?![\w./-])/g;
 
-export const personMessage = (m: string) => withoutAgentHints(m).replace(CLI, 'the CLI').replace(SNAKE, (w) => w.replace(/_/g, ' '));
+// a refusal code a served line starts a clause with (the plan's "The conflict: ReasonRequired: reason: …", its conflicts):
+// the code is the refusal's data-code, never its words; the words after it stay. A brand in camel case (GitHub: …) is a name
+const RAW_CODE = /(?<![\w./:@-])(?!(?:GitHub|GitLab|JavaScript|TypeScript|PagerDuty|OpenTelemetry):)[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+: /g;
 
-// personForm: every {code, message} inside an answer, at any depth, in its person form (in place: the answer is a fresh parse)
+export const personMessage = (m: string) => withoutAgentHints(m).replace(RAW_CODE, '').replace(CLI, 'the CLI').replace(SNAKE, (w) => w.replace(/_/g, ' '));
+
+// the lines an answer serves for a person to read beside its refusals (a plan's next steps and its conflicts, each a
+// "Code: message" the server words for the CLI too): the same person form as a refusal's message
+const PERSON_LINES = new Set(['next', 'conflicts']);
+// personForm: every {code, message} inside an answer, at any depth, in its person form, and every person line (in place:
+// the answer is a fresh parse)
 export function personForm<T>(v: T): T {
   const stack: unknown[] = [v];
   while (stack.length) {
@@ -32,7 +40,7 @@ export function personForm<T>(v: T): T {
     if (Array.isArray(o)) { for (const x of o) if (x && typeof x === 'object') stack.push(x); continue; }
     const r = o as Record<string, unknown>;
     if (typeof r.code === 'string' && typeof r.message === 'string') r.message = personMessage(r.message);
-    for (const k in r) { const x = r[k]; if (x && typeof x === 'object') stack.push(x); }
+    for (const k in r) { const x = r[k]; if (PERSON_LINES.has(k) && Array.isArray(x)) x.forEach((l, i) => { if (typeof l === 'string') x[i] = personMessage(l); }); if (x && typeof x === 'object') stack.push(x); }
   }
   return v;
 }
