@@ -162,10 +162,16 @@
   // that disappears is gone (scopeState), never a read that waits forever (cold test 3 lane J)
   let model = $state<ServiceModel | null>(null), asked = $state<'pending' | 'found' | 'absent'>('pending'), had = $state({ drawn: false, found: false }), askedFor = '';
   // read again on every live tick, so what a publish moved (the version just published) is what the panels name (cold test 3 M7)
-  $effect(() => { const s = scope; void live.tick; untrack(() => { if (askedFor !== s) { askedFor = s; model = null; asked = 'pending'; had = { drawn: false, found: false }; } if (s) void loadIso(s).catch(() => null).then(async (m) => {
+  // a new service drawn here (not published yet) is never the published service of its name: a golden path's draft carries
+  // its template service's name until renamed, and read as that service it took the template's base, callers and team and
+  // reset the name being typed (own-work journey). It reads as absent, like any new name, until it is published
+  const newScope = $derived(!!scope && c.nodes.some((n) => isNewN(n) && n.name === scope));
+  // pubScope: the published service every read of the published contract here reads ('' for a new one)
+  const pubScope = $derived(newScope ? '' : scope);
+  $effect(() => { const s = scope, nw = newScope; void live.tick; untrack(() => { if (askedFor !== s) { askedFor = s; model = null; asked = 'pending'; had = { drawn: false, found: false }; } if (nw) { model = null; asked = 'absent'; } else if (s) void loadIso(s).catch(() => null).then(async (m) => {
     // a service it found that reads as none is gone only once the fleet lists it no more: a failed read keeps it
     if (!m && had.found && (await soft(readEntities({ kinds: ['service'], name: s, limit: 5 })).then((a) => !a || !!a.entities?.some((e) => e.label === s)))) return;
-    if (scope !== s) return; model = m; asked = m ? 'found' : 'absent'; if (m) had.found = true; }); }); });
+    if (scope !== s || newScope) return; model = m; asked = m ? 'found' : 'absent'; if (m) had.found = true; }); }); });
   // the published contract the review's diff starts from: the newest published revision's pacto.yaml (cold test 2, C3)
   let bases = $state<Record<string, string>>({});
   $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void ask('fleetRevisionDocument', m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
@@ -452,7 +458,7 @@
   }
   // the environments the service's contract declares: a public address set apart for one is written to its values file
   let declared = $state<string[]>([]);
-  $effect(() => { const s = scope; declared = []; if (s) untrack(() => void declaredOf(s).then((d) => { if (s === scope) declared = d ?? []; })); });
+  $effect(() => { const s = pubScope; declared = []; if (s) untrack(() => void declaredOf(s).then((d) => { if (s === pubScope) declared = d ?? []; })); });
   // R15-fields: where the service answers through each route's gateway, served by the host rule (GET /api/fleet/gateway-fit,
   // pkg/prereq AddressesOf) for this service and its environments, read again when either changes
   let gwAddr = $state<Record<string, Pick<GwFacts, 'addresses' | 'address'>>>({});
@@ -1554,7 +1560,7 @@
   // cold test 15 C2: a published data block of the service it edits stands as its page and the service's Data section say,
   // from the one rule (boxRun) read per block, never from whether the service's newest version is delivered
   let stores = $state<Store[] | null>(null);
-  $effect(() => { void live.tick; const s = scope; if (!s) return; untrack(() => void storesOf(s).then((r) => { if (s === scope) stores = r; }, () => {})); });
+  $effect(() => { void live.tick; const s = pubScope; if (!s) { stores = null; return; } untrack(() => void storesOf(s).then((r) => { if (s === pubScope) stores = r; }, () => {})); });
   const runOf = (n: CNode): BoxRun | undefined => (n.kind === 'offering' && n.pub && node(c, ownerOf(c, n.id) ?? '')?.name === scope ? stores?.find((x) => x.name === n.name)?.envs?.find((e) => e.env === env)?.run : undefined);
   // R18-57 (RC06, read in the scene): a backup runs where the block it backs up reports its backups: it reads that block's
   // resolved backup mark (or its run), the same the database's label reads, never a separate "not running here yet"
