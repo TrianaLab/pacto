@@ -35,7 +35,7 @@
       "enum": [
         "securityToken"
       ],
-      "description": "How the OCI CLI signs in for the oracle target: security_token, the short-lived session oci session authenticate opens in the browser. apiKey is refused: the recipe never reads a long-lived signing key.",
+      "description": "How the OCI CLI signs in for the oracle target: securityToken, the CLI's short-lived security_token session that oci session authenticate opens in the browser. apiKey is refused: the recipe never reads a long-lived signing key.",
       "x-pacto-tier": "contract",
       "x-pacto-owner": "platform"
     },

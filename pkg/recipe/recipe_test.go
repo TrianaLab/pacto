@@ -464,3 +464,31 @@ func TestWhenProperty(t *testing.T) {
 		}
 	}
 }
+
+// An input is a string on the command line; the schema judges the value its
+// type asks for, so --input instances=3 meets an integer property.
+func TestParseReadsInputsByTheirSchemaType(t *testing.T) {
+	const typedSchema = `{"type":"object","properties":{
+ "domain":{"type":"string"},
+ "instances":{"type":"integer","minimum":1},
+ "multiAz":{"type":"boolean"},
+ "region":{"type":"string","default":"eu-1"},
+ "token":{"type":"string","writeOnly":true}}}`
+	ok := map[string]string{"domain": "a", "instances": "3", "multiAz": "true"}
+	if _, err := Parse(doc(), []byte(typedSchema), ok); err != nil {
+		t.Fatal(err)
+	}
+	for name, v := range map[string]string{"instances": "0", "multiAz": "yes", "domain": "3x"} {
+		in := map[string]string{"domain": "a", name: v}
+		_, err := Parse(doc(), []byte(typedSchema), in)
+		if name == "domain" {
+			if err != nil {
+				t.Fatalf("a string property takes %q: %v", v, err)
+			}
+			continue
+		}
+		if !isRefusal(err, refusal.ArgumentInvalid) {
+			t.Fatalf("%s=%s: %v", name, v, err)
+		}
+	}
+}

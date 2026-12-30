@@ -25,8 +25,9 @@ Commands read on 2026-12-30 from:
 -->
 
 1. Install the OCI CLI, kubectl, Helm and pacto, then sign in to Oracle
-   Cloud in the browser. The session lasts one hour and the CLI refreshes
-   it; the recipe never reads an API signing key.
+   Cloud in the browser. The session expires after one hour unless it is
+   refreshed, for up to 24 hours: each step that calls Oracle refreshes it
+   first. The recipe never reads an API signing key.
 
    ```bash no-run
    oci session authenticate --region ${region} --profile-name DEFAULT
@@ -53,6 +54,7 @@ Commands read on 2026-12-30 from:
    for tool in oci kubectl helm ssh ssh-keygen curl awk pacto; do
      command -v "$tool" >/dev/null || { echo "install $tool first" >&2; exit 1; }
    done
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
    oci iam compartment get --compartment-id ${compartment} --query data.name --raw-output
    q="query instance, bootvolume, volume resources where lifecycleState != 'TERMINATED' && lifecycleState != 'TERMINATING'"
    used=$(for id in $(oci search resource structured-search --region ${region} --query-text "$q" \
@@ -83,6 +85,7 @@ Commands read on 2026-12-30 from:
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    mkdir -p "$S"
    chmod 700 "$S"
@@ -108,6 +111,7 @@ Commands read on 2026-12-30 from:
 
    ```bash when=!domain
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/oracle.env"
    oci network security-list update --region ${region} --security-list-id "$SL" --force --ingress-security-rules "[
@@ -126,6 +130,7 @@ Commands read on 2026-12-30 from:
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/oracle.env"
    [ -f "$S/id" ] || ssh-keygen -q -t ed25519 -N '' -C pacto-oracle -f "$S/id"
@@ -371,6 +376,7 @@ Commands read on 2026-12-30 from:
 
    ```bash
    case ${auth} in securityToken) export OCI_CLI_AUTH=security_token ;; *) exit 64 ;; esac
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
    S="$HOME/.pacto/bootstrap/oracle-${region}"
    . "$S/host.env"
    export KUBECONFIG="$S/kubeconfig"
@@ -450,6 +456,7 @@ Commands read on 2026-12-30 from:
 - Let's Encrypt issues at most 5 certificates a week for the same name: reinstalling the cluster more often than that leaves the dashboard without one until the week passes.
 - Back up off the host: the recipe schedules a nightly backup to a private bucket in the compartment, inside the 20 GB and 50,000 requests a month Always Free gives Object Storage.
 - The nightly backup dumps PostgreSQL only once the Secret pacto-backup-db in pacto-operator-system holds the service database's connection URI under the key uri.
+- The OCI session expires one hour after its last refresh and lasts 24 hours at most: when a step says it has expired, run oci session authenticate again and resume with --from.
 - A step that fails part way can leave what it already created: check the provider's console before you resume with --from.
 
 ## Check the setup

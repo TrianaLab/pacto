@@ -96,7 +96,7 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 			return Plan{}, invalid(name, "The input "+name+" is a secret: set it in the environment, never as an input")
 		case !safeRE.MatchString(v):
 			return Plan{}, invalid(name, "the value of "+name+" holds a character with a shell meaning")
-		case !validation.ValueAccepted(props[name], v):
+		case !validation.ValueAccepted(props[name], typed(props[name], v)):
 			return Plan{}, invalid(name, fmt.Sprintf("The recipe takes no %s=%s. %v", name, v, props[name]["description"]))
 		}
 		p.Inputs[name] = v
@@ -418,11 +418,26 @@ func (r Runner) Run(ctx context.Context, p Plan, from int) (done int, err error)
 		pf("==> %d. %s\n", s.N, s.Title)
 		if err := r.Exec(ctx, s.Command); err != nil {
 			msg := fmt.Sprintf("step %d (%s) failed: %v. Nothing after it ran", s.N, s.Title, err)
-			if s.N > 1 {
-				msg += fmt.Sprintf("; steps 1 to %d are done", s.N-1)
+			if s.N > from {
+				msg += "; the steps before it are done"
 			}
 			return s.N - 1, fmt.Errorf("%s. Fix the cause and resume with --from %d", msg, s.N)
 		}
 	}
 	return last, nil
+}
+
+// typed reads an input, always a string on the command line, as the JSON
+// value its schema node's type asks for (--input instances=3 is the integer
+// 3), so the schema judges the value and not its spelling. A value that does
+// not parse stays a string and the schema refuses it.
+func typed(node map[string]any, v string) any {
+	switch node["type"] {
+	case "integer", "number", "boolean":
+		var x any
+		if json.Unmarshal([]byte(v), &x) == nil {
+			return x
+		}
+	}
+	return v
 }
