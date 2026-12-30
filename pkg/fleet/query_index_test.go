@@ -3,6 +3,7 @@ package fleet
 import (
 	"maps"
 	"math/rand/v2"
+	"path"
 	"reflect"
 	"slices"
 	"strings"
@@ -264,5 +265,133 @@ func TestTeamIndexesEqualTheScan(t *testing.T) {
 	}
 	if crossed == 0 || declared == 0 {
 		t.Fatalf("crossings %d, declarations %d: the check holds nothing", crossed, declared)
+	}
+}
+
+// unresolvedByScan is offeringUnresolvedUses' count as it read every revision
+// and every relationship per offering, each ref parsed again: the slow path
+// the revision and reference indexes must answer equally.
+func unresolvedByScan(snap *FleetSnapshot, providers []ServiceKey, relTypes []string) int {
+	repos, names, want := map[string]bool{}, map[string]bool{}, map[ServiceKey]bool{}
+	for _, p := range providers {
+		_, name := ParseServiceKey(p)
+		names[name], want[p] = true, true
+	}
+	for _, rev := range snap.Revisions {
+		for _, ref := range []string{rev.RequestedRef, rev.ResolvedRef} {
+			if r := repository(ref); want[rev.ServiceKey] && r != "" {
+				repos[r] = true
+			}
+		}
+	}
+	type use struct {
+		visible     ServiceKey
+		hidden      uint64
+		typ, toRepo string
+	}
+	seen := map[use]bool{}
+	note := func(u use, ref string, nameFromRef bool) {
+		u.toRepo = repository(ref)
+		last := strings.TrimSuffix(path.Base(strings.TrimRight(u.toRepo, "/")), "-pacto")
+		if (u.typ != RelationshipDependency || nameFromRef) && slices.Contains(relTypes, u.typ) && (repos[u.toRepo] || names[last]) {
+			seen[u] = true
+		}
+	}
+	for _, r := range snap.Relationships {
+		if unresolvedDeclared(r) {
+			note(use{visible: r.FromService, typ: r.Type}, r.RequestedRef, r.NameFromRef)
+		}
+	}
+	for _, h := range snap.hiddenUnresolvedRefs {
+		note(use{hidden: h.from, typ: h.Type}, h.RequestedRef, h.NameFromRef)
+	}
+	return len(seen)
+}
+
+// TestOfferingIndexesEqualTheScan holds what an offering or a service detail
+// reads from the per-query indexes (relsAt, providersOf, revisionsByService,
+// unresolvedRefsOf) to the scan of every relationship and revision it
+// replaced, over generated fleets: the edges to or from any set of services in
+// list order, every offering's and every consumer's uses, and every
+// offering's unresolved count, on a query with its memos and a bare one.
+func TestOfferingIndexesEqualTheScan(t *testing.T) {
+	r := rand.New(rand.NewPCG(9, 10))
+	names := []string{"pg", "pg-pacto", "cache", "web", "api"}
+	keys := []ServiceKey{"", "x/missing"}
+	refs := []string{"", "oci://reg/x/pg", "oci://reg/x/pg-pacto:1.0.0", "oci://reg/y/cache@sha256:ab", "./pg", "web"}
+	kept, uses, counted := 0, 0, 0
+	for range 150 {
+		snap := &FleetSnapshot{Services: map[ServiceKey]*ServiceRecord{}, Revisions: map[RevisionKey]*ContractRevision{}}
+		svcKeys := slices.Clone(keys)
+		for _, n := range names {
+			if r.IntN(4) == 0 {
+				continue
+			}
+			k := NewServiceKey("reg/x/" + n)
+			s := &ServiceRecord{Key: k, Name: n, Offering: []string{"", "postgresql", "redis"}[r.IntN(3)]}
+			for i := range r.IntN(3) {
+				rk := RevisionKey(string(k) + "@" + strings.Repeat("1", i+1))
+				snap.Revisions[rk] = &ContractRevision{Key: rk, ServiceKey: k, RequestedRef: refs[r.IntN(len(refs))], ResolvedRef: refs[r.IntN(len(refs))]}
+				s.Revisions = append(s.Revisions, rk)
+			}
+			snap.Services[k], svcKeys = s, append(svcKeys, k)
+		}
+		pick := func() ServiceKey { return svcKeys[r.IntN(len(svcKeys))] }
+		for i := range r.IntN(40) * min(1, len(snap.Services)) { // an edge comes from a service's revision: from a service in view
+			from := svcKeys[len(keys)+r.IntN(len(svcKeys)-len(keys))]
+			snap.Relationships = append(snap.Relationships, Relationship{FromService: from, ToService: pick(),
+				Type:       []string{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef, RelationshipServiceRef}[r.IntN(4)],
+				Provenance: []string{ProvenanceDeclared, ProvenanceDeclared, ProvenanceObserved}[r.IntN(3)],
+				Resolved:   r.IntN(3) > 0, Hidden: r.IntN(5) == 0, External: r.IntN(6) == 0, NameFromRef: r.IntN(2) == 0,
+				RequestedRef: refs[r.IntN(len(refs))], To: strings.Repeat("x", i)})
+		}
+		for range r.IntN(3) {
+			snap.hiddenUnresolvedRefs = append(snap.hiddenUnresolvedRefs, hiddenUnresolvedRef{from: uint64(r.IntN(3)), Type: RelationshipConfigRef, RequestedRef: refs[r.IntN(len(refs))]})
+		}
+		all := slices.Collect(relsOf(snap.Relationships))
+		for _, q := range []*Query{NewQuery(snap), {snap: snap}} {
+			// the edges to and from any set of services, a key named twice and a key with no edge included
+			for range 6 {
+				set := []ServiceKey{pick(), pick(), pick()}[:1+r.IntN(3)]
+				for _, byTo := range []bool{false, true} {
+					want := slices.DeleteFunc(slices.Clone(all), func(rel *Relationship) bool {
+						return !slices.Contains(set, map[bool]ServiceKey{true: rel.ToService, false: rel.FromService}[byTo])
+					})
+					if got := slices.Collect(q.relsAt(byTo, set...)); !slices.Equal(got, want) {
+						t.Fatalf("relsAt(to %v, %v): index %d edges, scan %d", byTo, set, len(got), len(want))
+					}
+					kept += len(want)
+				}
+			}
+			if q.useIdx == nil { // a use joins the provisioning indexes only a full query holds
+				continue
+			}
+			for _, o := range []string{"postgresql", "redis", "none"} {
+				got, gl := q.offeringUsesOf(o)
+				want, wl := reportedUses(q.offeringUsesIn(relsOf(snap.Relationships), func(p *ServiceRecord) bool { return p.Offering == o }, "", true))
+				if !reflect.DeepEqual(got, want) || !reflect.DeepEqual(gl, wl) {
+					t.Fatalf("offering %s: index uses %+v, scan %+v", o, got, want)
+				}
+				uses += len(want)
+				provs := q.providersOf(o)
+				for _, types := range [][]string{{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef}, {RelationshipDependency}} {
+					n := countUnresolved(unresolvedRefsOf(snap), providerMatchOf(revisionsByService(snap), provs), types)
+					if w := unresolvedByScan(snap, provs, types); n != w {
+						t.Fatalf("offering %s %v: index counts %d unresolved, scan %d", o, types, n, w)
+					}
+					counted += n
+				}
+			}
+			for _, from := range svcKeys {
+				got, _ := q.offeringUses(func(*ServiceRecord) bool { return true }, from)
+				want, _ := reportedUses(q.offeringUsesIn(relsOf(snap.Relationships), func(*ServiceRecord) bool { return true }, from, true))
+				if !reflect.DeepEqual(got, want) {
+					t.Fatalf("uses from %q: index %+v, scan %+v", from, got, want)
+				}
+			}
+		}
+	}
+	if kept == 0 || uses == 0 || counted == 0 {
+		t.Fatalf("edges %d, uses %d, unresolved %d: the check holds nothing", kept, uses, counted)
 	}
 }

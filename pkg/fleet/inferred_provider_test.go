@@ -320,7 +320,7 @@ func TestMixedRevisionsIgnoreOperatorSigned(t *testing.T) {
 
 func TestRangeReasonOnOfferingUseClaimVersions(t *testing.T) {
 	q := ledgerFleet(t, "^9.0.0", []string{"9.0.0"}, map[string]bool{"9.0.0": true})
-	uses, _ := q.offeringUsesIn(q.snap.Relationships, func(p *ServiceRecord) bool { return p.Name == "ledger" }, "", false)
+	uses, _ := q.offeringUsesIn(relsOf(q.snap.Relationships), func(p *ServiceRecord) bool { return p.Name == "ledger" }, "", false)
 	if len(uses) != 1 || uses[0].RangeStatus != RangeUnknown || uses[0].RangeReason != RangeReasonInferredProvider {
 		t.Errorf("uses = %+v", uses)
 	}

@@ -1428,9 +1428,12 @@ func hiddenProviderMatch(s *FleetSnapshot, hidden map[string]int, hiddenSvc map[
 			keys[o] = append(keys[o], k)
 		}
 	}
-	out := make(map[string]providerMatch, len(keys))
+	if len(keys) == 0 {
+		return map[string]providerMatch{}
+	}
+	out, revs := make(map[string]providerMatch, len(keys)), revisionsByService(s)
 	for o, ks := range keys {
-		out[o] = providerMatchOf(s, ks)
+		out[o] = providerMatchOf(revs, ks)
 	}
 	return out
 }
