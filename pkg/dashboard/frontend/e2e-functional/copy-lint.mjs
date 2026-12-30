@@ -73,10 +73,19 @@ export function hrefLint(href) {
   return '';
 }
 
+// hrefNames(href): the entity names an in-app link's address carries, the one rule every control key folds names by (the
+// crawler's labels and siblingGaps): the path segments of its hash route after the area, decoded, never a query key or
+// value. A ?tab=security or ?show=all is the page's state, not an entity, so a label reading "Show all" keeps its words.
+// Self-contained: crawl.mjs installs it in the page as window.__hrefNames.
+export function hrefNames(href) {
+  return href.replace(/^[^#]*#\//, '').split('?')[0].split('/').slice(1).map((s) => decodeURIComponent(s))
+    .filter((s) => s.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|new|open|v)$/.test(s));
+}
+
 // siblingGaps(): a repeated card (an article, a .card or .tile among at least three siblings of its kind) that lacks a
 // control two or more of its siblings have (blind audit 2026-12-03, suite change 1, catalog-07). An inferred card is
-// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate), so it is self-contained.
-// A control's key is its label with the card's own names (its heading, heading words, link path segments) and digits as *.
+// muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate) beside window.__hrefNames.
+// A control's key is its label with the card's own names (its heading, heading words, its links' hrefNames) and digits as *.
 // ponytail: cards only; a table row that lacks a row action is a design choice often enough to need its own allowlist
 export function siblingGaps() {
   const vis = (x) => x.checkVisibility?.({ visibilityProperty: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert]');
@@ -94,7 +103,7 @@ export function siblingGaps() {
     if (cards.length < 3) continue;
     const name = (c) => (c.querySelector('h2, h3, h4, strong')?.textContent || '').trim().replace(/\s+/g, ' ');
     const keys = cards.map((c) => {
-      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => a.getAttribute('href').slice(2).split(/[/?&=]/))].filter((w) => w.length > 2));
+      const words = new Set([...name(c).split(' '), ...[...c.querySelectorAll('a[href^="#/"]')].flatMap((a) => window.__hrefNames(a.getAttribute('href')))].filter((w) => w.length > 2));
       const re = words.size ? new RegExp('(?<![\\w-])(' + [...words].sort((a, b) => b.length - a.length).map(esc).join('|') + ')(?![\\w-])', 'g') : null;
       return new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => { let l = (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' '); const n = name(c); if (n.length > 2) l = l.split(n).join('*'); if (re) l = l.replace(re, '*'); return (b.tagName === 'A' ? 'link:' : 'button:') + l.replace(/\d[\d.,:%]*/g, '#').slice(0, 40); }).filter((k) => !/:[*#\s]*$/.test(k)));
     });
@@ -119,5 +128,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const t of ['2 findings: INTERFACE_ABSENT', 'preview-4e4fb8b1 replaces preview-0a4e8632', '1 run failed.', '1 call \u2063 1 call', 'Backup · Backup bucket · Backup retention', 'backup, backup bucket, backup retention', '1 status', '2.1 services', 'payments · 3', 'e.g. a', 'v1.2.0', '1 of 3 targets', 'a null value deletes it', 'lowercase letters, numbers and dashes, up to 63 characters', 'preview-e0f134d1 keeps running', 'every 7 days', 'eBPF and gVisor', 'iPhone', 'Pacto checks it', 'pacto.yaml', 'a 24-hour clock', 'v1.2.0-rc1', 'the macro view', 'GitHub: connected', 'StatefulSet orders-db', 'PostgreSQL: 16']) { const r = lint({ text: t }); if (r.length) throw new Error(`false hit on "${t}": ${JSON.stringify(r)}`); }
   if (lint({ text: 'verify <file> · INTERFACE_ABSENT', prose: 'Run it' }).length || !lint({ text: 'a', prose: 'the change is NON_BREAKING' }).length) throw new Error('prose rules');
   if (hrefLint('#/golden-paths/%5Bobject%20Object%5D') !== 'href-broken' || hrefLint('./#/fleet/x') !== 'href-legacy' || hrefLint('#/services/a')) throw new Error('hrefLint');
+  // the class test of hrefNames: an entity name in the path is folded, a query key or value never is, nor the area
+  const hn = (h) => JSON.stringify(hrefNames(h));
+  if (hn('#/services/payments-service?tab=security&show=all') !== '["payments-service"]' || hn('#/externals/stripe/contract?open=all') !== '["stripe"]'
+    || hn('#/delivery?stage=prod') !== '[]' || hn('./index.html#/owners/sven.T') !== '["sven.T"]' || hn('#/repositories/github.com%2Facme%2Fx') !== '["github.com/acme/x"]') throw new Error('hrefNames');
+  // and nothing else in e2e-functional folds a link's address by splitting its query (one rule, not one per detector);
+  // goal-divergence.mjs keys no control: its names are what a flow's address hands its form, ?focus=service:x included
+  const fs = await import('fs'); const dir = new URL('.', import.meta.url).pathname;
+  for (const f of fs.readdirSync(dir).filter((n) => /\.(mjs|ts)$/.test(n) && n !== 'goal-divergence.mjs')) if (/split\(\/\[[^\]]*\?[^\]]*=[^\]]*\]\//.test(fs.readFileSync(dir + f, 'utf8'))) throw new Error(`${f} splits an address on its query: use hrefNames`);
   console.log('copy-lint: self-check ok');
 }
