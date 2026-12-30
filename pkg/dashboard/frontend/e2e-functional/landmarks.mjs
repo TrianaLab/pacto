@@ -63,6 +63,9 @@ for (const r0 of map.routes) {
   // it: the page is scrolled to its end and back before its headings are counted
   await p.evaluate(async () => { for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) { scrollTo(0, y); await new Promise((r) => setTimeout(r, 60)); } scrollTo(0, 0); });
   await p.waitForFunction((n) => [...document.querySelectorAll('main h1, main h2')].filter((h) => h.getBoundingClientRect().width > 0 && !h.closest('dialog, [role=dialog]')).length >= n, need, { timeout: 20000 }).catch(() => {});
+  // a section still reading says so (aria-busy, its heading's count still '…' or its blocks still read): its heading is read
+  // once it has drawn, so a slow runner never reads the heading of a read in flight (Your platform before its blocks)
+  await p.waitForFunction(() => !document.querySelector('main [aria-busy="true"]'), null, { timeout: 20000 }).catch(() => {});
   await p.waitForTimeout(1000);
   const s = await p.evaluate(probe, map.viewport.width);
   // an action a menu holds (More actions, Export) counts as the menu's item: the menu is opened, read and closed
