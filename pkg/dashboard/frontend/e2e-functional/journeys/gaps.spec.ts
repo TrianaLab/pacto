@@ -209,8 +209,8 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/changes?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
-  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments?more=1'],
+  ['', 'compare', '#/services/payments-api/changes?compare=3.0.0..4.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/teams/payments'],
   ['', 'domain', '#/domains/payments'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
 ];
@@ -308,7 +308,10 @@ const DASH: Record<string, string> = { home: '#/', 'home-team': '#/?group=team',
 for (const r of (yaml.load(fs.readFileSync(path.join(HERE, '..', 'route-map.yaml'), 'utf8')) as { routes: { id: string; dashboard: string }[] }).routes) DASH[r.id] ??= r.dashboard;
 const SUGGEST_DEFECT: Record<string, string> = {};
 // the extra crawl routes (x-*) are the crawler's: it checks their suggestions against the baseline
-const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ')).map(([k]) => [rk.split('@')[0], k] as [string, string]));
+// a field the crawler's reader is not offered on purpose (known-defects.yaml crawler: got missing, e.g. offering-accept's
+// Owner, team platform's) is kept in the baseline as a finding, never a field this reader can type in
+const OFF = ((yaml.load(fs.readFileSync(path.join(HERE, '..', 'known-defects.yaml'), 'utf8')) as { crawler?: { match: string; got?: string }[] }).crawler ?? []).filter((c) => c.got === 'missing').map((c) => new RegExp(c.match));
+const SUGGESTS = Object.entries(MOCK).filter(([rk]) => rk.endsWith('@1440') && !rk.startsWith('x-')).flatMap(([rk, cs]) => Object.entries(cs).filter(([k, c]) => c.suggest && !k.includes(' > ') && !OFF.some((re) => re.test(`${rk} ${k}`))).map(([k]) => [rk.split('@')[0], k] as [string, string]));
 const input = (page: Page, key: string) => { const l = key.slice(5); return /^(a|b|svc|j)$/.test(l) ? view(page).locator(`input[name=${l}]`).first() : l === 'Search' ? page.locator('#q') : field(page).getByPlaceholder(new RegExp('^' + l.replaceAll('*', '.*'))).or(field(page).getByLabel(new RegExp('^' + l.replaceAll('*', '.*')))).first(); };
 // a field of the page, or of the dialog its address opens (offering-accept's ?accept=1 opens Declare over the page)
 const field = (page: Page) => page.locator('#dlg-root .dlg').or(view(page));
@@ -531,7 +534,8 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>prod')}`, { as: 'pat' });
+    // main (test → prod) has services that follow it, so Delete ladder meets LadderInUse; dev → staging → prod has none
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:test>prod')}`, { as: 'pat' });
     const v = view(page);
     await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
@@ -545,7 +549,8 @@ test.describe('UC-ENVIRONMENTS', () => {
     // the ladder the panel keeps drawn (R15-forms: the server's verdict, never a client rule); Discard keeps the ladder
     { await btn(v, 'Delete ladder').click({ timeout: 3000 }); await expect(v.locator('.ladp [data-ferr="ladder"] [data-refusal]').first(), 'Delete ladder is refused at its panel with LadderInUse while services follow it').toHaveAttribute('data-code', 'LadderInUse', { timeout: 5000 }); await page.locator('[data-bk-bar] [data-bk-discard]').click({ timeout: 3000 }); }
     // '+' between two steps opens the environment panel's create mode, named and placed there
-    { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); }
+    // a named environment goes into the draft with its Add, as the environment panel's create mode adds it everywhere
+    { await v.locator('.ladp [data-ld-ins]').nth(1).click({ timeout: 3000 }); await edits(v.locator('[data-envc-name]'), 'perf-e2e'); await v.locator('[data-envc-add]').click({ timeout: 3000 }); }
     await expect(page.locator('[data-bk-bar] [data-cf-review]'), 'the edit waits in the unsaved changes bar').toBeVisible({ timeout: 3000 });
   });
   test('[UC-ENVIRONMENTS] edge: code mode shows the platform map as editable YAML and goes back to Visual', async ({ page }) => {

@@ -36,7 +36,9 @@ const refused = new Map<string, string>();
 const onRefusal = new Set<() => void>();
 export const onRefused = (f: () => void) => { onRefusal.add(f); return () => { onRefusal.delete(f); }; };
 export function refuseParam(name: string, why: string) { if (refused.get(name) === why) return; refused.set(name, why); for (const f of onRefusal) f(); }
-export const refusedParams = (): [string, string][] => [...refused];
+// what the notice says is what the address asks: a value refused on an address the person has since left (its "Open the page
+// without it" link drops the key, and the page keeps its read) is never said again with an empty value (R4-17)
+export const refusedParams = (hash = location.hash): [string, string][] => { const q = new URLSearchParams(hash.split('?')[1] ?? ''); return [...refused].filter(([k]) => q.has(k)); };
 // unknownParams: the names in the hash's query nothing has read, in the order the address writes them
 // (a ?as= the host refused as an identity is reported like any page key: boot.js sets __pactoAsIgnored)
 export function unknownParams(hash: string, asIgnored = !!(globalThis as { __pactoAsIgnored?: string }).__pactoAsIgnored): string[] {

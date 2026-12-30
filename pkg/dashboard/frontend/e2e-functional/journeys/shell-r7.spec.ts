@@ -35,7 +35,8 @@ test('[UC-SEARCH] edge: Freeze a Stage asks for its Stage in place, and the envi
   await expect(page.locator('#sq')).toHaveValue('freeze ');
   await expect(page.locator('[data-sp-ask="freeze"]')).toContainText('Freeze which Stage?');
   await expect(page.locator('#sres [data-h="ask:freeze "]')).toHaveCount(0);
-  await page.locator('#sq').fill('freeze payments prod');
+  // the service named whole: 'payments' alone names more than one payments-* service, so no Stage is picked for it
+  await page.locator('#sq').fill('freeze payments-service prod');
   await expect(page.locator('#sres [role=option][data-h*="?op=pause"]').first()).toContainText(/ in prod/);
 });
 

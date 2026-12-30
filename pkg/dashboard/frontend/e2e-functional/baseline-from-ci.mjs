@@ -6,7 +6,9 @@
 //   an editable field the page no longer draws under any button (the crawler's missing-field check reads the old entry).
 // A route or width no artifact recorded (its shards passed and uploaded nothing) keeps its old entries.
 // Every other old control the page no longer draws is dropped and listed on stdout: read the list before committing it.
-// Usage (from pkg/dashboard/frontend): node e2e-functional/baseline-from-ci.mjs <dir>
+// A route whose address moved (route-map.yaml points it at another page) is another page: MOVED="<route id> ..." takes the
+// crawl's controls whole for those routes, so the old page's fields are dropped (and listed) instead of kept as missing.
+// Usage (from pkg/dashboard/frontend): [MOVED="compare"] node e2e-functional/baseline-from-ci.mjs <dir>
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -15,6 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FILE = path.join(HERE, 'controls-baseline.json');
 const dir = process.argv[2];
 if (!dir) { console.log('usage: node e2e-functional/baseline-from-ci.mjs <dir with crawl-real-*.json>'); process.exit(2); }
+const MOVED = new Set((process.env.MOVED || '').split(/\s+/).filter(Boolean));
 const files = []; const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/^crawl-real-.*\.json$/.test(e.name)) files.push(p); } }; walk(dir);
 if (!files.length) { console.log(`no crawl-real-*.json under ${dir}`); process.exit(1); }
 const OLD = JSON.parse(fs.readFileSync(FILE, 'utf8'));
@@ -47,7 +50,7 @@ for (const [rk, R] of Object.entries(REAL)) {
     if (k in out) continue;
     // a dialog field is the same field whatever the button that opened it is called (crawl.mjs): kept only when no control
     // of the page has its label
-    if (/^(text|select|slider|toggle)$/.test(v.kind) && v.editable && !Object.keys(R).some((rk2) => sameLeaf(rk2.split(' > ').pop(), k.split(' > ').pop()))) { out[k] = v; kept++; continue; }
+    if (!MOVED.has(rk.split('@')[0]) && /^(text|select|slider|toggle)$/.test(v.kind) && v.editable && !Object.keys(R).some((rk2) => sameLeaf(rk2.split(' > ').pop(), k.split(' > ').pop()))) { out[k] = v; kept++; continue; }
     dropped.push(`${rk} ${k}`);
   }
   // the old order first, then what the page adds in the order the crawl met it: a refresh diffs as what changed

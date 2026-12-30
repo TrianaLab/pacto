@@ -61,8 +61,9 @@ test.describe('flow audit L3', () => {
     await row.locator('[data-mq-review]').click();
     await settled(page);
     await expect(view(page).locator('[data-reject-note]'), 'no reason box on the page, outside the confirm step').toHaveCount(0);
-    // the demo's held promote alice may decide (names.mjs), whose Reject opens its confirm step
-    await open(page, '#/delivery/decisions/pay-agent-promote-22');
+    // the demo's held promote alice may decide (pay-agent into prod-eu; its prod-us twin waits on a paused Stage), whose
+    // Reject opens its confirm step
+    await open(page, '#/delivery/decisions/pay-agent-promote-21');
     await view(page).getByRole('button', { name: 'Reject' }).first().click();
     const note = dialog(page).locator('[data-reject-note]');
     await note.fill('readiness must reach 80 first');
