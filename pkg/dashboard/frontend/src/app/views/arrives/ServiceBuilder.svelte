@@ -1615,6 +1615,8 @@
   // the Connections list set the drawn line's id itself and selected nothing (path-graph 34, ui-route through edge-gateway)
   const selectEdge = (eid: string) => { if (eid.startsWith('via:')) sel = eid.slice(4); else { sel = eid; selE(); } };
   // cold test 13 C1: an item of Your changes selects the block or connection it is about
+  // Change it on a refusal of the block already selected: its field takes the focus, else the panel's first control
+  const changeAt = (r: Refusal) => { const f = fieldOf(r); ((f ? sideEl?.querySelector<HTMLElement>(f) : null) ?? sideEl?.querySelector<HTMLElement>('input:not([disabled]), select, textarea, button'))?.focus(); };
   const pickItem = (id: string) => { if (drawnEdges(c).some((e) => e.id === id)) selectEdge(id); else sel = id; };
   // Produces shows only once the plan lists objects (cold test 3 M6): a hidden tab falls back to Settings
   $effect(() => { if (tab === 'produces' && selN && !renderOf(selN).length) tab = 'settings'; });
@@ -1984,6 +1986,6 @@
 </div>
 {/if}
 </div>
-<!-- a refusal of the plan with its Select: the panel lists the ones that hold it, ChangeFlow (pendingLi) the values not given yet; the block already selected takes no Select (a press that does nothing) -->
-{#snippet refusedLi(r: (typeof probe.errs)[number], rn: CNode | undefined)}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn && rn.id !== sel}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/snippet}
+<!-- a refusal of the plan with its Select: the panel lists the ones that hold it, ChangeFlow (pendingLi) the values not given yet; the block already selected takes Change it, which brings its field into focus, never a Select that does nothing -->
+{#snippet refusedLi(r: (typeof probe.errs)[number], rn: CNode | undefined)}<li><span data-code={r.code}>{plainRefusal({ code: r.code, path: r.path ?? '', message: r.message }, labelOf)}</span>{#if rn && rn.id === sel}{' '}<button type="button" class="btn sm" data-cb-refusedgo={r.path ?? ''} onclick={() => changeAt(r)}>Change it</button>{:else if rn}{' '}<button type="button" class="btn sm" data-cb-refusedsel={rn.name} onclick={() => pickItem(rn.id)}>Select {rn.name}</button>{/if}</li>{/snippet}
 {#snippet pendLi(r: { code?: string; path?: string; message?: string; of?: string })}{@render refusedLi(r as Refusal, r.of ? refusedNode(r.of, r as Refusal) : undefined)}{/snippet}
