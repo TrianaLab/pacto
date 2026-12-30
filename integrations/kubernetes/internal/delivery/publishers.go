@@ -128,6 +128,7 @@ type watchedTag struct {
 type signersRead struct {
 	at      time.Time
 	signers []delivery.PublisherIdentity
+	facts   []signing.SourceFacts
 	err     error
 }
 
@@ -193,8 +194,9 @@ func heads(ctx context.Context, reg publish.Registry, repo string, versions []st
 	return out
 }
 
-// signersOf reads who signed repo@digest, once per digest (signersRead).
-func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm root.TrustedMaterial, repo, digest string) ([]delivery.PublisherIdentity, error) {
+// signersOf reads who signed repo@digest and what each one's certificate
+// attests, once per digest (signersRead).
+func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm root.TrustedMaterial, repo, digest string) ([]delivery.PublisherIdentity, []signing.SourceFacts, error) {
 	now := p.Now()
 	p.mu.Lock()
 	s, ok := p.signers[digest]
@@ -202,18 +204,18 @@ func (p *Publishers) signersOf(ctx context.Context, reg publish.Registry, tm roo
 	// ponytail: an unsigned tag costs one referrers read per pass, up to
 	// MaxWatchedTags; back it off like a failed read if a registry rate-limits.
 	if ok && (s.err == nil || (!errors.Is(s.err, publish.ErrNoSignature) && now.Sub(s.at) < signerRetry)) {
-		return s.signers, s.err
+		return s.signers, s.facts, s.err
 	}
-	signers, err := publish.SignersOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)
+	signers, facts, err := publish.SignersAndFactsOf(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest)
 	p.mu.Lock()
 	if p.signers == nil || len(p.signers) >= maxSignerMemo {
 		// ponytail: dropping the whole memo at its bound re-reads up to 512
 		// digests once; an LRU if a promoter watches that many.
 		p.signers = map[string]signersRead{}
 	}
-	p.signers[digest] = signersRead{at: now, signers: signers, err: err}
+	p.signers[digest] = signersRead{at: now, signers: signers, facts: facts, err: err}
 	p.mu.Unlock()
-	return signers, err
+	return signers, facts, err
 }
 
 // watch judges the newest version tags of repo for svc, newest first. The
@@ -231,7 +233,7 @@ func (p *Publishers) watch(ctx context.Context, reg publish.Registry, tm root.Tr
 		if t.err != nil {
 			v = publish.JudgeRead(t.digest, nil, t.err, svc, t.source, b.rules, b.source, b.pins, nil)
 		} else {
-			signers, err := p.signersOf(ctx, reg, tm, repo, t.digest)
+			signers, _, err := p.signersOf(ctx, reg, tm, repo, t.digest)
 			signers = slices.Clone(signers) // the memo's, classified on every pass like the verdict
 			for i := range signers {
 				signers[i] = delivery.Classified(signers[i], b.classes)

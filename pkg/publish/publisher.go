@@ -100,22 +100,47 @@ func ProvenanceSigners(ctx context.Context, reg Registry, root root.TrustedMater
 var ErrSignersPartial = errors.New("signatures read partially")
 
 // signersOf is SignersOf over the statements accept takes, with, beside
-// each signer, the commit its certificate was issued for (signing.CommitOf).
-func signersOf(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string, accept func(string) bool) ([]delivery.PublisherIdentity, []string, error) {
-	signers, commits, err := readSigners(ctx, reg, root, tlog, repo, digest, accept)
+// each signer, what its certificate attests (signing.SourceFactsOf).
+func signersOf(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string, accept func(string) bool) ([]delivery.PublisherIdentity, []signing.SourceFacts, error) {
+	signers, facts, err := readSigners(ctx, reg, root, tlog, repo, digest, accept)
 	if len(signers) > 0 {
-		return signers, commits, nil
+		return signers, facts, nil
 	}
 	return nil, nil, err
+}
+
+// SignersAndFactsOf is SignersOf with, beside each signer, what its
+// certificate attests (signing.SourceFactsOf): FactsFor picks the judged
+// signer's.
+func SignersAndFactsOf(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string) ([]delivery.PublisherIdentity, []signing.SourceFacts, error) {
+	return signersOf(ctx, reg, root, tlog, repo, digest, isSignPredicate)
+}
+
+// FactsFor is what the certificate of v's signer attests, read from facts
+// beside signers (signersOf), the first signer naming the same issuer,
+// subject, repository and ref: its class is how a policy reads it, not who
+// it is. None for no signer.
+func FactsFor(v delivery.PublisherVerdict, signers []delivery.PublisherIdentity, facts []signing.SourceFacts) signing.SourceFacts {
+	if v.Identity == nil {
+		return signing.SourceFacts{}
+	}
+	id := *v.Identity
+	i := slices.IndexFunc(signers, func(s delivery.PublisherIdentity) bool {
+		return s.Issuer == id.Issuer && s.Subject == id.Subject && s.Repository == id.Repository && s.Ref == id.Ref
+	})
+	if i < 0 || i >= len(facts) {
+		return signing.SourceFacts{}
+	}
+	return facts[i]
 }
 
 // readSigners is signersOf with the walk's own error beside the signers it
 // read: ErrSignatureInvalid once every referrer was read, another error
 // when one was not.
-func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string, accept func(string) bool) ([]delivery.PublisherIdentity, []string, error) {
+func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string, accept func(string) bool) ([]delivery.PublisherIdentity, []signing.SourceFacts, error) {
 	p := signing.Policy{AnyIdentity: true, Root: root, Tlog: tlog}
 	var signers []delivery.PublisherIdentity
-	var commits []string
+	var facts []signing.SourceFacts
 	err := verifyReferrers(ctx, reg, func(b, d []byte) (string, error) {
 		res, err := p.Verify(b, d)
 		if err != nil {
@@ -125,10 +150,10 @@ func readSigners(ctx context.Context, reg Registry, root root.TrustedMaterial, t
 			return pt, nil // verifyReferrers refuses a statement accept does not take
 		}
 		signers = append(signers, delivery.Classified(signing.IdentityOf(res), nil))
-		commits = append(commits, signing.CommitOf(res))
+		facts = append(facts, signing.SourceFactsOf(res))
 		return "", errSignerRead
 	}, repo, digest, accept)
-	return signers, commits, err
+	return signers, facts, err
 }
 
 // KeyHint is the public-key hint (signing.Hint) the key signatures of
@@ -163,30 +188,23 @@ func KeyHint(ctx context.Context, reg Registry, repo, digest string) string {
 
 // CheckPublisher judges who signed repo@digest against rules and pins: it is
 // SignersOf then delivery.JudgeSigners, and returns the signers it read too,
-// and the commit the certificate of the verdict's signer was issued for ("" when
-// none or no signer). Unsigned and unreadable are never accepted; neither is
+// and what the certificate of the verdict's signer attests (none when no
+// signer). Unsigned and unreadable are never accepted; neither is
 // inferred, the installation operator's signer (nil when none is known).
 func CheckPublisher(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string,
-	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, string) {
-	v, signers, commit, _ := CheckPublisherRead(ctx, reg, root, tlog, repo, digest, service, source, rules, ruleSource, pins, inferred)
-	return v, signers, commit
+	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, signing.SourceFacts) {
+	v, signers, facts, _ := CheckPublisherRead(ctx, reg, root, tlog, repo, digest, service, source, rules, ruleSource, pins, inferred)
+	return v, signers, facts
 }
 
 // CheckPublisherRead is CheckPublisher with the signer read's own error
 // beside the verdict: ErrSignatureInvalid when signatures were read and none
 // verifies, which the verdict alone reads as unknown.
 func CheckPublisherRead(ctx context.Context, reg Registry, root root.TrustedMaterial, tlog bool, repo, digest string,
-	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, string, error) {
-	signers, commits, err := signersOf(ctx, reg, root, tlog, repo, digest, isSignPredicate)
+	service delivery.ServiceRef, source string, rules []delivery.PublisherRule, ruleSource string, pins []delivery.IdentityPin, inferred *delivery.TrustedKey) (delivery.PublisherVerdict, []delivery.PublisherIdentity, signing.SourceFacts, error) {
+	signers, facts, err := signersOf(ctx, reg, root, tlog, repo, digest, isSignPredicate)
 	v := JudgeRead(digest, signers, err, service, source, rules, ruleSource, pins, inferred)
-	commit := ""
-	if v.Identity != nil {
-		// JudgeSigners judges in order, so the first equal signer is the one judged.
-		if i := slices.Index(signers, *v.Identity); i >= 0 {
-			commit = commits[i]
-		}
-	}
-	return v, signers, commit, err
+	return v, signers, FactsFor(v, signers, facts), err
 }
 
 // JudgeRead judges what SignersOf read of digest: its signers through

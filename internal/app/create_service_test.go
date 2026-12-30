@@ -1597,14 +1597,14 @@ func TestOfferingNotAcceptedForInferred(t *testing.T) {
 		t.Fatal(err)
 	}
 	rev := fleet.RawRevision{Bundle: b, Domain: e.host + "/acme", RequestedRef: "oci://" + e.host + "/acme/postgresql:17.0.0", Digest: e.pg,
-		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: "https://github.com/acme/pg",
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", SignerRepository: "https://github.com/acme/pg", SignerRepositoryOwnerID: "1001",
 			Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com"}}}
 	rev.ResolvedRef = "oci://" + e.host + "/acme/postgresql@" + e.pg // read where team platform owns the repository
 	// consumable is the caller's read: the offerings the fleet lists as
 	// consumable, with the inferred provider marked so when inferred.
 	consumable := func(inferred bool) map[string]CreateOffering {
 		snap, err := fleet.Build(t.Context(), fleet.BuildOptions{Now: time.Now, DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
-			TeamRepositories: map[string][]string{"platform": {e.host + "/acme/*"}}, TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}},
+			TeamRepositories: map[string][]string{"platform": {e.host + "/acme/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/platform"}}}, SourceOwnerID: "1001"}},
 			fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
 		if err != nil {
 			t.Fatal(err)

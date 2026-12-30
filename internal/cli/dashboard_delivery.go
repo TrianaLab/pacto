@@ -70,6 +70,10 @@ type dashboardIdentity struct {
 	// planPeers are the Stages the hub's members record, which a promote's
 	// pacto.waves reads (Service.PlanPeerStages); nil reads none.
 	planPeers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error)
+	// owners is the owner-policy reader of the process's Service
+	// (Service.OwnerPolicyReader): its provision plans read the owner policy
+	// its fleet list reads. nil reads the signed target snapshots.
+	owners app.OwnerPolicyFunc
 	// appliers reads the installation's data sources, for the applier
 	// overlaps a status row names (Service.ApplierSources); nil reads none.
 	appliers func(context.Context) ([]block.Source, error)
@@ -326,7 +330,7 @@ func (id *dashboardIdentity) delivery(r *http.Request) (dashboard.DeliveryAPI, e
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: id.policyNS, Now: id.now, Streams: &id.streams, Scope: id.scope, Infra: id.infra, Members: viewedMembers(id.viewer, id.planMembers, id.personOf(r)),
 		PeerStages: viewedPeerStages(id.viewer, id.planPeers, id.personOf(r)),
 		Versions:   id.versions(), TrustedRoot: id.trustedRoot, Provisioned: id.provisioned,
-		ClusterID: id.homeUID, Namespaces: id.namespaceNames, ApplierSources: id.appliers}).CheckOfferings()
+		ClusterID: id.homeUID, Namespaces: id.namespaceNames, ApplierSources: id.appliers}).CheckOfferings(id.owners)
 	out := newDashDelivery(id, act, who)
 	if s := id.sharedReads(); s != nil && token != "" {
 		c, sc := *act, sharedClient{Interface: dyn, s: s, token: token}

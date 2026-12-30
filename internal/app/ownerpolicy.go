@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"oras.land/oras-go/v2/registry/remote"
@@ -26,8 +27,12 @@ import (
 // ownerPolicy section of the signed target snapshots beside ref, verified
 // with the trust config at trust (else $PACTO_DELIVERY_TRUST): only
 // snapshots a key scoped to their cluster signed, complete and fresh, count,
-// and only when every one carries the same policy. Anything less is no
-// policy: unknown, never an empty one.
+// and only when every one carries the same policy. Every root beside ref
+// that holds target snapshots is read and must carry that one policy, so a
+// copy of older snapshots pushed at a deeper path beside a repository never
+// stands in for the installation's; and a cluster's snapshot older than one
+// already read never counts (asOfMarks). Anything less is no policy:
+// unknown, never an empty one.
 func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery.OwnerPolicy, string) {
 	if s.OwnerPolicyPath != "" {
 		return delivery.ReadOwnerPolicy(s.OwnerPolicyPath)
@@ -39,14 +44,49 @@ func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery
 	case tc == nil:
 		return nil, "trust missing: no delivery trust config verifies the target snapshots that carry it"
 	}
-	found, look, failing := s.findTargetSnapshot(ctx, "oci://"+ref)
+	found, look, failing := s.findTargetSnapshots(ctx, true, "oci://"+ref)
 	switch {
 	case failing != nil:
 		return nil, "the target snapshots beside " + ref + " could not be read"
-	case found == "":
+	case len(found) == 0:
 		return nil, notFoundReason(ref, look)
 	}
-	return s.snapshotOwnerPolicy(ctx, contract.TrimOCIScheme(found), tc)
+	var policy *delivery.OwnerPolicy
+	var canonical []byte
+	for _, f := range found {
+		p, why := s.snapshotOwnerPolicy(ctx, contract.TrimOCIScheme(f), tc)
+		if p == nil {
+			return nil, why
+		}
+		c, _ := json.Marshal(p)
+		if canonical != nil && !bytes.Equal(c, canonical) {
+			return nil, "the target snapshots at " + contract.TrimOCIScheme(found[0]) + " and " + contract.TrimOCIScheme(f) + " carry different owner policies, so which is the installation's is unknown"
+		}
+		policy, canonical = p, c
+	}
+	return policy, ""
+}
+
+// asOfMarks is, per cluster, the newest asOf of a target snapshot whose
+// owner policy counted.
+type asOfMarks struct {
+	mu sync.Mutex
+	m  map[string]time.Time
+}
+
+// see records asOf for cluster and reports whether it is no older than the
+// newest already seen, and that newest.
+func (a *asOfMarks) see(cluster string, asOf time.Time) (time.Time, bool) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if newest, ok := a.m[cluster]; ok && asOf.Before(newest) {
+		return newest, false
+	}
+	if a.m == nil {
+		a.m = map[string]time.Time{}
+	}
+	a.m[cluster] = asOf
+	return asOf, true
 }
 
 // notFoundReason says why no target snapshot beside ref was read: a
@@ -80,7 +120,7 @@ func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *d
 	if err != nil || truncated {
 		return nil, "the clusters in " + path + " could not all be listed"
 	}
-	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: s.env().now()}
+	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: s.env().now(), marks: &s.policyMarks}
 	var policy *delivery.OwnerPolicy
 	var canonical []byte
 	for _, tag := range tags {
@@ -127,6 +167,9 @@ func (r *snapshotReader) ownerPolicy(ctx context.Context, repo *remote.Repositor
 		return nil, "stale: the target snapshot of cluster " + cluster + " is from " + snap.AsOf
 	case snap.OwnerPolicy == nil:
 		return nil, "the target snapshot of cluster " + cluster + " carries no owner policy"
+	}
+	if newest, ok := r.marks.see(cluster, asOf); !ok {
+		return nil, "replayed: the target snapshot of cluster " + cluster + " is from " + snap.AsOf + ", older than the one from " + newest.UTC().Format(time.RFC3339) + " already read"
 	}
 	return snap.OwnerPolicy, ""
 }

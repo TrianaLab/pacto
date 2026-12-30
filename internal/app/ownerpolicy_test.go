@@ -207,11 +207,61 @@ func TestClientPlanReadsTheOwnerPolicy(t *testing.T) {
 	e.push(t, e.key, snapA, policySnapshot(snapA, time.Now(), owners))
 	t.Setenv(TrustEnv, trustFile(t, e.scoped("rec", snapA)))
 	p := newProvenanceChecker(descRegistry{})
-	d := (&Delivery{}).checkOfferings(p)
+	d := (&Delivery{}).checkOfferings(p, nil)
 	trustingIn(p, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil)
 	ref := "oci://" + strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository) + "postgresql@sha256:" + strings.Repeat("a", 64)
 	got := d.Offerings(t.Context(), []string{ref})
 	if len(got) != 1 || got[0].Declarers == nil || got[0].Declarers.Teams["t"] == nil {
 		t.Fatalf("the client plan read no owner policy: %+v", got[0].Declarers)
+	}
+}
+
+// TestClientPlanReadsTheProcessOwnerPolicy (dashboard-gate-reads-snapshot-list-reads-mount):
+// in a process whose Service mounts an owner policy, the provision plan
+// reads that mount, the one the process's fleet list reads, never the
+// target snapshots' copy beside the offering.
+func TestClientPlanReadsTheProcessOwnerPolicy(t *testing.T) {
+	e := newSnapEnv(t)
+	root := strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository)
+	snapshot := &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"t": {{Issuer: personIssuer, Subject: `^ana@acme\.com$`}}},
+		TeamRepositories: map[string][]string{"t": {root + "*"}}}
+	e.push(t, e.key, snapA, policySnapshot(snapA, time.Now(), snapshot))
+	t.Setenv(TrustEnv, trustFile(t, e.scoped("rec", snapA)))
+	mount := filepath.Join(t.TempDir(), "owners.json")
+	if err := os.WriteFile(mount, []byte(`{"teams":{"m":[{"issuer":"`+personIssuer+`","subject":"^bo@acme\\.com$"}]},"teamRepositories":{"m":["`+root+`*"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := newProvenanceChecker(descRegistry{})
+	d := (&Delivery{}).checkOfferings(p, (&Service{OwnerPolicyPath: mount}).OwnerPolicyReader())
+	trustingIn(p, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil)
+	got := d.Offerings(t.Context(), []string{"oci://" + root + "postgresql@sha256:" + strings.Repeat("a", 64)})
+	if len(got) != 1 || got[0].Declarers == nil || got[0].Declarers.Teams["m"] == nil || got[0].Declarers.Teams["t"] != nil {
+		t.Fatalf("the client plan did not read the process's mounted owner policy: %+v", got[0].Declarers)
+	}
+}
+
+// TestOwnerPolicySnapshotReplay (R5-SNAPSHOT-REPLAY, owner-policy-snapshot-replay-per-repository):
+// a registry writer copies genuinely signed, still fresh snapshots from
+// before an owner-policy change beside a deeper repository: the reader
+// reads every root beside the repository and, as they disagree, knows no
+// policy. And a cluster's snapshot older than one already read never
+// counts again: a stale copy pushed back over the canonical tag is
+// refused.
+func TestOwnerPolicySnapshotReplay(t *testing.T) {
+	e := newSnapEnv(t)
+	trust := trustFile(t, e.scoped("rec", snapA))
+	base := strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository) // host/acme/
+	e.push(t, e.key, snapA, policySnapshot(snapA, snapNow, approvers("admin")))
+	pushAt(t, base+"payments/"+delivery.TargetSnapshotRepository, e.key, snapA, policySnapshot(snapA, snapNow.Add(-5*time.Minute), approvers("admin", "removed")))
+	svc := &Service{sys: sysDeps{now: func() time.Time { return snapNow }}}
+	if p, why := svc.OwnerPolicy(t.Context(), base+"payments/ledger", trust); p != nil || !strings.Contains(why, "carry different owner policies") {
+		t.Fatalf("a replay beside a deeper repository: %+v %q", p, why)
+	}
+	if p, why := svc.OwnerPolicy(t.Context(), base+"invoices", trust); p == nil || why != "" {
+		t.Fatalf("the canonical policy: %+v %q", p, why)
+	}
+	e.push(t, e.key, snapA, policySnapshot(snapA, snapNow.Add(-5*time.Minute), approvers("admin", "removed")))
+	if p, why := svc.OwnerPolicy(t.Context(), base+"invoices", trust); p != nil || !strings.Contains(why, "replayed") {
+		t.Fatalf("an older snapshot after a newer one: %+v %q", p, why)
 	}
 }

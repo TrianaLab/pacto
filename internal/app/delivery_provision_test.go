@@ -177,7 +177,7 @@ func TestCheckOfferingsTrustedRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := checkerFor(reg)
-	d := (&Delivery{TrustedRoot: file}).checkOfferings(p)
+	d := (&Delivery{TrustedRoot: file}).checkOfferings(p, nil)
 	p.Trust = nil // no cluster here: judged against the rule inferred from the registry
 	got := d.Offerings(t.Context(), []string{ref})
 	if len(got) != 1 {
@@ -190,7 +190,7 @@ func TestCheckOfferingsTrustedRoot(t *testing.T) {
 // offering's signature with the fleet's checker under what the installation
 // trusts, and leave a reference with no digest unchecked.
 func TestCheckOfferings(t *testing.T) {
-	d := (&Delivery{}).CheckOfferings()
+	d := (&Delivery{}).CheckOfferings(nil)
 	if d.Offerings == nil {
 		t.Fatal("no checker")
 	}

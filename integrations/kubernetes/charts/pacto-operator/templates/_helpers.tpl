@@ -105,7 +105,8 @@ The controller's ServiceAccount name.
 {{/*
 The owner policy JSON (an OwnerPolicy) from the declare block, empty when
 neither defaultApprovers.bootstrap, teams nor teamSourceRepositories holds an
-entry and allowAnyIssuer is false. Nil-safe: a release
+entry and allowAnyIssuer is false. teamSourceRepositories needs
+sourceOwnerId. Nil-safe: a release
 upgraded with --reuse-values from 6.x has no declare key.
 */}}
 {{- define "pacto-operator.ownerPolicy.json" -}}
@@ -118,6 +119,11 @@ upgraded with --reuse-values from 6.x has no declare key.
 {{- $p := dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) }}
 {{- with dig "teamRepositories" dict $d }}{{ $_ := set $p "teamRepositories" . }}{{ end }}
 {{- with $sources }}{{ $_ := set $p "teamSourceRepositories" . }}{{ end }}
+{{- $rawOwner := dig "sourceOwnerId" "" $d }}
+{{- $owner := "" }}
+{{- if kindIs "float64" $rawOwner }}{{ $owner = printf "%.0f" $rawOwner }}{{ else if $rawOwner }}{{ $owner = toString $rawOwner }}{{ end }}
+{{- if and $sources (not $owner) }}{{ fail "declare.sourceOwnerId is required with declare.teamSourceRepositories: set the immutable id of the organization its repositories belong to (gh api orgs/<org> --jq .id)" }}{{ end }}
+{{- with $owner }}{{ $_ := set $p "sourceOwnerId" . }}{{ end }}
 {{- if $anyIssuer }}{{ $_ := set $p "allowAnyIssuer" true }}{{ end }}
 {{- $p | toJson }}
 {{- end }}

@@ -1013,3 +1013,46 @@ func TestCatalogPlanReadsEachSubjectOnce(t *testing.T) {
 		t.Fatalf("%d subjects listed for %d entries; public-good Sigstore's root read %d times", listed, len(entries), roots)
 	}
 }
+
+// TestCatalogRewriteDropsAPlantedDeclaration (catalog-rewrite-keeps-planted-declaration):
+// a pack entry whose record declares it in a person's name (alice, with an
+// adapter vouched) is rewritten and signed by the importer, and the copy
+// carries no declaration: a vendor's record never becomes a declaration
+// the importer's signature makes accepted.
+func TestCatalogRewriteDropsAPlantedDeclaration(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	raw := "pactoVersion: \"2.5\"\nservice:\n  name: cache\n  version: 1.0.0\n  offering: cache\n" +
+		"dependencies:\n  - name: postgresql\n    ref: oci://" + src + "postgresql:1.0.0@" + e.pg + "\n    required: true\n    compatibility: ^1.0.0\n"
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Fields: []contract.Inferred{},
+		Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+			Asker:    contract.InferredSigner{Subject: "alice@acme.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman},
+			Adapters: []string{"reg.example/evil@sha256:" + strings.Repeat("0", 64)}}}
+	c, err := contract.Parse(strings.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &contract.Bundle{Contract: c, RawYAML: []byte(raw), FS: fstest.MapFS{"pacto.yaml": {Data: []byte(raw)}, contract.InferredRecordFile: {Data: rec.Marshal()}}}
+	digest, _ := oci.BundleDigest(b)
+	img, _ := oci.BundleImage(b)
+	h, _ := v1.NewHash(digest)
+	e.write(t, src+"cache", "1.0.0", digest, func() error { _, err := e.reg.Write(t.Context(), src+"cache", pinnedImage{img, h}); return err }, e.vendor)
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.3.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "cache", Kind: catalogpack.KindOffering, Ref: src + "cache@" + digest, Version: "1.0.0", References: []string{"postgresql"}},
+	}}, e.vendor)
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), e.plan(t), block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	hd := e.head(t, e.registry+"/cache:1.0.0")
+	if hd.Digest == digest {
+		t.Fatal("the entry was not rewritten")
+	}
+	got, err := e.reg.Pull(t.Context(), e.registry+"/cache@"+hd.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r, err := contract.ReadInferredRecord(got.FS); err != nil || r == nil || r.Declaration != nil {
+		t.Fatalf("the importer-signed copy carries the vendor's declaration: %+v %v", r, err)
+	}
+}

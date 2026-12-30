@@ -126,7 +126,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: app.DeliveryServed(dyn), Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings()
+		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings(nil) // the CLI mounts no owner policy
 	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
 		svc := app.NewService(nil, nil)
 		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)

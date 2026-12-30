@@ -68,7 +68,7 @@ func demoHandoverSigners() *fleet.DeclarationSignerPolicy {
 		TeamRepositories: map[string][]string{"team-storage": {contract.OCIRepository(demoRegistry + "objectstore")},
 			"platform": append(demo("postgresql", "payments-service", "orders-service", "shipping-rates"),
 				contract.OCIRepository(orgRegistry+"*"), contract.OCIRepository(catalogRegistry+"*"), contract.OCIRepository(catalogRegistry+"*/*"), "ghcr.io/trianalab/pacto/*")},
-		TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/trianalab/*", "https://github.com/acme/*"}}}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": demoCISources()}, SourceOwnerID: demoOwnerID}
 }
 
 // demoHandover is a person declaring a running workload: the invoices
@@ -117,4 +117,19 @@ func demoHandover(now time.Time, cluster string) (fleet.RawRevision, *contract.B
 		Ports: []fleet.InferredPort{{Port: 8080, Name: "http", Protocol: "TCP", From: ct + ".ports[0]"}},
 	}
 	return rev, bundle, twin
+}
+
+// demoOwnerID is the immutable id the demo's CI certificates attest for
+// their organization, the owner policy's sourceOwnerId.
+const demoOwnerID = "1001"
+
+// demoCISources are the source repositories team platform's CI publishes
+// the demo's offerings from, each an exact URL: the starter catalog's
+// repository and each offering's own.
+func demoCISources() []fleet.SourceRepository {
+	var out []fleet.SourceRepository
+	for _, name := range []string{"pacto", "postgresql", "redis", "messaging", "security-scanning", "shared-config", "shared-policy"} {
+		out = append(out, fleet.SourceRepository{Repository: "https://github.com/trianalab/" + name})
+	}
+	return out
 }

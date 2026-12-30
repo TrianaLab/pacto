@@ -1562,14 +1562,23 @@ declare:
   # covers an offering only at a repository its person's own team owns here; the team a bundle names
   # never counts. Two teams claiming one repository are refused and the owner policy reads as unread
   teamRepositories: {}
-  # -- Per team, the source code repository patterns it owns, as `team: [pattern]` (path.Match over the
-  # source repository URL a CI certificate attests, for example `https://github.com/acme/payments-*`). A
-  # CI publish of an offering (a publisher rule, the derived rule, a pin or the signed policy) is accepted
-  # only at a registry repository whose owner team in `teamRepositories` owns the certificate's source
-  # repository here; a repository no team owns accepts none. Empty, no CI publish of an offering is
+  # -- Per team, the source code repositories it owns, as `team: [repository]`. Each entry is an exact
+  # repository URL, for example `https://github.com/acme/payments-api`, or `{repository: <url>, id: <id>}`
+  # naming the repository's immutable id too (GitHub's `repository_id`), which a repository renamed away
+  # and recreated under the same name never carries. A pattern is refused, since any member who may create
+  # a repository would match it, and so is a repository two teams list. A CI publish of an offering (a
+  # publisher rule, the derived rule or the signed policy) is accepted only at a registry repository whose
+  # owner team in `teamRepositories` is the one team listing the certificate's source repository here; a
+  # repository no team owns accepts none. Needs `sourceOwnerId`. Empty, no CI publish of an offering is
   # accepted and the operator warns at start: upgrading from an earlier release, add each team's source
   # repositories here
   teamSourceRepositories: {}
+  # -- The immutable id of the organization every `teamSourceRepositories` entry belongs to (GitHub's
+  # `repository_owner_id`, as `gh api orgs/<org> --jq .id` prints it). A CI publish of an offering is
+  # accepted only from a certificate whose source repository owner id equals it, so an organization
+  # renamed or recreated under a freed name never publishes as yours. Required when
+  # `teamSourceRepositories` is set
+  sourceOwnerId: ""
   # -- Accept a person's declaration of an offering from every issuer of `delivery.identities.signers`
   # when `delivery.identities.interactiveIssuers` is empty. False, the default, refuses them all until
   # `interactiveIssuers` names the issuers whose tokens only an interactive login gets

@@ -284,7 +284,7 @@ steps:
           --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
           --set, delivery.environments.enabled=true, --set, delivery.environments.createNamespaces=true, --set-json, "delivery.identities.signers=${SIGNERS}",
           --set, delivery.uninstall.wait=30s,
-          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["https://github.com/acme/*"]}', --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["${SOURCE}"]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
           --set, "delivery.publishers.trustedRootNamespaces={dev,staging,qa,production}",
           --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
           --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,

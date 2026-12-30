@@ -155,6 +155,9 @@ type snapshotReader struct {
 	read map[string]bool
 	// names are the clusters approved members are named by, by UID.
 	names map[string]*fleet.Cluster
+	// marks, set for an owner-policy read, is the newest asOf per cluster
+	// whose policy counted (Service.policyMarks).
+	marks *asOfMarks
 	// ladders, when set, gets the installation ladder of each cluster whose
 	// snapshot a key scoped to it verified and that is fresh.
 	ladders map[string]delivery.EnvironmentsView
@@ -523,14 +526,25 @@ const maxRootDepth = 3
 // partial rather than the answer of a registry with no snapshot. No oci://
 // ref looks nowhere and returns a nil lookup.
 func (s *Service) findTargetSnapshot(ctx context.Context, refs ...string) (string, *impact.RegistryLookup, fleet.Source) {
+	found, look, failing := s.findTargetSnapshots(ctx, false, refs...)
+	if len(found) == 0 {
+		return "", look, failing
+	}
+	return found[0], look, nil
+}
+
+// findTargetSnapshots is findTargetSnapshot's walk, deepest root first:
+// the first pacto-targets repository found, or with all every one.
+func (s *Service) findTargetSnapshots(ctx context.Context, all bool, refs ...string) ([]string, *impact.RegistryLookup, fleet.Source) {
 	i := slices.IndexFunc(refs, func(r string) bool { return graph.ParseDependencyRef(r).IsOCI() })
 	if i < 0 {
-		return "", nil, nil
+		return nil, nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, cmp.Or(s.sys.snapshotTimeout, delivery.TargetSnapshotReadTimeout))
 	defer cancel()
 	kc := oci.NewKeychain(oci.EnvCredentialOptions())
 	look := &impact.RegistryLookup{Tried: []impact.RegistryRoot{}}
+	var found []string
 	for _, root := range snapshotRoots(refs[i]) {
 		path := root + "/" + delivery.TargetSnapshotRepository
 		repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: kc, Insecure: oci.EnvInsecureRegistries()})
@@ -540,15 +554,19 @@ func (s *Service) findTargetSnapshot(ctx context.Context, refs ...string) (strin
 		}
 		outcome := lookupOutcome(err, len(tags), credentialed(kc, root))
 		if outcome == "" {
-			return "", nil, fleet.NewFailingSource(targetSnapshotsID, fleet.SourceKindTargetSnapshot, fmt.Errorf("looking for target snapshots at %s: %w", path, err))
+			return nil, nil, fleet.NewFailingSource(targetSnapshotsID, fleet.SourceKindTargetSnapshot, fmt.Errorf("looking for target snapshots at %s: %w", path, err))
 		}
 		look.Tried = append(look.Tried, impact.RegistryRoot{Repository: path, Outcome: outcome})
 		if outcome == impact.RegistryFound {
-			look.Found, look.Clusters = path, len(tags)
-			return "oci://" + path, look, nil
+			if found = append(found, "oci://"+path); len(found) == 1 {
+				look.Found, look.Clusters = path, len(tags)
+			}
+			if !all {
+				break
+			}
 		}
 	}
-	return "", look, nil
+	return found, look, nil
 }
 
 // lookupOutcome is what listing a pacto-targets repository answered: found

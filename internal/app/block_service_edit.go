@@ -438,14 +438,13 @@ func publishDraft(ctx context.Context, s *Service, p block.Plan, a block.Approva
 // other declaration, an inherited or a planted one (revision-edit-launders-planted-declaration).
 func pushVersionOrDraft(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, sc signerChoice, a block.Approval) (block.Ref, error) {
 	if a.Agent || sc.Source == signerLogin && !sc.MayDeclare {
-		return pushDraftBundle(ctx, reg, repo, ownDeclaration(files, nil), sc.Signer)
+		return pushDraftBundle(ctx, reg, repo, files, sc.Signer)
 	}
 	var declared *signerChoice
 	if sc.Source == signerLogin {
 		declared = &sc
 	}
-	files = ownDeclaration(files, declared)
-	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, nil)
+	digest, err := pushSignedBundle(ctx, reg, repo, version, files, sc.Signer, declared, nil)
 	if err != nil {
 		return block.Ref{}, err
 	}
@@ -468,7 +467,7 @@ func pushDraftBundle(ctx context.Context, reg publish.Registry, repo string, fil
 		if head, err := reg.Head(ctx, repo+":"+tag); err != nil || head != nil {
 			continue
 		}
-		digest, err := pushSignedBundle(ctx, reg, repo, tag, files, signer, nil)
+		digest, err := pushSignedBundle(ctx, reg, repo, tag, files, signer, nil, nil)
 		return block.Ref{Repo: repo, Version: tag, Digest: digest}, err
 	}
 	return block.Ref{}, refusal.New(refusal.VersionConflict, repo, "two draft tags were taken while this run wrote one: publish again")
@@ -593,35 +592,37 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 		// published version beside it; any other edit needs one.
 		return d, revisionUnread(d.repo, err)
 	}
-	// A person's edit of an offering starts from the newest version the
-	// installation accepts, and declares the new one as theirs (editBase).
-	var declarer *signerChoice
+	// Every edit starts from the newest version the installation accepts
+	// for its kind (editBase), and a person's edit of an accepted offering
+	// declares the new one as theirs. A pinned start declares only when it
+	// is that version: the plan's diff is against it, so a person never
+	// declares a regression of what a newer accepted version changed while
+	// the plan shows only their own edit.
 	var base editBase
-	if b != nil && b.Contract.Service.Offering != "" {
-		declarer = plannedDeclarer(ctx)
-	}
-	if declarer != nil && !pinned {
-		if base, err = s.editBase(ctx, reg, d.repo, true, false); err != nil {
+	if b != nil {
+		if base, err = s.editBase(ctx, reg, d.repo, false); err != nil {
 			return d, err
 		}
-		if b = base.bundle; base.how == "" {
-			declarer = nil // no version is accepted: the edit declares nothing
-		}
+		b = base.bundle
 	}
+	person := plannedDeclarer(ctx)
 	if pinned {
-		if b, err = reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest); err != nil {
+		pin, err := reg.Pull(ctx, d.repo+"@"+c.Start.Revision.Digest)
+		if err != nil {
 			return d, refusal.New(refusal.NotFound, "start.revision", "reading "+d.repo+"@"+c.Start.Revision.Digest+": "+err.Error())
 		}
-		if declarer != nil {
-			// A pinned version declares the new one only when it is accepted.
-			base.how, _ = s.offeringAcceptedAt(ctx, reg, d.repo)(c.Start.Revision.Digest, b)
-			if rec, _ := contract.ReadInferredRecord(b.FS); base.how == fleet.AcceptanceDeclaration && rec != nil {
-				base.vouched = rec.Declaration.Adapters
+		if c.Start.Revision.Digest != base.digest {
+			if person != nil && pin.Contract.Service.Offering != "" && base.how != "" {
+				return d, refusal.New(refusal.ArgumentInvalid, "start.revision", "your edit of "+d.repo+" declares the new version as yours, so it starts from "+
+					base.tag+", the newest version the installation accepts, and "+c.Start.Revision.Digest+" is not it: drop start.revision")
 			}
-			if base.how == "" {
-				declarer = nil
-			}
+			base = editBase{} // a pinned version that is not the base declares nothing
 		}
+		b = pin
+	}
+	var declarer *signerChoice
+	if b != nil && b.Contract.Service.Offering != "" && base.how != "" {
+		declarer = person
 	}
 	if d.files, d.detail, err = edit(path.Base(d.repo), baseFiles(b)); err == nil {
 		err = s.declareEdit(d.files, declarer, base, adapterkit.FilesOf(b.FS)[producer.OfferingFile])

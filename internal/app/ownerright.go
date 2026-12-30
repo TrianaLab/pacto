@@ -140,6 +140,12 @@ type OwnerPolicyFunc func(ctx context.Context, repo string) (*delivery.OwnerPoli
 
 // fleetOwnerPolicy is Service.OwnerPolicy with the fleet's trust config
 // path: a server's mounted policy, else the signed target snapshots.
+// OwnerPolicyReader is the owner-policy reader of s, the one a process's
+// fleet list, binding base and provision plan (Delivery.CheckOfferings)
+// share: its mount when s has OwnerPolicyPath, else the signed target
+// snapshots verified with $PACTO_DELIVERY_TRUST.
+func (s *Service) OwnerPolicyReader() OwnerPolicyFunc { return s.fleetOwnerPolicy("") }
+
 func (s *Service) fleetOwnerPolicy(trust string) OwnerPolicyFunc {
 	return func(ctx context.Context, repo string) (*delivery.OwnerPolicy, string) {
 		return s.OwnerPolicy(ctx, repo, trust)
@@ -381,9 +387,9 @@ func registryRevision(ctx context.Context, reg publish.Registry, tm root.Trusted
 		return nil, err
 	}
 	rec, _ := contract.ReadInferredRecord(b.FS) // ponytail: an unreadable record holds no declaration and no attested owner
-	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, tlog, repo, h.Digest,
+	v, signers, facts := publish.CheckPublisher(ctx, reg, tm, tlog, repo, h.Digest,
 		delivery.ServiceRef{Name: service}, "", rules, delivery.PublisherSourceRule, nil, nil)
 	return &fleet.ContractRevision{Key: fleet.RevisionKey(h.Digest), Service: service, Version: version, Digest: h.Digest,
-		Owner: b.Contract.Service.Owner, Record: rec, Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit),
+		Owner: b.Contract.Service.Owner, Record: rec, Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, facts),
 			Signers: delivery.VerifiedSigners(signers, classes)}}, nil
 }

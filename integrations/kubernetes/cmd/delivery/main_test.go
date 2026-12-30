@@ -105,7 +105,7 @@ func TestUnscopedPublishersWarns(t *testing.T) {
 	if why := unscopedPublishers(true, &core.OwnerPolicy{TeamRepositories: map[string][]string{"t": {"r/*"}}}); why == "" {
 		t.Fatal("no team source repositories must warn")
 	}
-	mapped := &core.OwnerPolicy{TeamSourceRepositories: map[string][]string{"t": {"https://github.com/acme/*"}}}
+	mapped := &core.OwnerPolicy{TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg"}}}, SourceOwnerID: "1001"}
 	if unscopedPublishers(true, mapped) != "" || unscopedPublishers(false, nil) != "" {
 		t.Fatal("a mapped policy, or no publisher rule, must not warn")
 	}

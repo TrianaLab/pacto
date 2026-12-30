@@ -120,12 +120,42 @@ tests:
       declare.teamRepositories:
         payments: [registry.acme.io/payments/*]
       declare.teamSourceRepositories:
-        payments: [https://github.com/acme/payments-*]
+        payments: [https://github.com/acme/payments-api, {repository: https://github.com/acme/ledger, id: "42"}]
+      declare.sourceOwnerId: "1001"
       declare.allowAnyIssuer: true
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":["https://github.com/acme/payments-*"]},"teams":{}}'
+          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":["https://github.com/acme/payments-api",{"id":"42","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+
+  - it: TestDeclareSourceOwnerIdFromANumber
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-api]
+      declare.sourceOwnerId: 1174237615
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1174237615","teamSourceRepositories":{"payments":["https://github.com/acme/payments-api"]},"teams":{}}'
+
+  - it: TestDeclareTeamSourceRepositoriesRefuseAPattern
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-*]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - failedTemplate: {}
+
+  - it: TestDeclareTeamSourceRepositoriesNeedTheSourceOwnerId
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-api]
+    asserts:
+      - failedTemplate:
+          errorPattern: declare.sourceOwnerId is required
 
   - it: TestDeclareFlagsInControllerArgs
     template: templates/deployment.yaml

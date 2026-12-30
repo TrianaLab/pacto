@@ -3949,15 +3949,36 @@
             "object",
             "null"
           ],
-          "description": "Per team, the source code repository patterns (path.Match over the source repository URL a CI certificate attests, for example https://github.com/acme/payments-*) it owns; a CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories owns the certificate's source repository.",
+          "description": "Per team, the source code repositories it owns, each an exact repository URL (https://github.com/acme/payments-api) or {repository, id} naming its immutable id too; a pattern is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
           "additionalProperties": {
             "type": [
               "array",
               "null"
             ],
             "items": {
-              "type": "string",
-              "minLength": 1
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "repository"
+                  ],
+                  "properties": {
+                    "repository": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$"
+                    },
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                }
+              ]
             }
           },
           "propertyNames": {
@@ -3966,6 +3987,15 @@
             "maxLength": 63
           },
           "maxProperties": 256,
+          "x-pacto-tier": "sensitive-person"
+        },
+        "sourceOwnerId": {
+          "type": [
+            "string",
+            "integer",
+            "null"
+          ],
+          "description": "The immutable id of the organization every teamSourceRepositories entry belongs to (GitHub's repository_owner_id); a CI publish of an offering is accepted only from a certificate whose source repository owner id equals it. Required when teamSourceRepositories is set.",
           "x-pacto-tier": "sensitive-person"
         },
         "allowAnyIssuer": {

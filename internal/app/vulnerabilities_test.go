@@ -159,7 +159,7 @@ func TestDeliveryVulnerabilities(t *testing.T) {
 	if ev, _ := (planSources{d: d}).Vulnerabilities(t.Context(), delivery.StageObject{}, delivery.Revision{}); ev.Err != noEvidenceReader {
 		t.Fatalf("%+v", ev)
 	}
-	d.checkOfferings(newProvenanceChecker(nil))
+	d.checkOfferings(newProvenanceChecker(nil), nil)
 	if ev, _ := (planSources{d: d}).Vulnerabilities(t.Context(), delivery.StageObject{}, delivery.Revision{Err: "gone"}); !strings.Contains(ev.Err, "gone") {
 		t.Fatalf("%+v", ev)
 	}

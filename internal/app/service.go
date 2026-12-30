@@ -78,6 +78,9 @@ type Service struct {
 type fleetState struct {
 	// snapshots remembers the target snapshot bundles read across builds.
 	snapshots targetSnapshotCache
+	// policyMarks is, per cluster, the newest asOf of a target snapshot
+	// whose owner policy counted: an older one never counts after it.
+	policyMarks asOfMarks
 	// joinRecords remembers the cluster join records read across builds, and
 	// those that never verify.
 	joinRecords deliveryrecord.Reader

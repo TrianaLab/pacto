@@ -17,25 +17,27 @@ func resultWith(ext certificate.Extensions) *verify.VerificationResult {
 		Certificate: &certificate.Summary{Extensions: ext}}}
 }
 
-// TestCommitOfCI: a CI certificate names the commit its token was issued for.
-func TestCommitOfCI(t *testing.T) {
-	r := resultWith(certificate.Extensions{SourceRepositoryURI: acmeRepo, SourceRepositoryDigest: acmeCommit})
-	if got := CommitOf(r); got != acmeCommit {
-		t.Fatalf("commit %q", got)
+// TestSourceFactsOfCI: a CI certificate names the commit its token was
+// issued for and the immutable ids of its source repository and owner.
+func TestSourceFactsOfCI(t *testing.T) {
+	r := resultWith(certificate.Extensions{SourceRepositoryURI: acmeRepo, SourceRepositoryDigest: acmeCommit,
+		SourceRepositoryIdentifier: "301", SourceRepositoryOwnerIdentifier: "1001"})
+	if got := SourceFactsOf(r); got != (SourceFacts{Commit: acmeCommit, RepositoryID: "301", RepositoryOwnerID: "1001"}) {
+		t.Fatalf("facts %+v", got)
 	}
 }
 
-// TestCommitOfPersonIsEmpty: without a source repository there is no commit,
-// whatever the digest extension says; nothing verified, nothing read.
-func TestCommitOfPersonIsEmpty(t *testing.T) {
+// TestSourceFactsOfPersonIsEmpty: without a source repository there are no
+// facts, whatever the extensions say; nothing verified, nothing read.
+func TestSourceFactsOfPersonIsEmpty(t *testing.T) {
 	for name, r := range map[string]*verify.VerificationResult{
-		"no repository": resultWith(certificate.Extensions{SourceRepositoryDigest: acmeCommit}),
+		"no repository": resultWith(certificate.Extensions{SourceRepositoryDigest: acmeCommit, SourceRepositoryOwnerIdentifier: "1001"}),
 		"nil result":    nil,
 		"nil signature": {},
 		"nil cert":      {Signature: &verify.SignatureVerificationResult{}},
 	} {
-		if got := CommitOf(r); got != "" {
-			t.Errorf("%s: commit %q", name, got)
+		if got := SourceFactsOf(r); got != (SourceFacts{}) {
+			t.Errorf("%s: facts %+v", name, got)
 		}
 	}
 }
@@ -59,8 +61,9 @@ func TestBundleSignatureForTable(t *testing.T) {
 		{"unsigned", delivery.PublisherVerdict{Verdict: delivery.VerdictUnsigned, Source: delivery.PublisherSourceNone}, fleet.SignatureUnsigned, "", ""},
 		{"unknown", delivery.PublisherVerdict{Verdict: delivery.VerdictUnknown, Source: delivery.PublisherSourceNone}, fleet.SignatureUnknown, "", ""},
 	} {
-		sig := BundleSignatureFor(tc.v, acmeCommit)
-		if sig.Status != tc.status || sig.Source != tc.v.Source || sig.SignerRepository != tc.repo || sig.SignerCommit != tc.commit {
+		sig := BundleSignatureFor(tc.v, SourceFacts{Commit: acmeCommit, RepositoryID: "301", RepositoryOwnerID: "1001"})
+		if sig.Status != tc.status || sig.Source != tc.v.Source || sig.SignerRepository != tc.repo || sig.SignerCommit != tc.commit ||
+			(sig.SignerRepositoryOwnerID == "1001") != (tc.repo != "") || (sig.SignerRepositoryID == "301") != (tc.repo != "") {
 			t.Errorf("%s: %+v", tc.name, sig)
 		}
 		if tc.v.Identity != nil && (sig.Signer != tc.v.Identity.Subject || sig.Issuer != tc.v.Identity.Issuer) {
@@ -85,7 +88,7 @@ func TestBundleSignatureForCarriesSignerRef(t *testing.T) {
 		{"accepted ci inferred", delivery.PublisherVerdict{Verdict: delivery.VerdictAccepted, Source: delivery.PublisherSourceInferred, Identity: ci}, ""},
 		{"refused", delivery.PublisherVerdict{Verdict: delivery.VerdictRefused, Source: delivery.PublisherSourceNone, Identity: ci}, ""},
 	} {
-		if got := BundleSignatureFor(tc.v, acmeCommit).SignerRef; got != tc.ref {
+		if got := BundleSignatureFor(tc.v, SourceFacts{Commit: acmeCommit}).SignerRef; got != tc.ref {
 			t.Errorf("%s: signer ref %q, want %q", tc.name, got, tc.ref)
 		}
 	}

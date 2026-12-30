@@ -201,6 +201,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			}
 			identity.members = newMemberDelivery(svc, fopts.ClusterJoins)
 			identity.planMembers = svc.PlanMembers(fopts.ClusterJoins)
+			identity.owners = svc.OwnerPolicyReader() // the provision plan reads the owner policy the fleet list reads
 			identity.joins = joins
 			identity.planPeers = svc.PlanPeerStages(fopts.ClusterJoins)
 			identity.appliers = svc.ApplierSources(fopts.Discover)

@@ -27,8 +27,8 @@ func anaPolicy() *DeclarationSignerPolicy {
 	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
 		Teams:                  map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
 		TeamRepositories:       map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}},
-		TeamSourceRepositories: map[string][]string{"t": {"github.com/acme/*"}},
-		InteractiveIssuers:     []string{anaIssuer}}
+		TeamSourceRepositories: map[string][]SourceRepository{"t": {{Repository: "github.com/acme/pg"}}}, SourceOwnerID: acmeOwner,
+		InteractiveIssuers: []string{anaIssuer}}
 }
 
 // teamT is the scope of an offering at a repository team t owns.
@@ -578,6 +578,22 @@ func TestRepositoriesIncomplete(t *testing.T) {
 	} {
 		if got := c.w.RepositoriesIncomplete(); got != c.want {
 			t.Errorf("%+v: RepositoriesIncomplete() = %q, want %q", c.w, got, c.want)
+		}
+	}
+}
+
+// TestSourceRepositoryReadsAURLOrAnObject: a team source repository reads
+// from its URL alone or from an object naming its id; an unknown key or
+// another type is refused.
+func TestSourceRepositoryReadsAURLOrAnObject(t *testing.T) {
+	var got []SourceRepository
+	if err := json.Unmarshal([]byte(`["https://github.com/acme/pg",{"repository":"https://github.com/acme/ledger","id":"42"}]`), &got); err != nil ||
+		len(got) != 2 || got[0] != (SourceRepository{Repository: "https://github.com/acme/pg"}) || got[1] != (SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42"}) {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, bad := range []string{`[{"repository":"x","ids":"1"}]`, `[7]`} {
+		if err := json.Unmarshal([]byte(bad), &got); err == nil {
+			t.Errorf("%s read", bad)
 		}
 	}
 }

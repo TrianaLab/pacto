@@ -104,7 +104,8 @@ tests:
     set:
       delivery.publishers.registry: ghcr.io/acme
       declare.teamSourceRepositories:
-        payments: [https://github.com/acme/payments-*]
+        payments: [https://github.com/acme/payments-api]
+      declare.sourceOwnerId: "1001"
     asserts:
       - notMatchRegexRaw:
           pattern: teamSourceRepositories is empty

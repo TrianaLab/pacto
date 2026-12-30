@@ -27,10 +27,14 @@ func csmRev(name, version, offering string, prov *BundleProvenance) RawRevision 
 	return r
 }
 
+// acmeOwner is the immutable owner id acme's CI certificates attest and the
+// test policies name (sourceOwnerId).
+const acmeOwner = "1001"
+
 // csmProv is a signature check of status by source, signed by the CI
 // workflow of the provider.
 func csmProv(status, source string) *BundleProvenance {
-	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source, SignerRepository: "github.com/acme/pg",
+	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source, SignerRepository: "github.com/acme/pg", SignerRepositoryOwnerID: acmeOwner,
 		Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com"}, Source: "oci"}
 }
 
@@ -120,7 +124,10 @@ func TestConsumableDeclarationAccepted(t *testing.T) {
 }
 
 func TestConsumablePublisherRuleAccepted(t *testing.T) {
-	for _, source := range []string{"rule", "pin", "policy", "release"} {
+	// A pin is a Stage's, never an offering's (app-applies-pins-operator-does-not).
+	l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureVerified, "pin"))))
+	wantExcluded(t, l, LimitationOfferingNotAccepted, "postgresql", "never an offering", CompletenessComplete)
+	for _, source := range []string{"rule", "policy", "release"} {
 		t.Run(source, func(t *testing.T) {
 			l := consumableList(t, csmFleet(t, nil, csmRev("pg", "17.0.0", "postgresql", csmProv(SignatureVerified, source))))
 			wantProvider(t, l, AcceptancePublisher, csmRule().Signature.Signer)

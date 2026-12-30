@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
@@ -12,6 +13,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/publish"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
+	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
 
 // plantedRecord is a record whose declaration names carol as its declarer,
@@ -82,15 +85,16 @@ func TestPersonRevisionEditStartsFromTheAcceptedVersion(t *testing.T) {
 	if rec == nil || rec.Declaration == nil || rec.Declaration.Asker.Subject != plannedAsker || rec.Declaration.InferredFrom != "" || rec.Hidden != nil {
 		t.Fatalf("the declaration is not fresh: %+v", rec)
 	}
-	// A base that only a writer's declaration names is never vouched for:
-	// a draft's edit (no planned declarer) starts from the newest tag, its
-	// declaration dropped.
+	// The base is one for every edit, whoever plans it
+	// (non-offering-edit-base-is-newest-published): a draft's edit (no
+	// planned declarer) starts from the newest accepted version too, never
+	// the tag a writer pushed above it, and declares nothing.
 	agent := WithBlockCaller(t.Context(), func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Signing.Draft = true; return bc }())
 	d, err = e.svc.revisionDraftWith(agent, block.Change{Kind: block.KindOffering, Name: "pg", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}, edit)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, _ := contract.ReadInferredRecord(mapFS(d.files)); d.from.Contract.Service.Version != "1.4.0" || rec == nil || rec.Declaration != nil || rec.Hidden != nil {
+	if rec, _ := contract.ReadInferredRecord(mapFS(d.files)); d.from.Contract.Service.Version != "1.0.0" || rec == nil || rec.Declaration != nil || rec.Hidden != nil {
 		t.Fatalf("an agent's edit of %s keeps %+v", d.from.Contract.Service.Version, rec)
 	}
 }
@@ -178,14 +182,14 @@ func TestPersonBindingNamesInheritedSelfAttestedAdapters(t *testing.T) {
 		t.Fatalf("the first version vouches for %+v", rec)
 	}
 	files := adapterkit.FilesOf(b.FS)
-	rec.Declaration.Adapters = nil
+	rec.Declaration.Adapters, rec.Declaration.Asker.Subject = nil, plannedAsker // carol's own planned declaration
 	files[contract.InferredRecordFile] = rec.Marshal()
 	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), "version: 1.0.0", "version: 1.0.1", 1))
 	sc, err := e.svc.declareSigner(carol, BlockCallerOf(carol).Declare.Signing, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pushSignedBundle(carol, e.reg, first.Repo, "1.0.1", files, sc.Signer, nil); err != nil {
+	if _, err := pushSignedBundle(carol, e.reg, first.Repo, "1.0.1", files, sc.Signer, &sc, nil); err != nil {
 		t.Fatal(err)
 	}
 	// No trust lists an attester here, so the adapter's proofs do not
@@ -208,7 +212,7 @@ func TestPersonBindingNamesInheritedSelfAttestedAdapters(t *testing.T) {
 // knows accepted says so in the plan; a newer version nobody accepted, a
 // prerelease or another repository's says nothing.
 func TestRollbackNotes(t *testing.T) {
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryOwnerID: "1001"}}
 	rev := func(repo, version string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: version, Offering: "postgresql"}}
 		d := "sha256:" + strings.Repeat("0", 61) + strings.ReplaceAll(version, ".", "")
@@ -216,7 +220,7 @@ func TestRollbackNotes(t *testing.T) {
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: prov}
 	}
 	policy := &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/offerings/*"}},
-		TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/platform"}}}, SourceOwnerID: "1001"}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: policy}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
 		rev("reg.example/offerings/pg", "1.1.0", ci), rev("reg.example/offerings/pg", "1.2.0", ci), rev("reg.example/offerings/pg", "1.3.0", nil)}}))
 	if err != nil {
@@ -267,14 +271,14 @@ func TestPersonEditBaseBranches(t *testing.T) {
 	}
 	files := adapterkit.FilesOf(b.FS)
 	rec, _ := contract.ReadInferredRecord(b.FS)
-	rec.Declaration.Adapters = nil
+	rec.Declaration.Adapters, rec.Declaration.Asker.Subject = nil, plannedAsker // carol's own planned declaration
 	files[contract.InferredRecordFile] = rec.Marshal()
 	files[DefaultContractPath] = []byte(strings.Replace(string(files[DefaultContractPath]), "version: 1.0.0", "version: 1.0.1", 1))
 	sc, err := e.svc.declareSigner(carol, BlockCallerOf(carol).Declare.Signing, false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := pushSignedBundle(carol, e.reg, first.Repo, "1.0.1", files, sc.Signer, nil)
+	legacy, err := pushSignedBundle(carol, e.reg, first.Repo, "1.0.1", files, sc.Signer, &sc, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -295,12 +299,20 @@ func TestPersonEditBaseBranches(t *testing.T) {
 		}
 		return strings.Join(rec.Declaration.Adapters, ",")
 	}
-	adapter := e.adapter.Repo + "@" + e.adapter.Digest
-	if d, err := e.svc.revisionDraftWith(carol, change(first.Digest), keep); err != nil || declarer(d) != adapter {
-		t.Fatalf("an accepted pinned version: %q %v", declarer(d), err)
+	// pinned-start-bypasses-newest-accepted-base: a person's declaring
+	// edit starts from the newest accepted version (1.0.1), so a pinned
+	// start that is an older accepted version, or one nobody accepted, is
+	// refused: the plan's diff would hide what the newer version changed.
+	for name, pin := range map[string]string{"an older accepted pinned version": first.Digest, "an unaccepted pinned version": planted} {
+		if _, err := e.svc.revisionDraftWith(carol, change(pin), keep); codeOf(err) != refusal.ArgumentInvalid || !strings.Contains(err.Error(), "starts from 1.0.1") {
+			t.Fatalf("%s: %v", name, err)
+		}
 	}
-	if d, err := e.svc.revisionDraftWith(carol, change(planted), keep); err != nil || declarer(d) != "" {
-		t.Fatalf("an unaccepted pinned version: %q %v", declarer(d), err)
+	// A draft's edit of a pinned older version declares nothing, so it
+	// may start there.
+	draft := WithBlockCaller(t.Context(), func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Signing.Draft = true; return bc }())
+	if d, err := e.svc.revisionDraftWith(draft, change(first.Digest), keep); err != nil || declarer(d) != "" || d.from.Contract.Service.Version != "1.0.0" {
+		t.Fatalf("a draft of a pinned older version: %q %v", declarer(d), err)
 	}
 	// The legacy base 1.0.1 vouches for nothing, so its adapter stays
 	// unvouched on a revision edit (a binding edit names it instead).
@@ -357,9 +369,9 @@ func TestPersonBindingShowsARollback(t *testing.T) {
 	repo := e.registry + "/pg"
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "pg"}}
 	d := "sha256:" + strings.Repeat("c", 64)
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryOwnerID: "1001"}}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
-		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]string{"platform": {"https://github.com/acme/*"}}}},
+		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/platform"}}}, SourceOwnerID: "1001"}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: c}, RequestedRef: "oci://" + repo + ":1.2.0",
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: ci}}}))
 	if err != nil {
@@ -372,5 +384,63 @@ func TestPersonBindingShowsARollback(t *testing.T) {
 	}
 	if !strings.Contains(planNotes(p), "the fleet knows version 1.2.0") || len(p.NeedsPerson) == 0 {
 		t.Fatalf("notes %s, needs %v", planNotes(p), p.NeedsPerson)
+	}
+}
+
+// TestEveryKindEditStartsFromTheAcceptedVersion (non-offering-edit-base-is-newest-published):
+// a service's revision and lifecycle edits start from the newest version
+// the installation accepts (here one its CI published under the derived
+// rule), never a higher tag a registry writer pushed, which no publisher
+// source verified: the person never signs a version of planted content
+// whose diff shows only their own edit.
+func TestEveryKindEditStartsFromTheAcceptedVersion(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	o := sigstoreRoot(t)
+	root, err := os.ReadFile(o.TrustedRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = "https://github.com/acme/orders"
+	as := func(tok string) context.Context {
+		return e.bindingCtx(t, func(bc *BlockCaller) {
+			bc.Declare.Signing = o
+			bc.Declare.Signing.Login = func(context.Context) (string, error) { return tok, nil }
+			bc.Accept.Trust = func(context.Context) (Installation, error) {
+				return Installation{Config: delivery.PublisherConfig{Registry: "ghcr.io/acme", DefaultBranch: "main"},
+					Signers:            []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{e.registry + "/*"}, TrustedRoot: string(root)}},
+					InteractiveIssuers: []string{personIssuer}}, nil
+			}
+		})
+	}
+	ci := as(sigtest.CIToken(source+"/.github/workflows/ci.yml@refs/heads/main", ghIssuer, source, "refs/heads/main"))
+	carol := as(personToken("carol@acme.com"))
+	sc, err := e.svc.declareSigner(ci, BlockCallerOf(ci).Declare.Signing, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := e.registry + "/orders"
+	service := func(version, summary string) map[string][]byte {
+		return map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: orders\n  version: " + version + "\n  summary: " + summary + "\n  owner: {team: platform}\n")}
+	}
+	if _, err := pushSignedBundle(ci, e.reg, repo, "1.0.0", service("1.0.0", "ours"), sc.Signer, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.pushFiles(t, repo, "1.4.0", service("1.4.0", "planted"), e.vendor)
+	keep := func(_ string, old map[string][]byte) (map[string][]byte, any, error) { return old, nil, nil }
+	change := block.Change{Kind: block.KindService, Registry: e.registry, Name: "orders", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}
+	d, err := e.svc.revisionDraftWith(carol, change, keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.from.Contract.Service.Version != "1.0.0" || strings.Contains(string(d.files[DefaultContractPath]), "planted") {
+		t.Fatalf("the service edit started from %s", d.from.Contract.Service.Version)
+	}
+	p, err := planLifecycle(carol, e.svc, change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := string(p.Files[DefaultContractPath]); strings.Contains(got, "planted") || !strings.Contains(got, "version: 1.1.0") {
+		t.Fatalf("the lifecycle edit started from the planted tag:\n%s", got)
 	}
 }

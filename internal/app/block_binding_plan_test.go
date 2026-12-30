@@ -355,12 +355,12 @@ func TestBindingTarget(t *testing.T) {
 func TestPushSignedBundleRefusals(t *testing.T) {
 	e := newCanonEnv(t)
 	s := signing.Keyed(e.vendor, "")
-	if _, err := pushSignedBundle(t.Context(), e.reg, e.registry+"/x", "1.0.0", map[string][]byte{DefaultContractPath: []byte("service: [")}, s, nil); !isRefusal(err, refusal.ContractInvalid) {
+	if _, err := pushSignedBundle(t.Context(), e.reg, e.registry+"/x", "1.0.0", map[string][]byte{DefaultContractPath: []byte("service: [")}, s, nil, nil); !isRefusal(err, refusal.ContractInvalid) {
 		t.Fatalf("a contract that does not parse: %v", err)
 	}
 	files := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice: {name: x, version: 1.0.0}\n")}
 	after := func(string) error { return errors.New("proofs not copied") }
-	if _, err := pushSignedBundle(t.Context(), e.reg, e.registry+"/x", "1.0.0", files, s, after); !isRefusal(err, refusal.RegistryUnreadable) || !strings.Contains(err.Error(), "proofs not copied") {
+	if _, err := pushSignedBundle(t.Context(), e.reg, e.registry+"/x", "1.0.0", files, s, nil, after); !isRefusal(err, refusal.RegistryUnreadable) || !strings.Contains(err.Error(), "proofs not copied") {
 		t.Fatalf("a failing after: %v", err)
 	}
 	if tags := e.tags(t, e.registry+"/x"); len(tags) != 0 {

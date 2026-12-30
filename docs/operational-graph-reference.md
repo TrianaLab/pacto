@@ -1242,27 +1242,42 @@ reported it).
   consumable list, the provision and environment gates and a binding's base
   all apply this rule, so a bundle never joins another service's offerings
   under a name its repository does not hold.
-- **Publisher rules.** A CI signer that a publisher rule, the derived rule,
-  a pin or the signed policy accepts publishes an offering only into the
-  registry repositories of its own team, the scope a person's declaration
-  has. The owner policy maps each team to its registry repositories
-  (`teamRepositories`) and to its source code repositories
-  (`teamSourceRepositories`, `path.Match` patterns over the source
-  repository URL the certificate attests, such as
-  `https://github.com/acme/payments-*`). A CI publish is accepted only when
-  the team that owns the offering's registry repository also owns the
-  certificate's source repository. A repository no team owns accepts no CI
-  publish and no person's declaration. A rule's `services` and `repository`
-  can narrow this further but never widen it, and a signer whose
-  certificate attests no source repository, such as a person a rule names,
-  never publishes an offering: a person's offering is accepted through
-  their declaration. When a revision's declarer is not accepted, the same
-  scoped CI signer can still accept it.
+- **Publisher rules.** A CI signer that a publisher rule, the derived rule
+  or the signed policy accepts publishes an offering only into the registry
+  repositories of its own team, the scope a person's declaration has. A
+  pin belongs to a Stage and covers the services that Stage delivers, so it
+  never accepts an offering. The owner policy maps each team to its
+  registry repositories (`teamRepositories`) and to its source code
+  repositories (`teamSourceRepositories`). Each source entry is an exact
+  repository URL, such as `https://github.com/acme/payments-api`, or an
+  object that also names the repository's immutable id:
+  `{repository: https://github.com/acme/ledger, id: "689473120"}`. The
+  owner policy also names the organization's immutable id
+  (`sourceOwnerId`). A CI publish is accepted only when all of these hold:
+  - the team that owns the offering's registry repository is the one team
+    that lists the certificate's source repository;
+  - the entry's id, when it names one, equals the certificate's source
+    repository id;
+  - the certificate's source repository owner id equals `sourceOwnerId`.
+
+  A pattern is refused when the policy is read. Any org member who can
+  create a repository could otherwise match one. So is a source repository
+  that two teams list. With a repository id, a repository that is renamed
+  away and recreated under the same name publishes nothing. With the owner
+  id, an organization recreated under a freed name publishes nothing. A
+  repository no team owns accepts no CI publish and no person's
+  declaration. A rule's `services` and `repository` can narrow this
+  further but never widen it. A signer whose certificate attests no source
+  repository, such as a person a rule names, never publishes an offering:
+  a person's offering is accepted through their declaration. When a
+  revision's declarer is not accepted, the same scoped CI signer can still
+  accept it.
 - **Upgrading.** An installation that publishes offerings from CI must add
-  `declare.teamSourceRepositories` (and `declare.teamRepositories`, if
-  unset) to its chart values. Until then the gate refuses every CI publish
-  of an offering, naming the missing mapping, and the operator logs a
-  warning at start.
+  `declare.teamSourceRepositories`, `declare.sourceOwnerId` (for example
+  `gh api orgs/acme --jq .id`) and `declare.teamRepositories`, if unset, to
+  its chart values. Until then the gate refuses every CI publish of an
+  offering, naming the missing mapping, and the operator logs a warning at
+  start. A policy that lists a pattern is not read at all.
 - **Ambient tokens.** A keyless certificate names the same person for an
   interactive login and for that person's ambient token, such as a cached
   device or application-default credential. An agent that holds such a token

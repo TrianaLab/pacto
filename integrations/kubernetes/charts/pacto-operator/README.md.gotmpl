@@ -61,12 +61,16 @@ helm install pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator 
 ### Migration: team-scoped offering acceptance
 
 Offering acceptance is scoped by team ownership for CI and for people alike.
-A CI publish of an offering (a publisher rule, the derived rule, a pin or the
-signed policy) is accepted only at a registry repository whose owner team in
-`declare.teamRepositories` also owns the certificate's source repository in
-`declare.teamSourceRepositories`. A repository no team owns accepts none. A
-person's declaration of an offering needs an issuer listed in
-`delivery.identities.interactiveIssuers`, or `declare.allowAnyIssuer: true`.
+A CI publish of an offering (a publisher rule, the derived rule or the signed
+policy) is accepted only at a registry repository whose owner team in
+`declare.teamRepositories` is the one team listing the certificate's source
+repository in `declare.teamSourceRepositories`. Each entry there is an exact
+repository URL, optionally with the repository's immutable id, and the
+certificate's organization id must equal `declare.sourceOwnerId`: a pattern
+is refused, since any member who may create a repository would match it. A
+repository no team owns accepts none. A person's declaration of an offering
+needs an issuer listed in `delivery.identities.interactiveIssuers`, or
+`declare.allowAnyIssuer: true`.
 
 An installation upgrading from an earlier release adds the mappings:
 
@@ -77,7 +81,10 @@ declare:
   teamRepositories:
     payments: ["ghcr.io/acme/payments-*"]
   teamSourceRepositories:
-    payments: ["https://github.com/acme/payments-*"]
+    payments:
+      - https://github.com/acme/payments-api
+      - {repository: "https://github.com/acme/ledger", id: "689473120"}
+  sourceOwnerId: "50211873"  # gh api orgs/acme --jq .id
 delivery:
   identities:
     interactiveIssuers: ["https://login.acme.example"]

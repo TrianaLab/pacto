@@ -366,11 +366,11 @@ func TestWatchMemoReadsSignaturesOnce(t *testing.T) {
 	// A failed read is read again after signerRetry, not before.
 	w.reg.referrersErr = errors.New("down")
 	w.p.signers = nil
-	_, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
 	before := w.reg.referrers.Load()
-	_, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
 	w.e.now = w.e.now.Add(signerRetry)
-	_, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
 	if got := w.reg.referrers.Load(); got != before+1 {
 		t.Fatalf("retry: %d reads after %d", got, before)
 	}
@@ -379,7 +379,7 @@ func TestWatchMemoReadsSignaturesOnce(t *testing.T) {
 	for i := range maxSignerMemo {
 		w.p.signers[fmt.Sprint(i)] = signersRead{}
 	}
-	_, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
+	_, _, _ = w.p.signersOf(t.Context(), w.reg, w.ss.Root, repo, d)
 	if len(w.p.signers) != 1 {
 		t.Fatalf("memo bound: %d", len(w.p.signers))
 	}

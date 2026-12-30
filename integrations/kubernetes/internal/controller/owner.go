@@ -309,10 +309,10 @@ func (oc *OwnerCheck) bundle(ctx context.Context, reg publish.Registry, tm root.
 	if len(oc.Rules) == 0 {
 		ruleSource = core.PublisherSourceInferred // no rule: never an accepted signer, never attested
 	}
-	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, hasTLog(tm), repo, lr.ResolvedDigest,
+	v, signers, facts := publish.CheckPublisher(ctx, reg, tm, hasTLog(tm), repo, lr.ResolvedDigest,
 		core.ServiceRef{Name: lr.Contract.Service.Name}, "", oc.Rules, ruleSource, nil, nil)
 	return ownerBundle{repo: repo, digest: lr.ResolvedDigest, rev: fleet.ContractRevision{Service: lr.Contract.Service.Name, Owner: lr.Contract.Service.Owner, Record: rec,
-		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, commit),
+		Provenance: &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(v, facts),
 			Signers: core.VerifiedSigners(signers, oc.classes)}}}
 }
 

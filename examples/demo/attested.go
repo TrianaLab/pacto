@@ -40,7 +40,7 @@ func attestDemoRevision(c *fleet.Collection) {
 		c.Revisions[i].Bundle = b
 		c.Revisions[i].Provenance = &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: signer, Issuer: issuer,
-				SignerRepository: repo, SignerCommit: commit, Bundles: 1,
+				SignerRepository: repo, SignerRepositoryOwnerID: demoOwnerID, SignerCommit: commit, Bundles: 1,
 				Reason: "signed by " + signer + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
 			Signers: []fleet.VerifiedSigner{{Subject: signer, Issuer: issuer, Class: "ci"}},
 			Source:  "local", CheckedAt: demoNow(),

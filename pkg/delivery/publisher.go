@@ -139,6 +139,7 @@ func DeclarationSigners(pol ClassPolicy, owners *OwnerPolicy, ownersFrom, unread
 		return p
 	}
 	p.Teams, p.TeamRepositories, p.TeamSourceRepositories = map[string][]fleet.TeamMember{}, owners.TeamRepositories, owners.TeamSourceRepositories
+	p.SourceOwnerID = owners.SourceOwnerID
 	p.AllowAnyIssuer = owners.AllowAnyIssuer
 	for team, rules := range owners.Teams {
 		for _, r := range rules {

@@ -315,21 +315,19 @@ func validBinding(files map[string][]byte) error {
 }
 
 // current reads into d the version of the offering the edit starts from
-// (editBase): for a person's declaration the newest the installation
-// accepts, else the newest published; none, with implements set, starts a
-// new offering.
+// (editBase): the newest the installation accepts, refused for a person's
+// declaration when none is and else the newest published; none, with
+// implements set, starts a new offering.
 func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *bindingDraft) error {
 	reg := pl.s.store(BlockCallerOf(ctx).Declare)
-	base, err := pl.s.editBase(ctx, reg, d.repo, d.declares, true)
+	base, err := pl.s.editBase(ctx, reg, d.repo, d.declares)
 	var r *refusal.Refusal
 	switch {
 	case err == nil:
 		d.from, d.files, d.base = base.tag, base.files, base
 		d.old, d.oldContract = d.files[producer.OfferingFile], d.files[DefaultContractPath]
-	case errors.As(err, &r) && r.Code == refusal.OfferingNotAccepted:
-		return err
 	case !errors.As(err, &r) || r.Code != refusal.NotPublished:
-		return refusal.New(refusal.RegistryUnreadable, d.repo, err.Error())
+		return err // none accepted, or the registry unread (editBase's refusal)
 	case c.Edit.Set[implementsPath] == nil:
 		return refusal.New(refusal.ArgumentInvalid, "--implements", d.repo+" holds no offering to bind: name the interface a new one implements with --implements <ref>")
 	default:
@@ -339,39 +337,39 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 }
 
 // editBase is the version an edit starts from, as editBase reads it: its
-// tag and bundle, every file of the bundle with the record's declaration
-// and cluster facts dropped (contract.InferredRecord.WithoutDeclaration),
-// and, for a person's edit, how the installation accepts it and the
-// adapters it vouched for as a person's declaration.
+// tag, digest and bundle, every file of the bundle with the record's
+// declaration and cluster facts dropped (contract.InferredRecord.WithoutDeclaration),
+// and how the installation accepts it and, accepted as a person's
+// declaration, the adapters it vouched for.
 type editBase struct {
 	tag     string
+	digest  string
 	bundle  *contract.Bundle
 	files   map[string][]byte
 	how     string
 	vouched []string
 }
 
-// editBase is the one base of every edit of an offering, a binding, a
-// revision or a lifecycle change: for a person's edit (person) the newest
-// version of repo the installation accepts (newestAccepted), else the
-// newest published. A base's declaration and the cluster facts only a
-// declaration vouches for never reach a new version: its own declaration
-// is written fresh at plan time, inside the intent digest, and only over
-// an accepted base (how set). A person's edit of an offering none of whose
-// versions is accepted is refused for a binding (strict), whose version
-// always declares; a revision or lifecycle edit starts from the newest
-// published and declares nothing, so it is accepted no more than its base.
-func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo string, person, strict bool) (editBase, error) {
+// editBase is the one base of every edit of a published version, of any
+// kind and by anyone (an offering's binding, a revision, a lifecycle or a
+// canonical edit): the newest version of repo the installation accepts
+// for its kind (newestAccepted), never a newer tag nobody accepted, which a
+// registry writer may have pushed. A base's declaration and the cluster
+// facts only a declaration vouches for never reach a new version: its own
+// declaration is written fresh at plan time, inside the intent digest, and
+// only over an accepted base (how set). When none of repo's versions is
+// accepted, a binding, whose version always declares (strict), is refused;
+// any other edit starts from the newest published and declares nothing, so
+// it is accepted no more than its base.
+func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo string, strict bool) (editBase, error) {
 	var out editBase
 	var err error
-	if person {
-		out.tag, out.bundle, out.how, err = s.newestAccepted(ctx, reg, repo)
-		if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingNotAccepted && !strict {
-			person, err = false, nil
-		}
+	out.tag, out.digest, out.bundle, out.how, err = s.newestAccepted(ctx, reg, repo)
+	if r, ok := refusal.As(err); ok && r.Code == refusal.OfferingNotAccepted && !strict {
+		out.tag, out.digest, out.bundle, err = newestPublished(ctx, reg, repo, AcceptOptions{})
 	}
-	if !person {
-		out.tag, _, out.bundle, err = newestPublished(ctx, reg, repo, AcceptOptions{})
+	if _, ok := refusal.As(err); err != nil && !ok {
+		err = refusal.New(refusal.RegistryUnreadable, repo, err.Error())
 	}
 	if err != nil {
 		return out, err
@@ -396,17 +394,16 @@ func baseFiles(b *contract.Bundle) map[string][]byte {
 }
 
 // newestAccepted is the newest final version of repo the installation
-// accepts as an offering, with its bundle and how it is accepted
-// (offeringAcceptedAt). A version that is not accepted, or whose
-// acceptance is unknown, is passed over: a person's declaration never
-// launders a version nobody accepted. So is a tag whose bundle is another
-// version (an alias a writer moved): the base is what its tag says, so
-// each digest is a candidate under one tag at most. Every final version is
-// paged through, so unaccepted tags pushed above the newest accepted one
-// never hide it. None accepted is OfferingNotAccepted, saying why the
-// newest is not.
-func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, *contract.Bundle, string, error) {
-	accepted := s.offeringAcceptedAt(ctx, reg, repo)
+// accepts for its kind (acceptedAt), with its digest, its bundle and how it
+// is accepted. A version that is not accepted, or whose acceptance is
+// unknown, is passed over: an edit never launders a version nobody
+// accepted. So is a tag whose bundle is another version (an alias a writer
+// moved): the base is what its tag says, so each digest is a candidate
+// under one tag at most. Every final version is paged through, so
+// unaccepted tags pushed above the newest accepted one never hide it. None
+// accepted is OfferingNotAccepted, saying why the newest is not.
+func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, string, *contract.Bundle, string, error) {
+	accepted := s.acceptedAt(ctx, reg, repo)
 	hows := map[string]string{}
 	keep := func(tag, digest string, b *contract.Bundle) string {
 		if b.Contract.Service.Version != tag {
@@ -416,23 +413,26 @@ func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo
 		hows[tag] = how
 		return why
 	}
-	tag, _, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
+	tag, digest, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
 	switch {
 	case err != nil:
-		return "", nil, "", err
+		return "", "", nil, "", err
 	case tag == "":
-		return "", nil, "", refusal.New(refusal.OfferingNotAccepted, "name", "a person's edit of an offering starts from the newest version of "+repo+
+		return "", "", nil, "", refusal.New(refusal.OfferingNotAccepted, "name", "an edit starts from the newest version of "+repo+
 			" the installation accepts, and none of its versions is: "+passed)
 	}
-	return tag, b, hows[tag], nil
+	return tag, digest, b, hows[tag], nil
 }
 
-// offeringAcceptedAt judges a bundle of repo by digest as an offering:
-// fleet.OfferingAcceptance, the one rule the provision gate and the
-// consumable list judge with, on its signature checked under the
-// installation's trust (BlockCaller.Accept.Trust) and its own record, for
-// repo and its owner team; how it is accepted, else why it is not.
-func (s *Service) offeringAcceptedAt(ctx context.Context, reg publish.Registry, repo string) func(digest string, b *contract.Bundle) (how, why string) {
+// acceptedAt judges a bundle of repo by digest as the installation accepts
+// its kind, on its signature checked under the installation's trust
+// (BlockCaller.Accept.Trust): an offering by fleet.OfferingAcceptance, the
+// one rule the provision gate and the consumable list judge with, on that
+// signature and its own record, for repo and its owner team; any other
+// bundle (a service, an adapter, an interface, a golden path) when a
+// publisher source the installation trusts verified its signer. How it is
+// accepted, else why it is not.
+func (s *Service) acceptedAt(ctx context.Context, reg publish.Registry, repo string) func(digest string, b *contract.Bundle) (how, why string) {
 	bc := BlockCallerOf(ctx)
 	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
 	if prov == nil {
@@ -446,9 +446,16 @@ func (s *Service) offeringAcceptedAt(ctx context.Context, reg publish.Registry, 
 	prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
 	prov.withOwnerPolicy(s.fleetOwnerPolicy(""))
 	return func(digest string, b *contract.Bundle) (string, string) {
+		bp := prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract)
+		if b.Contract.Service.Offering == "" {
+			if bp != nil && bp.Signature.Status == fleet.SignatureVerified {
+				return fleet.AcceptancePublisher, ""
+			}
+			return "", "is not accepted: no publisher rule, pin, policy or release signer the installation trusts verified its signer"
+		}
 		rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
-		how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
-			rec, prov.DeclarationSigners(ctx, repo), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
+		how, _, _, why, _ := fleet.OfferingAcceptance(bp, rec, prov.DeclarationSigners(ctx, repo),
+			fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Service: b.Contract.Service.Name})
 		if how != "" {
 			return how, ""
 		}
@@ -712,8 +719,16 @@ func liveComposites(snap *fleet.FleetSnapshot, offering string, in func(env stri
 // pushSignedBundle packs files as a bundle, pushes it to repo by digest,
 // signs it with signer, runs after (nil for none) on the digest and only
 // then tags version: a push that fails half way leaves no tag. It returns
-// the digest.
-func pushSignedBundle(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, signer signing.Signer, after func(digest string) error) (string, error) {
+// the digest. It is the one write of a bundle a caller signs over another
+// version's files (an edit, a binding, a draft, a catalog's rewritten
+// entry, so a starter import's too), and it pushes them as ownDeclaration
+// leaves them: only a declaration this publish's plan wrote for the person
+// declared logged in as is kept, and every other one (a base's, a
+// vendor's, a planted one) is dropped with the cluster facts only a
+// declaration vouches for. nil declared keeps none. Every other write of a
+// bundle in this package is listed in TestEveryBundlePushGoesThroughTheOneBase.
+func pushSignedBundle(ctx context.Context, reg publish.Registry, repo, version string, files map[string][]byte, signer signing.Signer, declared *signerChoice, after func(digest string) error) (string, error) {
+	files = ownDeclaration(files, declared)
 	c, err := contract.Parse(bytes.NewReader(files[DefaultContractPath]))
 	if err != nil {
 		return "", refusal.New(refusal.ContractInvalid, DefaultContractPath, err.Error())

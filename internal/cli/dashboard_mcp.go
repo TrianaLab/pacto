@@ -106,7 +106,7 @@ func newDashboardMCP(v *viper.Viper, svc *app.Service, version string, repos []s
 	// Delivery follows the dashboard: served with a cluster, with its trust
 	// and policy namespace.
 	clients := deliveryClientsFor(id.trust, id.policyNS, id.trustedRoot, viewedMembers(id.viewer, id.planMembers, personFrom),
-		viewedPeerStages(id.viewer, id.planPeers, personFrom), id.provisioned, id.namespaceNames, d)
+		viewedPeerStages(id.viewer, id.planPeers, personFrom), id.provisioned, id.namespaceNames, id.owners, d)
 	rm.delivery = func(dyn dynamic.Interface) *app.Delivery {
 		c := clients(dyn)
 		c.ApplierSources = id.appliers

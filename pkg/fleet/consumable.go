@@ -137,10 +137,12 @@ const (
 )
 
 // publisherSources are the signature sources whose verified signer makes a
-// publisher: an installation rule, a person's pin, the signed policy and the
+// publisher of an offering: an installation rule, the signed policy and the
 // Pacto release signer. An inferred rule never verifies, and the operator
-// signs only inferred contracts.
-var publisherSources = []string{"rule", "pin", "policy", "release"}
+// signs only inferred contracts. A person's pin is a Stage's, for the
+// services it delivers, never an offering's: the promoter reads no pins for
+// an offering, so no reader accepts one through a pin either.
+var publisherSources = []string{"rule", "policy", "release"}
 
 // exclusion is why a provider is left out of a consumable list and, for
 // some reasons, more words and the fix of an acceptance-unknown cause.
@@ -229,7 +231,7 @@ func signerAcceptance(p *BundleProvenance, policy *DeclarationSignerPolicy, scop
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signature could not be checked", fixSignatureAgain}
 	case p.Signature.Status == SignatureVerified && slices.Contains(publisherSources, p.Signature.Source):
-		switch why, unknown := policy.CIPublishes(p.Signature.SignerRepository, scope.Repository); {
+		switch why, unknown := policy.CIPublishes(p.Signature, scope.Repository); {
 		case unknown:
 			return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, why, fixTeamOwnership}
 		case why != "":
@@ -238,6 +240,8 @@ func signerAcceptance(p *BundleProvenance, policy *DeclarationSignerPolicy, scop
 		return AcceptancePublisher, p.Signature.Signer, exclusion{}
 	case p.Signature.Source == SignatureSourceOperator:
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "only this installation's operator signed it"}
+	case p.Signature.Status == SignatureVerified && p.Signature.Source == "pin":
+		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "only a Stage's pin covers its signer, and a pin covers the services a Stage delivers, never an offering: a publisher rule or the signed policy accepts a CI publish of an offering"}
 	case p.Signature.Status == SignatureVerified:
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "no publisher rule, pin, policy or release signer covers its signer"}
 	}

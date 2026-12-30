@@ -61,12 +61,16 @@ helm install pacto-operator oci://ghcr.io/trianalab/pacto/charts/pacto-operator 
 ### Migration: team-scoped offering acceptance
 
 Offering acceptance is scoped by team ownership for CI and for people alike.
-A CI publish of an offering (a publisher rule, the derived rule, a pin or the
-signed policy) is accepted only at a registry repository whose owner team in
-`declare.teamRepositories` also owns the certificate's source repository in
-`declare.teamSourceRepositories`. A repository no team owns accepts none. A
-person's declaration of an offering needs an issuer listed in
-`delivery.identities.interactiveIssuers`, or `declare.allowAnyIssuer: true`.
+A CI publish of an offering (a publisher rule, the derived rule or the signed
+policy) is accepted only at a registry repository whose owner team in
+`declare.teamRepositories` is the one team listing the certificate's source
+repository in `declare.teamSourceRepositories`. Each entry there is an exact
+repository URL, optionally with the repository's immutable id, and the
+certificate's organization id must equal `declare.sourceOwnerId`: a pattern
+is refused, since any member who may create a repository would match it. A
+repository no team owns accepts none. A person's declaration of an offering
+needs an issuer listed in `delivery.identities.interactiveIssuers`, or
+`declare.allowAnyIssuer: true`.
 
 An installation upgrading from an earlier release adds the mappings:
 
@@ -77,7 +81,10 @@ declare:
   teamRepositories:
     payments: ["ghcr.io/acme/payments-*"]
   teamSourceRepositories:
-    payments: ["https://github.com/acme/payments-*"]
+    payments:
+      - https://github.com/acme/payments-api
+      - {repository: "https://github.com/acme/ledger", id: "689473120"}
+  sourceOwnerId: "50211873"  # gh api orgs/acme --jq .id
 delivery:
   identities:
     interactiveIssuers: ["https://login.acme.example"]
@@ -390,8 +397,9 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | declare.signing.fulcioURL | string | `""` | Fulcio the dashboard gets a person's signing certificate from (empty: public-good Sigstore) |
 | declare.signing.rekorURL | string | `""` | Rekor the dashboard records the signature in (empty: public-good Sigstore) |
 | declare.signing.timestampURL | string | `""` | Timestamp authority the dashboard's signatures use (empty: public-good Sigstore) |
+| declare.sourceOwnerId | string | `""` | The immutable id of the organization every `teamSourceRepositories` entry belongs to (GitHub's `repository_owner_id`, as `gh api orgs/<org> --jq .id` prints it). A CI publish of an offering is accepted only from a certificate whose source repository owner id equals it, so an organization renamed or recreated under a freed name never publishes as yours. Required when `teamSourceRepositories` is set |
 | declare.teamRepositories | object | `{}` | Per team, the registry repository patterns it owns, as `team: [pattern]` (path.Match over host/path, for example `registry.acme.io/payments/*`). A person signer entry with no `repositories` covers an offering only at a repository its person's own team owns here; the team a bundle names never counts. Two teams claiming one repository are refused and the owner policy reads as unread |
-| declare.teamSourceRepositories | object | `{}` | Per team, the source code repository patterns it owns, as `team: [pattern]` (path.Match over the source repository URL a CI certificate attests, for example `https://github.com/acme/payments-*`). A CI publish of an offering (a publisher rule, the derived rule, a pin or the signed policy) is accepted only at a registry repository whose owner team in `teamRepositories` owns the certificate's source repository here; a repository no team owns accepts none. Empty, no CI publish of an offering is accepted and the operator warns at start: upgrading from an earlier release, add each team's source repositories here |
+| declare.teamSourceRepositories | object | `{}` | Per team, the source code repositories it owns, as `team: [repository]`. Each entry is an exact repository URL, for example `https://github.com/acme/payments-api`, or `{repository: <url>, id: <id>}` naming the repository's immutable id too (GitHub's `repository_id`), which a repository renamed away and recreated under the same name never carries. A pattern is refused, since any member who may create a repository would match it, and so is a repository two teams list. A CI publish of an offering (a publisher rule, the derived rule or the signed policy) is accepted only at a registry repository whose owner team in `teamRepositories` is the one team listing the certificate's source repository here; a repository no team owns accepts none. Needs `sourceOwnerId`. Empty, no CI publish of an offering is accepted and the operator warns at start: upgrading from an earlier release, add each team's source repositories here |
 | declare.teams | object | `{}` | Per team, the signers who count as its members, as `team: [{name, issuer, subject}]`. A signing certificate carries no groups, so without a rule only the owner's DRI or email contacts count |
 | declare.trustedRoot | string | `""` | A Sigstore trusted root (`trusted_root.json`) the signature of a running bundle that changes its owner must chain to, for an air-gapped install or a private Sigstore. Empty uses `delivery.publishers.trustedRoot`, else public-good Sigstore. The owner check uses it when `defaultApprovers.bootstrap` or `teams` holds a rule, and the dashboard verifies the registry signatures it shows (and, with `registry` set, the declarations it signs) with it |
 | delivery.admissionPolicies.allowInlineContracts | bool | `false` | Admit a Pacto resource whose spec.contractRef.inline holds the contract, for development only. A Pacto resource ships inside a published service version and names its contract by OCI reference; off, only break-glass and system:masters write an inline one. |

@@ -16,7 +16,7 @@ func TestEntitiesDefaultKindsForCallerFilter(t *testing.T) {
 	c := &contract.Contract{PactoVersion: "2.4", Service: contract.Service{Name: "payments-service", Version: "1.0.0"}}
 	signer := "https://github.com/" + fleet.PactoActionsWorkflow + "@abc"
 	prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: signer,
-		SignerRepository: "https://github.com/acme/payments"}}
+		SignerRepository: "https://github.com/acme/payments", SignerRepositoryOwnerID: "1001"}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{},
 		fleet.NewMemorySource("local", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{
 			Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "ghcr.io/acme", Digest: validDigest("d"), Provenance: prov}}}))

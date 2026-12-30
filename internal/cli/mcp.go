@@ -742,6 +742,7 @@ func buildDeliveryMode(cmd *cobra.Command, svc *app.Service, d deps, fm *pactomc
 	// Over stdio the caller is this process's own user: members a hub
 	// detection names read unrestricted, as pacto delivery plan reads them.
 	id.members = newMemberDelivery(svc, mcpFleetOptions(cmd).ClusterJoins)
+	id.owners = svc.OwnerPolicyReader()
 	// The kubeconfig user reads every other context the fleet reads with
 	// that context's own credentials, as the fleet does.
 	id.entries = memoEntries(fleetEntries(svc, d, mcpFleetOptions(cmd)))

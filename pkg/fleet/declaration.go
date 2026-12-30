@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"cmp"
+	"encoding/json"
 	"path"
 	"regexp"
 	"slices"
@@ -45,13 +46,48 @@ type DeclarationSignerPolicy struct {
 	Teams            map[string][]TeamMember
 	TeamRepositories map[string][]string
 	// TeamSourceRepositories, from the same owner policy, are the source
-	// code repository patterns (path.Match over the source repository URL
-	// a CI certificate attests) each team owns: a CI publish of an offering
-	// is accepted only at a registry repository whose owner team also owns
-	// the certificate's source repository ([DeclarationSignerPolicy.CIPublishes]).
-	TeamSourceRepositories map[string][]string
-	TeamsUnread            string
-	Unread                 string
+	// code repositories each team owns, each an exact URL and, when the
+	// entry names one, the repository's immutable id: a CI publish of an
+	// offering is accepted only at a registry repository whose owner team
+	// is the one team that owns the certificate's source repository
+	// ([DeclarationSignerPolicy.CIPublishes]).
+	TeamSourceRepositories map[string][]SourceRepository
+	// SourceOwnerID, from the same owner policy (declare.sourceOwnerId),
+	// is the immutable id of the organization every team's source
+	// repositories belong to: a CI certificate's source repository owner id
+	// must equal it, so an organization renamed or recreated under a freed
+	// name never publishes as this one.
+	SourceOwnerID string
+	TeamsUnread   string
+	Unread        string
+}
+
+// SourceRepository is one source code repository a team owns: its exact
+// URL, as a CI certificate attests it (SourceRepositoryURI), and, when set,
+// its immutable id (SourceRepositoryIdentifier), which a repository renamed
+// away and recreated under the same name by someone else never carries. It
+// reads from a JSON string (the URL alone) or an object.
+type SourceRepository struct {
+	Repository string `json:"repository"`
+	ID         string `json:"id,omitempty"`
+}
+
+// UnmarshalJSON reads a SourceRepository from its URL alone or an object.
+func (r *SourceRepository) UnmarshalJSON(b []byte) error {
+	var url string
+	if err := json.Unmarshal(b, &url); err == nil {
+		*r = SourceRepository{Repository: url}
+		return nil
+	}
+	type plain SourceRepository
+	var p plain
+	dec := json.NewDecoder(strings.NewReader(string(b)))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&p); err != nil {
+		return err
+	}
+	*r = SourceRepository(p)
+	return nil
 }
 
 // TeamMember matches one member of an owner team by the OIDC issuer,
@@ -293,18 +329,22 @@ func (p *DeclarationSignerPolicy) owner(repository string) (string, string) {
 	return owners[0], ""
 }
 
-// CIPublishes is why a CI signer whose certificate attests the source
-// repository source may not publish an offering at the registry
-// repository repository under p, "" when it may; unknown when only an
-// unread owner policy keeps it from being known. The one owner team of
-// repository (teamRepositories) must also own source (its
-// teamSourceRepositories, path.Match over the source repository URL): a
-// CI identity publishes only into its own team's registry repositories,
-// as a person declares only there. A signer that attests no source
+// CIPublishes is why the CI signer sig names (its certificate's source
+// repository, that repository's id and its owner's id) may not publish an
+// offering at the registry repository repository under p, "" when it
+// may; unknown when only an unread owner policy keeps it from being known.
+// The one owner team of repository (teamRepositories) must be the one team
+// whose teamSourceRepositories name the source repository, by its exact
+// URL: two teams naming it own it for neither. An entry that names the
+// repository's id needs the certificate's to equal it, and the certificate's
+// owner id must equal the installation's SourceOwnerID, so a repository
+// renamed away, or an organization recreated under a freed name, never
+// publishes as the one the policy names. A signer that attests no source
 // repository (a person a publisher rule names) never publishes an
 // offering: a person's offering is accepted through their declaration. A
 // repository no team owns accepts no CI publish.
-func (p *DeclarationSignerPolicy) CIPublishes(source, repository string) (why string, unknown bool) {
+func (p *DeclarationSignerPolicy) CIPublishes(sig BundleSignature, repository string) (why string, unknown bool) {
+	source := sig.SignerRepository
 	if source == "" {
 		return "a publisher rule accepts an offering only from a CI identity whose certificate attests its source repository, and its signer attests none: a person's offering is accepted through their own declaration", false
 	}
@@ -318,19 +358,42 @@ func (p *DeclarationSignerPolicy) CIPublishes(source, repository string) (why st
 	case why != "":
 		return why + ", so no CI publish is accepted there", false
 	}
-	var pats []string
-	for t, ps := range p.TeamSourceRepositories {
-		if contract.SameTeam(t, team) {
-			pats = append(pats, ps...)
+	owners, entry := p.sourceOwners(source, team)
+	switch {
+	case len(owners) == 0:
+		return "its CI signer's source repository " + strconv.Quote(source) + " is none of team " + team + "'s source repositories (teamSourceRepositories, exact URLs), and team " + team + " owns repository " + strconv.Quote(repository), false
+	case len(owners) > 1:
+		return "its CI signer's source repository " + strconv.Quote(source) + " is claimed by teams " + strings.Join(owners, " and ") + " in teamSourceRepositories, so it publishes for neither", false
+	case owners[0] != team:
+		return "its CI signer's source repository " + strconv.Quote(source) + " belongs to team " + owners[0] + ", and team " + team + " owns repository " + strconv.Quote(repository), false
+	case entry.ID != "" && entry.ID != sig.SignerRepositoryID:
+		return "its CI signer's source repository " + strconv.Quote(source) + " has id " + strconv.Quote(sig.SignerRepositoryID) + ", not the " + strconv.Quote(entry.ID) + " teamSourceRepositories names: a repository of that name was renamed away and recreated", false
+	case p.SourceOwnerID == "":
+		return "the owner policy names no sourceOwnerId, the id of the organization its source repositories belong to, so no CI publish is accepted: set declare.sourceOwnerId", false
+	case sig.SignerRepositoryOwnerID != p.SourceOwnerID:
+		return "its CI signer's source repository " + strconv.Quote(source) + " belongs to the owner with id " + strconv.Quote(sig.SignerRepositoryOwnerID) + ", not the " + strconv.Quote(p.SourceOwnerID) + " sourceOwnerId names", false
+	}
+	return "", false
+}
+
+// sourceOwners are the teams, in contract.TeamName's one form and sorted,
+// whose teamSourceRepositories name source by its exact URL (compared
+// without case, as the forge compares names), with team's entry for it.
+func (p *DeclarationSignerPolicy) sourceOwners(source, team string) ([]string, SourceRepository) {
+	var owners []string
+	var entry SourceRepository
+	for t, entries := range p.TeamSourceRepositories {
+		for _, e := range entries {
+			if strings.EqualFold(e.Repository, source) {
+				owners = append(owners, contract.TeamName(t))
+				if contract.SameTeam(t, team) {
+					entry = e
+				}
+			}
 		}
 	}
-	if len(pats) == 0 {
-		return "team " + team + ", which owns repository " + strconv.Quote(repository) + ", maps no source repositories in the owner policy's teamSourceRepositories, so no CI publish is accepted in its repositories: add declare.teamSourceRepositories." + team, false
-	}
-	if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, source); return ok }) {
-		return "", false
-	}
-	return "its CI signer's source repository " + strconv.Quote(source) + " is none of team " + team + "'s source repositories (teamSourceRepositories), and team " + team + " owns repository " + strconv.Quote(repository), false
+	slices.Sort(owners)
+	return slices.Compact(owners), entry
 }
 
 // member reports whether s matches a rule of team under p.Teams, compared

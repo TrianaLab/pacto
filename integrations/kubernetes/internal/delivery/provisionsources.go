@@ -27,9 +27,9 @@ import (
 // A reference with no digest is not checked; a signature that cannot be
 // read is unknown, never refused.
 //
-// ponytail: pins are read for no service, so a person's per-service pin
-// never accepts an offering; read each offering's pins if pinned offerings
-// are needed.
+// Pins are read for no service: a pin is a Stage's, for the services it
+// delivers, and fleet.OfferingAcceptance, the one rule the app judges an
+// offering with too, never accepts an offering through a pin.
 func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.OfferingRevision {
 	reg := p.Reg()
 	b := p.basisFor(ctx, reg, "", delivery.ServiceRef{}, nil)
@@ -51,13 +51,13 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 		default:
 			o.Digest = digest
 			service := delivery.OfferingService(ref)
-			signers, err := p.signersOf(ctx, reg, tm, repo, digest)
+			signers, facts, err := p.signersOf(ctx, reg, tm, repo, digest)
 			signers = slices.Clone(signers)
 			for i := range signers {
 				signers[i] = delivery.Classified(signers[i], b.classes)
 			}
 			v := b.unknownIfDegraded(publish.JudgeRead(digest, signers, err, service, "", b.rules, b.source, b.pins, nil))
-			sig := signing.BundleSignatureFor(v, "")
+			sig := signing.BundleSignatureFor(v, publish.FactsFor(v, signers, facts))
 			sig.Reason = v.Reason
 			// Who signed, as the client lists it: the provision gate reads
 			// a person's signature of the binding from it.

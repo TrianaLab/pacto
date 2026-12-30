@@ -68,7 +68,7 @@ func badgeFleetOf(t *testing.T, svcs ...badgeSvc) *fleet.Query {
 		if s.signed {
 			prov = &fleet.BundleProvenance{
 				Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: badgeSigner, Issuer: badgeIssuer,
-					SignerRepository: "https://github.com/acme/invoices", SignerRef: "refs/heads/main"},
+					SignerRepository: "https://github.com/acme/invoices", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"},
 				Signers: []fleet.VerifiedSigner{{Subject: badgeSigner, Issuer: badgeIssuer, Class: "ci"}}}
 		}
 		col.Revisions = append(col.Revisions, fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: s.domain, Digest: digest, Provenance: prov})

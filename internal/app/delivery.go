@@ -761,9 +761,19 @@ func (planSources) AdapterSilence() time.Duration { return 0 }
 // vulnerability evidence. It returns d.
 // Signatures are verified with TrustedRoot, so on a private Sigstore the
 // plan agrees with the promoter.
-func (d *Delivery) CheckOfferings() *Delivery { return d.checkOfferings(NewProvenanceChecker()) }
+// owners is the owner-policy reader of the process's Service
+// (Service.OwnerPolicyReader), the one its fleet list and binding base read
+// with, so the plan, the list and the base read one owner policy; nil reads
+// the signed target snapshots beside each offering, for a process that
+// mounts none.
+func (d *Delivery) CheckOfferings(owners OwnerPolicyFunc) *Delivery {
+	return d.checkOfferings(NewProvenanceChecker(), owners)
+}
 
-func (d *Delivery) checkOfferings(p *ProvenanceChecker) *Delivery {
+func (d *Delivery) checkOfferings(p *ProvenanceChecker, owners OwnerPolicyFunc) *Delivery {
+	if owners != nil {
+		p.withOwnerPolicy(owners)
+	}
 	p.Trust, p.TrustedRoot = d.InstallationTrust, d.TrustedRoot
 	d.Offerings, d.Vulnerabilities = offeringSignatures(p), p.RevisionEvidence
 	return d

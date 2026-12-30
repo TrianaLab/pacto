@@ -50,7 +50,8 @@ func mixedRefusal(key, apart string) *refusal.Refusal {
 }
 
 // planLifecycle drafts the next version of the service, offering or golden
-// path c names from the newest version its repository holds (LifecycleDraft).
+// path c names from the newest version of its repository the installation
+// accepts (editBase, LifecycleDraft).
 func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan, error) {
 	g, repo := blockRegistry{s}, cmp.Or(s.blockRepo(ctx, c, ""), path.Join(c.Registry, c.Name))
 	head, err := g.Head(ctx, repo)
@@ -60,26 +61,17 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 	if head == "" {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "name", repo+" holds no published version of "+c.Name+" to change")
 	}
-	b, err := g.Resolve(ctx, block.Ref{Repo: repo, Digest: head})
+	// The base is the newest version the installation accepts for its kind
+	// (editBase), and keeps no declaration; a person's edit of an accepted
+	// offering declares the new one as theirs.
+	base, err := s.editBase(ctx, s.store(BlockCallerOf(ctx).Declare), repo, false)
 	if err != nil {
-		return block.Plan{}, refusal.New(refusal.RegistryUnreadable, repo, "reading "+repo+"@"+head+": "+err.Error())
+		return block.Plan{}, err
 	}
-	// The base keeps no declaration (baseFiles); a person's edit of an
-	// offering starts from the newest version the installation accepts and
-	// declares the new one as theirs (editBase).
-	files := baseFiles(&contract.Bundle{FS: mapFS(b.Files)})
+	files := base.files
 	var declarer *signerChoice
-	var base editBase
-	if oc, perr := contract.Parse(bytes.NewReader(files[DefaultContractPath])); perr == nil && oc.Service.Offering != "" {
+	if base.bundle.Contract.Service.Offering != "" && base.how != "" {
 		declarer = plannedDeclarer(ctx)
-	}
-	if declarer != nil {
-		if base, err = s.editBase(ctx, s.store(BlockCallerOf(ctx).Declare), repo, true, false); err != nil {
-			return block.Plan{}, err
-		}
-		if files = base.files; base.how == "" {
-			declarer = nil // no version is accepted: the edit declares nothing
-		}
 	}
 	// every kind keeps every other file of its bundle (a service's interface
 	// specs, an offering's producers, schemas and templates): only its

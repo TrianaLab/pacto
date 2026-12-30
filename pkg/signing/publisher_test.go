@@ -47,6 +47,13 @@ func TestIdentityOfCIWorkflow(t *testing.T) {
 	if id != want {
 		t.Fatalf("identity %+v", id)
 	}
+	// The certificate's immutable repository and owner ids are read beside
+	// it: a team's source scope rests on them, never on a name alone.
+	facts := SourceFactsOf(res)
+	sig := BundleSignatureFor(delivery.PublisherVerdict{Verdict: delivery.VerdictAccepted, Source: delivery.PublisherSourceRule, Identity: &id}, facts)
+	if sig.SignerRepositoryID != testutil.RepositoryID(acmeRepo) || sig.SignerRepositoryOwnerID != testutil.OwnerID(acmeRepo) {
+		t.Fatalf("the fleet signature drops the ids: %+v", sig)
+	}
 }
 
 func TestIdentityOfPerson(t *testing.T) {

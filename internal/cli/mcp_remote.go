@@ -425,6 +425,7 @@ func remoteDeliveryIdentity(cmd *cobra.Command, svc *app.Service, d deps, cluste
 	id.entries = memoEntries(fleetEntries(svc, d, mcpFleetOptions(cmd)))
 	// A separate MCP server is no hub: its member clusters stay unreviewable.
 	id.viewer, id.homeUID = clusterViewer(id.entries, home, d, mode, flagNamespaces(cmd), nil), home.UID
+	id.owners = svc.OwnerPolicyReader()
 	return id
 }
 
@@ -627,7 +628,7 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 	detected, _ := cmd.Flags().GetString("detected")
 	joins := fleetJoins(cmd, d, includeK8s, detected)
 	clients := deliveryClientsFor(trust, policyNS, flagString(cmd)("trusted-root"), svc.PlanMembers(joins),
-		svc.PlanPeerStages(joins), provisionedReader(cmd), nil, d)
+		svc.PlanPeerStages(joins), provisionedReader(cmd), nil, svc.OwnerPolicyReader(), d)
 	return func(dyn dynamic.Interface) *app.Delivery {
 		c := clients(dyn)
 		c.ApplierSources = installationSources(cmd, dyn)
@@ -641,7 +642,7 @@ func remoteDeliveryClients(cmd *cobra.Command, svc *app.Service, d deps) (func(d
 // namespace names the server lists for a caller who may not (nil for none).
 func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot string, members func(context.Context, string, map[string]bool) delivery.Members,
 	peers func(context.Context, delivery.ServiceRef, string) ([]delivery.StageObject, error), provisioned func(context.Context) ([]fleet.RawProvisioning, string),
-	namespaces func(context.Context) ([]string, error), d deps) func(dyn dynamic.Interface) *app.Delivery {
+	namespaces func(context.Context) ([]string, error), owners app.OwnerPolicyFunc, d deps) func(dyn dynamic.Interface) *app.Delivery {
 	// API discovery is the same for every caller: read once, as the server.
 	// So is the cluster's id, which a caller's token may not read.
 	var scope delivery.ScopeFunc
@@ -657,7 +658,7 @@ func deliveryClientsFor(trust *delivery.TrustConfig, policyNS, trustedRoot strin
 		return (&app.Delivery{Dynamic: dyn, Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 			Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, Scope: scope, Infra: infra,
 			ServedVersions: versions, Members: members, PeerStages: peers, TrustedRoot: trustedRoot, Provisioned: provisioned,
-			ClusterID: clusterID, Namespaces: namespaces}).CheckOfferings()
+			ClusterID: clusterID, Namespaces: namespaces}).CheckOfferings(owners)
 	}
 }
 

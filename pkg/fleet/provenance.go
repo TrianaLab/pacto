@@ -47,6 +47,13 @@ type BundleSignature struct {
 	SignerRepository string `json:"signerRepository,omitempty" doc:"The source repository an accepted, verified CI signer's certificate attests"`
 	SignerRef        string `json:"signerRef,omitempty" doc:"The ref an accepted, verified CI signer's certificate attests"`
 	SignerCommit     string `json:"signerCommit,omitempty" doc:"The commit an accepted, verified CI signer's certificate was issued for"`
+	// SignerRepositoryID and SignerRepositoryOwnerID are the immutable ids
+	// of that source repository and of its owner the certificate attests
+	// (SourceRepositoryIdentifier, SourceRepositoryOwnerIdentifier): a CI
+	// publish's team scope rests on them, never on a name a member may
+	// choose. Not served.
+	SignerRepositoryID      string `json:"-"`
+	SignerRepositoryOwnerID string `json:"-"`
 	// ExpectedSigner and ExpectedIssuer are the rule or pin the signature was
 	// judged against when Status is unverified.
 	ExpectedSigner string `json:"expectedSigner,omitempty"`

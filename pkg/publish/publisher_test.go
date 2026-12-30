@@ -95,9 +95,25 @@ func TestCheckPublisherAcceptedByRule(t *testing.T) {
 	ss := sigtest.New(t)
 	host, reg := testRegistry(t, true)
 	repo, d := signed(t, host, reg, ciSigner(t, ss, acmeSubject, acmeRepo))
-	v, _, _ := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, acmeRepo, acmeRules(t), delivery.PublisherSourceRule, nil, nil)
+	v, _, facts := CheckPublisher(t.Context(), reg, ss.Root, false, repo, d, paymentsRef, acmeRepo, acmeRules(t), delivery.PublisherSourceRule, nil, nil)
 	if v.Verdict != delivery.VerdictAccepted || v.Source != delivery.PublisherSourceRule || v.Digest != d || v.At == "" || v.Identity.Repository != acmeRepo {
 		t.Fatalf("verdict %+v", v)
+	}
+	// The judged signer's certificate facts come beside it, read the same
+	// way through SignersAndFactsOf, whatever class a policy reads it as.
+	if facts.RepositoryOwnerID != sigtest.OwnerID(acmeRepo) || facts.RepositoryID != sigtest.RepositoryID(acmeRepo) {
+		t.Fatalf("facts %+v", facts)
+	}
+	signers, all, err := SignersAndFactsOf(t.Context(), reg, ss.Root, false, repo, d)
+	classed := *v.Identity
+	classed.Class = delivery.ClassCI
+	if err != nil || FactsFor(delivery.PublisherVerdict{Identity: &classed}, signers, all) != facts {
+		t.Fatalf("SignersAndFactsOf: %+v %v", all, err)
+	}
+	other := classed
+	other.Subject = "https://github.com/acme/other/.github/workflows/ci.yml@refs/heads/main"
+	if FactsFor(delivery.PublisherVerdict{}, signers, all) != (signing.SourceFacts{}) || FactsFor(delivery.PublisherVerdict{Identity: &other}, signers, all) != (signing.SourceFacts{}) {
+		t.Fatal("facts for no signer, or a signer not read")
 	}
 }
 

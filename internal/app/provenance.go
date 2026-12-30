@@ -397,12 +397,12 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	}
 	service.Domain = cmp.Or(service.Domain, contract.OCIDomain(repo))
 	pins, why, cut := t.pinsOf(ctx, service)
-	v, signers, commit, err := publish.CheckPublisherRead(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
+	v, signers, facts, err := publish.CheckPublisherRead(ctx, p.reg, tm, needsTLog(tm), repo, digest, service, "", t.rules, t.source, pins, t.operator)
 	invalid, keyHint := false, ""
 	if len(signers) == 0 && v.Verdict == delivery.VerdictUnknown {
 		v, invalid, keyHint = p.keySigned(ctx, t.operator, repo, digest, v, err)
 	}
-	sig = signatureOf(v, t.expect, commit, sig)
+	sig = signatureOf(v, t.expect, facts, sig)
 	sig.Invalid = invalid
 	if keyHint != "" {
 		// Named so the publisher reads as the key, still unknown: without the
@@ -418,7 +418,7 @@ func (p *ProvenanceChecker) judgeSignature(ctx context.Context, repo, digest str
 	}
 	if t.unguarded != "" && sig.Status == fleet.SignatureVerified && sig.Source != delivery.PublisherSourceRule {
 		sig.Status = fleet.SignatureUnknown // the promoter may have moved past this policy or pin
-		sig.SignerRepository, sig.SignerCommit = "", ""
+		sig.SignerRepository, sig.SignerCommit, sig.SignerRepositoryID, sig.SignerRepositoryOwnerID = "", "", "", ""
 		notes = append(notes, t.unguarded)
 	}
 	if note := strings.Join(slices.DeleteFunc(append(notes, why), func(s string) bool { return s == "" }), "; "); note != "" {
@@ -679,8 +679,8 @@ func pinReason(v delivery.PublisherVerdict, service delivery.ServiceRef, pins []
 // signatureOf maps a publisher verdict onto the fleet's signature statuses:
 // only a rule, pin or policy accept is verified; an inferred accept is
 // unknown; a signer no rule covers is unverified.
-func signatureOf(v delivery.PublisherVerdict, rule delivery.PublisherRule, commit string, base fleet.BundleSignature) fleet.BundleSignature {
-	sig := signing.BundleSignatureFor(v, commit)
+func signatureOf(v delivery.PublisherVerdict, rule delivery.PublisherRule, facts signing.SourceFacts, base fleet.BundleSignature) fleet.BundleSignature {
+	sig := signing.BundleSignatureFor(v, facts)
 	sig.Bundles = base.Bundles
 	switch v.Verdict {
 	case delivery.VerdictAccepted:

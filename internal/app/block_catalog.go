@@ -723,7 +723,7 @@ func (pl catalogPlanner) rewriteRefs(ctx context.Context, d catalogDraft, e cata
 			return publish.CopyConformance(ctx, reg, e.Repo(), e.Digest(), target, digest)
 		}
 	}
-	return pushSignedBundle(ctx, reg, target, e.Version, files, signer, after)
+	return pushSignedBundle(ctx, reg, target, e.Version, files, signer, nil, after) // a vendor's declaration never becomes the importer's
 }
 
 // packTarget is the copy of the pack entry ref names, at the digest it

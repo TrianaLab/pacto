@@ -47,7 +47,7 @@ func withProvenance(revs []fleet.RawRevision, source string) {
 		const issuer = "https://token.actions.githubusercontent.com"
 		revs[i].Provenance = &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: provenanced[name], Signer: subject,
-				Issuer: issuer, SignerRepository: repo, SignerRef: ref, Bundles: 1, Reason: reason},
+				Issuer: issuer, SignerRepository: repo, SignerRepositoryOwnerID: demoOwnerID, SignerRef: ref, Bundles: 1, Reason: reason},
 			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 				Digest: recordID("sigstore " + r.Digest)}}),
@@ -124,7 +124,7 @@ func withConformance(revs []fleet.RawRevision) {
 		c := r.Bundle.Contract
 		p := &fleet.BundleProvenance{
 			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: catalogPublisher,
-				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/trianalab/pacto", SignerRef: "refs/heads/main",
+				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/trianalab/pacto", SignerRepositoryOwnerID: demoOwnerID, SignerRef: "refs/heads/main",
 				Bundles: 1, Reason: "signed by " + catalogPublisher + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
 			Signers: []fleet.VerifiedSigner{{Subject: catalogPublisher, Issuer: "https://token.actions.githubusercontent.com"}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",

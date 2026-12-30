@@ -17,11 +17,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"hash/fnv"
 	"io"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -92,11 +94,56 @@ const githubIssuer = "https://token.actions.githubusercontent.com"
 // workflow subjectURI names.
 func CIToken(subjectURI, issuer, repository, ref string) string {
 	claims := map[string]string{"sub": subjectURI, "iss": issuer, "repository": repository, "ref": ref}
+	withRepositoryIDs(claims, issuer, repository)
 	if issuer == githubIssuer {
 		claims["repository"] = strings.TrimPrefix(repository, "https://github.com/")
 		claims["job_workflow_ref"] = strings.TrimPrefix(subjectURI, "https://github.com/")
 	}
 	return TokenWith(claims)
+}
+
+// withRepositoryIDs adds to claims the immutable ids a forge's token
+// carries for repository and its owner (GitHub's repository_id and
+// repository_owner_id): RepositoryID and OwnerID, so every CI certificate
+// the fake Fulcio issues attests them as Fulcio does. No repository, none.
+func withRepositoryIDs(claims map[string]string, issuer, repository string) {
+	if repository == "" {
+		return
+	}
+	url := sourceRepository(issuer, repository)
+	claims["repository_id"], claims["repository_owner_id"] = RepositoryID(url), OwnerID(url)
+}
+
+// RepositoryID is the id the fake forge gives the source repository at url
+// (https://github.com/acme/shop): a number its whole lower-cased path
+// fixes, so one repository keeps its id from run to run. A test that
+// recreates a repository under the same name issues a token with another
+// repository_id (TokenWith).
+func RepositoryID(url string) string { return idOf(repositoryPath(url)) }
+
+// OwnerID is the id the fake forge gives the owner (organization) of the
+// source repository at url: a number its lower-cased owner segment fixes.
+// The kind scenarios' declare.sourceOwnerId is OwnerID of acme, 1174237615.
+func OwnerID(url string) string {
+	owner, _, _ := strings.Cut(repositoryPath(url), "/")
+	return idOf(owner)
+}
+
+// repositoryPath is url with its scheme and host cut, lower-cased.
+func repositoryPath(url string) string {
+	_, rest, ok := strings.Cut(url, "://")
+	if !ok {
+		rest = url
+	}
+	_, p, _ := strings.Cut(rest, "/")
+	return strings.ToLower(strings.Trim(p, "/"))
+}
+
+// idOf is the decimal FNV-1a hash of s.
+func idOf(s string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(s))
+	return strconv.FormatUint(uint64(h.Sum32()), 10)
 }
 
 // sourceRepository is the source repository URI Fulcio attests for a token's
@@ -112,6 +159,7 @@ func sourceRepository(issuer, repository string) string {
 // Fulcio does for a GitHub Actions run (OID 1.3.6.1.4.1.57264.1.13).
 func CITokenAt(subjectURI, issuer, repository, ref, commit string) string {
 	claims := map[string]string{"sub": subjectURI, "iss": issuer, "repository": repository, "ref": ref, "commit": commit}
+	withRepositoryIDs(claims, issuer, repository)
 	if issuer == githubIssuer {
 		claims["repository"] = strings.TrimPrefix(repository, "https://github.com/")
 		claims["job_workflow_ref"] = strings.TrimPrefix(subjectURI, "https://github.com/")
@@ -126,11 +174,18 @@ var (
 	oidSourceRepo    = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 12}
 	oidSourceRepoRef = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 14}
 	oidSourceCommit  = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 13}
+	oidSourceRepoID  = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 15}
+	oidSourceOwnerID = asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 57264, 1, 17}
 )
+
+// sourceIDs are the immutable ids a CI leaf attests: the source repository
+// and its owner (Fulcio's SourceRepositoryIdentifier and
+// SourceRepositoryOwnerIdentifier).
+type sourceIDs struct{ repository, owner string }
 
 // ciLeaf is the certificate Fulcio issues a CI workload: a URI SAN and the
 // extensions sigstore-go reads into certificate.Extensions.
-func ciLeaf(now time.Time, subject, issuer, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
+func ciLeaf(now time.Time, subject, issuer, repository, ref, commit string, ids sourceIDs, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
 	san, err := url.Parse(subject)
 	if err != nil {
 		return nil, err
@@ -150,6 +205,12 @@ func ciLeaf(now time.Time, subject, issuer, repository, ref, commit string, pub 
 	}
 	if commit != "" {
 		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceCommit, commit))
+	}
+	if ids.repository != "" {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceRepoID, ids.repository))
+	}
+	if ids.owner != "" {
+		tmpl.ExtraExtensions = append(tmpl.ExtraExtensions, ext(oidSourceOwnerID, ids.owner))
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, pub, parentKey)
 	if err != nil {
@@ -181,7 +242,11 @@ func NewWithLifetime(t testing.TB, lifetime time.Duration) *Sigstore {
 	must(t, err)
 
 	fulcio := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var claims struct{ Sub, Iss, Repository, Ref, Commit string }
+		var claims struct {
+			Sub, Iss, Repository, Ref, Commit string
+			RepositoryID                      string `json:"repository_id"`
+			RepositoryOwnerID                 string `json:"repository_owner_id"`
+		}
 		token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 		parts := strings.Split(token, ".")
 		raw, _ := base64.RawURLEncoding.DecodeString(parts[min(1, len(parts)-1)])
@@ -208,7 +273,8 @@ func NewWithLifetime(t testing.TB, lifetime time.Duration) *Sigstore {
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		leaf, err := leafCert(s.now(), claims.Sub, claims.Iss, sourceRepository(claims.Iss, claims.Repository), claims.Ref, claims.Commit, pub, inter, interKey)
+		leaf, err := leafCert(s.now(), claims.Sub, claims.Iss, sourceRepository(claims.Iss, claims.Repository), claims.Ref, claims.Commit,
+			sourceIDs{claims.RepositoryID, claims.RepositoryOwnerID}, pub, inter, interKey)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
@@ -255,11 +321,11 @@ func NewWithLifetime(t testing.TB, lifetime time.Duration) *Sigstore {
 // leafCert is the certificate Fulcio issues for sub from iss: a CI leaf (a
 // URI SAN and the source extensions) when sub is a URL or a repository is
 // named, as Fulcio issues for a GitHub workflow, else an email SAN.
-func leafCert(now time.Time, sub, iss, repository, ref, commit string, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
+func leafCert(now time.Time, sub, iss, repository, ref, commit string, ids sourceIDs, pub crypto.PublicKey, parent *x509.Certificate, parentKey crypto.Signer) (*x509.Certificate, error) {
 	if repository == "" && !strings.Contains(sub, "://") {
 		return ca.GenerateLeafCert(sub, iss, now.Add(-time.Minute), signerOf{pub}, parent, parentKey)
 	}
-	return ciLeaf(now, sub, iss, repository, ref, commit, pub, parent, parentKey)
+	return ciLeaf(now, sub, iss, repository, ref, commit, ids, pub, parent, parentKey)
 }
 
 // caCert is a certificate authority valid for lifetime: a self-signed root

@@ -24,21 +24,35 @@ func IdentityOf(r *verify.VerificationResult) delivery.PublisherIdentity {
 		Repository: c.SourceRepositoryURI, Ref: c.SourceRepositoryRef, CI: c.SourceRepositoryURI != ""}
 }
 
-// CommitOf is the commit a CI certificate was issued for (Fulcio's
-// SourceRepositoryDigest), read only when the certificate attests a source
-// repository, so a person's certificate never names one.
-func CommitOf(r *verify.VerificationResult) string {
-	if r == nil || r.Signature == nil || r.Signature.Certificate == nil || r.Signature.Certificate.SourceRepositoryURI == "" {
-		return ""
-	}
-	return r.Signature.Certificate.SourceRepositoryDigest
+// SourceFacts are what a CI certificate attests beside who signed: the
+// commit it was issued for (Fulcio's SourceRepositoryDigest) and the
+// immutable ids of its source repository and of that repository's owner
+// (SourceRepositoryIdentifier, SourceRepositoryOwnerIdentifier), which a
+// team's source scope rests on. They travel beside the identity, never in
+// it: a PublisherIdentity is what records keep, and these are read from the
+// certificate each time it is verified.
+type SourceFacts struct {
+	Commit            string
+	RepositoryID      string
+	RepositoryOwnerID string
 }
 
-// BundleSignatureFor is the fleet's signature for a publisher verdict: who
-// signed, what judged it and its status. Only a verified accept (never an
-// inferred one) of a CI identity names the signer repository, ref and
-// commit, the facts an attested owner rests on.
-func BundleSignatureFor(v delivery.PublisherVerdict, commit string) fleet.BundleSignature {
+// SourceFactsOf is the SourceFacts of a verified certificate, read only when
+// it attests a source repository, so a person's certificate names none.
+func SourceFactsOf(r *verify.VerificationResult) SourceFacts {
+	if r == nil || r.Signature == nil || r.Signature.Certificate == nil || r.Signature.Certificate.SourceRepositoryURI == "" {
+		return SourceFacts{}
+	}
+	c := r.Signature.Certificate
+	return SourceFacts{Commit: c.SourceRepositoryDigest, RepositoryID: c.SourceRepositoryIdentifier, RepositoryOwnerID: c.SourceRepositoryOwnerIdentifier}
+}
+
+// BundleSignatureFor is the fleet's signature for a publisher verdict, whose
+// signer's certificate attests facts: who signed, what judged it and its
+// status. Only a verified accept (never an inferred one) of a CI identity
+// names the signer repository, ref, commit and the repository and owner
+// ids, the facts an attested owner and a CI publish's team scope rest on.
+func BundleSignatureFor(v delivery.PublisherVerdict, facts SourceFacts) fleet.BundleSignature {
 	sig := fleet.BundleSignature{Status: fleet.SignatureUnknown, Source: v.Source}
 	if v.Identity != nil {
 		sig.Signer, sig.Issuer = v.Identity.Subject, v.Identity.Issuer
@@ -50,7 +64,8 @@ func BundleSignatureFor(v delivery.PublisherVerdict, commit string) fleet.Bundle
 		}
 		sig.Status = fleet.SignatureVerified
 		if v.Identity != nil && v.Identity.CI {
-			sig.SignerRepository, sig.SignerRef, sig.SignerCommit = v.Identity.Repository, v.Identity.Ref, commit
+			sig.SignerRepository, sig.SignerRef, sig.SignerCommit = v.Identity.Repository, v.Identity.Ref, facts.Commit
+			sig.SignerRepositoryID, sig.SignerRepositoryOwnerID = facts.RepositoryID, facts.RepositoryOwnerID
 		}
 	case delivery.VerdictNewSigner, delivery.VerdictRefused:
 		sig.Status = fleet.SignatureUnverified

@@ -64,13 +64,13 @@ func (p *Publishers) verdictOf(ctx context.Context, ns string, svc delivery.Serv
 		if rootErr != nil {
 			return fleet.SignatureUnknown
 		}
-		signers, err := p.signersOf(ctx, reg, tm, repo, digest)
+		signers, _, err := p.signersOf(ctx, reg, tm, repo, digest)
 		signers = slices.Clone(signers)
 		for i := range signers {
 			signers[i] = delivery.Classified(signers[i], b.classes)
 		}
 		v := b.unknownIfDegraded(publish.JudgeRead(digest, signers, err, svc, "", b.rules, b.source, b.pins, nil))
-		return signing.BundleSignatureFor(v, "").Status
+		return signing.BundleSignatureFor(v, signing.SourceFacts{}).Status
 	}
 }
 
@@ -133,7 +133,7 @@ func (p *Publishers) bundleRevision(ctx context.Context, stage delivery.StageObj
 	}
 	reg := p.Reg()
 	b := p.basisFor(ctx, reg, stage.Metadata.Namespace, stage.Spec.Service, nil)
-	v, signers, commit := publish.CheckPublisher(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest, stage.Spec.Service, "", b.rules, b.source, b.pins, nil)
-	rev.Provenance = &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(b.unknownIfDegraded(v), commit), Signers: delivery.VerifiedSigners(signers, b.classes)}
+	v, signers, facts := publish.CheckPublisher(ctx, reg, tm, len(tm.RekorLogs()) > 0, repo, digest, stage.Spec.Service, "", b.rules, b.source, b.pins, nil)
+	rev.Provenance = &fleet.BundleProvenance{Signature: signing.BundleSignatureFor(b.unknownIfDegraded(v), facts), Signers: delivery.VerifiedSigners(signers, b.classes)}
 	return rev
 }
