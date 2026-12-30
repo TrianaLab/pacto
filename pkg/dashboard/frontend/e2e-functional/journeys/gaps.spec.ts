@@ -209,7 +209,7 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- the explain-cause marks (▲ ? ✕ ... explain cause) on every page that draws them ----
 const MARKS: [string, string, string][] = [
   ['', 'service', `#/services/${SVC}`], ['', 'contract', `#/services/${SVC}/contract`], ['', 'revision', '#/services/shipping-rates/v/2.0.0'],
-  ['', 'compare', '#/services/shipping-rates/changes?compare=1.1.0..2.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
+  ['', 'compare', '#/services/payments-api/changes?compare=3.0.0..4.0.0'], ['', 'cluster', '#/clusters/eu-prod'], ['', 'external', '#/externals/stripe'],
   ['', 'golden-path', '#/golden-paths/http-service'], ['', 'offering', '#/offerings/postgresql'], ['', 'owner', '#/owners/payments?more=1'],
   ['', 'domain', '#/domains/payments'], ['', 'target', '#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service'],
   ['', 'repository', '#/repositories/github.com/trianalab/orders-service'], ['', 'service-inferred', `#/services/${INF}`],
@@ -531,7 +531,8 @@ test.describe('UC-BUILD-WRITE', () => {
 // ---- Path to production: reorder, insert, remove, follow a rule; code in Advanced ----
 test.describe('UC-ENVIRONMENTS', () => {
   test('[UC-ENVIRONMENTS] edge: environments reorder, add, remove, follow a rule and group, field by field', async ({ page }) => {
-    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:dev>staging>prod')}`, { as: 'pat' });
+    // main (test → prod) has services that follow it, so Delete ladder meets LadderInUse; dev → staging → prod has none
+    await open(page, `#/build/path?focus=${encodeURIComponent('ladder:test>prod')}`, { as: 'pat' });
     const v = view(page);
     await expect(v.locator('.ladp')).toBeVisible();
     await changes(page, v, () => v.getByRole('button', { name: /^Move .* later$/ }).and(v.locator(':enabled')).first().click({ timeout: 3000 }));
