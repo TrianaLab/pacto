@@ -281,7 +281,9 @@ async function walk(B, seed, mode) {
       else if (base.length && base[base.length - 1].key === a.key && (base[base.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       // a choice already chosen (aria-pressed, checked): choosing it again keeps it, the only answer it has
       else if (a.kind === 'choice' && a.on) outs.push('in place: already chosen');
-      else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
+      // a press answered by a message (the pristine hint said again as its alert, a refusal, a removal check) acted: the
+      // message is its visible effect, judged above, even when the page text around it is the same
+      else if (a.kind !== 'fold' && !newErr.length) { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order

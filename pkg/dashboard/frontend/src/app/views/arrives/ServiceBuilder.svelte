@@ -361,8 +361,9 @@
   // cold test 8 C3: the first change files who started the draft and when, so work found in this browser names its author
   const keep = () => { if (!c.at && (c.nodes.length || c.edges.length)) c.at = new Date().toISOString(); const s = $state.snapshot(c) as Canvas; saved = JSON.stringify(s); seq = saveCanvas(s, undo); };
   // cold test 8 M18: each new edit replaces the status line ("Draft discarded" never outlives the next change)
-  // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made)
-  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) return; lastConnect = null; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
+  // an edit that changes nothing leaves no Undo step (builder round 10 C15: Undo stood enabled with no change made), and
+  // says so: a press never ends in silence (the did-nothing rule, kit/press.silent.arch.test.ts)
+  const edit = (f: () => void) => { const at = JSON.stringify($state.snapshot(c)); f(); const now = JSON.stringify($state.snapshot(c)); const before = now === at && saved ? saved : at; if (now === before) { say('Nothing changed: the draft already holds that.'); return; } lastConnect = null; if (c.untouched) { delete c.untouched; drop('gp'); } pvSaid = ''; undo.push(before); if (undo.length > 100) undo.shift(); edits++; say(''); keep(); flow.reset(); queuePlan(); };
   // cold test 8 C18: an undo is a layout change too, so the drawing frames it again (Scene.gen)
   // Undo is enabled only when it changes the drawing (cold test 11 m8: it looked enabled with 0 changes): a history entry
   // equal to what is drawn now takes nothing back (back skips it); after Discard draft the entry is the draft, so Undo brings
@@ -1452,7 +1453,8 @@
   // Discard is held in the one 10 s Undo window (data/previews.ts discardHeld, cold test 11 m9): the temporary environment
   // stays drawn until the discard is written, and Undo keeps it running
   function discard() {
-    if (!pv || dsBusy) return;
+    if (!pv) { say('No temporary environment runs: there is nothing to discard.'); return; }
+    if (dsBusy) { say(`Discarding ${pv.environment} already: it is said here once it is gone.`); return; }
     const p = pv, gone = p.environment;
     discardHeld(gone, (p.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), p.changeSet ?? '', {
       confirmed: () => { dsBusy = true; },
@@ -1467,7 +1469,8 @@
   const EXTEND_MIN = 120;
   let extBusy = $state(false), pvSaid = $state('');
   async function extend() {
-    if (!pv || extBusy) return;
+    if (!pv) { say('No temporary environment runs: there is nothing to extend.'); return; }
+    if (extBusy) { say(`Extending ${pv.environment} already: its new end is said here once it answers.`); return; }
     extBusy = true; pvSaid = '';
     try {
       const r = await send('blockPreviewExtend', (pv.steps ?? []).map((s) => s.ref ?? '').filter(Boolean), extendMinutes(pv.expires, Date.parse(asOfClock()) || Date.now(), EXTEND_MIN), pv.changeSet);
@@ -1481,7 +1484,7 @@
   // environment of its own, then the old one is discarded; one that does not start leaves the old one running
   async function tryAgain() {
     const old = pv;
-    if (!old) return;
+    if (!old) { say('No temporary environment runs: Try in a temporary environment starts one.'); return; }
     await preview();
     if (pvErr || pv === old) return;
     // cold test 8 M13: the result names the environment that replaced the old one
@@ -1824,7 +1827,7 @@
         <!-- cold test 12 C1: the one Attach to picker, by pointer or keyboard; Esc or Not now leaves the block unattached -->
         {#if asking}{@const a = node(c, asking?.from ?? '')}<div class="cb-picker" role="group" aria-labelledby="cb-pick-h" data-cb-picker data-cb-picker-standing={choices ? undefined : '1'} bind:this={pickEl}><b id="cb-pick-h">{choices?.item ? `Attach ${palette.find((p) => p.key === choices?.item)?.label ?? ''} to` : a && attachable(a.offering, P) ? `Attach ${a.name} to` : `Connect ${a?.name ?? ''} to`}</b>{#each (asking?.ids ?? []).filter((t) => t === 'env' || node(c, t)) as t, i (t)}<button type="button" class="btn sm" class:primary={i === 0} data-cb-choice={node(c, t)?.name ?? t} onclick={() => { const it = choices?.item ? palette.find((p) => p.key === choices?.item) : undefined; if (it) { choices = null; place(it, t); return; } const f = !!choices?.fold; from = asking?.from ?? ''; join(t, '', false, f); }}>{choiceName(t)}</button>{/each}<button type="button" class="btn sm" data-cb-pickcancel onclick={() => { if (!choices && asking) notNow = new Set([...notNow, asking.from]); choices = null; say(a ? `${a.name} stays unattached for now: its Attach to… waits under Your changes and on its panel.` : 'You added nothing: the service stays as it was.'); }}>Not now</button></div>{/if}
         {#if flow.published.length && flow.refused}<p class="cb-st-err" data-cb-next="1">{flow.refused.message}. {plural(left, 'change')} left: <button type="button" class="linkb" onclick={nextRound}>publish them</button></p>
-        {:else if pvErr}<!-- a temporary environment that is gone (NotFound: ended, discarded, or a link to one) is said as a status: nothing the person did failed --><p class="cb-st-err" role={pvErr.code === 'NotFound' ? 'status' : 'alert'} data-cb-pverr data-code={pvErr.code}>{pvErr.message}{#if pvFix}{@const n = pvFix}{' '}<button type="button" class="linkb" data-cb-pvfix onclick={() => { sel = n.id; tab = 'settings'; pvErr = null; }}>Change {n.name}</button>{/if}</p>
+        {:else if pvErr}<!-- a temporary environment that is gone (NotFound: ended, discarded or a link to one) is said as a status: nothing the person did failed --><p class="cb-st-err" role={pvErr.code === 'NotFound' ? 'status' : 'alert'} data-cb-pverr data-code={pvErr.code}>{pvErr.message}{#if pvFix}{@const n = pvFix}{' '}<button type="button" class="linkb" data-cb-pvfix onclick={() => { sel = n.id; tab = 'settings'; pvErr = null; }}>Change {n.name}</button>{/if}</p>
         {:else if tryDoor && !pv && scope && nChanges && !routed}<p class="more" data-cb-noaddr>The temporary environment will have no address: {scope} has no route in this change. You can still check it through its status and logs.</p>{/if}
         <!-- path graph (run 52754829273): the status line is drawn whatever stands above it (a temporary environment that is
              gone, a refused round), so an action's answer said through say() is always seen: Move to… on a block that

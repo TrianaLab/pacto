@@ -122,14 +122,14 @@
   // an editor opened (again) takes the focus at its first field, so pressing Edit gate with its editor already open still
   // takes the person to it (path graph: the second press set the same editor and nothing moved)
   const openEd = (e: NonNullable<typeof editing>) => { editing = e; requestAnimationFrame(() => document.querySelector<HTMLElement>('[data-gr-ed] :is(input, select, textarea)')?.focus()); };
-  const editGate = () => { if (!ed || !G) return; const rule = $state.snapshot(ed.rule) as EditRule; if (rule.t === 'approval' && !rule.who) rule.who = approversOf(G, G.block ? full?.bvals?.[G.block] : undefined).join(', '); openEd({ name: ed.name, lid: lad || stepLid(), seg: r ? `${from || stepFrom()}>${r.id}` : '', rule }); };
-  const liftGate = () => { if (!lift || !r) return; const lid = lad || stepLid(); openEd({ lid, seg: `${from || stepFrom(lid)}>${r.id}`, rule: $state.snapshot(lift.rule) as EditRule }); };
+  const editGate = () => { if (!ed || !G) { said = 'This step holds no gate to edit any more: read the step again.'; return; } const rule = $state.snapshot(ed.rule) as EditRule; if (rule.t === 'approval' && !rule.who) rule.who = approversOf(G, G.block ? full?.bvals?.[G.block] : undefined).join(', '); openEd({ name: ed.name, lid: lad || stepLid(), seg: r ? `${from || stepFrom()}>${r.id}` : '', rule }); };
+  const liftGate = () => { if (!lift || !r) { said = 'This step has no gate to lift any more: read the step again.'; return; } const lid = lad || stepLid(); openEd({ lid, seg: `${from || stepFrom(lid)}>${r.id}`, rule: $state.snapshot(lift.rule) as EditRule }); };
   const stepFrom = (lid = lad || stepLid()) => { const l = L.find((x) => x.id === lid); const i = l && r ? l.path.indexOf(r.id) : -1; return l && i > 0 ? l.path[i - 1] : ''; };
   // prevent, do not report: Add to draft waits on the rule's one validation result, the plan check of its gate block
   // (GateRule, R15-09): a refusal, a check still running or one that failed keeps it off with the reason beside it
   let ruleV = $state<Validation | undefined>(undefined);
   const lacks = $derived(editing ? (ruleV ? ruleV.why : CHECKING) : '');
-  const save = () => { const e = editing; if (!e || !full) return; edit((x) => edCheck(x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); editing = null; };
+  const save = () => { const e = editing; if (!e || !full) { said = e ? 'Pacto is still reading the platform map: Add to draft waits for it.' : 'The gate editor is closed: open it again to add the gate.'; return; } edit((x) => edCheck(x, e.lid, e.seg, e.rule, e.name), `${gateName(e.rule.t)} is set in this draft.`); editing = null; };
   const stepLid = () => (r && G ? steps.find((s) => s.b === r.id && (!from || s.a === from) && s.gs.state === 'known' && s.gs.gates.some((y) => y.type === G.type))?.l.id ?? '' : '');
   // Remove: the gate leaves each step it is on (this step, or the one picked under Where it is used) in the draft
   const removeAt = (steps: { lid: string; a: string; b: string; g: Gate }[]) => { const t = G!.type; edit((x) => { for (const s of steps) edDropGate(x, s.lid, `${s.a}>${s.b}`, t, s.g.block); }, `${gateName(t)} is off ${steps.length === 1 ? 'that step' : 'those steps'} in this draft.`); };

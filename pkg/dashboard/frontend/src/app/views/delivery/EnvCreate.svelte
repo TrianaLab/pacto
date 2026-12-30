@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toast } from '../../ui.svelte.ts';
   import { EVERY_TEAM } from '../../data/shell/home.ts';
   import { figAttrs } from '../../data/figures.ts';
   import { fact, factMore } from '../../data/facts.registry.ts';
@@ -123,7 +124,8 @@
     commit(x, 'ladder:' + pl);
   }
   function add() {
-    if (problems.length || !map || !draft) return;
+    if (problems.length) { toast(v.why); return; }
+    if (!map || !draft) { toast('Pacto is still reading the platform map: Add to draft waits for it.'); return; }
     const x = $state.snapshot(draft) as EdDraft;
     const id = edAddEnvFrom(x, { name: name.trim(), joins: {}, ...(off.trim() ? { off: off.trim() } : cluster ? { cluster, ns: ns.trim() || undefined } : {}) });
     if (!off.trim() && !cluster && sel.trim()) edRunsOn(x, id, sel);
