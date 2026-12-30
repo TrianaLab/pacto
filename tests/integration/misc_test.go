@@ -78,7 +78,10 @@ func TestRootCommand(t *testing.T) {
 			t.Fatalf("root --help failed: %v", err)
 		}
 		assertContains(t, output, "pacto")
-		assertContains(t, output, "Available Commands")
+		// the commands are grouped by task (pkg/tasks renders root help): the doors, then See, Gate, Deliver and the rest
+		for _, w := range []string{"Start here:", "See:", "Gate:", "Deliver:", "Additional Commands:"} {
+			assertContains(t, output, w)
+		}
 	})
 
 	t.Run("unknown command error", func(t *testing.T) {
