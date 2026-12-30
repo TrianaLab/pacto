@@ -9,57 +9,83 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// provenanced are the services, other than offerings, whose revisions the
-// demo registry checked, and what accepted their signer: payments-service
-// publishes from the retired pacto-actions workflow, which the
-// installation's rule covers, shipping-rates from a workflow the rule
-// covers, orders-service from one a person pinned.
-var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "shipping-rates": "rule"}
-
-// checkedBy is what accepted the signer of c's revisions, "" when the demo
-// registry checked none: every offering publishes from its own workflow the
-// installation's rule covers, so each is requestable as on a real install,
-// and the services provenanced names as it names them.
-func checkedBy(c *contract.Contract) string {
-	if c.Service.Offering != "" {
-		return "rule"
-	}
-	return provenanced[c.Service.Name]
-}
+// signedServices are the services, other than offerings, whose revisions the
+// demo registry read a signature on: payments-service publishes from the
+// retired pacto-actions workflow, shipping-rates from publish.yml on main and
+// orders-service from its release branch, which bob pinned (fleetPins).
+// Every offering's revisions are signed from its own publish.yml on main.
+var signedServices = []string{"payments-service", "orders-service", "shipping-rates"}
 
 // demoPactoActions is the certificate subject of a publish through the
 // retired pacto-actions reusable workflow, at its v2 tag.
 const demoPactoActions = "https://github.com/TrianaLab/pacto-actions/.github/workflows/ci.yml@refs/tags/v2.0.0"
 
-// withProvenance sets the signature check on every revision checkedBy
-// names, as the registry source's ProvenanceFunc would, with
-// the repository and ref the CI certificate attests.
+// fleetPins are the signers a person pinned in the demo registry: bob
+// confirmed orders-service's release workflow when the demo loaded.
+func fleetPins() []delivery.IdentityPin {
+	id := signerOf("orders-service")
+	return []delivery.IdentityPin{{Service: delivery.ServiceRef{Name: "orders-service"}, Issuer: id.Issuer, Subject: id.Subject,
+		Repository: id.Repository, Approver: "bob@example.com", Approval: recordID("orders-service-trust-approval"), At: stamp(demoNow())}}
+}
+
+// fleetSigner is the CI identity that signed c's revisions, false when the
+// demo registry read no signature on them.
+func fleetSigner(c *contract.Contract) (delivery.PublisherIdentity, bool) {
+	name := c.Service.Name
+	if c.Service.Offering == "" && !slices.Contains(signedServices, name) {
+		return delivery.PublisherIdentity{}, false
+	}
+	id := signerOf(name)
+	if name == "payments-service" {
+		id.Subject = demoPactoActions
+	}
+	return id, true
+}
+
+// demoTrust is what an installation in the demo accepts a publisher by:
+// its rules, what decided when one covers (rule or policy) and its pins.
+type demoTrust struct {
+	rules  []delivery.PublisherRule
+	source string
+	pins   []delivery.IdentityPin
+}
+
+// trianalabTrust is the demo installation's: the rule it derives from
+// delivery.publishers.registry (demoPublishers) and bob's pin.
+func trianalabTrust() demoTrust {
+	rule, _ := demoPublishers.Rule()
+	return demoTrust{rules: []delivery.PublisherRule{rule}, source: delivery.PublisherSourceRule, pins: fleetPins()}
+}
+
+// judgedSignature is the signature check of a revision of service signed by
+// id: trust judges id through delivery.JudgePublisher, the engine the
+// registry source runs, so a signer no rule covers and nobody pinned
+// verifies but is not accepted. The one place the demo writes a verified
+// signature (TestDemoWritesNoStatedSignature).
+func judgedSignature(trust demoTrust, service string, id delivery.PublisherIdentity) fleet.BundleSignature {
+	v := delivery.JudgePublisher(delivery.ServiceRef{Name: service}, id, id.Repository, trust.rules, trust.source, trust.pins, nil)
+	return fleet.BundleSignature{Status: fleet.SignatureVerified, Source: v.Source, Signer: id.Subject, Issuer: id.Issuer,
+		SignerRepository: id.Repository, SignerRef: id.Ref, Bundles: 1, Reason: v.Reason}
+}
+
+// withProvenance sets the signature check on every revision fleetSigner
+// signed, as the registry source's ProvenanceFunc would, with the
+// repository and ref the CI certificate attests.
 func withProvenance(revs []fleet.RawRevision, source string) {
 	for i, r := range revs {
-		name, by := r.Bundle.Contract.Service.Name, checkedBy(r.Bundle.Contract)
-		if by == "" {
+		c := r.Bundle.Contract
+		id, ok := fleetSigner(c)
+		if !ok {
 			continue
 		}
-		repo, ref := "https://github.com/trianalab/"+name, "refs/heads/main"
-		subject := repo + "/.github/workflows/publish.yml@" + ref
-		if name == "payments-service" {
-			subject = demoPactoActions
-		}
-		reason := "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"
-		if by == "pin" {
-			ref = "refs/heads/release"
-			subject = repo + "/.github/workflows/release.yml@" + ref
-			reason = "signed by " + subject + ", which bob@example.com pinned for " + name
-		}
-		const issuer = "https://token.actions.githubusercontent.com"
 		revs[i].Provenance = &fleet.BundleProvenance{
-			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: by, Signer: subject,
-				Issuer: issuer, SignerRepository: repo, SignerRef: ref, Bundles: 1, Reason: reason},
-			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
+			Signature: judgedSignature(trianalabTrust(), c.Service.Name, id),
+			Signers:   []fleet.VerifiedSigner{{Subject: id.Subject, Issuer: id.Issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 				Digest: recordID("sigstore " + r.Digest)}}),
 			// Only the signature is attached, so the registry read finds no acceptance record.
@@ -108,6 +134,10 @@ func newer(a, b fleet.RawRevision) bool {
 // ghcr.io/trianalab" covers.
 const catalogPublisher = "https://github.com/trianalab/pacto/.github/workflows/release.yml@refs/heads/main"
 
+// catalogSigner is the CI identity of catalogPublisher's certificate.
+var catalogSigner = delivery.PublisherIdentity{Issuer: "https://token.actions.githubusercontent.com", Subject: catalogPublisher,
+	Repository: "https://github.com/trianalab/pacto", Ref: "refs/heads/main", CI: true}
+
 // catalogAttester is the identity the trust lists with attests: [adapter]
 // that signed each conformance proof: the conformance kit's CI run.
 const catalogAttester = "https://github.com/trianalab/pacto/.github/workflows/conformance.yml@refs/heads/main"
@@ -134,10 +164,8 @@ func withConformance(revs []fleet.RawRevision) {
 	for i, r := range revs {
 		c := r.Bundle.Contract
 		p := &fleet.BundleProvenance{
-			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: catalogPublisher,
-				Issuer: "https://token.actions.githubusercontent.com", SignerRepository: "https://github.com/trianalab/pacto", SignerRef: "refs/heads/main",
-				Bundles: 1, Reason: "signed by " + catalogPublisher + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
-			Signers: []fleet.VerifiedSigner{{Subject: catalogPublisher, Issuer: "https://token.actions.githubusercontent.com"}},
+			Signature: judgedSignature(trianalabTrust(), c.Service.Name, catalogSigner),
+			Signers:   []fleet.VerifiedSigner{{Subject: catalogSigner.Subject, Issuer: catalogSigner.Issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",
 				Digest: recordID("sigstore " + r.Digest)}}),
 			// The registry read finds no acceptance record beside the signature.

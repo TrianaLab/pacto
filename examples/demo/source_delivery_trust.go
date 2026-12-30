@@ -21,7 +21,8 @@ var demoPublishers = delivery.PublisherConfig{Registry: "ghcr.io/trianalab"}
 
 // signers is the CI workflow and branch that signs each service's versions;
 // every other service publishes from publish.yml on main, which the rule covers.
-var signers = map[string][2]string{"orders": {"release.yml", "release"}, "audit-log": {"hotfix.yml", "hotfix"}}
+// orders-service is the fleet's name for orders (fleetSigner).
+var signers = map[string][2]string{"orders": {"release.yml", "release"}, "orders-service": {"release.yml", "release"}, "audit-log": {"hotfix.yml", "hotfix"}}
 
 // auditLogPending is the version audit-log's watch read and could not accept.
 var auditLogPending = story.ArtifactDigest("audit-log", "1.1.0")

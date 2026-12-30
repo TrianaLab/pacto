@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/lock"
 )
@@ -50,10 +51,10 @@ func demoAdoptionGap(now time.Time) fleet.RawRevision {
 		Bundle:       &contract.Bundle{Contract: c, RawYAML: []byte(gapPacto), FS: fsys},
 		RequestedRef: requestedRef(demoRegistry, gapService, "0.1.0"), ResolvedRef: demoRegistry + gapService + "@" + h, Digest: h, Document: doc,
 		Provenance: &fleet.BundleProvenance{
-			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "pin", Signer: gapAsker, Issuer: handoverIssuer, Bundles: 1,
-				Reason: "signed by " + gapAsker + ", whom bob@example.com pinned for " + gapService},
-			Signers: []fleet.VerifiedSigner{{Subject: gapAsker, Issuer: handoverIssuer, Class: contract.SignerClassHuman}},
-			Source:  "local", CheckedAt: now,
+			// a person's signature: the declaration it carries is judged, never a publisher rule or pin
+			Signature: judgedSignature(trianalabTrust(), gapService, delivery.PublisherIdentity{Issuer: handoverIssuer, Subject: gapAsker}),
+			Signers:   []fleet.VerifiedSigner{{Subject: gapAsker, Issuer: handoverIssuer, Class: contract.SignerClassHuman}},
+			Source:    "local", CheckedAt: now,
 		},
 	}
 }

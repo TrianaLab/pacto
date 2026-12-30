@@ -274,9 +274,16 @@ func orgProvisioning() []fleet.RawProvisioning {
 	return out
 }
 
+// acmeTrust is the organization installation's: the rule it derives from
+// its publisher registry, ghcr.io/acme.
+var acmeTrust = func() demoTrust {
+	rule, _ := delivery.PublisherConfig{Registry: "ghcr.io/acme"}.Rule()
+	return demoTrust{rules: []delivery.PublisherRule{rule}, source: delivery.PublisherSourceRule}
+}()
+
 // orgProvenance is the signature check of a generated service's bundle: each
 // team publishes from its own repository's release workflow, which the
-// installation's publisher rule for github.com/acme covers. So every
+// installation's publisher rule for ghcr.io/acme covers. So every
 // generated service names its repository, a person can filter its history
 // by who signed it, and Home lists the organization's repositories.
 func orgProvenance(name, digest string) *fleet.BundleProvenance {
@@ -284,9 +291,7 @@ func orgProvenance(name, digest string) *fleet.BundleProvenance {
 	repo, ref := "https://github.com/acme/"+name, "refs/heads/main"
 	subject := repo + "/.github/workflows/release.yml@" + ref
 	return &fleet.BundleProvenance{
-		Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: subject, Issuer: issuer,
-			SignerRepository: repo, SignerRef: ref, Bundles: 1,
-			Reason: "signed by " + subject + ", which the publisher rule \"derived from github.com/acme\" covers"},
+		Signature:   judgedSignature(acmeTrust, name, delivery.PublisherIdentity{Issuer: issuer, Subject: subject, Repository: repo, Ref: ref, CI: true}),
 		Signers:     []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 		Referrers:   fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json", Digest: recordID("sigstore " + digest)}}),
 		Acceptances: &fleet.RevisionAcceptances{Ranges: []fleet.RevisionAcceptance{}, Breaks: []fleet.RevisionAcceptance{}},

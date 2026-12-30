@@ -5,6 +5,7 @@ import (
 	"testing/fstest"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -38,12 +39,12 @@ func attestDemoRevision(c *fleet.Collection) {
 			continue
 		}
 		c.Revisions[i].Bundle = b
+		sig := judgedSignature(trianalabTrust(), attestedService, delivery.PublisherIdentity{Issuer: issuer, Subject: signer, Repository: repo, Ref: "refs/heads/main", CI: true})
+		sig.SignerCommit = commit
 		c.Revisions[i].Provenance = &fleet.BundleProvenance{
-			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: signer, Issuer: issuer,
-				SignerRepository: repo, SignerCommit: commit, Bundles: 1,
-				Reason: "signed by " + signer + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"},
-			Signers: []fleet.VerifiedSigner{{Subject: signer, Issuer: issuer, Class: "ci"}},
-			Source:  "local", CheckedAt: demoNow(),
+			Signature: sig,
+			Signers:   []fleet.VerifiedSigner{{Subject: signer, Issuer: issuer, Class: "ci"}},
+			Source:    "local", CheckedAt: demoNow(),
 		}
 	}
 }

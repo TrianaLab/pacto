@@ -2,11 +2,16 @@ package main
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/Masterminds/semver/v3"
 
+	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -46,13 +51,27 @@ func planStarter(c block.Change) (block.Plan, error) {
 }
 
 // starterRevision is the first revision of the starter offering p plans,
-// published by who: signed by the person, whom the tab's publisher rule for
-// the platform team covers, so a team can request it at once.
+// published by who: signed by the person, whom the signed policy's
+// publisher rule for team platform covers (platformTrust), so a team can
+// request it at once.
 func starterRevision(p block.Plan, who string) (fleet.RawRevision, error) {
 	rev, err := requestRevision(p, who)
 	if err == nil {
-		rev.Provenance.Signature = fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: who, Issuer: demoSignIssuer, Bundles: 1,
-			Reason: "signed by " + who + ", whom the publisher rule for team platform covers"}
+		rev.Provenance.Signature = judgedSignature(platformTrust, p.Name, delivery.PublisherIdentity{Issuer: demoSignIssuer, Subject: who})
 	}
 	return rev, err
 }
+
+// platformTrust is the signed delivery policy's publisher rule for team
+// platform: any member of it, signing in to the demo, publishes a starter
+// offering.
+var platformTrust = func() demoTrust {
+	var users []string
+	for _, p := range []story.Persona{story.Dana, story.Alice, story.Carol, story.Sam, story.Lena, story.Pat} {
+		if slices.ContainsFunc(p.Groups, func(g string) bool { return contract.SameTeam(g, demoPlatformTeam) }) {
+			users = append(users, regexp.QuoteMeta(p.User))
+		}
+	}
+	return demoTrust{source: delivery.PublisherSourcePolicy, rules: []delivery.PublisherRule{{Name: "team platform", Issuer: demoSignIssuer,
+		Subject: "^(" + strings.Join(users, "|") + ")$", Repository: "^$"}}}
+}()
