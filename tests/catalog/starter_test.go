@@ -329,7 +329,7 @@ var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/u
 // cloud provider package, a secret store a provider serves, or the recipe
 // pacto bootstrap runs on a host it creates) is never none; any other runs
 // on the installation's own nodes and is none, or fits a free tier as
-// producer.Cost.Scalar says it (every class 0 from a dated allowance), so
+// producer.Cost.Scalar says it (every class 0 from an allowance checked within a year), so
 // it cannot carry a price. Any adapter that is not none prices every class
 // it serves (the recipe, its bootstrap targets alone), each price, empty
 // price where the provider's page shows none, and allowance citing the
@@ -356,7 +356,7 @@ func TestEveryStarterAdapterDeclaresCost(t *testing.T) {
 			continue
 		case billed != "" && c.None:
 			t.Errorf("%s is billed by %s and says cost none", e.Name, billed)
-		case billed == "" && c.Scalar() != block.CostNone:
+		case billed == "" && c.Scalar(time.Now()) != block.CostNone:
 			t.Errorf("%s composes nothing a provider bills, so it runs on the installation's own nodes: cost none, or every class 0 from a dated allowance, not %+v", e.Name, c)
 		case e.Name == app.StarterRecipe && len(c.Targets) == 0:
 			t.Errorf("%s is the recipe pacto bootstrap runs and prices no bootstrap target", e.Name)

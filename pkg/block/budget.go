@@ -7,9 +7,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
-// allowanceMaxAge is how many days a dated allowance stays believable.
-const allowanceMaxAge = 365
-
 // Claim is one live or planned instance of an adapter's class.
 type Claim struct {
 	Adapter, Class, Environment string
@@ -42,10 +39,9 @@ type Estimate struct {
 // Monthly as 0. Allowances key by provider and metric, in first-seen order.
 func EstimateClaims(claims []Claim, currency string, today time.Time) Estimate {
 	e := Estimate{Currency: currency}
-	cutoff := today.AddDate(0, 0, -allowanceMaxAge).Format(producer.CheckedLayout)
 	seen := map[[2]string]int{}
 	for _, c := range claims {
-		p, why := claimPrice(c, currency, cutoff)
+		p, why := claimPrice(c, currency, today)
 		if why != "" {
 			e.Unknown = append(e.Unknown, c.Adapter+"/"+c.Class+": "+why)
 			continue
@@ -65,9 +61,9 @@ func EstimateClaims(claims []Claim, currency string, today time.Time) Estimate {
 	return e
 }
 
-// claimPrice is the price of c's class, or why it is unknown. cutoff is the
-// oldest Checked date still believed, as YYYY-MM-DD.
-func claimPrice(c Claim, currency, cutoff string) (producer.ClassPrice, string) {
+// claimPrice is the price of c's class, or why it is unknown as of today
+// (producer.ClassPrice.Unknown, beside the currency the budget is in).
+func claimPrice(c Claim, currency string, today time.Time) (producer.ClassPrice, string) {
 	if c.Cost.None {
 		return producer.ClassPrice{}, ""
 	}
@@ -82,16 +78,8 @@ func claimPrice(c Claim, currency, cutoff string) (producer.ClassPrice, string) 
 		return p, fmt.Sprintf("priced in %s, the budget is in %s", p.Currency, currency)
 	case !p.Priced():
 		return p, "the adapter gives class " + c.Class + " no price"
-	case p.Checked != "" && p.Checked < cutoff:
-		return p, "the price was last checked on " + p.Checked + ", over a year ago, see " + p.Source
-	case p.Allowance == nil:
-		return p, ""
-	case p.Allowance.Checked == "":
-		return p, "the allowance was never checked, see " + p.Allowance.Source
-	case p.Allowance.Checked < cutoff: // ponytail: YYYY-MM-DD compares as a string
-		return p, "the allowance was last checked on " + p.Allowance.Checked + ", over a year ago, see " + p.Allowance.Source
 	}
-	return p, ""
+	return p, p.Unknown(today)
 }
 
 // Over is whether e passes ceiling: a known total above it, or any unknown cost.

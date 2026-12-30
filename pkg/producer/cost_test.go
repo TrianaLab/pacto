@@ -4,11 +4,15 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
+
+// costToday is the date the cost tests read prices as of.
+var costToday = time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
 
 const a1Cost = `classes: {small: a1-small}
 cost:
@@ -42,7 +46,7 @@ func roundTrip(t *testing.T, b Binding) Binding {
 
 func TestCostScalarNoneRoundTrips(t *testing.T) {
 	b := binding(t, "producers: {dev: r@sha256:d}\ncost: none\n")
-	if !b.Cost.None || b.Cost.Scalar() != "none" {
+	if !b.Cost.None || b.Cost.Scalar(costToday) != "none" {
 		t.Fatalf("%+v", b.Cost)
 	}
 	out, _ := yaml.Marshal(b)
@@ -91,29 +95,52 @@ func TestCostHTTPSourceIsRefused(t *testing.T) {
 	refusedAt(t, strings.Replace(a1Cost, `"2026-12-20"`, `"last week"`, 1), "cost.classes.small.allowance.checked")
 }
 
-// TestCostScalarFreeOnlyWhenEveryClassFits: Scalar is none exactly when
-// Summary says the cost fits a free tier, the one rule (ClassPrice.Fits):
-// a stated 0 fits, an undated allowance and a class with no price do not.
+// TestCostScalarFreeOnlyWhenEveryClassFits: Scalar is none for none, or
+// when every class costs 0 from an allowance that fits as of today
+// (ClassPrice.Fits); none always fits as Summary says it. A stated 0 with
+// no allowance fits but is no none; an allowance never checked or checked
+// over a year ago, a stale price and a class with no price are unknown.
 func TestCostScalarFreeOnlyWhenEveryClassFits(t *testing.T) {
 	dated := &Allowance{Provider: "oracle", Metric: "m", Source: "https://x", Checked: "2026-12-20"}
+	stale := &Allowance{Provider: "oracle", Metric: "m", Source: "https://x", Checked: "2025-12-29"}
 	for _, tc := range []struct {
 		cost Cost
 		want string
+		fits string
 	}{
-		{Cost{}, ""},
-		{Cost{None: true}, "none"},
-		{Cost{Classes: map[string]ClassPrice{}}, ""},
-		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}}}, "none"},
-		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}, "large": {Monthly: 5, Currency: "USD"}}}, ""},
-		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD"}}}, "none"},
-		{Cost{Classes: map[string]ClassPrice{"small": {Source: "https://x", Checked: "2026-12-20"}}}, ""},
-		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: &Allowance{Source: "https://x"}}}}, ""},
+		{Cost{}, "", FitsUnknown},
+		{Cost{None: true}, "none", FitsYes},
+		{Cost{Classes: map[string]ClassPrice{}}, "", FitsUnknown},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}}}, "none", FitsYes},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}, "large": {Monthly: 5, Currency: "USD"}}}, "", FitsNo},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD"}}}, "", FitsYes},
+		{Cost{Classes: map[string]ClassPrice{"small": {Source: "https://x", Checked: "2026-12-20"}}}, "", FitsUnknown},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: &Allowance{Source: "https://x"}}}}, "", FitsUnknown},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: stale}}}, "", FitsUnknown},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Source: "https://x", Checked: "2025-12-29", Allowance: dated}}}, "", FitsUnknown},
 	} {
-		if got := tc.cost.Scalar(); got != tc.want {
+		if got := tc.cost.Scalar(costToday); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.cost, got, tc.want)
 		}
-		if free := tc.cost.Summary().FreeTier == FitsYes; free != (tc.want == "none") {
-			t.Errorf("%+v: Summary fits %v, Scalar %q", tc.cost, free, tc.want)
+		if got := tc.cost.Summary(costToday).FreeTier; got != tc.fits {
+			t.Errorf("%+v: Summary fits %s, want %s", tc.cost, got, tc.fits)
+		}
+	}
+}
+
+// TestPriceStaysBelievedForAYear: a price or allowance checked exactly
+// PriceMaxAge days ago is believed, a day older is unknown with its source.
+func TestPriceStaysBelievedForAYear(t *testing.T) {
+	edge := costToday.AddDate(0, 0, -PriceMaxAge)
+	for _, checked := range []string{edge.Format(CheckedLayout), edge.AddDate(0, 0, -1).Format(CheckedLayout)} {
+		old := checked < edge.Format(CheckedLayout)
+		allowance := ClassPrice{Currency: "USD", Allowance: &Allowance{Source: "https://x/free", Checked: checked}}
+		price := ClassPrice{Monthly: 3, Currency: "USD", Source: "https://x/price", Checked: checked}
+		for _, p := range []ClassPrice{allowance, price} {
+			why := p.Unknown(costToday)
+			if (why != "") != old || old && !strings.Contains(why, "https://x/") {
+				t.Errorf("checked %s: unknown %q", checked, why)
+			}
 		}
 	}
 }
@@ -198,15 +225,15 @@ func TestCostSummary(t *testing.T) {
 			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes}}}},
 		{"unset", Cost{}, CostSummary{FreeTier: FitsUnknown}},
 	} {
-		if got := c.cost.Summary(); !reflect.DeepEqual(got, c.want) {
+		if got := c.cost.Summary(costToday); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", c.name, got, c.want)
 		}
 	}
 	// A class a summary does not price reads as unknown; in-cluster reads 0 USD.
-	if got := (Cost{Classes: map[string]ClassPrice{"small": priced}}).Summary().Class("large"); got != (ClassCost{Class: "large", FreeTier: FitsUnknown}) {
+	if got := (Cost{Classes: map[string]ClassPrice{"small": priced}}).Summary(costToday).Class("large"); got != (ClassCost{Class: "large", FreeTier: FitsUnknown}) {
 		t.Errorf("unpriced class: %+v", got)
 	}
-	if got := (Cost{None: true}).Summary().Class("large"); got.Class != "large" || got.Monthly == nil || *got.Monthly != 0 || got.FreeTier != FitsYes {
+	if got := (Cost{None: true}).Summary(costToday).Class("large"); got.Class != "large" || got.Monthly == nil || *got.Monthly != 0 || got.FreeTier != FitsYes {
 		t.Errorf("in-cluster class: %+v", got)
 	}
 }

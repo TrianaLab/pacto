@@ -13424,7 +13424,7 @@ export interface components {
             /** @description ISO 4217 */
             currency?: string;
             /**
-             * @description yes when the class costs 0 or draws from a dated free allowance, no when it is priced, unknown when it has no price
+             * @description yes when the class costs 0, no when it is priced, unknown when it has no price or its price or allowance was never checked or checked over a year ago
              * @enum {string}
              */
             freeTier: "yes" | "no" | "unknown";

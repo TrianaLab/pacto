@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -334,7 +335,7 @@ func TestSummaryCostPerEnvironment(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return pb.Cost.Summary()
+		return pb.Cost.Summary(time.Now())
 	}
 	rdsRef, forkRef := rdsRepo+"@"+rdsDigest, forkRepo+"@"+forkDig
 	off := Block{Kind: KindOffering, Files: implementingFiles(t, "adapter: "+rdsRef+"\nadapters: {staging: {ref: "+forkRef+"}, dev: {classes: {large: "+forkRef+"}}, lost: {ref: reg.io/none@sha256:5555555555555555555555555555555555555555555555555555555555555555}}\n")}

@@ -7,6 +7,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -147,7 +148,7 @@ func ReadProducers(data []byte) ([]Requirement, error) {
 
 // requirements is the producers b names, environments in order.
 func requirements(b producer.Binding) []Requirement {
-	cost := b.Cost.Scalar()
+	cost := b.Cost.Scalar(time.Now())
 	out := make([]Requirement, 0, len(b.Producers)+1)
 	for _, env := range slices.Sorted(maps.Keys(b.Producers)) {
 		out = append(out, Requirement{Kind: RequirementProducer, Name: env, Ref: b.Producers[env], Cost: cost, Environments: []string{env}})

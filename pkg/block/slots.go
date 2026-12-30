@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -69,6 +70,7 @@ func (k *Kernel) costOf(ctx context.Context, b Block) map[string]producer.CostSu
 	if err != nil {
 		return nil
 	}
+	today := time.Now()
 	if !pb.Implementing() {
 		envs := slices.Collect(maps.Keys(pb.Producers))
 		if len(envs) == 0 {
@@ -76,7 +78,7 @@ func (k *Kernel) costOf(ctx context.Context, b Block) map[string]producer.CostSu
 		}
 		out := map[string]producer.CostSummary{}
 		for _, env := range envs {
-			out[env] = pb.Cost.Summary()
+			out[env] = pb.Cost.Summary(today)
 		}
 		return out
 	}
@@ -92,10 +94,10 @@ func (k *Kernel) costOf(ctx context.Context, b Block) map[string]producer.CostSu
 		if s, done := read[ref]; done {
 			return s
 		}
-		s := producer.Cost{}.Summary()
+		s := producer.Cost{}.Summary(today)
 		if ab, re := k.resolve(ctx, ParseRef(contract.TrimOCIScheme(ref))); re == nil {
 			if abp, err := producer.ParseBinding(ab.Files[ProducersFile]); err == nil {
-				s = abp.Cost.Summary()
+				s = abp.Cost.Summary(today)
 			}
 		}
 		read[ref] = s

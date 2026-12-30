@@ -116,3 +116,28 @@ func TestPriceCheckedOverAYearAgoIsUnknown(t *testing.T) {
 		t.Fatalf("estimate = %+v, want the stale price unknown with its source", e)
 	}
 }
+
+// TestEstimateAndSummaryShareOneRule: the budget's estimate and the block
+// summary read one price the same way: a class's cost is unknown in the
+// estimate exactly when its summary says its free tier is unknown, a stale
+// price or allowance included.
+func TestEstimateAndSummaryShareOneRule(t *testing.T) {
+	old, fresh := budgetToday.AddDate(-2, 0, 0).Format(producer.CheckedLayout), budgetToday.Format(producer.CheckedLayout)
+	for _, p := range []producer.ClassPrice{
+		{},
+		{Currency: "USD"},
+		{Monthly: 5, Currency: "USD"},
+		{Monthly: 5, Currency: "USD", Source: "https://x/p", Checked: fresh},
+		{Monthly: 5, Currency: "USD", Source: "https://x/p", Checked: old},
+		{Currency: "USD", Allowance: &producer.Allowance{Source: "https://x/f"}},
+		{Currency: "USD", Allowance: &producer.Allowance{Source: "https://x/f", Checked: fresh}},
+		{Currency: "USD", Allowance: &producer.Allowance{Source: "https://x/f", Checked: old}},
+		{Currency: "USD", Source: "https://x/p", Checked: old, Allowance: &producer.Allowance{Source: "https://x/f", Checked: fresh}},
+	} {
+		c := producer.Cost{Classes: map[string]producer.ClassPrice{"small": p}}
+		unknown := len(EstimateClaims([]Claim{{Adapter: "a", Class: "small", Cost: c}}, "USD", budgetToday).Unknown) > 0
+		if summary := c.Summary(budgetToday).FreeTier == producer.FitsUnknown; unknown != summary {
+			t.Errorf("%+v: estimate unknown %v, summary unknown %v", p, unknown, summary)
+		}
+	}
+}

@@ -18,6 +18,10 @@ import (
 // CheckedLayout is the date layout of Allowance.Checked.
 const CheckedLayout = time.DateOnly
 
+// PriceMaxAge is how many days a checked price or allowance stays
+// believable: one read longer ago is an unknown cost (ClassPrice.Unknown).
+const PriceMaxAge = 365
+
 // Cost is what an adapter's instances cost: the scalar "none", or a price
 // per class, and a recipe's price per bootstrap target. The zero Cost is
 // unset, which is a cost.
@@ -60,13 +64,24 @@ type costMapping struct {
 // IsZero is whether c is unset, so omitempty leaves it out.
 func (c Cost) IsZero() bool { return !c.None && c.Classes == nil }
 
-// Scalar is "none" when c fits a free tier as Summary says it (none, or
-// every class it prices fits); "" otherwise, which is a cost.
-func (c Cost) Scalar() string {
-	if c.Summary().FreeTier == FitsYes {
+// Scalar is "none" when c is none, or when every class it prices costs 0
+// from an allowance that fits a free tier as of today (ClassPrice.Fits);
+// "" otherwise, which is a cost. A stated 0 with no allowance fits as
+// Summary says it but is no none: a producer that runs with no approval
+// (costsNothing) shows the free tier it draws from.
+func (c Cost) Scalar(today time.Time) string {
+	if c.None {
 		return "none"
 	}
-	return ""
+	if len(c.Classes) == 0 {
+		return ""
+	}
+	for _, p := range c.Classes {
+		if p.Allowance == nil || p.Fits(today) != FitsYes {
+			return ""
+		}
+	}
+	return "none"
 }
 
 // UnmarshalYAML reads the scalar none or the mapping {classes: ...},
@@ -200,16 +215,15 @@ type ClassCost struct {
 	Class    string   `json:"class" doc:"The class, default for an interface with no class"`
 	Monthly  *float64 `json:"monthly,omitempty" doc:"Per instance per month; absent when the provider's page shows no price"`
 	Currency string   `json:"currency,omitempty" doc:"ISO 4217"`
-	FreeTier string   `json:"freeTier" enum:"yes,no,unknown" doc:"yes when the class costs 0 or draws from a dated free allowance, no when it is priced, unknown when it has no price"`
+	FreeTier string   `json:"freeTier" enum:"yes,no,unknown" doc:"yes when the class costs 0, no when it is priced, unknown when it has no price or its price or allowance was never checked or checked over a year ago"`
 	Link     string   `json:"link,omitempty" doc:"The provider's price page, else its allowance page"`
 }
 
-// Summary is c as every surface draws it, read from c alone: none runs
-// in-cluster at 0 USD and fits; a class at 0 fits, unless the allowance
-// it draws from was never checked; a priced class does not; a class with
-// no price, or an unset c, is unknown. Targets are a recipe's, which
-// pacto bootstrap reads, never a class a consumer picks.
-func (c Cost) Summary() CostSummary {
+// Summary is c as every surface draws it as of today: none runs
+// in-cluster at 0 USD and fits; each class fits as ClassPrice.Fits says
+// it; an unset c is unknown. Targets are a recipe's, which pacto
+// bootstrap reads, never a class a consumer picks.
+func (c Cost) Summary(today time.Time) CostSummary {
 	switch {
 	case c.None:
 		return CostSummary{Runs: RunsInCluster, FreeTier: FitsYes}
@@ -221,7 +235,7 @@ func (c Cost) Summary() CostSummary {
 		s.FreeTier = FitsUnknown
 	}
 	for _, class := range slices.Sorted(maps.Keys(c.Classes)) {
-		cc := classCost(class, c.Classes[class])
+		cc := classCost(class, c.Classes[class], today)
 		s.Classes = append(s.Classes, cc)
 		s.FreeTier = worse(s.FreeTier, cc.FreeTier)
 	}
@@ -277,11 +291,34 @@ func worse(a, b string) string {
 // an allowance. The one rule every reader of a class's price uses.
 func (p ClassPrice) Priced() bool { return p.Monthly != 0 || p.Currency != "" || p.Allowance != nil }
 
-// Fits is whether p fits a free tier: unknown with no price or an
-// allowance never dated, no when it costs more than 0, yes otherwise.
-func (p ClassPrice) Fits() string {
+// Unknown is why p, a class's price, is unknown as of today, "" when it
+// is known: no price, a price checked over PriceMaxAge days ago, or an
+// allowance never checked or checked over PriceMaxAge days ago. The one
+// rule whether a price is believed: Fits, Summary, Scalar and the
+// budget's estimate (block.EstimateClaims) all ask it.
+func (p ClassPrice) Unknown(today time.Time) string {
+	cutoff := today.AddDate(0, 0, -PriceMaxAge).Format(CheckedLayout)
+	a := p.Allowance
 	switch {
-	case !p.Priced() || p.Allowance != nil && !dated(p.Allowance.Checked):
+	case !p.Priced():
+		return "no price"
+	case p.Checked != "" && p.Checked < cutoff: // ponytail: YYYY-MM-DD compares as a string
+		return "the price was last checked on " + p.Checked + ", over a year ago, see " + p.Source
+	case a == nil:
+		return ""
+	case !dated(a.Checked):
+		return "the allowance was never checked, see " + a.Source
+	case a.Checked < cutoff:
+		return "the allowance was last checked on " + a.Checked + ", over a year ago, see " + a.Source
+	}
+	return ""
+}
+
+// Fits is whether p fits a free tier as of today: unknown when its price
+// is (Unknown), no when it costs more than 0, yes otherwise.
+func (p ClassPrice) Fits(today time.Time) string {
+	switch {
+	case p.Unknown(today) != "":
 		return FitsUnknown
 	case p.Monthly > 0:
 		return FitsNo
@@ -289,9 +326,9 @@ func (p ClassPrice) Fits() string {
 	return FitsYes
 }
 
-// classCost is p, the price of class, as a ClassCost.
-func classCost(class string, p ClassPrice) ClassCost {
-	cc := ClassCost{Class: class, Currency: p.Currency, Link: p.Source, FreeTier: p.Fits()}
+// classCost is p, the price of class, as a ClassCost as of today.
+func classCost(class string, p ClassPrice, today time.Time) ClassCost {
+	cc := ClassCost{Class: class, Currency: p.Currency, Link: p.Source, FreeTier: p.Fits(today)}
 	if cc.Link == "" && p.Allowance != nil {
 		cc.Link = p.Allowance.Source
 	}
