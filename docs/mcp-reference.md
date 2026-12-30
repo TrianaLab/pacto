@@ -22,7 +22,7 @@ the tools its flags serve, and its instructions name only those.
 | Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
 | Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
 | This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
-| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+| This server | `pacto_bundle_notes` | `pacto mcp <bundle-ref>` |
 
 `pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
 <!-- /pacto:tools -->
@@ -38,7 +38,7 @@ the tools its flags serve, and its instructions name only those.
 | **Fleet query**: installation export | `pacto_export` | With `format: helm`, renders what Pacto installed and governs on the hub and each member context as one umbrella Helm chart and returns its files, its version (the installation revision), `secretValues` (the Secret keys the installer supplies), `storePaths` (the Secrets read from a secret store), `missing`, `asOf`, `completeness` and the `actor` the hub names. A chart over 256 KiB answers with `fileList`, `truncated` and the `command` that writes the files. See [`pacto export helm`](cli-reference.md#pacto-export-helm). | Always read-only: it writes no file and pushes nothing, and Secret values are never in the answer. It appears over stdio with `--fleet`, read with the process's own kubeconfig, and reads the hub's approved members through the member list the server reads or, when it reads none, the operator detection the hub holds. Refuses `ArgumentInvalid` for a format other than `helm`, `ExportNeedsPerson` when those credentials may not list and get a kind Pacto writes in a namespace where its objects live (the call takes them as a namespace list) or may not list a cluster-scoped kind Pacto writes, and `ExportClusterUnreachable` for a cluster or approved member it cannot read; the cluster-scoped kinds and clusters are listed in `missing` instead with `allow_partial`. |
 | **Fleet query**: statistics | `pacto_stats` | Totals the unsigned run records of a stats repository for a window; with `metric` (and `environment`) it lists the records behind one number, paged by `cursor` and `page_size`. See [the stats answer](integrations/kubernetes/delivery-setup.md#the-stats-answer). | Always read-only. Over HTTP it appears only when the server was started with `--stats-read-registry` and reads only that repository; a signed-in caller sees only records of services in their view. |
 
-Outside these families: `pacto_capabilities` (what this server serves, see [Combine modes](#combine-modes)), `pacto_feedback` (a report on a tool that failed you, see [Report a tool that failed you](#report-a-tool-that-failed-you)), `pacto_skill` (a bundle's skill files) and `pacto_catalog_revision` (one revision from the catalog, see [Catalog mode](#catalog-mode)). The publish and delivery tools, including the seven delivery read tools (`pacto_delivery_trust` among them: which publishers each service accepts), are listed in [MCP publish and delivery tools](#mcp-delivery-tools).
+Outside these families: `pacto_capabilities` (what this server serves, see [Combine modes](#combine-modes)), `pacto_feedback` (a report on a tool that failed you, see [Report a tool that failed you](#report-a-tool-that-failed-you)), `pacto_bundle_notes` (a bundle's skill files) and `pacto_catalog_revision` (one revision from the catalog, see [Catalog mode](#catalog-mode)). The publish and delivery tools, including the seven delivery read tools (`pacto_delivery_trust` among them: which publishers each service accepts), are listed in [MCP publish and delivery tools](#mcp-delivery-tools).
 
 These tasks are CLI-only: inspecting a registry contract, resolving a dependency
 graph, diffing revisions, generating docs and the two non-query `pacto fleet`
@@ -51,7 +51,7 @@ invocation registers.
 !!! warning "Annotations are hints"
     Every tool carries MCP
     [`annotations`](https://modelcontextprotocol.io/specification/2025-06-18/server/tools#tool-annotations).
-    `pacto_check`, `pacto_schema`, `pacto_skill`, `pacto_fleet_*`, `pacto_impact`, `pacto_stats`, `pacto_fleet_clusters`, `pacto_export`,
+    `pacto_check`, `pacto_schema`, `pacto_bundle_notes`, `pacto_fleet_*`, `pacto_impact`, `pacto_stats`, `pacto_fleet_clusters`, `pacto_export`,
     `pacto_catalog_revision`, `pacto_publish_plan` and the delivery reads set
     `readOnlyHint`. `pacto_edit` sets `destructiveHint`: it removes entries in
     place. A generated tool takes its hints from its
@@ -311,15 +311,15 @@ Every name is `pacto_`, an area, then an optional object and verb; the
 
 | Prompt | Arguments |
 |---|---|
-| `pacto_create_infrastructure` | `service` (required), `offering` |
+| `pacto_add_to_service` | `service` (required), `offering` |
 | `pacto_promote` | `service`, `stage` (both required) |
 | `pacto_investigate` | `service`, `attention_code` |
 
 - Each prompt answers numbered steps over this server's tools; a step it
   cannot serve says where it runs.
-- `fix_problem`, `fix_all_in_scope` and `prepare_decision` carry the task
-  alone, never the server or a token; `fix_problem` on a code only a person
-  clears answers the `prepare_decision` steps. `GET /api/agent-prompt` and
+- `pacto_fix_problem`, `pacto_fix_all_in_scope` and `pacto_prepare_decision` carry the task
+  alone, never the server or a token; `pacto_fix_problem` on a code only a person
+  clears answers the `pacto_prepare_decision` steps. `GET /api/agent-prompt` and
   `--agent-prompt` on `pacto fleet attention --by-category` and `pacto fleet explain` give the
   same text.
 - Its result carries `_meta["pacto/steps"]`: every call its steps make, in
@@ -329,7 +329,7 @@ Every name is `pacto_`, an area, then an optional object and verb; the
   `stopWhen` names the plan result that ends the flow at that call. A
   harness scores an agent's calls against the required ones without reading
   the text, in order, with other calls allowed between them. A call one
-  agent turn may not reach is conditional: in `pacto_create_infrastructure`
+  agent turn may not reach is conditional: in `pacto_add_to_service`
   the edit is skipped when the contract already uses the offering, and on a
   server that stores drafts the provision waits until a person publishes the
   draft.
@@ -578,9 +578,9 @@ Each operation becomes a tool named by its `operationId` (or `<method>_<path>`).
 | `http` `bearer` (and `oauth2` / `openIdConnect`) | `Authorization: Bearer <value>` |
 | `http` `basic` | `Authorization: Basic <value>` (supply pre-encoded `user:pass`) |
 
-**`pacto_skill`** lists a bundle's `skills/*.md` files and returns their content.
+**`pacto_bundle_notes`** lists a bundle's `skills/*.md` files and returns their content.
 
-**What a session freezes.** Bundle mode and `--root` resolve their inputs once at startup; restart to pick up changes. Two exceptions: `pacto_skill` reads from disk on every call, and the authoring tools act on whatever is on disk.
+**What a session freezes.** Bundle mode and `--root` resolve their inputs once at startup; restart to pick up changes. Two exceptions: `pacto_bundle_notes` reads from disk on every call, and the authoring tools act on whatever is on disk.
 
 ## Catalog mode
 
@@ -1128,9 +1128,9 @@ dash marks a surface without the answer; the note says where it lives.
 | What is this service's dependency tree? | `pacto fleet map --traverse` | `pacto_fleet_graph` | `GET /api/fleet/services/{name}/graph` | |
 | Why does Pacto say this, and what is related to it? | `pacto fleet explain` | `pacto_fleet_explain` | `GET /api/fleet/related` | The route answers the related entities with their drills; the dashboard explains the reasons on its entity pages |
 | What changed since I last read? | - | `pacto://changes/fleet`, `pacto://changes/attention`, `pacto://changes/delivery`, `pacto://changes/clusters`; `pacto://changes/{topic}{?since}` | - | MCP resources on a server with a live source: subscribe to be notified, read with `since` after a reconnect. An open dashboard page listens on `GET /api/live/stream`, a Server-Sent Events stream whose events name the snapshot's `asOf` and the services, revisions and targets that changed, then rereads those; it polls when the stream is unavailable. The CLI reads the fleet again |
-| How do I create infrastructure from an offering, promote through a Stage or investigate a problem? | - | prompts `pacto_create_infrastructure`, `pacto_promote` and `pacto_investigate` | - | MCP prompts that name only the tools the server serves, or say where a step runs. A person follows the same flows on the offerings view and declare panel, the delivery environments board, and the attention list and service page |
+| How do I create infrastructure from an offering, promote through a Stage or investigate a problem? | - | prompts `pacto_add_to_service`, `pacto_promote` and `pacto_investigate` | - | MCP prompts that name only the tools the server serves, or say where a step runs. A person follows the same flows on the offerings view and declare panel, the delivery environments board, and the attention list and service page |
 | Where does each flow start? | `pacto fleet attention`, `pacto delivery status --view environments`, `pacto fleet entities --consumable` | `pacto://flows/attention`, `pacto://flows/stages`, `pacto://flows/offerings` | `GET /api/fleet/attention`, `GET /api/delivery/environments`, `GET /api/fleet/entities` | MCP resources: the first page that fits the answer cap, with `rest` naming the call that pages the whole list. `pacto://flows/stages` needs the delivery reads |
-| How do I hand a problem, a whole scope or a decision to an agent? | `pacto fleet attention --by-category --agent-prompt`, `pacto fleet explain --agent-prompt`, `pacto validate --agent-prompt`, `pacto delivery refusals --agent-prompt` | prompts `fix_problem`, `fix_all_in_scope` and `prepare_decision` | `GET /api/agent-prompt` | One copy-ready prompt with the task alone. A code only a person clears becomes a decision the agent prepares and never takes |
+| How do I hand a problem, a whole scope or a decision to an agent? | `pacto fleet attention --by-category --agent-prompt`, `pacto fleet explain --agent-prompt`, `pacto validate --agent-prompt`, `pacto delivery refusals --agent-prompt` | prompts `pacto_fix_problem`, `pacto_fix_all_in_scope` and `pacto_prepare_decision` | `GET /api/agent-prompt` | One copy-ready prompt with the task alone. A code only a person clears becomes a decision the agent prepares and never takes |
 | How do I connect an agent to Pacto? | `pacto mcp config` | - | `GET /api/connect` | The MCP client configuration for a stdio server, or for a served `/mcp` narrowed by `scope`. It never holds a token |
 | What does an agent need to know to work with Pacto? | `pacto skills` | `pacto://agent-context` | - | The docs site hosts the same text as [llms.txt](llms.txt); the resource lists only the tools its own server serves |
 | Which child installations does this one read, and what runs there? | `pacto fleet search --installation` | `pacto_fleet_status` (`installations`, `installation`), `installation` on search, get, graph and explain | `GET /api/fleet/status`, `GET /api/fleet/installations` | Read with each [child's](#child-installations) fleet-read token |
@@ -1279,7 +1279,7 @@ The size and time of every read are in the
 |---|---|
 | `pacto_investigate` | `pacto://flows/attention` |
 | `pacto_promote` | `pacto://flows/stages` |
-| `pacto_create_infrastructure` | `pacto://flows/offerings` |
+| `pacto_add_to_service` | `pacto://flows/offerings` |
 
 Every write follows one pattern: plan, impact, confirm or sign, result and
 the outcome by subscription with the correlation id.

@@ -29,7 +29,7 @@ func fleetFactsTool() *mcpsdk.Tool {
 			"object":        {Type: "string", Description: "Object"},
 			"window":        {Type: "string", Enum: []string{"7d", "30d", "90d"}, Description: "Window"},
 			"service":       {Type: "string", Description: "Service"},
-			"configuration": {Type: "string", Description: "A service's data box"},
+			"configuration": {Type: "string", Description: "A service's claim"},
 			"rows":          {Type: "integer", Description: "Rows, -1 all"},
 		}, nil),
 	}

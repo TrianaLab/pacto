@@ -89,7 +89,7 @@ func TestRegisterCapabilities_ReadOnlyListAndInvoke(t *testing.T) {
 	session := connectCaps(t, bundle, CapabilityOptions{BaseURL: srv.URL, HTTPClient: srv.Client()}, &stderr)
 
 	names := toolNames(t, session)
-	for _, want := range []string{"ping", "descOnly", "bare", "pacto_skill"} {
+	for _, want := range []string{"ping", "descOnly", "bare", "pacto_bundle_notes"} {
 		if !names[want] {
 			t.Errorf("missing tool %q (have %v)", want, names)
 		}
@@ -115,12 +115,12 @@ func TestRegisterCapabilities_ReadOnlyListAndInvoke(t *testing.T) {
 	}
 
 	// skills list + content
-	listRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_skill"})
+	listRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: "pacto_bundle_notes"})
 	if !bytes.Contains([]byte(resultText(t, listRes)), []byte("refund.md")) {
 		t.Errorf("skill list = %q", resultText(t, listRes))
 	}
 	contentRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
-		Name: "pacto_skill", Arguments: map[string]any{"name": "refund.md"}})
+		Name: "pacto_bundle_notes", Arguments: map[string]any{"name": "refund.md"}})
 	if resultText(t, contentRes) != "# Refund flow" {
 		t.Errorf("skill content = %q", resultText(t, contentRes))
 	}
@@ -128,7 +128,7 @@ func TestRegisterCapabilities_ReadOnlyListAndInvoke(t *testing.T) {
 		t.Errorf("skill structured content = %s", sc)
 	}
 	missRes, _ := session.CallTool(context.Background(), &mcpsdk.CallToolParams{
-		Name: "pacto_skill", Arguments: map[string]any{"name": "nope.md"}})
+		Name: "pacto_bundle_notes", Arguments: map[string]any{"name": "nope.md"}})
 	if !missRes.IsError {
 		t.Error("expected error result for missing skill")
 	}
@@ -209,11 +209,11 @@ func TestRegisterCapabilities_SkipsNonHTTP(t *testing.T) {
 		contract.Interface{Name: "ev", Type: contract.InterfaceTypeAsyncAPI, Ref: "events.json"},
 		contract.Interface{Name: "noref", Type: contract.InterfaceTypeOpenAPI},
 	)
-	// only pacto_skill should be registered (no openapi-with-ref interfaces)
+	// only pacto_bundle_notes should be registered (no openapi-with-ref interfaces)
 	session := connectCaps(t, bundle, CapabilityOptions{}, io.Discard)
 	names := toolNames(t, session)
-	if !names["pacto_skill"] || names["ping"] {
-		t.Errorf("expected only pacto_skill, got %v", names)
+	if !names["pacto_bundle_notes"] || names["ping"] {
+		t.Errorf("expected only pacto_bundle_notes, got %v", names)
 	}
 }
 
@@ -262,15 +262,15 @@ func TestBundleMode_InstructionsReachClient(t *testing.T) {
 	}
 	defer func() { _ = session.Close() }()
 
-	// the bundle's guidance is the agent context's; the instructions name pacto_skill among what it serves
+	// the bundle's guidance is the agent context's; the instructions name pacto_bundle_notes among what it serves
 	text := readAgentContext(t, session)
-	for _, want := range []string{"pacto_edit", "demo-svc", "executable tools", "read-only", "pacto_skill"} {
+	for _, want := range []string{"pacto_edit", "demo-svc", "executable tools", "read-only", "pacto_bundle_notes"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("the agent context misses %q; got: %s", want, text)
 		}
 	}
-	if instr := session.InitializeResult().Instructions; !strings.Contains(instr, "pacto_skill") {
-		t.Errorf("the instructions name no pacto_skill: %s", instr)
+	if instr := session.InitializeResult().Instructions; !strings.Contains(instr, "pacto_bundle_notes") {
+		t.Errorf("the instructions name no pacto_bundle_notes: %s", instr)
 	}
 	// capability tools + skill tool are registered too
 	if !toolNames(t, session)["ping"] {
@@ -667,7 +667,7 @@ func serverVariants(t *testing.T) map[string]func() *mcpsdk.Server {
 func assertOnlyPactoOrGenerated(t *testing.T, got, pacto, generated map[string]bool) {
 	t.Helper()
 	for name := range got {
-		if strings.HasPrefix(name, "pacto_") && !pacto[name] && name != "pacto_skill" {
+		if strings.HasPrefix(name, "pacto_") && !pacto[name] && name != "pacto_bundle_notes" {
 			t.Errorf("tool %q starts with pacto_ but Pacto did not register it: bundle content took the name", name)
 		}
 		if !strings.HasPrefix(name, "pacto_") && !generated[name] {

@@ -16,7 +16,7 @@ import (
 // API answers them, always as the task alone: how an agent connects is the
 // Connect an agent recipe's.
 var (
-	fixProblemPrompt = flowPrompt{&mcpsdk.Prompt{Name: "fix_problem", Title: "Fix a problem Pacto reported",
+	fixProblemPrompt = flowPrompt{&mcpsdk.Prompt{Name: "pacto_fix_problem", Title: "Fix a problem Pacto reported",
 		Description: "Fix one finding, refusal, attention item or next step: read where it comes from, plan the change, check its impact and verify the fix. A code only a person clears becomes a decision to prepare.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "code", Description: "The code Pacto reported: a refusal code, an attention code or a finding code", Required: true},
@@ -27,13 +27,13 @@ var (
 			{Name: "as_of", Description: "When Pacto observed it"},
 			{Name: "completeness", Description: "How complete the evidence was: complete or partial"},
 		}}, fixProblemSteps, nil}
-	fixAllPrompt = flowPrompt{&mcpsdk.Prompt{Name: "fix_all_in_scope", Title: "Fix every problem in a scope",
+	fixAllPrompt = flowPrompt{&mcpsdk.Prompt{Name: "pacto_fix_all_in_scope", Title: "Fix every problem in a scope",
 		Description: "Fix every problem you may read in one owner, business domain or service, highest impact first, one at a time, stopping at each decision a person takes.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "scope", Description: "owner, domain or service", Required: true},
 			{Name: "key", Description: "The owner key, business domain or service name", Required: true},
 		}}, fixAllSteps, nil}
-	prepareDecisionPrompt = flowPrompt{&mcpsdk.Prompt{Name: "prepare_decision", Title: "Prepare a decision for a person",
+	prepareDecisionPrompt = flowPrompt{&mcpsdk.Prompt{Name: "pacto_prepare_decision", Title: "Prepare a decision for a person",
 		Description: "Prepare what a person decides (an approval, an emergency access, a deletion or a signature) with its evidence and affected consumers, and never perform it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "code", Description: "The code that needs a person", Required: true},
@@ -42,7 +42,7 @@ var (
 		}}, prepareDecisionSteps, nil}
 )
 
-// scopeArgs maps a fix_all_in_scope scope to its pacto_fleet_attention
+// scopeArgs maps a pacto_fix_all_in_scope scope to its pacto_fleet_attention
 // argument.
 var scopeArgs = map[string]string{"owner": "owner_key", "domain": "business_domain", "service": "service"}
 
@@ -100,8 +100,8 @@ func fixAllSteps(args map[string]string, s served) []string {
 		s.step("List the problems: call pacto_fleet_attention with "+filter+" and page_size 20, and follow nextCursor until it is empty. "+
 			"The list holds only what you may read, most severe first; on CursorExpired start again from the first page.", "pacto_fleet_attention"),
 		s.step("List the decisions waiting on a person in the same scope with pacto_delivery_inbox.", "pacto_delivery_inbox"),
-		"Fix one item at a time, highest impact first, following the fix_problem prompt for each, and verify each fix before the next.",
-		"Stop at anything only a person clears (a code the refusal catalog marks for a person, an approval or a signature) and follow the prepare_decision prompt instead.",
+		"Fix one item at a time, highest impact first, following the pacto_fix_problem prompt for each, and verify each fix before the next.",
+		"Stop at anything only a person clears (a code the refusal catalog marks for a person, an approval or a signature) and follow the pacto_prepare_decision prompt instead.",
 		"Report each item with its result, asOf and completeness. In a partial answer a missing item is unknown, never fixed.",
 	}
 }

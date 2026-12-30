@@ -182,7 +182,7 @@ func Build() []Task {
 		{Name: "Add a TLS certificate", Level: 1, Group: "deliver", Docs: "developers.md#service",
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"tls\",\"ref\":\"<certificate>\",\"values\":{...}}]' --attach tls=<route or empty> --registry <registry>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [{name: tls, ref, values}], attach: [{attachable: tls, target: <route or \"\">}]}}",
-			Tool: "pacto_block_plan", Caveat: block.TLSCaveat, CaveatMCP: "a shared gateway's route uses its certificate; attach to the service only if the app serves TLS"},
+			Tool: "pacto_block_plan", Caveat: block.TLSCaveat, CaveatMCP: block.TLSCaveatMCP},
 		{Name: "Add a backup", Level: 1, Group: "deliver", Docs: "developers.md#service",
 			CLI:  "pacto block plan service/<name> --set 'add_configuration_refs=[{\"name\":\"nightly\",\"ref\":\"<backup>\",\"values\":{...}}]' --attach nightly=<database> --registry <registry>",
 			MCP:  findOffering + "then pacto_block_plan {kind: service, name, edit: {add_configuration_refs: [...], attach: [{attachable: nightly, target: <database>}]}}",

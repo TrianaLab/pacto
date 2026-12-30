@@ -54,7 +54,7 @@ func failingWorld(t *testing.T) map[string]*mcpsdk.Server {
 var semanticArgs = map[string]map[string]any{
 	"pacto_check":                    {"path": "/nonexistent"},
 	"pacto_edit":                     {"add_interfaces": "not-json"},
-	"pacto_skill":                    {"name": "missing.md"},
+	"pacto_bundle_notes":             {"name": "missing.md"},
 	"pacto_delivery_operation_types": {"type": "nope"},
 	"pacto_delivery_record_get":      {"namespace": "", "stage": "", "record": ""},
 	"pacto_catalog_revision":         {"name": "x", "scheme": "oci", "digest": "latest"},

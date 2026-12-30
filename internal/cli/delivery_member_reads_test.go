@@ -164,7 +164,7 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "refusals", "--registry", e.repo); err != nil || !strings.Contains(out, `"cluster": "us-prod"`) {
 		t.Errorf("%v %s", err, out)
 	}
-	// --agent-prompt turns each coded refusal into its fix_problem prompt.
+	// --agent-prompt turns each coded refusal into its pacto_fix_problem prompt.
 	expect(t, refusalPrompts(t, e.d, e.repo), "the member refusals made no prompt each")
 	// So does pacto delivery environments --registry, per environment.
 	if out, _, err := runRoot(t, e.d, nil, "delivery", "environments", "--service", "billing", "--registry", e.repo); err != nil || !strings.Contains(out, `"members": [`) {
@@ -173,7 +173,7 @@ func TestRefusalsListMemberRefusals(t *testing.T) {
 }
 
 // refusalPrompts reports whether pacto delivery refusals --agent-prompt
-// over the hub repo prints one fix_problem prompt per member refusal.
+// over the hub repo prints one pacto_fix_problem prompt per member refusal.
 func refusalPrompts(t *testing.T, d deps, repo string) bool {
 	t.Helper()
 	out, _, err := runRoot(t, d, nil, "delivery", "refusals", "--registry", repo, "--agent-prompt")

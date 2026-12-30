@@ -81,9 +81,9 @@ interfaces:
 	}
 
 	// the skill tool lists the bundled skill
-	skillRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_skill"})
+	skillRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_bundle_notes"})
 	if err != nil {
-		t.Fatalf("CallTool pacto_skill: %v", err)
+		t.Fatalf("CallTool pacto_bundle_notes: %v", err)
 	}
 	if !strings.Contains(mcpResultText(t, skillRes), "usage.md") {
 		t.Fatalf("skill list = %q", mcpResultText(t, skillRes))

@@ -141,7 +141,7 @@ export function pageSpec(): Spec {
 }
 
 // The server's agent prompt templates (/api/agent-prompt, the MCP prompts of the same name): every action prompt is one.
-export type PromptTemplate = 'fix_problem' | 'fix_all_in_scope' | 'prepare_decision';
+export type PromptTemplate = 'pacto_fix_problem' | 'pacto_fix_all_in_scope' | 'pacto_prepare_decision';
 // ponytail: btnSpec and emptySpec lost their only caller with the per-row prompts (flow audit C4); internal/cli
 // TestEveryActionHasAPromptTemplate still pins btnSpec's refusal, so they stay until that test drops it.
 // A button the page did not wire a prompt to: o.act answers a data-act button (actSpec with the server's plan); otherwise
@@ -160,10 +160,10 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   const name = r ? r.n : seg[1] || card || (document.querySelector('#app h1')?.textContent || '').trim(); const kind = r ? KIND[r.k] || r.k : seg[0] === 'golden-paths' ? 'golden path' : seg[0] === 'interfaces' ? 'interface' : seg[0] === 'adapters' ? 'adapter' : seg[0] === 'repositories' ? 'repository' : seg[0] || 'page';
   const person = /^(Approve|Confirm|Sign as|Accept and sign|Accept as golden path|Break glass|Delete)/i.test(label);
   const readOnly = /^(Open|View|See|Show|Details|Compare|Why|Code|Find|List)\b/i.test(label); const bk = ({ service: 'service', offering: 'offering', 'golden path': 'golden-path' } as Record<string, string>)[kind] || kind;
-  // a person's action is always a decision to prepare (prepare_decision); a write never maps to a read tool
-  let tpl: PromptTemplate | null = person ? 'prepare_decision' : null;
+  // a person's action is always a decision to prepare (pacto_prepare_decision); a write never maps to a read tool
+  let tpl: PromptTemplate | null = person ? 'pacto_prepare_decision' : null;
   let cmd = readOnly ? `pacto fleet get ${kind === 'service' ? 'service' : kind}/${name} -o yaml` : `pacto block plan ${bk}/${name}`, mcp = readOnly ? 'pacto_fleet_get' : 'pacto_block_plan, then pacto_block_publish', goal = `${label} for ${kind} ${name}`, steps: string[] | null = null;
-  const fix = () => { tpl ??= 'fix_problem'; }, decide = () => { tpl = 'prepare_decision'; };
+  const fix = () => { tpl ??= 'pacto_fix_problem'; }, decide = () => { tpl = 'pacto_prepare_decision'; };
   if (seg[0] === 'sources' && /Approve/.test(label)) { decide(); cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
   else if (/^Join/.test(label)) { fix(); cmd = `pacto block plan cluster-member/${q().get('cl') || '<cluster>'}`; mcp = 'pacto_block_plan {kind: cluster-member}, then pacto_block_publish'; goal = 'Draft the cluster join; a person approves it'; }
   else if (/Publish/.test(label)) { fix(); cmd = `pacto validate --block ${bk}/${name} && pacto block publish ${bk}/${name}`; mcp = 'pacto_block_check, then pacto_block_publish'; goal = `Get ${name} ready to publish 0.1.0`; }

@@ -111,9 +111,7 @@
   concept: One use of an offering by a service
   name: claim
   glossary: claim
-  mcp: [pacto_create_infrastructure]
-  owed:
-    - {name: "pacto_create_infrastructure", becomes: "a pacto_ prompt that says Add (claim)", owner: W7, why: "section 3: a claim takes the verb Add"}
+  mcp: [pacto_add_to_service]
   retired:
     - id: create-infrastructure
       word: '\bpacto_create_infrastructure\b'
@@ -494,9 +492,7 @@
   concept: Agent context text
   name: skills
   cli: [skills]
-  mcp: [pacto_skill]
-  owed:
-    - {name: "pacto_skill", becomes: "pacto_bundle_notes", owner: W7, why: "section 3: the tool returns bundle notes"}
+  mcp: [pacto_bundle_notes]
   retired:
     - id: pacto-skill
       word: '\bpacto_skill\b'
@@ -595,10 +591,7 @@
   name: finding
   glossary: finding
   dashboard: [Findings]
-  mcp: [fix_problem, fix_all_in_scope]
-  owed:
-    - {name: "fix_problem", becomes: "pacto_fix_problem", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
-    - {name: "fix_all_in_scope", becomes: "pacto_fix_all_in_scope", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
+  mcp: [pacto_fix_problem, pacto_fix_all_in_scope]
 
 - id: audit-log
   concept: The record of every change and who made it
@@ -728,9 +721,7 @@
   concept: One item in To decide
   name: decision
   glossary: decision
-  mcp: [prepare_decision]
-  owed:
-    - {name: "prepare_decision", becomes: "pacto_prepare_decision", owner: W7, why: "section 4.5: every prompt carries the pacto_ prefix"}
+  mcp: [pacto_prepare_decision]
 
 - id: spending-budget
   concept: "The money limit a small installation sets, reserved before it ships"

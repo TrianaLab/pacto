@@ -66,7 +66,7 @@ func TestComposedFleetDeliveryBundle(t *testing.T) {
 		seen[tl.Name]++
 	}
 	for _, want := range []string{"pacto_schema", "pacto_fleet_get", "pacto_impact", "pacto_delivery_get",
-		"pacto_delivery_operation_propose", "lookup", "pacto_skill", "pacto_capabilities", "pacto_stats", "pacto_fleet_clusters"} {
+		"pacto_delivery_operation_propose", "lookup", "pacto_bundle_notes", "pacto_capabilities", "pacto_stats", "pacto_fleet_clusters"} {
 		if seen[want] != 1 {
 			t.Errorf("%s registered %d times, want once", want, seen[want])
 		}

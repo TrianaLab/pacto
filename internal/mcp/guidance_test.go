@@ -137,10 +137,10 @@ func TestServedOverIsWhatServersServe(t *testing.T) {
 	}
 }
 
-// createSteps is the text and _meta of pacto_create_infrastructure on m.
+// createSteps is the text and _meta of pacto_add_to_service on m.
 func createSteps(t *testing.T, m Modes, args map[string]string) ([]stepCall, string) {
 	t.Helper()
-	return promptSteps(t, mustNew("test", Authoring{}, m), "pacto_create_infrastructure", args)
+	return promptSteps(t, mustNew("test", Authoring{}, m), "pacto_add_to_service", args)
 }
 
 // callsOf are the calls of tool in calls.
@@ -176,7 +176,7 @@ func TestCreateInfrastructureBranchesOnModes(t *testing.T) {
 			t.Errorf("pacto_impact follows something other than a local edit: %+v", c)
 		}
 	}
-	for _, want := range []string{"postgresql", "backup", "no pacto publish follows", "preview", "attach", "serves TLS itself",
+	for _, want := range []string{"postgresql", "backup", "no pacto publish follows", "preview", "attach", block.RulesWhereMCP,
 		"which environment", "Stop once the draft is accepted", "the delivery status of payments", "pacto_block_get detail input_schema",
 		"vcluster-small", "two-person rule"} {
 		if !strings.Contains(text, want) {

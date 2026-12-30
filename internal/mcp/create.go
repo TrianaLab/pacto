@@ -2161,7 +2161,7 @@ func buildSuggestions(c *contract.Contract, bundleFS fs.FS, valid bool, inferred
 
 	if providerShaped(c) {
 		suggestions = append(suggestions, Suggestion{
-			Message:  "No platform offering declared. If other teams consume this service as a platform offering, set service.offering and service.summary so they can find it.",
+			Message:  "No offering declared. If other teams consume this service as an offering, set service.offering and service.summary so they can find it.",
 			ToolCall: &ToolCall{Tool: "pacto_edit", Params: map[string]any{"offering": "<offering>", "summary": "<one line>"}},
 		})
 	}

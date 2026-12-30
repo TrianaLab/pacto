@@ -51,7 +51,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"Supports stdio (default) and HTTP transports.\n\n" +
 			"When a bundle reference (local directory or oci:// ref) is given, the server also " +
 			"exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, " +
-			"plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) " +
+			"plus a pacto_bundle_notes tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) " +
 			"operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this " +
 			"server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API " +
 			"is served as curated tools (--fleet, --delivery), unless --allow-self-api.\n\n" +

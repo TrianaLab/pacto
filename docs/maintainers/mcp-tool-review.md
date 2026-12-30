@@ -39,7 +39,7 @@ under naming exceptions. `TestToolNamesFollowPattern` checks it.
 - `pacto_capabilities`: it spans every area; it says what this server serves.
 - `pacto_export`: it renders the whole installation, hub and members, which
   no single area holds.
-- `pacto_skill`: bundle servers only; it serves one bundle's domain skills.
+- `pacto_bundle_notes`: bundle servers only; it serves one bundle's domain skills.
   Pacto's own agent context is a separate resource.
 
 ## Descriptions
@@ -134,7 +134,7 @@ with the same handler and annotations, and its description reads
 | `pacto_publish` | keep | Publishes the contract's version. |
 | `pacto_publish_plan` | keep | Plans the publish. |
 | `pacto_schema` | keep | Serves the contract format. |
-| `pacto_skill` | keep | One bundle's domain skills. |
+| `pacto_bundle_notes` | keep | One bundle's domain skills. |
 | `pacto_export` | keep | The installation as a chart a person reviews, pushes and reinstalls; read-only, no file written. |
 | `pacto_stats` | keep | Totals over run records; with `metric`, the records behind one number. |
 

@@ -78,7 +78,11 @@ const EnvironmentCaveat = "a service declares it first, else the plan is refused
 
 // TLSCaveat is the certificate task's caveat (cold test r18 R18-2): a
 // route through a shared gateway is served the gateway's certificate.
-const TLSCaveat = "a route through a shared gateway uses the gateway's certificate; attach to the service only if the app serves TLS"
+// TLSCaveatMCP is the same caveat as an agent reads it.
+const (
+	TLSCaveat    = "a route through a shared gateway uses the gateway's certificate; attach to the service only if the app serves TLS"
+	TLSCaveatMCP = "a shared gateway's route uses its certificate; attach to the service only if the app serves TLS"
+)
 
 // A is kind with its indefinite article, as a sentence names it: an
 // offering, an interface, a service (unified audit U53).

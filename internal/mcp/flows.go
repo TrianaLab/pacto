@@ -25,7 +25,7 @@ const (
 var flowResourceDocs = []struct{ uri, about string }{
 	{flowAttentionURI, "what needs your attention, most severe first (the start of pacto_investigate)."},
 	{flowStagesURI, "the Stages you may list and what each runs (the start of pacto_promote)."},
-	{flowOfferingsURI, "the offerings you may consume (the start of pacto_create_infrastructure)."},
+	{flowOfferingsURI, "the offerings you may consume (the start of pacto_add_to_service)."},
 }
 
 // flowAnswer is a flow resource's answer: the first page of its read that

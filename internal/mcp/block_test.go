@@ -1643,7 +1643,7 @@ func TestCallerNextKeepsAnotherBlocksCall(t *testing.T) {
 // pacto_block_plan takes it, never at the top level.
 func TestHelpPutsAttachInsideEdit(t *testing.T) {
 	top := regexp.MustCompile(`(^|[^.])attach \[`)
-	texts := []string{several, block.RuleBackup, block.RuleAttach, block.RuleRouteTLS, block.RuleSharedTLS}
+	texts := append([]string{several}, block.AttachmentRules...)
 	for _, tl := range listTools(t, mustNew("test", Authoring{}, composedModes(t, true))) {
 		texts = append(texts, tl.Description)
 	}

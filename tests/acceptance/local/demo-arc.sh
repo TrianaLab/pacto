@@ -276,7 +276,7 @@ MCP_FLEET="$WORK/mcp-fleet.out"
   for _ in $(seq 1 240); do grep -Fq '"id":3' "$MCP_FLEET" && break; sleep 0.5; done
 } | KUBECONFIG="$WORK/no-kubeconfig" "$BIN" mcp --fleet --local examples/demo/bundles >"$MCP_FLEET" 2>/dev/null || true
 OUT="$(cat "$MCP_FLEET")"
-assert_contains "$OUT" '"name":"pacto_create_infrastructure"' "prompts/list holds the create infrastructure prompt"
+assert_contains "$OUT" '"name":"pacto_add_to_service"' "prompts/list holds the create infrastructure prompt"
 assert_contains "$OUT" '"name":"pacto_promote"'               "prompts/list holds the promote prompt"
 assert_contains "$OUT" '"name":"pacto_investigate"'           "prompts/list holds the investigate prompt"
 EXPLAIN="$(grep -F '"id":3' "$MCP_FLEET" || true)"

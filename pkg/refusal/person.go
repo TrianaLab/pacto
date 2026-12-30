@@ -37,7 +37,7 @@ var (
 	notFound        = Person{Cause: "Pacto cannot find what this names.", Step: "Check the name, or search for it", Page: PageHome}
 	vulnerable      = Person{Cause: "A known vulnerability stops this version.", Step: "Open the vulnerabilities", Page: PageSecurity}
 	roleRefused     = Person{Cause: "Your role may not do this here.", Step: "Ask for access", Page: PageTeam, Role: true}
-	signInAgain     = Person{Cause: "This step needs you to sign in again.", Step: "Sign in again, then retry"}
+	signInAgain     = Person{Cause: "This step asks you to sign in again.", Step: "Sign in again, then retry"}
 )
 
 // persons are the codes a person reads in words of their own; any other

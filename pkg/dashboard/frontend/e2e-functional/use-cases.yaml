@@ -48,7 +48,7 @@ usecases:
     sections: ['Offerings:', 'Create infrastructure', 'Parameter values', 'Producer-first', 'Schema-aware authoring', 'Expose the UI', 'Several instances of one kind']
     ops: [fleet-providers, fleet-entities]
     cli: [pacto block plan]
-    mcp: [pacto_catalog_revision, pacto_create_infrastructure]
+    mcp: [pacto_catalog_revision, pacto_add_to_service]
     stories: [461, 462, 515-S5, 515-S9, 515-S10, 515-S11]
     docs: [Create infrastructure]
   - id: UC-OFFER-ACCEPT
@@ -339,7 +339,7 @@ usecases:
     sections: ['Agent prompts', 'Agents:', 'One page header for every route']
     ops: [agent-tools]
     cli: [pacto agent, pacto mcp, pacto mcp config, pacto skills]
-    mcp: [pacto_capabilities, pacto_skill, pacto_schema, pacto_feedback]
+    mcp: [pacto_capabilities, pacto_bundle_notes, pacto_schema, pacto_feedback]
     stories: [473, 510-S9, 510-S10, 515-S12]
   - id: UC-PUBLISH
     title: Publish contract versions (from CI or the CLI) and read what was published

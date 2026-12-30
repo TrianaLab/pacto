@@ -30,7 +30,7 @@ func listTools(t *testing.T, server *mcpsdk.Server) map[string]*mcpsdk.Tool {
 
 // readOnlyPactoTools are the Pacto tools that change nothing.
 var readOnlyPactoTools = map[string]bool{
-	"pacto_schema": true, "pacto_check": true, "pacto_skill": true, "pacto_impact": true,
+	"pacto_schema": true, "pacto_check": true, "pacto_bundle_notes": true, "pacto_impact": true,
 	"pacto_catalog_revision": true, "pacto_publish_plan": true, "pacto_capabilities": true,
 	"pacto_stats": true, "pacto_fleet_clusters": true, "pacto_cluster_list": true, "pacto_export": true,
 }

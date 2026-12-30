@@ -675,6 +675,15 @@ func (k *Kernel) signedHead(ctx context.Context, repo string) (string, error) {
 	return k.o.Registry.Head(ctx, repo)
 }
 
+// RulesFor is AttachmentRules when b is an offering whose interface family
+// is one of RuleFamilies, nil otherwise: pacto_block_get answers them there.
+func (k *Kernel) RulesFor(ctx context.Context, b Block) []string {
+	if b.Kind != KindOffering || !slices.Contains(RuleFamilies, k.interfaceOf(ctx, b.Ref.String()).Family) {
+		return nil
+	}
+	return AttachmentRules
+}
+
 // interfaceOf is the canonical interface ref resolves to: the interface
 // itself, or the one the offering it names implements. An empty one for
 // a ref that resolves to neither, which serves nothing.

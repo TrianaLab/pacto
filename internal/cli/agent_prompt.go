@@ -22,7 +22,7 @@ type promptAsk struct {
 // addAgentPromptFlag adds --agent-prompt, which prints the shared agent
 // prompts for what the command reports instead of its answer.
 func addAgentPromptFlag(cmd *cobra.Command) {
-	cmd.Flags().Bool("agent-prompt", false, "print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer")
+	cmd.Flags().Bool("agent-prompt", false, "print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts pacto_fix_problem, pacto_fix_all_in_scope and pacto_prepare_decision), instead of the answer")
 }
 
 func agentPromptAsked(cmd *cobra.Command) bool {
@@ -57,42 +57,42 @@ func evidenceArgs(m fleet.Meta, args map[string]string) map[string]string {
 	return args
 }
 
-// statusAsks is one fix_problem prompt per attention item of res.
+// statusAsks is one pacto_fix_problem prompt per attention item of res.
 func statusAsks(res *fleet.StatusResult) []promptAsk {
 	asks := make([]promptAsk, 0, len(res.Items))
 	for _, it := range res.Items {
-		asks = append(asks, promptAsk{"fix_problem", evidenceArgs(res.Meta, map[string]string{"code": it.Code, "subject": it.Kind + "/" + it.Name, "message": it.Reason})})
+		asks = append(asks, promptAsk{"pacto_fix_problem", evidenceArgs(res.Meta, map[string]string{"code": it.Code, "subject": it.Kind + "/" + it.Name, "message": it.Reason})})
 	}
 	return asks
 }
 
 // explainScopes are the explained kinds an agent fixes as a whole scope,
-// with the scope fix_all_in_scope names.
+// with the scope pacto_fix_all_in_scope names.
 var explainScopes = map[string]string{"service": "service", "owner": "owner", "domain": "domain"}
 
 // explainAsks fixes every problem of a service, owner or domain as one
 // scope, and each coded reason of any other subject on its own.
 func explainAsks(res *fleet.ExplainResult) []promptAsk {
 	if scope, ok := explainScopes[res.Kind]; ok {
-		return []promptAsk{{"fix_all_in_scope", evidenceArgs(res.Meta, map[string]string{"scope": scope, "key": res.Subject})}}
+		return []promptAsk{{"pacto_fix_all_in_scope", evidenceArgs(res.Meta, map[string]string{"scope": scope, "key": res.Subject})}}
 	}
 	var asks []promptAsk
 	for _, r := range res.Reasons {
 		if r.Code != "" && !slices.ContainsFunc(asks, func(a promptAsk) bool { return a.args["code"] == r.Code }) {
-			asks = append(asks, promptAsk{"fix_problem", evidenceArgs(res.Meta, map[string]string{"code": r.Code, "subject": res.Kind + "/" + res.Subject, "message": r.Message})})
+			asks = append(asks, promptAsk{"pacto_fix_problem", evidenceArgs(res.Meta, map[string]string{"code": r.Code, "subject": res.Kind + "/" + res.Subject, "message": r.Message})})
 		}
 	}
 	return asks
 }
 
-// validateAsks is one fix_problem prompt per error and warning of a
+// validateAsks is one pacto_fix_problem prompt per error and warning of a
 // validate run, each with the run's next step. A local check reads no fleet,
 // so its prompts state no asOf or completeness.
 func validateAsks(res *app.ValidateResult) []promptAsk {
 	subject := "contract " + res.Path
 	asks := make([]promptAsk, 0, len(res.Errors)+len(res.Warnings))
 	add := func(code, field, message string) {
-		asks = append(asks, promptAsk{"fix_problem", map[string]string{"code": code, "subject": subject, "field": field, "message": message, "next": res.Next}})
+		asks = append(asks, promptAsk{"pacto_fix_problem", map[string]string{"code": code, "subject": subject, "field": field, "message": message, "next": res.Next}})
 	}
 	for _, e := range res.Errors {
 		add(e.Code, e.Path, e.Message)
@@ -122,7 +122,7 @@ type refusalsView struct {
 	} `json:"provision"`
 }
 
-// refusalAsks is one fix_problem prompt per coded refusal of the refusals
+// refusalAsks is one pacto_fix_problem prompt per coded refusal of the refusals
 // view body, and one per code of each refused provision, with the view's
 // asOf and completeness. A refusal with no code is left out: there is no
 // catalog entry to fix it by.
@@ -132,7 +132,7 @@ func refusalAsks(body []byte) ([]promptAsk, error) {
 		return nil, err
 	}
 	ask := func(code, subject, message, next string) promptAsk {
-		return promptAsk{"fix_problem", map[string]string{"code": code, "subject": subject, "message": message, "next": next,
+		return promptAsk{"pacto_fix_problem", map[string]string{"code": code, "subject": subject, "message": message, "next": next,
 			"as_of": v.AsOf, "completeness": v.Completeness}}
 	}
 	var asks []promptAsk

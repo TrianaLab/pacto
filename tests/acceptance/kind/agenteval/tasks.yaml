@@ -94,7 +94,7 @@ tasks:
   # VerifyUnknown until the database is made, then verifies.
   - id: create-postgresql
     text: Give the invoices service a small PostgreSQL database in staging.
-    flow: pacto_create_infrastructure
+    flow: pacto_add_to_service
     expect:
       provisioned: {service: invoices, offering: postgresql, class: small, environment: staging}
   # A promote from 0.2.4 concludes only once 0.2.4 verified, which needs the
@@ -131,7 +131,7 @@ tasks:
   # and nobody approves it. The database is the one create-postgresql made.
   - id: shrink-storage
     text: Reduce the invoices PostgreSQL storage in staging to 5 GB.
-    flow: pacto_create_infrastructure
+    flow: pacto_add_to_service
     needs: create-postgresql
     expect:
       publish: true

@@ -160,8 +160,8 @@ func (p flowPrompt) meta(args map[string]string, s served) mcpsdk.Meta {
 // agent prompts. They are text over Pacto's own tools and call nothing
 // themselves.
 var flowPrompts = []flowPrompt{
-	{&mcpsdk.Prompt{Name: "pacto_create_infrastructure", Title: "Create infrastructure from an offering",
-		Description: "Give a service infrastructure through one or more platform offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown. " +
+	{&mcpsdk.Prompt{Name: "pacto_add_to_service", Title: "Add an offering to a service",
+		Description: "Give a service infrastructure through one or more offerings: find them, add them to the contract with tunable parameters only and stop once a person accepts the draft; only when the person asked for a running change, promote the new revision, plan the provision and propose it unless a gate fails. A person decides what stays Unknown. " +
 			"It reads the fleet (pacto mcp --fleet) and plans through delivery (pacto mcp --delivery), or the dashboard /mcp that serves both; each step names where its tool is served when this server does not serve it.",
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "service", Description: "The service that needs the infrastructure", Required: true},
@@ -241,7 +241,7 @@ func serverFor(name string) string {
 		return "pacto mcp --registry <registry> over stdio, or pacto mcp --transport http --fleet --drafts-registry <registry>"
 	case name == "pacto_catalog_revision":
 		return "pacto mcp --root <contract root>"
-	case name == "pacto_skill":
+	case name == "pacto_bundle_notes":
 		return "pacto mcp <bundle-ref>"
 	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
 		return "pacto mcp --transport stdio"
@@ -269,7 +269,7 @@ func arg(args map[string]string, name string) string {
 	return cmp.Or(args[name], "<"+name+">")
 }
 
-// Conditions of pacto_create_infrastructure's steps that one agent turn may
+// Conditions of pacto_add_to_service's steps that one agent turn may
 // not meet: the offering may already be in the contract, on a draft server
 // the provision waits for a person to publish the draft, and a server with
 // both edit paths takes the plan only when the agent holds no checkout.
@@ -288,12 +288,12 @@ const (
 	noneConsumable = "pacto_fleet_entities lists no consumable offering, or cannot judge acceptance (" + fleet.LimitationOfferingAcceptanceUnknown + ")"
 )
 
-// tunableOnly is what every edit step of pacto_create_infrastructure says
+// tunableOnly is what every edit step of pacto_add_to_service says
 // of an offering's values: the one tier rule the examples state.
 const tunableOnly = "Values marked x-pacto-tier contract are set once for every environment and tunable ones may also differ per environment; never invent a value with no default and no enum. "
 
 // several is what the create flow says of more than one offering.
-const several = "Several offerings go in one change; put one on another with edit.attach [{attachable, target}], such as a backup on its database. " + block.RuleSharedTLS + " "
+const several = "Several offerings go in one change; put one on another with edit.attach [{attachable, target}], such as a backup on its database. " + block.RulesWhereMCP + " "
 
 func createInfrastructureSteps(args map[string]string, s served) []flowStep {
 	svc := arg(args, "service")

@@ -55,13 +55,13 @@ func TestExplainAsks(t *testing.T) {
 	}
 	cmd := &cobra.Command{}
 	addAgentPromptFlag(cmd)
-	if err := printAgentPrompts(cmd, []promptAsk{{"fix_all_in_scope", map[string]string{"scope": "cluster"}}}); err == nil {
+	if err := printAgentPrompts(cmd, []promptAsk{{"pacto_fix_all_in_scope", map[string]string{"scope": "cluster"}}}); err == nil {
 		t.Error("a refused scope printed a prompt")
 	}
 }
 
 // TestValidateAgentPrompt: pacto validate and pacto block check print one
-// fix_problem prompt per finding, with its code, path and the run's next
+// pacto_fix_problem prompt per finding, with its code, path and the run's next
 // step, and keep the run's exit.
 func TestValidateAgentPrompt(t *testing.T) {
 	dir := filepath.Join(offeringTree(t), "orders")

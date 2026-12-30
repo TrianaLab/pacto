@@ -255,10 +255,10 @@ func TestMCPModeCombinations(t *testing.T) {
 		flags  map[string]string
 		want   []string
 	}{
-		"bundle and fleet":    {true, map[string]string{"fleet": "true"}, []string{"pacto_fleet_get", "pacto_skill"}},
+		"bundle and fleet":    {true, map[string]string{"fleet": "true"}, []string{"pacto_fleet_get", "pacto_bundle_notes"}},
 		"fleet and delivery":  {false, map[string]string{"fleet": "true", "delivery": "true"}, []string{"pacto_fleet_get", "pacto_delivery_get"}},
-		"bundle and delivery": {true, map[string]string{"delivery": "true"}, []string{"pacto_delivery_get", "pacto_skill"}},
-		"all three":           {true, map[string]string{"fleet": "true", "delivery": "true"}, []string{"pacto_fleet_get", "pacto_delivery_get", "pacto_skill"}},
+		"bundle and delivery": {true, map[string]string{"delivery": "true"}, []string{"pacto_delivery_get", "pacto_bundle_notes"}},
+		"all three":           {true, map[string]string{"fleet": "true", "delivery": "true"}, []string{"pacto_fleet_get", "pacto_delivery_get", "pacto_bundle_notes"}},
 	}
 	for name, tc := range allowed {
 		t.Run(name, func(t *testing.T) {

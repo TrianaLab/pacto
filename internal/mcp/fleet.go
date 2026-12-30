@@ -48,7 +48,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"'meta.clusters' gives each cluster's status and, for a signed-in caller, whether it could be reviewed; a hidden cluster is unknown, never empty. " +
 	"An external system (a vendor, managed service or legacy host no Pacto contract describes) is kind external, " +
 	"keyed by its canonical identity; a dependency that joins one has toExternal set and resolved false. " +
-	"A service's 'offering' names the platform offering it provides to other teams " +
+	"A service's 'offering' names the offering it provides to other teams " +
 	"(service.offering) and 'summary' says what it is for; search with 'offering' to find " +
 	"every provider of one. Offerings are read from contracts and are unrelated to a " +
 	"contract's capabilities, which are assertions a service makes about itself. " +
@@ -81,11 +81,11 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"An attention item's nextAction names the operation, the CLI command and, when this server registers it, the tool that fixes it; " +
 	"Pacto infers it from the item's code, and it grants nothing. " +
 	"pacto_fleet_neighborhood lists the services around one service with their owners, for the " +
-	"consumers a problem affects. Observed edges from a source of kind mira come from Mira's sampled " +
-	"service map: an edge Mira did not see may still exist. For when a problem started and which " +
-	"signals degrade, ask Mira's own MCP tools (list_alerts, query_metric, service_map, correlate, " +
+	"consumers a problem affects. Observed edges from a service-map source come from its sampled " +
+	"service map: an edge it did not see may still exist. For when a problem started and which " +
+	"signals degrade, ask the service-map source's own MCP tools (list_alerts, query_metric, service_map, correlate, " +
 	"get_trace and render_rca) with the service names Pacto reports, and cite them; ask query_metric about a " +
-	"resource's utilization and cost too, unless a resource carries reported consumption. A Mira read " +
+	"resource's utilization and cost too, unless a resource carries reported consumption. A service-map read " +
 	"with no spans is unknown, never healthy. " + overviewInstructions
 
 // overviewInstructions explain pacto_fleet_overview and the words its answer
@@ -396,7 +396,7 @@ func fleetSearchTool() *mcpsdk.Tool {
 			"text":            {Type: "string", Description: "Substring over service name, summary, owner and pre-release (pr-482 finds 0.3.1-pr.482)"},
 			"owner":           {Type: "string", Description: "Filter by owner team, DRI or contact"},
 			"business_domain": {Type: "string", Description: "Filter by business domain (service.domain), " + fleet.NoBusinessDomain + " for services that declare none, or " + fleet.UnknownBusinessDomain + " for services whose domain Pacto cannot tell"},
-			"offering":        {Type: "string", Description: "Filter by the platform offering a service provides (service.offering), such as postgresql or shared-config"},
+			"offering":        {Type: "string", Description: "Filter by the offering a service provides (service.offering), such as postgresql or shared-config"},
 			// Read from the fleet's own table, never a hand-kept copy: the copy had
 			// gone stale and omitted Warning and Reference, so an agent that trusted
 			// the enum could not ask for two reachable statuses at all, and its
@@ -506,7 +506,7 @@ func fleetGetTool() *mcpsdk.Tool {
 		InputSchema: inputSchema(map[string]property{
 			"service":      {Type: "string", Description: "Logical service name, or external:<identity> for an external system"},
 			"target":       {Type: "string", Description: "Operational target key or name (use instead of service)"},
-			"offering":     {Type: "string", Description: "Platform offering slug (use instead of service): its detail, and for an offering that implements a canonical interface the interface, the adapters bound per environment and class with their conformance, joined resources and consumer portability under entity.implementation"},
+			"offering":     {Type: "string", Description: "Offering slug (use instead of service): its detail, and for an offering that implements a canonical interface the interface, the adapters bound per environment and class with their conformance, joined resources and consumer portability under entity.implementation"},
 			"installation": {Type: "string", Description: installationArgNote + " service is the child service's name or domain/name"},
 			"errorBudget":  {Type: "boolean", Description: "For a service: also read, as this process's user, the error budget the delivery promoter last read on each of its Stages ('errorBudgets': each with remaining percent, source and asOf, or unknown with why; 'read' says how completely)"},
 			"backups": {Type: "string", Description: "With service, a configuration that claims PostgreSQL, a bucket or a volume: instead, its backups: the attached policy (null for none), what its offering restores, " +
@@ -1022,7 +1022,7 @@ func renderDrill(drill, entity map[string]any, served func(string) bool, full bo
 func fleetEntitiesTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_entities",
-		Description: "List services, owners, business domains or platform offerings, or the one kind named, with paging ('total', " +
+		Description: "List services, owners, business domains or offerings, or the one kind named, with paging ('total', " +
 			"'truncated', 'nextOffset') and an aggregate over everything matched. Use kind=owner to learn the " +
 			"exact owner keys (team:NAME, dri:NAME) that 'owner_key' takes, ownership=unowned for services with " +
 			"no declared owner (ownership=unknown: no contract Pacto could read, so it cannot tell), gap for services whose contracts " +
@@ -1055,8 +1055,8 @@ func fleetEntitiesTool() *mcpsdk.Tool {
 			"owner":             {Type: "string", Description: "Free-text owner search over team, DRI and contacts"},
 			"owner_key":         {Type: "string", Description: "Exact owner key, such as team:platform or dri:alice"},
 			"business_domain":   {Type: "string", Description: "Exact business domain, " + fleet.NoBusinessDomain + " for none or " + fleet.UnknownBusinessDomain + " for unknown"},
-			"offering":          {Type: "string", Description: "Services that provide this platform offering, and the offering itself"},
-			"consumes":          {Type: "string", Description: "Services that depend on or reference a provider of this platform offering"},
+			"offering":          {Type: "string", Description: "Services that provide this offering, and the offering itself"},
+			"consumes":          {Type: "string", Description: "Services that depend on or reference a provider of this offering"},
 			"serves":            {Type: "string", Description: "Serving this name"},
 			"phase":             {Type: "string", Description: "With consumes: only the consumers with a provisioning status of that offering in this phase", Enum: fleet.PhaseBuckets()},
 			"environment":       {Type: "string", Description: "With kind=target, the targets in this environment; otherwise it needs consumes and phase: only the consumers whose provisioning status in that phase is in this environment. A name no visible revision declares and no visible target reports is said so in the limitations"},
@@ -1240,7 +1240,7 @@ func fleetEntityTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_entity",
 		Description: "Inspect one entity's full detail: a service, revision, target, owner, source, business domain, " +
-			"platform offering, external system (its sources, consumers and catalog match) or environment (its declarations, offering, provisioning, produced cluster, join and readiness for deliveries). A domain or owner answer summarizes its services; an offering answer lists " +
+			"offering, external system (its sources, consumers and catalog match) or environment (its declarations, offering, provisioning, produced cluster, join and readiness for deliveries). A domain or owner answer summarizes its services; an offering answer lists " +
 			"providers and consumers. Each offering use carries 'provisioning': observed evidence a provider " +
 			"adapter reports per environment, Unknown until a provider reports. A status with 'verified' false " +
 			"comes from an unsigned target-state file. An offering answer carries 'adapters': the adapter slug, producer " +
@@ -1345,7 +1345,7 @@ func fleetRevisionDocumentHandler(q *fleet.Query, link bool) mcpsdk.ToolHandlerF
 func fleetVersionsTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_versions",
-		Description: "List the versions of each provider of a platform offering, newest first, with whether a " +
+		Description: "List the versions of each provider of an offering, newest first, with whether a " +
 			"target runs each one and the service lifecycle it declares. With 'range', each version carries " +
 			"'rangeStatus' and each provider its 'latestCompatible' version; a version only this installation's operator signed is " +
 			"unknown with 'rangeReason' INFERRED_PROVIDER and is never latestCompatible. The list comes from the contract " +
@@ -1353,7 +1353,7 @@ func fleetVersionsTool() *mcpsdk.Tool {
 			"revision declares (unknown when it resolves to no revision); with 'range', the one the newest revision in the " +
 			"range declares, and 'successorRange'. Read-only.",
 		InputSchema: inputSchema(map[string]property{
-			"offering": {Type: "string", Description: "Platform offering slug, such as postgresql"},
+			"offering": {Type: "string", Description: "Offering slug, such as postgresql"},
 			"provider": {Type: "string", Description: "Only this provider: its key, or a name only one domain uses"},
 			"range":    {Type: "string", Description: "Semver range to check each version against, such as ^16.0.0"},
 		}, []string{"offering"}),

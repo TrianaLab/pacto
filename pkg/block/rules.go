@@ -112,8 +112,8 @@ const (
 	// RuleBackup is the one way a database gets a backup.
 	RuleBackup = "A backup attaches to the database it protects: add a configuration of the backup offering, {name: nightly, ref: <backup>, " +
 		"values: {schedule: \"0 2 * * *\", storageLocation: <location>}} (the schedule runs in UTC; ask the platform team for the storage location), " +
-		"and attach it to the database configuration db. pacto_block_plan attaches with edit.attach [{attachable: nightly, target: db}]; pacto_edit, " +
-		"which has no attach, sets what edit.attach sets, values {backup: nightly} on db. The postgresql offering's backupBucket and backupRetentionDays " +
+		"and attach it to the database configuration db. pacto_block_plan attaches with edit.attach [{attachable: nightly, target: db}]; pacto_edit " +
+		"sets what edit.attach sets, values {backup: nightly} on db. The postgresql offering's backupBucket and backupRetentionDays " +
 		"are no second backup: they keep the write-ahead log a point-in-time restore needs."
 
 	// RuleAttach is what each attachment target means, with one example
@@ -194,3 +194,20 @@ const ChangeChain = `From a plan to a running change:
      for, such as its database: pacto delivery plan --stage <stage> --type
      provision, then pacto delivery propose.
   5. A person approves where a gate asks: pacto delivery approve.`
+
+// AttachmentRules are the attachment, certificate and gateway rules. The
+// agent context and pacto_block_get on an offering that attaches, serves a
+// route or a gateway state them; every other text points there
+// (RulesWhereMCP, RulesWhereCLI), so they live once
+// (tests/architecture TestRulesLiveOnce).
+var AttachmentRules = []string{RuleAttach, RuleBackup, RuleGateway, RuleSharedTLS}
+
+// RuleFamilies are the interface families whose offerings pacto_block_get
+// answers AttachmentRules for.
+var RuleFamilies = []string{"route", "certificate", familyGateway, "backup"}
+
+// Where a text that leaves the attachment rules out sends its reader.
+const (
+	RulesWhereMCP = "The attachment, certificate and gateway rules are in pacto://agent-context."
+	RulesWhereCLI = "See pacto skills for the attachment, certificate and gateway rules."
+)

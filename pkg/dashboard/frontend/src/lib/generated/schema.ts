@@ -16954,9 +16954,9 @@ export interface operations {
     "agent-prompt": {
         parameters: {
             query: {
-                /** @description The prompt: fix_problem for one finding, refusal, attention item or next step; fix_all_in_scope for every problem in a scope; prepare_decision for what only a person decides */
-                name: "fix_problem" | "fix_all_in_scope" | "prepare_decision";
-                /** @description The code Pacto reported (fix_problem, prepare_decision) */
+                /** @description The prompt: pacto_fix_problem for one finding, refusal, attention item or next step; pacto_fix_all_in_scope for every problem in a scope; pacto_prepare_decision for what only a person decides */
+                name: "pacto_fix_problem" | "pacto_fix_all_in_scope" | "pacto_prepare_decision";
+                /** @description The code Pacto reported (pacto_fix_problem, pacto_prepare_decision) */
                 code?: string;
                 /** @description The entity or operation it is about, such as service/payments */
                 subject?: string;
@@ -16970,7 +16970,7 @@ export interface operations {
                 asOf?: string;
                 /** @description How complete the evidence was */
                 completeness?: "complete" | "partial" | "";
-                /** @description The scope of fix_all_in_scope */
+                /** @description The scope of pacto_fix_all_in_scope */
                 scope?: "owner" | "domain" | "service" | "";
                 /** @description The owner key, business domain or service name of the scope */
                 key?: string;

@@ -44,7 +44,7 @@ var toolUse = map[string]string{
 	"pacto_delivery_get":       "Use it when you read back an operation's phase, outcome or the question a person is asked. Use pacto_delivery_explain instead when you need every gate verdict.",
 	"pacto_delivery_logs":      "Use it when you try a temporary environment or an environment and need what the service writes. Use pacto_delivery_status instead when you need where each Stage stands.",
 	"pacto_delivery_history":   "Use it when you need everything that happened on one Stage. Use pacto_delivery_lifecycle instead when you follow one version across every Stage.",
-	"pacto_delivery_inbox":     "Use it when you list the held operations a person you act for may decide. Use pacto_delivery_get instead when you know the operation.",
+	"pacto_delivery_inbox":     "Use it when you list the proposals a person you act for may decide. Use pacto_delivery_get instead when you know the operation.",
 	"pacto_delivery_lifecycle": "Use it when you follow one version of a service through every Stage. Use pacto_delivery_history instead when you need everything on one Stage.",
 	"pacto_delivery_operation_plan": "Use it before any change to what runs, in place of kubectl rollout restart, kubectl scale, kubectl delete pod, a Secret edit or pausing a GitOps app: " +
 		"the plan checks policy and gates, a person decides where policy asks and the change is recorded. Use pacto_delivery_undo_plan instead when you undo an operation.",
@@ -90,6 +90,6 @@ var toolUse = map[string]string{
 	"pacto_publish":      "Use it when the publish plan is clean and the version should ship. Use pacto_publish_plan instead when you have not planned the publish yet.",
 	"pacto_publish_plan": "Use it when you need what publishing the contract's version needs before it runs. Use pacto_publish instead when the plan is clean.",
 	"pacto_schema":       "Use it when you need the contract format before you create or edit a contract. Use pacto_check instead when you validate a contract you wrote.",
-	"pacto_skill":        "Use it when you need the domain skills this bundle ships. Use pacto_capabilities instead when you need what this server serves.",
+	"pacto_bundle_notes": "Use it when you need the domain skills this bundle ships. Use pacto_capabilities instead when you need what this server serves.",
 	"pacto_stats":        "Use it when you report totals over run records for a window. Use pacto_delivery_autonomy instead when you report how much delivery runs without a person.",
 }

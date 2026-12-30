@@ -55,7 +55,7 @@ type EnvironmentDetailData struct {
 	Name         string                       `json:"name"`
 	Declarations []EnvironmentDeclarationView `json:"declarations" nullable:"false"`
 	Preview      bool                         `json:"preview,omitempty" doc:"Inferred: every declaration says lifetime temporary"`
-	Offering     *EntityRef                   `json:"offering,omitempty" doc:"The platform offering the declarations name; absent when none names one or it resolves to none"`
+	Offering     *EntityRef                   `json:"offering,omitempty" doc:"The offering the declarations name; absent when none names one or it resolves to none"`
 	Targets      *OfferingTargets             `json:"targets,omitempty" doc:"The offering's targets, each with the state of the ProviderConfig it maps to"`
 	Provisioning *ProvisioningStatus          `json:"provisioning,omitempty" doc:"What the provider reported of the environment; absent when no declaration names an offering"`
 	Cluster      *ClusterSummary              `json:"cluster,omitempty" doc:"The cluster the environment produced, once the hub joined it as a member"`
@@ -145,7 +145,7 @@ func (q *Query) environmentListRefs() []EntityRef {
 	return out
 }
 
-// declaredOffering is the platform offering the first of decls that names
+// declaredOffering is the offering the first of decls that names
 // one resolves to, empty for none.
 func (q *Query) declaredOffering(decls []envDeclaration) string {
 	for _, dc := range decls {

@@ -55,8 +55,8 @@ type Event struct {
 	Kind    string `json:"kind" enum:"unavailable,removed,regressed,changed" doc:"What happens to the service; changed only with external"`
 	Service string `json:"service" doc:"The fleet service key of the service; empty when the event is about an offering"`
 	// Offering, set instead of Service, makes the event about every service
-	// that provides the platform offering; only with unavailable or removed.
-	Offering string `json:"offering,omitempty" doc:"A platform offering: the event is about every service that provides it"`
+	// that provides the offering; only with unavailable or removed.
+	Offering string `json:"offering,omitempty" doc:"An offering: the event is about every service that provides it"`
 	// External, set instead of Service, makes the event about every service
 	// that uses the external system; only with changed or unavailable.
 	External string `json:"external,omitempty" doc:"An external system's identity: the event is about every service that uses it; changed or unavailable only"`

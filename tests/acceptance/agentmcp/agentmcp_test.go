@@ -24,7 +24,7 @@ const fixtureBudgets = `{"defaults": {"answerBytes": 8192, "fullAnswerBytes": 65
   {"surface": "mcp", "read": "defaulted"}, {"surface": "cli", "read": "write", "bytes": 10}]}`
 
 // infraPrompt is the text the dashboard /mcp serves for
-// pacto_create_infrastructure (internal/mcp prompts.go), where pacto_edit
+// pacto_add_to_service (internal/mcp prompts.go), where pacto_edit
 // is not served.
 const infraPrompt = `Create infrastructure from an offering
 
@@ -140,7 +140,7 @@ func newFixture(t *testing.T) *fixture {
 		return &mcpsdk.CallToolResult{IsError: true, StructuredContent: map[string]any{"refusal": map[string]any{
 			"code": "PlanStale", "path": "intent_digest", "message": "moved", "cli": "pacto block plan service/invoices", "mcp": ""}}}
 	})
-	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_create_infrastructure"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_add_to_service"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		return &mcpsdk.GetPromptResult{Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: infraPrompt}}}}, nil
 	})
 	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_investigate", Description: "Investigate a problem"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
@@ -324,7 +324,7 @@ func TestAnswerWithoutRefusal(t *testing.T) {
 
 func TestPromptListsToolsInOrder(t *testing.T) {
 	s := dial(t, newFixture(t))
-	got, err := s.Prompt(t.Context(), "pacto_create_infrastructure", map[string]string{"service": "invoices", "offering": "postgresql"})
+	got, err := s.Prompt(t.Context(), "pacto_add_to_service", map[string]string{"service": "invoices", "offering": "postgresql"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,7 +392,7 @@ func TestPromptsListsServedPrompts(t *testing.T) {
 		names = append(names, p.Name)
 	}
 	slices.Sort(names)
-	if want := []string{"pacto_create_infrastructure", "pacto_investigate", "pacto_promote"}; !slices.Equal(names, want) {
+	if want := []string{"pacto_add_to_service", "pacto_investigate", "pacto_promote"}; !slices.Equal(names, want) {
 		t.Fatalf("got %v, want %v", names, want)
 	}
 }

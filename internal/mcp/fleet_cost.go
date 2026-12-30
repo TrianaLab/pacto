@@ -12,7 +12,7 @@ import (
 func fleetCostTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
 		Name: "pacto_fleet_cost",
-		Description: "Report actual spend by service, owner, offering or environment over the cost sources' window, as OpenCost " +
+		Description: "Report cost by service, owner, offering or environment over the cost sources' window, as OpenCost " +
 			"read it through the pacto.trianalab.io labels, most expensive first. Every amount carries its ISO 4217 currency: " +
 			"amounts in two currencies are listed apart, never added or converted. 'unattributed' is spend whose label names no " +
 			"service, 'idle' is idle capacity and 'managed' is unknown without a cloud billing export, never zero. 'sources' names " +

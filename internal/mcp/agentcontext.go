@@ -27,7 +27,7 @@ var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_publish_plan
 // separateServers are the tools only a server of their own serves: pacto
 // mcp --publish, --root or a bundle reference, and over stdio the drafts
 // a server over HTTP stores.
-var separateServers = []string{"pacto_publish_plan", "pacto_publish", "pacto_catalog_revision", "pacto_skill"}
+var separateServers = []string{"pacto_publish_plan", "pacto_publish", "pacto_catalog_revision", "pacto_bundle_notes"}
 
 // ServedOver is what pacto mcp over transport (stdio or http) serves, with
 // --fleet and --delivery as given, for pacto skills (cold test r3 C14):
@@ -100,6 +100,10 @@ func agentContext(s func(string) bool, extra string) string {
 func writeRules(b *strings.Builder) {
 	b.WriteString("\n## Rules for every change\n\n")
 	for _, r := range []string{block.RuleTwoPeople, block.RuleNeverApprove, block.RuleReads, block.RuleOfferings, block.RulePreview, block.RulePreviewValues, block.RuleDeliver} {
+		b.WriteString("- " + r + "\n")
+	}
+	b.WriteString("\n## Attachment, certificate and gateway rules\n\n")
+	for _, r := range block.AttachmentRules {
 		b.WriteString("- " + r + "\n")
 	}
 }

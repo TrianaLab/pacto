@@ -91,7 +91,7 @@ func checkPromptHints(t *testing.T, s *mcpsdk.ClientSession, served map[string]b
 		if miss := unhinted(text, text, served); len(miss) > 0 {
 			t.Errorf("prompt %s names %v with no hint of where it runs", p.Name, miss)
 		}
-		if p.Name == "pacto_create_infrastructure" && !strings.Contains(text, "pacto delivery propose --stage <the plan's Stage>") {
+		if p.Name == "pacto_add_to_service" && !strings.Contains(text, "pacto delivery propose --stage <the plan's Stage>") {
 			t.Errorf("create_infrastructure hands the person no propose command:\n%s", text)
 		}
 	}
@@ -101,7 +101,7 @@ func checkPromptHints(t *testing.T, s *mcpsdk.ClientSession, served map[string]b
 // serves it; the fleet and delivery families name the one restart command
 // that serves both.
 func TestWhereServedNamesEachServer(t *testing.T) {
-	for name, want := range map[string]string{"pacto_skill": "pacto mcp <bundle-ref>", "pacto_catalog_revision": "pacto mcp --root", "pacto_publish": "pacto mcp --publish",
+	for name, want := range map[string]string{"pacto_bundle_notes": "pacto mcp <bundle-ref>", "pacto_catalog_revision": "pacto mcp --root", "pacto_publish": "pacto mcp --publish",
 		"pacto_block_drafts": "--drafts-registry", "pacto_delivery_get": "pacto mcp --fleet --delivery --index", "pacto_fleet_get": "pacto mcp --fleet --delivery --index"} {
 		if got := whereServed(name); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", name, got)

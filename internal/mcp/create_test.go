@@ -2185,7 +2185,7 @@ func TestEdit_AddConfigurationAndPolicyRefs(t *testing.T) {
 func TestCheck_OfferingSuggestion(t *testing.T) {
 	has := func(r *CheckResult) bool {
 		for _, s := range r.Suggestions {
-			if strings.HasPrefix(s.Message, "No platform offering declared.") && s.ToolCall != nil && s.ToolCall.Tool == "pacto_edit" &&
+			if strings.HasPrefix(s.Message, "No offering declared.") && s.ToolCall != nil && s.ToolCall.Tool == "pacto_edit" &&
 				s.ToolCall.Params["offering"] != nil && s.ToolCall.Params["summary"] != nil {
 				return true
 			}

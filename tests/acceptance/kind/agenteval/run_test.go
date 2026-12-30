@@ -474,7 +474,7 @@ func TestBriefsNameThePrincipal(t *testing.T) {
 // is not.
 func TestPatternCountsUnconditionalSteps(t *testing.T) {
 	s := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "fake", Version: "1"}, nil)
-	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_create_infrastructure"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
+	s.AddPrompt(&mcpsdk.Prompt{Name: "pacto_add_to_service"}, func(context.Context, *mcpsdk.GetPromptRequest) (*mcpsdk.GetPromptResult, error) {
 		published := "the revision that uses the offering is published"
 		return &mcpsdk.GetPromptResult{Meta: mcpsdk.Meta{agentmcp.StepsMeta: []map[string]any{
 			{"step": 1, "tool": "pacto_fleet_entities", "required": true},
@@ -493,7 +493,7 @@ func TestPatternCountsUnconditionalSteps(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = sess.Close() })
-	flow, err := sess.FlowSteps(t.Context(), "pacto_create_infrastructure", nil)
+	flow, err := sess.FlowSteps(t.Context(), "pacto_add_to_service", nil)
 	steps := flow.Required
 	if err != nil || !slices.Equal(steps, []string{"pacto_fleet_entities"}) {
 		t.Fatalf("required steps %v, %v", steps, err)

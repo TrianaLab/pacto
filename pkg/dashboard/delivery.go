@@ -293,7 +293,7 @@ func (s *Server) registerDeliveryOperations(api huma.API) {
 			"when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer."}), s.deliveryCaller)
 	huma.Register(api, reg(huma.Operation{OperationID: "delivery-inbox", Method: http.MethodGet, Path: "/api/delivery/inbox",
 		Summary: "What waits on me",
-		Description: "Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, " +
+		Description: "Proposals whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, " +
 			"is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; " +
 			"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 			"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them."}), s.deliveryInbox)

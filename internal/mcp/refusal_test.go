@@ -28,7 +28,7 @@ const nextPage = "<next page>"
 // refusalCases drive every refusal path a tool handler builds in
 // internal/mcp, one call each.
 var refusalCases = []refusalCase{
-	{"full", "pacto_skill", map[string]any{"name": "missing.md"}, refusal.ArgumentInvalid, "name"},
+	{"full", "pacto_bundle_notes", map[string]any{"name": "missing.md"}, refusal.ArgumentInvalid, "name"},
 	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none", "on_behalf_of": "ana"}, refusal.IntentRequired, "intent_digest"},
 	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none"}, refusal.ArgumentInvalid, "on_behalf_of"},
 	{"catalog", "pacto_catalog_revision", map[string]any{"name": "x", "scheme": "oci", "digest": "latest"}, refusal.ArgumentInvalid, "digest"},

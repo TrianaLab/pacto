@@ -72,7 +72,7 @@ func impactTool() *mcpsdk.Tool {
 			"(and 'revision' for regressed: an artifact digest reads delivery's recorded failures) instead of old_ref and new_ref " +
 			"to ask what happens if that service becomes unavailable, is removed or regressed; consumers carry 'effect' " +
 			"(breaks, may-degrade, unknown) and the gate is never blocked for an event. Pass 'offering' instead of 'service' " +
-			"to ask it of every provider of a platform offering (unavailable or removed only); 'providers' lists them, and the top-level " +
+			"to ask it of every provider of an offering (unavailable or removed only); 'providers' lists them, and the top-level " +
 			"'service' then holds the offering's name, the same as 'event.offering'. " +
 			"Pass 'external' (an external system's identity, such as stripe) instead of 'service' with event changed or unavailable " +
 			"to ask what a change or an outage of a system nobody here controls does to every service that uses it: consumers carry " +
@@ -91,7 +91,7 @@ func impactTool() *mcpsdk.Tool {
 			"traces":           {Type: "string", Description: "Path to an OTLP/JSON trace file; its observed edges corroborate and surface consumers (implies include_observed); not read with 'external'"},
 			"event":            {Type: "string", Description: "What happens to 'service' instead of a contract change; changed only with 'external'", Enum: impactEvents},
 			"service":          {Type: "string", Description: "The fleet service key the event is about"},
-			"offering":         {Type: "string", Description: "A platform offering instead of 'service': the event is about every provider of it; unavailable or removed only"},
+			"offering":         {Type: "string", Description: "An offering instead of 'service': the event is about every provider of it; unavailable or removed only"},
 			"external":         {Type: "string", Description: "An external system's identity instead of 'service' or 'offering': changed or unavailable only"},
 			"revision":         {Type: "string", Description: "For regressed: the revision that regressed, a version or an artifact digest (sha256:...)"},
 			"policy":           {Type: "array", Items: "string", Description: "Range policy for a BREAKING change, as key=value: unknown-range=warn|fail and uncontracted=warn|fail:<window> (such as fail:7d); default warn"},

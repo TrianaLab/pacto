@@ -45,13 +45,13 @@ func capabilityInstructions(bundle *contract.Bundle, opts CapabilityOptions) str
 		b.WriteString(" Only read-only (GET/HEAD) operations are available; mutating operations are " +
 			"hidden unless the server was started with --allow-writes.")
 	}
-	b.WriteString(" Call pacto_skill with no arguments to list the service's domain skills " +
+	b.WriteString(" Call pacto_bundle_notes with no arguments to list the service's domain skills " +
 		"(workflows and business rules the interface cannot express), or with a skill name to read one.")
 	return b.String()
 }
 
 // RegisterCapabilities registers one executable MCP tool per OpenAPI operation
-// in the bundle's http interfaces, plus a pacto_skill tool exposing skills/*.md.
+// in the bundle's http interfaces, plus a pacto_bundle_notes tool exposing skills/*.md.
 // Mutating operations (POST/PUT/PATCH/DELETE) are only registered when
 // opts.AllowWrites is set.
 func RegisterCapabilities(server *mcpsdk.Server, bundle *contract.Bundle, opts CapabilityOptions, stderr io.Writer) error {
@@ -264,7 +264,7 @@ func capabilityHandler(op openapi.Operation, doc *openapi.Doc, baseURL string, o
 
 func skillTool() *mcpsdk.Tool {
 	return &mcpsdk.Tool{
-		Name:        "pacto_skill",
+		Name:        "pacto_bundle_notes",
 		Annotations: readOnly(false),
 		Description: "Lists the bundle's domain skills (skills/*.md) when called with no arguments, " +
 			"or returns one skill's markdown content when given its name.",

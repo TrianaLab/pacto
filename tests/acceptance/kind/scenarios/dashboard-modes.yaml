@@ -310,7 +310,7 @@ steps:
         expect: {json: [{path: "{.result.resources[*].uri}", contains: ["pacto://changes/fleet", "pacto://changes/attention", "pacto://changes/delivery", "pacto://changes/clusters"]}]}
         because: the session lists the change topics
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: prompts/list}
-        expect: {json: [{path: "{.result.prompts[*].name}", contains: [pacto_create_infrastructure, pacto_promote, pacto_investigate]}]}
+        expect: {json: [{path: "{.result.prompts[*].name}", contains: [pacto_add_to_service, pacto_promote, pacto_investigate]}]}
         because: the session lists the flow prompts
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", session: "${SID}", method: resources/subscribe, args: '{"uri":"pacto://changes/fleet"}'}
         expect: {json: [{path: "{.result}", empty: false, notContains: ["null", "false"]}, {path: "{.error}", matches: "^(null|false)?$"}]}

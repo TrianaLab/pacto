@@ -68,7 +68,7 @@ type FleetMode struct {
 	Src  FleetQuerySource
 	Opts FleetOptions
 	// Live: some source reads a system that changes while the server runs
-	// (Kubernetes, an Evidence Server, Mira or a registry). Only a live server
+	// (Kubernetes, an Evidence Server, an SLO or service-map source or a registry). Only a live server
 	// serves the change topics and lets an agent subscribe to them.
 	Live bool
 	// Refresh is how often a live server reads Src while an agent
@@ -113,7 +113,7 @@ type RecordReader interface {
 	RecordAt(ctx context.Context, ref string) (*delivery.RecordAt, error)
 }
 
-// BundleMode serves one bundle's generated operations and pacto_skill.
+// BundleMode serves one bundle's generated operations and pacto_bundle_notes.
 type BundleMode struct {
 	Bundle *contract.Bundle
 	Opts   CapabilityOptions

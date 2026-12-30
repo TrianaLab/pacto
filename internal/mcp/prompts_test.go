@@ -18,7 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
-var promptNames = []string{"pacto_create_infrastructure", "pacto_promote", "pacto_investigate", "fix_problem", "fix_all_in_scope", "prepare_decision"}
+var promptNames = []string{"pacto_add_to_service", "pacto_promote", "pacto_investigate", "pacto_fix_problem", "pacto_fix_all_in_scope", "pacto_prepare_decision"}
 
 // pactoNames are the tool, prompt and change-topic names a text uses.
 var pactoNames = regexp.MustCompile(`pacto_[a-z_]+|pacto://changes/[a-z]+`)
@@ -87,24 +87,24 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 			namesOnlyServed(t, name+" "+p, promptOn(t, server, p, map[string]string{"service": "orders"}), "\n", s)
 		}
 	}
-	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_create_infrastructure", nil)
+	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_add_to_service", nil)
 	if !strings.Contains(text, "pacto_delivery_operation_plan"+notServedHere) || !strings.Contains(text, tasks.RestartCommand("<registry>")) ||
 		!strings.Contains(text, "--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>") {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
-	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_create_infrastructure", nil)
+	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_add_to_service", nil)
 	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, tasks.AskRestart + tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
 	}
-	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil), notServedHere) {
+	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_add_to_service", nil), notServedHere) {
 		t.Error("a live delivery server's create prompt says a step is not served")
 	}
 }
 
 func TestCreatePromptFollowsPattern(t *testing.T) {
-	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", map[string]string{"service": "orders", "offering": "postgresql"})
+	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_add_to_service", map[string]string{"service": "orders", "offering": "postgresql"})
 	at := func(s string) int {
 		i := strings.Index(text, s)
 		if i < 0 {
@@ -123,7 +123,7 @@ func TestCreatePromptFollowsPattern(t *testing.T) {
 }
 
 func TestCreatePromptUsesPlanGateAndTunableOnly(t *testing.T) {
-	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_create_infrastructure", nil)
+	text := promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_add_to_service", nil)
 	for _, want := range []string{"Values marked x-pacto-tier contract are set once for every environment", "never invent a value with no default and no enum",
 		"Proceed when predicted reads Proceeds or Held and no entry in verdicts", heldOnUnknown, "act on the refusal code's next step", "type delivery.pacto.trianalab.io/provision",
 		"checkout of <service>"} {
@@ -384,8 +384,8 @@ func TestFlowPromptsCarrySteps(t *testing.T) {
 			stepsMatchText(t, server, name)
 		}
 	}
-	if calls, _ := promptSteps(t, live, "fix_problem", map[string]string{"code": "X"}); calls != nil {
-		t.Errorf("fix_problem: %+v", calls)
+	if calls, _ := promptSteps(t, live, "pacto_fix_problem", map[string]string{"code": "X"}); calls != nil {
+		t.Errorf("pacto_fix_problem: %+v", calls)
 	}
 }
 
@@ -437,7 +437,7 @@ func TestFlowPromptStepConditions(t *testing.T) {
 // refuses, and its operation steps run only on a running change.
 func TestCreateFlowStepsHold(t *testing.T) {
 	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
-	calls, _ := promptSteps(t, live, "pacto_create_infrastructure", map[string]string{"service": "payments"})
+	calls, _ := promptSteps(t, live, "pacto_add_to_service", map[string]string{"service": "payments"})
 	if !provisionStepsHold(calls) {
 		t.Errorf("create: %+v", calls)
 	}
@@ -537,7 +537,7 @@ func TestPlanFlowsProposeOnUnknown(t *testing.T) {
 		t.Errorf("planRefused = %q", planRefused)
 	}
 	live := mustNew("test", Authoring{}, liveDeliveryModes(t))
-	for name, args := range map[string]map[string]string{"pacto_create_infrastructure": {"service": "orders"}, "pacto_promote": {"service": "orders", "stage": "prod"}} {
+	for name, args := range map[string]map[string]string{"pacto_add_to_service": {"service": "orders"}, "pacto_promote": {"service": "orders", "stage": "prod"}} {
 		text := promptOn(t, live, name, args)
 		if !strings.Contains(text, heldOnUnknown) || strings.Contains(text, "Fail or Unknown") || strings.Contains(text, "reads Pass") {
 			t.Errorf("%s does not propose on Unknown:\n%s", name, text)

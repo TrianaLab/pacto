@@ -620,8 +620,8 @@ func TestFleetSearchHandler_Offering(t *testing.T) {
 	if res := callHandler(t, fleetSearchTool(), fleetSearchHandler(q), map[string]any{"offerings": "redis"}); !res.IsError {
 		t.Errorf("an undeclared argument = %s, want an error result", resultText(t, res))
 	}
-	if !strings.Contains(fleetInstructions, "platform offering") {
-		t.Error("the fleet instructions never mention a platform offering")
+	if !strings.Contains(fleetInstructions, "offering") {
+		t.Error("the fleet instructions never mention an offering")
 	}
 }
 

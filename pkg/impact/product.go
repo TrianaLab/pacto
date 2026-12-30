@@ -236,7 +236,7 @@ type Product struct {
 	// Offering and Providers name the offering of an offering event and its
 	// visible providers, each with its owner; Service is then the offering's
 	// own reference.
-	Offering  *fleet.EntityRef  `json:"offering,omitempty" doc:"The platform offering an offering event is about; service is then the same offering reference"`
+	Offering  *fleet.EntityRef  `json:"offering,omitempty" doc:"The offering an offering event is about; service is then the same offering reference"`
 	Providers []fleet.EntityRef `json:"providers,omitempty" doc:"The services that provide the offering of an offering event, each with its owner"`
 	// External and Pin are an external event's subject and range-pin YAML,
 	// as [Result.External] and [Result.Pin]; Service is then the external's

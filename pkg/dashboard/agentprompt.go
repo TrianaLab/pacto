@@ -10,15 +10,15 @@ import (
 )
 
 type agentPromptInput struct {
-	Name         string `query:"name" enum:"fix_problem,fix_all_in_scope,prepare_decision" required:"true" doc:"The prompt: fix_problem for one finding, refusal, attention item or next step; fix_all_in_scope for every problem in a scope; prepare_decision for what only a person decides"`
-	Code         string `query:"code" maxLength:"128" doc:"The code Pacto reported (fix_problem, prepare_decision)"`
+	Name         string `query:"name" enum:"pacto_fix_problem,pacto_fix_all_in_scope,pacto_prepare_decision" required:"true" doc:"The prompt: pacto_fix_problem for one finding, refusal, attention item or next step; pacto_fix_all_in_scope for every problem in a scope; pacto_prepare_decision for what only a person decides"`
+	Code         string `query:"code" maxLength:"128" doc:"The code Pacto reported (pacto_fix_problem, pacto_prepare_decision)"`
 	Subject      string `query:"subject" maxLength:"512" doc:"The entity or operation it is about, such as service/payments"`
 	Field        string `query:"field" maxLength:"512" doc:"The field or path it names"`
 	Message      string `query:"message" maxLength:"1024" doc:"What Pacto said"`
 	Next         string `query:"next" maxLength:"1024" doc:"The exact next step Pacto gave"`
 	AsOf         string `query:"asOf" maxLength:"64" doc:"When Pacto observed it"`
 	Completeness string `query:"completeness" enum:"complete,partial," doc:"How complete the evidence was"`
-	Scope        string `query:"scope" enum:"owner,domain,service," doc:"The scope of fix_all_in_scope"`
+	Scope        string `query:"scope" enum:"owner,domain,service," doc:"The scope of pacto_fix_all_in_scope"`
 	Key          string `query:"key" maxLength:"512" doc:"The owner key, business domain or service name of the scope"`
 }
 

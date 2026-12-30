@@ -13,7 +13,7 @@ type TeamLink struct {
 	Dependencies int    `json:"dependencies" doc:"Distinct service-to-service dependencies between the two teams, declared or observed"`
 }
 
-// TeamOffering is one platform offering a team's services depend on.
+// TeamOffering is one offering a team's services depend on.
 type TeamOffering struct {
 	Offering string `json:"offering"`
 	Services int    `json:"services" doc:"The team's services that depend on a provider of the offering"`
@@ -23,7 +23,7 @@ type TeamOffering struct {
 type TeamRelations struct {
 	Callers   []TeamLink     `json:"callers" doc:"The teams whose services depend on the team's, most dependencies first"`
 	Callees   []TeamLink     `json:"callees" doc:"The teams the team's services depend on, most dependencies first"`
-	Offerings []TeamOffering `json:"offerings" doc:"The platform offerings the team's services depend on, most services first"`
+	Offerings []TeamOffering `json:"offerings" doc:"The offerings the team's services depend on, most services first"`
 }
 
 // teamSide is the team a service belongs to: its canonical owner key and

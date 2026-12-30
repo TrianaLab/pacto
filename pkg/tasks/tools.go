@@ -36,7 +36,7 @@ var Families = []Family{
 			"pacto_delivery_refusals", "pacto_delivery_steps", "pacto_delivery_trust"}},
 	{"Catalog", "read one revision of a discovered catalog by its full identity", []string{"pacto_catalog_revision"}},
 	{"This server", "what this server serves to you, a report on a tool or prompt that failed you and, on a bundle server, that bundle's own domain skills",
-		[]string{"pacto_capabilities", "pacto_feedback", "pacto_skill"}},
+		[]string{"pacto_capabilities", "pacto_feedback", "pacto_bundle_notes"}},
 }
 
 // familyModes are the pacto mcp flag each family needs; a family missing
@@ -48,7 +48,7 @@ var familyModes = map[string]string{"Registry writes": "--publish", "Fleet reads
 var toolModes = map[string]string{
 	"pacto_block_drafts":   "--registry <registry>",
 	"pacto_block_withdraw": "--registry <registry>",
-	"pacto_skill":          "<bundle-ref>",
+	"pacto_bundle_notes":   "<bundle-ref>",
 	// Served only beside the source each reads (unified audit W25): the
 	// Audit log reads the repositories --oci names, the members the hub's
 	// clusterjoins the detected installation holds.

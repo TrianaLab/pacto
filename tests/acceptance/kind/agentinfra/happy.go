@@ -22,7 +22,7 @@ const (
 	// agentClient is the implementation name the agent dials with: the
 	// dashboard logs it as client on every tool call.
 	agentClient   = "pacto-e2e-agent"
-	infraPrompt   = "pacto_create_infrastructure"
+	infraPrompt   = "pacto_add_to_service"
 	changesURI    = "pacto://changes/delivery"
 	typeProvision = "delivery.pacto.trianalab.io/provision"
 	// The waits on a person or on the cluster, generous for a loaded runner.

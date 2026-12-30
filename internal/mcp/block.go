@@ -450,9 +450,8 @@ func registerBlockPlan(server *mcpsdk.Server, b *BlockMode, plans *blockPlans) {
 			"(call a service), or remove_configuration_refs and remove_dependencies (detach). " +
 			"Example over the starter catalog (each <offering> ref is the ref pacto_block_list answers; " +
 			"ask the person for storageLocation and hosts): a database, a nightly backup on it and a route through the shared gateway edge-gateway is edit " +
-			block.ServiceEditNoTLSExample + ". " + block.RuleExampleTiers + " " + block.RuleSharedTLS + " " +
-			block.RuleBackup + " " + block.RuleAttach + " " + block.RuleGateway + " " + block.RuleFieldOwners + " " +
-			"For infrastructure from an offering, follow the pacto_create_infrastructure prompt. " + block.RuleImpact + draftsNote(b),
+			block.ServiceEditNoTLSExample + ". " + block.RuleExampleTiers + " " + block.RulesWhereMCP + " " + block.RuleFieldOwners + " " +
+			"For infrastructure from an offering, follow the pacto_add_to_service prompt. " + block.RuleImpact + draftsNote(b),
 		InputSchema: inputSchema(map[string]property{
 			"kind":         {Type: "string", Description: "The block's kind, one of: " + kindsDoc(b)},
 			"name":         {Type: "string", Description: "The block's name; with kind service and no start, the service's repository under registry (orders reads <registry>/orders) or its full oci://host/path"},
@@ -566,7 +565,7 @@ func registerBlockPublish(server *mcpsdk.Server, b *BlockMode, plans *blockPlans
 		Annotations: writes(false, false, true),
 		Description: "Publish the plan pacto_block_plan answered, by its intent digest. Every MCP caller is an agent, so it writes a draft " +
 			"a person accepts, on behalf of the person you name; acceptCommand, when the draft has one, is the exact command that person runs. " +
-			block.RuleTwoPeople + " A publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_create_infrastructure prompt. " +
+			block.RuleTwoPeople + " A publish never follows an edit by reference. " + block.RuleDeliver + " For infrastructure, follow the pacto_add_to_service prompt. " +
 			"A plan needing a person publishes nothing (a kept pending draft: written true); " +
 			"the answer is the decision to prepare for them; once approved, plan again. " +
 			"Without a signer an agent may use here, publish, preview, extend and discard refuse SignerUnavailable and write nothing (planning never does): " +
@@ -817,7 +816,14 @@ func blockDetail(ctx context.Context, bm *BlockMode, req *mcpsdk.CallToolRequest
 	case "suite":
 		return map[string]any{"ref": ref, "suite": b.Suite}, nil
 	}
-	return app.BlockDetail(b, idx.Providers).WithSummary(bm.Kernel.Summary(ctx, b)), nil
+	v := app.BlockDetail(b, idx.Providers).WithSummary(bm.Kernel.Summary(ctx, b))
+	if rules := bm.Kernel.RulesFor(ctx, b); rules != nil {
+		return struct {
+			app.BlockView
+			Rules []string `json:"rules"`
+		}{v, rules}, nil
+	}
+	return v, nil
 }
 
 // pagedDetail says detail d pages with cursor and page_size.

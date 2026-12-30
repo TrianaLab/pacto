@@ -2237,7 +2237,7 @@ pacto delivery refusals [flags]
 **Flags:**
 
 ```
-      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts pacto_fix_problem, pacto_fix_all_in_scope and pacto_prepare_decision), instead of the answer
   -h, --help[=true|false]           help for refusals
       --registry string             on a hub: also read the requests its members refused, from the request streams of the members that publish to this registry
 ```
@@ -2828,7 +2828,7 @@ pacto fleet attention [flags]
 **Flags:**
 
 ```
-      --agent-prompt[=true|false]           print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer (with --by-category)
+      --agent-prompt[=true|false]           print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts pacto_fix_problem, pacto_fix_all_in_scope and pacto_prepare_decision), instead of the answer (with --by-category)
       --business-domain string              exact business domain, (none) for none or (unknown) for unknown
       --by-category[=true|false]            report services and targets needing attention
       --category string                     attention category
@@ -3002,7 +3002,7 @@ pacto fleet explain <subject> [flags]
 **Flags:**
 
 ```
-      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts pacto_fix_problem, pacto_fix_all_in_scope and pacto_prepare_decision), instead of the answer
       --cursor string               continue from the nextCursor of an earlier --output-format json answer, with the same filters; it answers while the sources read the same content
       --detail string               summary (the default) prints 5 items a list; full prints a page of --page-size items a list
   -h, --help[=true|false]           help for explain
@@ -3717,7 +3717,7 @@ pacto logout <registry> [flags]
 
 Starts a Model Context Protocol (MCP) server exposing Pacto tools for AI agents. Supports stdio (default) and HTTP transports.
 
-When a bundle reference (local directory or oci:// ref) is given, the server also exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, plus a pacto_skill tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API is served as curated tools (--fleet, --delivery), unless --allow-self-api.
+When a bundle reference (local directory or oci:// ref) is given, the server also exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, plus a pacto_bundle_notes tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API is served as curated tools (--fleet, --delivery), unless --allow-self-api.
 
 With --root, the server exposes a read-only contract catalog: the given roots plus their dependency closure, resolved once at startup and then frozen, so the session keeps its startup view even when a registry tag moves. Roots that fail to resolve stay visible as partial knowledge. The catalog grants no authorization and executes nothing.
 
@@ -3735,7 +3735,7 @@ Every block an agent writes goes through the building-block tools (pacto_block_l
 
 A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. Call pacto_capabilities to learn what a server serves.
 
-Agent tool families and the server that serves them: Contract files (every pacto mcp over stdio but --publish and --root), Registry writes (pacto mcp --publish), Building blocks (every pacto mcp over stdio but --publish and --root; pacto_block_drafts: pacto mcp --registry &lt;registry&gt;; pacto_block_withdraw: pacto mcp --registry &lt;registry&gt;), Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp --fleet --k8s --detected k8s:&lt;namespace&gt;/&lt;release&gt;; pacto_fleet_audit: pacto mcp --fleet --oci &lt;repository&gt;), Delivery (pacto mcp --delivery), Catalog (pacto mcp --root &lt;ref&gt;), This server (every pacto mcp over stdio but --publish and --root; pacto_skill: pacto mcp &lt;bundle-ref&gt;). pacto mcp --publish serves Registry writes, Contract files and pacto_capabilities; pacto mcp --root &lt;ref&gt; serves Catalog alone. --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;. There &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
+Agent tool families and the server that serves them: Contract files (every pacto mcp over stdio but --publish and --root), Registry writes (pacto mcp --publish), Building blocks (every pacto mcp over stdio but --publish and --root; pacto_block_drafts: pacto mcp --registry &lt;registry&gt;; pacto_block_withdraw: pacto mcp --registry &lt;registry&gt;), Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp --fleet --k8s --detected k8s:&lt;namespace&gt;/&lt;release&gt;; pacto_fleet_audit: pacto mcp --fleet --oci &lt;repository&gt;), Delivery (pacto mcp --delivery), Catalog (pacto mcp --root &lt;ref&gt;), This server (every pacto mcp over stdio but --publish and --root; pacto_bundle_notes: pacto mcp &lt;bundle-ref&gt;). pacto mcp --publish serves Registry writes, Contract files and pacto_capabilities; pacto mcp --root &lt;ref&gt; serves Catalog alone. --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;. There &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
 
 ```
 pacto mcp [bundle-ref] [flags]
@@ -3852,7 +3852,7 @@ A bundle reference, `--fleet` and `--delivery` add their tools to the default se
 | Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
 | Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
 | This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
-| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+| This server | `pacto_bundle_notes` | `pacto mcp <bundle-ref>` |
 
 `pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
 <!-- /pacto:tools -->
@@ -4298,7 +4298,7 @@ pacto validate [dir | oci://ref] [flags]
 **Flags:**
 
 ```
-      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts fix_problem, fix_all_in_scope and prepare_decision), instead of the answer
+      --agent-prompt[=true|false]   print a copy-ready agent prompt for each problem this command reports, the task alone (the MCP prompts pacto_fix_problem, pacto_fix_all_in_scope and pacto_prepare_decision), instead of the answer
       --block[=true|false]          check a block's document and the values it sets, as pacto validate does
       --closure[=true|false]        also check every contract in the dependency closure against the policies this contract resolves. Fails when a dependency cannot be resolved and warns about deprecated interfaces of direct dependencies. Fetches each dependency once
   -h, --help[=true|false]           help for validate

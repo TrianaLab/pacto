@@ -21,7 +21,7 @@
 #
 # AGENT_INFRA_PHASES (comma separated, no default here: the ci.mk targets set
 # it) picks the phases out of PHASES:
-#   happy: the agent reads pacto_create_infrastructure and calls its tools in
+#   happy: the agent reads pacto_add_to_service and calls its tools in
 #     order; reads the consumable postgresql row (asOf, completeness, snippet);
 #     asks pacto_block_plan for invoices from the golden path, which the
 #     dashboard's /mcp answers as the agent's draft that waits for a person, so

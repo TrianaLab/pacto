@@ -659,11 +659,11 @@ installation's owner policy, read from the signed target snapshots in
 
 ` + wrapHelp(block.RuleValues) + `
 
-` + wrapHelp(block.RuleBackup+" "+block.RuleAttach+" "+block.RuleGateway+" "+block.RuleOfferingsCLI) + `
+` + wrapHelp(block.RulesWhereCLI+" "+block.RuleOfferingsCLI) + `
 
 ` + wrapHelp(block.RuleFieldOwners) + `
 
-` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers+" "+block.RuleSharedTLS) + `
+` + wrapHelp("The example below is the one pacto_block_plan shows. "+block.RuleExampleTiers) + `
 
 upgrade-origin:<ref> (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin

@@ -197,7 +197,7 @@ from the task registry like the [MCP reference](mcp-reference.md#which-server-se
 | Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
 | Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
 | This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
-| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+| This server | `pacto_bundle_notes` | `pacto mcp <bundle-ref>` |
 
 `pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
 <!-- /pacto:tools -->
@@ -273,13 +273,13 @@ where it runs.
   or evidence that raised an item and out to the consumers it affects.
 - `pacto_promote` reads a service's readiness, plans the promote, names the
   consumers it affects, proposes it and follows the outcome.
-- `pacto_create_infrastructure` finds an offering, adds it to the contract
+- `pacto_add_to_service` finds an offering, adds it to the contract
   with tunable parameters only, plans the provision and goes on only when its
   gates pass.
 
-Three more hand your agent one problem (`fix_problem`), every problem in an
-owner, domain or service (`fix_all_in_scope`) or a decision only a person
-takes (`prepare_decision`). They carry the task alone, never a server or a
+Three more hand your agent one problem (`pacto_fix_problem`), every problem in an
+owner, domain or service (`pacto_fix_all_in_scope`) or a decision only a person
+takes (`pacto_prepare_decision`). They carry the task alone, never a server or a
 token. `--agent-prompt` on `pacto fleet attention --by-category` and `pacto fleet explain` and
 the dashboard's `/api/agent-prompt` give the same text, so you can paste an
 ask into any agent.

@@ -2371,7 +2371,7 @@ func readableRevision(r *ContractRevision) bool {
 	return r.Contract != nil && (!r.validated || r.Valid)
 }
 
-// deriveOffering sets a service's platform offering and summary by the rule
+// deriveOffering sets a service's offering and summary by the rule
 // businessDomainOf documents. Sources that report different offerings leave it
 // with none and an OFFERING_CONFLICT limitation; different summaries leave it
 // with none and no limitation.
@@ -2390,12 +2390,12 @@ func offeringConflict(name string, conflict []string) []Limitation {
 	}
 	return []Limitation{{
 		Code: LimitationOfferingConflict, Source: "fleet",
-		Message: "no contract revision of " + name + " declares a platform offering and the sources observing its operational targets report different ones (" +
+		Message: "no contract revision of " + name + " declares an offering and the sources observing its operational targets report different ones (" +
 			strings.Join(conflict, ", ") + "), so it has none",
 	}}
 }
 
-// offeringOf is a service's platform offering, where its membership comes from
+// offeringOf is a service's offering, where its membership comes from
 // (ProvenanceDeclared when a revision declares it, ProvenanceObserved when only
 // its targets report it, empty with no offering) and the offerings its sources
 // disagree on; the offering rule is the business-domain slug rule. A golden
@@ -3789,7 +3789,7 @@ func resolveDepService(snap *FleetSnapshot, fromDomain string, dep contract.Depe
 	return key, key != ""
 }
 
-// offeringProviderAt is the provider of a platform offering that dep names,
+// offeringProviderAt is the provider of an offering that dep names,
 // published at the repository dep's ref names, in any domain; "" when none
 // or more than one is. An offering lives in the platform's repository, which is
 // rarely its consumer's domain, so a dependency on its provider resolves by

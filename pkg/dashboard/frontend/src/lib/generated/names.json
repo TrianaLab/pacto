@@ -70,6 +70,11 @@
       "flags": "i"
     },
     {
+      "rule": "create-infrastructure",
+      "word": "\\bpacto_create_infrastructure\\b",
+      "flags": ""
+    },
+    {
       "rule": "golden-path-alias",
       "word": "\\b(paved (road|path)s?|golden roads?|golden-path templates?)\\b",
       "flags": "i"
@@ -88,6 +93,11 @@
       "rule": "adapters-reporting",
       "word": "\\bAdapters reporting\\b",
       "flags": "i"
+    },
+    {
+      "rule": "has-no-attach",
+      "word": "\\bhas no attach\\b",
+      "flags": ""
     },
     {
       "rule": "temporary-environment",
@@ -152,6 +162,16 @@
     {
       "rule": "check-budget",
       "word": "--check-budget\\b",
+      "flags": ""
+    },
+    {
+      "rule": "pacto-skill",
+      "word": "\\bpacto_skill\\b",
+      "flags": ""
+    },
+    {
+      "rule": "unprefixed-prompt",
+      "word": "\\b(fix_problem|fix_all_in_scope|prepare_decision)\\b",
       "flags": ""
     }
   ],

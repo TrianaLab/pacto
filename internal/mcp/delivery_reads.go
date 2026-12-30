@@ -73,11 +73,11 @@ func withShowing(params map[string]property) map[string]property {
 var deliveryReadTools = []deliveryRead{
 	{route: "caller", description: "The caller as the API server names them, their actor class (human, agent, emergency access, read as \"break-glass\", or controller) and how it was decided, " +
 		"when they last logged in, whether a question that names no team has nobody who may answer it and whether owner teams narrow who may answer."},
-	{route: "inbox", description: "Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, " +
+	{route: "inbox", description: "Proposals whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, " +
 		"is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; " +
 		"a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services " +
 		"(every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. " +
-		"When the promoter proposes rungs for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm " +
+		"When the promoter proposes steps for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm " +
 		"command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.",
 		params: withShowing(map[string]property{
 			"held":        {Type: "integer", Description: "Where the page of held changes starts"},

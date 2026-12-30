@@ -6,6 +6,7 @@ pacto_block_plan
 pacto_block_publish
 pacto_block_test
 pacto_block_withdraw
+pacto_bundle_notes
 pacto_capabilities
 pacto_catalog_revision
 pacto_check
@@ -58,5 +59,4 @@ pacto_impact
 pacto_publish
 pacto_publish_plan
 pacto_schema
-pacto_skill
 pacto_stats
