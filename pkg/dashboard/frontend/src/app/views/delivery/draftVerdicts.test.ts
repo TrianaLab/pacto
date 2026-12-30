@@ -90,6 +90,20 @@ describe('the platform map panels show the server\'s verdict at the field', () =
     expect(api.blockPlan).toHaveBeenCalledWith(expect.objectContaining({ kind: 'ladder', name: 'platform-map' }));
   });
 
+  // owner decision 2026-12-30: a move that would make a cycle is held before the press with the server's reason
+  it('Move later is held with the plan\'s LadderCycle when the swap would make one, and only then', async () => {
+    const m = mapOf(ENV as never), d: EdDraft = edFrom(m);
+    d.ladders[0].path = ['dev', 'prod'];
+    // the server finds a cycle only in the swapped path (prod > dev), as another ladder runs dev > prod
+    api.blockPlan.mockImplementation(async (c: { values: { ladders: { path: string[] }[] } }) => plan(c.values.ladders[0].path[0] === 'prod' ? [{ code: 'LadderCycle', path: 'environments.prod', message: 'the environments take their versions from each other: prod > dev > prod' }] : []));
+    app = mount(LadderPanel, { target: document.body, props: { id: 'web', map: m, draft: d, first: 'definition' } });
+    flushSync();
+    const later = () => document.body.querySelector<HTMLButtonElement>('[data-ld-mv="web|0|1"]')!;
+    await vi.waitFor(() => expect(later().disabled).toBe(true));
+    expect(document.body.textContent).toContain('Not this way: the environments take their versions from each other: prod > dev > prod.');
+    expect(document.body.querySelector<HTMLButtonElement>('[data-ld-mv="web|1|-1"]')!.disabled, 'the same swap seen from the other step').toBe(true);
+  });
+
   it('a deleted ladder stays drawn with the plan\'s refusal of the delete while services follow it', async () => {
     const m = mapOf(ENV as never);
     api.blockPlan.mockImplementation(async (c: { values: { ladders: { name: string }[] } }) => plan(c.values.ladders.some((l) => l.name === 'web') ? [] : [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by orders and billing: assign them another ladder first' }]));
