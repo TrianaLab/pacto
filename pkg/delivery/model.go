@@ -1256,6 +1256,10 @@ type ApprovalRecord struct {
 	// Accepted names each Unknown the decision accepted (ApprovalSpec.Accepts).
 	// +optional
 	Accepted []UnknownCheck `json:"accepted,omitempty"`
+	// ApprovedPast names each failure the decision approved past
+	// (ApprovedPastFor), as its signed record names it.
+	// +optional
+	ApprovedPast []UnknownCheck `json:"approvedPast,omitempty"`
 }
 
 // PointerChange is the pointer before and after an operation.

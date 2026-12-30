@@ -2127,6 +2127,7 @@ api:
   BlameOutputBody:
     "approvals": {container: its fields have their own entries}
     "approvals[].accepted": {today: "none", home: {page: stage, section: blame}}
+    "approvals[].approvedPast": {today: "none", home: {page: stage, section: blame}}
     "approvals[].access": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "approvals[].accessAt": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "approvals[].accessSource": {today: "parent: BlamePanel", home: {page: stage, section: blame}}

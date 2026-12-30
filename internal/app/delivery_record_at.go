@@ -123,19 +123,20 @@ func peekApproval(bundle []byte) (delivery.ApprovalStatement, string, error) {
 }
 
 // ApprovalAcceptedAt is what the approval record at digest in repo accepts
-// (gate/check each, delivery.UnknownNames), read from its statement
-// (peekApproval): the truth an Audit log row's accepted is checked against,
-// while the row's verdict judges the signature.
-func ApprovalAcceptedAt(ctx context.Context, repo *remote.Repository, digest string) ([]string, error) {
+// and approves past (gate/check each, delivery.UnknownNames), read from its
+// statement (peekApproval): the truth an Audit log row's accepted and
+// approvedPast are checked against, while the row's verdict judges the
+// signature.
+func ApprovalAcceptedAt(ctx context.Context, repo *remote.Repository, digest string) (accepted, approvedPast []string, err error) {
 	bundle, err := deliveryrecord.Fetch(ctx, repo, digest, delivery.PredicateApproval)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	st, _, err := peekApproval(bundle)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return delivery.UnknownNames(st.Predicate.Accepted), nil
+	return delivery.UnknownNames(st.Predicate.Accepted), delivery.UnknownNames(st.Predicate.ApprovedPast), nil
 }
 
 // approvalAt verifies an approval record by who says they signed it, and
@@ -251,10 +252,13 @@ func (d *Delivery) IntentAt(ctx context.Context, ref string) (*delivery.IntentSt
 
 // ApproveIntent records a person's decision on the operation intent names,
 // signed keyless (signer) as issuer's san, and pushes it to the approvals
-// repository the intent names, with no cluster. It refuses an approver
+// repository the intent names, with no cluster. The intent carries no plan, so
+// the record approves past the failures past names, as written: the promoter
+// counts it only when they are every one the change asks a person to approve
+// past (delivery.ApprovedPastFor). It refuses an approver
 // ApproverIdentity calls an agent; whether the decision counts the promoter
 // decides, as for every keyless approval.
-func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentStatement, decision delivery.Decision, note string, accepts []delivery.UnknownCheck, signer delivery.Signer, issuer, san string) (delivery.ApprovalRecordRef, error) {
+func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentStatement, decision delivery.Decision, note string, accepts, past []delivery.UnknownCheck, signer delivery.Signer, issuer, san string) (delivery.ApprovalRecordRef, error) {
 	in := intent.Predicate.Intent
 	stream := in.Stage.Stream()
 	if intent.Predicate.Approvals == "" {
@@ -287,8 +291,9 @@ func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentSta
 	if err != nil {
 		return delivery.ApprovalRecordRef{}, err
 	}
-	return pushApproval(bounded, signer, repo, stream, caps.Referrers,
-		delivery.NewApprovalRecord(in.Stage, anchor.Digest.String(), op, spec, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, d.Now().UTC().Format(time.RFC3339)))
+	statement := delivery.NewApprovalRecord(in.Stage, anchor.Digest.String(), op, spec, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, d.Now().UTC().Format(time.RFC3339))
+	statement.Predicate.ApprovedPast = past
+	return pushApproval(bounded, signer, repo, stream, caps.Referrers, statement)
 }
 
 // pushApproval signs statement and pushes it, in mode, to repo, the

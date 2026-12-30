@@ -121,7 +121,7 @@ export async function readAuditPage(query: AuditQuery, page: number): Promise<{ 
 // holds more, the page says the oldest events are not in the view.
 export const AUD_WIDE = 1000;
 export const readAuditWide = (query: AuditQuery) => readAudit(query, undefined, AUD_WIDE);
-export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict, accepted: e.accepted ?? [] });
+export const verifyAudit = (e: AuditEvent) => api.auditVerify({ registry: e.registry, repository: e.repository, digest: e.digest, verdict: e.verdict, accepted: e.accepted ?? [], approvedPast: e.approvedPast ?? [] });
 // an export's times on the reader's clock with their offset, as every time on the page reads (unified audit round 1, U39,
 // RC34): the server writes UTC, and a file read beside the page would disagree by the reader's offset. A zero time
 // (0001-01-01, a dangling referrer's) stays as it is; verify parses either form.

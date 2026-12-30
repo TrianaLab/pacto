@@ -528,6 +528,20 @@ func TestViewApprovalRecordMismatchSkipped(t *testing.T) {
 	}
 }
 
+// TestViewApprovalApprovedPastMustBeTheChanges: a keyless record counts only when what it says it approved past is
+// every failure the change asks a person to approve past (delivery.ApprovedPastFor), no more and no less, so the
+// signed record never names a failure the decision did not face or leaves out one it did.
+func TestViewApprovalApprovedPastMustBeTheChanges(t *testing.T) {
+	e, o, ss, reg := heldKeylessEnv(t)
+	e.view("v", o, e.signedRef(reg, ss, alice, o, func(st *delivery.ApprovalStatement) {
+		st.Predicate.ApprovedPast = []delivery.UnknownCheck{{Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
+	}))
+	o = e.drive("p1")
+	if len(o.Status.Approvals) != 0 || !strings.Contains(o.Status.Message, "its signed record approves past budget/pacto.errorbudget, and the change asks a person to approve past no failure") {
+		t.Fatalf("a record approving past a failure the change does not hold on counted: %+v %q", o.Status.Approvals, o.Status.Message)
+	}
+}
+
 // TestViewApprovalSignedBeforeReholdDoesNotCount: a view is timed by its
 // verified signing time, never its creation, so a decision signed before the
 // operation was last held does not answer the new hold.

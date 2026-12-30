@@ -16,6 +16,9 @@ type Recheck struct {
 	// statement accepts (gate/check each, delivery.UnknownNames), the truth the event's Accepted must say.
 	Signed   bool
 	Accepted []string
+	// ApprovedPast is then what that statement approved past (gate/check each), the truth the event's ApprovedPast
+	// must say.
+	ApprovedPast []string
 }
 
 // Checker re-reads one exported event from its registry: whether the
@@ -54,6 +57,10 @@ func Verify(ctx context.Context, events []Event, check Checker) []Finding {
 			why = "unknown: the export says it accepts " + acceptedSaid(e.Accepted) + ", and the manifest names no signed approval statement to check it against"
 		case r.Signed && !slices.Equal(r.Accepted, e.Accepted):
 			why = fmt.Sprintf("the signed record accepts %s, the export says %s", acceptedSaid(r.Accepted), acceptedSaid(e.Accepted))
+		case !r.Signed && len(e.ApprovedPast) > 0:
+			why = "unknown: the export says it approves past " + pastSaid(e.ApprovedPast) + ", and the manifest names no signed approval statement to check it against"
+		case r.Signed && !slices.Equal(r.ApprovedPast, e.ApprovedPast):
+			why = fmt.Sprintf("the signed record approves past %s, the export says %s", pastSaid(r.ApprovedPast), pastSaid(e.ApprovedPast))
 		}
 		if why != "" {
 			out = append(out, Finding{Row: i + 1, Digest: e.Digest, Why: why})
@@ -68,4 +75,12 @@ func acceptedSaid(accepted []string) string {
 		return "no unknown"
 	}
 	return acceptedValue(accepted)
+}
+
+// pastSaid is approved past as a finding names it: "no failure" for none.
+func pastSaid(past []string) string {
+	if len(past) == 0 {
+		return "no failure"
+	}
+	return acceptedValue(past)
 }

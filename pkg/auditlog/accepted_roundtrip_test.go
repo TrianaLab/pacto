@@ -22,11 +22,14 @@ func (dsseSigner) Sign(_ context.Context, payloadType string, payload []byte) ([
 
 // TestAcceptedUnknownsRoundTrip: what a person accepted is carried, the same list, from the decision (ApprovalSpec)
 // through the signed approval record, its index annotations and the Audit log's event, and into the operation
-// record History reads (RecordApproval).
+// record History reads (RecordApproval). What it approved past (a known error budget below its minimum) is carried
+// the same way, beside it.
 func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 	accepts := []delivery.UnknownCheck{{Gate: delivery.StepGateVuln, Check: delivery.GateVulnerabilities}, {Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
 	names := []string{"vuln/" + delivery.GateVulnerabilities, "budget/" + delivery.GateErrorBudget}
 	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "ship", UID: "3b1e"}, Spec: delivery.OperationSpec{IntentDigest: "sha256:aa"}}
+	op.Status.Plan = &delivery.Plan{Verdicts: []delivery.Verdict{{Gate: delivery.GateErrorBudget, Result: delivery.Fail, Citation: map[string]string{"code": "ErrorBudgetLow"}}}}
+	past := []delivery.UnknownCheck{{Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
 	a := delivery.ApprovalSpec{Operation: "ship", OperationUID: "3b1e", IntentDigest: "sha256:aa", Decision: delivery.AcceptUnknown, By: "dana", Accepts: accepts}
 	stage := delivery.RecordStage{Cluster: "6c0d", Namespace: "billing", Name: "payments-prod", UID: "88f1"}
 	b, _, err := delivery.SignApproval(t.Context(), dsseSigner{}, delivery.NewApprovalRecord(stage, "sha256:"+strings.Repeat("a", 64), op, a, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, "2026-10-19T10:01:50Z"))
@@ -37,8 +40,8 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(opened.Predicate.Accepted, accepts) {
-		t.Fatalf("signed record accepted %v", opened.Predicate.Accepted)
+	if !slices.Equal(opened.Predicate.Accepted, accepts) || !slices.Equal(opened.Predicate.ApprovedPast, past) {
+		t.Fatalf("signed record accepted %v, approved past %v", opened.Predicate.Accepted, opened.Predicate.ApprovedPast)
 	}
 	d := desc("a1", ociindex.KindDecision, "", "dana", "payments", "", now.Add(-time.Hour))
 	for k, v := range deliveryrecord.ApprovalAnnotations(opened) {
@@ -58,9 +61,12 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 	if e.Action != "accept-unknown" || !slices.Equal(e.Accepted, names) || e.AcceptedSaid != want {
 		t.Fatalf("event action %q accepted %v said %q", e.Action, e.Accepted, e.AcceptedSaid)
 	}
+	if !slices.Equal(e.ApprovedPast, []string{"budget/" + delivery.GateErrorBudget}) || e.ApprovedPastSaid != "approving past the failure of the progressive rollout gate (pacto.errorbudget)" {
+		t.Fatalf("event approved past %v said %q", e.ApprovedPast, e.ApprovedPastSaid)
+	}
 	in := delivery.RecordInput{Operation: op, Approvals: map[string]delivery.ApprovalSpec{"ok": a}}
-	in.Operation.Status.Approvals = []delivery.ApprovalRecord{{Name: "ok", By: a.By, Decision: a.Decision, Accepted: a.Accepts}}
-	if got := delivery.NewOperationRecord(in).Predicate.Approvals; len(got) != 1 || !slices.Equal(got[0].Accepted, accepts) {
+	in.Operation.Status.Approvals = []delivery.ApprovalRecord{{Name: "ok", By: a.By, Decision: a.Decision, Accepted: a.Accepts, ApprovedPast: delivery.ApprovedPastFor(op.Status, a.Decision)}}
+	if got := delivery.NewOperationRecord(in).Predicate.Approvals; len(got) != 1 || !slices.Equal(got[0].Accepted, accepts) || !slices.Equal(got[0].ApprovedPast, past) {
 		t.Fatalf("operation record approvals %+v", got)
 	}
 }
@@ -91,11 +97,11 @@ func TestAcceptedSurvivesItsCodecs(t *testing.T) {
 	}
 	for _, format := range []string{FormatNDJSON, FormatCSV} {
 		var b strings.Builder
-		if err := Write(&b, format, []Event{{Digest: "sha256:a", Verdict: VerdictVerified, Accepted: names}}); err != nil {
+		if err := Write(&b, format, []Event{{Digest: "sha256:a", Verdict: VerdictVerified, Accepted: names, ApprovedPast: names}}); err != nil {
 			t.Fatal(err)
 		}
 		got, err := ReadExport(strings.NewReader(b.String()))
-		if err != nil || len(got) != 1 || !slices.Equal(got[0].Accepted, names) {
+		if err != nil || len(got) != 1 || !slices.Equal(got[0].Accepted, names) || !slices.Equal(got[0].ApprovedPast, names) {
 			t.Fatalf("%s export reads back %+v %v, want %q", format, got, err, names)
 		}
 	}

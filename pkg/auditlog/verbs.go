@@ -159,6 +159,21 @@ func AcceptedWords(accepted []string) string {
 	if len(accepted) == 0 {
 		return ""
 	}
+	return "accepting the " + words.Plural(len(accepted), "unknown", "unknowns") + " " + checksSaid(accepted)
+}
+
+// ApprovedPastWords is what an approval approved past (Event.ApprovedPast, gate/check each), in AcceptedWords' form:
+// "approving past the failure of the progressive rollout gate (pacto.errorbudget)"; "" when it approved past none.
+func ApprovedPastWords(past []string) string {
+	if len(past) == 0 {
+		return ""
+	}
+	return "approving past the " + words.Plural(len(past), "failure", "failures") + " " + checksSaid(past)
+}
+
+// checksSaid is gate/check names joined as a row reads them: "of <gate label> (<check>)" each, a check no step gate
+// files as itself.
+func checksSaid(accepted []string) string {
 	parts := make([]string, len(accepted))
 	for i, a := range accepted {
 		gate, check, ok := strings.Cut(a, "/")
@@ -172,7 +187,7 @@ func AcceptedWords(accepted []string) string {
 	if n := len(parts); n > 1 {
 		list = strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
 	}
-	return "accepting the " + words.Plural(len(accepted), "unknown", "unknowns") + " " + list
+	return list
 }
 
 // Group is the kind of action an event's action is: the one grouping the

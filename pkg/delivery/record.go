@@ -139,6 +139,9 @@ type RecordApproval struct {
 	// Accepted names each Unknown the decision accepted, by step gate and
 	// check; empty for a reject and in a record from an earlier promoter.
 	Accepted []UnknownCheck `json:"accepted,omitempty"`
+	// ApprovedPast names each failure the decision approved past, by step
+	// gate and check; empty for a reject and in a record from an earlier promoter.
+	ApprovedPast []UnknownCheck `json:"approvedPast,omitempty"`
 }
 
 // RecordOutcome is how the operation ended.
@@ -353,5 +356,5 @@ func looksSecret(b []byte) []int {
 func approvalOf(a ApprovalRecord, uid string) RecordApproval {
 	return RecordApproval{By: a.By, Decision: a.Decision, Operation: uid, AuthTime: a.AuthTime, Note: a.Note,
 		ClassifiedBy: a.ClassifiedBy, Access: a.Access, AccessSource: a.AccessSource, AccessAt: a.AccessAt,
-		Record: a.Record, Signer: a.Signer, Accepted: a.Accepted}
+		Record: a.Record, Signer: a.Signer, Accepted: a.Accepted, ApprovedPast: a.ApprovedPast}
 }

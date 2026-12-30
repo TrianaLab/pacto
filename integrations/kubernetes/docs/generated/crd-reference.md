@@ -168,6 +168,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.approvals[].access` | `string` | no |  |  | Access is what let the approver decide, such as "update deployments/checkout in payments". |
 | `status.approvals[].accessAt` | `string` | no |  |  | AccessAt is when Access was answered (RFC 3339). |
 | `status.approvals[].accessSource` | `string` | no |  |  | AccessSource is who answered Access: subject-access-review or self-subject-access-review. |
+| `status.approvals[].approvedPast` | `[]object` | no |  |  | ApprovedPast names each failure the decision approved past (ApprovedPastFor), as its signed record names it. |
+| `status.approvals[].approvedPast[].check` | `string` | yes |  |  |  |
+| `status.approvals[].approvedPast[].gate` | `string` | no |  |  |  |
 | `status.approvals[].authTime` | `string` | no |  |  |  |
 | `status.approvals[].by` | `string` | yes |  |  |  |
 | `status.approvals[].classifiedBy` | `string` | no |  |  | ClassifiedBy is how the approver was classified as a person. |

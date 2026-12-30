@@ -834,7 +834,7 @@ export const api = {
     return { text: data, rows: Number(response.headers.get('X-Pacto-Rows') ?? 0) };
   },
   /** Re-reads one event from its registry: still there, and its verdict now. */
-  auditVerify: (body: { registry: string; repository: string; digest: string; verdict: string; accepted: string[] }): Promise<AuditVerifyAnswer> =>
+  auditVerify: (body: { registry: string; repository: string; digest: string; verdict: string; accepted: string[]; approvedPast: string[] }): Promise<AuditVerifyAnswer> =>
     unwrap(client.POST('/api/audit/verify', { body })),
 
   // ── Session: who the dashboard acts as and how people sign in. ──

@@ -872,6 +872,9 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 	cmd.Flags().String("decision", "", "your decision, always named: approve, reject or accept-unknown")
 	cmd.Flags().StringArray("accept-unknown", nil, "an Unknown your decision accepts, by its check (or gate/check when two gates share the check); "+
 		"repeat it for each one: an approve or accept-unknown names every unknown the change asks a person to accept, and is refused before any login otherwise")
+	cmd.Flags().StringArray("approve-past", nil, "with --intent: a failure your decision approves past (a low error budget, a failed earlier wave), by gate/check; "+
+		"repeat it for each one, as the hold names them: the intent carries no plan, so the promoter counts the decision only when it names every one. "+
+		"With an operation name Pacto reads them from the operation, and the signed record names each")
 	cmd.Flags().String("note", "", "why, for the record")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer the cluster trusts, to log in again with (also PACTO_DELIVERY_OIDC_ISSUER_URL)")
 	cmd.Flags().String("oidc-client-id", "pacto-approve", "OpenID Connect client used only for approvals, never by a kubeconfig "+
@@ -913,6 +916,7 @@ func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, 
 	if err != nil {
 		return err
 	}
+	past := delivery.ApprovedPastFor(o.Status, delivery.Decision(decision))
 	if keyless, _ := cmd.Flags().GetBool("keyless"); keyless {
 		// An operation, Stage or policy it cannot read keeps the
 		// cluster path, which says what is wrong.
@@ -921,7 +925,7 @@ func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, 
 		if err == nil {
 			var signer delivery.PersonSigner
 			if signer, why = approveRoute(policy, st, v.GetString("delivery.oidc-issuer-url")); why == "" {
-				return approveKeyless(cmd, v, d, c, signer, st, decision, ns, op, note, accepts)
+				return approveKeyless(cmd, v, d, c, signer, st, decision, ns, op, note, accepts, past)
 			}
 		}
 		if v.GetBool("verbose") {
@@ -943,7 +947,7 @@ func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, 
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s/%s as Approval %s%s\n", decision, ns, op, name, acceptingSaid(accepts))
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s/%s as Approval %s%s\n", decision, ns, op, name, acceptingSaid(accepts, past))
 	return nil
 }
 
@@ -987,13 +991,18 @@ func unknownsNamed(values []string, want []delivery.UnknownCheck) []delivery.Unk
 	return out
 }
 
-// acceptingSaid is what a recorded decision accepted, after the operation it
-// names: ", accepting 2 unknowns: vuln/pacto.vulnerabilities, ...", "" for none.
-func acceptingSaid(accepts []delivery.UnknownCheck) string {
-	if len(accepts) == 0 {
-		return ""
+// acceptingSaid is what a recorded decision accepted and approved past, after
+// the operation it names: ", accepting 2 unknowns: vuln/pacto.vulnerabilities,
+// ..., approving past 1 failure: budget/pacto.errorbudget", "" for none.
+func acceptingSaid(accepts, past []delivery.UnknownCheck) string {
+	out := ""
+	if len(accepts) > 0 {
+		out += ", accepting " + words.Count(len(accepts), "unknown", "unknowns") + ": " + strings.Join(delivery.UnknownNames(accepts), ", ")
 	}
-	return ", accepting " + words.Count(len(accepts), "unknown", "unknowns") + ": " + strings.Join(delivery.UnknownNames(accepts), ", ")
+	if len(past) > 0 {
+		out += ", approving past " + words.Count(len(past), "failure", "failures") + ": " + strings.Join(delivery.UnknownNames(past), ", ")
+	}
+	return out
 }
 
 func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {
@@ -1346,7 +1355,7 @@ func approvalCell(a delivery.RecordApproval) string {
 	case a.ClassifiedBy != "":
 		why += "; access not recorded"
 	}
-	return strings.TrimSpace(fmt.Sprintf("%s %s (%s) %s", a.By, a.Decision, why, a.Note))
+	return strings.TrimSpace(fmt.Sprintf("%s %s%s (%s) %s", a.By, a.Decision, acceptingSaid(a.Accepted, a.ApprovedPast), why, a.Note))
 }
 
 // causeCell is why a change was raised, in a few words: its reason, else the

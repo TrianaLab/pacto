@@ -81,7 +81,7 @@ func withAuditFake(t *testing.T) {
 	}, down: map[string]bool{"eu.acme.io/down": true}}
 	read := auditApprovalAccepted
 	t.Cleanup(func() { auditApprovalAccepted = read })
-	auditApprovalAccepted = func(context.Context, string, string) ([]string, error) { return nil, nil } // the approval accepted none
+	auditApprovalAccepted = func(context.Context, string, string) ([]string, []string, error) { return nil, nil, nil } // the approval accepted none
 	reg, verdict := auditRegistry, auditVerdict
 	auditRegistry = func() ociindex.Registry { return fake }
 	auditVerdict = func() func(context.Context, string, string) string {
@@ -279,13 +279,13 @@ func TestDashboardAuditIndexesTheDashboardRepositories(t *testing.T) {
 	// an approval record is checked against what its signed statement accepts, read from the record itself
 	read := auditApprovalAccepted
 	t.Cleanup(func() { auditApprovalAccepted = read })
-	auditApprovalAccepted = func(_ context.Context, path, digest string) ([]string, error) {
+	auditApprovalAccepted = func(_ context.Context, path, digest string) ([]string, []string, error) {
 		if path != "ghcr.io/acme/payments" || digest != auditDigest("b") {
 			t.Fatalf("read the signed record of %s@%s", path, digest)
 		}
-		return []string{"vuln/pacto.vulnerabilities"}, nil
+		return []string{"vuln/pacto.vulnerabilities"}, []string{"budget/pacto.errorbudget"}, nil
 	}
-	if r, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("b")}); !r.Signed || !slices.Equal(r.Accepted, []string{"vuln/pacto.vulnerabilities"}) || err != nil {
+	if r, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("b")}); !r.Signed || !slices.Equal(r.Accepted, []string{"vuln/pacto.vulnerabilities"}) || !slices.Equal(r.ApprovedPast, []string{"budget/pacto.errorbudget"}) || err != nil {
 		t.Fatalf("approval check = %+v %v", r, err)
 	}
 	if auditRegistry = defaultAuditRegistry; auditRegistry() == nil {

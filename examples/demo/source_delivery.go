@@ -1842,7 +1842,8 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 	_, by := c.Policy.ClassifyBy(c.Identity)
 	rec := delivery.ApprovalRecord{Name: approval, By: c.User, Decision: decision, Note: note, AuthTime: c.AuthTime,
 		ClassifiedBy: by, Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At,
-		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}, Accepted: accepts}
+		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}, Accepted: accepts,
+		ApprovedPast: delivery.ApprovedPastFor(o.Status, decision)}
 	if signer == "recorder" {
 		rec.Signer.OnBehalfOf = &delivery.ApprovalBehalf{User: c.User, Verified: "admission"}
 	}

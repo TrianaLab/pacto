@@ -298,7 +298,7 @@ func TestCSVExportKeepsWhereAndReadsAnOlderHeader(t *testing.T) {
 	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod", Accepted: []string{"vuln/a", "budget/b"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster,accepted") {
+	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster,accepted,approvedPast") {
 		t.Fatalf("header = %q", head)
 	}
 	back, err := ReadExport(&b)
@@ -385,6 +385,20 @@ func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 	if len(got) != 5 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") ||
 		got[3].Row != 6 || !strings.Contains(got[3].Why, "the export says no unknown") || got[4].Row != 7 || !strings.HasPrefix(got[4].Why, "unknown: the export says it accepts") {
 		t.Fatalf("findings = %+v", got)
+	}
+	// what an approval approved past is checked as what it accepted is: h matches its signed record, i drops the
+	// failure the record approved past, j says one with no signed approval to check it against
+	past := []string{"budget/pacto.errorbudget"}
+	got = Verify(t.Context(), []Event{{Digest: "h", Verdict: VerdictVerified, ApprovedPast: past}, {Digest: "i", Verdict: VerdictVerified}, {Digest: "j", Verdict: VerdictVerified, ApprovedPast: past}},
+		func(_ context.Context, e Event) (Recheck, error) {
+			if e.Digest == "j" {
+				return Recheck{Present: true, Verdict: VerdictVerified}, nil
+			}
+			return Recheck{Present: true, Verdict: VerdictVerified, Signed: true, ApprovedPast: past}, nil
+		})
+	if len(got) != 2 || got[0].Row != 2 || !strings.Contains(got[0].Why, "approves past [\"budget/pacto.errorbudget\"], the export says no failure") ||
+		got[1].Row != 3 || !strings.HasPrefix(got[1].Why, "unknown: the export says it approves past") {
+		t.Fatalf("approved-past findings = %+v", got)
 	}
 }
 

@@ -40,4 +40,13 @@ describe('AudRow', () => {
     expect(a.textContent).toBe(`, ${said}`);
     expect(row().querySelector('[data-accepted]'), 'a row that accepted nothing says nothing').toBeNull();
   });
+  // an approval row says what its signed record approved past, in the served words (approvedPastSaid)
+  it('says what an approval approved past', () => {
+    const said = 'approving past the failure of the progressive rollout gate (pacto.errorbudget)';
+    const r = row({ ...(e as object), action: 'approved', words: 'approved', approvedPast: ['budget/pacto.errorbudget'], approvedPastSaid: said } as never);
+    const a = r.querySelector<HTMLElement>('.aud-l1 [data-approved-past]')!;
+    expect(a.dataset.approvedPast).toBe('1');
+    expect(a.textContent).toBe(`, ${said}`);
+    expect(row().querySelector('[data-approved-past]'), 'a row that approved past nothing says nothing').toBeNull();
+  });
 });

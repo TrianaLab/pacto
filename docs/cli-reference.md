@@ -1886,6 +1886,7 @@ pacto delivery approve [<operation>] [flags]
 
 ```
       --accept-unknown stringArray   an Unknown your decision accepts, by its check (or gate/check when two gates share the check); repeat it for each one: an approve or accept-unknown names every unknown the change asks a person to accept, and is refused before any login otherwise
+      --approve-past stringArray     with --intent: a failure your decision approves past (a low error budget, a failed earlier wave), by gate/check; repeat it for each one, as the hold names them: the intent carries no plan, so the promoter counts the decision only when it names every one. With an operation name Pacto reads them from the operation, and the signed record names each
       --decision string              your decision, always named: approve, reject or accept-unknown
       --fulcio-url string            Fulcio to get the signing certificate from, when the installation's signer names none (default "https://fulcio.sigstore.dev")
   -h, --help[=true|false]            help for approve

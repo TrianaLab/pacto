@@ -119,7 +119,11 @@ const (
 	// gate and check (gate/check), a JSON array (delivery.AcceptedAnnotation);
 	// absent when it accepted none.
 	AnnAccepted = "io.pacto.accepted"
-	AnnCreated  = "org.opencontainers.image.created"
+	// AnnApprovedPast is what an approval record approved past: each Fail
+	// a person may approve past by step gate and check, a JSON array as
+	// AnnAccepted is; absent when it approved past none.
+	AnnApprovedPast = "io.pacto.approvedPast"
+	AnnCreated      = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
@@ -167,6 +171,8 @@ type Fields struct {
 	Outcome string
 	// Accepted is what an approval accepted (AnnAccepted), or "".
 	Accepted string
+	// ApprovedPast is what an approval approved past (AnnApprovedPast), or "".
+	ApprovedPast string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -287,7 +293,7 @@ func defaultFields(d Descriptor) Fields {
 	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
 		kind = KindDecision
 	}
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Accepted: a[AnnAccepted]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Accepted: a[AnnAccepted], ApprovedPast: a[AnnApprovedPast]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

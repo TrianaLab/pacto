@@ -42,6 +42,10 @@ var csvWhere = []string{"environment", "cluster"}
 // a JSON array as its annotation is), read when present as csvWhere is.
 const csvAccepted = "accepted"
 
+// csvApprovedPast follows it: what an approval approved past
+// (Event.ApprovedPast), read when present as csvAccepted is.
+const csvApprovedPast = "approvedPast"
+
 // Collect reads every event f selects, past every page, newest first. It
 // refuses more than MaxExport events. The returned page is the first one, for
 // its counts and completeness.
@@ -73,10 +77,10 @@ func Write(w io.Writer, format string, events []Event) error {
 		return nil
 	case FormatCSV:
 		cw := csv.NewWriter(w)
-		_ = cw.Write(append(append(slices.Clone(csvHeader), csvWhere...), csvAccepted)) // errors surface in Flush
+		_ = cw.Write(append(append(slices.Clone(csvHeader), csvWhere...), csvAccepted, csvApprovedPast)) // errors surface in Flush
 		for _, e := range events {
 			_ = cw.Write([]string{e.Time.UTC().Format(time.RFC3339Nano), e.Registry, e.Repository, e.Digest, e.Subject, strconv.FormatBool(e.Dangling),
-				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster, acceptedValue(e.Accepted)})
+				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster, acceptedValue(e.Accepted), acceptedValue(e.ApprovedPast)})
 		}
 		cw.Flush()
 		return cw.Error()
@@ -145,6 +149,10 @@ func readCSV(br *bufio.Reader) ([]Event, error) {
 		if i, ok := col[csvAccepted]; ok {
 			e.Accepted = acceptedOf(row[i])
 			e.AcceptedSaid = AcceptedWords(e.Accepted)
+		}
+		if i, ok := col[csvApprovedPast]; ok {
+			e.ApprovedPast = acceptedOf(row[i])
+			e.ApprovedPastSaid = ApprovedPastWords(e.ApprovedPast)
 		}
 		if t := get("time"); t != "" && t != (time.Time{}).Format(time.RFC3339Nano) {
 			if e.Time, err = time.Parse(time.RFC3339Nano, t); err != nil {

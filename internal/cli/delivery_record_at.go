@@ -169,13 +169,18 @@ func approveIntent(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service,
 	}
 	// the intent carries no plan, so the values are read as written and the promoter checks them against the floor
 	accepts := unknownsNamed(values, nil)
-	r, err := c.ApproveIntent(cmd.Context(), in, delivery.Decision(decision), note, accepts, s, signer.Issuer, email)
+	pastValues, _ := cmd.Flags().GetStringArray("approve-past")
+	var past []delivery.UnknownCheck
+	for _, p := range pastValues {
+		past = append(past, delivery.ParseUnknownName(p))
+	}
+	r, err := c.ApproveIntent(cmd.Context(), in, delivery.Decision(decision), note, accepts, past, s, signer.Issuer, email)
 	if err != nil {
 		return err
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "approval signed by %s (keyless) on %s/%s (Stage %s)%s, pushed to the approvals repository %s\nrecord %s at %s\n"+
 		"the promoter decides whether it counts (a Stage that asks for a fresh login, or owner teams that narrow who may answer, never count it); "+
 		"check with: pacto delivery record verify %s\n",
-		email, op.Stage.Namespace, op.Name, op.Stage.Name, acceptingSaid(accepts), in.Predicate.Approvals, r.Digest, r.Ref, r.Ref)
+		email, op.Stage.Namespace, op.Name, op.Stage.Name, acceptingSaid(accepts, past), in.Predicate.Approvals, r.Digest, r.Ref, r.Ref)
 	return nil
 }

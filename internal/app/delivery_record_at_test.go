@@ -342,7 +342,7 @@ func TestApproveIntentPushesToApprovals(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ref, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "ok", nil, e.keyless("alice@acme.example"), acmeIssuer, "alice@acme.example")
+		ref, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "ok", nil, nil, e.keyless("alice@acme.example"), acmeIssuer, "alice@acme.example")
 		if err != nil || !strings.HasPrefix(ref.Ref, e.host+"/"+atApprovals+"@sha256:") {
 			t.Fatalf("%+v: %+v %v", opts, ref, err)
 		}
@@ -365,7 +365,7 @@ func TestApproveIntentRefusals(t *testing.T) {
 	approvals := deliveryrecord.AnchorRef(e.host+"/"+atApprovals, recStream)
 	in, _ := e.d.IntentAt(context.Background(), e.intent(e.key, approvals))
 	approve := func(in *delivery.IntentStatement, issuer, san string) error {
-		_, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, e.keyless("alice@acme.example"), issuer, san)
+		_, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, nil, e.keyless("alice@acme.example"), issuer, san)
 		return err
 	}
 	none := *in
@@ -396,11 +396,11 @@ func TestApproveIntentRegistryFailures(t *testing.T) {
 	approvals := deliveryrecord.AnchorRef(e.host+"/"+atApprovals, recStream)
 	in, _ := e.d.IntentAt(context.Background(), e.intent(e.key, approvals))
 	approve := func(in *delivery.IntentStatement, issuer, san string) error {
-		_, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, e.keyless("alice@acme.example"), issuer, san)
+		_, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, nil, e.keyless("alice@acme.example"), issuer, san)
 		return err
 	}
 	fail := signerFunc(func(context.Context, string, []byte) ([]byte, error) { return nil, errors.New("no login") })
-	if _, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, fail, acmeIssuer, "alice@acme.example"); err == nil || !strings.Contains(err.Error(), "no login") {
+	if _, err := e.d.ApproveIntent(context.Background(), in, delivery.Approve, "", nil, nil, fail, acmeIssuer, "alice@acme.example"); err == nil || !strings.Contains(err.Error(), "no login") {
 		t.Fatal(err)
 	}
 	records := e.d.Records

@@ -55,6 +55,10 @@ type ApprovalPredicate struct {
 	// Accepted names each Unknown the decision accepted, by step gate and
 	// check (ApprovalSpec.Accepts): what the person signed for.
 	Accepted []UnknownCheck `json:"accepted,omitempty"`
+	// ApprovedPast names each failure the decision approved past, by step
+	// gate and check (ApprovedPastFor over the operation it answers): what
+	// the person signed past.
+	ApprovedPast []UnknownCheck `json:"approvedPast,omitempty"`
 }
 
 // ApprovedOperation is the operation an approval record answers.
@@ -88,6 +92,7 @@ func NewApprovalRecord(stage RecordStage, anchorDigest string, op OperationObjec
 		Predicate: ApprovalPredicate{
 			Operation: ApprovedOperation{Name: op.Metadata.Name, UID: op.Metadata.UID, IntentDigest: a.IntentDigest, Stage: stage},
 			Decision:  a.Decision, Note: a.Note, CorrelationID: op.Spec.CorrelationID, Signer: signer, Time: at, Accepted: a.Accepts,
+			ApprovedPast: ApprovedPastFor(op.Status, a.Decision),
 		}}
 	if b, _ := json.Marshal(s); looksSecret(b) != nil {
 		s.Predicate.Note = NoteWithheld

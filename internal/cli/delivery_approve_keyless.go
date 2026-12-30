@@ -174,7 +174,7 @@ func personLogin(cmd *cobra.Command, v *viper.Viper, d deps, signer delivery.Per
 
 // approveKeyless signs the person's decision keyless with a fresh login and
 // pushes it to the Stage's approvals repository.
-func approveKeyless(cmd *cobra.Command, v *viper.Viper, d deps, c *app.Delivery, signer delivery.PersonSigner, st *delivery.StageObject, decision, ns, name, note string, accepts []delivery.UnknownCheck) error {
+func approveKeyless(cmd *cobra.Command, v *viper.Viper, d deps, c *app.Delivery, signer delivery.PersonSigner, st *delivery.StageObject, decision, ns, name, note string, accepts, past []delivery.UnknownCheck) error {
 	s, email, err := keylessLogin(cmd, v, d, signer, decision, ns+"/"+name)
 	if err != nil {
 		return err
@@ -190,9 +190,9 @@ func approveKeyless(cmd *cobra.Command, v *viper.Viper, d deps, c *app.Delivery,
 	if ref.Mode == capabilities.ReferrersWriteOnceTags {
 		repo, dg, _ := strings.Cut(ref.Ref, "@")
 		_, _ = fmt.Fprintf(w, "approval signed by %s (keyless) on %s/%s%s, pushed %s:%s (write-once tag; registry has no Referrers)\n",
-			email, ns, name, acceptingSaid(accepts), repo, deliveryrecord.KindTag(stream.ID, deliveryrecord.KindApproval, digest.Digest(dg)))
+			email, ns, name, acceptingSaid(accepts, past), repo, deliveryrecord.KindTag(stream.ID, deliveryrecord.KindApproval, digest.Digest(dg)))
 	} else {
-		_, _ = fmt.Fprintf(w, "approval signed by %s (keyless) on %s/%s%s, attached to the approvals anchor %s\n", email, ns, name, acceptingSaid(accepts), stream.Approvals)
+		_, _ = fmt.Fprintf(w, "approval signed by %s (keyless) on %s/%s%s, attached to the approvals anchor %s\n", email, ns, name, acceptingSaid(accepts, past), stream.Approvals)
 	}
 	_, _ = fmt.Fprintf(w, "record %s at %s\n", ref.Digest, ref.Ref)
 	return nil

@@ -546,6 +546,25 @@ spec:
                         AccessSource is who answered Access: subject-access-review or
                         self-subject-access-review.
                       type: string
+                    approvedPast:
+                      description: |-
+                        ApprovedPast names each failure the decision approved past
+                        (ApprovedPastFor), as its signed record names it.
+                      items:
+                        description: |-
+                          UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                          that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                        properties:
+                          check:
+                            maxLength: 253
+                            type: string
+                          gate:
+                            maxLength: 253
+                            type: string
+                        required:
+                        - check
+                        type: object
+                      type: array
                     authTime:
                       type: string
                     by:
@@ -2547,6 +2566,25 @@ spec:
                         AccessSource is who answered Access: subject-access-review or
                         self-subject-access-review.
                       type: string
+                    approvedPast:
+                      description: |-
+                        ApprovedPast names each failure the decision approved past
+                        (ApprovedPastFor), as its signed record names it.
+                      items:
+                        description: |-
+                          UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                          that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                        properties:
+                          check:
+                            maxLength: 253
+                            type: string
+                          gate:
+                            maxLength: 253
+                            type: string
+                        required:
+                        - check
+                        type: object
+                      type: array
                     authTime:
                       type: string
                     by:

@@ -459,6 +459,7 @@ func deliveryWriteRows() []surfaceRow {
 			{"delivery approve <operation>", "", "POST /api/delivery/operations/{namespace}/{name}/decision?name", whyNoApprove},
 			{"", "", "POST /api/delivery/operations/{namespace}/{name}/decision?namespace", whyNoApprove + "; " + whyNamespace},
 			{"delivery approve --accept-unknown", "", "POST /api/delivery/operations/{namespace}/{name}/decision body.accepts", whyNoApprove + "; the flag repeats, one unknown each, and the body lists them"},
+			{"delivery approve --approve-past", "", "", "only with --intent, whose record carries no plan: with an operation name the CLI and the dashboard read the failures a decision approves past from the operation, and the signed record names each"},
 		},
 		body("delivery approve", "", "POST /api/delivery/operations/{namespace}/{name}/decision", whyNoApprove, "decision", "note"),
 		alike("delivery approve", "", "", "the CLI signs in to the identity provider itself to answer as a person; the dashboard signs people in",
@@ -627,7 +628,7 @@ func auditRows() []surfaceRow {
 			{"", "", "GET /api/audit/export?teams", whyReaderScope},
 			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
 		},
-		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict", "accepted"),
+		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict", "accepted", "approvedPast"),
 	)
 }
 

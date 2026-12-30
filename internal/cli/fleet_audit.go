@@ -65,7 +65,7 @@ func newAuditSource(paths []string, verdict func(ctx context.Context, path, dige
 		r := auditlog.Recheck{Present: true, Verdict: verdict(ctx, path, judged(e.Kind, e.Digest, e.Subject))}
 		if d.Annotations[deliveryrecord.AnnPredicateType] == delivery.PredicateApproval {
 			r.Signed = true
-			if r.Accepted, err = auditApprovalAccepted(ctx, path, e.Digest); err != nil {
+			if r.Accepted, r.ApprovedPast, err = auditApprovalAccepted(ctx, path, e.Digest); err != nil {
 				return auditlog.Recheck{}, err
 			}
 		}
@@ -73,12 +73,12 @@ func newAuditSource(paths []string, verdict func(ctx context.Context, path, dige
 	}}
 }
 
-// auditApprovalAccepted is what the signed approval record at path@digest accepts, read from its statement (the
+// auditApprovalAccepted is what the signed approval record at path@digest accepts and approves past, read from its statement (the
 // verdict judges its signature apart): the truth an exported row's accepted is checked against. Tests swap it.
-var auditApprovalAccepted = func(ctx context.Context, path, digest string) ([]string, error) {
+var auditApprovalAccepted = func(ctx context.Context, path, digest string) (accepted, approvedPast []string, err error) {
 	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return app.ApprovalAcceptedAt(ctx, repo, digest)
 }

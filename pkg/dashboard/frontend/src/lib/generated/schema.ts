@@ -2492,6 +2492,8 @@ export interface components {
         AuditVerifyInputBody: {
             /** @description What the page says the approval accepted (the event's accepted), compared with what its signed record accepts */
             accepted?: string[] | null;
+            /** @description What the page says the approval approved past (the event's approvedPast), compared with what its signed record approves past */
+            approvedPast?: string[] | null;
             digest: string;
             registry: string;
             repository: string;
@@ -2501,7 +2503,7 @@ export interface components {
         AuditVerifyOutputBody: {
             /** @description When it was read */
             asOf: string;
-            /** @description The event still holds: present with the same verdict and, for an approval, the same accepted unknowns as its signed record */
+            /** @description The event still holds: present with the same verdict and, for an approval, the same accepted unknowns and approved-past failures as its signed record */
             held: boolean;
             /** @description The manifest is still in its repository */
             present: boolean;
@@ -2539,6 +2541,10 @@ export interface components {
             action?: string;
             /** @description Who did it (io.pacto.actor), an agent on behalf of a person when so */
             actor?: string;
+            /** @description What an approval approved past (io.pacto.approvedPast): each failure a person may approve past (a low error budget, a failed earlier wave) by step gate and check (gate/check), as the signed record names it; empty when it approved past none */
+            approvedPast?: string[] | null;
+            /** @description ApprovedPast in the words a row reads after the object (ApprovedPastWords): approving past the failure of the progressive rollout gate (pacto.errorbudget); empty when it approved past none */
+            approvedPastSaid?: string;
             /** @description The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none */
             cluster?: string;
             /** @description The refusal code a refused event cites (io.pacto.code) */
@@ -4833,6 +4839,7 @@ export interface components {
             access?: string;
             accessAt?: string;
             accessSource?: string;
+            approvedPast?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             authTime?: string;
             by: string;
             classifiedBy?: string;
@@ -5810,6 +5817,7 @@ export interface components {
             access?: string;
             accessAt?: string;
             accessSource?: string;
+            approvedPast?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             authTime?: string;
             by: string;
             classifiedBy?: string;

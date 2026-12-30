@@ -170,6 +170,23 @@ func AcceptsFor(st OperationStatus, d Decision) []UnknownCheck {
 	return st.Plan.Floor.Unknowns
 }
 
+// ApprovedPastFor are the failures decision d on an operation in status st approves past: every Fail of its plan a
+// person may approve past (approvedPast: a known error budget below its gate's minimum, a version that failed on an
+// earlier wave), by step gate and check as an accepted unknown is named; none for a reject. The signed approval
+// record names them (ApprovalPredicate.ApprovedPast), so what a person approved past is never only a question's words.
+func ApprovedPastFor(st OperationStatus, d Decision) []UnknownCheck {
+	if st.Plan == nil || d == Reject {
+		return nil
+	}
+	var out []UnknownCheck
+	for _, v := range st.Plan.Verdicts {
+		if u := (UnknownCheck{Gate: GateTypeOf(v), Check: v.Gate}); approvedPast(v) && !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), each once, "" when it does: the
 // ONE rule of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard
 // and the recorder all refuse a decision that names less (UnknownsNotAccepted, naming each one left out) or more

@@ -70,7 +70,8 @@ func KindAction(kind string) string {
 // ApprovalAnnotations are the annotations [Push] is given for an approval
 // record: its operation's uid and its decision as the action (approve,
 // reject), so the Audit log tells an approval from a rejection
-// (auditlog.Verbs), and what it accepted (each unknown, gate/check); a
+// (auditlog.Verbs), what it accepted (each unknown, gate/check) and what it
+// approved past (each failure, gate/check); a
 // statement that names no decision keeps the kind's action (approval).
 func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
 	a := map[string]string{AnnUID: st.Predicate.Operation.UID}
@@ -79,6 +80,9 @@ func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
 	}
 	if acc := delivery.AcceptedAnnotation(st.Predicate.Accepted); acc != "" {
 		a[ociindex.AnnAccepted] = acc
+	}
+	if past := delivery.AcceptedAnnotation(st.Predicate.ApprovedPast); past != "" { // the same codec as accepted
+		a[ociindex.AnnApprovedPast] = past
 	}
 	return a
 }

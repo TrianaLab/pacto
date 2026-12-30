@@ -135,6 +135,11 @@ func (r *OperationReconciler) approval(ctx context.Context, op *dv1.Operation, s
 			continue
 		}
 		s := c.spec
+		if want := delivery.ApprovedPastFor(op.Status, s.Decision); c.keyless && !slices.Equal(c.approvedPast, want) {
+			skipped = "Approval " + a.Name + " by " + s.By + " does not count: its signed record approves past " + pastSaid(c.approvedPast) +
+				", and the change asks a person to approve past " + pastSaid(want)
+			continue
+		}
 		// A failed review is unverified: the approval is skipped and asked
 		// again on the next reconcile.
 		code, why, access := delivery.ApprovalRefusalAsking(op.Spec, op.Status, string(op.UID), s, c.created, r.Policy, r.Freshness,
@@ -155,7 +160,8 @@ func (r *OperationReconciler) approval(ctx context.Context, op *dv1.Operation, s
 			continue
 		}
 		rec := delivery.ApprovalRecord{Name: a.Name, By: s.By, Decision: s.Decision, Note: s.Note, AuthTime: s.AuthTime, ClassifiedBy: c.by,
-			Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At, Record: c.record, Signer: c.signer, Accepted: s.Accepts}
+			Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At, Record: c.record, Signer: c.signer, Accepted: s.Accepts,
+			ApprovedPast: delivery.ApprovedPastFor(op.Status, s.Decision)}
 		op.Status.Approvals = append(op.Status.Approvals, rec)
 		op.Status.ApprovedTeams = delivery.AnsweredTeams(r.Policy, op.Status.Plan, s, op.Status.ApprovedTeams)
 		return &rec, ""
@@ -172,6 +178,19 @@ type counted struct {
 	by      delivery.ClassSource
 	record  string
 	signer  *delivery.ApprovalSigner
+	// keyless: a person's own client signed the record, so what it approved
+	// past (approvedPast) is checked against the change; the recorder builds
+	// its record from the change itself.
+	keyless      bool
+	approvedPast []delivery.UnknownCheck
+}
+
+// pastSaid is what a record approves past as a skip names it: "no failure" for none.
+func pastSaid(us []delivery.UnknownCheck) string {
+	if len(us) == 0 {
+		return "no failure"
+	}
+	return strings.Join(delivery.UnknownNames(us), ", ")
 }
 
 // counting is what a counts as, or why it does not count yet. A view of a
@@ -188,7 +207,7 @@ func (r *OperationReconciler) counting(ctx context.Context, a dv1.Approval) (cou
 		}
 		s.Groups = nil
 		return counted{spec: s, id: signed.identity, created: signed.at, by: signed.source, record: signed.id,
-			signer: &delivery.ApprovalSigner{Kind: delivery.SignerPerson}}, ""
+			signer: &delivery.ApprovalSigner{Kind: delivery.SignerPerson}, keyless: true, approvedPast: signed.st.Predicate.ApprovedPast}, ""
 	}
 	if r.Records && a.Status.Record == nil {
 		if r.now().Sub(a.CreationTimestamp.Time) > recordWait {
