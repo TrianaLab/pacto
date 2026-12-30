@@ -771,7 +771,7 @@ func concludedPerson(r *StepGateResult, o *delivery.OperationObject) bool {
 		return false
 	}
 	if o.Status.Outcome == delivery.Succeeded {
-		r.Result, r.Reason = StepPass, "No person was asked: the Stage's level let it go on its own"
+		r.Result, r.Reason = StepPass, "No person was asked: the Stage's autonomy let it go on its own"
 	} else {
 		r.Result, r.Reason = StepUnknown, "Nobody approved before it "+strings.ToLower(cmp.Or(string(o.Status.Outcome), "ended"))
 	}

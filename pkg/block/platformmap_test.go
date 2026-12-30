@@ -145,7 +145,7 @@ func TestPlatformMapCheckCodes(t *testing.T) {
 func TestPlatformMapUnassigned(t *testing.T) {
 	ruled := PlatformMap{Ladders: []MapLadder{{Name: "web"}, {Name: "data"}}, Assignments: []MapAssignment{{Ladder: "web", Domain: "shop"}, {Ladder: "data", Team: "analytics"}}}
 	n := ruled.Unassigned()
-	if n == nil || n.Code != refusal.LadderUnassigned || n.Path != "assignments" || !refusal.WarningNote(n.Code) {
+	if n == nil || n.Code != refusal.LadderUnassigned || n.Path != "assignments" || !refusal.Warns(n.Code) {
 		t.Fatalf("%+v", n)
 	}
 	if l, _ := ruled.LadderOf(LadderSubject{Labels: map[string]string{}}); l.Name != "" {

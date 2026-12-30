@@ -130,6 +130,11 @@
       "flags": "i"
     },
     {
+      "rule": "stage-level",
+      "word": "\\b(?:Stage'?s|its) level\\b",
+      "flags": "i"
+    },
+    {
       "rule": "hold",
       "word": "\\b(?:hold|holds|holding|held)\\b",
       "flags": "i"

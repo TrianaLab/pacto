@@ -42,6 +42,11 @@ export async function chunkAt(e: unknown): Promise<'gone' | 'here' | 'unreached'
   const st = await assetStatus(url);
   return !st ? 'unreached' : st === 404 || st === 410 ? 'gone' : st < 300 ? 'here' : 'unknown';
 }
+// retryOnce (#706 M6): an area chunk that fails to load is imported once more before the failure rule (pageFailure) runs,
+// so a chunk dropped once on a slow or flaky connection never shows an error page
+export async function retryOnce<T>(load: () => Promise<T>): Promise<T> {
+  try { return await load(); } catch (e) { if (!isChunkError(e)) throw e; return load(); }
+}
 // pageFailure: the one failure a page shows for a failed load (data/errors.ts Failure): a chunk error is Pacto updated
 // only when the chunk is gone (after the one silent reload); a chunk the connection cannot reach is the connection, and a
 // chunk that is there failed for another reason; null: the page reloads

@@ -15,7 +15,7 @@
   import { modKey, isApple } from './kit/words.ts';
   import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk } from './router.ts';
+  import { leaveAsk, preloadArea } from './router.ts';
   import { builderHref, builderNavPath, isBuilderHash } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
@@ -28,7 +28,7 @@
   import ToastAct from './kit/ToastAct.svelte';
   import Act from './kit/Act.svelte';
   import UpdBar from './UpdBar.svelte';
-  import { typingIn } from '../lib/live.svelte.ts';
+  import { shortcutAllowed } from '../lib/live.svelte.ts';
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { AGENTS_PROPOSE } from './kit/words.ts';
@@ -88,6 +88,9 @@
   const os = matchMedia?.('(prefers-color-scheme: dark)');
   let theme = $state(themeOf(localStorage.getItem(THEME_KEY), bootParam('theme'), document.documentElement.dataset.theme === 'dark'));
   $effect(() => setTheme(theme));
+  // #706 M6: the builder's chunk loads ahead, from a door to it (hover or focus) and once the first page is idle
+  const buildDoor = (e: Event) => { if ((e.target as Element | null)?.closest?.('a[href^="#/build"]')) preloadArea('build'); };
+  $effect(() => { const idle = (globalThis as { requestIdleCallback?: (f: () => void) => number }).requestIdleCallback; const id = idle ? idle(() => preloadArea('build')) : setTimeout(() => preloadArea('build'), 2000); return () => { if (!idle) clearTimeout(id); }; });
   $effect(() => {
     if (!os?.addEventListener) return;
     const f = (e: MediaQueryListEvent) => { if (!localStorage.getItem(THEME_KEY)) theme = e.matches ? 'dark' : 'light'; };
@@ -247,7 +250,6 @@
   }
 
   // a single-key shortcut never fires from a field: what the key was typed into, or what holds focus, takes text
-  const typing = (e: KeyboardEvent) => typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null) || typingIn(document.activeElement);
   let gPrefix = 0;
   // Escape closes the topmost layer only: nothing under it hears the key, and whatever reads the page (the demo story)
   // learns a layer was dismissed, so it never takes the closing for an undo of what opened it
@@ -291,7 +293,7 @@
       const b = document.querySelector<HTMLButtonElement>('.drawer header button[aria-label="Close"]');
       if (b) { escaped(e); b.click(); return; }
     }
-    if (typing(e)) return;
+    if (!shortcutAllowed(e)) return;
     if (e.key === '/') { e.preventDefault(); e.stopImmediatePropagation(); openSearch(); return; }
     if (e.key === '?') { e.preventDefault(); openDialog({ kind: 'help' }); return; }
     if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey && innerWidth >= 1024) { e.preventDefault(); setNavC(!navC); return; }
@@ -385,7 +387,8 @@
 </header>
 <div id="ctx" role="region" aria-label="Selection" aria-live="polite" hidden></div>
 <div class="shell">
-  <nav class="side" id="side" aria-label="Dashboard">
+  <!-- #706 M6: a door to the builder preloads its chunk on hover or focus -->
+  <nav class="side" id="side" aria-label="Dashboard" onpointerover={buildDoor} onfocusin={buildDoor}>
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
     <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
     <a data-tip="Home" href="#/" data-route="home" aria-label={attention ? `Home, ${attention.total} ${attention.total === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention && attChange ? `${attention.total} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention.state === 'known' ? attention.total : undefined}><FactFig f={attention} bare /></span>{/if}</a>

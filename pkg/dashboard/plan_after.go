@@ -26,7 +26,7 @@ type PlanAfter struct {
 const (
 	afterSignerText  = "A person who may sign accepts the draft: nothing changes until they do."
 	afterNoneText    = "Pacto names no step after this one: once published, the change is done."
-	afterDeliverText = "Publishing does not deliver it: each environment's Stage then takes it as its level says, on its own or once a person approves it."
+	afterDeliverText = "Publishing does not deliver it: each environment's Stage then takes it as its autonomy allows, on its own or once a person approves it."
 )
 
 // planAfter is the next step of a change of kind named name at version,

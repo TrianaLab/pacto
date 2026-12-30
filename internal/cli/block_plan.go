@@ -1070,15 +1070,17 @@ func printEditImpact(w io.Writer, rev pactomcp.RevisionEdit) {
 }
 
 // printNotes prints notes apart from the grade's reasons (cold test r14
-// M24): the warnings first, each with its code, field and next step.
+// M24): the warnings first, each with its code, field and next step. A
+// note is a warning by its served flag (block.Note Warning), the one field
+// the dashboard's Review reads too (#706 B2).
 func printNotes(w io.Writer, notes []block.Note) {
 	sorted := slices.Clone(notes)
 	slices.SortStableFunc(sorted, func(a, b block.Note) int {
-		return cmp.Compare(b2i(!refusal.Warns(a.Code)), b2i(!refusal.Warns(b.Code)))
+		return cmp.Compare(b2i(!a.Warning), b2i(!b.Warning))
 	})
 	for _, n := range sorted {
 		label := "note"
-		if refusal.Warns(n.Code) {
+		if n.Warning {
 			label = "warning"
 		}
 		_, _ = fmt.Fprintf(w, "%s %s at %s: %s\n", label, n.Code, cmp.Or(n.Path, "(root)"), n.Message)

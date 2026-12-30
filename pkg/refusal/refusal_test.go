@@ -463,17 +463,6 @@ func TestWarns(t *testing.T) {
 	}
 }
 
-// TestWarningNote: only an info note marked Warning is a warning finding;
-// a refusal code, an info note that only says what was not checked and a
-// code the catalog lacks are none (R15-fields: the served note's flag).
-func TestWarningNote(t *testing.T) {
-	for c, want := range map[Code]bool{ConformanceUnknown: true, CertificateNeverServed: true, NameInvalid: false, AllowedListUnchecked: false, Code("NotInTheCatalog"): false} {
-		if WarningNote(c) != want {
-			t.Errorf("WarningNote(%s) = %v", c, !want)
-		}
-	}
-}
-
 // TestPersonSentence: a code with a sentence reads it with {subject} the
 // message's versioned subject (or "this block"), capitalised and ending in a
 // period; a code without one reads "" (unified audit R18-11).

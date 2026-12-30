@@ -54,7 +54,7 @@
   import CodeBtn from '../../kit/CodeBtn.svelte';
   import { createBlockFlow, type Hold } from '../../data/blockFlow.svelte.ts';
   import { refusalOf, type Refusal } from '../../data/errors.ts';
-  import { asOfClock } from '../../../lib/live.svelte.ts';
+  import { asOfClock, shortcutAllowed } from '../../../lib/live.svelte.ts';
   import { live } from '../../data/live.svelte.ts';
   import { servicesQ } from '../../data/population.ts';
   import { readAttachments, readBackups, readConnection, readEntities, readPreviewState, planBlock, type BlockChangeBody, type BlockPreview } from '../../data/builder/reads.ts';
@@ -74,7 +74,7 @@
   import { attention, nextOf } from '../../data/attention.svelte.ts';
   import { nextSteps, deliverOf } from './review.ts';
   import { prereqOf, askTeam, type Prereq } from '../../data/prereq.ts';
-  import { fromServer, type Act as Action, type Said } from '../../data/served.ts';
+  import type { Act as Action, Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
   import { newestFirst, acceptsOf } from '../../data/versions.ts';
   import { availPlan } from '../../data/builder/mapReview.ts';
@@ -1299,7 +1299,7 @@
     if (e.key === 'Enter' || e.key === ' ') { if (from && from !== nid) join(nid); else if (!from) { from = nid; sel = nid; say(`Connecting from ${node(c, nid)?.name}: Tab to a lit block and press Enter, Esc cancels.`); } return true; }
     if (e.key === 'Escape' && from) { from = ''; say('Cancelled.'); return true; }
     // U28: H on a block steps down to how it is made, the keyboard path of its panel's How is it made?
-    if ((e.key === 'h' || e.key === 'H') && !e.altKey && !e.metaKey && !e.ctrlKey) { const h = madeHref(node(c, nid)); if (h) { location.hash = h; return true; } }
+    if ((e.key === 'h' || e.key === 'H') && shortcutAllowed(e)) { const h = madeHref(node(c, nid)); if (h) { location.hash = h; return true; } }
     // Delete on a focused block points at it: the one rule for what is selected removes it (selKey)
     if (e.key === 'Delete' || e.key === 'Backspace') sel = nid;
     return false;
@@ -1316,6 +1316,8 @@
   function selKey(e: KeyboardEvent) {
     const t = e.target as Element | null;
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || t?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="combobox"], [role="listbox"]') || document.querySelector('[aria-modal="true"], dialog[open]')) return;
+    // #706: Delete and Backspace never remove a block right after a field lost focus (the one shortcut rule)
+    if (e.key !== 'Escape' && !shortcutAllowed(e)) return;
     if (e.key === 'Escape' && (from || sel || choices || multi.length)) { e.preventDefault(); if (from || choices) { from = ''; choices = null; say('Cancelled.'); } else if (multi.length) { multi = []; say('The selection to combine is cleared.'); } else sel = ''; return; }
     // while a picker asks (Attach to, Connect, Move to), the keys are the picker's: a Delete meant for the search the picker
     // took the focus from never removes the block the picker was opened on (the journeys' fill('') raced its focus)
@@ -1349,8 +1351,6 @@
     if (n.code === 'ConnectionSecretUnread' && claim) return { act: 'Show what the app must read', run: () => { sel = claim.id; flow.reset(); } };
     return n.code === 'NoBackup' && scope && model ? { href: addBackupHref(scope, b, runsIn[0]) } : {};
   };
-  // every note the plan marks a warning, prerequisites included (each is a note too), with its action
-  const served = $derived(planned.flatMap((p) => p.notes ?? []).filter((n) => n.warning).map((n) => fromServer(n, actOf(n))));
   // and what only happens after publishing is the next step, never a finding (r5 C2): one this change resolves is said
   // as a step after it (cold test 15 C1), never a warning
   const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, svcId: me?.id, runsAs: model ? '' : adopting }),
@@ -1812,7 +1812,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={pvWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!!startHeld, startHeld], [!!planHeld, planHeld], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} checks={served} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={rc.result.why || startHeld || planHeld} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} act={actOf} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={rc.result.why || startHeld || planHeld} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->

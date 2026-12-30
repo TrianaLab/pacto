@@ -290,7 +290,7 @@ func TestCompletedChecksReadTheirVerdict(t *testing.T) {
 		words string
 	}{
 		{StepGateResult{Type: GateTypePerson, Result: StepNotHere}, "goes on its own"},
-		{StepGateResult{Type: GateTypePerson, Result: StepPass, Reason: "No person was asked: the Stage's level let it go on its own"}, "goes on its own"},
+		{StepGateResult{Type: GateTypePerson, Result: StepPass, Reason: "No person was asked: the Stage's autonomy let it go on its own"}, "goes on its own"},
 		{StepGateResult{Type: GateTypePerson, Result: StepPass, By: "alice"}, "waits for a person's approval"},
 		{StepGateResult{Type: GateTypePerson, Result: StepNotRun}, "waits for a person's approval"},
 	} {

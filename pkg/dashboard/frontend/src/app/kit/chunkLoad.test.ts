@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { isChunkError, pageFailure } from './chunkLoad.ts';
+import { isChunkError, pageFailure, retryOnce } from './chunkLoad.ts';
 import { UPDATED_TEXT, DROPPED_TEXT } from '../data/errors.ts';
 
 describe('chunk load rule (cold test 7, B2)', () => {
@@ -52,5 +52,24 @@ describe('chunk load rule (cold test 7, B2)', () => {
     expect((await pageFailure(new TypeError(msg)))!.kind).toBe('updated');
     expect(reload).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();
+  });
+});
+
+describe('#706 M6: an area chunk is imported once more before the failure rule', () => {
+  const gone = () => new TypeError('Failed to fetch dynamically imported module: https://x/assets/arrives-1.js');
+  it('a chunk that fails once loads on the second import', async () => {
+    const load = vi.fn().mockRejectedValueOnce(gone()).mockResolvedValueOnce('area');
+    await expect(retryOnce(load)).resolves.toBe('area');
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('a chunk that fails twice goes to pageFailure, imported exactly twice', async () => {
+    const load = vi.fn().mockRejectedValue(gone());
+    await expect(retryOnce(load)).rejects.toThrow(/dynamically imported module/);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+  it('a failure that is no chunk error is never retried', async () => {
+    const load = vi.fn().mockRejectedValue(new Error('Pacto did not answer'));
+    await expect(retryOnce(load)).rejects.toThrow('Pacto did not answer');
+    expect(load).toHaveBeenCalledTimes(1);
   });
 });

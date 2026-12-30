@@ -17,6 +17,7 @@ exports[`lexicon lint > bans exactly these terms 1`] = `
   "policy-gate /\\b(gate or policy|policy gates?)\\b/i",
   "release-check /\\brelease checks?\\b/i",
   "autonomy /\\bautonomy levels?\\b/i",
+  "stage-level /\\b(?:Stage'?s|its) level\\b/i",
   "hold /\\b(?:hold|holds|holding|held)\\b/i",
   "needs-you /\\bneeds attention\\b|\\bneeds someone\\b|\\bthings need you\\b/i",
   "break-glass /\\bbreak[- ]?glass\\b/i",

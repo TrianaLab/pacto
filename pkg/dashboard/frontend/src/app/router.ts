@@ -125,6 +125,9 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   delivery: only(() => import('./views/delivery/ViewDelivery.svelte')),
   stages: only(() => import('./views/delivery/ViewStage.svelte')),
 };
+// preloadArea (#706 M6): fetch an area's chunk ahead of the click (the builder, from its sidebar doors and once the first page
+// is idle), so opening it never waits on the network; a failed preload is the click's to retry (RenderView retryOnce)
+export const preloadArea = (seg: string): void => { void AREAS[seg]?.().catch(() => undefined); };
 // The drill a problem mark opens over any page other than Home (Home draws its own with the fleet's findings).
 export const DRILL = () => import('./views/home/RenderDrill.svelte');
 

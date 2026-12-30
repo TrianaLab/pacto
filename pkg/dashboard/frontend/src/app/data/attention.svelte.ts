@@ -323,11 +323,11 @@ const TAKES: Record<string, (e: string) => string> = {
 };
 export function deliverWords(envs: readonly string[] | null, takes: Readonly<Record<string, string>> = {}): string {
   if (envs && !envs.length) return 'Publishing does not deliver it: it runs nowhere until you choose where, and then each place you choose waits for an approval.';
-  if (!envs) return 'Publishing does not deliver it: each environment\'s Stage then takes it as its level says, on its own or once a person approves it.';
+  if (!envs) return 'Publishing does not deliver it: each environment\'s Stage then takes it as its autonomy allows, on its own or once a person approves it.';
   const known = envs.filter((e) => TAKES[takes[e]]), rest = envs.filter((e) => !TAKES[takes[e]]);
   const by = new Map<string, string[]>();
   for (const e of known) by.set(takes[e], [...(by.get(takes[e]) ?? []), e]);
-  const parts = [...[...by].map(([t, es]) => TAKES[t](andList(es))), ...(rest.length ? [`goes into ${andList(rest)} as its Stage's level says`] : [])];
+  const parts = [...[...by].map(([t, es]) => TAKES[t](andList(es))), ...(rest.length ? [`goes into ${andList(rest)} as its Stage's autonomy allows`] : [])];
   return `Publishing does not deliver it: it then ${andList(parts)}.`;
 }
 // envs: where the service runs, when the caller knows it; none (a new service) makes choosing where the next step, the

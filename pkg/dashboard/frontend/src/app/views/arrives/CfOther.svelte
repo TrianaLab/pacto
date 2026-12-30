@@ -160,7 +160,7 @@
 <!-- R5-04 (RC50): step 4 is the one Review and publish (ChangeFlow), its result named from the planned change -->
 {#snippet review()}
   {#if !published && !wv.ok}<div class="cf-block" id="cf-blk">{#each wv.reasons as e (e.field)}<p><span data-ferr="">{e.why}</span><span class="cf-code" data-code={nfc.at(e.field)[0]?.code ?? (e.field ? 'ParameterRequired' : '')}></span> <a href={href(stepOf(e.field))}>Go to step {stepOf(e.field)}</a></p>{/each}</div>{/if}
-  <ChangeFlow {flow} owner={PLATFORM} kind="agent-access" name={nm} what={nm} home="#/settings/agents" {sentences} steps={false} notes={[what]} blocked={wv.why} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
+  <ChangeFlow {flow} owner={PLATFORM} kind="agent-access" name={nm} what={nm} home="#/settings/agents" {sentences} steps={false} keep={href(3)} notes={[what]} blocked={wv.why} done={same ? `${added.join(', ') || 'Nothing new'} can use the agent access ${nm}.` : `The agent access ${nm} is published.`} after={{ text: 'Every agent access is listed in Settings › Agents.', href: back, act: backLabel }}>
     {#snippet edit()}{#if plannedAt && !busy}<p class="more" role="status" data-cfplanned>Plan {planN}, made at {plannedAt}.</p>{/if}<div class="cf-nav"><span class="cf-nav-l"><a class="btn" href={href(3)}>Back to where and who</a></span><span class="cf-nav-r"><AgentPrompt {spec} /></span></div>{/snippet}
   </ChangeFlow>
 {/snippet}

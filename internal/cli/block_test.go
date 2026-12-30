@@ -315,8 +315,8 @@ func TestBlockPlanPrintsWrapFilesAndPerson(t *testing.T) {
 	cmd := &cobra.Command{}
 	cmd.SetOut(&buf)
 	p := block.Plan{Kind: block.KindOffering, Name: "redis", Declarations: []byte("x\n"), Files: map[string][]byte{"a.json": []byte("{}")},
-		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"},
-			{Code: refusal.CertificateNeverServed, Path: "web", Message: "never served", Next: "drop it", Command: "pacto block plan x"}},
+		NeedsPerson: []refusal.Code{refusal.DestructiveNeedsPerson}, Notes: []block.Note{block.Readable(block.Note{Code: refusal.AllowedListUnchecked, Path: "host", Message: "allowed list not read"}),
+			block.Readable(block.Note{Code: refusal.CertificateNeverServed, Path: "web", Message: "never served", Next: "drop it", Command: "pacto block plan x"})},
 		Impact:      []block.Affected{{Service: "shop", Why: "moves to postgresql"}},
 		RemoveParts: &block.PartRemoval{Heading: "Remove the LGTM stack and the parts only it uses", Configurations: []string{"backups", "grafana-db"}}}
 	if err := printBlockPlan(cmd, viper.New(), "text", p, &app.BlockSeen{}, refusal.Next{}, nil); err != nil ||

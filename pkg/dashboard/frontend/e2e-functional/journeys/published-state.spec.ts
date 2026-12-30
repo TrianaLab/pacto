@@ -81,7 +81,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(named(page, SVC).last()).toBeVisible({ timeout: 30_000 });
     const [, to] = await publishOffering(page, 'cache');
     // M7: a plain success sentence; B1: the demo says where it keeps the change
-    await expect(view(page).locator('[data-cf-result] .callout')).toContainText(`${SVC} ${to} is published.`);
+    await expect(view(page).locator('[data-cf-result] .callout')).toContainText(`Published ${SVC} ${to}.`);
     await expect(view(page).locator('[data-cf-kept]')).toHaveText('This demo keeps your changes in this browser.');
     await go(page, '#/delivery');
     // Moving now under the ladder map, or the map itself once it draws the change on its step

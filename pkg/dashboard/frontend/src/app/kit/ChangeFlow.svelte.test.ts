@@ -10,14 +10,13 @@ import { verbOf, resultOf, whoPublishes } from '../data/changeFlow.ts';
 import { api } from '../../lib/api.ts';
 import { resetPending } from '../data/write.ts';
 import { serveFacts } from '../data/facts.testkit.ts';
-import { fromServer } from '../data/served.ts';
 
 const apps: ReturnType<typeof mount>[] = [];
 afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); resetPending(); });
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; act?: (n: import("../data/changeFlow.ts").PlanNote) => import("../data/served.ts").Act; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -39,8 +38,8 @@ describe('the change flow words', () => {
   });
   it('a write that waits for a second signature is never Published', () => {
     // a plain sentence names the service and the version just published, never the registry reference (cold test 3 M7)
-    expect(resultOf({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'pay 1.1.0 is published.', ref: 'demo.pacto.local/pay:1.1.0', digest: 'sha256:ab', object: 'pay' });
-    expect(resultOf({ ref: 'r/pay@sha256:ab', draft: false }).text, 'a reference with no tag names the block').toBe('pay is published.');
+    expect(resultOf({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false })).toEqual({ state: 'Published', text: 'Published pay 1.1.0.', ref: 'demo.pacto.local/pay:1.1.0', digest: 'sha256:ab', object: 'pay' });
+    expect(resultOf({ ref: 'r/pay@sha256:ab', draft: false }).text, 'a reference with no tag names the block').toBe('Published pay.');
     const w = resultOf({ ref: 'oci://r/pay:1.1.0-draft.1', draft: true });
     expect(w.state).toBe('Needs a second signature');
     expect(w.text).not.toMatch(/Published/);
@@ -122,7 +121,7 @@ describe('ChangeFlow', () => {
       const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
       q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
       q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
-      expect(q('[data-cf-result] .callout')!.textContent).toContain('pay 1.1.0 is published.');
+      expect(q('[data-cf-result] .callout')!.textContent).toContain('Published pay 1.1.0.');
       expect(q('[data-cf-kept]')!.textContent).toBe('This demo keeps your changes in this browser.');
     } finally { delete w.__pactoKeepsWrites; }
     const { q } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
@@ -197,11 +196,11 @@ describe('ChangeFlow', () => {
   });
 
   it('M8 C9: one heading in the drawer, the checks that would fail after publishing said before it, once each, callers named, and a warning before the preview goes', async () => {
-    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
-    const chk = fromServer({ code: 'PROVISIONING_NONCONFORMANT', message: 'Until 1.2.0 is delivered, the workload does not read the cache connection Secret.', next: 'Deliver 1.2.0 after you publish.' });
+    const chk = { code: 'PROVISIONING_NONCONFORMANT', path: 'configurations.cache', message: 'Until 1.2.0 is delivered, the workload does not read the cache connection Secret.', next: 'Deliver 1.2.0 after you publish.', warning: true };
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', notes: [chk, { ...chk }] } as never);
     // RC84: the callers are the object's one served caller list (service.callers), never a list the host passes
     serveFacts({ 'service.callers': { total: 1, known: true, rows: ['name=router'], unit: 'caller' } });
-    const { q } = put({ sentences: [{ text: 'x' }], drawer: true, checks: [chk, { ...chk }], from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
+    const { q } = put({ sentences: [{ text: 'x' }], drawer: true, from: { label: 'What pv-1 runs', note: 'n', ready: true, same: false, removes: 'pv-1', publish: vi.fn() } });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     const dr = document.querySelector('[data-cf-drawer]')!;
     expect([...dr.querySelectorAll('h2, h3')].filter((h) => /Review and publish/.test(h.textContent ?? '')).length, 'one heading').toBe(1);
@@ -220,8 +219,9 @@ describe('ChangeFlow', () => {
   });
 
   it('r4 B2, R15-fields: a finding is a warning with its fix; only the plan\'s refusal stops the publish', async () => {
-    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
-    const { q } = put({ sentences: [{ text: 'x' }], checks: [fromServer({ code: 'W', message: 'a warning' }), fromServer({ code: 'NoBackup', message: 'db keeps no backup', next: 'Add a backup' }, { href: '#/services/pay' })] });
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o', notes: [{ code: 'W', message: 'a warning', warning: true }, { code: 'NoBackup', message: 'db keeps no backup', next: 'Add a backup', warning: true }] } as never);
+    // #706 B2: a host gives a served finding its action (act), never a finding of its own
+    const { q } = put({ sentences: [{ text: 'x' }], act: (n) => (n.code === 'NoBackup' ? { href: '#/services/pay' } : {}) });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-cf-verdict]')!.textContent).toContain('You can publish, but read the warnings');
     expect([...document.querySelectorAll('[data-cf-check]')].map((x) => x.getAttribute('data-tri')), 'every finding is a warning').toEqual(['Warning', 'Warning']);
@@ -233,7 +233,7 @@ describe('ChangeFlow', () => {
 
   it('R15-fields: the plan\'s refusal says Not ready and closes Publish, with its reason beside it', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', refusals: [{ code: 'ParameterRequired', path: 'values.class', message: 'values.class is required by this offering and has no value' }] } as never);
-    const { q } = put({ sentences: [{ text: 'x' }], checks: [fromServer({ code: 'W', message: 'a warning' })] });
+    const { q } = put({ sentences: [{ text: 'x' }] });
     q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
     expect(q('[data-refusal]')!.getAttribute('data-code')).toBe('ParameterRequired');
     expect(q('[data-tri="OK"]')).toBeNull();
@@ -364,6 +364,7 @@ describe('R5-03 / R5-04: one planned change, one result', () => {
     d.querySelector<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
     props.name = 'orders'; props.home = '#/services/orders'; props.done = 'orders is owned by billing.'; await settle();
     expect(d.querySelector('[data-cf-result] .callout')!.textContent).toContain('pay is owned by billing.');
-    expect(d.querySelector('[data-cf-home]')!.textContent).toBe('Open pay');
+    expect(d.querySelector('[data-cf-home]')!.textContent, '#706 B2: a published service offers Open service').toBe('Open service');
+    expect(d.querySelector('[data-cf-deliver]')!.getAttribute('href')).toBe('#/services/pay?deliver=1');
   });
 });

@@ -69,7 +69,7 @@ it('plans the binding of one environment with its edit path and publishes the re
   await vi.waitFor(() => expect(pub).toHaveBeenCalled());
   expect(pub).toHaveBeenCalledWith({ kind: 'offering', name: 'postgresql', edit: { 'adapters.prod.ref': 'oci://r/cnpg@sha256:a' }, intentDigest: 'sha256:b' });
   // the one write path (data/write.ts) reads the publish back before the page says it
-  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]:not([data-bind-schema])')?.textContent).toContain('postgresql 17.2.0 is published.'), 4000);
+  await vi.waitFor(() => expect(document.querySelector('[role=dialog] [role=status]:not([data-bind-schema])')?.textContent).toContain('Published postgresql 17.2.0.'), 4000);
 });
 
 it('answers an adapter\'s old address with the offerings that bind it, and an unknown one as not found (#600 M16 phase 9)', () => {

@@ -16,7 +16,7 @@
   // before the area's chunk arrives
   import HomeSkel from './HomeSkel.svelte';
   import Waiting from './kit/Waiting.svelte';
-  import { pageFailure, chunkOk, renderFailure } from './kit/chunkLoad.ts';
+  import { pageFailure, chunkOk, renderFailure, retryOnce } from './kit/chunkLoad.ts';
   import LoadError from './kit/LoadError.svelte';
   import type { Failure } from './data/errors.ts';
   import { scopeReady } from './data/frame.svelte.ts';
@@ -76,7 +76,7 @@
     busy(true);
     live.page = 'busy';
     try {
-      const { pages } = await r.load();
+      const { pages } = await retryOnce(r.load);
       await scopeReady;
       const pg = pages.find((x) => x.match(r.route));
       // a value the page does not take is said once, never applied silently (W05, RC52)

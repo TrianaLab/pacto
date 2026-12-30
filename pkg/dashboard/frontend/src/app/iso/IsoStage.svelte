@@ -5,6 +5,7 @@
   // (wheel, trackpad, touch and keys) and never moves the scene behind it.
   import { scene, fits, grown, resized, scaleIn, editCamera, panBy, EDIT_MIN, M, legendOf, P, Pinv, type Scene, type INode, type IsoEdit } from './geo.ts';
   import { untrack, type Snippet } from 'svelte';
+  import { shortcutAllowed } from '../../lib/live.svelte.ts';
   import IsoDefs from './IsoDefs.svelte';
   import IsoMini from './IsoMini.svelte';
   import Legend from '../kit/Legend.svelte';
@@ -299,7 +300,7 @@
       if (e.key === 'Escape' && leg) { e.stopPropagation(); closeLeg(); return; }
       if (e.key === 'Escape' && side) { e.stopPropagation(); closeSide(); return; }
       if (e.key === 'Escape' && onUp && !t.closest('input')) { e.stopPropagation(); onUp(); return; }
-      if (t.closest('input, .iso-leg')) return;
+      if (t.closest('input, .iso-leg') || (e.key.length === 1 && !shortcutAllowed(e))) return;
       const kz = ({ '+': 1.25, '=': 1.25, '-': 0.8 } as Record<string, number>)[e.key]; if (kz) { e.preventDefault(); zoomAt(kz); return; }
       if (e.key === '0') { if (edit) reframe(); else fit(); return; }
       const pan = ({ ArrowLeft: [40, 0], ArrowRight: [-40, 0], ArrowUp: [0, 40], ArrowDown: [0, -40] } as Record<string, number[]>)[e.key]; if (pan && t === host) { e.preventDefault(); touch(); tx += pan[0]; ty += pan[1]; apply(); }

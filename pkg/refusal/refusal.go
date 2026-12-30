@@ -99,21 +99,15 @@ func PersonSentence(c Code, message string) string {
 	return text
 }
 
-// Warns reports whether a note of code c warns: a refusal code, or an info
-// note marked Warning. A budget that must leave notes out drops the rest
-// first (cold test r14 C20).
+// Warns reports whether a note of code c warns: a refusal-family code, an
+// info note marked Warning (a change that will not work as meant, or a
+// conformance Pacto could not prove) or a code the catalog lacks (a budget
+// never drops what it cannot judge, cold test r14 C20). It is the one
+// predicate: a rendered note carries it as its Warning flag, which the CLI,
+// MCP and every dashboard verdict read (#706 B2), never the note's words.
 func Warns(c Code) bool {
 	e, ok := Lookup(c)
 	return !ok || e.Family != FamilyInfo || e.Warning
-}
-
-// WarningNote reports whether a note of code c is a finding a person reads
-// as a warning: an info note marked Warning (a change that will not work as
-// meant, or a conformance Pacto could not prove). Every surface's verdict
-// reads it from the served note, never from the note's words (R15-fields).
-func WarningNote(c Code) bool {
-	e, ok := Lookup(c)
-	return ok && e.Family == FamilyInfo && e.Warning
 }
 
 // Refusal is the one shape of a refusal on every surface: its code, the

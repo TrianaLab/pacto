@@ -6784,6 +6784,8 @@ export interface components {
             refusals: components["schemas"]["Refusal.Refusal"][] | null;
         };
         FieldCheckInputBody: {
+            /** @description For name: the offering a found revision offers, which the offering accepting it must be named; any other name is refused as the plan refuses it (OfferingMismatch) */
+            accept?: string;
             /** @description For name and label: the names a draft the person edits holds already, refused as taken (NameTaken) */
             held?: string[] | null;
             /** @description For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken) */

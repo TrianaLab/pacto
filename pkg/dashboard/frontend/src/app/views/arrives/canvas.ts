@@ -17,7 +17,7 @@ import { pendingRows } from '../../data/builder/catalog.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { ServedTls } from '../../data/builder/reads.ts';
 import type { BlockChangeBody } from '../../../lib/api.ts';
-import { routeSign, teamWords, madeKind } from '../../data/changeFlow.ts';
+import { routeSign, teamWords, madeKind, versionOf } from '../../data/changeFlow.ts';
 import { kindOfOffering, nameUnits, type IPlat } from '../../iso/geo.ts';
 import { labelOf, unitOf, inSentence, valueWords, type JsonSchema } from '../../kit/SchemaForm.svelte';
 
@@ -648,21 +648,7 @@ export function withAttached(s: Sch, tune: readonly Tune[], attached: (offering:
   }
   return s;
 }
-// the version a plan publishes: service.version in its declarations; '' when they name none
-// A line scan, never one backtracking regular expression over the whole text (CodeQL js/redos).
-export function versionOf(decl: string): string {
-  let inService = false;
-  for (const line of decl.split('\n')) {
-    // cold test 16 M10: a new service's plan writes service as one flow mapping ({name: x, version: 0.1.0, ...})
-    if (line.startsWith('service:') && line.includes('{')) { const m = /[{,]\s*version:\s*["']?([^\s"',}]+)/.exec(line); if (m) return m[1]; continue; }
-    if (/^service:\s*$/.test(line)) { inService = true; continue; }
-    if (!inService) continue;
-    if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
-    const m = /^[ \t]+version:[ \t]*["']?([^\s"']+)/.exec(line);
-    if (m) return m[1];
-  }
-  return '';
-}
+export { versionOf };
 // the Secret an offering gives the app, its {name} filled with the configuration's name
 export const secretName = (tpl: string, name: string) => tpl.replaceAll('{name}', name);
 // a golden-path draft's name: the team and the template (payments-http-service), never a bare svc

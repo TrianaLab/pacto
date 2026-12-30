@@ -17,12 +17,13 @@ import (
 // fieldCheckInput is one value and the field rule that judges it.
 type fieldCheckInput struct {
 	Body struct {
-		Rule  validation.FieldRule `json:"rule" enum:"name,reason,selector,version,ociRef,chartRepo,chartRef,label,entity,pinnedRef,runsOn,quantity,lifetime" doc:"The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), chartRef (a Helm chart a wrap starts from, <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>), label (a label a person gives what they keep), entity (a team, cluster, environment, service or offering Pacto reads), pinnedRef (an OCI reference pinned by its sha256 digest), runsOn (where an environment runs: label=value or an environment offering pinned by digest), quantity (a Kubernetes resource quantity, such as 500m or 64Gi) or lifetime (days, 1d to 9999d)"`
-		What  string               `json:"what" maxLength:"200" doc:"What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering"`
-		Value string               `json:"value" maxLength:"4096" doc:"The value as typed"`
-		Path  string               `json:"path,omitempty" maxLength:"200" doc:"The field the refusal names; value when empty"`
-		Held  []string             `json:"held,omitempty" maxItems:"1000" doc:"For name and label: the names a draft the person edits holds already, refused as taken (NameTaken)"`
-		New   bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken)"`
+		Rule   validation.FieldRule `json:"rule" enum:"name,reason,selector,version,ociRef,chartRepo,chartRef,label,entity,pinnedRef,runsOn,quantity,lifetime" doc:"The field rule: name (a Kubernetes name), reason (the reason a record keeps), selector (a cluster label selector, label=value), version (a release version), ociRef (an OCI reference with its registry and repository), chartRepo (where a chart is pushed, oci://<registry>/<path>), chartRef (a Helm chart a wrap starts from, <repository>/<name>:<version> or oci://<host>/<path>/<name>:<version>), label (a label a person gives what they keep), entity (a team, cluster, environment, service or offering Pacto reads), pinnedRef (an OCI reference pinned by its sha256 digest), runsOn (where an environment runs: label=value or an environment offering pinned by digest), quantity (a Kubernetes resource quantity, such as 500m or 64Gi) or lifetime (days, 1d to 9999d)"`
+		What   string               `json:"what" maxLength:"200" doc:"What the value names (a cluster, an environment) or what the reason answers (why you reject it); for entity, the kind: team, cluster, environment, service or offering"`
+		Value  string               `json:"value" maxLength:"4096" doc:"The value as typed"`
+		Path   string               `json:"path,omitempty" maxLength:"200" doc:"The field the refusal names; value when empty"`
+		Held   []string             `json:"held,omitempty" maxItems:"1000" doc:"For name and label: the names a draft the person edits holds already, refused as taken (NameTaken)"`
+		New    bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken)"`
+		Accept string               `json:"accept,omitempty" maxLength:"253" doc:"For name: the offering a found revision offers, which the offering accepting it must be named; any other name is refused as the plan refuses it (OfferingMismatch)"`
 	}
 }
 
@@ -60,7 +61,13 @@ func (s *Server) registerFieldCheck(api huma.API) {
 			}
 			held = known
 		}
-		return &fieldCheckOutput{Body: FieldCheck{Refusals: append([]refusal.Refusal{}, validation.CheckField(b.Rule, path, b.What, b.Value, held...)...)}}, nil
+		refusals := append([]refusal.Refusal{}, validation.CheckField(b.Rule, path, b.What, b.Value, held...)...)
+		// an offering accepted from a found revision is named as the revision offers it: a rename is refused here as the
+		// accept plan refuses it, with the same code (#706)
+		if b.Rule == validation.RuleName && b.Accept != "" && b.Value != b.Accept && len(refusals) == 0 {
+			refusals = append(refusals, *refusal.New(refusal.OfferingMismatch, path, "the inferred offering offers "+b.Accept+", not "+b.Value))
+		}
+		return &fieldCheckOutput{Body: FieldCheck{Refusals: refusals}}, nil
 	})
 }
 

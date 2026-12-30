@@ -845,6 +845,7 @@ func blockRows() []surfaceRow {
 			{"", "", "POST /api/field-check body.path", whyFieldCheck},
 			{"", "", "POST /api/field-check body.held", whyFieldCheck},
 			{"", "", "POST /api/field-check body.new", whyFieldCheck},
+			{"", "", "POST /api/field-check body.accept", whyFieldCheck},
 			// R15-fields: the semver order, the prerequisites of a published revision and the fit of a shared gateway, each
 			// the server's rule (pkg/semver, pkg/prereq) every surface reads
 			{"", "", "POST /api/versions/order body.versions", "browser only: a page orders the versions it shows by the server's semver order; the CLI and MCP serve every version list in that order already"},

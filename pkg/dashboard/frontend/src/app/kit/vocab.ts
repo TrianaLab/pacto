@@ -34,8 +34,9 @@ export const agentSaid = (tools: unknown, envs: string[] = []): string => {
 // A draft is an unsigned proposal a person accepts with their own signature; what a form holds before it is planned is
 // unsaved changes. Every "saved as a draft" names where it is recorded.
 export const draftSaid = (ref: string) => `Saved ${ref} as a draft: a person accepts it with their own signature. The Audit log records it.`;
-// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3 M7).
-export const publishedSaid = (ref: string) => `${ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ')} is published.`;
+// A publish reads as a plain sentence: the block and the version just published, never the registry reference (cold test 3
+// M7): Published pay 1.2.0 (#706 B2).
+export const publishedSaid = (ref: string) => 'Published ' + ref.replace(/^oci:\/\//, '').replace(/@sha256:.*$/, '').split('/').pop()!.replace(':', ' ') + '.';
 export const DRAFT_HREF = '#/audit';
 // what a view says when Pacto could not read what it lists: the list is unknown, never empty
 export const unread = (what: string) => `Pacto could not read ${what}: unknown, not none.`;

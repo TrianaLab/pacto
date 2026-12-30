@@ -32,6 +32,23 @@ func TestFieldCheckRoute(t *testing.T) {
 	}
 }
 
+// TestFieldCheckAcceptRename (#706): an offering accepted from a found
+// revision is refused inline under any other name, with the accept plan's
+// code; under the offered name it holds.
+func TestFieldCheckAcceptRename(t *testing.T) {
+	base := blockHost(t, true)
+	var renamed, kept FieldCheck
+	postJSON(t, base+"/api/field-check", map[string]any{"rule": "name", "what": "offering", "value": "pg", "path": "name", "accept": "rds-postgres"}, http.StatusOK, &renamed)
+	if len(renamed.Refusals) != 1 || renamed.Refusals[0].Code != "OfferingMismatch" || renamed.Refusals[0].Path != "name" ||
+		renamed.Refusals[0].Message != "The inferred offering offers rds-postgres, not pg." {
+		t.Fatalf("a renamed accept: %+v", renamed)
+	}
+	postJSON(t, base+"/api/field-check", map[string]any{"rule": "name", "what": "offering", "value": "rds-postgres", "path": "name", "accept": "rds-postgres"}, http.StatusOK, &kept)
+	if len(kept.Refusals) != 0 {
+		t.Fatalf("the offered name: %+v", kept)
+	}
+}
+
 // TestPlanViewCarriesSourceScopes (R15-forms): a source plan's answer to the
 // scopes a form offers reaches the plan the routes answer, refused or not.
 func TestPlanViewCarriesSourceScopes(t *testing.T) {

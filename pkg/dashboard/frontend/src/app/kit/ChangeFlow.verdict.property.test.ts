@@ -13,21 +13,20 @@ import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { resetPending } from '../data/write.ts';
-import type { Finding, Step } from './readiness.ts';
-import { fromServer } from '../data/served.ts';
+import type { Step } from './readiness.ts';
 import type { PlanNote } from '../data/changeFlow.ts';
 
 // R15-fields: the server codes an unread proof (ConformanceUnknown, marked a warning); the words are never matched
 const PROOF: PlanNote = { code: CONFORMANCE_UNKNOWN, message: 'oci://reg.io/acme/adapters/postgresql/aws-rds:1.1.0: its conformance proofs could not be read: unauthorized', person: 'Conformance unknown: Pacto could not read the proofs of aws-rds 1.1.0.', warning: true };
 // an advisory note that happens to say "could not be read" is no finding: the server did not mark it
 const ADVISORY: PlanNote = { code: 'AvailabilityUnchecked', message: 'the platform map could not be read' };
-const PLANS: [string, { findings: Finding[]; planNotes: PlanNote[]; next?: Step[]; refused?: boolean }][] = [
-  ['clean', { findings: [], planNotes: [] }],
-  ['advisory note', { findings: [], planNotes: [ADVISORY] }],
-  ['unread proof', { findings: [], planNotes: [PROOF] }],
-  ['warning', { findings: [fromServer({ code: 'NoBackup', message: 'db keeps no backup in prod.' })], planNotes: [] }],
-  ['refused and unread proof', { findings: [], planNotes: [PROOF], refused: true }],
-  ['next step only', { findings: [], planNotes: [], next: [{ code: 'deliver', text: 'Follow pay 1.2.0 on its page.' }] }],
+const PLANS: [string, { planNotes: PlanNote[]; next?: Step[]; refused?: boolean }][] = [
+  ['clean', { planNotes: [] }],
+  ['advisory note', { planNotes: [ADVISORY] }],
+  ['unread proof', { planNotes: [PROOF] }],
+  ['warning', { planNotes: [{ code: 'NoBackup', message: 'db keeps no backup in prod.', warning: true }] }],
+  ['refused and unread proof', { planNotes: [PROOF], refused: true }],
+  ['next step only', { planNotes: [], next: [{ code: 'deliver', text: 'Follow pay 1.2.0 on its page.' }] }],
 ];
 const FLOWS = ['builder', 'offer', 'golden-path', 'connect', 'declare'];
 const ROLES: [string, boolean][] = [['publishes', false], ['sends for review', true]];

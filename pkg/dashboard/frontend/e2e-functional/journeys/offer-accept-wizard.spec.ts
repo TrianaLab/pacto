@@ -31,4 +31,20 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await expect(view(page).locator('[data-cfpick="found|sqs-queue"]'), 'listed once').toHaveCount(1);
     await expect(view(page).locator('.cf-card.on [data-cfpick="found|sqs-queue"]'), 'and picked').toBeVisible({ timeout: 15_000 });
   });
+
+  test('[UC-OFFER-ACCEPT] edge: #706 a rename of the found offering is refused inline as its plan refuses it, and Keep editing returns to Where and who', async ({ page }) => {
+    await open(page, '#/build/new?goal=offer&step=1&use=found%3As3-bucket', { as: 'pat' });
+    await expect(view(page).locator('.cf-card.on [data-cfpick="found|s3-bucket"]')).toBeVisible({ timeout: 15_000 });
+    const name = view(page).locator('[data-cff="name"]');
+    await name.fill('my-bucket'); await name.press('Tab');
+    await expect(view(page).locator('#cf-e-name'), 'refused inline with the plan\'s words').toContainText('offers s3-bucket, not my-bucket', { timeout: 15_000 });
+    await name.fill('s3-bucket'); await name.press('Tab');
+    await expect(view(page).locator('#cf-e-name')).not.toContainText('offers s3-bucket', { timeout: 15_000 });
+    for (const step of [1, 2, 3]) { await view(page).locator(`[data-cfnext="${step}"]`).click(); await settled(page); }
+    await expect(page, 'Review and publish').toHaveURL(/step=4/);
+    await expect(view(page).locator('[data-cf-publish]')).toBeVisible({ timeout: 15_000 });
+    await view(page).locator('[data-cf-keep]').click(); await settled(page);
+    await expect(page, 'Keep editing returns to Where and who, never an empty review').toHaveURL(/step=3/);
+    await expect(view(page).locator('[data-cf-empty]')).toHaveCount(0);
+  });
 });

@@ -1070,3 +1070,23 @@ test.describe('UC-SERVICE-BUILD', () => {
     });
   }
 });
+
+// #706: a single-letter shortcut never fires while the person types, nor right after a field lost focus (lib/live.svelte.ts
+// shortcutAllowed): letters typed once the Add list's search blurs neither navigate (g m), open the search (/) nor remove
+// the selected block (Backspace)
+test.describe('UC-SERVICE-BUILD', () => {
+  test.skip(LIVE, 'the builder journeys keep drafts in the browser demo\'s tab');
+  test('[UC-SERVICE-BUILD] edge: #706 letters typed right after a field blurs fire no shortcut', async ({ page }) => {
+    const SVC = 'payments-webhooks';
+    await open(page, `#/build/service/${SVC}?env=test`);
+    await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    const hash = await page.evaluate(() => location.hash);
+    await view(page).locator('[data-cb-pq]').fill('cache');
+    await view(page).locator('[data-cb-pq]').press('Tab');
+    await page.keyboard.type('gm/');
+    await page.keyboard.press('Backspace');
+    expect(await page.evaluate(() => location.hash), 'g m did not navigate').toBe(hash);
+    await expect(page.locator('#search .spal'), '/ did not open the search').toHaveCount(0);
+    await expect(named(page, SVC), 'Backspace removed nothing').toBeVisible();
+  });
+});

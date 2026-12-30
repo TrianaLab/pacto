@@ -7,7 +7,7 @@ import { labelOf, inSentence } from '../kit/labels.ts';
 import { toYaml } from './flows/yaml.ts';
 import { teamSaid } from './api/identity.ts';
 import { readiness, type Readiness, type Step } from '../kit/readiness.ts';
-import { fromServer, type Finding, type Said } from './served.ts';
+import { fromServer, type Act, type Said } from './served.ts';
 import { wordOf } from './states.ts';
 
 // madeKind (R5-02, RC08): the kind of object a change makes. The kernel plans a new service from a golden path as kind
@@ -99,21 +99,40 @@ export const writtenSaid = (f: { published: readonly Pick<BlockPublished, 'ref' 
 // waitsFor: the pill a value pending in a change that waits for a team carries, instead of a bare "changed"
 export const waitsFor = (who: string) => `waits for ${teamWords(who)}`;
 
-// R13-14 (RC64), the one Review verdict every flow's review says (kit/ChangeFlow for the builder, the offer and golden path
-// wizards, a golden path's publish drawer, Connect, a declaration; the offer wizard's Checks rail reads unreadOf). It reads
-// the whole plan: the findings the host was served, and every plan note the server marks a warning (R15-fields: its
-// served flag, pkg/refusal WarningNote; a proof Pacto could not read is the server's ConformanceUnknown, never a match of
-// the note's words), so nothing the plan warns of reads "found no problem"; and the viewer's outcome: a change that goes to
-// the owning team for review (sends) is ready to send for review, never ready to publish. kit/ChangeFlow.verdict.property.test.ts drives
-// every flow, role and note.
-export type PlanNote = Said & { warning?: boolean };
+// R13-14 (RC64), #706 B2: the one Review verdict every flow's review says (kit/ChangeFlow for the builder, the offer and
+// golden path wizards, a golden path's publish drawer, Connect, a declaration; the offer wizard's Checks rail reads
+// unreadOf). It reads the plan alone, as `pacto block plan` prints it: its refusal (refused) and every plan note the
+// server marks a warning (its served flag, pkg/refusal Warns, the one field the CLI prints "warning" from; a prerequisite
+// is a plan note too), each once by code and field. A host never adds a finding: it may only give a served one its action
+// (act). A change that goes to the owning team for review (sends) is ready to send for review, never ready to publish.
+// kit/ChangeFlow.verdict.property.test.ts and kit/ChangeFlow.review.property.test.ts drive every flow, role and note.
+export type PlanNote = Said & { warning?: boolean; path?: string };
 export const CONFORMANCE_UNKNOWN = 'ConformanceUnknown';
 // the notes a plan could not prove, as the server coded them (the offer wizard's Checks rail)
 export const unreadOf = (notes: readonly PlanNote[]): PlanNote[] => notes.filter((n) => n.code === CONFORMANCE_UNKNOWN);
-export function verdictOf(o: { findings?: readonly Finding[]; planNotes?: readonly PlanNote[]; next?: readonly Step[]; sends?: boolean; refused?: boolean }): Readiness {
-  const r = readiness([...(o.findings ?? []), ...(o.planNotes ?? []).filter((n) => n.warning).map((n) => fromServer(n))], !!o.refused, o.next ?? []);
+// the plan's warnings, once each by (code, field), in the order the plan lists them (the CLI's printNotes order)
+export const planWarnings = (notes: readonly PlanNote[]): PlanNote[] =>
+  notes.filter((n, i) => n.warning && notes.findIndex((m) => m.warning && m.code === n.code && (m.path ?? '') === (n.path ?? '')) === i);
+export function verdictOf(o: { planNotes?: readonly PlanNote[]; act?: (n: PlanNote) => Act; next?: readonly Step[]; sends?: boolean; refused?: boolean }): Readiness {
+  const r = readiness(planWarnings(o.planNotes ?? []).map((n) => fromServer(n, o.act?.(n))), !!o.refused, o.next ?? []);
   if (!o.sends) return r;
   return { ...r, text: wordOf('readiness.sends', r.state) };
+}
+
+// the version a plan publishes: service.version in its declarations; '' when they name none (#706 B2: Review's publish
+// button and the result name it). A line scan, never one backtracking regular expression over the whole text (CodeQL js/redos).
+export function versionOf(decl: string): string {
+  let inService = false;
+  for (const line of decl.split('\n')) {
+    // cold test 16 M10: a new service's plan writes service as one flow mapping ({name: x, version: 0.1.0, ...})
+    if (line.startsWith('service:') && line.includes('{')) { const m = /[{,]\s*version:\s*["']?([^\s"',}]+)/.exec(line); if (m) return m[1]; continue; }
+    if (/^service:\s*$/.test(line)) { inService = true; continue; }
+    if (!inService) continue;
+    if (!/^[ \t]/.test(line)) { if (line.trim()) inService = false; continue; }
+    const m = /^[ \t]+version:[ \t]*["']?([^\s"']+)/.exec(line);
+    if (m) return m[1];
+  }
+  return '';
 }
 
 // R11-26 (RC50): the one stepper every change and every operation draws (ChangeFlow, a Stage or data box operation's

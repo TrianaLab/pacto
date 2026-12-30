@@ -1,5 +1,6 @@
 <script lang="ts">
   import { hrefFor } from '../../router.ts';
+  import { shortcutAllowed } from '../../../lib/live.svelte.ts';
   import Empty from '../../kit/Empty.svelte';
 import { chainProblem } from '../../data/facts.ts';
   import { AUD_KEYS } from '../../data/ax/reads.ts';
@@ -28,7 +29,7 @@ import { chainProblem } from '../../data/facts.ts';
     n.focus();
     n.scrollIntoView({ block: 'center' });
   }
-  const onkey = (e: KeyboardEvent) => { if ((e.key === 'j' || e.key === 'k') && !(e.target as Element).closest?.('input, textarea, select')) { e.preventDefault(); jump(e.key); } };
+  const onkey = (e: KeyboardEvent) => { if ((e.key === 'j' || e.key === 'k') && shortcutAllowed(e)) { e.preventDefault(); jump(e.key); } };
 </script>
 
 <svelte:document onkeydown={onkey} />

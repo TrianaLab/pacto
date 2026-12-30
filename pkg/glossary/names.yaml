@@ -346,6 +346,12 @@
       ignoreCase: true
       catches: ["The four levels"]
       spares: ["the four autonomy settings", "the levels of building"]
+    - id: stage-level
+      word: '\b(?:Stage''?s|its) level\b'
+      ignoreCase: true
+      surfaces: [dashboard-copy]
+      catches: ["as its level says", "the Stage's level"]
+      spares: ["the building level", "its autonomy"]
 
 - id: proposal
   concept: A planned delivery change waiting for a person

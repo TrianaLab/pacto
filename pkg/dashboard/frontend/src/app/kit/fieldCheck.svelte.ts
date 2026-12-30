@@ -30,8 +30,9 @@ async function answer(plan: PlanCheck): Promise<{ refusals: FieldRefusal[] } | {
 // path; for a form whose own write plans nothing first. held: the names a draft the person edits holds already (the server
 // refuses one of them as taken); new: the value names a new one of what, so the server refuses a name it reads for that kind
 // (what only the server reads, it reads itself)
-export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string, o: { held?: readonly string[]; new?: boolean } = {}): PlanCheck => () =>
-  checkField({ rule, what, value, path, ...(o.held?.length ? { held: [...o.held] } : {}), ...(o.new ? { new: true } : {}) }).then((r) => r.refusals ?? []);
+// accept: the offering a found revision offers, so a rename of an accept is refused as its plan refuses it (#706)
+export const ruleCheck = (rule: FieldCheckBody['rule'], what: string, value: string, path: string, o: { held?: readonly string[]; new?: boolean; accept?: string } = {}): PlanCheck => () =>
+  checkField({ rule, what, value, path, ...(o.held?.length ? { held: [...o.held] } : {}), ...(o.new ? { new: true } : {}), ...(o.accept ? { accept: o.accept } : {}) }).then((r) => r.refusals ?? []);
 
 // refusalsAt: the refusals a check answered that a form shows at one field (field maps a refusal's path to the form's
 // field key): the one narrowing of an answer, so every refusal shows at exactly one place and none is dropped (FieldCheck.at)

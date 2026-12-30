@@ -52,6 +52,21 @@ export function typingIn(el: Element | null | undefined): boolean {
   return !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || (el as HTMLElement).isContentEditable || !!el.closest?.('[contenteditable]:not([contenteditable="false"])'));
 }
 
+// the last time a key went to a field (#706): a capture listener records it, so a shortcut never fires on text typed
+// right after a field lost focus
+let typedAt = -Infinity;
+const TYPED_LATELY = 1500;
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => { if (typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null)) typedAt = performance.now(); }, true);
+
+/** shortcutAllowed is the one rule every single-key shortcut asks first (#706): never with a modifier held, never while
+ * the person types (in a field, or a key went to one in the last 1.5 s) and never while a dialog or drawer is open. */
+export function shortcutAllowed(e: KeyboardEvent, doc: Document = document): boolean {
+  if (e.metaKey || e.ctrlKey || e.altKey) return false;
+  if (typingIn(e.composedPath?.()[0] as Element | undefined) || typingIn(e.target as Element | null) || typingIn(doc.activeElement)) return false;
+  if (doc.querySelector('[aria-modal="true"], dialog[open], .drawer')) return false;
+  return performance.now() - typedAt > TYPED_LATELY;
+}
+
 /** editing says whether the reader is editing a field inside a live region. */
 export function editing(doc: Document = document): boolean {
   const a = doc.activeElement;

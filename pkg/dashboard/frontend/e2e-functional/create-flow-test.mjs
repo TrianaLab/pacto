@@ -52,7 +52,7 @@ const offerFrom = async (q, as) => {
   return { n, ver, planT, state: await r.getAttribute('data-cf-result').catch(() => ''), doneT: await r.innerText().catch(() => '') };
 };
 { const own = await offerFrom(p, 'pat'); decisions = own.n;
-  ok(/^(Published|Needs a second signature)$/.test(own.state || '') && /is published\.|in your teams' catalog|Saved /.test(own.doneT) && decisions <= 6, `p1CompletableInSixDecisions: ${decisions} decisions to ${own.state}: "${own.doneT.slice(0, 80)}"`);
+  ok(/^(Published|Needs a second signature)$/.test(own.state || '') && /^Published |is published\.|in your teams' catalog|Saved /.test(own.doneT) && decisions <= 6, `p1CompletableInSixDecisions: ${decisions} decisions to ${own.state}: "${own.doneT.slice(0, 80)}"`);
   ok(!!own.ver && own.planT.includes(own.ver), `versionConsistent: the wizard's version ${own.ver} is the version the plan publishes`);
   const other = await offerFrom(p, '');
   ok(other.state === 'Proposed' && /team platform/.test(other.doneT), `p1ProposedByANonMember: a person outside team platform proposes it (${other.state}: "${other.doneT.slice(0, 80)}")`); }

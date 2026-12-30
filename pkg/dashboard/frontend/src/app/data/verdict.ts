@@ -81,7 +81,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | '
 // remedy: what makes it pass, in words (wait, re-check or the linked action); by: who accepted it
 // blocking: the record's own observed value meets the gate's blocking threshold (cold test 17 B1); sealed() makes such a
 // check fail unless a person accepted it, so no surface can draw it OK
-// na: Not applicable here (a gate this Stage does not run); own: a person's gate the Stage's level let pass with nobody
+// na: Not applicable here (a gate this Stage does not run); own: a person's gate the Stage's autonomy let pass with nobody
 // asked (R18-03: the served gate result's flags, data/api/steps.ts checksOf)
 export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
 // R18-03 (RC10): the gates a person ticks to accept before Approve are the ones the served evaluation says did not pass
