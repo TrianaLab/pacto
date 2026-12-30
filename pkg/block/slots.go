@@ -146,7 +146,7 @@ func (k *Kernel) needsAndServes(ctx context.Context, b Block) ([]Need, []contrac
 // planSlots sets the parts (head -> its parts, PartsOf) and the empty
 // required needs of the service plan p.
 func (k *Kernel) planSlots(ctx context.Context, p *Plan) {
-	if p.Kind != KindService {
+	if !writesService(*p) {
 		return
 	}
 	c := declaredContract(*p)

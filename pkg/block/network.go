@@ -762,7 +762,7 @@ func (k *Kernel) planNetwork(ctx context.Context, p *Plan) {
 	f := k.facts(ctx)
 	switch {
 	case f.Map == nil:
-	case p.Kind == KindService:
+	case writesService(*p):
 		k.serviceNetwork(ctx, p, f)
 	case p.Kind == KindLadder:
 		ladderDeny(p, f)

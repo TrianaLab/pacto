@@ -15,7 +15,7 @@ import (
 // configurations claims an offering whose own contract keeps data (a
 // database, a bucket or a volume), nil otherwise (cold test r14 M26).
 func (k *Kernel) stateStillStateless(ctx context.Context, p Plan) *Note {
-	if p.Kind != KindService {
+	if !writesService(p) {
 		return nil
 	}
 	c := declaredContract(p)

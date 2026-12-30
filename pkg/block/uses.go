@@ -91,6 +91,13 @@ func declaredContract(p Plan) *contract.Contract {
 	return &contract.Contract{}
 }
 
+// writesService is whether plan p writes a service contract: a service
+// plan, or a golden-path start, which creates a service from the golden
+// path it pins. Every check of a service plan runs on both.
+func writesService(p Plan) bool {
+	return p.Kind == KindService || p.Kind == KindGoldenPath && p.Change.Start != nil && p.Change.Start.GoldenPath != nil
+}
+
 // uses resolves each use the configurations of service plan p set: a
 // value at a use (schemax.Slots) of its offering's schema. Each names a
 // service of p's registry, read at the head of its repository and pinned
@@ -98,7 +105,7 @@ func declaredContract(p Plan) *contract.Contract {
 // name (served).
 func (k *Kernel) uses(ctx context.Context, p Plan) useRead {
 	out := useRead{pins: map[string]string{}, read: map[string]*prereq.Gateway{}, apart: map[string]bool{}}
-	if p.Kind != KindService || removes(p.Change) {
+	if !writesService(p) || removes(p.Change) {
 		return out
 	}
 	out.envs = k.runs(ctx, repoOf(KindService, serviceRegistry(p), p.Name))
@@ -739,7 +746,7 @@ func (k *Kernel) servers(ctx context.Context, registry, serves string) string {
 // use". A plan of a service that serves nothing reaches none. A dropped
 // head no use needs proposes its parts (removedHeads).
 func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
-	if p.Kind != KindService || k.o.Uses == nil {
+	if !writesService(*p) || k.o.Uses == nil {
 		return nil
 	}
 	// a new service, or a head that does not read (the seal's to refuse), served nothing

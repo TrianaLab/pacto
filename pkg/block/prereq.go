@@ -27,7 +27,7 @@ import (
 // that note. Then the notes on the blocks the change adds or changes
 // (reviewNotes).
 func (k *Kernel) prerequisites(ctx context.Context, p *Plan, gw useRead) {
-	if p.Kind != KindService || removes(p.Change) {
+	if !writesService(*p) || removes(p.Change) {
 		return
 	}
 	c, fsys := declaredContract(*p), planFS(*p)

@@ -20,7 +20,7 @@ type Admit struct {
 // of an allow list its configurations' interfaces serve through
 // (serves[].allow) that its published head does not hold.
 func (k *Kernel) planAdmits(ctx context.Context, p *Plan) {
-	if p.Kind != KindService {
+	if !writesService(*p) {
 		return
 	}
 	was := k.allowEntries(ctx, k.headContract(ctx, *p))

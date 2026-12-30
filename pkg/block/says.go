@@ -15,7 +15,7 @@ import (
 // head, with the offering it claims; what each head uses (Parts); and the
 // golden path it starts offering. A Review states these and nothing else.
 func (k *Kernel) planSays(ctx context.Context, p *Plan) {
-	if p.Kind != KindService {
+	if !writesService(*p) {
 		return
 	}
 	c, head := declaredContract(*p), k.headContract(ctx, *p)

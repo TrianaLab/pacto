@@ -34,7 +34,7 @@ func (k *Kernel) contractRefusals(ctx context.Context, spec KindSpec, p Plan) []
 	}
 	var res validation.ValidationResult
 	// ponytail: only a service plan carries its whole bundle; another kind's planner drafts only the files it changes
-	if len(p.Files) == 0 || p.Kind != KindService {
+	if len(p.Files) == 0 || !writesService(p) {
 		res = validation.ValidateStructuralRaw(p.Declarations)
 	} else {
 		files := filesFS(p.Files)
