@@ -8149,18 +8149,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness rea": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness reaches ": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Open the test → * ladder": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
@@ -8181,10 +8169,6 @@
   "button:*# change · # target": {
    "kind": "button",
    "eff": "nav+text+ctl+focus"
-  },
-  "link:# * # at prodFrozen by *:": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:{ } Code > button:Copy pacto delivery status": {
    "kind": "button",
@@ -8217,6 +8201,18 @@
   "button:* itself, on * · # applied": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:# Moves on when Pacto in its cluster reports again": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# Frozen: *-#ab#e#f#c: frozen by alic": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# Moves on when readiness reaches # (now # of #)": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "domain@1440": {
@@ -9419,7 +9415,7 @@
  "golden-path@390": {
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
-   "eff": "text"
+   "eff": "text+scroll"
   },
   "button:Change owner > text:Directly responsible person (optional)": {
    "kind": "text",
@@ -9579,7 +9575,7 @@
   },
   "button:Chain and command": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text+ctl+scroll"
   },
   "link:Start a new *": {
    "kind": "link",
@@ -11906,6 +11902,14 @@
   "button:⌕Listfine search": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Try it on your laptop (no account)": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:Start as a small team": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "home-security@1440": {
@@ -19438,10 +19442,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Drafts# waiting · some * agents, unsigned": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:{ } Code > button:Copy pacto block publish * --start workload:*": {
    "kind": "button",
    "eff": "toast"
@@ -19453,6 +19453,10 @@
   "button:More itemsopen the listopen the listMore items ·": {
    "kind": "button",
    "eff": "text"
+  },
+  "button:Draftswaiting · some * agents, unsigned": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "service@1440": {
@@ -21127,10 +21131,6 @@
    "kind": "link",
    "eff": "external"
   },
-  "button:Version # · signed by Alice · History": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "text:OIDC issuer": {
    "kind": "text",
    "eff": "value",
@@ -21216,6 +21216,10 @@
   "link:open the team, team *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Version # · signed by Alice": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "source@1440": {
@@ -29428,18 +29432,6 @@
    "kind": "button",
    "eff": "none"
   },
-  "link:# * at * on when Pacto in its cluster repor": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness rea": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:# * # at prodMoves on when readiness reaches ": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:{ } Code > button:Copy oci://*:settings-#": {
    "kind": "button",
    "eff": "toast"
@@ -29510,7 +29502,7 @@
     "headings": [
      "Gates on the way into * * test",
      "Platform gates",
-     "main # platform gates. Owned by team platform."
+     "main Owned by team platform."
     ]
    }
   },
@@ -29572,10 +29564,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "link:# * # at prodFrozen by *:": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:Unfreeze": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus"
@@ -29587,6 +29575,18 @@
   "button:* itself, on * · # applied": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:# Moves on when Pacto in its cluster reports again": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# Frozen: *-#ab#e#f#c: frozen by alic": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "link:# Moves on when readiness reaches # (now # of #)": {
+   "kind": "link",
+   "eff": "nav"
   }
  },
  "x-gp-step2@1440": {
@@ -32556,6 +32556,14 @@
   "button:⌕Listfine search": {
    "kind": "button",
    "eff": "text+ctl+scroll"
+  },
+  "link:Try it on your laptop (no account)": {
+   "kind": "link",
+   "eff": "external"
+  },
+  "link:Start as a small team": {
+   "kind": "link",
+   "eff": "external"
   }
  },
  "x-metrics-cost@1440": {
@@ -42782,7 +42790,7 @@
   },
   "button:Approval": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Contract check": {
    "kind": "button",
@@ -42822,11 +42830,11 @@
   },
   "button:Readiness minimum": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Vulnerability check": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Why *?": {
    "kind": "button",
@@ -43061,7 +43069,7 @@
   },
   "button:Progressive rollout": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+ctl+scroll+focus"
   },
   "button:Remove Progressive rollout from main: test → pro": {
    "kind": "button",
@@ -46863,7 +46871,7 @@
    "kind": "text",
    "eff": "value",
    "editable": true,
-   "suggest": 40
+   "suggest": 42
   },
   "button:From the golden path * HTTP API on the platform": {
    "kind": "button",
@@ -46892,6 +46900,10 @@
   "button:{ } Code > button:Copy pacto block plan <kind>/<name>": {
    "kind": "button",
    "eff": "toast"
+  },
+  "button:From the golden path *, Loki, Tempo": {
+   "kind": "button",
+   "eff": "nav+text+ctl+scroll+focus"
   }
  },
  "build-service-one@1440": {

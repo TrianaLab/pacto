@@ -30,7 +30,7 @@
   {#if fail}<p class="more">Pacto could not read the changes of {svc.name}: {fail}</p>
   {:else if !read}<p class="more">Reading the changes of {svc.name}…</p>
   {:else}
-    {#if rows.length}<ul class="rows">{#each rows as c, i (i)}<li><span class="t1">{line(c)}</span><span class="s">in {c.revision.version || c.revision.label || c.revision.key}{#each c.reached ?? [] as r (r.stage + r.at)}{' · '}<span class="svc-reached">reached {r.environment || r.stage} {localStamp(r.at)}</span>{/each}</span></li>{/each}</ul>{:else}<p class="more">No {kind && kind !== 'all' ? kind + ' ' : ''}change declared across the revisions Pacto holds.</p>{/if}
+    {#if rows.length}<ul class="rows">{#each rows as c, i (i)}<li><span class="t1">{line(c)}</span><span class="s">in {c.revision.version || c.revision.label || c.revision.key}{#each c.reached ?? [] as r (r.stage + r.at)}{' · '}<span class="svc-reached">reached {r.environment || r.stage} {localStamp(r.at)}</span>{/each}</span></li>{/each}</ul>{:else}<p class="more">No {kind && kind !== 'all' ? kind + ' ' : ''}change declared across the revisions Pacto has.</p>{/if}
     <p class="more">{read.times === 'read' ? 'Times come from signed delivery records of each Stage you may read.' : read.times === 'not-read' ? 'No delivery record was read, so when a revision reached a Stage is unknown.' : `When a revision reached a Stage is partly unknown: delivery records were ${read.times}.`}{wordOf('history.completeness', read.completeness) ? ` ${wordOf('history.completeness', read.completeness)}` : ''}</p>
   {/if}
 </Fold>

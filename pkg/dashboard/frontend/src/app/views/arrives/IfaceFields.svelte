@@ -47,7 +47,7 @@
   {#snippet fields()}<div class="form" use:form={fv}>
     <label class="fld"><span>Field name</span><input data-iff="name" bind:value={f} oninput={changed} placeholder="e.g. retentionDays" autocomplete="off" spellcheck="false" aria-invalid={fc.invalid('name')} aria-describedby={bad ? 'iff-bad' : undefined}></label>
     {#if bad}<p class="more err" id="iff-bad" role="alert">{bad}</p>{/if}
-    <label class="fld"><span>What it holds</span><select data-iff="type" bind:value={type} onchange={changed} aria-invalid={fc.invalid('type')}>{#each TYPES as [v, w] (v)}<option value={v}>{w}</option>{/each}</select></label>
+    <label class="fld"><span>What it contains</span><select data-iff="type" bind:value={type} onchange={changed} aria-invalid={fc.invalid('type')}>{#each TYPES as [v, w] (v)}<option value={v}>{w}</option>{/each}</select></label>
     <label class="fld"><span>What teams read beside it (optional)</span><input data-iff="about" bind:value={about} oninput={changed} placeholder="e.g. how many days backups are kept" autocomplete="off" aria-invalid={fc.invalid('about')}></label>
     {#if type === 'boolean'}<label class="fld"><span>Default</span><select data-iff="default" bind:value={def} onchange={changed} aria-invalid={fc.invalid('default')}><option value="false">no</option><option value="true">yes</option></select></label>
     {:else}<label class="fld"><span>Default, for a team that sets nothing</span><input data-iff="default" bind:value={def} oninput={changed} inputmode={type === 'integer' ? 'numeric' : undefined} autocomplete="off" aria-invalid={fc.invalid('default')} aria-describedby={badDefault ? 'iff-bad-d' : undefined}></label>{#if badDefault}<p class="more err" id="iff-bad-d" role="alert">{badDefault}</p>{/if}{/if}

@@ -201,7 +201,7 @@ import { memberState } from '../../data/facts.ts';
     <div class="actions"><AgentPrompt spec={edSpec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {/if}
 {:else if member}{@const m = member}<h2 tabindex="-1">{m.name} on {m.c.member} <span class="more">{memberState(m.c.state).word}</span></h2>
-  <dl class="kv"><dt>state</dt><dd>{memberState(m.c.state).tone === 'unknown' ? `unknown: Pacto could not read what ${m.c.member} holds` : m.c.state}{m.c.code ? ` (${m.c.code})` : ''}</dd><dt>level</dt><dd>{det[m.name]?.level}: {wordOf('producer.applies', det[m.name]?.level)}</dd><dt>read it</dt><dd><code class="mono">{m.c.next}</code></dd></dl>
+  <dl class="kv"><dt>state</dt><dd>{memberState(m.c.state).tone === 'unknown' ? `unknown: Pacto could not read what ${m.c.member} has` : m.c.state}{m.c.code ? ` (${m.c.code})` : ''}</dd><dt>level</dt><dd>{det[m.name]?.level}: {wordOf('producer.applies', det[m.name]?.level)}</dd><dt>read it</dt><dd><code class="mono">{m.c.next}</code></dd></dl>
   {#if m.c.manifests}<details class="md" open><summary>Code</summary><pre class="code">{m.c.manifests}</pre></details>{/if}
   <div class="actions">{#if isMissing(m.c)}<button type="button" class="btn primary" data-dclose="1" onclick={() => missingInstall(m.name)}>Install it</button>{/if}<AgentPrompt spec={promptOf({ kind: 'producer install', name: `${m.name} on ${m.c.member}`, goal: m.c.prompt, cmd: m.c.next, mcp: 'pacto_block_get {detail: install}', person: true, personAct: 'install the producer', steps: [m.c.prompt] })} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}

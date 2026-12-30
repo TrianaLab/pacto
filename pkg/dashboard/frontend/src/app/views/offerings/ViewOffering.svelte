@@ -126,7 +126,7 @@
   {@render edit?.drafts?.()}
   {#if tab === 'built'}
     {#if page?.d?.entity.implementation}{@const impl = page.d.entity.implementation}{@const asks = o.tune.map((t) => labelOf(t.k).toLowerCase()).join(', ')}{#if edit?.impl}{@render edit.impl(impl, asks, lv)}{:else}<Impl {impl} {name} />{/if}
-    {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto holds, so what teams ask for is its own parameters.`}</p>{/if}
+    {:else}<p class="more" data-impl-none="1">{inferred ? `${name} was found running: how it is built is known once a person accepts it.` : `${name} implements no interface Pacto has, so what teams ask for is its own parameters.`}</p>{/if}
     <!-- audit r3 W22 (RC26): below the offering's level (?lv=3 to 5) the page shows that level's own view alone -->
     {#if lv === 2}{#if engine}<p class="more off-who">Pacto creates the request; {possessive(engine.name)} <Term k="producer" text="producer" /> creates the resource with its own cloud identity, limited to what this offering allows: the <a href="#off-accounts" data-accounts-link>cloud accounts it may reach</a>{edit ? ', which you change here' : ''}. <a href="#/sources?focus=src:crossplane&offering={encodeURIComponent(name)}" data-identity-link>Each producer's cloud identity</a></p>{/if}
     {#if !inferred}{#if edit?.avail}{@render edit.avail()}{:else}<p class="more" data-works-in={name}>{o ? worksInText(o) : 'Where it works is unknown'}.</p>{/if}
