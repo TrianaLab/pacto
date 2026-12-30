@@ -74,6 +74,9 @@
   // warnings beside "42 services with problems" and "46 open problems")
   const FE = $derived(fact('services.error', homeScope())), FWn = $derived(fact('services.warning', homeScope()));
   const nErr = $derived(FE.state === 'known' ? FE.total : null);
+  // one figure, one place: Home is the home of the open findings (pkg/facts homes.go "findings"), and the attention read
+  // every lens dresses the rail and the folds from is their first page, so Home states their served total on every lens
+  const FO = $derived(fact('findings.open', homeScope()));
   // the answer sentence in the Overview's own pattern; the groups with most errors from the map's own tallies
   const top = $derived([...(map.groups ?? [])].filter((g) => g.attention?.errors).sort((a, b) => b.attention.errors - a.attention.errors).slice(0, 2).map((g) => g.label || g.key));
   const sources = $derived(frame.sources);
@@ -100,6 +103,7 @@
 {#snippet keyFigures()}
   <section class="card kf" id="tiles" aria-label="Key figures">
     {#if fleet}<p class="answer" id="answer">{#if nErr}<strong><FactFig f={FE} /> {nErr === 1 ? 'has' : 'have'} an error and <FactFig f={FWn} /> a warning</strong>{#if top.length}. Most in {top.join(' and ')}{/if}.{:else if attention.meta?.completeness === 'complete'}<strong>Every error is closed: all clear.</strong>{:else}<strong>Pacto knows of no open error.</strong> Pacto's view is {attention.meta?.completeness || 'unknown'}, so a missing problem is unknown.{/if}</p>{/if}
+    <p class="more kf-findings" data-kf-findings><FactFig f={FO} /> open in this view</p>
     <!-- fleet size, match and completeness are Metrics' figures (spec #706 4.1): Home links there with no number -->
     <p class="more kf-link" data-kf-metrics><a href={drill(figSection('services'), HOME)}>Fleet size, match and completeness in Metrics</a></p>
   </section>
@@ -132,7 +136,7 @@
   {#if lensOn}{@render around()}{/if}
   <!-- full screen is the map alone, the screen tall: the answer under it stays on Home -->
   {#if !fs}<MapList {map} {group} {hash} />{/if}
-  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} services={attention.services} total={attention.total} />{/if}
+  {#if !fs}<OvFolds {items} externals={extra.externals} {group} {hash} {map} truncated={attention.truncated} />{/if}
   {#if fleet && !fs}<RenderBelow {map} {attention} {extra} />{/if}
   {#if !fs}<p class="home-stopped" id="home-stopped"><span>{#if FBK.state === 'loading'}Reading what Pacto stopped in the last 24 h…{:else if FBK.state === 'known'}<!-- one figure, one place: how many is Metrics' -->Last 24 h: {FBK.total ? 'Pacto stopped breaking changes before prod.' : 'no breaking change stopped before prod.'}{:else}Pacto reads no run records here, so what it stopped before prod is unknown.{/if}</span> <a class="btn sm" href="#/delivery">Open Delivery</a></p>{/if}
 </div>
