@@ -30,6 +30,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # path stays offline, the U+00A7 checker really rejects the glyph); tests/release
 # holds the one-publisher, demo-ref and release-plan gates; tests/catalog holds
 # the starter catalog's static checks (closed, tiered, pinned, no credential).
+# tests/docsnippets reads every docs YAML snippet against the starter catalog.
 # All live under /tests/, which ci-test EXCLUDES (grep -v /tests/), so they get
 # their own leg here and an ALWAYS-run CI job — a gate that never runs is not a
 # gate. The golden-path skeleton smoke builds images and is its own leg
@@ -37,7 +38,7 @@ ci: ci-static ci-gates ci-engine ci-dashboard ci-integration-kubernetes ci-e2e-e
 # packages: go test hands anything after the first flag that follows a
 # package to the test binary, so packages listed after -timeout never ran.
 ci-gates: ci-scenario-runner
-	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
+	go test -timeout 35m -skip TestSkeletonSmoke ./tests/architecture/... ./tests/catalog/... ./tests/docsnippets/... ./tests/adapterkit/... ./tests/release/... ./tests/ciselect/... ./tests/acceptance/kind/xpkgcache/...
 
 # The declarative kind runner's own unit tests, on fakes, at 100% coverage
 # (it lives under /tests/, which ci-test's gate excludes), and every scenario
@@ -860,6 +861,7 @@ mermaid-check:
 # depends on it, so the gate holds either way. See docs_lint.py.
 docs-lint:
 	python3 release/scripts/docs_lint.py
+	go test ./tests/docsnippets/... -count=1
 
 # Full documentation gate: regenerate from scratch, prove zero drift and zero
 # second-run diff, strict build, and validate every fenced contract / CR example /

@@ -61,6 +61,10 @@ jobs:
               - '.vale/**'
               - '.markdownlint-cli2.jsonc'
               - 'release/scripts/docs_lint.py'
+              # docs-lint reads every docs YAML snippet against the starter
+              # catalog, so a catalog change re-runs it.
+              - 'catalog/starter/**'
+              - 'tests/docsnippets/**'
               - 'integrations/**/docs/**'
               - 'integrations/**/integration.yaml'
               - 'release/scripts/gen_integration_docs.py'

@@ -91,16 +91,17 @@ range and a configuration reference carries the request:
 pactoVersion: "2.4"
 dependencies:
   - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql
     required: true
-    compatibility: ^16.0.0
+    compatibility: ^1.3.0
 configurations:
   - name: database
-    ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.3.0
     configuration: provisioning
     required: true
     values:
-      size: medium
+      class: medium
+      version: "17"
       storageGi: 50
 ```
 

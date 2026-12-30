@@ -131,7 +131,7 @@ starter CloudNativePG adapter maps each class to a Composition:
 
 ```yaml
 # producers.yaml of the starter cloudnativepg adapter
-producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-cloudnativepg:1.0.0
+producer: oci://ghcr.io/trianalab/pacto/catalog/crossplane/postgresql-cloudnativepg:1.1.0
 target: {apiVersion: catalog.pacto.trianalab.io/v1, kind: PostgreSQL}
 classes:
   small: postgresql-cloudnativepg-small
@@ -245,9 +245,9 @@ service:
         description: A Dockerfile for a Go HTTP service
 dependencies:
   - name: postgresql
-    ref: oci://ghcr.io/trianalab/pacto/postgresql
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql
     required: true
-    compatibility: ^16.0.0
+    compatibility: ^1.3.0
 ```
 
 The starter catalog's `http-postgres` path adds a skeleton per language.

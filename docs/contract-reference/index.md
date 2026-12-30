@@ -288,7 +288,7 @@ service:
   lifecycle:
     deprecated: "2026-11-01"
     sunset: "2027-06-30"
-    successor: oci://ghcr.io/trianalab/pacto/postgresql:17.0.0
+    successor: oci://ghcr.io/acme/pacto/postgresql:17.0.0
 ```
 
 | Field | Type | Required | Constraints |
@@ -356,7 +356,7 @@ service:
   owner: {team: checkout}
   domain: commerce
   origin:
-    ref: oci://ghcr.io/trianalab/pacto/http-service:1.0.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/http-postgres:1.3.1
     digest: sha256:077937b6249c6a7e1e47d7affdc54e6d4c57c14f3e339e0092d43a12b2659649
 ```
 
@@ -675,11 +675,12 @@ against the referenced schema:
 pactoVersion: "2.4"
 configurations:
   - name: database
-    ref: oci://ghcr.io/trianalab/pacto/postgresql:16.1.0
+    ref: oci://ghcr.io/trianalab/pacto/catalog/postgresql:1.3.0
     configuration: provisioning
     required: true
     values:
-      size: medium
+      class: medium
+      version: "17"
       storageGi: 50
 ```
 
