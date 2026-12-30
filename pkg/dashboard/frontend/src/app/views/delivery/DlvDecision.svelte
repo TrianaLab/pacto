@@ -25,6 +25,8 @@
   import type { CodeSpec } from '../../ui.svelte.ts';
   import { toYaml, type DecisionM } from '../../data/delivery.ts';
   import { recordedOutcome } from '../../data/flows/outcome.ts';
+  import { hrefFor } from '../../router.ts';
+  import { seg } from '../../data/urlParams.ts';
   let { D, id, team = '' }: { D: DecisionM | null; id: string; team?: string } = $props();
   // a decision is offered by the teams it is asked of (the served person.may answers for any of them), never the service's own
   const decider = $derived(D?.deciders?.length ? D.deciders.join(',') : team);
@@ -79,6 +81,9 @@
   {#snippet primary()}<Acts acts={D.acts.filter(([a]) => a.startsWith('approve:'))} ref={teamRef(decider)} phase={D.phase} by={D.by} />{/snippet}
   {#snippet more()}{#if D.withdraw && !D.withdrawn}<Act action={{ act: D.withdraw, ref: objRef('service', D.svc), phase: D.phase, by: D.by }} class="ovm-i" data-del={D.withdraw}>Withdraw request</Act>{/if}{/snippet}
 </PageHeader>
+<!-- W9 (D9): the served warnings first, whatever the gates say; an advisory links the CVE page of its most severe id -->
+{#if D.warnings?.length}<div class="callout warn" role="note" data-dec-warnings={D.warnings.length}><ul class="rows">{#each D.warnings as w, i (i)}<li data-dec-warning={w.kind} data-severity={w.severity}><span class="t1">{w.text}.{#if w.ids?.length}{' '}<a href={hrefFor(`/vulnerabilities/${seg(w.ids[0])}`)}>Open {w.ids[0]}</a>{/if}</span></li>{/each}</ul></div>{/if}
+{#if D.signAs}<p class="more" data-sign-as>Will sign as {D.signAs}.</p>{/if}
 {#if D.withdrawn}<p class="headline hl-warn del-st"><span class="g g-wait" aria-hidden="true">⧗</span> Withdrawn · {hhmm}{#if again}{' '}<Act action={{ op: againOp, ref: objRef('service', D.svc), what: D.svc }} class="btn sm" data-askagain="1" href={again}>Ask again with changes</Act>{/if}</p>{/if}
 {#if D.asked}<section class="sec" aria-labelledby="dw-h" data-asked><h2 id="dw-h" class="h4">Who approves</h2><p class="more" data-rule>{D.asked.line[0].toUpperCase()}{D.asked.line.slice(1)}.</p><Approvers teams={D.asked.teams} me={D.asked.me} href={decisionHref(D.ns, D.name)} until={D.op?.status.times?.approvalDeadline ?? ''} waitKey="{D.ns}/{D.name}" /></section>{/if}
 {#if rec && rec.text !== D.status}<p class="more" data-recorded={rec.decision}>{rec.text}</p>{/if}

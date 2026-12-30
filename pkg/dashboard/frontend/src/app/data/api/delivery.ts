@@ -16,7 +16,7 @@ export { sendingSaid };
 import { gateDim, gateWords, questionWords, type Check } from '../verdict.ts';
 import { checksOf, readStepOf, stepKey, stepOfStage, stepHoldSaid, blockedFail, blockedDim, type StepEvaluation } from './steps.ts';
 import { readEnvironments, readClusters } from './fleet.ts';
-import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList } from '../../../lib/api.ts';
+import { api, type DeliveryEnvironments, type DeliveryInbox, type DeliveryHistory, type DeliveryPublished, type DeliveryOperation, type DeliveryInflight, type DeliveryAutonomy, type DeliveryCaller, type DeliveryProgress, type AuditPage, type ClusterJoinList, type UnknownCheck } from '../../../lib/api.ts';
 import { W, signedSaid } from '../../kit/words.ts';
 import { actions, windowed, type Done } from '../../kit/acting.ts';
 import type { ActionPlan } from '../../kit/prompts.ts';
@@ -655,6 +655,10 @@ export type DecisionM = {
   next?: { text: string; href: string; label?: string } | null;
   // a promotion's operation, what its one change summary reads (cold test 16 C2), before and after Approve alike
   move?: import('../attention.svelte.ts').Move;
+  // W9 (D9): what a person reads first, whatever the gates say (the served warnings: an advisory on the open vulnerabilities
+  // of the version it moves to, or that Pacto cannot tell them), and while a decision is offered who it is signed as and
+  // how (the served signAs); the page draws both as served and judges neither
+  warnings?: NonNullable<DeliveryOperation['warnings']>; signAs?: string;
 };
 export type Refused = { who: string; at: string; code: string };
 
@@ -900,7 +904,10 @@ export async function undoWrite(ns: string, name: string) {
 }
 // the reason a person gives on the decision page for rejecting a change (flow audit C13), recorded with the decision
 export const rejectNotes = new Map<string, string>();
-const WRITES: Writes = { decide: (ns, name, d) => send('deliveryDecide', ns, name, d, d === 'reject' ? rejectNotes.get(decisionKey(ns, name))?.trim() ?? '' : ''), cancel: (ns, name) => send('deliveryCancel', ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
+// W9 (B5): the unknowns a person ticked in the confirm step, by gate and check, as the server served them (each gate's
+// accepts): an approve or accept-unknown sends them, so the signed record names exactly what was accepted
+export const acceptedUnknowns = new Map<string, UnknownCheck[]>();
+const WRITES: Writes = { decide: (ns, name, d) => send('deliveryDecide', ns, name, d, d === 'reject' ? rejectNotes.get(decisionKey(ns, name))?.trim() ?? '' : '', d === 'reject' ? [] : acceptedUnknowns.get(decisionKey(ns, name)) ?? []), cancel: (ns, name) => send('deliveryCancel', ns, name), undo: undoWrite, read: (ns, name) => api.deliveryOperation(ns, name) };
 // The decision is written after the undo window. Undo inside it writes nothing; Undo once it is written asks the server for the
 // undo (delivery-undo) and proposes it; an undo proposed by mistake is withdrawn with delivery-cancel.
 export function confirmOf(id: string, w: Writes = WRITES): Done {

@@ -117,11 +117,19 @@ func checkLadderState(t *testing.T, at string, ladders []DeliveryLadder, op deli
 	}
 }
 
-// checkAccept holds Accept to the plan's floor: only an Unknown asks, and the gates that ask are the floor's unknowns'.
+// checkAccept holds Accept to the plan's floor: only an Unknown asks, the gates that ask are the floor's unknowns', and
+// the unknowns they serve (Accepts, what a decision sends) are exactly the floor's unknowns of the gates drawn.
 func checkAccept(t *testing.T, at string, gs []StepGateResult, unknowns []delivery.UnknownCheck) {
 	t.Helper()
 	asked, floor := map[string]bool{}, map[string]bool{}
+	var sent, drawn []string
 	for _, g := range gs {
+		if g.Accept != (len(g.Accepts) > 0) {
+			t.Fatalf("%s: %s accept %v serves %+v", at, g.Type, g.Accept, g.Accepts)
+		}
+		for _, u := range g.Accepts {
+			sent = append(sent, u.String())
+		}
 		if g.Accept {
 			if g.Verdict != delivery.KindUnknown {
 				t.Fatalf("%s: %s asks for acceptance with verdict %s", at, g.Type, g.Verdict)
@@ -141,6 +149,16 @@ func checkAccept(t *testing.T, at string, gs []StepGateResult, unknowns []delive
 		if !floor[g] {
 			t.Fatalf("%s: the decision asks to accept %s, the floor names %+v", at, g, unknowns)
 		}
+	}
+	for _, u := range unknowns {
+		if asked[u.Gate] {
+			drawn = append(drawn, u.String())
+		}
+	}
+	slices.Sort(sent)
+	slices.Sort(drawn)
+	if !slices.Equal(sent, drawn) {
+		t.Fatalf("%s: the decision sends %v, the floor's unknowns of the gates drawn are %v", at, sent, drawn)
 	}
 }
 

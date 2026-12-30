@@ -7,7 +7,7 @@ import { humanText } from '../kit/human.ts';
 import { fails, passes } from './status.ts';
 import { toneOf, wordOf } from './states.ts';
 export { fails, passes };
-import type { ProductAttentionList } from '../../lib/api.ts';
+import type { ProductAttentionList, UnknownCheck } from '../../lib/api.ts';
 import { dimOf as dimOfCategory, familyOf, itemPk, svcOf, findingName } from './api/findings.ts';
 import { GATE_ID, gateName } from '../kit/vocab.ts';
 import { fact, type Fact, type FactKnown } from './fact.svelte.ts';
@@ -83,12 +83,10 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | '
 // check fail unless a person accepted it, so no surface can draw it OK
 // na: Not applicable here (a gate this Stage does not run); own: a person's gate the Stage's level let pass with nobody
 // asked (R18-03: the served gate result's flags, data/api/steps.ts checksOf)
-export type Check = { gate: string; label: string; tri: Tri; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
-// R18-03 (RC10): the gates a person ticks to accept before Approve are the ones the served evaluation says did not pass
-// and could be decided past: a gate that failed or Pacto could not tell. Not applicable here (none), not run yet, a pass,
-// one already accepted and a person's own wait are never asked: Approve asked to "accept the risk" of a vulnerability
-// check that was Not applicable.
-export const toAccept = (c: Pick<Check, 'wait' | 'tri' | 'notRun' | 'na'>): boolean => !c.wait && !c.notRun && !c.na && c.tri !== 'OK';
+// kind: what the gate's evidence says, whoever decided (the served verdict: Pass, Fail, Unknown or NotApplicable); accept:
+// the server says a decision accepts it as an unknown (only an Unknown ever asks), and accepts are the plan's unknowns it
+// stands for, by gate and check, what the decision sends and the signed record names (data/api/steps.ts checksOf)
+export type Check = { gate: string; label: string; tri: Tri; kind?: 'Pass' | 'Fail' | 'Unknown' | 'NotApplicable'; accept?: boolean; accepts?: UnknownCheck[]; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 // (convergence round 2, item 13) a gate's evaluation (its result, measured value, threshold, whether it blocks) is the
 // server's one evaluation per step and candidate (GET /api/delivery/steps, pkg/facts step.*); this module words it only.

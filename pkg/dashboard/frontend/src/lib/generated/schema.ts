@@ -4513,6 +4513,22 @@ export interface components {
              */
             signing?: "recorder";
         };
+        DecisionWarning: {
+            /** @description The most severe open vulnerability ids, most severe first: the first one's CVE page is where the warning links */
+            ids?: string[] | null;
+            /**
+             * @description advisory: the open vulnerabilities of the version the change promotes, or that Pacto cannot tell them
+             * @enum {string}
+             */
+            kind: "advisory";
+            /**
+             * @description The most severe open finding; unknown when Pacto cannot tell
+             * @enum {string}
+             */
+            severity: "critical" | "high" | "medium" | "low" | "unknown";
+            /** @description The warning, in words */
+            text: string;
+        };
         DeclareAcceptAnswer: {
             /** @description The command a person accepts a draft with */
             command?: string;
@@ -13223,6 +13239,8 @@ export interface components {
             revisions?: {
                 [key: string]: string;
             };
+            /** @description While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise */
+            signAs?: string;
             /** @description The rollback that undid this change, read from its Stage's history */
             undoneBy?: components["schemas"]["Delivery.HistoryEntry"];
             /** @description Where the Stage's candidates come from, from its spec; absent when the Stage could not be read */
@@ -13231,6 +13249,8 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+            /** @description What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it */
+            warnings?: components["schemas"]["DecisionWarning"][] | null;
         };
         PactoSelf: {
             /** @description This cluster's name when it is a hub at least one member cluster joined (an approved clusterjoin); absent otherwise or when the members could not be read */
@@ -16617,6 +16637,8 @@ export interface components {
         StepGateResult: {
             /** @description A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do */
             accept?: boolean;
+            /** @description With accept, the plan's unknowns this gate stands for, by gate and check: what a decision that accepts it sends (the decide body's accepts) and the signed record names */
+            accepts?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             /** @description It judges the release after it lands (the step's verify and soak gates): a gate list on the way in leaves it out unless it failed, could not tell or was accepted */
             after?: boolean;
             /** @description When they decided (RFC 3339) */

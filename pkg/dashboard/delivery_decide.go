@@ -169,10 +169,7 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 	}
 	out := &decideOutput{}
 	out.Body.Approval = name
-	// The recorder wrote this operation's intent record, so it is running for
-	// it and signs the decision too. An anchor alone could be left over from
-	// a recorder since turned off.
-	if op.Status.IntentRecord != nil {
+	if signedByRecorder(op) {
 		out.Body.Signing = "recorder"
 	}
 	return out, nil

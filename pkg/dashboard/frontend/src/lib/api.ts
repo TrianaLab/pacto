@@ -218,6 +218,8 @@ export type AdoptionPage = components['schemas']['AdoptionPage'];
 export type DeliveryPlan = components['schemas']['Delivery.PlanAnswer'];
 export type DeliveryRequest = components['schemas']['Delivery.Request'];
 export type DeliveryDecision = components['schemas']['DecideInputBody']['decision'];
+// an Unknown a decision accepts, by gate and check (pkg/delivery UnknownCheck)
+export type UnknownCheck = components['schemas']['Delivery.UnknownCheck'];
 
 // ── finite wire vocabularies (derived from generated enums, never hand-listed) ──
 /** One canonical entity reference as the backend emits it, href and all. */
@@ -906,10 +908,10 @@ export const api = {
   deliveryPropose: (body: DeliveryRequest): Promise<CreatedResponse<'/api/delivery/operations'>> =>
     unwrap(client.POST('/api/delivery/operations', { body })),
   deliveryDecide: (
-    namespace: string, name: string, decision: DeliveryDecision, note = '',
+    namespace: string, name: string, decision: DeliveryDecision, note = '', accepts: UnknownCheck[] = [],
   ): Promise<CreatedResponse<'/api/delivery/operations/{namespace}/{name}/decision'>> =>
     unwrap(client.POST('/api/delivery/operations/{namespace}/{name}/decision', {
-      params: { path: { namespace, name } }, body: { decision, note: note || undefined },
+      params: { path: { namespace, name } }, body: { decision, note: note || undefined, ...(accepts.length ? { accepts } : {}) },
     })),
   deliveryDay2Facts: (namespace: string, stage: string) =>
     unwrap(client.GET('/api/delivery/day2-facts', { params: { query: { namespace, stage } } })),

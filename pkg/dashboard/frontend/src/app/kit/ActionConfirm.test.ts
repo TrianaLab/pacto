@@ -1,17 +1,22 @@
-// cold test 7 C1: an unknown or failing gate is pinned next to Approve with "I accept: <reason>", and Approve stays
-// disabled until each is ticked; a gate that passes or a person's approval the change waits for asks nothing
+// cold test 7 C1, W9 (B5): a gate the server serves with accept (only an Unknown) is pinned next to Approve with "I accept:
+// <reason>", and Approve stays disabled until each is ticked; a gate that passes, one that fails, one that is not
+// applicable and a person's approval the change waits for ask nothing. The ticked gates' served accepts are what the
+// decision write sends
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { api } from '../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
 import ActionConfirm from './ActionConfirm.svelte';
 import { ui } from '../ui.svelte.ts';
 import { checksIdle } from './fieldCheck.testkit.ts';
+import { acceptedUnknowns } from '../data/delivery.ts';
 
 let app: ReturnType<typeof mount> | undefined;
 afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
 const checks = [
-  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. The approver accepts it in the Approve dialog", why: 'at least 25% of the error budget remains' },
-  { gate: 'check', label: 'Contract', tri: 'OK', text: 'Contract: OK' },
+  { gate: 'waves', label: 'Progressive rollout', tri: "Can't tell", kind: 'Unknown', accept: true, accepts: [{ gate: 'waves', check: 'pacto.errorbudget' }], text: "Progressive rollout: Can't tell, at least 25% of the error budget remains. The approver accepts it in the Approve dialog", why: 'at least 25% of the error budget remains' },
+  { gate: 'check', label: 'Contract', tri: 'OK', kind: 'Pass', text: 'Contract: OK' },
+  { gate: 'vuln', label: 'Vulnerability check', tri: 'Problem', kind: 'Fail', text: 'Vulnerability check: 1 critical' },
+  { gate: 'window', label: 'Change window', tri: "Can't tell", kind: 'NotApplicable', na: true, text: 'Change window: not here' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
 const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, action: 'local', plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks } as never } }); flushSync(); return d; };
@@ -23,11 +28,13 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     expect(d.querySelector('.dlg-foot [data-accept-gate]')).toBeNull();
     const boxes = [...d.querySelectorAll<HTMLInputElement>('[data-accept-gate]')];
     expect(boxes.map((b) => b.dataset.acceptGate)).toEqual(['waves']);
-    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
+    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk. The record names the check pacto.errorbudget.");
     const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
     expect(btn.disabled).toBe(true);
+    expect(acceptedUnknowns.get('payments/op-1')).toEqual([]);
     boxes[0].click(); flushSync();
     expect(btn.disabled).toBe(false);
+    expect(acceptedUnknowns.get('payments/op-1')).toEqual([{ gate: 'waves', check: 'pacto.errorbudget' }]);
   });
   // cold test 15 M6: the gates sit right after What will happen, above the facts, never below the fold behind the footer
   it('draws the gates before the facts', () => {

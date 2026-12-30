@@ -106,6 +106,7 @@
       ],
       "specs": [
         "e2e/csp.spec.ts",
+        "e2e/decision-model.spec.ts",
         "e2e/delivery-vulnerability-gate.spec.ts",
         "e2e/drawings.spec.ts",
         "e2e/offline-export.spec.ts",

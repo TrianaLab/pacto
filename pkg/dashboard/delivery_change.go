@@ -1,11 +1,13 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // ── one change: its view and the actions offered on it ─────────────────
@@ -31,6 +33,8 @@ type operationOutput struct {
 		Upstream          *delivery.Upstream     `json:"upstream,omitempty" doc:"Where the Stage's candidates come from, from its spec; absent when the Stage could not be read"`
 		Environment       string                 `json:"environment,omitempty" doc:"The environment the Stage delivers to (its spec.environment); absent when the Stage could not be read"`
 		Hold              *StepHold              `json:"hold,omitempty" doc:"On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered"`
+		Warnings          []DecisionWarning      `json:"warnings,omitempty" maxItems:"8" doc:"What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it"`
+		SignAs            string                 `json:"signAs,omitempty" doc:"While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise"`
 		Labels
 	}
 }
@@ -90,7 +94,40 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 		people = append(people, a.By)
 	}
 	out.Body.People = s.named(people...)
+	if to := op.Spec.Params.To; to != "" {
+		out.Body.Warnings = decisionWarnings(cmp.Or(out.Body.Labels.Versions[to], "this version"), s.revisionOf(ctx, out.Body.Labels.Revisions[to]))
+	}
+	if slices.ContainsFunc(out.Body.Actions, offersDecision) {
+		out.Body.SignAs = signedAs(cmp.Or(s.named(caller.User)[caller.User], caller.User), op)
+	}
 	return out, nil
+}
+
+// revisionOf is the fleet revision key names, as the caller's snapshot holds it; nil when it holds none.
+func (s *Server) revisionOf(ctx context.Context, key string) *fleet.ContractRevision {
+	q := s.publishedQuery(ctx)
+	if q == nil || key == "" {
+		return nil
+	}
+	return q.SnapshotForSerialization().Revisions[fleet.RevisionKey(key)]
+}
+
+// offersDecision is whether act is a decision a person signs (approve or accept-unknown).
+func offersDecision(act string) bool {
+	return act == string(delivery.Approve) || act == string(delivery.AcceptUnknown)
+}
+
+// signedByRecorder is how a decision on op is signed, the one rule the decision write's Signing and the operation's
+// SignAs read: the recorder wrote the operation's intent record, so it is running for it and signs the decision too (an
+// anchor alone could be left over from a recorder since turned off); else the Approval in the cluster is the record.
+func signedByRecorder(op *delivery.OperationObject) bool { return op.Status.IntentRecord != nil }
+
+// signedAs is who a decision on op is signed as, and how, in words.
+func signedAs(who string, op *delivery.OperationObject) string {
+	if signedByRecorder(op) {
+		return who + ", signed by the recorder into the registry"
+	}
+	return who + ", as an Approval in the cluster"
 }
 
 // undoneBy is the rollback that undid the change name, which moved its Stage

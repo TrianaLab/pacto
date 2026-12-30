@@ -24,8 +24,8 @@ const (
 	CodeEvidenceUnsigned             = "EvidenceUnsigned"
 )
 
-// maxGateIDs caps the vulnerability ids a failing decision names.
-const maxGateIDs = 16
+// MaxGateIDs caps the vulnerability ids a failing decision, and a decision's advisory warning, names.
+const MaxGateIDs = 16
 
 // GateDecision is the promotion gate's judgement of one revision. Code is the
 // refusal catalog code of a fail or an unknown; Reason is the unknown reason.
@@ -56,7 +56,7 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 	}
 	vs := views(e)
 	if ids := blocking(vs, threshold, o, ex); len(ids) > 0 {
-		shown := ids[:min(len(ids), maxGateIDs)]
+		shown := ids[:min(len(ids), MaxGateIDs)]
 		return GateDecision{Result: ResultFail, Code: CodeVulnerabilityBlocksPromotion, IDs: shown,
 			Message: fmt.Sprintf("%s at or above %s: %s", words.Count(len(ids), "vulnerability", "vulnerabilities"), threshold, strings.Join(shown, ", "))}
 	}
@@ -75,7 +75,7 @@ func Decide(e Evidence, threshold Severity, o Options, ex []Exception) GateDecis
 	msg := fmt.Sprintf("no vulnerability at or above %s in the scans of %s", threshold, words.Count(len(vs), "image", "images"))
 	// R17-02: a pass that rests on an exception says so, never "no vulnerability" beside a page that lists it affected
 	if ids := findingsAtLeast(vs, threshold, o, ex, true); len(ids) > 0 {
-		shown := ids[:min(len(ids), maxGateIDs)]
+		shown := ids[:min(len(ids), MaxGateIDs)]
 		msg = fmt.Sprintf("passes by exception: %s at or above %s, each covered by a signed exception in force (%s)", words.Count(len(ids), "vulnerability", "vulnerabilities"), threshold, strings.Join(shown, ", "))
 	}
 	return GateDecision{Result: ResultPass, ScannedAt: oldest, Message: msg}

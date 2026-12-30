@@ -368,7 +368,7 @@ func TestDecideFailNamesIDs(t *testing.T) {
 	}
 	fs = append(fs, fs[0])
 	d := Decide(one(gateImage(fs...)), SeverityHigh, opts, nil)
-	if d.Result != ResultFail || d.Code != CodeVulnerabilityBlocksPromotion || len(d.IDs) != maxGateIDs || d.IDs[0] != "CVE-2026-0081" || !strings.HasPrefix(d.Message, "20 ") {
+	if d.Result != ResultFail || d.Code != CodeVulnerabilityBlocksPromotion || len(d.IDs) != MaxGateIDs || d.IDs[0] != "CVE-2026-0081" || !strings.HasPrefix(d.Message, "20 ") {
 		t.Errorf("decision = %+v", d)
 	}
 	// A VEX clearing it lets it through.

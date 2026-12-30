@@ -105,17 +105,19 @@ it('a question in words drops the routing tail', () => {
   expect(qw('Approve sha256:93b2fbed75ea? Asked of: payments', '3.2.0')).toBe('Approve 3.2.0?');
 });
 
-// R18-03 (RC10): Approve asks a person to accept only a gate that failed or that Pacto could not tell; the Stage's Who
-// approves line reads the served person's gate as the Next sentence does (pkg/dashboard asksNext)
-import { toAccept, whoApprovesSaid } from './verdict.ts';
-describe('the served evaluation decides the accept ticks and the Who approves line (R18-03)', () => {
+// W9 (B5): Approve asks a person to accept only what the server serves with accept (only an Unknown ever asks): a check
+// keeps the served verdict, accept and accepts and judges nothing itself; the Stage's Who approves line reads the served
+// person's gate as the Next sentence does (pkg/dashboard asksNext)
+import { whoApprovesSaid } from './verdict.ts';
+import { checksOf } from './api/steps.ts';
+describe('the served evaluation decides the accept ticks and the Who approves line (R18-03, W9)', () => {
   const c = (o: Record<string, unknown>) => ({ gate: 'vuln', label: 'Vulnerability check', tri: "Can't tell", text: '', ...o }) as never;
-  it('Not applicable, not run, a pass and a wait are never accepted', () => {
-    expect(toAccept(c({ state: 'none', na: true })), 'Not applicable here').toBe(false);
-    expect(toAccept(c({ state: 'notrun', notRun: true }))).toBe(false);
-    expect(toAccept(c({ state: 'waiting', wait: true }))).toBe(false);
-    expect(toAccept(c({ state: 'unknown' }))).toBe(true);
-    expect(toAccept(c({ state: 'fail', tri: 'Problem' }))).toBe(true);
+  it('a check carries the served verdict and accept: a Fail, a pass and Not applicable never ask', () => {
+    const g = (o: Record<string, unknown>) => ({ type: 'vuln', rule: 'r', result: 'unknown', verdict: 'Unknown', platform: true, in: true, ...o });
+    const unknown = { gate: 'vuln', check: 'pacto.vulnerabilities' };
+    const cs = checksOf({ gates: [g({ accept: true, accepts: [unknown] }), g({ type: 'budget', result: 'fail', verdict: 'Fail' }), g({ type: 'readiness', result: 'pass', verdict: 'Pass' }), g({ type: 'window', result: 'nothere', verdict: 'NotApplicable' })] } as never);
+    expect(cs.map((x) => [x.kind, !!x.accept])).toEqual([['Unknown', true], ['Fail', false], ['Pass', false], ['NotApplicable', false]]);
+    expect(cs[0].accepts).toEqual([unknown]);
   });
   it('a person gate the Stage does not run, or one its level let pass, asks nobody', () => {
     expect(whoApprovesSaid([c({ gate: 'person', label: 'Approval', state: 'none', na: true })], 'prod')).toBe('');

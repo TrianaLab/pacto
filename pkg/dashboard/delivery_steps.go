@@ -48,16 +48,17 @@ type StepGateResult struct {
 	Result   string `json:"result" enum:"pass,fail,unknown,waiting,accepted,notrun,nothere"`
 	// Verdict and Accept are the decision's served judgement (W9): what the evidence says, whoever decided, and whether a
 	// decision accepts it as an unknown. A page that offers a decision reads these, never Result, to say a gate's kind.
-	Verdict   delivery.Kind `json:"verdict" enum:"Pass,Fail,Unknown,NotApplicable" doc:"What the gate's evidence says of the candidate, whoever decided: Pass, Fail, Unknown (Pacto cannot tell, or it has not run) or NotApplicable (this Stage does not run it). A person's gate is Pass once approved, Fail once rejected and Unknown while it waits"`
-	Accept    bool          `json:"accept,omitempty" doc:"A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do"`
-	Reason    string        `json:"reason,omitempty" doc:"Why it has that result, in words"`
-	Cause     string        `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
-	Remedy    string        `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
-	By        string        `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
-	At        string        `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
-	Measured  string        `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
-	Threshold string        `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
-	Blocking  bool          `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
+	Verdict   delivery.Kind           `json:"verdict" enum:"Pass,Fail,Unknown,NotApplicable" doc:"What the gate's evidence says of the candidate, whoever decided: Pass, Fail, Unknown (Pacto cannot tell, or it has not run) or NotApplicable (this Stage does not run it). A person's gate is Pass once approved, Fail once rejected and Unknown while it waits"`
+	Accept    bool                    `json:"accept,omitempty" doc:"A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do"`
+	Accepts   []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"With accept, the plan's unknowns this gate stands for, by gate and check: what a decision that accepts it sends (the decide body's accepts) and the signed record names"`
+	Reason    string                  `json:"reason,omitempty" doc:"Why it has that result, in words"`
+	Cause     string                  `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
+	Remedy    string                  `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
+	By        string                  `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
+	At        string                  `json:"at,omitempty" doc:"When they decided (RFC 3339)"`
+	Measured  string                  `json:"measured,omitempty" doc:"The value the gate read for the candidate, in words (12%, 50, 2 at or above high); absent when it read none"`
+	Threshold string                  `json:"threshold,omitempty" doc:"What the gate needs, in words (at least 25%, at least 80, none at or above high)"`
+	Blocking  bool                    `json:"blocking,omitempty" doc:"The measured value meets the gate's blocking threshold: the gate never reads pass unless a person accepted it"`
 	// Score and MinScore are a readiness gate's figures (convergence round 3, item 10): what a page says the candidate
 	// needs ("now 62 of 80") reads them, never a number taken from the reason's words.
 	Score    *int `json:"score,omitempty" doc:"A readiness gate: the readiness score the candidate declares; absent when the gate read none"`
@@ -600,7 +601,7 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 			continue
 		}
 		r := verdictGate(t, v)
-		r.Accept = asksAcceptance(r, j)
+		r.Accepts, r.Accept = acceptsOf(r, j)
 		out = append(out, r)
 	}
 	return out
@@ -646,11 +647,11 @@ func foldRollout(gs []StepGateResult) []StepGateResult {
 			continue
 		}
 		have, rules := out[i], []string{g.Rule, out[i].Rule}
-		verdict, accept := delivery.WorseKind(have.Verdict, g.Verdict), have.Accept || g.Accept
+		verdict, accept, accepts := delivery.WorseKind(have.Verdict, g.Verdict), have.Accept || g.Accept, append(slices.Clip(have.Accepts), g.Accepts...)
 		if slices.Index(resultRank, g.Result) < slices.Index(resultRank, have.Result) {
 			have = g
 		}
-		have.Verdict, have.Accept = verdict, accept
+		have.Verdict, have.Accept, have.Accepts = verdict, accept, accepts
 		slices.Sort(rules)
 		have.Rule = strings.Join(rules, "; ")
 		out[i] = have
@@ -691,7 +692,7 @@ func gateResult(g SegmentGate, tv typedVerdicts, d decided, j gateJudgement) Ste
 	}
 	r.Remedy = remedyOf(r)
 	r.Verdict = kindOfResult(r, tv)
-	r.Accept = asksAcceptance(r, j)
+	r.Accepts, r.Accept = acceptsOf(r, j)
 	return r
 }
 
@@ -724,13 +725,20 @@ func kindOfResult(r StepGateResult, tv typedVerdicts) delivery.Kind {
 	return delivery.KindUnknown
 }
 
-// asksAcceptance is whether a decision on the change j judges accepts r as an unknown (StepGateResult.Accept): r is
-// Unknown and undecided, it is no person's gate (Approve answers that), the change is still open and the plan's floor
-// names an unknown of r's gate (of r's own check, for a check the step draws no gate for).
-func asksAcceptance(r StepGateResult, j gateJudgement) bool {
-	return r.Result == StepUnknown && r.Verdict == delivery.KindUnknown && r.Type != GateTypePerson &&
-		(j.op == nil || j.op.Status.Phase != delivery.PhaseConcluded) &&
-		slices.ContainsFunc(j.unknowns, func(u delivery.UnknownCheck) bool { return u.Gate == r.Type && (r.Name == "" || u.Check == r.Name) })
+// acceptsOf is the plan's unknowns a decision on the change j judges accepts through r (StepGateResult.Accepts), and so
+// whether it asks (Accept): r is Unknown and undecided, it is no person's gate (Approve answers that), the change is
+// still open and the plan's floor names unknowns of r's gate (of r's own check, for a check the step draws no gate for).
+func acceptsOf(r StepGateResult, j gateJudgement) ([]delivery.UnknownCheck, bool) {
+	if r.Result != StepUnknown || r.Verdict != delivery.KindUnknown || r.Type == GateTypePerson || j.op != nil && j.op.Status.Phase == delivery.PhaseConcluded {
+		return nil, false
+	}
+	var out []delivery.UnknownCheck
+	for _, u := range j.unknowns {
+		if u.Gate == r.Type && (r.Name == "" || u.Check == r.Name) {
+			out = append(out, u)
+		}
+	}
+	return out, len(out) > 0
 }
 
 // measure sets the value r's verdict read against the gate's threshold, from

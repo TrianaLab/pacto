@@ -136,7 +136,8 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? REV_UNNAMED : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
-  if (waiting) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));
+  // W9: who a decision offered here is signed as is the served signAs, drawn by the primary action (one fact, one place)
+  if (waiting && !A.signAs) facts.push(rec.subject ? decisionSigner(signerOf(more.caller ?? null)) : signerOf(more.caller ?? null));
   // the subject a kind acts on comes first (the signer a trust decision trusts)
   if (rec.subject) facts.unshift(rec.subject);
   // which source judges the artifact's signer: the installation's rule, the signed policy or only a person's pin
@@ -182,6 +183,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     facts, checks, whyYou, refusal, acts, deciders: teams, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, phase: waiting ? s.phase : s.outcome || 'Running' || '', by: s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? 'pacto' : '', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
     breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
+    warnings: A.warnings ?? [], ...(waiting && A.signAs && !dd ? { signAs: A.signAs } : {}),
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version

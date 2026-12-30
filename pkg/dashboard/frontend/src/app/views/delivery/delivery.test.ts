@@ -811,7 +811,7 @@ describe('Delivery pages', () => {
     // the one write path (data/write.ts) reads the decision back from its operation record before it settles
     const read = vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ operation: { status: { phase: 'Concluded' } } } as never);
     try { confirmOf('hold:pay/payments-promote-2'); vi.advanceTimersByTime(10000); } finally { vi.useRealTimers(); }
-    expect(decide).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject', 'readiness must reach 80 first');
+    expect(decide).toHaveBeenCalledWith('pay', 'payments-promote-2', 'reject', 'readiness must reach 80 first', []);
     await vi.waitFor(() => expect(read).toHaveBeenCalled());
     for (let i = 0; i < 4; i++) await settle();
     decide.mockRestore(); read.mockRestore();

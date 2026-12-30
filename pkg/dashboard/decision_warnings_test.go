@@ -1,0 +1,169 @@
+package dashboard
+
+import (
+	"context"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"math/rand/v2"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/vuln"
+	"github.com/trianalab/pacto/v5/pkg/words"
+)
+
+// TestDecisionWarningsAreTheRevisionsOpenFindings (W9, D9): over generated revisions (random open findings of random
+// severities, a fresh or a stale scan, no evidence, no revision at all), a decision serves an advisory warning exactly
+// when the promoted revision has an open finding or Pacto cannot tell (its evidence is unknown, absent or unread), never
+// nothing in that case. A warning on open findings counts them, says the most severe and names the most severe ids.
+func TestDecisionWarningsAreTheRevisionsOpenFindings(t *testing.T) {
+	sevs := []vuln.Severity{vuln.SeverityCritical, vuln.SeverityHigh, vuln.SeverityMedium, vuln.SeverityLow}
+	seen := map[string]int{}
+	for seed := range uint64(200) {
+		r := rand.New(rand.NewPCG(seed, 9))
+		at := fmt.Sprintf("seed %d", seed)
+		var rev *fleet.ContractRevision
+		if r.IntN(10) > 0 {
+			var ev *vuln.Evidence
+			if r.IntN(8) > 0 {
+				var fs []vuln.Finding
+				for i := range r.IntN(5) {
+					fs = append(fs, vuln.Finding{ID: fmt.Sprintf("CVE-2026-%04d", i), Package: decisionOpenSSL, Severity: sevs[r.IntN(len(sevs))]})
+				}
+				scanned := decisionNow.Add(-time.Hour)
+				if r.IntN(4) == 0 {
+					scanned = decisionNow.Add(-60 * 24 * time.Hour)
+				}
+				ev = &vuln.Evidence{Images: []vuln.Image{decisionImage(scanned, fs...)}}
+			}
+			rev = warnedRevision(t, ev)
+		}
+		ws := decisionWarnings("1.1.0", rev)
+		open, unknown := 0, rev == nil || rev.Security == nil
+		if !unknown {
+			o := rev.Security.Open
+			open, unknown = o.Critical+o.High+o.Medium+o.Low+o.Unknown, rev.Security.Status != vuln.SecurityScanned
+		}
+		if want := open > 0 || unknown; want != (len(ws) == 1) || len(ws) > 1 {
+			t.Fatalf("%s: open %d unknown %v, served %+v", at, open, unknown, ws)
+		}
+		if len(ws) == 0 {
+			seen["none"]++
+			continue
+		}
+		w := ws[0]
+		if w.Kind != WarningAdvisory || w.Text == "" {
+			t.Fatalf("%s: %+v", at, w)
+		}
+		if open == 0 {
+			seen["unknown"]++
+			if w.Severity != string(vuln.SeverityUnknown) || !strings.HasPrefix(w.Text, "Pacto cannot tell") {
+				t.Fatalf("%s: an unknown revision reads unknown: %+v", at, w)
+			}
+			continue
+		}
+		seen["open"]++
+		f := rev.Security.Findings
+		if !strings.HasPrefix(w.Text, words.Count(open, "open vulnerability", "open vulnerabilities")+" on 1.1.0") ||
+			w.Severity != string(f[0].Severity) || len(w.IDs) == 0 || len(w.IDs) > vuln.MaxGateIDs || w.IDs[0] != f[0].ID {
+			t.Fatalf("%s: %+v, findings %+v", at, w, f)
+		}
+	}
+	for _, k := range []string{"none", "unknown", "open"} {
+		if seen[k] == 0 {
+			t.Errorf("no generated revision read %s: %v", k, seen)
+		}
+	}
+}
+
+// warnedRevision is payments 1.1.0 as the fleet holds it, with the evidence ev.
+func warnedRevision(t *testing.T, ev *vuln.Evidence) *fleet.ContractRevision {
+	t.Helper()
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return decisionNow }},
+		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: decisionBundle("1.1.0"), Domain: "reg.example",
+			RequestedRef: "oci://reg.example/pactos/payments:1.1.0", Digest: dNext, Evidence: ev}}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range snap.Revisions {
+		return r
+	}
+	t.Fatal("no revision")
+	return nil
+}
+
+// TestDecisionWarningsChangeNoGate (D9): the advisory warning is served beside the gates and judges none of them: the
+// one rule is called once, by the operation read, and its answer goes only to operationOutput.Warnings, so no gate result,
+// step evaluation or decision offer reads it.
+func TestDecisionWarningsChangeNoGate(t *testing.T) {
+	files, _ := filepath.Glob("*.go")
+	var calls []string
+	for _, name := range files {
+		if strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := parser.ParseFile(token.NewFileSet(), name, src, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(f, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok {
+				if c, ok := n.(*ast.CallExpr); ok && isIdent(c.Fun, "decisionWarnings") {
+					calls = append(calls, name+": an unassigned call")
+				}
+				return true
+			}
+			for i, rhs := range as.Rhs {
+				if c, ok := rhs.(*ast.CallExpr); ok && isIdent(c.Fun, "decisionWarnings") {
+					sel, ok := as.Lhs[i].(*ast.SelectorExpr)
+					calls = append(calls, name+": "+map[bool]string{true: "Warnings", false: "elsewhere"}[ok && sel.Sel.Name == "Warnings"])
+					return false
+				}
+			}
+			return true
+		})
+	}
+	if !slices.Equal(calls, []string{"delivery_change.go: Warnings"}) {
+		t.Fatalf("decisionWarnings is read only by the operation's Warnings: %v", calls)
+	}
+}
+
+func isIdent(e ast.Expr, name string) bool { id, ok := e.(*ast.Ident); return ok && id.Name == name }
+
+// TestOperationServesWarningsAndSignAs (W9): a held change serves the advisory warning of the version it moves to (here
+// unknown: the fleet holds no revision of it), and while a decision is offered, who it will be signed as and how. A
+// change that offers no decision serves no signer; one whose intent the recorder wrote is signed by the recorder.
+func TestOperationServesWarningsAndSignAs(t *testing.T) {
+	f := accessCluster()
+	base := startDelivery(t, f, (&authed{state: AuthState{SignedIn: true}}).auth(false, true), true, nil)
+	read := func() map[string]any {
+		t.Helper()
+		_, out := call(t, http.MethodGet, base+"/api/delivery/operations/prod/held", nil)
+		return out
+	}
+	out := read()
+	ws, _ := out["warnings"].([]any)
+	expect(t, len(ws) == 1, "one warning: %v", out["warnings"])
+	w := ws[0].(map[string]any)
+	expect(t, w["kind"] == WarningAdvisory && w["severity"] == "unknown" && strings.HasPrefix(w["text"].(string), "Pacto cannot tell"), "unknown advisory: %v", w)
+	expect(t, out["signAs"] == "https://idp#carol, as an Approval in the cluster", "signer: %v", out["signAs"])
+	f.ops[0].Status.IntentRecord = &delivery.ApprovalRecordRef{}
+	expect(t, read()["signAs"] == "https://idp#carol, signed by the recorder into the registry", "recorder: %v", read()["signAs"])
+	f.access = map[string]bool{"prod/payments": false}
+	out = read()
+	expect(t, out["signAs"] == nil && len(out["warnings"].([]any)) == 1, "no decision offered, no signer; the warning stays: %v", out)
+}
