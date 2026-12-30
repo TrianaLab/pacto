@@ -108,7 +108,7 @@
   // the draft's changes, held here: the objects it changes and the fields under them
   // whether the open draft changes anything (the person's own edits: listed under Review, never counted here)
   const pending = $derived(sentences.length > 0);
-  // path graph (run 52754829273): a draft the platform map plan refuses (a step moved so environments take their versions
+  // path graph (run 52754829273): a draft the path to production plan refuses (a step moved so environments take their versions
   // from each other) holds Review with that refusal before the press, as every form's Review is held by its first
   // refusal (kit/validation holding), instead of opening a drawer that only then says the change cannot publish. The
   // typed Code plans itself in the drawer

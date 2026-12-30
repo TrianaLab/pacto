@@ -1,29 +1,47 @@
-// The first load carries what the first paint draws: the frame, the router and the data layer the frame reads
-// (pkg/dashboard TestFirstLoadBudget). Everything else loads beside it through a dynamic import (kit/Chunk for a part
-// that draws): every dialog, every view (views/), the attention model and the page post-processors. PromptDialog
-// stood imported by Frame and pushed the first load over its budget, with W2-W9 still to land.
-// The rule: the shell (main.ts, Root.svelte, Frame.svelte) imports statically no dialog of its own (the one host
-// Dialog.svelte aside), no view, no wizard or flow, and none of the modules listed in LAZY_ONLY below. Those reach the
-// page only through import().
+// The first load carries what the first paint draws (pkg/dashboard TestFirstLoadBudget). Everything else loads beside it
+// through import(): every view, every dialog, the attention model, the page post-processors. A module some code loads
+// with import() and the first load also imports statically is loaded twice for nothing: the bundler keeps it in the
+// entry chunk (its INEFFECTIVE_DYNAMIC_IMPORT warning) and the first load pays for it. PromptDialog stood imported by
+// Frame and pushed the first load over its budget.
+// The rule, judged by the code: from the module index.html loads, follow every static import; no module reached that way
+// is one that the entry module or a component (a .svelte file: the shell, a page, kit/Chunk's callers) loads with
+// import() to keep it off the first load, and none is a view (a route the router loads). A data module's import() (a
+// read that breaks an import cycle) is not a deferral of the first load and is not judged here.
 import { it, expect } from 'vitest';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname, resolve, relative } from 'node:path';
 
-const SHELL = ['main.ts', 'Root.svelte', 'Frame.svelte'];
-// the modules the first paint does not need, which the shell loads beside the first load
-const LAZY_ONLY = ['kit/post.ts', 'kit/selection.ts', 'kit/ovm.ts', 'kit/GlossTip.svelte', 'data/attention.svelte.ts', 'hooks.ts', 'data/api/home.ts', 'data/api/drafts.ts'];
-const bad = (p: string) => (/\/\w+(Dialog|Wizard|Flow)\.svelte$/.test(p) && !/\/Dialog\.svelte$/.test(p)) || /(^|\/)views\//.test(p) || LAZY_ONLY.some((l) => p.endsWith('/' + l));
-export const staticHeavy = (src: string) => [...src.matchAll(/^\s*import\s+(?!type\b)[^;'"]*?from\s+'([^']+)'/gm), ...src.matchAll(/^\s*import\s+'([^']+)'/gm)].map((m) => m[1]).filter(bad);
+const STATIC = /^\s*import\s+(?!type\b)(?:[^;'"]*?\s+from\s+)?['"](\.{1,2}\/[^'"]+)['"]/gm;
+const DYNAMIC = /(?<!typeof\s)\bimport\(\s*['"](\.{1,2}\/[^'"]+)['"]\s*\)(?!\.[A-Z])/g;
+const EXT = ['', '.ts', '.svelte', '.svelte.ts', '/index.ts'];
 
-it('the shell imports no dialog, view, wizard or lazy-only module statically: each loads through import()', () => {
-  expect(SHELL.flatMap((f) => staticHeavy(readFileSync(join(__dirname, f), 'utf8')).map((p) => `${f}: ${p}`))).toEqual([]);
+// firstLoad(read, resolveFrom, entry): the static closure of entry, and the modules any of all loads with import()
+export function lazyInFirstLoad(read: (id: string) => string | null, at: (from: string, spec: string) => string | null, entry: string, all: string[]) {
+  const seen = new Set<string>(), todo = [entry];
+  while (todo.length) { const m = todo.pop()!; if (seen.has(m)) continue; seen.add(m); const s = read(m) ?? ''; for (const x of s.matchAll(STATIC)) { const r = at(m, x[1]); if (r) todo.push(r); } }
+  const lazy = new Set<string>(); for (const m of all.filter((x) => x === entry || x.endsWith('.svelte'))) for (const x of (read(m) ?? '').matchAll(DYNAMIC)) { const r = at(m, x[1]); if (r) lazy.add(r); }
+  return [...seen].filter((m) => lazy.has(m) || /(^|\/)views\//.test(m)).sort();
+}
+
+const ROOT = join(__dirname, '../..');
+const walk = (d: string): string[] => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === 'node_modules' ? [] : walk(join(d, e.name))) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$/.test(e.name) ? [join(d, e.name)] : []));
+
+it('the first load imports statically no module the app loads with import(), and no view', () => {
+  const entry = join(ROOT, (readFileSync(join(ROOT, 'index.html'), 'utf8').match(/<script[^>]*type="module"[^>]*src="\/([^"]+)"/) ?? [])[1] ?? '');
+  expect(existsSync(entry), 'index.html names the entry module').toBe(true);
+  const at = (from: string, spec: string) => { const b = resolve(dirname(from), spec); return EXT.map((e) => b + e).find((f) => existsSync(f) && !f.endsWith('/')) ?? null; };
+  const read = (f: string) => (existsSync(f) ? readFileSync(f, 'utf8') : null);
+  const bad = lazyInFirstLoad(read, at, entry, walk(join(ROOT, 'src'))).map((f) => relative(ROOT, f));
+  expect(bad, 'load it through import() (kit/Chunk for a part that draws) everywhere, or nowhere').toEqual([]);
 });
 
-it('the scan finds each kind of static import and passes the host, a type import and a dynamic one', () => {
-  const src = [
-    "  import PromptDialog from './PromptDialog.svelte';", "  import Dialog from './Dialog.svelte';", "  import type X from './CodeDialog.svelte';",
-    "  const L = () => import('./HelpDialog.svelte');", "import { installPost } from './kit/post.ts';", "  import { badge } from './data/attention.svelte.ts';",
-    "  import Home from './views/home/Home.svelte';", "  import NewWizard from './kit/NewWizard.svelte';", "import { nav } from './ui.svelte.ts';",
-  ].join('\n');
-  expect(staticHeavy(src)).toEqual(['./PromptDialog.svelte', './kit/post.ts', './data/attention.svelte.ts', './views/home/Home.svelte', './kit/NewWizard.svelte']);
+it('the scan finds a lazily loaded module and a view in the static closure, and passes one only loaded lazily', () => {
+  const SHELL = 'frame' + '.svelte'; // a component, named by its kind (built so no path literal stands in this test)
+  const src: Record<string, string> = {
+    main: "import { a } from './frame.svelte';\nconst p = () => import('./prompt');",
+    [SHELL]: "import P from './prompt';\nimport H from './views/home';\nimport { r } from './reads';\nimport type { T } from './typesonly';\nconst g = import('./tip');",
+    reads: "import { c } from './cyc';\nconst x = () => import('./cyc');", cyc: '', prompt: '', 'views/home': '', tip: '', typesonly: '',
+  };
+  const at = (_: string, spec: string) => { const k = spec.replace(/^\.\//, ''); return k in src ? k : null; };
+  expect(lazyInFirstLoad((m) => src[m] ?? null, at, 'main', Object.keys(src))).toEqual(['prompt', 'views/home']);
 });

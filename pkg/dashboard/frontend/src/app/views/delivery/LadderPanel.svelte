@@ -79,7 +79,7 @@
   const move = (i: number, dir: number) => step(swapped(i, dir), `[data-ld-mv="${id}|${i + dir}|${dir}"]`);
   // prevent, do not report (owner decision 2026-12-30): a move that would make the environments take their versions from
   // each other is held before the press with the server's reason. Each swap of two neighbours (i and i+1, the same swap
-  // for "i later" and "i+1 earlier") is planned as the draft it makes (mapRefusals, the platform map plan's LadderCycle);
+  // for "i later" and "i+1 earlier") is planned as the draft it makes (mapRefusals, the path to production plan's LadderCycle);
   // a cycle the draft holds already is the panel's own refusal, not the move's
   let cyc = $state<Record<number, string>>({});
   $effect(() => {
