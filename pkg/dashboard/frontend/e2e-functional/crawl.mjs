@@ -307,6 +307,10 @@ async function crawlRoute(ctx, r, vp) {
           const hit = await el.evaluate((x) => { if (!(x instanceof SVGElement)) return null; for (const c of [x, ...x.querySelectorAll('*')]) { const b = c.getBoundingClientRect(); if (!b.width || !b.height) continue; for (const [fx, fy] of [[.5, .5], [.5, .8], [.5, .2], [.2, .5], [.8, .5], [.3, .7], [.7, .7], [.3, .3], [.7, .3]]) { const px = b.x + b.width * fx, py = b.y + b.height * fy; const t = document.elementFromPoint(px, py); if (t && x.contains(t)) return { px, py }; } } return null; });
           if (hit) await p.mouse.click(hit.px, hit.py); else await el.click({ timeout: 2000 }); }
         dirty = true; await p.waitForTimeout(450);
+        // the effect is judged once the page's work is done, by the one busy signal every walker waits on (paths-lib quick):
+        // a control still busy (aria-busy) or a read still on its way (__pactoFactsBusy) has not answered yet, capped at 5 s
+        // (crawl 18: a golden path's start read its template past 450 ms on a loaded runner and was judged by its focus alone)
+        await p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
