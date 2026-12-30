@@ -131,7 +131,7 @@ func TestDashDeliveryAcceptUnknownApproval(t *testing.T) {
 	}
 	api, err := id.delivery(httptest.NewRequest(http.MethodPost, "/", nil))
 	expect(t, err == nil, "delivery: %v", err)
-	n, err := api.Approve(context.Background(), "prod", "held", delivery.AcceptUnknown, "gates stay Unknown, ship it")
+	n, err := api.Approve(context.Background(), "prod", "held", delivery.AcceptUnknown, "gates stay Unknown, ship it", nil)
 	expect(t, err == nil && n == "held-1", "accept-unknown %q %v", n, err)
 	expect(t, spec["decision"] == "accept-unknown" && spec["operation"] == "held" && spec["intentDigest"] == "sha256:i" &&
 		spec["by"] == "alice" && spec["authTime"] != "" && spec["note"] == "gates stay Unknown, ship it",
@@ -173,7 +173,7 @@ func TestDashDeliveryAdapterActions(t *testing.T) {
 	_, _, err = api.Propose(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: cliB, IntentDigest: "sha256:old"})
 	expect(t, isRefusal(err, http.StatusConflict) && len(err.(*dashboard.DeliveryError).Plan.Next) > 0,
 		"a stale plan is a 409 with the fresh plan and its next: %v", err)
-	n, err := api.Approve(ctx, "prod", "held", delivery.Approve, "")
+	n, err := api.Approve(ctx, "prod", "held", delivery.Approve, "", nil)
 	expect(t, err == nil && n == "held-1", "approve %q %v", n, err)
 	err = api.Cancel(ctx, "prod", "missing")
 	expect(t, isRefusal(err, http.StatusNotFound), "the apiserver's 404 keeps its status: %v", err)

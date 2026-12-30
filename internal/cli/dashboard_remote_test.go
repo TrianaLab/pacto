@@ -305,7 +305,7 @@ func TestReviewedRemoteOnlyReads(t *testing.T) {
 	readOnly("plan", err)
 	_, _, err = api.Propose(ctx, delivery.Request{})
 	readOnly("propose", err)
-	_, err = api.Approve(ctx, "prod", "held", delivery.Approve, "")
+	_, err = api.Approve(ctx, "prod", "held", delivery.Approve, "", nil)
 	readOnly("approve", err)
 	readOnly("cancel", api.Cancel(ctx, "prod", "held"))
 	_, err = api.Trust(ctx, nil, nil)

@@ -1,0 +1,81 @@
+package auditlog
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
+	"github.com/trianalab/pacto/v5/pkg/ociindex"
+)
+
+type dsseSigner struct{}
+
+func (dsseSigner) Sign(_ context.Context, payloadType string, payload []byte) ([]byte, error) {
+	return json.Marshal(map[string]any{"mediaType": delivery.BundleMediaType, "dsseEnvelope": map[string]any{
+		"payload": payload, "payloadType": payloadType, "signatures": []map[string]any{{"sig": "c2ln"}}}})
+}
+
+// TestAcceptedUnknownsRoundTrip: what a person accepted is carried, the same list, from the decision (ApprovalSpec)
+// through the signed approval record, its index annotations and the Audit log's event, and into the operation
+// record History reads (RecordApproval).
+func TestAcceptedUnknownsRoundTrip(t *testing.T) {
+	accepts := []delivery.UnknownCheck{{Gate: delivery.StepGateVuln, Check: delivery.GateVulnerabilities}, {Gate: delivery.StepGateBudget, Check: delivery.GateErrorBudget}}
+	names := []string{"vuln/" + delivery.GateVulnerabilities, "budget/" + delivery.GateErrorBudget}
+	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: "ship", UID: "3b1e"}, Spec: delivery.OperationSpec{IntentDigest: "sha256:aa"}}
+	a := delivery.ApprovalSpec{Operation: "ship", OperationUID: "3b1e", IntentDigest: "sha256:aa", Decision: delivery.AcceptUnknown, By: "dana", Accepts: accepts}
+	stage := delivery.RecordStage{Cluster: "6c0d", Namespace: "billing", Name: "payments-prod", UID: "88f1"}
+	b, _, err := delivery.SignApproval(t.Context(), dsseSigner{}, delivery.NewApprovalRecord(stage, "sha256:"+strings.Repeat("a", 64), op, a, delivery.ApprovalSigner{Kind: delivery.SignerPerson}, "2026-10-19T10:01:50Z"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opened, _, err := delivery.OpenApproval(b, func([]byte) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(opened.Predicate.Accepted, accepts) {
+		t.Fatalf("signed record accepted %v", opened.Predicate.Accepted)
+	}
+	d := desc("a1", ociindex.KindDecision, "", "dana", "payments", "", now.Add(-time.Hour))
+	for k, v := range deliveryrecord.ApprovalAnnotations(opened) {
+		d.Annotations[k] = v
+	}
+	f := &fakeRegistry{tags: map[string]map[string]ociindex.Descriptor{"ghcr.io/acme/approvals": {"a1": d}}}
+	ix := ociindex.New(f, ociindex.Options{Now: func() time.Time { return now }})
+	if err := ix.Sync(t.Context(), "ghcr.io/acme/approvals"); err != nil {
+		t.Fatal(err)
+	}
+	p, err := Reader{Index: ix, Paths: []string{"ghcr.io/acme/approvals"}}.Read(Filter{}, nil)
+	if err != nil || len(p.Events) != 1 {
+		t.Fatalf("events %+v %v", p.Events, err)
+	}
+	e := p.Events[0]
+	want := "accepting the unknowns of the vulnerability check gate (pacto.vulnerabilities) and of the progressive rollout gate (pacto.errorbudget)"
+	if e.Action != "accept-unknown" || !slices.Equal(e.Accepted, names) || e.AcceptedSaid != want {
+		t.Fatalf("event action %q accepted %v said %q", e.Action, e.Accepted, e.AcceptedSaid)
+	}
+	in := delivery.RecordInput{Operation: op, Approvals: map[string]delivery.ApprovalSpec{"ok": a}}
+	in.Operation.Status.Approvals = []delivery.ApprovalRecord{{Name: "ok", By: a.By, Decision: a.Decision, Accepted: a.Accepts}}
+	if got := delivery.NewOperationRecord(in).Predicate.Approvals; len(got) != 1 || !slices.Equal(got[0].Accepted, accepts) {
+		t.Fatalf("operation record approvals %+v", got)
+	}
+}
+
+// TestAcceptedWords: a decision that accepted nothing says nothing more; one unknown reads by its gate's one label.
+func TestAcceptedWords(t *testing.T) {
+	for in, want := range map[string]string{
+		"":                       "",
+		"vuln/prod-vulns":        "accepting the unknown of the vulnerability check gate (prod-vulns)",
+		"waves/pacto.waves":      "accepting the unknown of the progressive rollout gate (pacto.waves)",
+		"pacto.something":        "accepting the unknown pacto.something",
+		"verify/a,window/freeze": "accepting the unknowns of the verification gate (a) and of the change window gate (freeze)",
+	} {
+		if got := AcceptedWords(acceptedOf(in)); got != want {
+			t.Errorf("AcceptedWords(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

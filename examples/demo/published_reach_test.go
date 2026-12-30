@@ -447,7 +447,7 @@ func TestDemoPublishWaitsForAPersonWhereAsked(t *testing.T) {
 		held[0].Status.Plan == nil || !slices.Equal(held[0].Status.Plan.Floor.Owners, []string{"payments"}) {
 		t.Fatalf("prod holds %+v, want one promote of %s asked of payments", held, v)
 	}
-	if _, err := d.Approve(t.Context(), story.Prod, held[0].Metadata.Name, delivery.Approve, ""); err != nil {
+	if _, err := d.Approve(t.Context(), story.Prod, held[0].Metadata.Name, delivery.Approve, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	if got := runs(t, d, story.Prod, svc); got != v {
@@ -574,7 +574,7 @@ func TestDemoRequestReadyFollowsDelivery(t *testing.T) {
 			held = o.Metadata.Name
 		}
 	}
-	if _, err := d.Approve(t.Context(), story.Prod, held, delivery.Approve, ""); err != nil {
+	if _, err := d.Approve(t.Context(), story.Prod, held, delivery.Approve, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	drain()

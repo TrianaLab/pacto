@@ -70,18 +70,14 @@ var GateKinds = struct {
 }{
 	DrawnAs:    delivery.GateBlockDrawnAs,
 	Dimensions: map[string]string{"readiness": "readiness", "check": "contract", "health": "health", "verify": "runtime"},
-	Groups:     map[string]string{"waves": "rollout", "budget": "rollout", "errorBudget": "rollout"},
-	Names: map[string]string{
-		"check": "Contract check", "impact": "Impact check", "readiness": "Readiness minimum", "person": "Approval",
-		"vuln": "Vulnerability check", "rollout": "Progressive rollout", "verify": "Verification", "soak": "Soak time",
-		"policy": "Policy", "window": "Change window", "external": "External check", "runtime": "Runtime match",
-	},
-	Labels: map[string]string{},
+	Groups:     delivery.StepGateGroups,
+	Names:      delivery.StepGateNames,
+	Labels:     map[string]string{},
 }
 
 func init() {
-	for k, n := range GateKinds.Names {
-		GateKinds.Labels[k] = "the " + strings.ToLower(n) + " gate"
+	for k := range GateKinds.Names {
+		GateKinds.Labels[k] = delivery.StepGateLabel(k)
 	}
 }
 

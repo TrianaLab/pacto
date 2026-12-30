@@ -63,10 +63,14 @@ func ParseAuthTime(v string) (time.Time, bool) {
 // operation was last held and, when freshness is not zero, within freshness
 // of that person's login. Its decision answers the question asked: once the
 // version shipped only an accept or a reject, and a change that needs an
-// approval is not cleared by an accepted unknown.
+// approval is not cleared by an accepted unknown. It names exactly the
+// unknowns it accepts (AcceptsRefusal).
 func ApprovalRefusal(spec OperationSpec, st OperationStatus, uid string, a ApprovalSpec, created time.Time, p ClassPolicy, freshness time.Duration, access WorkloadAccess) (code refusal.Code, why string) {
 	if code, why = approvalAnswers(spec, st, uid, a); code == "" {
 		code, why = approverMay(spec, st, a, created, p, freshness, access)
+	}
+	if code == "" {
+		code, why = AcceptsRefusal(st, a)
 	}
 	return code, why
 }

@@ -458,6 +458,7 @@ func deliveryWriteRows() []surfaceRow {
 			{"", "pacto_delivery_cancel.namespace", "DELETE /api/delivery/operations/{namespace}/{name}?namespace", whyNamespace},
 			{"delivery approve <operation>", "", "POST /api/delivery/operations/{namespace}/{name}/decision?name", whyNoApprove},
 			{"", "", "POST /api/delivery/operations/{namespace}/{name}/decision?namespace", whyNoApprove + "; " + whyNamespace},
+			{"delivery approve --accept-unknown", "", "POST /api/delivery/operations/{namespace}/{name}/decision body.accepts", whyNoApprove + "; the flag repeats, one unknown each, and the body lists them"},
 		},
 		body("delivery approve", "", "POST /api/delivery/operations/{namespace}/{name}/decision", whyNoApprove, "decision", "note"),
 		alike("delivery approve", "", "", "the CLI signs in to the identity provider itself to answer as a person; the dashboard signs people in",

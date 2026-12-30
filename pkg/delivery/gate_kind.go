@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"slices"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // The gate types a ladder step draws, one per type per step: the step gate a
@@ -32,6 +34,24 @@ var stepGateTypes = []string{StepGateCheck, StepGateImpact, StepGateReadiness, S
 // GateBlockDrawnAs is the step gate type each gate block type (policy.schema.json) draws as when it is not its own
 // name: the ONE record of it (facts.GateKinds.DrawnAs is this map).
 var GateBlockDrawnAs = map[string]string{"approval": StepGatePerson, gateTypeVulnerability: StepGateVuln, "progressive": StepGateWaves}
+
+// StepGateGroups are the step gate types that are part of another's group (waves and an error budget are one
+// progressive rollout), and StepGateNames each group's one name: the ONE record of both (facts.GateKinds.Groups and
+// .Names are these maps).
+var (
+	StepGateGroups = map[string]string{StepGateWaves: "rollout", StepGateBudget: "rollout", "errorBudget": "rollout"}
+	StepGateNames  = map[string]string{
+		StepGateCheck: "Contract check", StepGateImpact: "Impact check", StepGateReadiness: "Readiness minimum", StepGatePerson: "Approval",
+		StepGateVuln: "Vulnerability check", "rollout": "Progressive rollout", StepGateVerify: "Verification", StepGateSoak: "Soak time",
+		StepGatePolicy: "Policy", StepGateWindow: "Change window", StepGateExternal: "External check", StepGateRuntime: "Runtime match",
+	}
+)
+
+// StepGateLabel is step gate type (or group) t as a sentence names it, by its group's one name: "the change window gate".
+func StepGateLabel(t string) string {
+	g := cmp.Or(StepGateGroups[t], t)
+	return "the " + strings.ToLower(cmp.Or(StepGateNames[g], g)) + " gate"
+}
 
 // GateDrawnAs is the step gate type a gate block type t draws as; any other type draws as itself.
 func GateDrawnAs(t string) string { return cmp.Or(GateBlockDrawnAs[t], t) }
@@ -117,8 +137,63 @@ func WorseKind(a, b Kind) Kind {
 // that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
 type UnknownCheck struct {
 	// +optional
-	Gate  string `json:"gate,omitempty"`
+	// +kubebuilder:validation:MaxLength=253
+	Gate string `json:"gate,omitempty"`
+	// +kubebuilder:validation:MaxLength=253
 	Check string `json:"check"`
+}
+
+// String is u as every surface names it and the CLI takes it (--accept-unknown): gate/check, the check alone when no
+// step gate files it.
+func (u UnknownCheck) String() string {
+	if u.Gate == "" {
+		return u.Check
+	}
+	return u.Gate + "/" + u.Check
+}
+
+// AcceptsFor are the unknowns decision d on an operation in status st must name: every one its floor asks a person to
+// accept, none for a reject (a reject accepts nothing).
+func AcceptsFor(st OperationStatus, d Decision) []UnknownCheck {
+	if st.Plan == nil || d == Reject {
+		return nil
+	}
+	return st.Plan.Floor.Unknowns
+}
+
+// AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), "" when it does: the ONE rule
+// of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard and the
+// recorder all refuse a decision that names less (UnknownsNotAccepted, naming each one left out) or more
+// (NotAnUnknown: a Fail, a pass or a gate this Stage does not run is never accepted).
+func AcceptsRefusal(st OperationStatus, a ApprovalSpec) (refusal.Code, string) {
+	want := AcceptsFor(st, a.Decision)
+	if extra := unknownsOutside(a.Accepts, want); len(extra) > 0 {
+		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(extra) + ", which this change does not ask anyone to accept; only an Unknown is accepted"
+	}
+	if missing := unknownsOutside(want, a.Accepts); len(missing) > 0 {
+		return refusal.UnknownsNotAccepted, "it does not name the unknowns it accepts: " + unknownsSaid(missing) + "; name each one (--accept-unknown)"
+	}
+	return "", ""
+}
+
+// unknownsOutside are the entries of us that set does not hold.
+func unknownsOutside(us, set []UnknownCheck) []UnknownCheck {
+	var out []UnknownCheck
+	for _, u := range us {
+		if !slices.Contains(set, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// unknownsSaid is us comma-joined, each as String names it.
+func unknownsSaid(us []UnknownCheck) string {
+	out := make([]string, len(us))
+	for i, u := range us {
+		out[i] = u.String()
+	}
+	return strings.Join(out, ", ")
 }
 
 // askUnknown is the ONE writer of an accepted unknown on a floor: it names v in f.Unknowns (once) and asks accept-unknown

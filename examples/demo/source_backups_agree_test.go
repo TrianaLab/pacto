@@ -203,7 +203,7 @@ func TestDemoBackUpNowListsWhereTheBoxRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	if o.Status.Phase == delivery.PhaseHeld {
-		if _, err := d.Approve(t.Context(), story.Prod, o.Metadata.Name, delivery.Approve, ""); err != nil {
+		if _, err := d.Approve(t.Context(), story.Prod, o.Metadata.Name, delivery.Approve, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}

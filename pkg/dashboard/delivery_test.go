@@ -248,7 +248,7 @@ func (f *fakeDelivery) Propose(_ context.Context, req delivery.Request) (*delive
 		delivery.PlanAnswer{Plan: delivery.Plan{IntentDigest: "sha256:i"}, Next: []string{"proposed next"}}, f.actErr
 }
 
-func (f *fakeDelivery) Approve(_ context.Context, ns, name string, d delivery.Decision, _ string) (string, error) {
+func (f *fakeDelivery) Approve(_ context.Context, ns, name string, d delivery.Decision, _ string, _ []delivery.UnknownCheck) (string, error) {
 	f.approved = append(f.approved, ns+"/"+name+"="+string(d))
 	return name + "-x", f.actErr
 }

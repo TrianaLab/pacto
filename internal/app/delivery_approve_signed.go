@@ -47,7 +47,7 @@ type SignedApproval struct {
 // workload access is asked for the keyless identity itself, with no groups,
 // as the promoter asks it; a client that may not ask about another identity
 // falls back to its own review and says so in Caveat.
-func (d *Delivery) ApproveSigned(ctx context.Context, ns, name string, decision delivery.Decision, note string, signer delivery.Signer, issuer, san string) (SignedApproval, error) {
+func (d *Delivery) ApproveSigned(ctx context.Context, ns, name string, decision delivery.Decision, note string, accepts []delivery.UnknownCheck, signer delivery.Signer, issuer, san string) (SignedApproval, error) {
 	if r := delivery.DecisionNoteRefusal(decision, note); r != nil {
 		return SignedApproval{}, r
 	}
@@ -71,7 +71,7 @@ func (d *Delivery) ApproveSigned(ctx context.Context, ns, name string, decision 
 		return SignedApproval{}, errors.New(string(code) + ": " + why)
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
-		Decision: decision, Note: note, By: id.User}
+		Decision: decision, Note: note, By: id.User, Accepts: accepts}
 	access, caveat := d.keylessAccess(ctx, ns, st.Spec.WorkloadOf(), id.User)
 	freshness := delivery.PublishedFreshness(st.Status.AuthFreshness)
 	if code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), policy, freshness, access); code != "" {

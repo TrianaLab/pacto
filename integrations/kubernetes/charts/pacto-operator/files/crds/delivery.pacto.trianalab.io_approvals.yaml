@@ -60,6 +60,28 @@ spec:
             description: ApprovalSpec is a human decision bound to one operation uid
               and intent digest.
             properties:
+              accepts:
+                description: |-
+                  Accepts names each Unknown this decision accepts, by step gate and
+                  check: an approve or accept-unknown names exactly the unknowns the
+                  operation's floor asks a person to accept (AcceptsRefusal), a reject
+                  names none.
+                items:
+                  description: |-
+                    UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                    that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                  properties:
+                    check:
+                      maxLength: 253
+                      type: string
+                    gate:
+                      maxLength: 253
+                      type: string
+                  required:
+                  - check
+                  type: object
+                maxItems: 64
+                type: array
               authTime:
                 description: |-
                   AuthTime is the login time the apiserver reported for that user
@@ -193,6 +215,28 @@ spec:
             description: ApprovalSpec is a human decision bound to one operation uid
               and intent digest.
             properties:
+              accepts:
+                description: |-
+                  Accepts names each Unknown this decision accepts, by step gate and
+                  check: an approve or accept-unknown names exactly the unknowns the
+                  operation's floor asks a person to accept (AcceptsRefusal), a reject
+                  names none.
+                items:
+                  description: |-
+                    UnknownCheck is one Unknown a person's decision accepts: the step gate it is filed under (GateTypeOf) and the check
+                    that ran (the verdict's gate: pacto.vulnerabilities, or a gate block's name).
+                  properties:
+                    check:
+                      maxLength: 253
+                      type: string
+                    gate:
+                      maxLength: 253
+                      type: string
+                  required:
+                  - check
+                  type: object
+                maxItems: 64
+                type: array
               authTime:
                 description: |-
                   AuthTime is the login time the apiserver reported for that user

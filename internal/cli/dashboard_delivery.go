@@ -556,8 +556,8 @@ func (a dashDelivery) Propose(ctx context.Context, req delivery.Request) (*deliv
 	return o, p, deliveryRefusalOf(err)
 }
 
-func (a dashDelivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string) (string, error) {
-	n, err := a.act.Approve(ctx, ns, name, decision, note)
+func (a dashDelivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string, accepts []delivery.UnknownCheck) (string, error) {
+	n, err := a.act.Approve(ctx, ns, name, decision, note, accepts)
 	return n, deliveryRefusalOf(err)
 }
 

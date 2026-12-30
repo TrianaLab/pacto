@@ -282,7 +282,7 @@ moved (`PointerMoved`) and the person may create Operations there
 The member's own gates and approvals decide. Each outcome is a record the
 hub reads: `waiting`, `refused`, `raised`, `held`, `applied`, `failed` or
 `concluded`. Approve a `held` member from the hub with
-`pacto delivery approve --intent <record> --registry ghcr.io/acme`.
+`pacto delivery approve --decision approve --intent <record> --registry ghcr.io/acme`.
 
 A member's recorder hands each change of a `control-plane` offering to the
 hub on its own stream, `provisions/<hub uid>/<member uid>`. The hub's

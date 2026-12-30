@@ -165,7 +165,7 @@ func stateCases() []stateCase {
 			outcome: &delivery.RequestOutcome{State: delivery.RequestRefused, Code: string(refusal.NotAllowedHere), Reason: "alice may not", Next: "kubectl create rolebinding"}},
 		{name: "raised", state: delivery.MemberRaised, op: "billing/billing-prod-req-0123456789", asked: true,
 			outcome: &delivery.RequestOutcome{State: delivery.RequestRaised, Operation: raisedOp(), Reason: "this member keeps no intent records"}},
-		{name: "held", state: delivery.MemberHeld, next: "pacto delivery approve --intent zot/acme/intents@sha256:1", asked: true,
+		{name: "held", state: delivery.MemberHeld, next: "pacto delivery approve --decision approve --intent zot/acme/intents@sha256:1", asked: true,
 			outcome: &delivery.RequestOutcome{State: delivery.RequestRaised, Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "n", IntentRecord: "zot/acme/intents@sha256:1"}}},
 		{name: "applied", state: delivery.MemberApplied, reason: "Succeeded", asked: true,
 			outcome: &delivery.RequestOutcome{State: delivery.RequestConcluded, Operation: raisedOp(), Outcome: delivery.Succeeded}},

@@ -318,7 +318,7 @@ func (r *reviewedDelivery) Propose(context.Context, delivery.Request) (*delivery
 	return nil, delivery.PlanAnswer{}, r.errRemoteOnlyReads()
 }
 
-func (r *reviewedDelivery) Approve(context.Context, string, string, delivery.Decision, string) (string, error) {
+func (r *reviewedDelivery) Approve(context.Context, string, string, delivery.Decision, string, []delivery.UnknownCheck) (string, error) {
 	return "", r.errRemoteOnlyReads()
 }
 

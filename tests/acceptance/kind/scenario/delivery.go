@@ -37,6 +37,10 @@ type operation struct {
 		Plan         struct {
 			Floor struct {
 				Decision string `json:"decision"`
+				Unknowns []struct {
+					Gate  string `json:"gate"`
+					Check string `json:"check"`
+				} `json:"unknowns"`
 			} `json:"floor"`
 			Provision struct {
 				Changes []change `json:"changes"`
@@ -458,13 +462,18 @@ func (r *Runner) approveHeldProvisions(ctx context.Context, s *scope, ns, name, 
 }
 
 // approve records, as approver with a fresh login, the decision the
-// Operation's plan asks: accept-unknown for a VerifyUnknown hold.
+// Operation's plan asks (accept-unknown for a VerifyUnknown hold), accepting
+// each unknown its floor names.
 func (r *Runner) approve(ctx context.Context, s *scope, ns, name, approver string, op *operation) error {
 	decision := op.Status.Plan.Floor.Decision
 	if op.Status.Reason == "VerifyUnknown" {
 		decision = "accept-unknown"
 	}
-	c, err := r.command(ctx, s, []string{"delivery", "approve", name, "-n", ns, "--keyless=false", "--decision", decision, "--note", "the kind run approves"},
+	args := []string{"delivery", "approve", name, "-n", ns, "--keyless=false", "--decision", decision, "--note", "the kind run approves"}
+	for _, u := range op.Status.Plan.Floor.Unknowns {
+		args = append(args, "--accept-unknown", acceptName(u.Gate, u.Check))
+	}
+	c, err := r.command(ctx, s, args,
 		true, "person:"+approver+":"+ns, "", "", nil)
 	if err != nil {
 		return err
@@ -473,6 +482,15 @@ func (r *Runner) approve(ctx context.Context, s *scope, ns, name, approver strin
 		return fail("%s approves %s/%s", res.combined(), approver, ns, name)
 	}
 	return nil
+}
+
+// acceptName is an unknown as pacto delivery approve --accept-unknown takes
+// it: gate/check, the check alone when no step gate files it.
+func acceptName(gate, check string) string {
+	if gate == "" {
+		return check
+	}
+	return gate + "/" + check
 }
 
 // left is what is left of a service in an environment: composites and

@@ -74,7 +74,7 @@ func (id *dashboardIdentity) memberRemotes(ctx context.Context, p authn.Person, 
 // memberAct is how a person acts on a member's change: on the hub, through
 // the intent record the hub's Members block names.
 func memberAct(registry string) string {
-	return "decide it on the hub: pacto delivery approve --intent <intent record> --registry " + registry +
+	return "decide it on the hub: pacto delivery approve --decision approve --intent <intent record> --registry " + registry +
 		" (each service's Members block names the intent record of a held request)"
 }
 
@@ -304,7 +304,7 @@ func (m *memberRecordDelivery) Propose(context.Context, delivery.Request) (*deli
 	return nil, delivery.PlanAnswer{}, m.errMemberReadOnly()
 }
 
-func (m *memberRecordDelivery) Approve(context.Context, string, string, delivery.Decision, string) (string, error) {
+func (m *memberRecordDelivery) Approve(context.Context, string, string, delivery.Decision, string, []delivery.UnknownCheck) (string, error) {
 	return "", m.errMemberReadOnly()
 }
 

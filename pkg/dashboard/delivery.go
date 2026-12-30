@@ -34,7 +34,7 @@ type DeliveryAPI interface {
 	History(ctx context.Context, namespace, stage string, listed *delivery.StageObject) (*delivery.History, error)
 	Plan(ctx context.Context, req delivery.Request) (delivery.PlanAnswer, error)
 	Propose(ctx context.Context, req delivery.Request) (*delivery.OperationObject, delivery.PlanAnswer, error)
-	Approve(ctx context.Context, namespace, name string, decision delivery.Decision, note string) (string, error)
+	Approve(ctx context.Context, namespace, name string, decision delivery.Decision, note string, accepts []delivery.UnknownCheck) (string, error)
 	Cancel(ctx context.Context, namespace, name string) error
 	// Describe reads what a Stage's artifact digest carries: its contract and
 	// version. A digest never changes, so a host may cache the answer.

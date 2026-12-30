@@ -115,7 +115,10 @@ const (
 	// AnnCluster is the cluster a record is about, when it is about one:
 	// the cluster an outside-plan record was seen on.
 	AnnCluster = "io.pacto.cluster"
-	AnnCreated = "org.opencontainers.image.created"
+	// AnnAccepted is what an approval record accepted: each Unknown by step
+	// gate and check (gate/check), comma-joined; absent when it accepted none.
+	AnnAccepted = "io.pacto.accepted"
+	AnnCreated  = "org.opencontainers.image.created"
 )
 
 // Descriptor is one manifest as the registry describes it.
@@ -161,6 +164,8 @@ type Fields struct {
 	Run string
 	// Outcome is how the operation ended (AnnOutcome), or "".
 	Outcome string
+	// Accepted is what an approval accepted (AnnAccepted), or "".
+	Accepted string
 }
 
 // Options configures an [Index]. The zero value is usable.
@@ -281,7 +286,7 @@ func defaultFields(d Descriptor) Fields {
 	if decisionPredicates[a["dev.sigstore.bundle.predicateType"]] {
 		kind = KindDecision
 	}
-	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome]}
+	f := Fields{Kind: kind, Action: cmp.Or(a[AnnAction], evidenceActions[kind]), Actor: a[AnnActor], Object: cmp.Or(a[AnnObject], a[AnnName]), Environment: a[AnnEnvironment], Cluster: a[AnnCluster], Code: a[AnnCode], Run: a[AnnRun], Outcome: a[AnnOutcome], Accepted: a[AnnAccepted]}
 	f.Time, _ = time.Parse(time.RFC3339, a[AnnCreated]) // unparsable reads as unknown (zero)
 	return f
 }

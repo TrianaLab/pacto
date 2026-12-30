@@ -145,7 +145,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | Code | What Pacto checked | Next | MCP |
 |---|---|---|---|
 | `OfferingNotAccepted` | Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it | `pacto block list --kind offering` | `pacto_block_list {"kind":"offering"}` |
-| `DestructiveNeedsPerson` | Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides | a person approves: pacto delivery approve &lt;operation&gt; | `pacto_delivery_explain` |
+| `DestructiveNeedsPerson` | Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides | a person approves: pacto delivery approve &lt;operation&gt; --decision approve | `pacto_delivery_explain` |
 | `ProviderCannotSatisfy` | Pacto checked that the offering meets what the dependency requires of it, and it does not | pick an offering that meets the requirement | `pacto_fleet_search` |
 | `ProvisionTooLarge` | Pacto checked the size of the provision plan and it asks for more changes in one environment than one plan carries | split the change across versions | `pacto_delivery_explain` |
 | `ProvisionNotRunning` | Pacto checked that the revision to provision is the one running in the Stage's environment, and it is not | `pacto delivery explain <operation>` | `pacto_delivery_explain` |
@@ -218,11 +218,11 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `NoPrincipal` | Pacto checked that an agent names the person it acts for and it names none | propose again with --on-behalf-of &lt;person&gt; | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
 | `SelfPrincipal` | Pacto checked the person an agent acts for and it names itself | propose again with --on-behalf-of the person who asked | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
 | `NotAPerson` | Pacto checked the person named and it is a service account, a system user or the promoter | name the person who asked for the change | ask the person you act for which cluster user they are, then pacto_delivery_operation_plan with on_behalf_of set to that user and propose with its intent digest |
-| `AgentsMayNotApprove` | Pacto checked who decides and an agent never approves | a person runs pacto delivery approve &lt;operation&gt; | `pacto_delivery_explain` |
-| `ApproveFromCLI` | Pacto checked where the decision is taken and this dashboard takes it only on the command line | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
+| `AgentsMayNotApprove` | Pacto checked who decides and an agent never approves | a person runs pacto delivery approve &lt;operation&gt; --decision approve | `pacto_delivery_explain` |
+| `ApproveFromCLI` | Pacto checked where the decision is taken and this dashboard takes it only on the command line | `pacto delivery approve <operation> --decision approve` | `pacto_delivery_explain` |
 | `OverrideFromCLI` | Pacto checked the decision and an override is emergency access, taken only on the command line | `pacto delivery propose --stage <stage> --type override` | `pacto_delivery_explain` |
 | `FreshLoginRequired` | Pacto checked how old the decider's login is and it is older than the Stage allows | `pacto login` | `pacto_delivery_explain` |
-| `AuthTimeUnavailable` | Pacto checked when the decider signed in and the cluster does not say | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
+| `AuthTimeUnavailable` | Pacto checked when the decider signed in and the cluster does not say | `pacto delivery approve <operation> --decision approve` | `pacto_delivery_explain` |
 | `NotYourTeam` | Pacto checked the decider's teams and the question is asked of another team | ask a member of the owning team to decide | `pacto_delivery_explain` |
 | `NoOwnerTeam` | Pacto checked the owning team of the service and none is declared, so only emergency access overrides | declare service.owner in the contract and publish it | `pacto_delivery_explain` |
 | `OwnChange` | Pacto checked who asked for the change and the decider did, so someone else decides | ask another member of the owning team to decide | `pacto_delivery_explain` |
@@ -231,12 +231,12 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `ApproverMismatch` | Pacto checked that the Kubernetes user and the signing login are the same person, and they differ | sign in as the same person on both, then approve again | `pacto_delivery_explain` |
 | `NoApprovalRights` | Pacto checked that the caller may create Approvals and they may not | ask a cluster admin for the approver role | `pacto_delivery_explain` |
 | `PolicyUnknown` | Pacto checked the published identity policy and could not read it | `pacto delivery status` | `pacto_delivery_status` |
-| `DecisionsNotServed` | Pacto checked the session and it may not decide on this dashboard | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
+| `DecisionsNotServed` | Pacto checked the session and it may not decide on this dashboard | `pacto delivery approve <operation> --decision approve` | `pacto_delivery_explain` |
 | `NotHeld` | Pacto checked that the operation waits for a decision and it does not | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `OtherIntent` | Pacto checked what the decision answers and it is another operation or an older intent | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `NotADecision` | Pacto checked the decision and it is none of approve, reject or accept-unknown | decide with approve, reject or accept-unknown | `pacto_delivery_explain` |
 | `AlreadyShipped` | Pacto checked the version and it already shipped, so only accept-unknown or reject answers now | `pacto delivery approve <operation> --decision accept-unknown` | `pacto_delivery_explain` |
-| `NeedsApproval` | Pacto checked the change and it needs an approval, not an accepted unknown | `pacto delivery approve <operation>` | `pacto_delivery_explain` |
+| `NeedsApproval` | Pacto checked the change and it needs an approval, not an accepted unknown | `pacto delivery approve <operation> --decision approve` | `pacto_delivery_explain` |
 | `AskedAgain` | Pacto checked when the decision was given and the question was asked again after it | decide on the question as it stands now | `pacto_delivery_explain` |
 | `TooLate` | Pacto checked the operation and it already moved the pointer or concluded | `pacto delivery get <operation>` | `pacto_delivery_get` |
 | `UnknownType` | Pacto checked the operation type and it is not one Pacto knows | `pacto delivery types` | `pacto_delivery_operation_types` |
@@ -317,6 +317,8 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `GateRemoved` | Pacto checked a declared Application, Kustomization or HelmRelease it gated and the pacto.trianalab.io/gate annotation was removed, so the object no longer waits on the impact gate; the removal is recorded, attributed to the manager that last wrote the annotations | set pacto.trianalab.io/gate: impact again in Git if the removal was not intended | `pacto_block_plan` |
 | `BudgetExceeded` | Pacto checked the plan's monthly estimate, with every claim the installation holds, against the installation's budget: it is over the budget, or part of it has an unknown cost | a person reviews the estimate and confirms, or picks a cheaper adapter or class: pacto block plan service/&lt;service&gt; | `pacto_block_plan` |
 | `AllowanceExceeded` | Pacto checked what the plan draws from each provider's free allowance: it draws more than the limit, so that use is billed | pick a class or adapter inside the allowance, or a person confirms | `pacto_block_plan` |
+| `UnknownsNotAccepted` | Pacto checked what the decision accepts and it leaves out an unknown the change asks a person to accept | `pacto delivery approve <operation> --decision accept-unknown --accept-unknown <gate>/<check>` | `pacto_delivery_explain` |
+| `NotAnUnknown` | Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept: a failing or passing gate, or one this Stage does not run | `pacto delivery get <operation>` | `pacto_delivery_get` |
 
 ## Member clusters
 

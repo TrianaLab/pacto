@@ -564,6 +564,12 @@ const (
 	// an agent never does.
 	BudgetExceeded    Code = "BudgetExceeded"
 	AllowanceExceeded Code = "AllowanceExceeded"
+	// UnknownsNotAccepted: an approve or accept-unknown leaves out an
+	// Unknown the operation's floor asks a person to accept; NotAnUnknown:
+	// it names one the floor does not ask (a Fail, a pass, a gate the Stage
+	// does not run). The signed record names exactly what was accepted.
+	UnknownsNotAccepted Code = "UnknownsNotAccepted"
+	NotAnUnknown        Code = "NotAnUnknown"
 )
 
 // Plan notes of cold test r18 and unified audit round 2.
@@ -791,7 +797,7 @@ var catalog = []Entry{
 
 	// provision
 	{Code: OfferingNotAccepted, Family: FamilyProvision, Meaning: "Pacto checked that the offering is accepted and in the dependency's range, and it is inferred, refused or outside it", Next: "pacto block list --kind offering", MCP: `pacto_block_list {"kind":"offering"}`},
-	{Code: DestructiveNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides", Next: "a person approves: pacto delivery approve <operation>", MCP: explain, Person: true, Sentence: "This change deletes, replaces or shrinks stored data, so a person approves it before it runs"},
+	{Code: DestructiveNeedsPerson, Family: FamilyProvision, Meaning: "Pacto checked the provision change and it deletes, replaces or shrinks a stateful offering, which only a person decides", Next: "a person approves: pacto delivery approve <operation> --decision approve", MCP: explain, Person: true, Sentence: "This change deletes, replaces or shrinks stored data, so a person approves it before it runs"},
 	{Code: ProviderCannotSatisfy, Family: FamilyProvision, Meaning: "Pacto checked that the offering meets what the dependency requires of it, and it does not", Next: "pick an offering that meets the requirement", MCP: "pacto_fleet_search"},
 	{Code: ProvisionTooLarge, Family: FamilyProvision, Meaning: "Pacto checked the size of the provision plan and it asks for more changes in one environment than one plan carries", Next: "split the change across versions", MCP: explain},
 	{Code: ProvisionNotRunning, Family: FamilyProvision, Meaning: "Pacto checked that the revision to provision is the one running in the Stage's environment, and it is not", Next: nextProvision, MCP: explain},
@@ -858,11 +864,11 @@ var catalog = []Entry{
 	{Code: NoPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked that an agent names the person it acts for and it names none", Next: "propose again with --on-behalf-of <person>", MCP: onBehalf, Person: true},
 	{Code: SelfPrincipal, Family: FamilyDelivery, Meaning: "Pacto checked the person an agent acts for and it names itself", Next: "propose again with --on-behalf-of the person who asked", MCP: onBehalf, Person: true},
 	{Code: NotAPerson, Family: FamilyDelivery, Meaning: "Pacto checked the person named and it is a service account, a system user or the promoter", Next: "name the person who asked for the change", MCP: onBehalf, Person: true},
-	{Code: AgentsMayNotApprove, Family: FamilyDelivery, Meaning: "Pacto checked who decides and an agent never approves", Next: "a person runs pacto delivery approve <operation>", MCP: explain, Person: true},
-	{Code: ApproveFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked where the decision is taken and this dashboard takes it only on the command line", Next: "pacto delivery approve <operation>", MCP: explain, Person: true},
+	{Code: AgentsMayNotApprove, Family: FamilyDelivery, Meaning: "Pacto checked who decides and an agent never approves", Next: "a person runs pacto delivery approve <operation> --decision approve", MCP: explain, Person: true},
+	{Code: ApproveFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked where the decision is taken and this dashboard takes it only on the command line", Next: "pacto delivery approve <operation> --decision approve", MCP: explain, Person: true},
 	{Code: OverrideFromCLI, Family: FamilyDelivery, Meaning: "Pacto checked the decision and an override is emergency access, taken only on the command line", Next: "pacto delivery propose --stage <stage> --type override", MCP: explain, Person: true},
 	{Code: FreshLoginRequired, Family: FamilyDelivery, Meaning: "Pacto checked how old the decider's login is and it is older than the Stage allows", Next: nextLogin, MCP: explain, Person: true},
-	{Code: AuthTimeUnavailable, Family: FamilyDelivery, Meaning: "Pacto checked when the decider signed in and the cluster does not say", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: AuthTimeUnavailable, Family: FamilyDelivery, Meaning: "Pacto checked when the decider signed in and the cluster does not say", Next: "pacto delivery approve <operation> --decision approve", MCP: explain},
 	{Code: NotYourTeam, Family: FamilyDelivery, Meaning: "Pacto checked the decider's teams and the question is asked of another team", Next: "ask a member of the owning team to decide", MCP: explain},
 	{Code: NoOwnerTeam, Family: FamilyDelivery, Meaning: "Pacto checked the owning team of the service and none is declared, so only emergency access overrides", Next: "declare service.owner in the contract and publish it", MCP: explain},
 	{Code: OwnChange, Family: FamilyDelivery, Meaning: "Pacto checked who asked for the change and the decider did, so someone else decides", Next: "ask another member of the owning team to decide", MCP: explain},
@@ -871,12 +877,12 @@ var catalog = []Entry{
 	{Code: ApproverMismatch, Family: FamilyDelivery, Meaning: "Pacto checked that the Kubernetes user and the signing login are the same person, and they differ", Next: "sign in as the same person on both, then approve again", MCP: explain},
 	{Code: NoApprovalRights, Family: FamilyDelivery, Meaning: "Pacto checked that the caller may create Approvals and they may not", Next: "ask a cluster admin for the approver role", MCP: explain},
 	{Code: PolicyUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the published identity policy and could not read it", Next: nextStatus, MCP: status},
-	{Code: DecisionsNotServed, Family: FamilyDelivery, Meaning: "Pacto checked the session and it may not decide on this dashboard", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: DecisionsNotServed, Family: FamilyDelivery, Meaning: "Pacto checked the session and it may not decide on this dashboard", Next: "pacto delivery approve <operation> --decision approve", MCP: explain},
 	{Code: NotHeld, Family: FamilyDelivery, Meaning: "Pacto checked that the operation waits for a decision and it does not", Next: "pacto delivery get <operation>", MCP: readOnly, NoClosest: true},
 	{Code: OtherIntent, Family: FamilyDelivery, Meaning: "Pacto checked what the decision answers and it is another operation or an older intent", Next: "pacto delivery get <operation>", MCP: readOnly},
 	{Code: NotADecision, Family: FamilyDelivery, Meaning: "Pacto checked the decision and it is none of approve, reject or accept-unknown", Next: "decide with approve, reject or accept-unknown", MCP: explain},
 	{Code: AlreadyShipped, Family: FamilyDelivery, Meaning: "Pacto checked the version and it already shipped, so only accept-unknown or reject answers now", Next: "pacto delivery approve <operation> --decision accept-unknown", MCP: explain},
-	{Code: NeedsApproval, Family: FamilyDelivery, Meaning: "Pacto checked the change and it needs an approval, not an accepted unknown", Next: "pacto delivery approve <operation>", MCP: explain},
+	{Code: NeedsApproval, Family: FamilyDelivery, Meaning: "Pacto checked the change and it needs an approval, not an accepted unknown", Next: "pacto delivery approve <operation> --decision approve", MCP: explain},
 	{Code: AskedAgain, Family: FamilyDelivery, Meaning: "Pacto checked when the decision was given and the question was asked again after it", Next: "decide on the question as it stands now", MCP: explain},
 	{Code: TooLate, Family: FamilyDelivery, Meaning: "Pacto checked the operation and it already moved the pointer or concluded", Next: "pacto delivery get <operation>", MCP: readOnly},
 	{Code: UnknownType, Family: FamilyDelivery, Meaning: "Pacto checked the operation type and it is not one Pacto knows", Next: "pacto delivery types", MCP: "pacto_delivery_operation_types"},
@@ -957,6 +963,8 @@ var catalog = []Entry{
 	{Code: GateRemoved, Family: FamilyDelivery, Meaning: "Pacto checked a declared Application, Kustomization or HelmRelease it gated and the pacto.trianalab.io/gate annotation was removed, so the object no longer waits on the impact gate; the removal is recorded, attributed to the manager that last wrote the annotations", Next: "set pacto.trianalab.io/gate: impact again in Git if the removal was not intended", MCP: "pacto_block_plan"},
 	{Code: BudgetExceeded, Family: FamilyDelivery, Meaning: "Pacto checked the plan's monthly estimate, with every claim the installation holds, against the installation's budget: it is over the budget, or part of it has an unknown cost", Next: "a person reviews the estimate and confirms, or picks a cheaper adapter or class: pacto block plan service/<service>", MCP: "pacto_block_plan", Person: true},
 	{Code: AllowanceExceeded, Family: FamilyDelivery, Meaning: "Pacto checked what the plan draws from each provider's free allowance: it draws more than the limit, so that use is billed", Next: "pick a class or adapter inside the allowance, or a person confirms", MCP: "pacto_block_plan", Person: true},
+	{Code: UnknownsNotAccepted, Family: FamilyDelivery, Meaning: "Pacto checked what the decision accepts and it leaves out an unknown the change asks a person to accept", Next: "pacto delivery approve <operation> --decision accept-unknown --accept-unknown <gate>/<check>", MCP: explain},
+	{Code: NotAnUnknown, Family: FamilyDelivery, Meaning: "Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept: a failing or passing gate, or one this Stage does not run", Next: "pacto delivery get <operation>", MCP: readOnly},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

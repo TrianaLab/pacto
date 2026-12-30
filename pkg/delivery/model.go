@@ -1253,6 +1253,9 @@ type ApprovalRecord struct {
 	// Signer is who signed that record.
 	// +optional
 	Signer *ApprovalSigner `json:"signer,omitempty"`
+	// Accepted names each Unknown the decision accepted (ApprovalSpec.Accepts).
+	// +optional
+	Accepted []UnknownCheck `json:"accepted,omitempty"`
 }
 
 // PointerChange is the pointer before and after an operation.
@@ -1410,6 +1413,13 @@ type ApprovalSpec struct {
 	// Only the recorder sets it.
 	// +optional
 	SignedAt string `json:"signedAt,omitempty"`
+	// Accepts names each Unknown this decision accepts, by step gate and
+	// check: an approve or accept-unknown names exactly the unknowns the
+	// operation's floor asks a person to accept (AcceptsRefusal), a reject
+	// names none.
+	// +optional
+	// +kubebuilder:validation:MaxItems=64
+	Accepts []UnknownCheck `json:"accepts,omitempty"`
 }
 
 // ApprovalStatus is written only by the recorder.

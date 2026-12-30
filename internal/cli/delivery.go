@@ -855,20 +855,23 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 		RunE: func(cmd *cobra.Command, args []string) error {
 			decision, _ := cmd.Flags().GetString("decision")
 			if !slices.Contains(deliveryDecisions, decision) {
-				return fmt.Errorf("--decision must be one of %s", strings.Join(deliveryDecisions, ", "))
+				return refusal.New(refusal.ArgumentInvalid, "--decision", "name your decision with --decision: one of "+strings.Join(deliveryDecisions, ", "))
 			}
 			note, _ := cmd.Flags().GetString("note")
 			intent, _ := cmd.Flags().GetString("intent")
+			accepts, _ := cmd.Flags().GetStringArray("accept-unknown")
 			if (intent == "") == (len(args) == 0) {
 				return errApproveOne
 			}
 			if intent != "" {
-				return approveIntent(cmd, v, d, svc, intent, decision, note)
+				return approveIntent(cmd, v, d, svc, intent, decision, note, accepts)
 			}
-			return approveInCluster(cmd, v, d, decision, args[0], note)
+			return approveInCluster(cmd, v, d, decision, args[0], note, accepts)
 		},
 	}
-	cmd.Flags().String("decision", string(delivery.Approve), "approve, reject or accept-unknown")
+	cmd.Flags().String("decision", "", "your decision, always named: approve, reject or accept-unknown")
+	cmd.Flags().StringArray("accept-unknown", nil, "an Unknown your decision accepts, by its check (or gate/check when two gates share the check); "+
+		"repeat it for each one: an approve or accept-unknown names every unknown the change asks a person to accept, and is refused before any login otherwise")
 	cmd.Flags().String("note", "", "why, for the record")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer the cluster trusts, to log in again with (also PACTO_DELIVERY_OIDC_ISSUER_URL)")
 	cmd.Flags().String("oidc-client-id", "pacto-approve", "OpenID Connect client used only for approvals, never by a kubeconfig "+
@@ -897,8 +900,16 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 // in: signed keyless into the registry when the installation accepts that,
 // else as an Approval in the cluster, with a fresh login when the promoter
 // asks for one.
-func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, note string) error {
+func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, note string, values []string) error {
 	c, ns, err := deliveryClient(cmd, d)
+	if err != nil {
+		return err
+	}
+	o, err := c.Get(cmd.Context(), ns, op)
+	if err != nil {
+		return err
+	}
+	accepts, err := acceptsOf(o, ns, decision, values)
 	if err != nil {
 		return err
 	}
@@ -910,7 +921,7 @@ func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, 
 		if err == nil {
 			var signer delivery.PersonSigner
 			if signer, why = approveRoute(policy, st, v.GetString("delivery.oidc-issuer-url")); why == "" {
-				return approveKeyless(cmd, v, d, c, signer, st, decision, ns, op, note)
+				return approveKeyless(cmd, v, d, c, signer, st, decision, ns, op, note, accepts)
 			}
 		}
 		if v.GetBool("verbose") {
@@ -928,12 +939,66 @@ func approveInCluster(cmd *cobra.Command, v *viper.Viper, d deps, decision, op, 
 			return err
 		}
 	}
-	name, err := c.Approve(cmd.Context(), ns, op, delivery.Decision(decision), note)
+	name, err := c.Approve(cmd.Context(), ns, op, delivery.Decision(decision), note, accepts)
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s/%s as Approval %s\n", decision, ns, op, name)
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "recorded %s on %s/%s as Approval %s%s\n", decision, ns, op, name, acceptingSaid(accepts))
 	return nil
+}
+
+// acceptsOf resolves the --accept-unknown values of decision on o against
+// the unknowns its floor asks a person to accept, and refuses a decision
+// that does not name exactly those (delivery.AcceptsRefusal, the promoter's
+// own rule) before any login, with the command that names them all as its
+// next step.
+func acceptsOf(o *delivery.OperationObject, ns, decision string, values []string) ([]delivery.UnknownCheck, error) {
+	d := delivery.Decision(decision)
+	want := delivery.AcceptsFor(o.Status, d)
+	accepts := unknownsNamed(values, want)
+	code, why := delivery.AcceptsRefusal(o.Status, delivery.ApprovalSpec{Decision: d, Accepts: accepts})
+	if code == "" {
+		return accepts, nil
+	}
+	next := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", ns, o.Metadata.Name, decision)
+	for _, u := range want {
+		next += " --accept-unknown " + u.String()
+	}
+	return nil, refusal.New(code, "--accept-unknown", why).WithCLI(next)
+}
+
+// unknownsNamed are the unknowns values name: the one unknown of want a
+// value names by gate/check or by its check alone, else the value as written
+// (gate/check, or a check under the gate its name files as), so the
+// promoter's rule refuses one that names no unknown.
+func unknownsNamed(values []string, want []delivery.UnknownCheck) []delivery.UnknownCheck {
+	out := make([]delivery.UnknownCheck, 0, len(values))
+	for _, v := range values {
+		named := slices.DeleteFunc(slices.Clone(want), func(u delivery.UnknownCheck) bool { return u.String() != v && u.Check != v })
+		gate, check, ok := strings.Cut(v, "/")
+		switch {
+		case len(named) == 1:
+			out = append(out, named[0])
+		case ok:
+			out = append(out, delivery.UnknownCheck{Gate: gate, Check: check})
+		default:
+			out = append(out, delivery.UnknownCheck{Gate: delivery.GateTypeOf(delivery.Verdict{Gate: v}), Check: v})
+		}
+	}
+	return out
+}
+
+// acceptingSaid is what a recorded decision accepted, after the operation it
+// names: ", accepting 2 unknowns: vuln/pacto.vulnerabilities, ...", "" for none.
+func acceptingSaid(accepts []delivery.UnknownCheck) string {
+	if len(accepts) == 0 {
+		return ""
+	}
+	names := make([]string, len(accepts))
+	for i, u := range accepts {
+		names[i] = u.String()
+	}
+	return ", accepting " + words.Count(len(accepts), "unknown", "unknowns") + ": " + strings.Join(names, ", ")
 }
 
 func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {

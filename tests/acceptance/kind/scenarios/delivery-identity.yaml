@@ -1421,7 +1421,7 @@ steps:
         with: {name: pacto-e2e-approve}
       - run: [docker, run, -d, --name, pacto-e2e-approve, --network, "container:${NODE}", -e, KUBECONFIG=/kube/config, -e, SSL_CERT_FILE=/ca/tls.crt, -e, HOME=/tmp,
               -v, "${IDP_DIR}/resolv.conf:/etc/resolv.conf:ro", -v, "${IDP_DIR}/kubeconfig-mcp:/kube/config:ro", -v, "${IDP_DIR}/tls.crt:/ca/tls.crt:ro",
-              "${DASH_IMG}", delivery, approve, -n, prod, idp-f3, --note, from the terminal, --oidc-issuer-url, "${DEX_ISSUER}",
+              "${DASH_IMG}", delivery, approve, -n, prod, idp-f3, --decision, approve, --note, from the terminal, --oidc-issuer-url, "${DEX_ISSUER}",
               --oidc-extra-scopes, "audience:server:client_id:pacto-cli", --oidc-redirect-port, "8001"]
         because: pacto delivery approve starts in the node
       - wait:

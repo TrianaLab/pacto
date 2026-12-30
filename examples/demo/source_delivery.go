@@ -739,12 +739,12 @@ func (d *demoDelivery) decideHeld(o *delivery.OperationObject, to string) {
 	case o.Status.Phase != delivery.PhaseHeld:
 	case to == "2.4.1":
 		// alice signs this one keyless from her CLI, so the record shows both signers.
-		d.decide(o, d.callerOf(story.Alice), delivery.Reject, "2.4.2 declares the prod values", "person")
+		d.decide(o, d.callerOf(story.Alice), delivery.Reject, "2.4.2 declares the prod values", "person", nil)
 	default:
 		// Test auto-promotes only non-breaking changes since 2.4.2 failed,
 		// and a workload with no contract calls payments: alice, on its
 		// team, accepts that unknown.
-		d.decide(o, d.callerOf(story.Alice), o.Status.Plan.Floor.Decision, "ledger-export only reads payment ids, which 3.0.0 keeps", "recorder")
+		d.decide(o, d.callerOf(story.Alice), o.Status.Plan.Floor.Decision, "ledger-export only reads payment ids, which 3.0.0 keeps", "recorder", delivery.AcceptsFor(o.Status, o.Status.Plan.Floor.Decision))
 	}
 }
 
@@ -774,7 +774,7 @@ func (d *demoDelivery) delivered(st *delivery.StageObject, digest string, at tim
 			UID:  "op-seed-" + st.Metadata.Namespace + "-" + st.Metadata.Name + "-" + id[:min(12, len(id))],
 			Name: st.Metadata.Name + "-promote-" + id[:min(10, len(id))]}, d.clock())
 		if o.Status.Phase == delivery.PhaseHeld { // a person of the team it asked answered
-			d.decide(o, d.teamCaller(p.Floor.Owners), p.Floor.Decision, "", "recorder")
+			d.decide(o, d.teamCaller(p.Floor.Owners), p.Floor.Decision, "", "recorder", delivery.AcceptsFor(o.Status, p.Floor.Decision))
 		}
 	})
 }
@@ -1807,7 +1807,7 @@ func (d *demoDelivery) answer(p delivery.Plan, req delivery.Request, actor story
 
 // Approve is the promoter consuming a person's decision; the dashboard
 // already refused agents, stale sign-ins and other teams.
-func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision delivery.Decision, note string) (string, error) {
+func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision delivery.Decision, note string, accepts []delivery.UnknownCheck) (string, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	defer d.changed()
@@ -1819,7 +1819,7 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, "The operation "+name+" is not waiting for a decision")
 	}
 	c := d.caller()
-	approval := d.decide(o, c, decision, note, "recorder")
+	approval := d.decide(o, c, decision, note, "recorder", accepts)
 	if d.decided != nil {
 		if err := d.decided(o, c.User, decision); err != nil {
 			return "", err
@@ -1832,17 +1832,17 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 // promoter does when it consumes an Approval. signer is who signed the
 // approval record: the person keyless, or the recorder on their behalf (the
 // dashboard path).
-func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, decision delivery.Decision, note, signer string) string {
+func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, decision delivery.Decision, note, signer string, accepts []delivery.UnknownCheck) string {
 	name := o.Metadata.Name
 	d.n++
 	approval := fmt.Sprintf("%s-approval-%d", name, d.n)
 	d.approvals[approval] = delivery.ApprovalSpec{Operation: name, OperationUID: o.Metadata.UID, IntentDigest: o.Spec.IntentDigest,
-		Decision: decision, Note: note, By: c.User, AuthTime: c.AuthTime, Groups: c.Groups}
+		Decision: decision, Note: note, By: c.User, AuthTime: c.AuthTime, Groups: c.Groups, Accepts: accepts}
 	access := d.accessOf(personaOf(c.User), o.Metadata.Namespace, d.stage(o.Metadata.Namespace, o.Spec.Stage).Spec.WorkloadOf())
 	_, by := c.Policy.ClassifyBy(c.Identity)
 	rec := delivery.ApprovalRecord{Name: approval, By: c.User, Decision: decision, Note: note, AuthTime: c.AuthTime,
 		ClassifiedBy: by, Access: access.Phrase(), AccessSource: access.Source, AccessAt: access.At,
-		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}}
+		Record: recordID(approval), Signer: &delivery.ApprovalSigner{Kind: signer}, Accepted: accepts}
 	if signer == "recorder" {
 		rec.Signer.OnBehalfOf = &delivery.ApprovalBehalf{User: c.User, Verified: "admission"}
 	}

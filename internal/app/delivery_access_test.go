@@ -82,15 +82,15 @@ func TestApproveRefusalCopy(t *testing.T) {
 	st := statusStage("payments", "payments", "payments", "prod", "", "", nil)
 	ctx := context.Background()
 	d, _, _ := deliveryFixture(t, "system:serviceaccount:ci:ci-bot", nil, nil, op, st)
-	if _, err := d.Approve(ctx, "payments", "p1", delivery.Approve, ""); err == nil || !strings.HasPrefix(err.Error(), "agents cannot approve") {
+	if _, err := d.Approve(ctx, "payments", "p1", delivery.Approve, "", nil); err == nil || !strings.HasPrefix(err.Error(), "agents cannot approve") {
 		t.Fatalf("agent: %v", err)
 	}
 	d, c, _ := deliveryFixture(t, "dana", nil, nil, op, st)
 	// R15-forms: a rejection says why, by the one reason rule, before anything is written
-	if _, err := d.Approve(ctx, "payments", "p1", delivery.Reject, " "); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
+	if _, err := d.Approve(ctx, "payments", "p1", delivery.Reject, " ", nil); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
 		t.Fatalf("a rejection with no reason: %v", err)
 	}
-	if _, err := d.ApproveSigned(ctx, "payments", "p1", delivery.Reject, "", nil, "", ""); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
+	if _, err := d.ApproveSigned(ctx, "payments", "p1", delivery.Reject, "", nil, nil, "", ""); err == nil || !strings.Contains(err.Error(), "Say why you reject it") {
 		t.Fatalf("a signed rejection with no reason: %v", err)
 	}
 	created := 0
@@ -101,11 +101,11 @@ func TestApproveRefusalCopy(t *testing.T) {
 		return true, u, nil
 	})
 	mayUpdate(c, false, nil, nil)
-	if _, err := d.Approve(ctx, "payments", "p1", delivery.Approve, ""); err == nil || !strings.HasPrefix(err.Error(), "you cannot update deployments/payments in payments") || created != 0 {
+	if _, err := d.Approve(ctx, "payments", "p1", delivery.Approve, "", nil); err == nil || !strings.HasPrefix(err.Error(), "you cannot update deployments/payments in payments") || created != 0 {
 		t.Fatalf("denied: %v, %d created", err, created)
 	}
 	mayUpdate(c, true, nil, nil)
-	if name, err := d.Approve(ctx, "payments", "p1", delivery.Approve, ""); err != nil || name != "p1-x" || created != 1 {
+	if name, err := d.Approve(ctx, "payments", "p1", delivery.Approve, "", nil); err != nil || name != "p1-x" || created != 1 {
 		t.Fatalf("allowed: %q %v", name, err)
 	}
 }
@@ -235,7 +235,7 @@ func TestApproveRampNeedsEveryListedStage(t *testing.T) {
 		return true, nil, nil
 	})
 	mayUpdate(c, true, nil, nil)
-	if _, err := d.Approve(context.Background(), "payments", "r1", delivery.Approve, ""); err == nil ||
+	if _, err := d.Approve(context.Background(), "payments", "r1", delivery.Approve, "", nil); err == nil ||
 		!strings.Contains(err.Error(), "the Stage payments could not be read") || created != 0 {
 		t.Fatalf("an unread listed Stage: %v, %d created", err, created)
 	}

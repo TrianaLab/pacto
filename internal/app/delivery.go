@@ -1340,7 +1340,7 @@ func (d *Delivery) approvalAccess(ctx context.Context, ns string, op delivery.Op
 // intent digest. Only a person who may update the Stage's workload may:
 // admission refuses agents and the promoter counts nobody else. Where the
 // Stage publishes a login freshness, the login must be that recent too.
-func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string) (string, error) {
+func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delivery.Decision, note string, accepts []delivery.UnknownCheck) (string, error) {
 	op, err := d.Get(ctx, ns, name)
 	if err != nil {
 		return "", err
@@ -1364,7 +1364,7 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 			"(userInfo.extra[" + authn.AuthTimeExtra + "]); log in again through your identity provider")
 	}
 	spec := delivery.ApprovalSpec{Operation: name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
-		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups}
+		Decision: decision, Note: note, By: caller.User, AuthTime: caller.AuthTime, Groups: caller.Groups, Accepts: accepts}
 	switch code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, spec, d.Now(), caller.Policy, freshness, access); code {
 	case "":
 	case refusal.CannotUpdateWorkload:
@@ -1382,6 +1382,13 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	}}
 	if caller.AuthTime != "" { // a login the cluster cannot date is not dated
 		obj.Object["spec"].(map[string]any)["authTime"] = caller.AuthTime
+	}
+	if len(accepts) > 0 {
+		list := make([]any, len(accepts))
+		for i, u := range accepts {
+			list[i] = map[string]any{"gate": u.Gate, "check": u.Check}
+		}
+		obj.Object["spec"].(map[string]any)["accepts"] = list
 	}
 	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "approvals")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {

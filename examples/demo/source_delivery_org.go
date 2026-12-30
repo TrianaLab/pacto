@@ -499,7 +499,9 @@ func (w *orgWorld) done(s orgSvc, env string, m int, at time.Time) {
 		return
 	}
 	if o.Status.Phase == delivery.PhaseHeld { // the approval runs it to its conclusion
-		w.d.past(at.Add(-5*time.Minute), func() { w.d.decide(o, w.d.callerOf(story.Alice), o.Status.Plan.Floor.Decision, "", "recorder") })
+		w.d.past(at.Add(-5*time.Minute), func() {
+			w.d.decide(o, w.d.callerOf(story.Alice), o.Status.Plan.Floor.Decision, "", "recorder", delivery.AcceptsFor(o.Status, o.Status.Plan.Floor.Decision))
+		})
 	}
 	for _, t := range []time.Time{at.Add(-5 * time.Minute), at.Add(-3 * time.Minute), at} {
 		if w.advance(o, t) {
@@ -547,7 +549,9 @@ func (w *orgWorld) breakGlass(s orgSvc, env string, at time.Time) {
 	if o == nil || o.Status.Phase != delivery.PhaseHeld {
 		return
 	}
-	d.past(at.Add(-time.Minute), func() { d.decide(o, d.callerOf(story.Alice), delivery.Approve, "", "recorder") })
+	d.past(at.Add(-time.Minute), func() {
+		d.decide(o, d.callerOf(story.Alice), delivery.Approve, "", "recorder", delivery.AcceptsFor(o.Status, delivery.Approve))
+	})
 }
 
 // tick is one step of the live promoter: every change moving takes its next

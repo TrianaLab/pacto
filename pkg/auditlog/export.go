@@ -38,6 +38,10 @@ var csvHeader = []string{"time", "registry", "repository", "digest", "subject", 
 // them when present, so an export written before them still verifies.
 var csvWhere = []string{"environment", "cluster"}
 
+// csvAccepted is the last column: what an approval accepted (Event.Accepted,
+// comma-joined), read when present as csvWhere is.
+const csvAccepted = "accepted"
+
 // Collect reads every event f selects, past every page, newest first. It
 // refuses more than MaxExport events. The returned page is the first one, for
 // its counts and completeness.
@@ -69,10 +73,10 @@ func Write(w io.Writer, format string, events []Event) error {
 		return nil
 	case FormatCSV:
 		cw := csv.NewWriter(w)
-		_ = cw.Write(append(slices.Clone(csvHeader), csvWhere...)) // errors surface in Flush
+		_ = cw.Write(append(append(slices.Clone(csvHeader), csvWhere...), csvAccepted)) // errors surface in Flush
 		for _, e := range events {
 			_ = cw.Write([]string{e.Time.UTC().Format(time.RFC3339Nano), e.Registry, e.Repository, e.Digest, e.Subject, strconv.FormatBool(e.Dangling),
-				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster})
+				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster, strings.Join(e.Accepted, ",")})
 		}
 		cw.Flush()
 		return cw.Error()
@@ -137,6 +141,10 @@ func readCSV(br *bufio.Reader) ([]Event, error) {
 		}
 		if i, ok := col["cluster"]; ok {
 			e.Cluster = row[i]
+		}
+		if i, ok := col[csvAccepted]; ok {
+			e.Accepted = acceptedOf(row[i])
+			e.AcceptedSaid = AcceptedWords(e.Accepted)
 		}
 		if t := get("time"); t != "" && t != (time.Time{}).Format(time.RFC3339Nano) {
 			if e.Time, err = time.Parse(time.RFC3339Nano, t); err != nil {

@@ -204,13 +204,14 @@ func freshOK(caller delivery.Caller, published string) bool {
 	return caller.AuthTime != "" || delivery.PublishedFreshness(published) == 0
 }
 
-// answerRefusal is why the promoter would not count caller's decision on op
-// as a code, apart from how old their login is; "" when it would. access
+// answerRefusal is why the promoter would not count caller's decision on op,
+// naming every unknown it asks to accept (delivery.AcceptsFor), as a code,
+// apart from how old their login is; "" when it would. access
 // asks whether caller may update the workload of op's Stage, only when every
 // other check passes.
 func answerRefusal(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, access func() delivery.WorkloadAccess, now time.Time) string {
 	// Freshness zero: how old the login is does not count here.
-	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision), now, caller.Policy, 0, access)
+	code, _, _ := delivery.ApprovalRefusalAsking(op.Spec, op.Status, op.Metadata.UID, approvalOf(op, caller, decision, delivery.AcceptsFor(op.Status, decision)), now, caller.Policy, 0, access)
 	return string(code)
 }
 

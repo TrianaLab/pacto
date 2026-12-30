@@ -62,7 +62,7 @@ func (r RemoteDelivery) next(command string) string {
 
 // approveCommand is the command that answers operation namespace/name.
 func approveCommand(namespace, name string) string {
-	return "pacto delivery approve " + name + " -n " + namespace
+	return "pacto delivery approve --decision approve " + name + " -n " + namespace
 }
 
 // remotes are the other clusters the request reads delivery from, and the

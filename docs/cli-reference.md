@@ -1885,20 +1885,21 @@ pacto delivery approve [<operation>] [flags]
 **Flags:**
 
 ```
-      --decision string             approve, reject or accept-unknown (default "approve")
-      --fulcio-url string           Fulcio to get the signing certificate from, when the installation's signer names none (default "https://fulcio.sigstore.dev")
-  -h, --help[=true|false]           help for approve
-      --intent string               approve the operation this intent record names (<repository>:<tag> or <repository>@<digest>) with no kubeconfig: the intent must verify with --trust, and the decision is signed keyless under a signer --signers names
-      --keyless[=true|false]        sign the decision keyless into the Stage's approvals repository when the installation accepts signed approvals; false records it in the cluster (default true)
-      --note string                 why, for the record
-      --oidc-ca-file string         PEM bundle of the CAs that sign the issuer's certificate, trusted on top of the system roots (also PACTO_DELIVERY_OIDC_CA_FILE)
-      --oidc-client-id string       OpenID Connect client used only for approvals, never by a kubeconfig (a confidential client's secret comes from PACTO_DELIVERY_OIDC_CLIENT_SECRET) (default "pacto-approve")
-      --oidc-extra-scopes strings   scopes to ask for beyond openid, profile and groups
-      --oidc-issuer-url string      OpenID Connect issuer the cluster trusts, to log in again with (also PACTO_DELIVERY_OIDC_ISSUER_URL)
-      --oidc-redirect-port int      loopback port the identity provider sends the browser back to (default: a free port)
-      --registry string             with --intent and no --trust: the registry the hub's members publish to; the intent then verifies under the recorder key its member advertises, on that member's Stage streams only, and the hub's approver signers sign the decision unless --signers names others
-      --signers string              the installation's identity policy (JSON or YAML, the pacto-delivery-identities ConfigMap's policy) whose signers verify an approval a person signed; used with a record reference
-      --timestamp-url string        timestamp authority to date the signature with, when the installation's signer names none
+      --accept-unknown stringArray   an Unknown your decision accepts, by its check (or gate/check when two gates share the check); repeat it for each one: an approve or accept-unknown names every unknown the change asks a person to accept, and is refused before any login otherwise
+      --decision string              your decision, always named: approve, reject or accept-unknown
+      --fulcio-url string            Fulcio to get the signing certificate from, when the installation's signer names none (default "https://fulcio.sigstore.dev")
+  -h, --help[=true|false]            help for approve
+      --intent string                approve the operation this intent record names (<repository>:<tag> or <repository>@<digest>) with no kubeconfig: the intent must verify with --trust, and the decision is signed keyless under a signer --signers names
+      --keyless[=true|false]         sign the decision keyless into the Stage's approvals repository when the installation accepts signed approvals; false records it in the cluster (default true)
+      --note string                  why, for the record
+      --oidc-ca-file string          PEM bundle of the CAs that sign the issuer's certificate, trusted on top of the system roots (also PACTO_DELIVERY_OIDC_CA_FILE)
+      --oidc-client-id string        OpenID Connect client used only for approvals, never by a kubeconfig (a confidential client's secret comes from PACTO_DELIVERY_OIDC_CLIENT_SECRET) (default "pacto-approve")
+      --oidc-extra-scopes strings    scopes to ask for beyond openid, profile and groups
+      --oidc-issuer-url string       OpenID Connect issuer the cluster trusts, to log in again with (also PACTO_DELIVERY_OIDC_ISSUER_URL)
+      --oidc-redirect-port int       loopback port the identity provider sends the browser back to (default: a free port)
+      --registry string              with --intent and no --trust: the registry the hub's members publish to; the intent then verifies under the recorder key its member advertises, on that member's Stage streams only, and the hub's approver signers sign the decision unless --signers names others
+      --signers string               the installation's identity policy (JSON or YAML, the pacto-delivery-identities ConfigMap's policy) whose signers verify an approval a person signed; used with a record reference
+      --timestamp-url string         timestamp authority to date the signature with, when the installation's signer names none
 ```
 
 ### `pacto delivery autonomy`

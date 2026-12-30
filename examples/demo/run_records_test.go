@@ -136,7 +136,7 @@ func TestDemoApprovedRestoreWritesItsRunRecord(t *testing.T) {
 	if err := d.SetPersona(story.Lena.Name, true); err != nil { // team billing owns subscriptions
 		t.Fatal(err)
 	}
-	if _, err := d.Approve(t.Context(), backupsNamespace, o.Metadata.Name, delivery.Approve, ""); err != nil {
+	if _, err := d.Approve(t.Context(), backupsNamespace, o.Metadata.Name, delivery.Approve, "", nil); err != nil {
 		t.Fatal(err)
 	}
 	r := operationRecord(t, records(), "restore")

@@ -52,6 +52,9 @@ type ApprovalPredicate struct {
 	CorrelationID string            `json:"correlationID,omitempty"`
 	Signer        ApprovalSigner    `json:"signer"`
 	Time          string            `json:"time"`
+	// Accepted names each Unknown the decision accepted, by step gate and
+	// check (ApprovalSpec.Accepts): what the person signed for.
+	Accepted []UnknownCheck `json:"accepted,omitempty"`
 }
 
 // ApprovedOperation is the operation an approval record answers.
@@ -84,7 +87,7 @@ func NewApprovalRecord(stage RecordStage, anchorDigest string, op OperationObjec
 	s := ApprovalStatement{Type: StatementType, Subject: subjects(anchorDigest, ""), PredicateType: PredicateApproval,
 		Predicate: ApprovalPredicate{
 			Operation: ApprovedOperation{Name: op.Metadata.Name, UID: op.Metadata.UID, IntentDigest: a.IntentDigest, Stage: stage},
-			Decision:  a.Decision, Note: a.Note, CorrelationID: op.Spec.CorrelationID, Signer: signer, Time: at,
+			Decision:  a.Decision, Note: a.Note, CorrelationID: op.Spec.CorrelationID, Signer: signer, Time: at, Accepted: a.Accepts,
 		}}
 	if b, _ := json.Marshal(s); looksSecret(b) != nil {
 		s.Predicate.Note = NoteWithheld

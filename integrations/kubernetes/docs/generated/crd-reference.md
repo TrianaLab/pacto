@@ -32,6 +32,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | Field | Type | Required | Default | Enum | Description |
 | --- | --- | --- | --- | --- | --- |
 | `spec` | `object` | yes |  |  | ApprovalSpec is a human decision bound to one operation uid and intent digest. |
+| `spec.accepts` | `[]object` | no |  |  | Accepts names each Unknown this decision accepts, by step gate and check: an approve or accept-unknown names exactly the unknowns the operation's floor asks a person to accept (AcceptsRefusal), a reject names none. |
+| `spec.accepts[].check` | `string` | yes |  |  |  |
+| `spec.accepts[].gate` | `string` | no |  |  |  |
 | `spec.authTime` | `string` | no |  |  | AuthTime is the login time the apiserver reported for that user (userInfo.extra["delivery.pacto.trianalab.io/auth-time"], RFC 3339 or Unix seconds). |
 | `spec.by` | `string` | yes |  |  | By must equal the apiserver username of whoever created the Approval. |
 | `spec.decision` | `string` | yes |  | `approve`, `reject`, `accept-unknown` | Decision is what a human approval says. |
@@ -159,6 +162,9 @@ Custom Resource Definitions installed by the operator. Field lists below are gen
 | `status.actorClassifiedBy` | `string` | no |  |  | ActorClassifiedBy is how the actor's class was decided. |
 | `status.applied` | `boolean` | no |  |  | Applied is true once the pointer moved for this operation. |
 | `status.approvals` | `[]object` | no |  |  |  |
+| `status.approvals[].accepted` | `[]object` | no |  |  | Accepted names each Unknown the decision accepted (ApprovalSpec.Accepts). |
+| `status.approvals[].accepted[].check` | `string` | yes |  |  |  |
+| `status.approvals[].accepted[].gate` | `string` | no |  |  |  |
 | `status.approvals[].access` | `string` | no |  |  | Access is what let the approver decide, such as "update deployments/checkout in payments". |
 | `status.approvals[].accessAt` | `string` | no |  |  | AccessAt is when Access was answered (RFC 3339). |
 | `status.approvals[].accessSource` | `string` | no |  |  | AccessSource is who answered Access: subject-access-review or self-subject-access-review. |

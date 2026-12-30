@@ -52,7 +52,7 @@ func viewerRefused(t *testing.T, d *demoDelivery) {
 		t.Fatalf("propose = %v, want NotAllowed", err)
 	}
 	held := firstHeld(t, d)
-	if _, err := d.Approve(t.Context(), held.Metadata.Namespace, held.Metadata.Name, delivery.Approve, ""); !errors.As(err, &r) || r.Code != refusal.NotAllowed {
+	if _, err := d.Approve(t.Context(), held.Metadata.Namespace, held.Metadata.Name, delivery.Approve, "", nil); !errors.As(err, &r) || r.Code != refusal.NotAllowed {
 		t.Fatalf("approve = %v, want NotAllowed", err)
 	}
 	if err := d.Cancel(t.Context(), held.Metadata.Namespace, held.Metadata.Name); !errors.As(err, &r) || r.Code != refusal.NotAllowed {

@@ -512,7 +512,7 @@ func storyOfferings(to delivery.Revision) []delivery.OfferingRevision {
 func (w *storyWorld) agentApproves(o *delivery.OperationObject, subject string) error {
 	d, now := w.delivery, w.stamp(writeNow())
 	a := delivery.ApprovalSpec{Operation: o.Metadata.Name, OperationUID: o.Metadata.UID, IntentDigest: o.Spec.IntentDigest,
-		Decision: delivery.Approve, By: storyAgentUser, AuthTime: stamp(now)}
+		Decision: delivery.Approve, By: storyAgentUser, AuthTime: stamp(now), Accepts: delivery.AcceptsFor(o.Status, delivery.Approve)}
 	code, why := delivery.ApprovalRefusal(o.Spec, o.Status, o.Metadata.UID, a, now, story.Policy, 0, delivery.WorkloadAccess{Allowed: true})
 	if code == "" {
 		return errors.New("the promoter counted the agent's approval")

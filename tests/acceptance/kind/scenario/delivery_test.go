@@ -27,7 +27,7 @@ const (
 	opsList = `{"items":[
  {"metadata":{"name":"p1"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/promote","params":{"to":"sha256:d1"}}},
  {"metadata":{"name":"v1"},"spec":{"stage":"shop-staging","type":"delivery.pacto.trianalab.io/provision","params":{"to":"oci://reg/acme/shop@sha256:c1"}}}]}`
-	heldVerify = `{"status":{"phase":"Held","reason":"VerifyUnknown","question":"accept?","plan":{"floor":{"decision":"approve"}}}}`
+	heldVerify = `{"status":{"phase":"Held","reason":"VerifyUnknown","question":"accept?","plan":{"floor":{"decision":"approve","unknowns":[{"gate":"verify","check":"pacto.runtime"}]}}}}`
 	heldPre    = `{"status":{"phase":"Held","question":"ship?","plan":{"floor":{"decision":"approve"}}}}`
 	succeeded  = `{"status":{"phase":"Concluded","outcome":"Succeeded","verification":"Verified"}}`
 	unverified = `{"status":{"phase":"Concluded","outcome":"Succeeded","verification":"Unverified"}}`
@@ -74,7 +74,7 @@ func TestDeliver(t *testing.T) {
 			approvals = append(approvals, j)
 		}
 	}
-	if len(approvals) != 2 || !strings.Contains(approvals[0], "--decision approve") || !strings.Contains(approvals[1], "--decision accept-unknown") ||
+	if len(approvals) != 2 || !strings.Contains(approvals[0], "--decision approve") || !strings.Contains(approvals[1], "--decision accept-unknown --note the kind run approves --accept-unknown verify/pacto.runtime") ||
 		!strings.HasPrefix(approvals[0], "pacto delivery approve p1 -n team-a --keyless=false") {
 		t.Errorf("approvals %v", approvals)
 	}

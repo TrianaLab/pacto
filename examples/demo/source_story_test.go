@@ -271,7 +271,7 @@ func TestStoryRequest3AgentApproveRefused(t *testing.T) {
 	defer d.mu.Unlock()
 	o := d.op(story.Prod, prod.Metadata.Name)
 	alice := delivery.Caller{Identity: delivery.Identity{User: storyPerson, Groups: []string{"team-payments-ops"}}, Class: delivery.ClassHuman, Policy: story.Policy}
-	d.decide(o, alice, delivery.Approve, "", "recorder")
+	d.decide(o, alice, delivery.Approve, "", "recorder", delivery.AcceptsFor(o.Status, delivery.Approve))
 	if o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
 		t.Errorf("approved production provision %s %s", o.Status.Phase, o.Status.Outcome)
 	}

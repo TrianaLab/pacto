@@ -4,7 +4,7 @@
 ActorMismatch: {{ . }}. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are
 {{- end }}
 {{- define "pacto-operator.refusal.AgentsMayNotApprove" -}}
-AgentsMayNotApprove: {{ . }}. Next: a person runs pacto delivery approve <operation>
+AgentsMayNotApprove: {{ . }}. Next: a person runs pacto delivery approve <operation> --decision approve
 {{- end }}
 {{- define "pacto-operator.refusal.BlockRefNotPinned" -}}
 BlockRefNotPinned: {{ . }}. Next: pin the reference to its digest, oci://<repository>:<version>@sha256:<digest>, as pacto block list --registry <host/path> answers it; in a service folder, pacto lock pins every reference

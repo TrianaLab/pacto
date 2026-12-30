@@ -268,9 +268,9 @@ func (p *progress) heldReason(op OperationObject) {
 		if fix = p.decideAccess(); fix != "" {
 			break
 		}
-		fix = "pacto delivery approve -n " + p.ns + " " + op.Metadata.Name
-		if decision != Approve {
-			fix += " --decision " + string(decision)
+		fix = "pacto delivery approve --decision " + string(decision) + " -n " + p.ns + " " + op.Metadata.Name
+		for _, u := range AcceptsFor(op.Status, decision) {
+			fix += " --accept-unknown " + u.String()
 		}
 	default:
 		fix = who + " decides it"

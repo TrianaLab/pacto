@@ -232,7 +232,7 @@ func (d *Delivery) IntentAt(ctx context.Context, ref string) (*delivery.IntentSt
 // repository the intent names, with no cluster. It refuses an approver
 // ApproverIdentity calls an agent; whether the decision counts the promoter
 // decides, as for every keyless approval.
-func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentStatement, decision delivery.Decision, note string, signer delivery.Signer, issuer, san string) (delivery.ApprovalRecordRef, error) {
+func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentStatement, decision delivery.Decision, note string, accepts []delivery.UnknownCheck, signer delivery.Signer, issuer, san string) (delivery.ApprovalRecordRef, error) {
 	in := intent.Predicate.Intent
 	stream := in.Stage.Stream()
 	if intent.Predicate.Approvals == "" {
@@ -254,7 +254,7 @@ func (d *Delivery) ApproveIntent(ctx context.Context, intent *delivery.IntentSta
 		return delivery.ApprovalRecordRef{}, errors.New(string(code) + ": " + why)
 	}
 	op := delivery.OperationObject{Metadata: delivery.ObjectMeta{Name: in.Name, UID: in.UID}, Spec: delivery.OperationSpec{CorrelationID: in.CorrelationID}}
-	spec := delivery.ApprovalSpec{Operation: in.Name, OperationUID: in.UID, IntentDigest: in.Digest, Decision: decision, Note: note, By: id.User}
+	spec := delivery.ApprovalSpec{Operation: in.Name, OperationUID: in.UID, IntentDigest: in.Digest, Decision: decision, Note: note, By: id.User, Accepts: accepts}
 	repo, err := d.Records(path)
 	if err != nil {
 		return delivery.ApprovalRecordRef{}, err

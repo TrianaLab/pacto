@@ -544,10 +544,10 @@ func TestDeliveryWhoAmIAndApprove(t *testing.T) {
 		u.SetName("p1-x")
 		return true, u, nil
 	})
-	if name, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "ok"); err != nil || name != "p1-x" {
+	if name, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "ok", nil); err != nil || name != "p1-x" {
 		t.Fatalf("approve: %q %v", name, err)
 	}
-	if _, err := d.Approve(ctx, "prod", "gone", delivery.Approve, ""); err == nil {
+	if _, err := d.Approve(ctx, "prod", "gone", delivery.Approve, "", nil); err == nil {
 		t.Fatal("approving a missing operation")
 	}
 }
@@ -571,7 +571,7 @@ func TestDeliveryApproveReadsTheStage(t *testing.T) {
 		u.SetName("p1-y")
 		return true, u, nil
 	})
-	if name, err := d.Approve(ctx, "prod", "p1", delivery.Approve, ""); err != nil || name != "p1-y" {
+	if name, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil); err != nil || name != "p1-y" {
 		t.Fatalf("approve without freshness: %q %v", name, err)
 	}
 	if f, err := d.Freshness(ctx, "prod", "p1"); err != nil || f != 0 {
@@ -584,7 +584,7 @@ func TestDeliveryApproveReadsTheStage(t *testing.T) {
 	if _, err := d.Freshness(ctx, "prod", "p1"); err == nil {
 		t.Fatal("freshness of an unreadable Stage")
 	}
-	if _, err := d.Approve(ctx, "prod", "p1", delivery.Approve, ""); err == nil || !strings.Contains(err.Error(), "forbidden") {
+	if _, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil); err == nil || !strings.Contains(err.Error(), "forbidden") {
 		t.Fatalf("an unreadable Stage leaves the login freshness unknown, so nothing is recorded: %v", err)
 	}
 }
@@ -613,7 +613,7 @@ func TestDeliveryApprovesAnEnvironmentOperation(t *testing.T) {
 	if f, err := d.Freshness(ctx, "pacto-delivery", "qa-1-provision"); err != nil || f != 0 {
 		t.Fatalf("an environment operation's freshness: %s %v", f, err)
 	}
-	if name, err := d.Approve(ctx, "pacto-delivery", "qa-1-provision", delivery.Approve, ""); err != nil || name != "qa-1-x" {
+	if name, err := d.Approve(ctx, "pacto-delivery", "qa-1-provision", delivery.Approve, "", nil); err != nil || name != "qa-1-x" {
 		t.Fatalf("approve an environment operation: %q %v", name, err)
 	}
 	if asked["group"] != DeliveryGroup || asked["resource"] != "environments" || asked["name"] != "qa-1" || asked["namespace"] != "pacto-delivery" {
@@ -669,32 +669,32 @@ func TestDeliveryApproveRefusals(t *testing.T) {
 		return d, c
 	}
 	d, _, _ := deliveryFixture(t, "system:serviceaccount:agents:bot", nil, nil, op)
-	_, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "agents cannot approve")
 	d, _ = fixture("bob", nil, op)
 	if f, err := d.Freshness(ctx, "prod", "p1"); err != nil || f != 15*time.Minute {
 		t.Fatalf("freshness: %s %v", f, err)
 	}
-	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "fresh interactive login")
 	// The promoter's own rule decides before anything is created: a login
 	// too old, the asker deciding their own change, an operation not held.
 	d, _ = fixture("bob", map[string]any{authn.AuthTimeExtra: []any{"1"}}, op)
-	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "would not count this decision, so none was recorded: bob's login was not within 15m0s")
 	d, _, _ = deliveryFixture(t, "bot", nil, map[string]any{authn.AuthTimeExtra: []any{"1800000000"}}, op)
-	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "bot asked for this change")
 	running := op.DeepCopy()
 	_ = unstructured.SetNestedField(running.Object, "Running", "status", "phase")
 	d, _, _ = deliveryFixture(t, "bob", nil, map[string]any{authn.AuthTimeExtra: []any{"1800000000"}}, running)
-	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "not waiting for a decision")
 	d, c, _ := deliveryFixture(t, "bob", nil, map[string]any{authn.AuthTimeExtra: []any{"1800000000"}}, op)
 	c.PrependReactor("create", "approvals", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("denied")
 	})
-	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "")
+	_, err = d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil)
 	wantErrContaining(t, err, "denied")
 	c.PrependReactor("create", "selfsubjectreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("unauthorized")
@@ -702,7 +702,7 @@ func TestDeliveryApproveRefusals(t *testing.T) {
 	if _, err := d.WhoAmI(ctx); err == nil {
 		t.Fatal("whoami failure")
 	}
-	if _, err := d.Approve(ctx, "prod", "p1", delivery.Approve, ""); err == nil {
+	if _, err := d.Approve(ctx, "prod", "p1", delivery.Approve, "", nil); err == nil {
 		t.Fatal("approve surfaces whoami failure")
 	}
 	if _, _, err := d.Plan(ctx, delivery.Request{Namespace: "prod", Stage: "payments-prod", To: dlB}); err == nil {

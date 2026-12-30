@@ -261,10 +261,17 @@ func (e *eoCtx) unapproved(op string) error {
 }
 
 // approve records, as approver of the environment's owners with a fresh
-// login, the decision op's plan asks.
+// login, the decision op's plan asks, accepting each unknown its floor names.
 func (e *eoCtx) approve(op, approver, note string) error {
-	decision := str(e.eop(op), "status", "plan", "floor", "decision")
-	c, err := e.r.command(e.ctx, e.s, []string{"delivery", "approve", op, "-n", e.v("DNS"), "--keyless=false", "--decision", decision, "--note", note},
+	o := e.eop(op)
+	args := []string{"delivery", "approve", op, "-n", e.v("DNS"), "--keyless=false", "--decision", str(o, "status", "plan", "floor", "decision"), "--note", note}
+	st, _ := o["status"].(map[string]any)
+	plan, _ := st["plan"].(map[string]any)
+	floor, _ := plan["floor"].(map[string]any)
+	for _, u := range items(map[string]any{"items": floor["unknowns"]}) {
+		args = append(args, "--accept-unknown", acceptName(str(u, "gate"), str(u, "check")))
+	}
+	c, err := e.r.command(e.ctx, e.s, args,
 		true, "person:"+approver+":"+eoOwners, "", "", nil)
 	if err != nil {
 		return err

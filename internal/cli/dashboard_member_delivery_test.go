@@ -230,12 +230,12 @@ func TestMemberWritesRefuseWithIntentCommand(t *testing.T) {
 		"whoami":  func() error { _, err := m.WhoAmI(ctx); return err }(),
 		"plan":    func() error { _, err := m.Plan(ctx, delivery.Request{}); return err }(),
 		"propose": func() error { _, _, err := m.Propose(ctx, delivery.Request{}); return err }(),
-		"approve": func() error { _, err := m.Approve(ctx, "billing", "ship", delivery.Approve, ""); return err }(),
+		"approve": func() error { _, err := m.Approve(ctx, "billing", "ship", delivery.Approve, "", nil); return err }(),
 		"cancel":  m.Cancel(ctx, "billing", "ship"),
 		"undo":    func() error { _, err := m.Undo(ctx, "billing", "ship", ""); return err }(),
 		"trust":   func() error { _, err := m.Trust(ctx, nil, nil); return err }(),
 	} {
-		if code(err) != "RemoteClusterReadOnly" || !strings.Contains(err.Error(), "pacto delivery approve --intent <intent record> --registry zot.test/acme/pacto-targets") {
+		if code(err) != "RemoteClusterReadOnly" || !strings.Contains(err.Error(), "pacto delivery approve --decision approve --intent <intent record> --registry zot.test/acme/pacto-targets") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

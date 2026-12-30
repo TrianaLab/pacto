@@ -533,13 +533,13 @@ func TestDeliveryCommandWriteVerbs(t *testing.T) {
 		{"text", append(propose, "--intent-digest", "sha256:old"), true, []string{"PlanStale"}},
 		{"text", []string{"cancel", "-n", "prod", "held"}, false, []string{"cancel requested for prod/held"}},
 		{"text", []string{"cancel", "-n", "prod", "gone"}, true, nil},
-		{"text", []string{"approve", "-n", "prod", "held", "--oidc-issuer-url", "https://idp"}, true, []string{"agents cannot approve"}},
+		{"text", []string{"approve", "-n", "prod", "held", "--decision", "approve", "--oidc-issuer-url", "https://idp"}, true, []string{"agents cannot approve"}},
 	})
 	checkDeliveryRuns(t, approveDeps("alice", nil), []deliveryRun{
 		{"text", []string{"approve", "-n", "prod", "held", "--decision", "accept-unknown", "--note", "ok", "--oidc-issuer-url", "https://idp"}, false,
 			[]string{"recorded accept-unknown on prod/held as Approval held-1"}},
-		{"text", []string{"approve", "-n", "prod", "held", "--decision", "maybe"}, true, []string{"--decision must be one of"}},
-		{"text", []string{"approve", "-n", "prod", "held"}, true, []string{"this Stage asks for a fresh login to approve", "--oidc-issuer-url"}},
+		{"text", []string{"approve", "-n", "prod", "held", "--decision", "maybe"}, true, []string{"ame your decision with --decision"}},
+		{"text", []string{"approve", "-n", "prod", "held", "--decision", "approve"}, true, []string{"this Stage asks for a fresh login to approve", "--oidc-issuer-url"}},
 	})
 }
 
@@ -551,7 +551,7 @@ func TestDeliveryApproveWithoutFreshness(t *testing.T) {
 	checkDeliveryRuns(t, d, []deliveryRun{
 		{"text", []string{"approve", "-n", "prod", "held", "--decision", "accept-unknown"}, false,
 			[]string{"recorded accept-unknown on prod/held as Approval held-1"}},
-		{"text", []string{"approve", "-n", "prod", "gone"}, true, []string{"gone"}},
+		{"text", []string{"approve", "-n", "prod", "gone", "--decision", "approve"}, true, []string{"gone"}},
 	})
 	// A Stage the kubeconfig cannot read gets the fresh login.
 	d = approveDeps("alice", nil)
@@ -592,7 +592,7 @@ func TestDeliveryApproveFreshLogin(t *testing.T) {
 	out, errOut := &strings.Builder{}, &strings.Builder{}
 	cmd.SetOut(out)
 	cmd.SetErr(errOut)
-	cmd.SetArgs([]string{"approve", "-n", "prod", "held", "--oidc-issuer-url", "https://idp", "--oidc-extra-scopes", "a,b", "--oidc-redirect-port", "8000"})
+	cmd.SetArgs([]string{"approve", "-n", "prod", "held", "--decision", "approve", "--oidc-issuer-url", "https://idp", "--oidc-extra-scopes", "a,b", "--oidc-redirect-port", "8000"})
 	if err := cmd.Execute(); err != nil {
 		t.Fatal(err)
 	}
@@ -609,7 +609,7 @@ func TestDeliveryApproveFreshLogin(t *testing.T) {
 		t.Helper()
 		d := approveDeps("alice", nil)
 		mod(&d)
-		if _, err := runDelivery(t, d, "text", "approve", "-n", "prod", "held", "--oidc-issuer-url", "https://idp"); err == nil || !strings.Contains(err.Error(), want) {
+		if _, err := runDelivery(t, d, "text", "approve", "-n", "prod", "held", "--decision", "approve", "--oidc-issuer-url", "https://idp"); err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("want %q, got %v", want, err)
 		}
 	}
@@ -625,7 +625,7 @@ func TestDeliveryApproveFreshLogin(t *testing.T) {
 	fail(func(d *deps) { t.Setenv(app.TrustEnv, "/nonexistent/trust.pem") }, "trust")
 	// The issuer's CA bundle is read before the login starts.
 	t.Setenv(app.TrustEnv, "")
-	if _, err := runDelivery(t, approveDeps("alice", nil), "text", "approve", "-n", "prod", "held", "--oidc-issuer-url", "https://idp",
+	if _, err := runDelivery(t, approveDeps("alice", nil), "text", "approve", "-n", "prod", "held", "--decision", "approve", "--oidc-issuer-url", "https://idp",
 		"--oidc-ca-file", "/nonexistent/ca.crt"); err == nil || !strings.Contains(err.Error(), "CA bundle") {
 		t.Fatalf("an unreadable CA bundle: %v", err)
 	}
@@ -645,7 +645,7 @@ func TestDeliveryCommandClusterUnreachable(t *testing.T) {
 	d := approveDeps("alice", errors.New("no kubeconfig"))
 	for _, args := range [][]string{
 		{"plan", "--stage", "s", "--to", cliB}, {"propose", "--stage", "s", "--to", cliB}, {"get", "x"}, {"cancel", "x"}, {"candidates", "--stage", "s"},
-		{"approve", "x", "--oidc-issuer-url", "https://idp"},
+		{"approve", "x", "--decision", "approve", "--oidc-issuer-url", "https://idp"},
 		{"explain", "x"}, {"history", "--stage", "s"}, {"blame", "--stage", "s"}, {"undo", "x"}, {"record", "verify", "--stage", "s"},
 		{"record", "get", "sha256:r", "--stage", "s"},
 		{"lifecycle", "--service", "s", "--digest", cliA},

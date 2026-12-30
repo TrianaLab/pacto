@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -64,7 +65,7 @@ func TestAssembleHistoryFromStatus(t *testing.T) {
 		t.Fatalf("history = %+v ops %v", h, ops)
 	}
 	if e := h.Entries[0]; e.Pointer == nil || e.Pointer.After != ansA || e.UnverifiedRecord != "sha256:rec" ||
-		len(e.Approvals) != 1 || e.Approvals[0] != (RecordApproval{By: "carol", Decision: Approve, Operation: "u1", AuthTime: "1", Note: "ok"}) {
+		len(e.Approvals) != 1 || !reflect.DeepEqual(e.Approvals[0], RecordApproval{By: "carol", Decision: Approve, Operation: "u1", AuthTime: "1", Note: "ok"}) {
 		t.Fatalf("status entry = %+v", e)
 	}
 }

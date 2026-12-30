@@ -6,7 +6,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // Meaning is what one action (io.pacto.action) a writer records means to
@@ -148,6 +150,29 @@ func Words(action string) string {
 		return w
 	}
 	return action
+}
+
+// AcceptedWords is what an approval accepted (Event.Accepted, gate/check each), in the words a row reads after its
+// object: "accepting the unknown of the vulnerability check gate (pacto.vulnerabilities)", each gate by its one label
+// (delivery.StepGateLabel); "" when it accepted none.
+func AcceptedWords(accepted []string) string {
+	if len(accepted) == 0 {
+		return ""
+	}
+	parts := make([]string, len(accepted))
+	for i, a := range accepted {
+		gate, check, ok := strings.Cut(a, "/")
+		if !ok {
+			parts[i] = a // a check no step gate files
+			continue
+		}
+		parts[i] = "of " + delivery.StepGateLabel(gate) + " (" + check + ")"
+	}
+	list := parts[0]
+	if n := len(parts); n > 1 {
+		list = strings.Join(parts[:n-1], ", ") + " and " + parts[n-1]
+	}
+	return "accepting the " + words.Plural(len(accepted), "unknown", "unknowns") + " " + list
 }
 
 // Group is the kind of action an event's action is: the one grouping the

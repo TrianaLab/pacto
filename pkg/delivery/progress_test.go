@@ -237,7 +237,7 @@ func TestProgressOfMessages(t *testing.T) {
 	held := ProgressOf(ProgressInput{Stage: progStage(LevelAdvise, nil), Caller: rowCaller(ClassHuman, "acme:team-payments"),
 		Ops: []OperationObject{accept}, Access: &allowed, Plan: progPlan(PredictHeld, nil)})
 	if r := reasonOf(held, "Held"); !strings.Contains(r.Message, "op-3 waits for accept-unknown from a person of team-payments who may update deployments/payments in prod: Approve the break?") ||
-		r.Fix != "pacto delivery approve -n prod op-3 --decision accept-unknown" {
+		r.Fix != "pacto delivery approve --decision accept-unknown -n prod op-3" {
 		t.Errorf("accept-unknown: %+v", r)
 	}
 	noPlan := heldOp("op-4")
@@ -323,7 +323,7 @@ func TestProgressOfApproveOnlyForOwner(t *testing.T) {
 			t.Errorf("not an owner, the asker or the person it is on behalf of: %+v", reasonOf(p, "Held"))
 		}
 	}
-	if p := ask("alice", "acme:team-payments"); reasonOf(p, "Held").Fix != "pacto delivery approve -n prod op-1" {
+	if p := ask("alice", "acme:team-payments"); reasonOf(p, "Held").Fix != "pacto delivery approve --decision approve -n prod op-1" {
 		t.Errorf("an owner: %+v", reasonOf(p, "Held"))
 	}
 }
@@ -455,7 +455,7 @@ func TestProgressOfApproveNeedsUpdateRights(t *testing.T) {
 		access *WorkloadAccess
 		fix    string
 	}{
-		{&allowed, "pacto delivery approve -n prod op-1"},
+		{&allowed, "pacto delivery approve --decision approve -n prod op-1"},
 		{&denied, "you cannot update deployments/payments in payments, and only someone who may decides it"},
 		{&failed, "Pacto could not check whether you may update deployments/payments in payments (timeout), and only someone who may decides it"},
 		{nil, "a person who may update deployments/payments in prod decides it"},

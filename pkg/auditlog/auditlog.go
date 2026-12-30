@@ -66,27 +66,29 @@ var ErrBadCursor = errors.New("the cursor is not one the audit log issued")
 
 // Event is one artifact or referrer.
 type Event struct {
-	Time        time.Time `json:"time" doc:"When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing"`
-	Registry    string    `json:"registry" doc:"Registry host"`
-	Repository  string    `json:"repository" doc:"Repository inside the registry"`
-	Digest      string    `json:"digest" doc:"The whole manifest digest"`
-	Subject     string    `json:"subject,omitempty" doc:"The digest this referrer refers to; empty for an artifact"`
-	Dangling    bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
-	Kind        string    `json:"kind" doc:"Artifact type, or media type when there is none"`
-	Action      string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
-	Words       string    `json:"words" doc:"What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's"`
-	Actor       string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
-	Object      string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
-	ObjectKind  string    `json:"objectKind,omitempty" enum:"source,cluster" doc:"What the object is when it is no service or block, read from the fleet's sources: source, a data source (a member cluster's mesh, traces or workloads source included); cluster, a member cluster's target snapshot. Empty for a service, a block or an object the fleet holds no source of"`
-	Environment string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
-	Cluster     string    `json:"cluster,omitempty" doc:"The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none"`
-	Code        string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`
-	Outcome     string    `json:"outcome,omitempty" doc:"How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none"`
-	Run         string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
-	Verdict     string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
-	Tags        []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
-	Version     string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
-	Label       string    `json:"label" doc:"The revision a person reads for the event: its version, from its tags or the fleet's revision index by its digest; empty when neither names one, and the page names its object alone. Never its digest"`
+	Time         time.Time `json:"time" doc:"When the artifact says it was created (org.opencontainers.image.created); zero when it says nothing"`
+	Registry     string    `json:"registry" doc:"Registry host"`
+	Repository   string    `json:"repository" doc:"Repository inside the registry"`
+	Digest       string    `json:"digest" doc:"The whole manifest digest"`
+	Subject      string    `json:"subject,omitempty" doc:"The digest this referrer refers to; empty for an artifact"`
+	Dangling     bool      `json:"dangling,omitempty" doc:"The subject is not in its repository: deleted or never pushed"`
+	Kind         string    `json:"kind" doc:"Artifact type, or media type when there is none"`
+	Action       string    `json:"action,omitempty" doc:"What happened (io.pacto.action)"`
+	Words        string    `json:"words" doc:"What happened, in the words a row reads (auditlog.Words): the one vocabulary of actions, never a client's"`
+	Actor        string    `json:"actor,omitempty" doc:"Who did it (io.pacto.actor), an agent on behalf of a person when so"`
+	Object       string    `json:"object,omitempty" doc:"The service or block it is about (io.pacto.object)"`
+	ObjectKind   string    `json:"objectKind,omitempty" enum:"source,cluster" doc:"What the object is when it is no service or block, read from the fleet's sources: source, a data source (a member cluster's mesh, traces or workloads source included); cluster, a member cluster's target snapshot. Empty for a service, a block or an object the fleet holds no source of"`
+	Environment  string    `json:"environment,omitempty" doc:"The environment it is about (io.pacto.environment): the one a Stage decision moves its service into; empty when it names none"`
+	Cluster      string    `json:"cluster,omitempty" doc:"The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none"`
+	Code         string    `json:"code,omitempty" doc:"The refusal code a refused event cites (io.pacto.code)"`
+	Outcome      string    `json:"outcome,omitempty" doc:"How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none"`
+	Run          string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
+	Accepted     []string  `json:"accepted,omitempty" doc:"What an approval accepted (io.pacto.accepted): each Unknown by step gate and check (gate/check), as the signed record names it; empty when it accepted none"`
+	AcceptedSaid string    `json:"acceptedSaid,omitempty" doc:"Accepted in the words a row reads after the object (AcceptedWords): accepting the unknown of the vulnerability check gate (pacto.vulnerabilities); empty when it accepted none"`
+	Verdict      string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
+	Tags         []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
+	Version      string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
+	Label        string    `json:"label" doc:"The revision a person reads for the event: its version, from its tags or the fleet's revision index by its digest; empty when neither names one, and the page names its object alone. Never its digest"`
 }
 
 // NameRevisions names each event whose tags name no version by the version
@@ -609,10 +611,18 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	ev := Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
+		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Accepted: acceptedOf(e.Accepted), AcceptedSaid: AcceptedWords(acceptedOf(e.Accepted)), Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
 	}
 	ev.Label = ev.Version
 	return ev
+}
+
+// acceptedOf is an AnnAccepted value as its list, nil for none.
+func acceptedOf(v string) []string {
+	if v == "" {
+		return nil
+	}
+	return strings.Split(v, ",")
 }
 
 // compare orders newest first, then by registry, repository and digest.

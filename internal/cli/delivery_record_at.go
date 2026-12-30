@@ -107,7 +107,7 @@ func printRecordAt(w io.Writer, at *delivery.RecordAt) {
 		p := at.Intent.Predicate
 		_, _ = fmt.Fprintf(w, "intent %s on %s/%s asked by %s: %s\n", p.Intent.Name, p.Intent.Stage.Namespace, p.Intent.Stage.Name, p.Actor.User, at.Note)
 		if at.Verified && p.Approvals != "" {
-			_, _ = fmt.Fprintf(w, "approve it with: pacto delivery approve --intent %s --trust <recorder public key> --signers <identity policy>\n", at.Ref)
+			_, _ = fmt.Fprintf(w, "approve it with: pacto delivery approve --decision approve --intent %s --trust <recorder public key> --signers <identity policy>\n", at.Ref)
 		}
 		_, _ = fmt.Fprintf(w, "as of %s\n", at.AsOf)
 	default:
@@ -129,7 +129,7 @@ var errApproveOne = errors.New("pass an operation name or --intent <record refer
 // approveIntent approves the operation an intent record names, with no
 // cluster: the intent must verify with --trust, and the decision is signed
 // keyless with a fresh login under a signer --signers names.
-func approveIntent(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service, ref, decision, note string) error {
+func approveIntent(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service, ref, decision, note string, values []string) error {
 	if keyless, _ := cmd.Flags().GetBool("keyless"); !keyless {
 		return errors.New("--intent always signs keyless, with no cluster to record in; drop --keyless=false or approve with a kubeconfig by operation name")
 	}
@@ -167,13 +167,15 @@ func approveIntent(cmd *cobra.Command, v *viper.Viper, d deps, svc *app.Service,
 	if err != nil {
 		return err
 	}
-	r, err := c.ApproveIntent(cmd.Context(), in, delivery.Decision(decision), note, s, signer.Issuer, email)
+	// the intent carries no plan, so the values are read as written and the promoter checks them against the floor
+	accepts := unknownsNamed(values, nil)
+	r, err := c.ApproveIntent(cmd.Context(), in, delivery.Decision(decision), note, accepts, s, signer.Issuer, email)
 	if err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "approval signed by %s (keyless) on %s/%s (Stage %s), pushed to the approvals repository %s\nrecord %s at %s\n"+
+	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "approval signed by %s (keyless) on %s/%s (Stage %s)%s, pushed to the approvals repository %s\nrecord %s at %s\n"+
 		"the promoter decides whether it counts (a Stage that asks for a fresh login, or owner teams that narrow who may answer, never count it); "+
 		"check with: pacto delivery record verify %s\n",
-		email, op.Stage.Namespace, op.Name, op.Stage.Name, in.Predicate.Approvals, r.Digest, r.Ref, r.Ref)
+		email, op.Stage.Namespace, op.Name, op.Stage.Name, acceptingSaid(accepts), in.Predicate.Approvals, r.Digest, r.Ref, r.Ref)
 	return nil
 }

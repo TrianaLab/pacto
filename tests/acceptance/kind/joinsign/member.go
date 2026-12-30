@@ -196,7 +196,7 @@ func approveIntent(ctx context.Context, s delivery.Signer, root string, m member
 		return err
 	}
 	decision := delivery.Decision(cmp.Or(m.decision, string(delivery.Approve)))
-	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", s, m.issuer, m.email)
+	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", nil, s, m.issuer, m.email)
 	if err != nil {
 		return err
 	}

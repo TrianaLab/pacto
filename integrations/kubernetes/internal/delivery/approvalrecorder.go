@@ -432,7 +432,7 @@ func (s *onStage) view(signed signedApproval, ref string) *dv1.Approval {
 		ObjectMeta: metav1.ObjectMeta{Namespace: op.Namespace, GenerateName: op.Name + "-signed-",
 			OwnerReferences: []metav1.OwnerReference{{APIVersion: dv1.GroupVersion.String(), Kind: "Operation", Name: op.Name, UID: op.UID}}},
 		Spec: delivery.ApprovalSpec{Operation: op.Name, OperationUID: string(op.UID), IntentDigest: p.Operation.IntentDigest,
-			Decision: p.Decision, Note: p.Note, By: signed.identity.User, Record: ref, SignedAt: ts(signed.at)},
+			Decision: p.Decision, Note: p.Note, By: signed.identity.User, Record: ref, SignedAt: ts(signed.at), Accepts: p.Accepted},
 	}
 }
 

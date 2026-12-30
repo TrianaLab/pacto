@@ -191,11 +191,11 @@ tests:
       apiVersions:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     documentSelector:
-      path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
-      value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
+      path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].message'
+      value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve"
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].expression'
           pattern: "g in \\['pacto:agents'\\]"
 
   - it: counts nobody outside identities.humanGroups as a person
@@ -206,11 +206,11 @@ tests:
       delivery.identities.humanGroups: [staff]
     asserts:
       - matchRegex:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)\\)$"
         documentSelector:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
-          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].message'
+          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve"
       - matchRegex:
           path: 'spec.validations[?(@.message == "NotPermitted: an agent may cancel only an operation it proposed itself; a person or break-glass cancels the rest. Next: ask a person to propose the change")].expression'
           pattern: "!request.userInfo.groups.exists\\(g, g in \\['staff'\\]\\)\\)$"
@@ -230,11 +230,11 @@ tests:
         - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
     asserts:
       - notMatchRegex:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].expression'
           pattern: "!request.userInfo.groups.exists"
         documentSelector:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].message'
-          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].message'
+          value: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve"
 
   - it: binds an approval's groups to the approving user's groups
     capabilities:
@@ -547,7 +547,7 @@ tests:
           path: 'spec.validations[?(@.message == "ActorMismatch: spec.by must be the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'
           pattern: "^variables\\.recorderView \\|\\| object\\.spec\\.by == request\\.userInfo\\.username$"
       - matchRegex:
-          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>")].expression'
+          path: 'spec.validations[?(@.message == "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve")].expression'
           pattern: "^variables\\.recorderView \\|\\| !\\("
       - matchRegex:
           path: 'spec.validations[?(@.message == "ActorMismatch: spec.groups must be the groups of the user creating the approval. Next: propose with pacto delivery propose or approve with pacto delivery approve, which record who you are")].expression'

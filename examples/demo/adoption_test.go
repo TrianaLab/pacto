@@ -93,7 +93,7 @@ func wantAdoptApproved(t *testing.T, d *demoDelivery, h http.Handler, oci delive
 	if err := d.SetPersona(story.Alice.Name, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := d.Approve(context.Background(), oci.Object.Namespace, oci.Operation, delivery.Approve, "the bundle applies what git does"); err != nil {
+	if _, err := d.Approve(context.Background(), oci.Object.Namespace, oci.Operation, delivery.Approve, "the bundle applies what git does", nil); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := d.Get(context.Background(), oci.Object.Namespace, oci.Operation)

@@ -73,8 +73,9 @@ type decideInput struct {
 	Name      string `path:"name"`
 	Cluster   string `query:"cluster" doc:"The cluster of the operation; empty for the dashboard's own, the only one it acts in: another is refused with RemoteClusterReadOnly"`
 	Body      struct {
-		Decision delivery.Decision `json:"decision" enum:"approve,reject,accept-unknown"`
-		Note     string            `json:"note,omitempty"`
+		Decision delivery.Decision       `json:"decision" enum:"approve,reject,accept-unknown"`
+		Note     string                  `json:"note,omitempty"`
+		Accepts  []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"Each Unknown the decision accepts, by gate and check: an approve or accept-unknown names exactly the unknowns the change asks a person to accept (the step gates the operation's evaluation serves with accept), a reject names none; anything else is refused (UnknownsNotAccepted, NotAnUnknown)"`
 	}
 }
 
@@ -143,7 +144,7 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 		return nil, err
 	}
 	// The promoter's own rule: the dashboard records only a decision it counts.
-	approval := approvalOf(op, caller, in.Body.Decision)
+	approval := approvalOf(op, caller, in.Body.Decision, in.Body.Accepts)
 	memo := delivery.AccessMemo(append([]delivery.StageObject{*stage}, delivery.RampStages(ctx, op.Spec, api.Stage)...), api.WorkloadAccess)
 	access := delivery.OperationAccess(ctx, memo, in.Namespace, op.Spec)
 	code, why := delivery.ApprovalRefusal(op.Spec, op.Status, op.Metadata.UID, approval, s.now(), caller.Policy, delivery.PublishedFreshness(published), access)
@@ -162,7 +163,7 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 		}
 		return nil, Refuse(status, code, why)
 	}
-	name, err := api.Approve(ctx, in.Namespace, in.Name, in.Body.Decision, in.Body.Note)
+	name, err := api.Approve(ctx, in.Namespace, in.Name, in.Body.Decision, in.Body.Note, in.Body.Accepts)
 	if err != nil {
 		return nil, err
 	}
@@ -182,6 +183,9 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 // namespace outside the dashboard's scope.
 func (s *Server) decideRequestRefusal(ctx context.Context, in *decideInput) error {
 	cli := fmt.Sprintf("pacto delivery approve -n %s %s --decision %s", in.Namespace, in.Name, in.Body.Decision)
+	for _, u := range in.Body.Accepts {
+		cli += " --accept-unknown " + u.String()
+	}
 	if err := s.decisionSession(ctx, cli); err != nil {
 		return err
 	}
@@ -191,10 +195,10 @@ func (s *Server) decideRequestRefusal(ctx context.Context, in *decideInput) erro
 	return s.inScope(in.Namespace)
 }
 
-// approvalOf is the Approval caller would create for decision on op.
-func approvalOf(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision) delivery.ApprovalSpec {
+// approvalOf is the Approval caller would create for decision on op, accepting accepts.
+func approvalOf(op *delivery.OperationObject, caller delivery.Caller, decision delivery.Decision, accepts []delivery.UnknownCheck) delivery.ApprovalSpec {
 	return delivery.ApprovalSpec{Operation: op.Metadata.Name, OperationUID: op.Metadata.UID, IntentDigest: op.Spec.IntentDigest,
-		Decision: decision, By: caller.User, Groups: caller.Groups, AuthTime: caller.AuthTime}
+		Decision: decision, By: caller.User, Groups: caller.Groups, AuthTime: caller.AuthTime, Accepts: accepts}
 }
 
 // mayDecide refuses a caller the apiserver names an agent. On a Stage that

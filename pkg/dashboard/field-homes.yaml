@@ -2126,6 +2126,7 @@ api:
     "unreadable": {today: "PublisherTrust", home: {page: published, section: trust}}
   BlameOutputBody:
     "approvals": {container: its fields have their own entries}
+    "approvals[].accepted": {today: "none", home: {page: stage, section: blame}}
     "approvals[].access": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "approvals[].accessAt": {today: "parent: BlamePanel", home: {page: stage, section: blame}}
     "approvals[].accessSource": {today: "parent: BlamePanel", home: {page: stage, section: blame}}

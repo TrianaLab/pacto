@@ -61,7 +61,7 @@ func TestApproveSignedPushesToApprovalsRepository(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []capabilities.ReferrersMode{"", capabilities.ReferrersWriteOnceTags} {
 		e := signedEnv(t, mode)
-		ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "ok", edSigner(e.key), acmeIssuer, "alice@acme.example")
+		ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "ok", nil, edSigner(e.key), acmeIssuer, "alice@acme.example")
 		if err != nil {
 			t.Fatalf("%q: %v", mode, err)
 		}
@@ -99,7 +99,7 @@ func TestApproveSignedRecordsThePerson(t *testing.T) {
 		payload = p
 		return edSigner(e.key).Sign(context.Background(), delivery.PayloadType, p)
 	})
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Reject, "no", signer, acmeIssuer, "alice@acme.example"); err != nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Reject, "no", nil, signer, acmeIssuer, "alice@acme.example"); err != nil {
 		t.Fatal(err)
 	}
 	var st delivery.ApprovalStatement
@@ -122,22 +122,22 @@ func TestApproveSignedRefusesWithoutApprovalsRepository(t *testing.T) {
 	t.Parallel()
 	e := signedEnv(t, "")
 	e.setStream(map[string]any{"stream": map[string]any{"id": recStream}})
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
 		err.Error() != "this Stage keeps no approvals repository: the recorder is off or has not anchored it yet" {
 		t.Fatal(err)
 	}
 	e.setStream(map[string]any{"stream": map[string]any{"id": recStream, "approvals": deliveryrecord.AnchorRef(e.host+"/x", "other/stream")}})
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
 		t.Fatal("pushed to another stream's anchor")
 	}
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "gone", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "gone", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
 		t.Fatal("approved a missing operation")
 	}
 	orphan := obj("delivery.pacto.trianalab.io/v1", "Operation", "prod", "p2", map[string]any{"spec": map[string]any{"stage": "gone"}})
 	if _, err := e.c.Resource(gvrOperations).Namespace("prod").Create(context.Background(), orphan, metav1.CreateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p2", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p2", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
 		t.Fatal("approved on a missing Stage")
 	}
 }
@@ -145,11 +145,11 @@ func TestApproveSignedRefusesWithoutApprovalsRepository(t *testing.T) {
 func TestApproveSignedRefusesURISigner(t *testing.T) {
 	t.Parallel()
 	e := signedEnv(t, "")
-	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main")
+	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "https://github.com/acme/app/.github/workflows/ci.yml@refs/heads/main")
 	if err == nil || !strings.HasPrefix(err.Error(), "AgentsMayNotApprove: agents cannot approve") {
 		t.Fatal(err)
 	}
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), "https://other.example", "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), "https://other.example", "alice@acme.example"); err == nil {
 		t.Fatal("an unconfigured issuer approved")
 	}
 	if e.attached("delivery/approvals") != 0 {
@@ -163,7 +163,7 @@ func TestApproveSignedPredictsRefusal(t *testing.T) {
 	// bob asked for the change, so he never decides it.
 	e.d.Policy.Signers[0].Subjects = ".+"
 	e.d.Policy.Signers[0].UsernamePrefix = ""
-	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "bob")
+	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "bob")
 	if err == nil || !strings.HasPrefix(err.Error(), "the promoter would not count this decision, so none was signed: bob asked for this change") {
 		t.Fatal(err)
 	}
@@ -176,21 +176,21 @@ func TestApproveSignedFailures(t *testing.T) {
 	t.Parallel()
 	e := signedEnv(t, "")
 	fail := signerFunc(func(context.Context, string, []byte) ([]byte, error) { return nil, errors.New("no login") })
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", fail, acmeIssuer, "alice@acme.example"); err == nil || !strings.Contains(err.Error(), "no login") {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, fail, acmeIssuer, "alice@acme.example"); err == nil || !strings.Contains(err.Error(), "no login") {
 		t.Fatal(err)
 	}
 	e.d.Records = func(string, ...string) (*remote.Repository, error) { return nil, errors.New("bad repo") }
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil || err.Error() != "bad repo" {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil || err.Error() != "bad repo" {
 		t.Fatal(err)
 	}
 	e = signedEnv(t, "")
 	e.d.PolicyNamespace = "pacto-delivery"
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
 		t.Fatal("approved with an unreadable identity policy")
 	}
 	e.d.PolicyNamespace = ""
 	e.srv.Close()
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil {
 		t.Fatal("approved on an unreachable registry")
 	}
 }
@@ -203,7 +203,7 @@ func TestApproveSignedProbesTheApprovalsRepository(t *testing.T) {
 	e := signedEnv(t, capabilities.ReferrersWriteOnceTags)
 	e.setStream(map[string]any{"stream": map[string]any{"id": recStream, "registryMode": string(capabilities.ReferrersNative),
 		"anchor": deliveryrecord.AnchorRef(e.host+"/delivery/streams", recStream), "approvals": deliveryrecord.AnchorRef(e.host+"/delivery/approvals", recStream)}})
-	ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "ok", edSigner(e.key), acmeIssuer, "alice@acme.example")
+	ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "ok", nil, edSigner(e.key), acmeIssuer, "alice@acme.example")
 	if err != nil || ref.Mode != capabilities.ReferrersWriteOnceTags {
 		t.Fatalf("%+v %v", ref, err)
 	}
@@ -225,14 +225,14 @@ func TestApproveSignedAsksForTheKeylessIdentity(t *testing.T) {
 		asked = fmt.Sprint(spec["user"], spec["groups"])
 		return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"allowed": false}}}, nil
 	})
-	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example")
+	_, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example")
 	if err == nil || !strings.HasPrefix(err.Error(), "the promoter would not count this decision") || asked != "oidc:alice@acme.example<nil>" {
 		t.Fatalf("%v (asked %q)", err, asked)
 	}
 	e.c.PrependReactor("create", "subjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, &unstructured.Unstructured{Object: map[string]any{"status": map[string]any{"evaluationError": "webhook down"}}}, nil
 	})
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
 		!strings.Contains(err.Error(), "could not be evaluated: webhook down") {
 		t.Fatal(err)
 	}
@@ -241,7 +241,7 @@ func TestApproveSignedAsksForTheKeylessIdentity(t *testing.T) {
 	e.c.PrependReactor("create", "subjectaccessreviews", func(k8stesting.Action) (bool, runtime.Object, error) {
 		return true, nil, errors.New("forbidden")
 	})
-	ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example")
+	ref, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example")
 	if err != nil || !strings.Contains(ref.Caveat, "could not ask whether oidc:alice@acme.example itself may update") {
 		t.Fatalf("%+v %v", ref, err)
 	}
@@ -256,7 +256,7 @@ func TestApproveSignedUnknownWorkloadKindIsUnverified(t *testing.T) {
 	if _, err := stages.Update(context.Background(), st, metav1.UpdateOptions{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
+	if _, err := e.d.ApproveSigned(context.Background(), "prod", "p1", delivery.Approve, "", nil, edSigner(e.key), acmeIssuer, "alice@acme.example"); err == nil ||
 		!strings.Contains(err.Error(), "Rollout") {
 		t.Fatal(err)
 	}

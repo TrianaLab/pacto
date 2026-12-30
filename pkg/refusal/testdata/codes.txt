@@ -282,6 +282,8 @@ ForeignWriter
 GateRemoved
 BudgetExceeded
 AllowanceExceeded
+UnknownsNotAccepted
+NotAnUnknown
 NotForThisCluster
 RequestExpired
 AmbiguousStage

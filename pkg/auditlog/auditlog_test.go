@@ -290,18 +290,19 @@ func TestExportRoundTripsInBothFormats(t *testing.T) {
 	}
 }
 
-// The CSV says where each event happened, and an export written before those
-// columns still reads (unified audit round 1, U38).
+// The CSV says where each event happened and what an approval accepted, and
+// an export written before those columns still reads (unified audit round 1,
+// U38).
 func TestCSVExportKeepsWhereAndReadsAnOlderHeader(t *testing.T) {
 	var b bytes.Buffer
-	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod"}}); err != nil {
+	if err := Write(&b, FormatCSV, []Event{{Digest: dig("p"), Action: "promoted", Environment: "prod", Cluster: "eu-prod", Accepted: []string{"vuln/a", "budget/b"}}}); err != nil {
 		t.Fatal(err)
 	}
-	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster") {
+	if head, _, _ := strings.Cut(b.String(), "\n"); !strings.HasSuffix(head, ",environment,cluster,accepted") {
 		t.Fatalf("header = %q", head)
 	}
 	back, err := ReadExport(&b)
-	if err != nil || len(back) != 1 || back[0].Environment != "prod" || back[0].Cluster != "eu-prod" {
+	if err != nil || len(back) != 1 || back[0].Environment != "prod" || back[0].Cluster != "eu-prod" || !slices.Equal(back[0].Accepted, []string{"vuln/a", "budget/b"}) {
 		t.Fatalf("read = %+v, %v", back, err)
 	}
 	old := strings.Join(csvHeader, ",") + "\n,r,repo," + dig("o") + ",,false,k,approved,a,o,verified,\n"
