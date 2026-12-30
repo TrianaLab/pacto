@@ -12,7 +12,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 const { api } = await import('./api.ts');
 
-const CLASSES = new Set(['cli-text', 'snake-enum']);
+const CLASSES = new Set(['cli-text', 'snake-enum', 'raw-code']);
 const hits = (t: string) => lint({ text: t }).filter((h: { rule: string }) => CLASSES.has(h.rule));
 const doc = readFileSync(join(__dirname, '..', '..', '..', '..', '..', 'docs', 'refusal-reference.md'), 'utf8');
 const rows = [...doc.matchAll(/^\| `([A-Za-z0-9_]+)` \| ([^|]+) \| ([^|]+) \|/gm)].map((m) => ({ code: m[1], message: `${m[2].trim()}. Next: ${m[3].replace(/`/g, '').trim()}; pacto block get oci://ghcr.io/acme/http-route@sha256:a69eb5bd5f921d18cb68 --detail input_schema lists the parameters; fix the values of configuration 1 and plan again` }));
@@ -39,6 +39,15 @@ describe('every answer goes through it (lib/api.ts unwrap)', () => {
     const got = await api.health();
     expect(messages(got)).toHaveLength(3);
     for (const m of messages(got)) expect(hits(m)).toEqual([]);
+  });
+  // the plan's lines (next, conflicts) carry a conflict as the server words it for the CLI, "Code: message": the break-glass
+  // dialog's next line and the Not possible toast read them (UC-OPS-BREAK-GLASS)
+  it('a plan\'s next lines and conflicts, every catalog code', async () => {
+    const lines = rows.map((r) => `The conflict: ${r.code}: reason: say why. To fix: pacto delivery propose --stage s --reason <why>`);
+    mockFetch.mockResolvedValue(json({ plan: { predicted: 'Rejected', next: lines, conflicts: rows.map((r) => `${r.code}: reason: say why`) } }));
+    const got = await api.health() as unknown as { plan: { next: string[]; conflicts: string[] } };
+    for (const l of [...got.plan.next, ...got.plan.conflicts]) expect(hits(l), l).toEqual([]);
+    expect(got.plan.next[0]).toBe('The conflict: reason: say why. To fix: the CLI');
   });
   it('a refused call: its message and every refusal its body carries', async () => {
     mockFetch.mockResolvedValue(json({ status: 422, code: rows[3].code, detail: rows[3].message, message: rows[3].message, ...nested() }, 422));

@@ -357,7 +357,7 @@ func (p *progress) planReasons() {
 		if i := slices.IndexFunc(pl.Verdicts, Verdict.Refuses); i >= 0 {
 			why = cmp.Or(pl.Verdicts[i].Message, pl.Verdicts[i].Gate+" failed")
 		} else if len(pl.Conflicts) > 0 {
-			why = pl.Conflicts[0]
+			why = strings.TrimSuffix(conflictRefusal(pl.Conflicts[0]).Message, ".")
 		}
 		p.add("PlanRejected", "the promoter would refuse the promote: "+why, "")
 	case PredictHeld:
