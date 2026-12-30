@@ -269,8 +269,9 @@ approve_hold() {
   # A VerifyUnknown hold comes after the version shipped: only accept-unknown
   # (or reject) answers it, whatever the plan's floor asked before it applied.
   [ "$(field "$APP_NS" "$1" reason)" != VerifyUnknown ] || decision=accept-unknown
+  # shellcheck disable=SC2046  # one flag per word
   reg env KUBECONFIG="$(person carol "$APP_NS")" "$PACTO" delivery approve "$1" -n "$APP_NS" --keyless=false \
-    --decision "$decision" --note "the kind run approves" >/dev/null \
+    --decision "$decision" $(accept_flags "$APP_NS" "$1" "$decision") --note "the kind run approves" >/dev/null \
     || fail "carol could not approve $APP_NS/$1"
 }
 

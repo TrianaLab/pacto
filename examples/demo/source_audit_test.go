@@ -42,13 +42,13 @@ func TestDemoAuditCarriesEveryState(t *testing.T) {
 		}
 	}
 	e := p.Events[0]
-	if present, verdict, err := check(t.Context(), e); !present || verdict != e.Verdict || err != nil {
-		t.Fatalf("check = %v %s %v", present, verdict, err)
+	if r, err := check(t.Context(), e); !r.Present || r.Verdict != e.Verdict || err != nil {
+		t.Fatalf("check = %+v %v", r, err)
 	}
-	if present, _, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/billing", Digest: "sha256:none"}); present || err != nil {
-		t.Fatalf("a missing manifest = %v %v", present, err)
+	if r, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/billing", Digest: "sha256:none"}); r.Present || err != nil {
+		t.Fatalf("a missing manifest = %+v %v", r, err)
 	}
-	if _, _, err := check(t.Context(), auditlog.Event{Registry: "harbor.labs.acme.io", Repository: "platform/catalogs", Digest: "x"}); err == nil {
+	if _, err := check(t.Context(), auditlog.Event{Registry: "harbor.labs.acme.io", Repository: "platform/catalogs", Digest: "x"}); err == nil {
 		t.Fatal("an unreachable registry is an error, never absent")
 	}
 }

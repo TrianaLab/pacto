@@ -31,7 +31,7 @@ import (
 //	    -requester oidc:alice@acme.test -email alice@acme.test -issuer URL \
 //	    -service billing -environment production -digest sha256:HEX [-reason TEXT] [-ready FILE]
 //	joinsign approve-intent -root FILE -registry HOST:PORT/acme -context HUB \
-//	    -email bob@acme.test -issuer URL -intent REF [-decision D] [-ready FILE]
+//	    -email bob@acme.test -issuer URL -intent REF [-decision D] [-accept-unknown GATE/CHECK]... [-ready FILE]
 //
 // request signs one member request as the person, through the same
 // (*app.Service).WriteOperationRequests `pacto delivery propose --confirm`
@@ -54,6 +54,7 @@ const (
 type memberCmd struct {
 	root, registry, kubeContext, cluster, requester, email, issuer, ready string
 	service, environment, digest, reason, intent, decision                string
+	accepts                                                               []delivery.UnknownCheck
 }
 
 // hubFunc gives the options the hub's members are read with, for the
@@ -79,6 +80,10 @@ func parseMember(cmd string, args []string) (memberCmd, error) {
 	fs.StringVar(&m.intent, "intent", "", "approve-intent: the intent record, <repository>:<tag> or <repository>@<digest>")
 	fs.StringVar(&m.decision, "decision", string(delivery.Approve),
 		"approve-intent: approve, accept-unknown (a verify hold after the version applied) or reject")
+	fs.Func("accept-unknown", "approve-intent: an Unknown the decision accepts, gate/check (repeat it for each one the Operation's floor names)", func(v string) error {
+		m.accepts = append(m.accepts, delivery.ParseUnknownName(v))
+		return nil
+	})
 	return m, fs.Parse(args)
 }
 
@@ -196,7 +201,7 @@ func approveIntent(ctx context.Context, s delivery.Signer, root string, m member
 		return err
 	}
 	decision := delivery.Decision(cmp.Or(m.decision, string(delivery.Approve)))
-	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", nil, s, m.issuer, m.email)
+	r, err := d.ApproveIntent(ctx, in, decision, string(decision)+" from the hub", m.accepts, s, m.issuer, m.email)
 	if err != nil {
 		return err
 	}

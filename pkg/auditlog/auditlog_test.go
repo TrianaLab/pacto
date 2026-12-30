@@ -367,19 +367,22 @@ func TestReadExportRefusesWhatItCannotRead(t *testing.T) {
 }
 
 func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
-	events := []Event{{Digest: "a", Verdict: VerdictVerified}, {Digest: "b", Verdict: VerdictVerified, Registry: "r", Repository: "x"}, {Digest: "c", Verdict: VerdictVerified}, {Digest: "d", Verdict: VerdictUnsigned}}
-	got := Verify(t.Context(), events, func(_ context.Context, e Event) (bool, string, error) {
+	acc := []string{"vuln/pacto.vulnerabilities"}
+	events := []Event{{Digest: "a", Verdict: VerdictVerified}, {Digest: "b", Verdict: VerdictVerified, Registry: "r", Repository: "x"}, {Digest: "c", Verdict: VerdictVerified},
+		{Digest: "d", Verdict: VerdictUnsigned}, {Digest: "e", Verdict: VerdictVerified, Accepted: acc}, {Digest: "f", Verdict: VerdictVerified}}
+	got := Verify(t.Context(), events, func(_ context.Context, e Event) (Recheck, error) {
 		switch e.Digest {
 		case "b":
-			return false, "", nil
+			return Recheck{}, nil
 		case "c":
-			return true, "", errors.New("timeout")
-		case "d":
-			return true, VerdictVerified, nil
+			return Recheck{Present: true}, errors.New("timeout")
+		case "e", "f": // the signed record accepts one unknown: e says so, f says none
+			return Recheck{Present: true, Verdict: VerdictVerified, Signed: true, Accepted: acc}, nil
 		}
-		return true, VerdictVerified, nil
+		return Recheck{Present: true, Verdict: VerdictVerified}, nil
 	})
-	if len(got) != 3 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") {
+	if len(got) != 4 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") ||
+		got[3].Row != 6 || !strings.Contains(got[3].Why, "the export says no unknown") {
 		t.Fatalf("findings = %+v", got)
 	}
 }

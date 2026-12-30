@@ -567,7 +567,8 @@ const (
 	// UnknownsNotAccepted: an approve or accept-unknown leaves out an
 	// Unknown the operation's floor asks a person to accept; NotAnUnknown:
 	// it names one the floor does not ask (a Fail, a pass, a gate the Stage
-	// does not run). The signed record names exactly what was accepted.
+	// does not run) or one twice. The signed record names exactly what was
+	// accepted, each once.
 	UnknownsNotAccepted Code = "UnknownsNotAccepted"
 	NotAnUnknown        Code = "NotAnUnknown"
 )
@@ -964,7 +965,7 @@ var catalog = []Entry{
 	{Code: BudgetExceeded, Family: FamilyDelivery, Meaning: "Pacto checked the plan's monthly estimate, with every claim the installation holds, against the installation's budget: it is over the budget, or part of it has an unknown cost", Next: "a person reviews the estimate and confirms, or picks a cheaper adapter or class: pacto block plan service/<service>", MCP: "pacto_block_plan", Person: true},
 	{Code: AllowanceExceeded, Family: FamilyDelivery, Meaning: "Pacto checked what the plan draws from each provider's free allowance: it draws more than the limit, so that use is billed", Next: "pick a class or adapter inside the allowance, or a person confirms", MCP: "pacto_block_plan", Person: true},
 	{Code: UnknownsNotAccepted, Family: FamilyDelivery, Meaning: "Pacto checked what the decision accepts and it leaves out an unknown the change asks a person to accept", Next: "pacto delivery approve <operation> --decision accept-unknown --accept-unknown <gate>/<check>", MCP: explain},
-	{Code: NotAnUnknown, Family: FamilyDelivery, Meaning: "Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept: a failing or passing gate, or one this Stage does not run", Next: "pacto delivery get <operation>", MCP: readOnly},
+	{Code: NotAnUnknown, Family: FamilyDelivery, Meaning: "Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept (a failing or passing gate, or one this Stage does not run) or names one unknown twice", Next: "pacto delivery get <operation>", MCP: readOnly},
 
 	// member
 	{Code: NotForThisCluster, Family: FamilyMember, Meaning: "Pacto checked the member the request names and it is another cluster", Next: nextPlan, MCP: status},

@@ -116,7 +116,8 @@ const (
 	// the cluster an outside-plan record was seen on.
 	AnnCluster = "io.pacto.cluster"
 	// AnnAccepted is what an approval record accepted: each Unknown by step
-	// gate and check (gate/check), comma-joined; absent when it accepted none.
+	// gate and check (gate/check), a JSON array (delivery.AcceptedAnnotation);
+	// absent when it accepted none.
 	AnnAccepted = "io.pacto.accepted"
 	AnnCreated  = "org.opencontainers.image.created"
 )

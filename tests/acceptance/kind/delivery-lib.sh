@@ -76,10 +76,29 @@ current-context: c
 YAML
   echo "$f"
 }
+# accepts_json DECISION — reads an Operation's JSON and prints, as a JSON
+# array, the unknowns DECISION on it accepts: every one its floor asks a
+# person to accept, none for a reject (delivery.AcceptsFor, the promoter's
+# rule; the scenario runner's floorAccepts).
+accepts_json() { jq -c --arg d "$1" 'if $d == "reject" then [] else (.status.plan.floor.unknowns // []) end'; }
+# accept_flags_of DECISION — reads an Operation's JSON and prints the
+# --accept-unknown=gate/check flags DECISION on it names, one word each.
+accept_flags_of() { accepts_json "$1" | jq -r '.[] | "--accept-unknown=" + (if (.gate // "") == "" then .check else "\(.gate)/\(.check)" end)'; }
+# accept_flags NS OP DECISION — the --accept-unknown flags DECISION on the
+# Operation NS/OP names, one word each.
+accept_flags() { kubectl -n "$1" get operation "$2" -o json | accept_flags_of "$3"; }
+# intent_accept_flags ID DECISION — the --accept-unknown flags DECISION on
+# the member's Operation whose intent record is ID names (accept_flags_of);
+# vc is the member's kubectl, as the sourcing script defines it.
+intent_accept_flags() {
+  vc get operations.delivery.pacto.trianalab.io -A -o json 2>/dev/null \
+    | jq --arg id "$1" '.items[] | select(.status.intentRecord.ref == $id)' | accept_flags_of "$2"
+}
 # approve USER GROUP NS OP — the Approval a person with a fresh login creates
-# for the decision OP's plan asks, as they would send it.
+# for the decision OP's plan asks, accepting the unknowns its floor asks, as
+# they would send it.
 approve() {
-  local at kc uid intent groups decision
+  local at kc uid intent groups decision accepts
   at="$(now)"; kc="$(person_kubeconfig "$1" "$2" "$at")"
   uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
   intent="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
@@ -90,12 +109,13 @@ approve() {
   # version that already shipped no longer counts.
   [ "$(field "$3" "$4" reason)" != VerifyUnknown ] || decision=accept-unknown
   groups="$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -c '.status.userInfo.groups')"
+  accepts="$(kubectl -n "$3" get operation "$4" -o json | accepts_json "$decision")"
   KUBECONFIG="$kc" kubectl -n "$3" create -f - >/dev/null <<YAML
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Approval
 metadata:
   generateName: $4-
   ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$intent", decision: $decision, note: "the kind run approves", by: "$1", authTime: "$at", groups: $groups}
+spec: {operation: "$4", operationUID: "$uid", intentDigest: "$intent", decision: $decision, note: "the kind run approves", by: "$1", authTime: "$at", groups: $groups, accepts: $accepts}
 YAML
 }

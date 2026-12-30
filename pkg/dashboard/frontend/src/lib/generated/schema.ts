@@ -2490,6 +2490,8 @@ export interface components {
             sources: components["schemas"]["ServiceSourceData"][] | null;
         };
         AuditVerifyInputBody: {
+            /** @description What the page says the approval accepted (the event's accepted), compared with what its signed record accepts */
+            accepted?: string[] | null;
             digest: string;
             registry: string;
             repository: string;
@@ -2499,7 +2501,7 @@ export interface components {
         AuditVerifyOutputBody: {
             /** @description When it was read */
             asOf: string;
-            /** @description The event still holds: present with the same verdict */
+            /** @description The event still holds: present with the same verdict and, for an approval, the same accepted unknowns as its signed record */
             held: boolean;
             /** @description The manifest is still in its repository */
             present: boolean;

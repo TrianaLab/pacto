@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // The delivery steps: what idp-catalog-lib.sh, delivery-lib.sh and
@@ -37,10 +39,6 @@ type operation struct {
 		Plan         struct {
 			Floor struct {
 				Decision string `json:"decision"`
-				Unknowns []struct {
-					Gate  string `json:"gate"`
-					Check string `json:"check"`
-				} `json:"unknowns"`
 			} `json:"floor"`
 			Provision struct {
 				Changes []change `json:"changes"`
@@ -56,6 +54,8 @@ type operation struct {
 			Decision string `json:"decision"`
 		} `json:"approvals"`
 	} `json:"status"`
+	// raw is the Operation as kubectl read it, for floorAccepts.
+	raw []byte
 }
 
 type change struct {
@@ -79,6 +79,7 @@ func (r *Runner) getOp(ctx context.Context, s *scope, ns, name string) (*operati
 	if !res.ok() || json.Unmarshal([]byte(res.Stdout), &op) != nil {
 		return nil, fail("the Operation %s/%s can be read", res.combined(), ns, name)
 	}
+	op.raw = []byte(res.Stdout)
 	return &op, nil
 }
 
@@ -220,6 +221,18 @@ func (r *Runner) resolveFn(fn, arg string) (string, error) {
 		return r.kindsOf(arg)
 	case "pin":
 		return r.libPin(arg)
+	case "accepts":
+		// a dashboard decision's body: the unknowns it accepts as JSON, [] for none
+		ns, op, decision, err := acceptsRef(arg)
+		if err != nil {
+			return "", err
+		}
+		us, err := r.opAccepts(context.Background(), r.vars, "", ns, op, decision)
+		if err != nil {
+			return "", err
+		}
+		b, _ := json.Marshal(append([]delivery.UnknownCheck{}, us...))
+		return string(b), nil
 	}
 	return "", fmt.Errorf("no resolver %s", fn)
 }
@@ -469,10 +482,8 @@ func (r *Runner) approve(ctx context.Context, s *scope, ns, name, approver strin
 	if op.Status.Reason == "VerifyUnknown" {
 		decision = "accept-unknown"
 	}
-	args := []string{"delivery", "approve", name, "-n", ns, "--keyless=false", "--decision", decision, "--note", "the kind run approves"}
-	for _, u := range op.Status.Plan.Floor.Unknowns {
-		args = append(args, "--accept-unknown", acceptName(u.Gate, u.Check))
-	}
+	args := append([]string{"delivery", "approve", name, "-n", ns, "--keyless=false", "--decision", decision, "--note", "the kind run approves"},
+		acceptArgs(floorAccepts(op.raw, decision))...)
 	c, err := r.command(ctx, s, args,
 		true, "person:"+approver+":"+ns, "", "", nil)
 	if err != nil {
@@ -484,13 +495,49 @@ func (r *Runner) approve(ctx context.Context, s *scope, ns, name, approver strin
 	return nil
 }
 
-// acceptName is an unknown as pacto delivery approve --accept-unknown takes
-// it: gate/check, the check alone when no step gate files it.
-func acceptName(gate, check string) string {
-	if gate == "" {
-		return check
+// floorAccepts are the unknowns decision on the Operation raw (as kubectl
+// reads it) accepts: delivery.AcceptsFor, the promoter's own rule, over its
+// status. Every decision a scenario records names them: the approve
+// commands' flags (acceptArgs and ${acceptFlags:NS/OP/DECISION}), an
+// Approval's spec.accepts (approveAs) and a dashboard decision's body
+// (${accepts:NS/OP/DECISION}); TestEveryDecisionBuilderCarriesWhatItAccepts
+// and TestEveryScenarioDecisionNamesWhatItAccepts hold every one to it.
+func floorAccepts(raw []byte, decision string) []delivery.UnknownCheck {
+	var op struct {
+		Status delivery.OperationStatus `json:"status"`
 	}
-	return gate + "/" + check
+	_ = json.Unmarshal(raw, &op) // a field of another shape is skipped; the floor reads what parsed
+	return delivery.AcceptsFor(op.Status, delivery.Decision(decision))
+}
+
+// acceptArgs are us as pacto delivery approve and joinsign approve-intent
+// take them: --accept-unknown gate/check, once each.
+func acceptArgs(us []delivery.UnknownCheck) []string {
+	var out []string
+	for _, n := range delivery.UnknownNames(us) {
+		out = append(out, "--accept-unknown", n)
+	}
+	return out
+}
+
+// opAccepts are the unknowns decision on the Operation ns/name in cluster
+// accepts (floorAccepts), read now.
+func (r *Runner) opAccepts(ctx context.Context, s *scope, cluster, ns, name, decision string) ([]delivery.UnknownCheck, error) {
+	res := r.kubectl(ctx, s, cluster, "", "-n", ns, "get", "operation", name, "-o", "json")
+	if !res.ok() {
+		return nil, fail("the Operation %s/%s can be read for the unknowns it asks to accept", res.combined(), ns, name)
+	}
+	return floorAccepts([]byte(res.Stdout), decision), nil
+}
+
+// acceptsRef splits NS/OP/DECISION, the argument of ${accepts:...} and
+// ${acceptFlags:...}.
+func acceptsRef(arg string) (ns, op, decision string, err error) {
+	parts := strings.Split(arg, "/")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
+		return "", "", "", fmt.Errorf("accepts takes NAMESPACE/OPERATION/DECISION, not %q", arg)
+	}
+	return parts[0], parts[1], parts[2], nil
 }
 
 // left is what is left of a service in an environment: composites and

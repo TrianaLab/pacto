@@ -617,12 +617,26 @@ func event(e *ociindex.Entry, dangling bool) Event {
 	return ev
 }
 
-// acceptedOf is an AnnAccepted value as its list, nil for none.
+// acceptedOf is an AnnAccepted value (a JSON array, delivery.AcceptedAnnotation) as its list, nil for none; a value
+// that is no JSON array of names reads as the one name it is, never split.
 func acceptedOf(v string) []string {
 	if v == "" {
 		return nil
 	}
-	return strings.Split(v, ",")
+	var out []string
+	if json.Unmarshal([]byte(v), &out) != nil {
+		return []string{v}
+	}
+	return out
+}
+
+// acceptedValue is accepted as an AnnAccepted value, the CSV export's cell too: "" for none.
+func acceptedValue(accepted []string) string {
+	if len(accepted) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(accepted) // a []string always marshals
+	return string(b)
 }
 
 // compare orders newest first, then by registry, repository and digest.

@@ -213,6 +213,9 @@ func (r *Runner) command(ctx context.Context, s *scope, argv []string, pacto boo
 	if err != nil {
 		return Cmd{}, err
 	}
+	if argv, err = r.acceptFlags(ctx, s, cluster, argv); err != nil {
+		return Cmd{}, err
+	}
 	args, err := s.expandAll(argv)
 	if err != nil {
 		return Cmd{}, err
@@ -270,6 +273,37 @@ func (r *Runner) onCluster(s *scope, cluster string) (*scope, error) {
 // or cluster.
 func (r *Runner) kubectl(ctx context.Context, s *scope, cluster, stdin string, args ...string) Result {
 	return r.exec(ctx, s, cluster, stdin, append([]string{"kubectl"}, args...)...)
+}
+
+// acceptFlags splats every argv element that is exactly
+// ${acceptFlags:NS/OP/DECISION} into the --accept-unknown flags decision on
+// the Operation NS/OP in cluster names (floorAccepts), none when it accepts
+// nothing: a command line holds a list no ${...} value can.
+func (r *Runner) acceptFlags(ctx context.Context, s *scope, cluster string, argv []string) ([]string, error) {
+	const open = "${acceptFlags:"
+	var out []string
+	for _, a := range argv {
+		if !strings.HasPrefix(a, open) || closing(a, 2) != len(a)-1 {
+			out = append(out, a)
+			continue
+		}
+		arg, err := s.Expand(a[len(open) : len(a)-1])
+		if err != nil {
+			return nil, err
+		}
+		ns, op, decision, err := acceptsRef(arg)
+		if err != nil {
+			return nil, err
+		}
+		us, err := r.opAccepts(ctx, s, cluster, ns, op, decision)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range acceptArgs(us) {
+			out = append(out, strings.ReplaceAll(f, "$", "$$")) // literal: expandAll reads it next
+		}
+	}
+	return out, nil
 }
 
 // exec runs argv (already expanded) with the scope's environment; a cluster

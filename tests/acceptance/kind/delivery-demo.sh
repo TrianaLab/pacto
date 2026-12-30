@@ -1293,19 +1293,20 @@ person() {
 # now, accepts the unknown on OP (or gives DECISION): the Approval a fresh
 # dashboard decision creates.
 accept_unknown_as() {
-  local kc at uid digest groups
+  local kc at uid digest groups accepts
   kc="$(person "$1" "$2")"
   at="$(jq -r '.users[0].user["as-user-extra"]["delivery.pacto.trianalab.io/auth-time"][0]' "$kc")"
   uid="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.metadata.uid}')"
   digest="$(kubectl -n "$3" get operation "$4" -o jsonpath='{.spec.intentDigest}')"
   groups="$(KUBECONFIG="$kc" kubectl auth whoami -o json | jq -c '.status.userInfo.groups')"
+  accepts="$(kubectl -n "$3" get operation "$4" -o json | accepts_json "${6:-accept-unknown}")"
   KUBECONFIG="$kc" kubectl -n "$3" create -f - >/dev/null <<YAML || fail "$1 could not accept the unknown on $3/$4"
 apiVersion: delivery.pacto.trianalab.io/v1
 kind: Approval
 metadata:
   generateName: $4-
   ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "$4", uid: "$uid"}]
-spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: ${6:-accept-unknown}, note: "$5", by: "$1", authTime: "$at", groups: $groups}
+spec: {operation: "$4", operationUID: "$uid", intentDigest: "$digest", decision: ${6:-accept-unknown}, note: "$5", by: "$1", authTime: "$at", groups: $groups, accepts: $accepts}
 YAML
 }
 rec() { reg "$PACTO" delivery "$@" --trust "$KEYS/recorder.pub"; }

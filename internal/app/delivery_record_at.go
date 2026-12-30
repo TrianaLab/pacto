@@ -116,10 +116,32 @@ func (d *Delivery) intentAt(at *delivery.RecordAt, bundle []byte) error {
 	return nil
 }
 
+// peekApproval reads the statement of an approval record unverified: who
+// says they signed it and what it says, before a verifier judges it.
+func peekApproval(bundle []byte) (delivery.ApprovalStatement, string, error) {
+	return delivery.OpenApproval(bundle, func([]byte) error { return nil })
+}
+
+// ApprovalAcceptedAt is what the approval record at digest in repo accepts
+// (gate/check each, delivery.UnknownNames), read from its statement
+// (peekApproval): the truth an Audit log row's accepted is checked against,
+// while the row's verdict judges the signature.
+func ApprovalAcceptedAt(ctx context.Context, repo *remote.Repository, digest string) ([]string, error) {
+	bundle, err := deliveryrecord.Fetch(ctx, repo, digest, delivery.PredicateApproval)
+	if err != nil {
+		return nil, err
+	}
+	st, _, err := peekApproval(bundle)
+	if err != nil {
+		return nil, err
+	}
+	return delivery.UnknownNames(st.Predicate.Accepted), nil
+}
+
 // approvalAt verifies an approval record by who says they signed it, and
 // says whether it counted.
 func (d *Delivery) approvalAt(ctx context.Context, at *delivery.RecordAt, path string, bundle []byte) error {
-	st, id, err := delivery.OpenApproval(bundle, func([]byte) error { return nil })
+	st, id, err := peekApproval(bundle)
 	if err != nil {
 		return err
 	}

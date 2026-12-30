@@ -39,7 +39,7 @@ var csvHeader = []string{"time", "registry", "repository", "digest", "subject", 
 var csvWhere = []string{"environment", "cluster"}
 
 // csvAccepted is the last column: what an approval accepted (Event.Accepted,
-// comma-joined), read when present as csvWhere is.
+// a JSON array as its annotation is), read when present as csvWhere is.
 const csvAccepted = "accepted"
 
 // Collect reads every event f selects, past every page, newest first. It
@@ -76,7 +76,7 @@ func Write(w io.Writer, format string, events []Event) error {
 		_ = cw.Write(append(append(slices.Clone(csvHeader), csvWhere...), csvAccepted)) // errors surface in Flush
 		for _, e := range events {
 			_ = cw.Write([]string{e.Time.UTC().Format(time.RFC3339Nano), e.Registry, e.Repository, e.Digest, e.Subject, strconv.FormatBool(e.Dangling),
-				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster, strings.Join(e.Accepted, ",")})
+				e.Kind, e.Action, e.Actor, e.Object, e.Verdict, strings.Join(e.Tags, " "), e.Environment, e.Cluster, acceptedValue(e.Accepted)})
 		}
 		cw.Flush()
 		return cw.Error()

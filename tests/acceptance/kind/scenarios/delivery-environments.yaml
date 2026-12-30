@@ -218,7 +218,7 @@ macros:
   approve:
     - get: {kind: operation, name: "${op}", namespace: "${ns}"}
       save: {var: DECISION, path: '{.status.plan.floor.decision}'}
-    - pacto: [delivery, approve, "${op}", -n, "${ns}", --delivery-namespace, "${DNS}", --keyless=false, --decision, "${DECISION}", --note, the kind run approves]
+    - pacto: [delivery, approve, "${op}", -n, "${ns}", --delivery-namespace, "${DNS}", --keyless=false, --decision, "${DECISION}", "${acceptFlags:${ns}/${op}/${DECISION}}", --note, the kind run approves]
       as: person:${user}:${group}
       because: ${user} approves ${ns}/${op}
   # concluded ns op want timeout: the Operation concludes with outcome/verification want.

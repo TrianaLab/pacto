@@ -77,12 +77,8 @@ func ApprovalAnnotations(st delivery.ApprovalStatement) map[string]string {
 	if st.Predicate.Decision != "" {
 		a[ociindex.AnnAction] = string(st.Predicate.Decision)
 	}
-	if acc := st.Predicate.Accepted; len(acc) > 0 {
-		names := make([]string, len(acc))
-		for i, u := range acc {
-			names[i] = u.String()
-		}
-		a[ociindex.AnnAccepted] = strings.Join(names, ",")
+	if acc := delivery.AcceptedAnnotation(st.Predicate.Accepted); acc != "" {
+		a[ociindex.AnnAccepted] = acc
 	}
 	return a
 }

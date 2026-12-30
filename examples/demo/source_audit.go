@@ -262,14 +262,14 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 }
 
 // check is the Audit log's existence and verdict check over the store.
-func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (bool, string, error) {
+func (a *demoAuditStore) check(ctx context.Context, e auditlog.Event) (auditlog.Recheck, error) {
 	if _, err := a.reg.Manifest(ctx, e.Registry+"/"+e.Repository, e.Digest); err != nil {
 		if errors.Is(err, errAuditUnreachable) {
-			return false, "", err
+			return auditlog.Recheck{}, err
 		}
-		return false, "", nil
+		return auditlog.Recheck{}, nil
 	}
-	return true, a.verdicts[e.Digest], nil
+	return auditlog.Recheck{Present: true, Verdict: a.verdicts[e.Digest]}, nil
 }
 
 // newDemoAudit is the Audit log of the browser demo: a deterministic history of

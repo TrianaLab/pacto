@@ -155,7 +155,7 @@ macros:
   # approve: alice, a person in team-payments with a fresh login, approves
   # op; saves the Approval's name (APPROVAL) once op's status records it.
   approve:
-    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, --note, the adoption kind run approves]
+    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, "${acceptFlags:${APP_NS}/${op}/approve}", --note, the adoption kind run approves]
       as: person:alice:team-payments
       because: alice approves ${APP_NS}/${op}
     - wait:
@@ -512,7 +512,7 @@ steps:
             metadata:
               generateName: ${SWITCH}-
               ownerReferences: [{apiVersion: delivery.pacto.trianalab.io/v1, kind: Operation, name: "${SWITCH}", uid: "${OP_UID}"}]
-            spec: {operation: "${SWITCH}", operationUID: "${OP_UID}", intentDigest: "${OP_INTENT}", decision: approve, note: "an agent tries", by: "${AGENT}", authTime: "${NOW}"}
+            spec: {operation: "${SWITCH}", operationUID: "${OP_UID}", intentDigest: "${OP_INTENT}", decision: approve, accepts: ${accepts:${APP_NS}/${SWITCH}/approve}, note: "an agent tries", by: "${AGENT}", authTime: "${NOW}"}
       - run: [kubectl, "--as=${AGENT}", -n, "${APP_NS}", create, -f, "${WORK}/agent-approval.yaml"]
         expect: {exit: any}
       - always:

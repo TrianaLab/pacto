@@ -101,16 +101,26 @@ func (e *eoCtx) intent(env, digest string) string {
 	return ""
 }
 
-// decide has bob approve the intent record id once, printing what the hub
-// reads of the member's recorder key and streams first.
-func (e *eoCtx) decide(run, id string, extra ...string) error {
+// decide has bob decide (approve when empty) the intent record id once,
+// accepting the unknowns the floor of the member's Operation it names asks
+// (floorAccepts), printing what the hub reads of the member's recorder key
+// and streams first.
+func (e *eoCtx) decide(run, id, decision string) error {
 	if e.approvedOnce(id) {
 		return nil
 	}
 	row := e.row(e.v("M_UID"))
 	e.r.printf("  hub reads %s: %s\n", e.v("M_UID"), eoCompact(map[string]any{"state": row["state"], "recorderKey": row["recorderKey"],
 		"streamsRepository": row["streamsRepository"], "streams": row["streams"]}))
-	return e.person(run, "member", "approve-intent", append([]string{"-email", "bob@acme.test", "-intent", id}, extra...)...)
+	decision = orDefault(decision, "approve")
+	args := []string{"-email", "bob@acme.test", "-intent", id, "-decision", decision}
+	for _, o := range items(eoJSON(e.vc("", "get", "operations.delivery.pacto.trianalab.io", "-A", "-o", "json"))) {
+		if str(o, "status", "intentRecord", "ref") == id {
+			raw, _ := json.Marshal(o)
+			args = append(args, acceptArgs(floorAccepts(raw, decision))...)
+		}
+	}
+	return e.person(run, "member", "approve-intent", args...)
 }
 
 func (e *eoCtx) applied(env, ver, digest string) error {
@@ -122,7 +132,7 @@ func (e *eoCtx) applied(env, ver, digest string) error {
 		return id != "", "", nil
 	})
 	if id != "" {
-		if err := e.decide("approve-"+tag, id); err != nil {
+		if err := e.decide("approve-"+tag, id, ""); err != nil {
 			return err
 		}
 	}
@@ -239,7 +249,7 @@ func (e *eoCtx) decideHeld(env, ptr, tag string) error {
 			continue
 		}
 		n := len(strings.Fields(e.state(keyApproved, " "))) + 1
-		if err := e.decide(fmt.Sprintf("provision-%s-%d", tag, n), ref, "-decision", orDefault(str(o, "status", "plan", "floor", "decision"), "approve")); err != nil {
+		if err := e.decide(fmt.Sprintf("provision-%s-%d", tag, n), ref, str(o, "status", "plan", "floor", "decision")); err != nil {
 			return err
 		}
 	}
@@ -314,7 +324,7 @@ func (p *eoRoute) run(e *eoCtx, _ Action) error {
 			return true, "", nil
 		}
 		if id := e.intent(env, digest); id != "" {
-			return false, "", e.decide(fmt.Sprintf("approve-%d", i), id)
+			return false, "", e.decide(fmt.Sprintf("approve-%d", i), id, "")
 		}
 		return false, res.combined(), nil
 	}); err != nil {

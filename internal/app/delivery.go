@@ -1372,23 +1372,20 @@ func (d *Delivery) Approve(ctx context.Context, ns, name string, decision delive
 	default:
 		return "", errors.New("the promoter would not count this decision, so none was recorded: " + why)
 	}
+	acceptsList := make([]any, len(accepts))
+	for i, u := range accepts {
+		acceptsList[i] = map[string]any{"gate": u.Gate, "check": u.Check}
+	}
 	obj := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": d.gvr(DeliveryGroup, "approvals").GroupVersion().String(), "kind": "Approval",
 		"metadata": map[string]any{"namespace": ns, "generateName": name + "-",
 			"ownerReferences": []any{map[string]any{"apiVersion": d.gvr(DeliveryGroup, "operations").GroupVersion().String(), "kind": "Operation",
 				"name": name, "uid": op.Metadata.UID}}},
 		"spec": map[string]any{"operation": name, "operationUID": op.Metadata.UID, "intentDigest": op.Spec.IntentDigest,
-			"decision": string(decision), "note": note, "by": caller.User, "groups": anyOf(caller.Groups)},
+			"decision": string(decision), "note": note, "by": caller.User, "groups": anyOf(caller.Groups), "accepts": acceptsList},
 	}}
 	if caller.AuthTime != "" { // a login the cluster cannot date is not dated
 		obj.Object["spec"].(map[string]any)["authTime"] = caller.AuthTime
-	}
-	if len(accepts) > 0 {
-		list := make([]any, len(accepts))
-		for i, u := range accepts {
-			list[i] = map[string]any{"gate": u.Gate, "check": u.Check}
-		}
-		obj.Object["spec"].(map[string]any)["accepts"] = list
 	}
 	created, err := d.Dynamic.Resource(d.gvr(DeliveryGroup, "approvals")).Namespace(ns).Create(ctx, obj, metav1.CreateOptions{})
 	if err != nil {

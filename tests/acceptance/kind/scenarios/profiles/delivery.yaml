@@ -823,7 +823,7 @@ macros:
           because: F does not move without a person
     # No agent can approve: the CLI refuses first, asking for a fresh login
     # of a person's own, and RBAC refuses the create.
-    - run: ["${PACTO}", delivery, approve, -n, test, "${OPF}"]
+    - run: ["${PACTO}", delivery, approve, -n, test, "${OPF}", --decision, approve, "${acceptFlags:test/${OPF}/approve}"]
       env: {KUBECONFIG: "${AGENT_A}"}
       expect: {exit: any, contains: [this Stage asks for a fresh login to approve]}
       because: the agent cannot approve
@@ -834,7 +834,7 @@ macros:
         apiVersion: delivery.pacto.trianalab.io/v1
         kind: Approval
         metadata: {name: forged}
-        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: approve, by: alice}
+        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: approve, by: alice, accepts: ${accepts:test/${OPF}/approve}}
       expect: {exit: failure}
       because: an agent cannot create an Approval
     # A decision that is not approve, reject or accept-unknown is refused by
@@ -844,7 +844,7 @@ macros:
         apiVersion: delivery.pacto.trianalab.io/v1
         kind: Approval
         metadata: {name: typo}
-        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: aprove, by: carol}
+        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: aprove, by: carol, accepts: ${accepts:test/${OPF}/approve}}
       expect: {exit: any, contains: ['Unsupported value: "aprove"']}
       because: an Approval with a misspelt decision is refused
     - pass: an Approval's decision must be approve, reject or accept-unknown
@@ -854,7 +854,7 @@ macros:
         apiVersion: delivery.pacto.trianalab.io/v1
         kind: Approval
         metadata: {name: no-login}
-        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: approve, by: carol}
+        spec: {operation: ${OPF}, operationUID: x, intentDigest: x, decision: approve, by: carol, accepts: ${accepts:test/${OPF}/approve}}
       expect: {exit: failure}
       because: an approval without a fresh login is not admitted
     # With teamGroupPrefix unset the owner teams do not narrow who answers:

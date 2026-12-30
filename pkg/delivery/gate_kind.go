@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"cmp"
+	"encoding/json"
 	"slices"
 	"strings"
 
@@ -152,6 +153,14 @@ func (u UnknownCheck) String() string {
 	return u.Gate + "/" + u.Check
 }
 
+// ParseUnknownName is the unknown String names: gate/check, or a check no step gate files.
+func ParseUnknownName(v string) UnknownCheck {
+	if gate, check, ok := strings.Cut(v, "/"); ok {
+		return UnknownCheck{Gate: gate, Check: check}
+	}
+	return UnknownCheck{Check: v}
+}
+
 // AcceptsFor are the unknowns decision d on an operation in status st must name: every one its floor asks a person to
 // accept, none for a reject (a reject accepts nothing).
 func AcceptsFor(st OperationStatus, d Decision) []UnknownCheck {
@@ -161,12 +170,15 @@ func AcceptsFor(st OperationStatus, d Decision) []UnknownCheck {
 	return st.Plan.Floor.Unknowns
 }
 
-// AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), "" when it does: the ONE rule
-// of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard and the
-// recorder all refuse a decision that names less (UnknownsNotAccepted, naming each one left out) or more
-// (NotAnUnknown: a Fail, a pass or a gate this Stage does not run is never accepted).
+// AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), each once, "" when it does: the
+// ONE rule of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard
+// and the recorder all refuse a decision that names less (UnknownsNotAccepted, naming each one left out) or more
+// (NotAnUnknown: a Fail, a pass, a gate this Stage does not run or an unknown named twice is never accepted).
 func AcceptsRefusal(st OperationStatus, a ApprovalSpec) (refusal.Code, string) {
 	want := AcceptsFor(st, a.Decision)
+	if twice := unknownsTwice(a.Accepts); len(twice) > 0 {
+		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(twice) + " more than once; name each unknown once"
+	}
 	if extra := unknownsOutside(a.Accepts, want); len(extra) > 0 {
 		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(extra) + ", which this change does not ask anyone to accept; only an Unknown is accepted"
 	}
@@ -187,13 +199,46 @@ func unknownsOutside(us, set []UnknownCheck) []UnknownCheck {
 	return out
 }
 
-// unknownsSaid is us comma-joined, each as String names it.
-func unknownsSaid(us []UnknownCheck) string {
+// unknownsTwice are the entries us names more than once, each once.
+func unknownsTwice(us []UnknownCheck) []UnknownCheck {
+	var out []UnknownCheck
+	for i, u := range us {
+		if slices.Contains(us[:i], u) && !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// UnknownNames are us each as String names it (gate/check): the one way every surface writes an accepted unknown,
+// the CLI flags, the refusals, the printed line and the record's index annotation (AcceptedAnnotation).
+func UnknownNames(us []UnknownCheck) []string {
 	out := make([]string, len(us))
 	for i, u := range us {
 		out[i] = u.String()
 	}
-	return strings.Join(out, ", ")
+	return out
+}
+
+// unknownsSaid is us comma-joined, each as String names it.
+func unknownsSaid(us []UnknownCheck) string { return strings.Join(UnknownNames(us), ", ") }
+
+// AcceptedAnnotation is what an approval record accepted as its index annotation (io.pacto.accepted): a JSON array of
+// UnknownNames, so a check whose name holds a comma reads back whole; "" for none.
+func AcceptedAnnotation(us []UnknownCheck) string {
+	if len(us) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(UnknownNames(us)) // a []string always marshals
+	return string(b)
+}
+
+// Says reports whether the Approval a says what its signed record p says: the operation, the intent, the decision,
+// the note and, entry for entry, the unknowns it accepted. The promoter counts a keyless Approval view only when it
+// does, so a view that names less (or more) than its signed record accepted never counts.
+func (p ApprovalPredicate) Says(a ApprovalSpec) bool {
+	return p.Operation.UID == a.OperationUID && p.Operation.IntentDigest == a.IntentDigest && p.Decision == a.Decision &&
+		p.Note == a.Note && slices.Equal(p.Accepted, a.Accepts)
 }
 
 // askUnknown is the ONE writer of an accepted unknown on a floor: it names v in f.Unknowns (once) and asks accept-unknown

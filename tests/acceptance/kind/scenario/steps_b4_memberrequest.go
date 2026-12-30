@@ -34,6 +34,9 @@ type memberRequestStep struct {
 	Release      string   `yaml:"release,omitempty"`
 	Chart        string   `yaml:"chart,omitempty"`
 	Namespace    string   `yaml:"namespace,omitempty"`
+	// Cluster is the cluster an ${acceptFlags:NS/OP/DECISION} in args reads
+	// the Operation from (the member an approve-intent decides in).
+	Cluster string `yaml:"cluster,omitempty"`
 }
 
 func init() { register("memberRequest", func() Typed { return &memberRequestStep{} }) }
@@ -58,7 +61,10 @@ func (m *memberRequestStep) Run(ctx context.Context, r *Runner, s *scope, _ Acti
 	if err != nil {
 		return err
 	}
-	args, err := s.expandAll(m.Args)
+	args, err := r.acceptFlags(ctx, s, m.Cluster, m.Args)
+	if err == nil {
+		args, err = s.expandAll(args)
+	}
 	if err != nil {
 		return err
 	}

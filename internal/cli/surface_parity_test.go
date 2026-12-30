@@ -627,7 +627,7 @@ func auditRows() []surfaceRow {
 			{"", "", "GET /api/audit/export?teams", whyReaderScope},
 			{"fleet audit verify <file>", "", "", "a person re-checks an export file from a terminal; Verify again on #/audit re-reads one event (POST /api/audit/verify)"},
 		},
-		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict"),
+		body("", "", "POST /api/audit/verify", "person only: Verify again on #/audit re-reads one event; pacto fleet audit verify re-reads a whole export", "registry", "repository", "digest", "verdict", "accepted"),
 	)
 }
 

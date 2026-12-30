@@ -336,8 +336,11 @@ member_retired() {
 # the promoter's namespace with the decision its plan asks.
 carol_approves() {
   kubectl -n "$DNS" create rolebinding carol-edit --clusterrole=edit --user=carol --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  local decision
+  decision="$(field "$DNS" "$1" plan.floor.decision)"
+  # shellcheck disable=SC2046  # one flag per word
   reg env KUBECONFIG="$(person carol team-data)" "$PACTO" delivery approve "$1" -n "$DNS" --keyless=false \
-    --decision "$(field "$DNS" "$1" plan.floor.decision)" --note "${2:-the kind run retires $ENV}" >/dev/null \
+    --decision "$decision" $(accept_flags "$DNS" "$1" "$decision") --note "${2:-the kind run retires $ENV}" >/dev/null \
     || sc_fail "carol could not approve $DNS/$1"
 }
 

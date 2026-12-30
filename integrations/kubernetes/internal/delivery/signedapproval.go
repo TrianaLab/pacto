@@ -84,7 +84,7 @@ func (r *OperationReconciler) verifySigned(ctx context.Context, s delivery.Appro
 		return signedApproval{}, "its record is signed by " + signed.identity.User + ", not " + s.By
 	case ts(signed.at) != s.SignedAt:
 		return signedApproval{}, "its signing time is not the one its record was signed at"
-	case p.Operation.UID != s.OperationUID || p.Operation.IntentDigest != s.IntentDigest || p.Decision != s.Decision || p.Note != s.Note:
+	case !p.Says(s):
 		return signedApproval{}, "it does not say what its signed record says"
 	case r.Freshness > 0:
 		return signedApproval{}, "this Stage asks for a fresh login, which a signed approval cannot show; approve from the dashboard or with kubectl"

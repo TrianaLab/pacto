@@ -318,7 +318,7 @@ Each code below names a check Pacto ran and refused on. Codes never change or di
 | `BudgetExceeded` | Pacto checked the plan's monthly estimate, with every claim the installation holds, against the installation's budget: it is over the budget, or part of it has an unknown cost | a person reviews the estimate and confirms, or picks a cheaper adapter or class: pacto block plan service/&lt;service&gt; | `pacto_block_plan` |
 | `AllowanceExceeded` | Pacto checked what the plan draws from each provider's free allowance: it draws more than the limit, so that use is billed | pick a class or adapter inside the allowance, or a person confirms | `pacto_block_plan` |
 | `UnknownsNotAccepted` | Pacto checked what the decision accepts and it leaves out an unknown the change asks a person to accept | `pacto delivery approve <operation> --decision accept-unknown --accept-unknown <gate>/<check>` | `pacto_delivery_explain` |
-| `NotAnUnknown` | Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept: a failing or passing gate, or one this Stage does not run | `pacto delivery get <operation>` | `pacto_delivery_get` |
+| `NotAnUnknown` | Pacto checked what the decision accepts and it names a gate the change does not ask anyone to accept (a failing or passing gate, or one this Stage does not run) or names one unknown twice | `pacto delivery get <operation>` | `pacto_delivery_get` |
 
 ## Member clusters
 

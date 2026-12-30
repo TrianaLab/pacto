@@ -96,10 +96,11 @@ type auditExportOutput struct {
 
 type auditVerifyInput struct {
 	Body struct {
-		Registry   string `json:"registry" minLength:"1"`
-		Repository string `json:"repository" minLength:"1"`
-		Digest     string `json:"digest" minLength:"1"`
-		Verdict    string `json:"verdict" doc:"The verdict the page shows, compared with the one read now"`
+		Registry   string   `json:"registry" minLength:"1"`
+		Repository string   `json:"repository" minLength:"1"`
+		Digest     string   `json:"digest" minLength:"1"`
+		Verdict    string   `json:"verdict" doc:"The verdict the page shows, compared with the one read now"`
+		Accepted   []string `json:"accepted,omitempty" maxItems:"64" doc:"What the page says the approval accepted (the event's accepted), compared with what its signed record accepts"`
 	}
 }
 
@@ -107,7 +108,7 @@ type auditVerifyOutput struct {
 	Body struct {
 		Present bool   `json:"present" doc:"The manifest is still in its repository"`
 		Verdict string `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"The signature verdict now"`
-		Held    bool   `json:"held" doc:"The event still holds: present with the same verdict"`
+		Held    bool   `json:"held" doc:"The event still holds: present with the same verdict and, for an approval, the same accepted unknowns as its signed record"`
 		Why     string `json:"why,omitempty" doc:"Why it does not hold, in words"`
 		AsOf    string `json:"asOf" doc:"When it was read"`
 	}
@@ -355,14 +356,14 @@ func (s *Server) exportAudit(ctx context.Context, in *auditExportInput) (*auditE
 }
 
 func (s *Server) verifyAudit(ctx context.Context, in *auditVerifyInput) (*auditVerifyOutput, error) {
-	e := auditlog.Event{Registry: in.Body.Registry, Repository: in.Body.Repository, Digest: in.Body.Digest, Verdict: in.Body.Verdict}
-	present, verdict, err := s.opts.AuditCheck(ctx, e)
+	e := auditlog.Event{Registry: in.Body.Registry, Repository: in.Body.Repository, Digest: in.Body.Digest, Verdict: in.Body.Verdict, Accepted: in.Body.Accepted}
+	r, err := s.opts.AuditCheck(ctx, e)
 	out := &auditVerifyOutput{}
-	out.Body.Present, out.Body.Verdict, out.Body.AsOf = present, verdict, s.now().UTC().Format(time.RFC3339)
-	if err != nil || verdict == "" {
+	out.Body.Present, out.Body.Verdict, out.Body.AsOf = r.Present, r.Verdict, s.now().UTC().Format(time.RFC3339)
+	if err != nil || r.Verdict == "" {
 		out.Body.Verdict = auditlog.VerdictUnknown
 	}
-	if f := auditlog.Verify(ctx, []auditlog.Event{e}, func(context.Context, auditlog.Event) (bool, string, error) { return present, verdict, err }); len(f) > 0 {
+	if f := auditlog.Verify(ctx, []auditlog.Event{e}, func(context.Context, auditlog.Event) (auditlog.Recheck, error) { return r, err }); len(f) > 0 {
 		out.Body.Why = f[0].Why
 	} else {
 		out.Body.Held = true

@@ -739,7 +739,7 @@ func (d *demoDelivery) decideHeld(o *delivery.OperationObject, to string) {
 	case o.Status.Phase != delivery.PhaseHeld:
 	case to == "2.4.1":
 		// alice signs this one keyless from her CLI, so the record shows both signers.
-		d.decide(o, d.callerOf(story.Alice), delivery.Reject, "2.4.2 declares the prod values", "person", nil)
+		d.decide(o, d.callerOf(story.Alice), delivery.Reject, "2.4.2 declares the prod values", "person", delivery.AcceptsFor(o.Status, delivery.Reject))
 	default:
 		// Test auto-promotes only non-breaking changes since 2.4.2 failed,
 		// and a workload with no contract calls payments: alice, on its

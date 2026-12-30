@@ -501,7 +501,7 @@ func TestExportOpenAPI(t *testing.T) {
 	if _, err := s.opts.Stats(context.Background(), nil); err == nil {
 		t.Error("the schema-export Stats stub answered")
 	}
-	if _, _, err := s.opts.AuditCheck(context.Background(), auditlog.Event{}); err == nil {
+	if _, err := s.opts.AuditCheck(context.Background(), auditlog.Event{}); err == nil {
 		t.Error("the schema-export AuditCheck stub answered")
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ociindex/registry"
 )
@@ -60,6 +62,12 @@ func (auditFake) Referrers(context.Context, string, string, func([]ociindex.Desc
 
 func auditDigest(c string) string { return "sha256:" + strings.Repeat(c, 64) }
 
+// approvalDesc is d as an approval record's manifest names itself.
+func approvalDesc(d ociindex.Descriptor) ociindex.Descriptor {
+	d.Annotations[deliveryrecord.AnnPredicateType] = delivery.PredicateApproval
+	return d
+}
+
 // withAuditFake swaps the registry and the verdict for the test.
 func withAuditFake(t *testing.T) {
 	t.Helper()
@@ -69,8 +77,11 @@ func withAuditFake(t *testing.T) {
 			Annotations: map[string]string{ociindex.AnnAction: action, ociindex.AnnActor: "ci", ociindex.AnnObject: object, ociindex.AnnCreated: at}}
 	}
 	fake := auditFake{tags: map[string]map[string]ociindex.Descriptor{
-		"ghcr.io/acme/payments": {"1.0.0": d("a", "published", "payments"), "approval": d("b", "approved", "payments")},
+		"ghcr.io/acme/payments": {"1.0.0": d("a", "published", "payments"), "approval": approvalDesc(d("b", "approved", "payments"))},
 	}, down: map[string]bool{"eu.acme.io/down": true}}
+	read := auditApprovalAccepted
+	t.Cleanup(func() { auditApprovalAccepted = read })
+	auditApprovalAccepted = func(context.Context, string, string) ([]string, error) { return nil, nil } // the approval accepted none
 	reg, verdict := auditRegistry, auditVerdict
 	auditRegistry = func() ociindex.Registry { return fake }
 	auditVerdict = func() func(context.Context, string, string) string {
@@ -262,8 +273,20 @@ func TestDashboardAuditIndexesTheDashboardRepositories(t *testing.T) {
 	if rd == nil || check == nil || strings.Join(rd.Paths, ",") != "ghcr.io/acme/payments,ghcr.io/acme/stats" {
 		t.Fatalf("paths = %v", rd.Paths)
 	}
-	if present, verdict, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("a")}); !present || verdict != auditlog.VerdictVerified || err != nil {
-		t.Fatalf("check = %v %v %v", present, verdict, err)
+	if r, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("a")}); !r.Present || r.Verdict != auditlog.VerdictVerified || r.Signed || err != nil {
+		t.Fatalf("check = %+v %v", r, err)
+	}
+	// an approval record is checked against what its signed statement accepts, read from the record itself
+	read := auditApprovalAccepted
+	t.Cleanup(func() { auditApprovalAccepted = read })
+	auditApprovalAccepted = func(_ context.Context, path, digest string) ([]string, error) {
+		if path != "ghcr.io/acme/payments" || digest != auditDigest("b") {
+			t.Fatalf("read the signed record of %s@%s", path, digest)
+		}
+		return []string{"vuln/pacto.vulnerabilities"}, nil
+	}
+	if r, err := check(t.Context(), auditlog.Event{Registry: "ghcr.io", Repository: "acme/payments", Digest: auditDigest("b")}); !r.Signed || !slices.Equal(r.Accepted, []string{"vuln/pacto.vulnerabilities"}) || err != nil {
+		t.Fatalf("approval check = %+v %v", r, err)
 	}
 	if auditRegistry = defaultAuditRegistry; auditRegistry() == nil {
 		t.Fatal("the default registry is the shared referrer client")

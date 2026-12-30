@@ -2,7 +2,6 @@ package delivery
 
 import (
 	"math/rand/v2"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -26,47 +25,56 @@ func TestCountedApprovalNamesExactlyItsUnknowns(t *testing.T) {
 		// the gates the floor does not ask about: every verdict that is not one of its unknowns, and a made-up one
 		var others []UnknownCheck
 		for _, v := range p.Verdicts {
-			if u := (UnknownCheck{Gate: GateTypeOf(v), Check: v.Gate}); !slices.Contains(p.Floor.Unknowns, u) {
+			if u := (UnknownCheck{Gate: GateTypeOf(v), Check: v.Gate}); !oracleHas(p.Floor.Unknowns, u) {
 				others = append(others, u)
 			}
 		}
 		others = append(others, UnknownCheck{Gate: StepGateWindow, Check: "never-here"})
 		for _, d := range Decisions {
 			want := AcceptsFor(st, d)
-			if d == Reject && len(want) != 0 {
-				t.Fatalf("seed %d: a reject is asked to accept %v", seed, want)
+			// the oracle: a reject accepts nothing, an approve or accept-unknown exactly the generator's floor unknowns
+			if wantOracle := oracleWant(p.Floor.Unknowns, d); !sameSet(want, wantOracle) {
+				t.Fatalf("seed %d %s: AcceptsFor = %v, the floor asks %v", seed, d, want, wantOracle)
 			}
 			a := ApprovalSpec{OperationUID: "u1", IntentDigest: "sha256:i", Decision: d, By: "carol"}
-			a.Accepts = want
+			a.Accepts = oracleWant(p.Floor.Unknowns, d)
 			if code, _ := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed); code != "" {
 				continue // refused for another reason (an accept-unknown where approval is asked)
 			}
 			counted++
 			a.Accepts = randomAccepts(r, p.Floor.Unknowns, others)
 			code, why := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed)
-			extra, missing := unknownsOutside(a.Accepts, want), unknownsOutside(want, a.Accepts)
+			wantSet := oracleWant(p.Floor.Unknowns, d)
+			twice, extra, missing := oracleTwice(a.Accepts), oracleOutside(a.Accepts, wantSet), oracleOutside(wantSet, a.Accepts)
 			switch {
-			case len(extra) > 0 && code != refusal.NotAnUnknown,
-				len(extra) == 0 && len(missing) > 0 && code != refusal.UnknownsNotAccepted,
-				len(extra) == 0 && len(missing) == 0 && code != "":
-				t.Fatalf("seed %d %s: accepts %v of %v read %q (%s)", seed, d, a.Accepts, want, code, why)
+			case (len(twice) > 0 || len(extra) > 0) && code != refusal.NotAnUnknown,
+				len(twice) == 0 && len(extra) == 0 && len(missing) > 0 && code != refusal.UnknownsNotAccepted,
+				len(twice) == 0 && len(extra) == 0 && len(missing) == 0 && code != "":
+				t.Fatalf("seed %d %s: accepts %v of %v read %q (%s)", seed, d, a.Accepts, wantSet, code, why)
 			}
 			if code == refusal.UnknownsNotAccepted {
 				for _, u := range missing {
-					if !strings.Contains(why, u.String()) {
-						t.Fatalf("seed %d: the refusal does not name %s: %s", seed, u, why)
+					named := u.Check
+					if u.Gate != "" {
+						named = u.Gate + "/" + u.Check
+					}
+					if !strings.Contains(why, named) {
+						t.Fatalf("seed %d: the refusal does not name %v: %s", seed, u, why)
 					}
 				}
+			}
+			if len(twice) > 0 {
+				refused["twice"]++
 			}
 			refused[code]++
 		}
 	}
-	if counted == 0 || refused[refusal.NotAnUnknown] == 0 || refused[refusal.UnknownsNotAccepted] == 0 || refused[""] == 0 {
+	if counted == 0 || refused[refusal.NotAnUnknown] == 0 || refused[refusal.UnknownsNotAccepted] == 0 || refused[""] == 0 || refused["twice"] == 0 {
 		t.Fatalf("the generator missed a case: counted %d, outcomes %v", counted, refused)
 	}
 }
 
-// randomAccepts is a random subset of unknowns, sometimes with one of others added.
+// randomAccepts is a random subset of unknowns, sometimes with one of others added and sometimes with one named twice.
 func randomAccepts(r *rand.Rand, unknowns, others []UnknownCheck) []UnknownCheck {
 	var out []UnknownCheck
 	for _, u := range unknowns {
@@ -77,5 +85,86 @@ func randomAccepts(r *rand.Rand, unknowns, others []UnknownCheck) []UnknownCheck
 	if r.IntN(4) == 0 {
 		out = append(out, others[r.IntN(len(others))])
 	}
+	if len(out) > 0 && r.IntN(6) == 0 {
+		out = append(out, out[r.IntN(len(out))])
+	}
 	return out
+}
+
+// The oracle, written apart from the rule it checks: sets compared field by field.
+
+// oracleWant is what decision d accepts on a floor asking unknowns: none for a reject.
+func oracleWant(unknowns []UnknownCheck, d Decision) []UnknownCheck {
+	if d == Reject {
+		return nil
+	}
+	return unknowns
+}
+
+// oracleHas reports whether set holds u, gate and check alike.
+func oracleHas(set []UnknownCheck, u UnknownCheck) bool {
+	for _, x := range set {
+		if x.Gate == u.Gate && x.Check == u.Check {
+			return true
+		}
+	}
+	return false
+}
+
+// oracleOutside are the entries of us set does not hold.
+func oracleOutside(us, set []UnknownCheck) []UnknownCheck {
+	var out []UnknownCheck
+	for _, u := range us {
+		if !oracleHas(set, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// oracleTwice are the entries us names more than once.
+func oracleTwice(us []UnknownCheck) []UnknownCheck {
+	var out []UnknownCheck
+	for i, u := range us {
+		if oracleHas(us[i+1:], u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// sameSet reports whether a and b hold the same entries.
+func sameSet(a, b []UnknownCheck) bool {
+	return len(oracleOutside(a, b)) == 0 && len(oracleOutside(b, a)) == 0
+}
+
+// TestApprovalViewSaysItsSignedRecord: the promoter counts a keyless Approval view only when it says what its signed
+// record says (ApprovalPredicate.Says), so a view that names fewer, more or other unknowns than the person signed is
+// refused, as one with another decision is.
+func TestApprovalViewSaysItsSignedRecord(t *testing.T) {
+	accepts := []UnknownCheck{{Gate: StepGateVuln, Check: GateVulnerabilities}, {Gate: StepGateBudget, Check: GateErrorBudget}}
+	op := OperationObject{Metadata: ObjectMeta{Name: "ship", UID: "u1"}}
+	a := ApprovalSpec{Operation: "ship", OperationUID: "u1", IntentDigest: "sha256:i", Decision: AcceptUnknown, Note: "n", By: "dana", Accepts: accepts}
+	p := NewApprovalRecord(RecordStage{Name: "prod"}, "sha256:a", op, a, ApprovalSigner{Kind: SignerPerson}, "2026-12-30T10:00:00Z").Predicate
+	if !p.Says(a) {
+		t.Fatal("a view of its own record does not say what it says")
+	}
+	for name, change := range map[string]func(*ApprovalSpec){
+		"fewer": func(v *ApprovalSpec) { v.Accepts = accepts[:1] },
+		"none":  func(v *ApprovalSpec) { v.Accepts = nil },
+		"more": func(v *ApprovalSpec) {
+			v.Accepts = append(append([]UnknownCheck{}, accepts...), UnknownCheck{Gate: StepGateWindow, Check: "freeze"})
+		},
+		"other": func(v *ApprovalSpec) {
+			v.Accepts = []UnknownCheck{accepts[0], {Gate: StepGateVerify, Check: "pacto.runtime"}}
+		},
+		"decision": func(v *ApprovalSpec) { v.Decision = Approve },
+		"note":     func(v *ApprovalSpec) { v.Note = "other" },
+	} {
+		v := a
+		change(&v)
+		if p.Says(v) {
+			t.Errorf("%s: a view that differs from its signed record says what it says", name)
+		}
+	}
 }

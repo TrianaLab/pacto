@@ -535,14 +535,16 @@ member_apply() {
     id="$(intent "$digest")"
     if [ -n "$id" ] && [[ "$APPROVED" != *" $id "* ]]; then
       APPROVED+="$id "
-      joinsign_person "plan-$run-$1" member approve-intent -email bob@acme.test -intent "$id"
+      # shellcheck disable=SC2046  # one flag per word
+      joinsign_person "plan-$run-$1" member approve-intent -email bob@acme.test -intent "$id" -decision approve $(intent_accept_flags "$id" approve)
     fi
     while read -r row; do
       [ -n "$row" ] || continue
       id="${row%% *}"
       [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
-      joinsign_person "held-$run-$1" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
+      # shellcheck disable=SC2046  # one flag per word
+      joinsign_person "held-$run-$1" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }" $(intent_accept_flags "$id" "${row#* }")
     done < <(held_rows)
   }
   for i in $(seq 1 300); do
@@ -589,7 +591,8 @@ member_provisions_settle() {
       id="${row%% *}"
       [[ "$APPROVED" != *" $id "* ]] || continue
       APPROVED+="$id "
-      joinsign_person "prov-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }"
+      # shellcheck disable=SC2046  # one flag per word
+      joinsign_person "prov-$i" member approve-intent -email bob@acme.test -intent "$id" -decision "${row#* }" $(intent_accept_flags "$id" "${row#* }")
     done < <(vc -n "$ENV" get operations.delivery.pacto.trianalab.io -o json 2>/dev/null | jq -r --arg s "$SVC-$ENV" \
       '.items[] | select(.spec.type == "delivery.pacto.trianalab.io/provision" and .spec.stage == $s and .status.phase == "Held" and .status.intentRecord.ref != null)
       | "\(.status.intentRecord.ref) \(.status.plan.floor.decision // "approve")"')

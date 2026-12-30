@@ -834,7 +834,7 @@ steps:
         cluster: b
         save: OLD_PROMOTE
         because: checkout 1.0.0's promote waits for a person
-      - pacto: [delivery, approve, "${OLD_PROMOTE}", -n, "${OTHER_NS}", --keyless=false, --decision, accept-unknown, --note, "1.0.1 follows"]
+      - pacto: [delivery, approve, "${OLD_PROMOTE}", -n, "${OTHER_NS}", --keyless=false, --decision, accept-unknown, "${acceptFlags:${OTHER_NS}/${OLD_PROMOTE}/accept-unknown}", --note, "1.0.1 follows"]
         as: person:carol:${OTHER_NS}
         cluster: b
         because: carol keeps checkout 1.0.0 unverified, so its promote concludes

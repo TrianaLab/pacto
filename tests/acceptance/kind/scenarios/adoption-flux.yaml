@@ -132,7 +132,7 @@ macros:
   # approve: alice, a person in team-payments with a fresh login, approves
   # op; saves the Approval's name (APPROVAL) once op's status records it.
   approve:
-    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, --note, the adoption kind run approves]
+    - pacto: [delivery, approve, "${op}", -n, "${APP_NS}", --delivery-namespace, "${DNS}", --keyless=false, --decision, approve, "${acceptFlags:${APP_NS}/${op}/approve}", --note, the adoption kind run approves]
       as: person:alice:team-payments
       because: alice approves ${APP_NS}/${op}
     - wait:

@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/ociindex/registry"
@@ -53,15 +54,33 @@ func newAuditSource(paths []string, verdict func(ctx context.Context, path, dige
 	ix := ociindex.New(reg, ociindex.Options{Verdict: func(ctx context.Context, path string, d ociindex.Descriptor) string {
 		return verdict(ctx, path, judged(d.ArtifactType, d.Digest, d.Subject))
 	}})
-	return &auditSource{index: ix, reader: &auditlog.Reader{Index: ix, Paths: paths}, check: func(ctx context.Context, e auditlog.Event) (bool, string, error) {
+	return &auditSource{index: ix, reader: &auditlog.Reader{Index: ix, Paths: paths}, check: func(ctx context.Context, e auditlog.Event) (auditlog.Recheck, error) {
 		path := e.Registry + "/" + e.Repository
-		if _, err := reg.Manifest(ctx, path, e.Digest); errors.Is(err, errdef.ErrNotFound) {
-			return false, "", nil
+		d, err := reg.Manifest(ctx, path, e.Digest)
+		if errors.Is(err, errdef.ErrNotFound) {
+			return auditlog.Recheck{}, nil
 		} else if err != nil {
-			return false, "", err
+			return auditlog.Recheck{}, err
 		}
-		return true, verdict(ctx, path, judged(e.Kind, e.Digest, e.Subject)), nil
+		r := auditlog.Recheck{Present: true, Verdict: verdict(ctx, path, judged(e.Kind, e.Digest, e.Subject))}
+		if d.Annotations[deliveryrecord.AnnPredicateType] == delivery.PredicateApproval {
+			r.Signed = true
+			if r.Accepted, err = auditApprovalAccepted(ctx, path, e.Digest); err != nil {
+				return auditlog.Recheck{}, err
+			}
+		}
+		return r, nil
 	}}
+}
+
+// auditApprovalAccepted is what the signed approval record at path@digest accepts, read from its statement (the
+// verdict judges its signature apart): the truth an exported row's accepted is checked against. Tests swap it.
+var auditApprovalAccepted = func(ctx context.Context, path, digest string) ([]string, error) {
+	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
+	if err != nil {
+		return nil, err
+	}
+	return app.ApprovalAcceptedAt(ctx, repo, digest)
 }
 
 // judged is the digest whose signatures an Audit log entry's verdict reads: a

@@ -633,7 +633,8 @@ steps:
           person: approve-150
           command: approve-intent
           trust: member
-          args: [-email, bob@acme.test, -intent, "${INTENT}"]
+          cluster: member
+          args: [-email, bob@acme.test, -intent, "${INTENT}", -decision, approve, "${acceptFlags:${APP}/${OP}/approve}"]
       - use: concluded
         with: {outcome: Succeeded}
       - wait:

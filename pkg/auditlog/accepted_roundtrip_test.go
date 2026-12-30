@@ -68,14 +68,35 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 // TestAcceptedWords: a decision that accepted nothing says nothing more; one unknown reads by its gate's one label.
 func TestAcceptedWords(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                       "",
-		"vuln/prod-vulns":        "accepting the unknown of the vulnerability check gate (prod-vulns)",
-		"waves/pacto.waves":      "accepting the unknown of the progressive rollout gate (pacto.waves)",
-		"pacto.something":        "accepting the unknown pacto.something",
-		"verify/a,window/freeze": "accepting the unknowns of the verification gate (a) and of the change window gate (freeze)",
+		"":                             "",
+		"vuln/prod-vulns":              "accepting the unknown of the vulnerability check gate (prod-vulns)",
+		"waves/pacto.waves":            "accepting the unknown of the progressive rollout gate (pacto.waves)",
+		"pacto.something":              "accepting the unknown pacto.something",
+		`["verify/a","window/freeze"]`: "accepting the unknowns of the verification gate (a) and of the change window gate (freeze)",
 	} {
 		if got := AcceptedWords(acceptedOf(in)); got != want {
 			t.Errorf("AcceptedWords(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// TestAcceptedSurvivesItsCodecs: a check whose name holds a comma reads back whole from the index annotation
+// (delivery.AcceptedAnnotation) and from both export formats, so every surface names the same unknowns the signed
+// record names.
+func TestAcceptedSurvivesItsCodecs(t *testing.T) {
+	accepts := []delivery.UnknownCheck{{Gate: delivery.StepGateVuln, Check: "scan,nightly"}, {Check: "pacto.something"}}
+	names := delivery.UnknownNames(accepts)
+	if got := acceptedOf(delivery.AcceptedAnnotation(accepts)); !slices.Equal(got, names) {
+		t.Fatalf("annotation reads back %q, want %q", got, names)
+	}
+	for _, format := range []string{FormatNDJSON, FormatCSV} {
+		var b strings.Builder
+		if err := Write(&b, format, []Event{{Digest: "sha256:a", Verdict: VerdictVerified, Accepted: names}}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadExport(strings.NewReader(b.String()))
+		if err != nil || len(got) != 1 || !slices.Equal(got[0].Accepted, names) {
+			t.Fatalf("%s export reads back %+v %v, want %q", format, got, err, names)
 		}
 	}
 }

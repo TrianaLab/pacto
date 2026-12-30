@@ -562,7 +562,7 @@ steps:
             get: {kind: operation, name: "${RESTORE_OP}", namespace: "${APP_NS}"}
             expect: {json: [{path: "{.status.phase}", equals: Held}]}
             because: the restore ${RESTORE_OP} waits for a person
-      - pacto: [delivery, approve, "${RESTORE_OP}", -n, "${APP_NS}", --keyless=false, --decision, approve, --note, the kind run approves the restore]
+      - pacto: [delivery, approve, "${RESTORE_OP}", -n, "${APP_NS}", --keyless=false, --decision, approve, "${acceptFlags:${APP_NS}/${RESTORE_OP}/approve}", --note, the kind run approves the restore]
         as: person:carol:${APP_NS}
         because: carol approves the restore ${RESTORE_OP}
       - wait:

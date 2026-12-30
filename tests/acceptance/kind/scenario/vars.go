@@ -10,8 +10,11 @@ import (
 
 // scope resolves ${NAME} against, in order: macro parameters (innermost
 // first), saved values, the scenario's vars and the process environment.
-// ${NAME:-default} falls back to default; ${ref:X} and ${kinds:GROUP} are
-// resolver functions; $$ is a literal $. An undefined name is an error, never
+// ${NAME:-default} falls back to default; ${ref:X}, ${kinds:GROUP} and
+// ${accepts:NS/OP/DECISION} (the unknowns a decision on an Operation
+// accepts, as JSON) are resolver functions; an argv element that is exactly
+// ${acceptFlags:NS/OP/DECISION} splats into their --accept-unknown flags
+// (Runner.acceptFlags); $$ is a literal $. An undefined name is an error, never
 // an empty string: a typo fails where it is, not three steps later.
 type scope struct {
 	params []map[string]string

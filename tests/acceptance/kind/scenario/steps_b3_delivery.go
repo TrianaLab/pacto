@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 )
 
 // The delivery steps of batch 3 (delivery.sh approve_as, decide, move_level
@@ -83,7 +85,8 @@ func (p *personLoginStep) Run(ctx context.Context, r *Runner, s *scope, _ Action
 }
 
 // approveAs creates, as user in group with a fresh login, the Approval of
-// decision (the plan's when empty) on the Operation ns/name.
+// decision (the plan's when empty) on the Operation ns/name, accepting the
+// unknowns its floor asks (floorAccepts).
 func (r *Runner) approveAs(ctx context.Context, s *scope, user, group, ns, name, decision, note string) error {
 	op, err := r.kubeJSON(ctx, s, "operation", name, "-n", ns)
 	if err != nil {
@@ -116,12 +119,14 @@ func (r *Runner) approveAs(ctx context.Context, s *scope, user, group, ns, name,
 		return fail("kubectl auth whoami names the groups of %s", who.combined(), user)
 	}
 	uid := str(op, "metadata", "uid")
+	raw, _ := json.Marshal(op)
+	accepts := append([]delivery.UnknownCheck{}, floorAccepts(raw, decision)...)
 	approval := map[string]any{
 		"apiVersion": "delivery.pacto.trianalab.io/v1", "kind": "Approval",
 		"metadata": map[string]any{"generateName": name + "-", "ownerReferences": []any{map[string]string{
 			"apiVersion": "delivery.pacto.trianalab.io/v1", "kind": "Operation", "name": name, "uid": uid}}},
 		"spec": map[string]any{"operation": name, "operationUID": uid, "intentDigest": str(op, "spec", "intentDigest"),
-			"decision": decision, "note": note, "by": user, "authTime": at, "groups": w.Status.UserInfo.Groups},
+			"decision": decision, "note": note, "by": user, "authTime": at, "groups": w.Status.UserInfo.Groups, "accepts": accepts},
 	}
 	b, _ := json.Marshal(approval)
 	if res := r.runIn(ctx, s, "", env, string(b), "kubectl", "-n", ns, "create", "-f", "-"); !res.ok() {

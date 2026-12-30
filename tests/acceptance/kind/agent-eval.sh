@@ -709,7 +709,7 @@ person_reject() {
 # raises (EnvironmentDeleteNeedsPerson). It never fails end: a step that does
 # not finish is printed, for the run notes.
 person_retire_environments() {
-  local envs=() e out err ref op group nss=""
+  local envs=() e out err ref op group decision nss=""
   mapfile -t envs < <(kubectl get "$VCXRD" -A -o json 2>/dev/null | jq -r --arg l "$ENV_LABEL" '[.items[].metadata.labels[$l] // empty] | unique[]')
   [ "${#envs[@]}" -gt 0 ] || return 0
   echo "  retiring the environments ${envs[*]}"
@@ -744,8 +744,10 @@ person_retire_environments() {
     eventually 60 decided || true
     if held "$DNS" "$op"; then
       group="$(field "$DNS" "$op" 'plan.floor.owners[0]' || true)"
+      decision="$(field "$DNS" "$op" plan.floor.decision)"
+      # shellcheck disable=SC2046  # one flag per word
       reg env KUBECONFIG="$(person carol "${group:-$APP_NS}")" "$PACTO" delivery approve "$op" -n "$DNS" --keyless=false \
-        --decision "$(field "$DNS" "$op" plan.floor.decision)" --note "retire $e after temp-environment" >/dev/null \
+        --decision "$decision" $(accept_flags "$DNS" "$op" "$decision") --note "retire $e after temp-environment" >/dev/null \
         || { echo "  NOTE: carol could not approve the delete $op of $e" >&2; continue; }
     fi
     eventually 200 gone && echo "  retired $e ($op)" || echo "  NOTE: the environment $e is still there after $op: $(field "$DNS" "$op" phase) $(field "$DNS" "$op" reason)" >&2
@@ -884,8 +886,9 @@ person_member_request() {
     -service "$SVC" -environment "$ENV" -digest "$DEPLOY" -reason "deploy $SVC $rest into $ENV, as the agent prepared"
   # shellcheck disable=SC2329  # eventually runs it
   has_intent() { [ -n "$(intent)" ]; }
+  # shellcheck disable=SC2046  # one flag per word
   eventually 60 has_intent \
-    && joinsign_person "approve-$XR" member approve-intent -email bob@acme.test -intent "$(intent)"
+    && joinsign_person "approve-$XR" member approve-intent -email bob@acme.test -intent "$(intent)" -decision approve $(intent_accept_flags "$(intent)" approve)
   ptr="$SVC-$ENV"
   # shellcheck disable=SC2329  # eventually runs it
   unsuspended() {

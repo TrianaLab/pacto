@@ -225,18 +225,25 @@ func TestAuditExportRefusesPastTheCap(t *testing.T) {
 }
 
 func TestAuditVerifyAgain(t *testing.T) {
-	check := func(_ context.Context, e auditlog.Event) (bool, string, error) {
+	check := func(_ context.Context, e auditlog.Event) (auditlog.Recheck, error) {
 		switch e.Digest {
 		case "gone":
-			return false, "", nil
+			return auditlog.Recheck{}, nil
 		case "down":
-			return false, "", errors.New("timeout")
+			return auditlog.Recheck{}, errors.New("timeout")
+		case "accepts":
+			return auditlog.Recheck{Present: true, Verdict: auditlog.VerdictVerified, Signed: true, Accepted: []string{"vuln/pacto.vulnerabilities"}}, nil
 		}
-		return true, auditlog.VerdictVerified, nil
+		return auditlog.Recheck{Present: true, Verdict: auditlog.VerdictVerified}, nil
 	}
 	srv := statsServer(t, Options{Audit: auditReader(t), AuditCheck: check})
-	for digest, want := range map[string]string{"held": `"held":true`, "gone": "no longer", "down": `"verdict":"unknown"`} {
-		body := `{"registry":"r.io","repository":"x","digest":"` + digest + `","verdict":"verified"}`
+	for body, want := range map[string]string{
+		`"digest":"held"`: `"held":true`, `"digest":"gone"`: "no longer", `"digest":"down"`: `"verdict":"unknown"`,
+		`"digest":"accepts","accepted":["vuln/pacto.vulnerabilities"]`: `"held":true`,
+		`"digest":"accepts"`: "the signed record accepts",
+	} {
+		digest := body
+		body = `{"registry":"r.io","repository":"x",` + body + `,"verdict":"verified"}`
 		resp, err := http.Post(srv.URL+"/api/audit/verify", "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)

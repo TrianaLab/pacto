@@ -975,12 +975,11 @@ func unknownsNamed(values []string, want []delivery.UnknownCheck) []delivery.Unk
 	out := make([]delivery.UnknownCheck, 0, len(values))
 	for _, v := range values {
 		named := slices.DeleteFunc(slices.Clone(want), func(u delivery.UnknownCheck) bool { return u.String() != v && u.Check != v })
-		gate, check, ok := strings.Cut(v, "/")
 		switch {
 		case len(named) == 1:
 			out = append(out, named[0])
-		case ok:
-			out = append(out, delivery.UnknownCheck{Gate: gate, Check: check})
+		case strings.Contains(v, "/"):
+			out = append(out, delivery.ParseUnknownName(v))
 		default:
 			out = append(out, delivery.UnknownCheck{Gate: delivery.GateTypeOf(delivery.Verdict{Gate: v}), Check: v})
 		}
@@ -994,11 +993,7 @@ func acceptingSaid(accepts []delivery.UnknownCheck) string {
 	if len(accepts) == 0 {
 		return ""
 	}
-	names := make([]string, len(accepts))
-	for i, u := range accepts {
-		names[i] = u.String()
-	}
-	return ", accepting " + words.Count(len(accepts), "unknown", "unknowns") + ": " + strings.Join(names, ", ")
+	return ", accepting " + words.Count(len(accepts), "unknown", "unknowns") + ": " + strings.Join(delivery.UnknownNames(accepts), ", ")
 }
 
 func newDeliveryExplainCommand(v *viper.Viper, d deps) *cobra.Command {

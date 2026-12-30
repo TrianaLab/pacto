@@ -583,8 +583,8 @@ func (s *Server) stubProvidersForSchemaExport() {
 	s.opts.Declare = schemaDeclarer{}
 	s.opts.CreateService = schemaCreator{}
 	s.opts.Audit = &auditlog.Reader{}
-	s.opts.AuditCheck = func(context.Context, auditlog.Event) (bool, string, error) {
-		return false, "", errors.New("schema export only")
+	s.opts.AuditCheck = func(context.Context, auditlog.Event) (auditlog.Recheck, error) {
+		return auditlog.Recheck{}, errors.New("schema export only")
 	}
 	// The block write routes call the writer only inside their handlers, so a
 	// nil BlockWriter embedded in a struct registers them with no method to keep.
