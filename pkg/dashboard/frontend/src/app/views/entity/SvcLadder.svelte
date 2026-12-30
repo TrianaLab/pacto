@@ -3,7 +3,8 @@
   import { glyphOf } from '../../data/states.ts';
   import FactList from '../../kit/FactList.svelte';
   import FactFig from '../../kit/FactFig.svelte';
-  import { fact, factSaid } from '../../data/facts.registry.ts';
+  import { fact, factSaid, atHomeOf } from '../../data/facts.registry.ts';
+  import { nav } from '../../ui.svelte.ts';
   import { figAttrs } from '../../data/figures.ts';
   // A service's delivery ladder near the top of its page (#600 M15h): each environment rung in promotion order, the gate on
   // the step into it, the version and compliance of what runs there and its clusters. Each rung has one link, to its Stage (r5 M4); when Pacto
@@ -20,6 +21,8 @@
   const L = $derived(ladderRows(m));
   // how many environments: the served fact (pkg/facts service.environments: its Stages', else where its targets run)
   const EF = $derived(fact('service.environments', { object: m.name }));
+  // one figure, one place: the count is the service page's (its home); a Stage's page names the section and draws the boxes
+  const atHome = $derived((void nav.hash, atHomeOf('service.environments', location.hash || '#/')));
   // R17-03 (rule 7, ladders.service<ladders): the ladders this service follows, served (pkg/facts ladders over the service):
   // the one set its page, its Stage page and Delivery draw, never the one ladder the drawing below happens to lay out
   const LF = $derived(fact('ladders', { service: m.name }));
@@ -30,7 +33,7 @@
   // the decision page and the Stage list, changeGates); the ladder's name stays off the heading
 </script>
 
-{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><!-- text diet (2026-12-29): the heading names the section; its order is the boxes' own and said in its tooltip --><h2 id="s-lad" class="h4" title={L.ladder ? 'In the order a new version moves through them' : 'Pacto reads no order for them'}>{title} <span class="more"><span {...figAttrs('service.environments', m.name)}><FactFig f={EF} /></span></span></h2>{#if note}<p class="callout info" data-svc-undelivered>{note} <a href="#/build/path">See the path to production</a></p>{/if}{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
+{#if L}<section class="sec svc-lad" aria-labelledby="s-lad"><!-- text diet (2026-12-29): the heading names the section; its order is the boxes' own and said in its tooltip --><h2 id="s-lad" class="h4" title={L.ladder ? 'In the order a new version moves through them' : 'Pacto reads no order for them'}>{title}{#if atHome}{' '}<span class="more"><span {...figAttrs('service.environments', m.name)}><FactFig f={EF} /></span></span>{/if}</h2>{#if note}<p class="callout info" data-svc-undelivered>{note} <a href="#/build/path">See the path to production</a></p>{/if}{#if L.from === 'targets'}<p class="more">{L.why}</p>{/if}
   <section class="more svc-lads" aria-label="The ladders {m.name} follows">{#if LF.state === 'known' && !LF.total}Follows no ladder{:else}Follows <FactList k="ladders" at={{ service: m.name }} page="slp" label="the ladders {m.name} follows" tag="div">{#snippet list(rs)}<span data-state-of="ladders:{m.name}" data-state-word={rs.map(rowText).sort().join(', ')}>{rs.map(rowText).join(', ')}</span>{/snippet}</FactList>{/if}</section>
   <!-- RC12: the environments drawn are a page of the served service.environments rows (kit/FactList), in the ladder's order; one
        the ladder does not place is named after them -->

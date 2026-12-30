@@ -193,11 +193,15 @@ export const factDef = (k: FactKey): FactDef => REGISTRY[k] as FactDef;
 // homes.go, written to testdata/facts-homes.json by TestHomesGolden). Every other screen links there with no number, or
 // draws the identical fact (same key and scope) through FactFig; fact-divergence rule 8 holds the rendered pages to it
 import HOMES_JSON from './testdata/facts-homes.json' with { type: 'json' };
+import { pageKey } from '../pageKey.ts';
 export const HOMES: Readonly<Record<string, string>> = HOMES_JSON;
 export const homeOf = (k: FactKey): string => HOMES[k];
-// atHomeOf: whether a page's path (no query) is key's home or one of its own sub-pages: a shared component (Delivery's
+// atHomeOf: whether a page's address shows key's home, by the router's one same-page rule (pageKey: a page's tabs are that
+// page, its query its filter; a home's ":name" is any one object, a trailing "*" any rest): a shared component (Delivery's
 // environment panel, drawn on Delivery and on Build's map) draws a figure only where the key is counted
-export const atHomeOf = (k: FactKey, path: string): boolean => { const h = HOMES[k] ?? ''; const p = path.split('?')[0]; return !!h && (p === h || (h !== '#/' && p.startsWith(h + '/'))); };
+const segsOf = (hash: string) => pageKey(hash.replace(/^#/, '').split('?')[0] || '/').split('/');
+export const atHomeOf = (k: FactKey, path: string): boolean => { const h = HOMES[k]; if (!h) return false; const a = segsOf(path), b = segsOf(h); const rest = b.at(-1) === '*' && b.length > 1;
+  if (rest) b.pop(); return (rest ? a.length >= b.length : a.length === b.length) && b.every((s, i) => s === a[i] || (s.startsWith(':') || s === '*') && !!a[i]); };
 
 // metricFact: the registry key of a metric (/api/stats metric name), so every tile, chart and drill of it carries one key
 export const metricFact = (m: string): FactKey | undefined => (`metric.${m}` in REGISTRY ? (`metric.${m}` as FactKey) : undefined);

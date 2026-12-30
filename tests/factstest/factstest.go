@@ -8,6 +8,7 @@ package factstest
 import (
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -184,7 +185,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 			f := compute(k, s)
 			byScope[fmt.Sprint(s)] = append(byScope[fmt.Sprint(s)], k)
 			if s == (facts.Scope{}) {
-				fleetRows = set(f.Rows)
+				fleetRows = set(rowIDs(f.Rows))
 				continue
 			}
 			if fleetRows == nil {
@@ -196,7 +197,7 @@ func Check(t *testing.T, in facts.Input, sc Scopes, surfaces ...Surface) {
 				// here, never the reverse (its worst finding in a narrower scope is no worse than the fleet's)
 				within = set(compute("services.problem", facts.Scope{}).Rows)
 			}
-			for _, r := range f.Rows {
+			for _, r := range rowIDs(f.Rows) {
 				if !within[r] {
 					t.Errorf("%s %+v: row %q is not in the fleet's answer", k, s, r)
 					break
@@ -378,6 +379,19 @@ func objectScopes(sc Scopes) []facts.Scope {
 				seen[o] = true
 				out = append(out, facts.Scope{Object: o})
 			}
+		}
+	}
+	return out
+}
+
+// rowIDs is each row by what it names: a row that is a query string naming an id (an advisory) is that id, since what it
+// says of the id is counted over the row's own scope (an advisory over one cluster counts that cluster's services)
+func rowIDs(rows []string) []string {
+	out := make([]string, len(rows))
+	for i, r := range rows {
+		out[i] = r
+		if v, err := url.ParseQuery(r); err == nil && strings.Contains(r, "id=") && v.Get("id") != "" {
+			out[i] = "id=" + v.Get("id")
 		}
 	}
 	return out

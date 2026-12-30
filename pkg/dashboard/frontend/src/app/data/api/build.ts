@@ -62,7 +62,7 @@ export function checkKinds(onStep: readonly Pick<Gate, 'type' | 'block' | 'state
 export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block' | 'threshold'>, v?: Record<string, unknown>): string {
   const th = g.threshold;
   switch (g.type) {
-    case 'readiness': { const n = typeof v?.minScore === 'number' ? v.minScore : th?.minScore; return n == null ? 'unknown' : `${n}${th?.maxScore != null && typeof v?.minScore !== 'number' ? ` to ${th.maxScore}` : ''}`; }
+    case 'readiness': { const n = typeof v?.minScore === 'number' ? v.minScore : th?.minScore; const to = th?.maxScore != null && typeof v?.minScore !== 'number' ? th.maxScore : null; return n == null ? 'unknown' : to != null ? `scores ${n} to ${to}` : `score ${n}`; }
     case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => (isTeamKey(w) ? teamSaid(w) : w.replace(/^(role|user):/, '$1 '))).join(', ') : 'any person'; }
     case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : th?.waves; return n == null ? 'unknown' : `${n} waves`; }
     case 'budget': return th?.budgetMin == null ? 'unknown' : `${th.budgetMin}% left`;

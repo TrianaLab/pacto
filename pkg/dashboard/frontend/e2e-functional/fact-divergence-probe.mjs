@@ -29,7 +29,8 @@ const CASES = [
   [7, 'an environment draws Stages to look at with no way to them', [{ route: '#/delivery', html: `<p>${fig('environment.attention', 13, '{"object":"prod"}')} to look at</p>` }], {}, true],
   [7, 'an environment draws Stages to look at as a link to them', [{ route: '#/delivery', html: `<p><a href="#/delivery?focus=env:prod">${fig('environment.attention', 13, '{"object":"prod"}')} to look at</a></p>` }], {}, false],
   [7, 'a heading draws Stages to look at over its own list of links to each', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention"><li><a href="#/stages/a/prod">a</a></li><li><a href="#/stages/b/prod">b</a></li></ul></section>` }], {}, false],
-  [7, 'a heading draws Stages to look at over rows that open nothing', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention"><li>a</li><li>b</li></ul></section>` }], {}, true],
+  [7, 'a heading draws Stages to look at over rows that open nothing', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention" data-fact-at='{"object":"prod"}'><li>a</li><li>b</li></ul></section>` }], {}, true],
+  [7, 'a heading draws Stages to look at over its own list, one row of which opens nothing', [{ route: '#/delivery', html: `<section><h3>To look at ${fig('environment.attention', 2, '{"object":"prod"}')}</h3><ul data-fact-list="environment.attention" data-fact-at='{"object":"prod"}'><li><a href="#/stages/a/prod">a</a></li><li>b</li></ul></section>` }], {}, true],
   [7, 'one request reads two states on two pages', [{ route: '#/offerings/requests', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Creating">cache · Creating, step 3 of 4</span></li></ul>' }, { route: '#/services/a', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">Claimed, not created</span></li></ul>' }], {}, true],
   [7, 'one request reads one state on two pages', [{ route: '#/offerings/requests', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">x</span></li></ul>' }, { route: '#/services/a', html: '<ul><li><span data-state-of="request:a/cache" data-state-word="Claimed, not created">y</span></li></ul>' }], {}, false],
   [7, 'a canvas disc shows part of its domain without saying so', [{ route: '#/', html: `<canvas data-groups='[{"key":"payments","kind":"domain","n":29,"of":32,"said":"29 services"}]'></canvas>` }], {}, true],
@@ -100,15 +101,49 @@ const CASES = [
   [8, 'a figure is judged where its route landed: #/clusters lands on the clusters home', [{ route: '#/clusters', landed: '#/sources/clusters', html: `<p>${fig('clusters.listed', 6)}</p>` }], {}, false],
   [8, 'a figure on a route that lands away from its home is still a stray', [{ route: '#/clusters', landed: '#/delivery', html: `<p>${fig('clusters.listed', 6, '{"team":"payments"}')}</p>` }], {}, true],
   [8, 'a population over one object is at home on that object\'s page', [{ route: '#/domains/payments', html: `<p>${fig('services.error', 4, '{"domain":"payments"}')}</p>` }], {}, false],
-  [8, 'a drawing that declares its key draws its numbers at that key\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, false],
-  [8, 'a drawing that declares its key draws bare numbers away from that key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><p>payments 29%</p></figure>' }], {}, true],
+  [8, 'a drawing that declares its key draws its numbers at that key\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><svg width="200" height="40"><text x="4" y="20">payments 29%</text></svg></figure>' }], {}, false],
+  [8, 'a drawing that declares its key draws bare numbers away from that key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><svg width="200" height="40"><text x="4" y="20">payments 29%</text></svg></figure>' }], {}, true],
+  // the exemption covers what the drawing draws, never its caption, foot, aside or prose (W1 audit)
+  [8, 'a drawing\'s caption answer draws a count at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><figcaption><h2>Q</h2><span class="fa">3 services</span></figcaption></figure>' }], {}, true],
+  [8, 'a drawing\'s foot draws a count at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><div class="fbody"><div class="fmain"><svg width="200" height="40"><text x="4" y="20">29%</text></svg></div><aside class="faside">12 services</aside></div><p class="ffoot">4 teams</p></figure>' }], {}, true],
+  [8, 'a bar chart\'s values at its declared key\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><ol class="bars hb"><li><a href="#/teams/a">a</a><span class="bar"></span><span class="v">29%</span></li></ol></figure>' }], {}, false],
+  [8, 'a bar chart\'s row label draws a count beside its value', [{ route: '#/metrics', html: '<figure data-fig-home="match"><ol class="bars hb"><li><a href="#/teams/a">12 services</a><span class="bar"></span><span class="v">29%</span></li></ol></figure>' }], {}, true],
+  [8, 'a legend draws a count at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="metric.clear"><ul class="legend"><li><span class="legend-l">Clear <b>89</b></span></li></ul></figure>' }], {}, true],
+  [8, 'a fact said in words wrapped on two lines of a drawing\'s label', [{ route: '#/?drill=checks%3Aa', html: '<svg width="300" height="60"><text x="4" y="20"><tspan x="4">2 problems, 1 finding</tspan><tspan x="4" dy="1.2em">Pacto can\'t tell</tspan></text></svg>', said: [{ key: 'drill.error', scope: { object: 'a' }, total: 2, text: '2 problems' }, { key: 'drill.unknown', scope: { object: 'a' }, total: 1, text: "1 finding Pacto can't tell" }] }], {}, false],
+  [8, 'the drill body draws a count', [{ route: '#/?drill=checks%3Aa', html: '<div class="drill-body" data-fig-home="drill"><p>12 services call it</p></div>' }], {}, true],
+  [8, 'a declared family with no exact key draws at its one home', [{ route: '#/services/a/changes', html: '<figure data-fig-home="impact"><svg width="200" height="40"><text x="4" y="20">3</text></svg></figure>' }], {}, false],
+  [8, 'a declared family whose keys live on several homes', [{ route: '#/', html: '<figure data-fig-home="sbom"><svg width="200" height="40"><text x="4" y="20">3</text></svg></figure>' }], {}, true],
+  // ranges and "now": only a workload's replicas and a readiness score are values
+  [8, 'a range of services', [{ route: '#/', html: '<p>3 to 12 services moved</p>' }], {}, true],
+  [8, 'a page of services written as a range', [{ route: '#/', html: '<p>Showing 12 to 40 services</p>' }], {}, true],
+  [8, 'a range of services with a dash', [{ route: '#/', html: '<p>Services 12–40</p>' }], {}, true],
+  [8, 'a workload\'s replica range and its replicas now', [{ route: '#/services/a', html: '<p>Scaling 0 to 12 replicas, 3 now</p>' }], {}, false],
+  [8, 'a count followed by now', [{ route: '#/', html: '<p>services 12 now</p>' }], {}, true],
+  [8, 'now N of M services', [{ route: '#/', html: '<p>now 12 of 40 services</p>' }], {}, true],
+  [8, 'reaches N services', [{ route: '#/', html: '<p>the change reaches 12 services</p>' }], {}, true],
+  [8, 'a readiness minimum and the score now', [{ route: '#/stages/a/prod', html: '<p>Moves on when readiness reaches 80 (now 72 of 80)</p>' }], {}, false],
+  // a currency is one the cost lens formats; a quoted span exempt is one token (an address, a field value)
+  [8, 'three capitals beside a count on Metrics', [{ route: '#/metrics', html: '<p>12 SLO breached</p>' }], {}, true],
+  [8, 'a spend in a currency on Metrics', [{ route: '#/metrics', html: '<p>EUR 1,200 last 30d</p>' }], {}, false],
+  [8, 'a count inside quotes', [{ route: '#/', html: '<p>Asked "4 services"</p>' }], {}, true],
+  [8, 'an address inside quotes', [{ route: '#/build/path', html: '<p>Opened "ins:test>prod:1"</p>' }], {}, false],
+  // a home is a page by the router's same-page rule: its tabs, never its object pages
+  [8, 'a catalog figure on one offering\'s page', [{ route: '#/offerings/cache', html: `<p>${fig('offerings.declared', 5, '{"team":"payments"}')}</p>` }], {}, true],
+  [8, 'a Delivery figure on a Delivery tab', [{ route: '#/delivery/stages', html: `<p>${fig('delivery.stages', 5, '{"team":"payments"}')}</p>` }], {}, false],
+  // scope homes: the one object named, never another of its kind
+  [8, 'a domain\'s population on another domain\'s page', [{ route: '#/domains/orders', html: `<p>${fig('services.error', 4, '{"domain":"payments"}')}</p>` }], {}, true],
+  [8, 'a cluster\'s population on another cluster\'s page', [{ route: '#/clusters/us-prod', html: `<p>${fig('services.error', 2, '{"cluster":"eu-prod"}')}</p>` }], {}, true],
+  [8, 'a cluster\'s population on its cluster\'s page', [{ route: '#/clusters/eu-prod', html: `<p>${fig('services.error', 2, '{"cluster":"eu-prod"}')}</p>` }], {}, false],
+  [8, 'a cluster\'s population two segments under its cluster\'s page', [{ route: '#/clusters/eu-prod/x/y', html: `<p>${fig('services.error', 2, '{"cluster":"eu-prod"}')}</p>` }], {}, false],
+  [8, 'an environment\'s population on a service page of that name', [{ route: '#/services/prod', html: `<p>${fig('environment.attention', 2, '{"object":"prod"}')}</p>` }], {}, true],
+  [8, 'an offering\'s consumers on that offering\'s page', [{ route: '#/offerings/cache', html: `<p>${fig('offering.consumers', 2, '{"object":"cache"}')}</p>` }], {}, false],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
 for (const [rule, name, pages, ctx, fires] of CASES) {
   const read = [];
   for (const x of pages) {
-    await pg.setContent(`<div id="app">${x.html}</div>`);
+    await pg.setContent(`<div id="app">${x.html}</div>`); await pg.evaluate((h) => { location.hash = h; }, x.route.slice(1));
     await pg.evaluate((said) => { window.__pactoFactsSaid = () => said; }, x.said || []);
     const obs = await pg.evaluate(COLLECT); obs.toasts = x.toasts || []; obs.refreshLost = x.refreshLost || []; if (x.landing) obs.landing = x.landing; obs.landed = x.landed || x.route;
     // every served read judge needs is in the case (a probe that forgot one would pass for the wrong reason)

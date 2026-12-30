@@ -6,7 +6,7 @@
 // metric x window x scope to tile == drill length, and metrics.test.ts holds this list to the server's.
 import { factNow, EVERY_TEAM, type Fact, type FactScope as FactAt } from './fact.svelte.ts';
 import { metricFact } from './facts.registry.ts';
-import { fmt, plural } from '../kit/kit.ts';
+import { fmt } from '../kit/kit.ts';
 import { gateWords } from './verdict.ts';
 import { hoursOf, hoursText } from '../../lib/format.ts';
 import type { Metric, Window } from './api/ops.ts';
@@ -138,16 +138,14 @@ export function chipsOf(o: Obj, w = '90', label = '', envs: readonly string[] = 
   return c;
 }
 
-// recordsHeader: the one sentence above the run records of a figure, the same figure the tile says ("4 promotions
-// (deploy frequency), last 90 days, payments-api in prod"). A duration says its value over the promotions it is taken over
-// ("3.7 h typical lead time over 211 promotions"), never the record count as the figure (R7-03).
+// recordsHeader: the one sentence above the run records of a figure: which figure and its scope ("Promotions (deploy
+// frequency), last 90 days, payments-api in prod"). One figure, one place: the count is Metrics' (its home), so the records
+// page says which figure it lists, never its count; a duration says its value over the promotions it is taken over (R7-03)
 export type LeadFigure = { p50Seconds?: number | null; joined?: number } | null | undefined;
-export function recordsHeader(m: NonNullable<Metric>, total: number, chips: string[], lead?: LeadFigure) {
-  if (!METRIC[m].duration) return `${total} ${figureLabel(m, total)}, ${chips.join(', ')}`;
-  const n = lead?.joined ?? 0;
-  // R12-03: "over N" carries its reason: the promotions a lead time is taken over are those that joined a publish record,
-  // and the records listed beside them are those publish records
-  return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over ${plural(n, 'promotion')} that joined a publish record${total > n ? ` (the other ${total - n} listed are their publish records)` : ''}, ${chips.join(', ')}`;
+export function recordsHeader(m: NonNullable<Metric>, chips: string[], lead?: LeadFigure) {
+  const label = figureLabel(m, null);
+  if (!METRIC[m].duration) return `${label[0].toUpperCase()}${label.slice(1)}, ${chips.join(', ')}`;
+  return `${lead?.p50Seconds == null ? 'Unknown' : hoursText(lead.p50Seconds)} ${metricLabel(m, true)} over the promotions that joined a publish record, ${chips.join(', ')}`;
 }
 
 // hours as every lead time rounds them: one decimal under 10
@@ -182,7 +180,5 @@ export function runOutcomeWord(r: Run, metric = '') {
 export const runValueWord = (row: { leadSeconds?: number | null }, m: string) => (m === 'leadTime' && row.leadSeconds != null ? `lead time ${hoursText(row.leadSeconds)}` : '');
 
 // ── The delivered figures (round 1 U14, round 3 W09, R11-02): the server counts them (get-stats delivery, the records read) ──
-// rateSaid: a rate in words; a non-zero rate never reads 0% (4 of 8,878 is "under 1%"), no promotion reads null
-export const rateSaid = (c: { rate: number | null; bad: number }): string | null => (c.rate == null ? null : c.bad && c.rate === 0 ? 'under 1%' : `${c.rate}%`);
 // bucketUnit: the unit one chart bucket covers, the axis's own ("per day" under daily buckets, never "per week")
 export const bucketUnit = (B: readonly { days: number }[] | null | undefined): 'week' | 'day' => ((B ?? []).some((b) => b.days >= 7) ? 'week' : 'day');

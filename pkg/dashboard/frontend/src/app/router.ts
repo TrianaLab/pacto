@@ -5,6 +5,7 @@ import type { Component } from 'svelte';
 import { frame } from './data/frame.svelte.ts';
 import { BUILD_GOALS } from './kit/vocab.ts';
 import { builderHref, compareHref, declareDoor } from './kit/doors.ts';
+import { pageKey } from './pageKey.ts';
 // the tabs of a service page that are their own path (views/changes/changes.ts svcTabs)
 export const SVC_TAB_PATHS: readonly string[] = ['changes', 'history', 'cost'];
 
@@ -181,8 +182,7 @@ export const startHref = (goldenPath: string) => builderHref({ gp: goldenPath },
 export const adoptHref = declareDoor;
 export const pathOf = (hash = location.hash) => hash.replace(/^#/, '').split('?')[0] || '/';
 const queryOf = (hash = location.hash) => new URLSearchParams(hash.includes('?') ? hash.slice(hash.indexOf('?') + 1) : '');
-// The page an address shows: tabs of one page are one page, so changing tab keeps the page mounted.
-export const pageKey = (path: string) => path.replace(/^\/services\/([^/]+)\/(history|cost)\/?$/, '/services/$1').replace(/^\/delivery\/(history|published|stages|autonomy)\/?$/, '/delivery').replace(/^\/settings\/[a-z]+\/?$/, '/settings').replace(/^\/sources\/(touched|clusters|repositories)\/?$/, '/sources').replace(/\/$/, '');
+export { pageKey };
 // samePage: whether address a shows the page address b shows (its tabs, its query aside): the one test of "a link to the
 // page it is on" (D-168), so a tab's own path (a service's /history) never reads as another page
 export const samePage = (a: string, b = location.hash) => pageKey(pathOf(a)) === pageKey(pathOf(b));
