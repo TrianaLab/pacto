@@ -35,3 +35,18 @@ it('a bare figure leaves the words to its sentence, as it leaves its unit, and i
   expect(b.text).toBe('3');
   expect(b.title).toContain(ORG);
 });
+
+// every figure still read is busy, as kit/Waiting is, so a page never reports drawn while a '…' will still grow into its
+// words and move what sits beside it (stress build-path: the ladder legend's figures moved the legend after it drew)
+it('a figure still read marks itself busy, and an answered one is not', () => {
+  const d = document.createElement('p'); document.body.append(d);
+  apps.push(mount(FactFig, { target: d, props: { f: { state: 'loading', key: 'ladders.services' } } }));
+  flushSync();
+  expect(d.querySelector('.fact')!.getAttribute('aria-busy')).toBe('true');
+  for (const f of [F('ladders.services', {}, 'service'), fromWire({ key: 'ladders.services', known: false, rows: [], unit: 'service', scope: {}, asOf: '' })]) {
+    const e = document.createElement('p'); document.body.append(e);
+    apps.push(mount(FactFig, { target: e, props: { f } }));
+    flushSync();
+    expect(e.querySelector('.fact')!.hasAttribute('aria-busy')).toBe(false);
+  }
+});
