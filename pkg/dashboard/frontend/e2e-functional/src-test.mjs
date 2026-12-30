@@ -18,7 +18,9 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   await p.go('&as=pat#/sources/connect?kind=argocd&step=2');
   ok(/Choices/.test(await p.textContent('#app .pipe [aria-current="step"]')), `${T} Connect: Choices for Argo CD`);
   const ep = p.locator('#app input[data-f="ep"]'); await ep.fill('ftp://nope'); await ep.press('Enter'); await p.settle();
-  ok((await p.locator('#app .ferr[data-code="ParameterOutOfRange"]').count()) > 0 && /\S/.test(await p.textContent('#app .ferr[data-code]')) && /* the code rides on the message, which says it in plain words (raw-code) */ (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
+  // the server says which mistake it judges first (an ftp URL to a host outside sources.allowedHosts: HostNotAllowed, pkg/block
+  // checkSourceDoc), so the field shows that code, whichever it is
+  ok((await p.locator('#app #src-ep-e[data-code]:not([hidden])').count()) > 0 && /\S/.test(await p.textContent('#app #src-ep-e')) && /* the code rides on the message, which says it in plain words (raw-code) */ (await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === 'true', `${T} an invalid endpoint is refused with its code and blocks Next`);
   await p.locator('#app input[data-f="ep"]').fill('https://argocd.acme.example'); await p.locator('#app input[data-f="ep"]').press('Enter'); await p.settle(); // under the demo's sources.allowedHosts (*.acme.example)
   ok((await p.getAttribute('#app .flow-nav [data-next]', 'aria-disabled')) === null, `${T} a valid endpoint unblocks Next`);
   const named = await p.locator('#app input[data-f="name"]').inputValue();
@@ -36,7 +38,7 @@ for (const theme of ['light', 'dark']) for (const [w, h] of [[1440, 900], [390, 
   const man = await p.textContent('#app'); ok(!/eyJ|sk-[A-Za-z0-9]{8}/.test(man), `${T} the install never shows a secret`);
   if (theme === 'light') await p.scan(`${T} add-cluster`);
   if (await p.locator('#app a.btn', { hasText: 'Join' }).count()) { await p.locator('#app a.btn', { hasText: 'Join' }).first().click(); await p.settle(); ok(/Requested[\s\S]*Member installed[\s\S]*Approved[\s\S]*Joined/.test(await p.textContent('#app .join-life')) && await p.locator('#app .join-st').isVisible(), `${T} Join shows the join lifecycle and the member's state`); }
-  await p.go('#/sources/k8s-production'); ok(/What does k8s-production tell Pacto\?/.test(await p.textContent('#app')) && await p.locator('#app .aud-mini').count() === 1, `${T} a source page asks what it tells Pacto and has its Audit log section`);
+  await p.go('#/sources/k8s-production'); ok(/What does this source tell Pacto\?/.test(await p.textContent('#app')) && await p.locator('#app .aud-mini').count() === 1, `${T} a source page asks what it tells Pacto and has its Audit log section`);
   ok(!(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${T} no horizontal scroll`);
   await p.context().close();
 }

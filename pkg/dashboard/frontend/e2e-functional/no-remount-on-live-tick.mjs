@@ -22,10 +22,13 @@ const ZSEL = '[data-chz], [data-ev], .ch-blk, a[href*="focus="], .mt-st button, 
 const PSEL = ['[aria-haspopup]', '[aria-expanded="false"]', 'summary'].map((x) => `#app ${x}:not([aria-disabled=true]):not(.apb):not(.code-btn)`).join(', ');
 // in the page: mark what is open, tick, check
 const NRM = `window.__nrmTick = (ch) => { if (window.__liveTick) return window.__liveTick(ch); const p = LIVE.paused; LIVE.paused = false; if (ch) { liveTick(); lmTick(); } else { for (const el of document.querySelectorAll('[data-live]')) if (LIVE_R[el.dataset.live]) applyRegion(el); lmRefresh(); } LIVE.paused = p; };
-window.__nrmMark = () => { const S = window.__OPEN_SEL + ', details[open], .drill, [aria-expanded=true]';
+window.__nrmMark = async () => { const S = window.__OPEN_SEL + ', details[open], .drill, [aria-expanded=true]';
   const els = [...document.querySelectorAll(S)].filter((x) => x.checkVisibility() && x.getBoundingClientRect().height > 4 && !x.closest('.side, header.topbar, #toast, .upd-bar')).slice(0, 40);
   if (!els.length) return 0; const a = document.activeElement; if (!a || a === document.body) els.map((e) => e.querySelector('button:not([disabled]), [href], input, select, textarea, summary')).find((x) => x && x.checkVisibility())?.focus({ preventScroll: true });
   for (const e of els) if (e.scrollHeight > e.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = 12;
+  // the scroll set here is dispatched on the next frames, and what follows its scroller (a popover placed on its trigger) moves
+  // then: the boxes are recorded after it lands, so the mark's own scroll is never read as a move made by the tick
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const st = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return { x: r.x, y: r.y, w: r.width, h: r.height, op: cs.opacity, vis: cs.visibility, txt: e.textContent.replace(/\\s+/g, ' ').trim(), sc: e.scrollTop }; };
   const hs = [...document.querySelectorAll('#app *')].filter((x) => !x.closest('svg')).slice(0, 8000).map((x) => { const r = x.getBoundingClientRect(); return [x, r.y, r.height]; });
   window.__NRM = { els, st, hs, before: els.map(st), sub: els.flatMap((e) => [...e.querySelectorAll('*')].filter((x) => !x.closest('svg') || x.tagName === 'svg')).slice(0, 6000), act: document.activeElement, y: scrollY, anim: new Set(document.getAnimations()) }; return els.length; };

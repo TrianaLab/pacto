@@ -90,3 +90,20 @@ it('a kept click runs however long the action stays busy, and a reason appearing
     expect(log, 'a reason drops the kept click').toEqual(['click']);
   } finally { vi.useRealTimers(); }
 });
+
+// Connect's Review and publish (src-test): a link pressed while the check its field's blur started runs is kept as a button's
+// click is, never dropped, and opens its href once the action is free
+it('a link pressed while busy is kept and opens its href once free', async () => {
+  location.hash = '#/start';
+  const log: string[] = [];
+  const p = $state({ busy: true, action: 'local', href: '#/next', children: label, onclick: () => log.push('click') });
+  app = mount(Act, { target: document.body, props: p as never });
+  flushSync();
+  document.querySelector('a')!.click();
+  await new Promise((r) => setTimeout(r, 0));
+  expect(location.hash, 'busy: the link does not open yet').toBe('#/start');
+  p.busy = false; flushSync();
+  await new Promise((r) => setTimeout(r, 10));
+  expect(log).toEqual(['click']);
+  expect(location.hash).toBe('#/next');
+});
