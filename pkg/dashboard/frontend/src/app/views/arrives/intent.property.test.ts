@@ -69,3 +69,13 @@ it('asks every permission of the drawn service\'s team, never of the selected bl
   expect(stmts.filter((l) => /\bsvcV\b/.test(l) && !/ownerLossWords/.test(l))).toEqual([]);
   expect(src).toMatch(/const svcTeam = \$derived\(model \? model\.team : drawnTeam \|\| mineTeam\(\)\)/);
 });
+
+// path-graph 34: the live check planned the changes alone while the Review's flow also planned the later ones (a new
+// service's blocks), so lgtm's missing values.database on a golden-path service held nothing and Review answered "A
+// required field is empty" after the click. Every flow the builder plans with takes the one plan (planWith)
+it('plans the live check and the Review with the one plan, the later changes too', () => {
+  const flows = [...src.matchAll(/createBlockFlow\(([^\n]*)/g)].map((m) => m[1]);
+  expect(flows.length).toBeGreaterThan(1);
+  for (const f of flows) expect(f, f.slice(0, 80)).toMatch(/^changes, (planWith\)|\{ \.\.\.planWith,)/);
+  expect(src).toMatch(/const planWith: [^=]+= \{ named: true, then: /);
+});

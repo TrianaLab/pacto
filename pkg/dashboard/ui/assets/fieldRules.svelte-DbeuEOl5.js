@@ -1,0 +1,1 @@
+import{Os as e,Pl as t,Ql as n,Xl as r,Ys as i}from"./index-Cu_TRSLr.js";var a=n(null),o=null,s=()=>{if(!o){let e=i.fieldRules().then(t=>{o===e&&r(a,t,!0)},()=>{o===e&&(o=null)});o=e}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;e(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};

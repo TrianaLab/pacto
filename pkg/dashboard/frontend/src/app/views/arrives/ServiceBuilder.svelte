@@ -416,7 +416,11 @@
   // services it created (their claims, routes and attachments), planned against the revisions it published
   // R4-04 (RC02): a published service's owner decides who publishes: the page's owner line, Review's Who publishes and the
   // verb read the one decision (a person on another team sends it to them as a draft)
-  const flow = createBlockFlow(changes, { named: true, set: true, owner: () => (me && node(c, me.id)?.pub ? (node(c, me.id)?.base?.owner ?? owners[me.name] ?? '') : ''), then: async (done) => { const r = { ...refs, ...Object.fromEntries(publishedRefs(done.steps)) }; return changesOf(c, offs, r, where, await acceptsOf(Object.values(r).map(refTag))).later; } });
+  // planWith: what the Review's flow and the live check (probe) both plan, the changes and the later ones (a new service's
+  // blocks, planned once it is published): one plan, so a refusal of a later change (lgtm's values.database on a service a
+  // golden path starts) holds Try and Review before the click, never only in the drawer after it (path-graph 34)
+  const planWith: NonNullable<Parameters<typeof createBlockFlow>[1]> = { named: true, then: async (done) => { const r = { ...refs, ...Object.fromEntries(publishedRefs(done.steps)) }; return changesOf(c, offs, r, where, await acceptsOf(Object.values(r).map(refTag))).later; } };
+  const flow = createBlockFlow(changes, { ...planWith, set: true, owner: () => (me && node(c, me.id)?.pub ? (node(c, me.id)?.base?.owner ?? owners[me.name] ?? '') : '') });
   // one item an action (an attachment with the claim it brings), each claim with the environments it reaches; once
   // planned, the service's first item says the version it goes to
   // the gateways a drafted route goes through: who owns each and where its Stages run, said with the route (cold test 2, C8)
@@ -612,7 +616,7 @@
   function nextRound() { flow.reset(); void flow.preview(); }
 
   // ── live refusals: the same plans, read again 400 ms after each change, mark the blocks they refuse ──
-  const probe = createBlockFlow(changes, { named: true });
+  const probe = createBlockFlow(changes, planWith);
   let timer: ReturnType<typeof setTimeout> | undefined, endQ = () => {};
   // stale: an edit queued a new check, so the last check's answers are about a draft that is gone and never show meanwhile
   let stale = $state(false);
