@@ -16,14 +16,28 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// redirectedPlan is a plan saved through a shell redirect, the idiom --out
-// replaces.
-var redirectedPlan = regexp.MustCompile(`(-o|--output|--output-format) json > \S*plan`)
+// redirectedJSON is JSON saved through a shell redirect, the idiom --out
+// replaces for a plan.
+var redirectedJSON = regexp.MustCompile(`(-o|--output|--output-format) json >`)
+
+// plans is a command that plans: named plan, or taking --plan as a switch
+// (--plan <file> reads a saved plan).
+func plans(c *cobra.Command) bool {
+	p := c.Flags().Lookup("plan")
+	return c.Name() == "plan" || p != nil && p.Value.Type() == "bool"
+}
+
+// savesPlan is a command whose --out saves the plan it prints: the one
+// usage addPlanOut registers, which a command may extend.
+func savesPlan(c *cobra.Command) bool {
+	f := c.Flags().Lookup("out")
+	return f != nil && strings.Contains(f.Usage, planOutUsage)
+}
 
 // TestEveryPlanCommandSavesWithOut (product review #706, M1): every
-// command that plans (named plan, or taking --plan as a switch) saves the plan with
-// --out, and no help text or refusal step saves one through a shell
-// redirect.
+// command that plans saves the plan with --out (planOutUsage, not another
+// --out of the same name), and no planning command's help text or plan
+// refusal step saves one through a shell redirect.
 func TestEveryPlanCommandSavesWithOut(t *testing.T) {
 	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
 	var walk func(c *cobra.Command)
@@ -34,22 +48,23 @@ func TestEveryPlanCommandSavesWithOut(t *testing.T) {
 		if c.Hidden {
 			return
 		}
-		// --plan as a switch plans; --plan <file> reads a saved plan
-		p := c.Flags().Lookup("plan")
-		if (c.Name() == "plan" || p != nil && p.Value.Type() == "bool") && c.Flags().Lookup("out") == nil {
-			t.Errorf("%s plans and takes no --out", c.CommandPath())
+		if !plans(c) {
+			return
+		}
+		if !savesPlan(c) {
+			t.Errorf("%s plans and takes no --out that saves the plan (planOutUsage)", c.CommandPath())
 		}
 		texts := []string{c.Use, c.Short, c.Long, c.Example}
 		c.Flags().VisitAll(func(f *pflag.Flag) { texts = append(texts, f.Usage) })
 		for _, s := range texts {
-			if redirectedPlan.MatchString(s) {
-				t.Errorf("%s saves a plan through a redirect: %s", c.CommandPath(), redirectedPlan.FindString(s))
+			if redirectedJSON.MatchString(s) {
+				t.Errorf("%s saves a plan through a redirect: %s", c.CommandPath(), redirectedJSON.FindString(s))
 			}
 		}
 	}
 	walk(root)
 	for _, e := range refusal.Catalog() {
-		if redirectedPlan.MatchString(e.Next) {
+		if strings.Contains(e.Next, "plan") && redirectedJSON.MatchString(e.Next) {
 			t.Errorf("%s's next step saves a plan through a redirect: %s", e.Code, e.Next)
 		}
 	}
@@ -72,6 +87,13 @@ func planFixtures(t *testing.T) map[string]func() (deps, []string) {
 		"pacto delivery undo": func() (deps, []string) {
 			return deliveryDeps("alice", nil), []string{"delivery", "undo", "-n", "prod", "held"}
 		},
+		"pacto block plan": func() (deps, []string) {
+			noKube(t)
+			return (&blockWorld{}).deps(), []string{"block", "plan", "offering/pg", "--start", "inferred:r/x:1"}
+		},
+		"pacto init": func() (deps, []string) {
+			return defaultDeps(), []string{"init", t.TempDir(), "--plan", "--owner", "billing"}
+		},
 	}
 }
 
@@ -88,7 +110,7 @@ func TestEveryPlanPrintsChanges(t *testing.T) {
 		for _, sub := range c.Commands() {
 			walk(sub)
 		}
-		if f := c.Flags().Lookup("out"); f == nil || f.Usage != planOutUsage {
+		if !savesPlan(c) {
 			return
 		}
 		fixture, ok := fixtures[c.CommandPath()]

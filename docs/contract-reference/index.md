@@ -7534,7 +7534,7 @@ Plan the import, review it, then publish exactly that plan:
 
 ```bash
 pacto block plan offering/team-cache --start import:a/team-cache \
-  --registry ghcr.io/acme/offerings --overlay narrow.json -o json > import.plan.json
+  --registry ghcr.io/acme/offerings --overlay narrow.json --out import.plan.json
 pacto block publish --plan import.plan.json
 ```
 
@@ -7796,7 +7796,7 @@ of the same interface, use the block flow, as with any offering.
 Plan the copy, review it, then publish exactly that plan:
 
 ```bash
-pacto block plan offering --start catalog --registry ghcr.io/acme/pacto -o json > catalog.plan.json
+pacto block plan offering --start catalog --registry ghcr.io/acme/pacto --out catalog.plan.json
 pacto block publish --plan catalog.plan.json
 ```
 

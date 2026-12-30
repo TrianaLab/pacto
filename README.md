@@ -226,12 +226,13 @@ uninstalling.
 
 ## GitHub Action
 
-`uses: trianalab/pacto@v4` plans every Pacto contract in a pull request and
+The `trianalab/pacto` action plans every Pacto contract in a pull request and
 keeps one comment on it: the verdict, who the change affects, what changed
 in each contract, refusals with their next step and inline suggestions on
 `pacto.yaml`. On a push to the default branch it publishes the changed
 services. It installs the Pacto release of its own commit, checked against
-its checksum and provenance. `pacto ci init` writes the caller; see
+its checksum and provenance. `pacto ci init` writes the caller, pinned to a
+release commit; see
 [GitHub Actions](https://pacto.run/latest/github-actions/).
 
 ## Documentation

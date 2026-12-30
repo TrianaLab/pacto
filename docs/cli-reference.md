@@ -770,7 +770,7 @@ pacto block plan <kind>[/<name>] [flags]
       --oidc-client-id string               OpenID Connect client of the Sigstore login (default "sigstore")
       --oidc-issuer-url string              OpenID Connect issuer of the Sigstore login (default "https://oauth2.sigstore.dev/auth")
       --orphan[=true|false]                 with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it
-      --out string                          write the plan as JSON to this local file, the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies
+      --out string                          write the plan as JSON to this file, as --output-format json prints it, and print it as text, the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies
   -o, --output string                       output: text, yaml (the declarations alone), json, or patch (with adoption/<name>: the annotation patch the operator applies) (default "text")
       --overlay string                      with import:, a JSON Schema file that narrows the imported block's parameters; it may only refuse more
       --owner string                        the team that owns the block; required on an offering's first acceptance and on a claim
@@ -3541,7 +3541,7 @@ pacto init [dir...] [flags]
       --name string                        service name (default: the workload's name, then the folder's)
       --namespace strings                  with --cluster: a namespace to read; repeat it for more (default: every namespace)
       --no-transparency-log[=true|false]   with --from: write transparencyLog: false under the golden path's publish.sign
-      --out string                         with --cluster: the folder the drafts go in, one <namespace>/<name> folder each
+      --out string                         with --plan: write the plan as JSON to this file, as --output-format json prints it, and print it as text; with --cluster, --plan included: the folder the drafts go in, one <namespace>/<name> folder each
       --owner string                       the team that owns the service, as a bare name such as billing (default: the workload's team label)
       --plan[=true|false]                  show what would be added and change nothing
       --registry string                    where to publish, as host/path (default: read from the workload's image)

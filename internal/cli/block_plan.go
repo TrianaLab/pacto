@@ -1002,13 +1002,20 @@ func printSeenPlan(w io.Writer, p block.Plan, seen *app.BlockSeen) bool {
 	return true
 }
 
-// printPlanWrites prints every reference a document plan adds or removes
-// (unified audit W26) and the files an upgrade-origin plan writes.
+// printPlanWrites prints what the drafted declarations change (a document
+// plan's diff, else every field as new; product review #706, M1), every
+// reference a document plan adds or removes (unified audit W26) and the
+// files an upgrade-origin plan writes. A plan the engine prints itself
+// (printSeenPlan) says its own change.
 func printPlanWrites(w io.Writer, p block.Plan) {
-	if d, ok := p.Detail.(app.DocumentPlan); ok {
-		for _, f := range d.Diff {
-			printFieldChange(w, f)
-		}
+	d, ok := p.Detail.(app.DocumentPlan)
+	switch {
+	case ok:
+		printPlanChanges(w, d.Diff)
+	case len(p.Declarations) > 0:
+		printPlanChanges(w, block.FieldChanges(string(p.Kind), nil, p.Declarations))
+	}
+	if ok {
 		for _, r := range d.Adds {
 			_, _ = fmt.Fprintf(w, "adds: %s %s at %s\n", r.Kind, r.Name, r.At)
 		}

@@ -209,7 +209,7 @@ evolution:
 
 ## Resolve the dependency closure of a published contract: make graph REF=<ref>
 graph:
-	@pacto graph $(or $(REF),$(PAYMENTS):2.1.1)
+	@pacto fleet map --resolve $(or $(REF),$(PAYMENTS):2.1.1)
 
 ## Print a human-readable summary of a contract: make explain REF=<path or ref>
 ## `explain` does not verify locks, so a local bundle path works here.

@@ -291,7 +291,7 @@ func TestBlockCLIPlanMatchesKernel(t *testing.T) {
 		t.Fatalf("%+v", c)
 	}
 	out, _, err = w.run(t, "plan", "offering/pg", "--start", "inferred:r/x:1")
-	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
+	if err != nil || out != "plan: offering pg\nservice:\n  name: pg\nchanges: service.name: (not set) -> pg\nintent: sha256:i\nnothing was written: save the plan with --out plan.json (the same arguments), then a person runs pacto block publish --plan plan.json\n  an agent runs pacto block publish --draft --on-behalf-of <person> --sign-key <agent key> --plan plan.json, which writes a draft the person accepts\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	planNamesPreviewAndJSON(t, w)
@@ -353,7 +353,7 @@ func TestBlockPublish(t *testing.T) {
 	}
 	// Without an intent it plans, prints the plan, then publishes it.
 	if out, _, err := w.run(t, "publish", "offering/pg", "--start", "inferred:r/x:1"); err != nil ||
-		out != "plan: offering pg\nservice:\n  name: pg\nintent: sha256:i\npublished oci://r/acme/pg:1.0.0@sha256:d\n" {
+		out != "plan: offering pg\nservice:\n  name: pg\nchanges: service.name: (not set) -> pg\nintent: sha256:i\npublished oci://r/acme/pg:1.0.0@sha256:d\n" {
 		t.Fatalf("%v %q", err, out)
 	}
 	w.refuse = refusal.New(refusal.NoRegistry, "registry", "no registry")

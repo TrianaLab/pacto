@@ -41,8 +41,8 @@ func TestNoTextNamesAMergedCommand(t *testing.T) {
 	rules := mergedNames()
 	for _, file := range nulFields(out) {
 		surface := vocabSurface(file, skip)
-		if surface == "" && (strings.HasSuffix(file, ".sh") || strings.HasPrefix(file, ".github/workflows/")) {
-			surface = "run" // a script or workflow runs the command
+		if surface == "" && runsCommands(file) {
+			surface = "run"
 		}
 		if surface == "" || file == "pkg/tasks/merges.go" || strings.HasPrefix(file, ".changeset/") {
 			continue
@@ -67,6 +67,16 @@ func TestNoTextNamesAMergedCommand(t *testing.T) {
 	}
 }
 
+// runsCommands is a file that runs or prints a pacto call to a person:
+// a script, a workflow, a Makefile, or a chart's templates (NOTES.txt is
+// what helm install prints) and the helm unittests that pin them.
+func runsCommands(file string) bool {
+	base := filepath.Base(file)
+	return strings.HasSuffix(file, ".sh") || strings.HasPrefix(file, ".github/workflows/") ||
+		base == "Makefile" || strings.HasSuffix(file, ".mk") ||
+		strings.HasPrefix(file, "integrations/kubernetes/charts/")
+}
+
 // newName is the call that replaces old.
 func newName(old string) string {
 	for _, m := range tasks.Merges {
@@ -89,6 +99,47 @@ func TestMergedNamesCatchTheirCalls(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("%q: got %q, want %q", s, got, want)
+		}
+	}
+}
+
+// actionTagPin is a hand-written major or release tag pin of the action.
+var actionTagPin = regexp.MustCompile(`trianalab/pacto@v[0-9]`)
+
+// TestNoTextHandWritesTheActionPin (product review #706, W6b): the caller's
+// pin has one source, ci.ActionRef (a release commit, or ci.PublishedTag),
+// which pacto ci init writes. No doc, help text, chart or dashboard copy
+// writes its own trianalab/pacto@vN, which drifts from that source; release/
+// is the release machinery that moves the major tag.
+func TestNoTextHandWritesTheActionPin(t *testing.T) {
+	root := repoRoot(t)
+	skip := vocabulary(t).Skip
+	out, err := exec.Command("git", "-C", root, "ls-files", "-z").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range nulFields(out) {
+		surface := vocabSurface(file, skip)
+		if surface == "" || strings.HasPrefix(file, "release/") || strings.HasPrefix(file, ".changeset/") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(root, file)) //nolint:gosec // a tracked file under the repository root
+		if err != nil {
+			continue
+		}
+		if !actionTagPin.Match(raw) {
+			continue
+		}
+		var texts []vocabText
+		if surface == "go" {
+			texts = goTexts(file, raw)
+		} else {
+			texts = lineTexts(surface, file, string(raw))
+		}
+		for _, x := range texts {
+			if actionTagPin.MatchString(x.text) {
+				t.Errorf("%s:%d hand-writes the action pin: name trianalab/pacto and let pacto ci init write the pin (ci.ActionRef)", x.file, x.line)
+			}
 		}
 	}
 }

@@ -14,7 +14,7 @@ that declaration, as it does for any temporary environment, and retires it
 at `expires`.
 
 ```sh
-pacto block plan service/payments --set summary="Payments v2" -o json > payments.json
+pacto block plan service/payments --set summary="Payments v2" --out payments.json
 pacto block preview --plan payments.json --registry ghcr.io/acme --ttl 2h --values '{"target":"in-cluster"}'
 pacto fleet get --environment preview-1a2b3c4d
 ```

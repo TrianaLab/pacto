@@ -116,7 +116,7 @@ func requireSource(cmd *cobra.Command, d deps) error {
 		probe := *cfg
 		probe.Timeout = clusterProbeTimeout
 		if _, err := d.served(&probe, "v1"); err != nil {
-			return refusal.New(refusal.ClusterUnreachable, "kubeconfig", "the current kubeconfig context names a cluster whose API server did not answer within "+clusterProbeTimeout.String()+".").
+			return refusal.New(refusal.ClusterUnreachable, "kubeconfig", "The current kubeconfig context names a cluster whose API server did not answer within "+clusterProbeTimeout.String()+".").
 				WithCLI(ClusterContextNext)
 		}
 	}

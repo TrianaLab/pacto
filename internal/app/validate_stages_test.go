@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -62,6 +63,23 @@ func TestValidateNextFollowsState(t *testing.T) {
 	svc.sys.kubeContext = func() string { return "" }
 	if r, _ := svc.Validate(context.Background(), ValidateOptions{Path: dir}); r.Next != "pacto impact --running "+dir+" --evidence-url https://evidence.example" {
 		t.Errorf("an Evidence Server: next %q", r.Next)
+	}
+	t.Setenv(EvidenceSourceEnv, "")
+	if _, err := exec.LookPath("git"); err != nil {
+		return
+	}
+	// a git checkout with a commit and no source of what runs: judge the
+	// folder against the base revision, as NextAfterValid's second state says
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"commit", "-qm", "c"}} {
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	svc = NewService(nil, nil)
+	svc.sys.kubeContext = func() string { return "" }
+	if r, err := svc.Validate(context.Background(), ValidateOptions{Path: dir}); err != nil || r.Next != "pacto impact HEAD:"+dir+" "+dir+" --local ." {
+		t.Errorf("a git checkout: next %q (%v)", r.Next, err)
 	}
 }
 

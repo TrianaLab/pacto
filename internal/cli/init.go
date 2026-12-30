@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/override"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -159,7 +161,7 @@ changes nothing.`,
 			if from == "" && fromOnly(variables, language, confirm, without) {
 				return errors.New("--variables, --language, --without and --confirm-sensitive go with --from")
 			}
-			if err := clusterChecks(fromCluster, len(args), cluster); err != nil {
+			if err := clusterChecks(fromCluster, opts.Plan, len(args), cluster); err != nil {
 				return err
 			}
 			switch {
@@ -175,6 +177,11 @@ changes nothing.`,
 				opts.PactoVersion = cmp.Or(svc.Version, "dev") // ponytail: no commit per folder; app.Init names one for a single folder
 				_ = svc.InitCatalog(cmd.Context(), &opts)      // ponytail: the ref was checked above, so it cannot fail
 				b, err := pactify.Many(cmd.Context(), opts, args, os.WriteFile)
+				if opts.Plan && b != nil {
+					if err := emitPlan(cmd, format, b, initChanges(b.Results...)); err != nil {
+						return err
+					}
+				}
 				return printBulk(cmd, b, err, format)
 			}
 			opts.Dir = "."
@@ -190,6 +197,11 @@ changes nothing.`,
 			result, err := initOne(cmd, svc, opts, in, trust)
 			if err != nil {
 				return err
+			}
+			if opts.Plan {
+				if err := emitPlan(cmd, format, result, initChanges(result)); err != nil {
+					return err
+				}
 			}
 			return printInitResult(cmd, result, format)
 		},
@@ -210,7 +222,7 @@ changes nothing.`,
 	f.StringSliceVar(&opts.FleetRoots, "fleet", nil, "folders of other services' contracts to find the services that use this one")
 	f.BoolVar(&fromCluster, "cluster", false, "draft a contract for every workload in the cluster that no Pacto describes, reading the current kubeconfig context")
 	f.StringSliceVar(&cluster.Namespaces, "namespace", nil, "with --cluster: a namespace to read; repeat it for more (default: every namespace)")
-	f.StringVar(&cluster.Out, "out", "", "with --cluster: the folder the drafts go in, one <namespace>/<name> folder each")
+	f.StringVar(&cluster.Out, "out", "", "with --plan: "+planOutUsage+"; with --cluster, --plan included: the folder the drafts go in, one <namespace>/<name> folder each")
 	f.IntVar(&cluster.MaxItems, "max-items", 0, "with --cluster: the most items read per kind of object; a kind cut short reads as partial (default 10000)")
 	f.DurationVar(&cluster.CallWindow, "call-window", 0, "with --cluster: how far back a call counts as a dependency (at least 1m, default 24h)")
 	f.StringVar(&cluster.Continue, "continue", "", "with --cluster: resume the read where a run --max-items stopped while listing workloads left off")
@@ -248,14 +260,36 @@ func fromChecks(from, trust string, runPlugins []string, fromCluster bool, folde
 }
 
 // clusterChecks refuses folders with --cluster, and its options without it.
-func clusterChecks(fromCluster bool, folders int, c pactify.ClusterOptions) error {
+func clusterChecks(fromCluster, plan bool, folders int, c pactify.ClusterOptions) error {
 	switch {
 	case fromCluster && folders > 0:
 		return errors.New("--cluster reads the cluster, not folders: drop the folders")
-	case !fromCluster && (c.Out != "" || len(c.Namespaces) > 0 || c.MaxItems != 0 || c.CallWindow != 0 || c.Continue != ""):
-		return errors.New("--out, --namespace, --max-items, --call-window and --continue go with --cluster")
+	case !fromCluster && !plan && c.Out != "":
+		return errors.New("--out goes with --plan or --cluster")
+	case !fromCluster && (len(c.Namespaces) > 0 || c.MaxItems != 0 || c.CallWindow != 0 || c.Continue != ""):
+		return errors.New("--namespace, --max-items, --call-window and --continue go with --cluster")
 	}
 	return nil
+}
+
+// initChanges are the files an init plan adds or appends to, one change
+// line each (printPlanChanges); a file kept as it is changes nothing.
+func initChanges(results ...*app.InitResult) []block.FieldChange {
+	var out []block.FieldChange
+	for _, r := range results {
+		if r == nil {
+			continue // a folder that failed plans nothing
+		}
+		for _, f := range r.Files {
+			switch f.Action {
+			case pactify.Add:
+				out = append(out, block.FieldChange{Key: filepath.Join(r.Dir, f.Path), To: "added"})
+			case pactify.Append:
+				out = append(out, block.FieldChange{Key: filepath.Join(r.Dir, f.Path), From: "present", To: "lines added"})
+			}
+		}
+	}
+	return out
 }
 
 // initOne pactifies one folder, or creates it from the golden path from.From

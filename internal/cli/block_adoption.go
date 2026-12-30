@@ -30,7 +30,7 @@ type adoptArgs struct {
 func (a *adoptArgs) register(f *pflag.FlagSet) {
 	f.StringVar(&a.kind, "kind", "", "with adoption/<name>: the kind of the object, Application, Kustomization or HelmRelease (default: any of them)")
 	f.StringVar(&a.step, "step", "", "with adoption/<name>: the step to plan, gate, oci or revert (default: the next one)")
-	f.StringVar(&a.out, "out", "", "write the plan as JSON to this local file, the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies")
+	f.StringVar(&a.out, "out", "", planOutUsage+", the plan.json pacto block publish --plan reads; with adoption/<name>, the annotation patch the operator applies")
 	f.BoolVar(&a.force, "force", false, "with --out: overwrite the file when it exists")
 }
 

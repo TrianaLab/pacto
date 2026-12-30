@@ -112,7 +112,7 @@ tests:
       - matchRegexRaw:
           pattern: "  Nodes: kernel 6.1 on 6 of 6 nodes BTF likely \\(unconfirmed\\)"
       - matchRegexRaw:
-          pattern: "pacto fleet status --k8s --detected k8s:default/pacto-operator-detected"
+          pattern: "pacto fleet attention --by-category --k8s --detected k8s:default/pacto-operator-detected"
       - notMatchRegexRaw:
           pattern: "kubectl get configmap"
 

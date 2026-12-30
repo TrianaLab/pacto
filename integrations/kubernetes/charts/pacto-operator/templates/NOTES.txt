@@ -170,7 +170,7 @@ Profile observe: Pacto reads the cluster and writes nothing outside {{ .Release.
 {{- if include "pacto-operator.dashboardEnabled" . }}
 See the first risks on My work: kubectl -n {{ .Release.Namespace }} port-forward svc/pacto-dashboard 3000:3000, then open http://127.0.0.1:3000/
 {{- end }}
-Ask from the CLI or an agent: pacto fleet overview, or the MCP tool pacto_fleet_attention.
+Ask from the CLI or an agent: pacto fleet attention --summary, or the MCP tool pacto_fleet_attention.
 {{- end }}
 {{- if include "pacto-operator.hardened" . }}
 
@@ -298,7 +298,7 @@ review and add:
 
 Read the same rows from the CLI:
 
-  pacto fleet status --k8s --detected k8s:{{ .Release.Namespace }}/{{ $detectedName }}
+  pacto fleet attention --by-category --k8s --detected k8s:{{ .Release.Namespace }}/{{ $detectedName }}
 {{- else }}
 {{ if include "pacto-operator.dashboardEnabled" . }}
 Pacto lists what it detects under Data sources in the dashboard, or run:

@@ -4830,7 +4830,7 @@ A service built with ko, Jib or buildpacks runs `command: setup`, its build
 and `command: publish` in a job of its own.
 
 `TrianaLab/pacto-actions` is archived and gets no new release; use
-`trianalab/pacto@v5` on GitHub and the [GitLab template](../../ci.md#add-pacto-to-your-pipeline)
+the `trianalab/pacto` action (`pacto ci init` writes its pinned caller) on GitHub and the [GitLab template](../../ci.md#add-pacto-to-your-pipeline)
 on GitLab. A self-managed GitLab that blocks `raw.githubusercontent.com`
 copies `integrations/gitlab/pacto.yml` from `trianalab/pacto`, at the commit
 the include names, into a project and includes it from there. The archived
