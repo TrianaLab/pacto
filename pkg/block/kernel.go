@@ -833,7 +833,7 @@ func (k *Kernel) planChange(ctx context.Context, c Change) (Plan, error) {
 // destroys, or for a service removal named under no registry (which reads
 // no head) what the contract its planner answers deletes.
 func (k *Kernel) plannedDestroys(ctx context.Context, planned Plan, destroys []Destroyed) []Destroyed {
-	if removes(planned.Change) && planned.Change.Kind == KindService && len(destroys) == 0 && len(planned.Declarations) > 0 {
+	if removes(planned.Change) && writesService(planned) && len(destroys) == 0 && len(planned.Declarations) > 0 {
 		return k.destroysOf(ctx, declaredContract(planned), planFS(planned))
 	}
 	return destroys

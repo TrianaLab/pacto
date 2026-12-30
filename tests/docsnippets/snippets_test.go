@@ -25,12 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/contract"
 )
 
-const (
-	repoRoot = "../.."
-	// catalogBase is where every starter entry is published
-	// (catalogsrc.Repo): <base>/catalog/<pack path>.
-	catalogBase = catalogsrc.SourceBase + "/catalog/"
-)
+const repoRoot = "../.."
 
 // generated are the docs pages a generator writes (docs_check.py's
 // generated_paths): their YAML comes from code, which its own tests hold.
@@ -86,13 +81,9 @@ func checkRef(src *catalogsrc.Source, path, tag string) string {
 	if path == src.Name {
 		return "" // the pack itself, published at every release's version
 	}
-	rest, ok := strings.CutPrefix(path, "catalog/")
+	e, ok := entryAt(src, catalogsrc.SourceBase+"/"+path)
 	if !ok {
-		return "Pacto's registry holds the starter catalog under catalog/<entry>; name a starter entry"
-	}
-	e, ok := entryAt(src, rest)
-	if !ok {
-		return "the starter catalog ships no entry at " + rest
+		return "the starter catalog ships no entry at " + path + ": name a starter entry where the catalog publishes it"
 	}
 	if tag != "" && !strings.Contains(tag, "<") && tag != e.Version {
 		return "the starter catalog ships " + e.Name + " at " + e.Version + ", not " + tag
@@ -100,9 +91,10 @@ func checkRef(src *catalogsrc.Source, path, tag string) string {
 	return ""
 }
 
-// entryAt is the starter entry published at pack path p.
-func entryAt(src *catalogsrc.Source, p string) (catalogsrc.Entry, bool) {
-	i := slices.IndexFunc(src.Entries, func(e catalogsrc.Entry) bool { return e.PackPath() == p })
+// entryAt is the starter entry published at repository repo
+// (catalogsrc.Repo, the one publish-path rule).
+func entryAt(src *catalogsrc.Source, repo string) (catalogsrc.Entry, bool) {
+	i := slices.IndexFunc(src.Entries, func(e catalogsrc.Entry) bool { return catalogsrc.Repo(catalogsrc.SourceBase, e) == repo })
 	if i < 0 {
 		return catalogsrc.Entry{}, false
 	}
@@ -172,11 +164,7 @@ func checkContract(t *testing.T, src *catalogsrc.Source, body string) []string {
 // catalogEntry is the starter entry ref names under the catalog's base.
 func catalogEntry(src *catalogsrc.Source, ref string) (catalogsrc.Entry, bool) {
 	repo, _, _ := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
-	p, ok := strings.CutPrefix(repo, catalogBase)
-	if !ok {
-		return catalogsrc.Entry{}, false
-	}
-	return entryAt(src, p)
+	return entryAt(src, repo)
 }
 
 // validated is pacto validate's errors on a service declaring only the

@@ -24,7 +24,7 @@ func (p demoGoldenPathPlanner) Plan(_ context.Context, c block.Change) (block.Pl
 	refuse := func(code refusal.Code, msg string) (block.Plan, error) {
 		return block.Plan{}, refusal.New(code, dashboard.RequestPath, msg)
 	}
-	if c.Start != nil && c.Start.GoldenPath != nil { // a new service from the golden path (the canvas)
+	if c.StartsGoldenPath() { // a new service from the golden path (the canvas)
 		pl, _, err := demoNewService(c, p.q(), nil) // a golden path start continues no standing contract
 		return pl, err
 	}

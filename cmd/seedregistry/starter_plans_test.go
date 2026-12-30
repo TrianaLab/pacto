@@ -18,6 +18,7 @@ import (
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
 // starterDir is the starter catalog source tree, from this package.
@@ -26,7 +27,8 @@ const starterDir = "../../catalog/starter"
 // TestStarterInstallPlansItsOwnExamples (product review B11): on a
 // starter install (the seed: the real starter import into an organization,
 // no Docker), every golden path the catalog ships plans a new service with
-// its variable defaults, a gateway variable naming the seed's gateway, and
+// its variable defaults, a gateway variable naming the seed's gateway (and
+// is refused GatewayUnknown when it names a gateway the seed lacks), and
 // every gate the catalog ships plans onto the staging>production step of
 // the imported ladder. The entries come from the catalog source, so a new
 // golden path or gate is covered with no edit.
@@ -52,6 +54,7 @@ func TestStarterInstallPlansItsOwnExamples(t *testing.T) {
 	}
 	sd := seedCLI{t: t, registry: s.registry}
 	var gates, step []string
+	routed := 0 // golden paths whose start names a gateway
 	for _, e := range src.Entries {
 		switch e.Kind {
 		case catalogpack.KindGoldenPath:
@@ -63,8 +66,17 @@ func TestStarterInstallPlansItsOwnExamples(t *testing.T) {
 			if sk := c.Contract.Service.Template.Skeletons; len(sk) > 0 {
 				args = append(args, "--language", sk[0].ID)
 			}
-			if vars := gatewayVariables(t, filepath.Join(starterDir, e.Path, block.VariablesFile)); vars != "" {
-				args = append(args, "--variables", vars)
+			schema := filepath.Join(starterDir, e.Path, block.VariablesFile)
+			if missing := gatewayVariables(t, schema, "no-such-gateway"); missing != "" {
+				routed++
+				// the start is judged as the service it writes: a route
+				// through a gateway the registry does not hold is refused
+				f, err := sd.planFile(append(slices.Clone(args), "--variables", missing)...)
+				if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown {
+					raw, _ := os.ReadFile(f)
+					t.Errorf("golden path %s: a start naming a missing gateway is not refused GatewayUnknown: %v\n%s", e.Name, err, raw)
+				}
+				args = append(args, "--variables", gatewayVariables(t, schema, ExampleGateway))
 			}
 			if f, err := sd.planFile(args...); err != nil {
 				raw, _ := os.ReadFile(f)
@@ -77,6 +89,9 @@ func TestStarterInstallPlansItsOwnExamples(t *testing.T) {
 				step = ladderStep(t, src, e)
 			}
 		}
+	}
+	if routed == 0 {
+		t.Fatal("no starter golden path names a gateway: the GatewayUnknown check reads nothing")
 	}
 	if len(gates) == 0 {
 		t.Fatal("the starter catalog ships no gate")
@@ -91,9 +106,9 @@ func TestStarterInstallPlansItsOwnExamples(t *testing.T) {
 }
 
 // gatewayVariables is a variables file setting the golden path's gateway
-// variable to the seed's gateway, "" when its variables (at schema)
-// declare no gateway: the other variables keep their defaults.
-func gatewayVariables(t *testing.T, schema string) string {
+// variable to gateway, "" when its variables (at schema) declare no
+// gateway: the other variables keep their defaults.
+func gatewayVariables(t *testing.T, schema, gateway string) string {
 	t.Helper()
 	raw, err := os.ReadFile(schema)
 	if os.IsNotExist(err) {
@@ -112,7 +127,7 @@ func gatewayVariables(t *testing.T, schema string) string {
 		return ""
 	}
 	f := filepath.Join(t.TempDir(), "variables.json")
-	if err := os.WriteFile(f, []byte(`{"gateway":"`+ExampleGateway+`"}`), 0o600); err != nil {
+	if err := os.WriteFile(f, []byte(`{"gateway":"`+gateway+`"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	return f

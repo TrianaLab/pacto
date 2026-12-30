@@ -91,11 +91,27 @@ func declaredContract(p Plan) *contract.Contract {
 	return &contract.Contract{}
 }
 
-// writesService is whether plan p writes a service contract: a service
-// plan, or a golden-path start, which creates a service from the golden
-// path it pins. Every check of a service plan runs on both.
+// writesService is whether plan p writes a service contract
+// (Change.WritesService, read at the plan's kind). Every check of a service
+// plan runs on both a service plan and a golden-path start.
 func writesService(p Plan) bool {
-	return p.Kind == KindService || p.Kind == KindGoldenPath && p.Change.Start != nil && p.Change.Start.GoldenPath != nil
+	return Change{Kind: p.Kind, Start: p.Change.Start}.WritesService()
+}
+
+// WritesService is whether c writes a service contract: a service change,
+// or a golden-path start, which creates a service from the golden path it
+// pins (StartsGoldenPath).
+func (c Change) WritesService() bool {
+	return c.Kind == KindService || c.StartsGoldenPath()
+}
+
+// StartsGoldenPath is whether c is a golden-path start: a change of kind
+// golden-path that creates a service from the golden path it pins. It is
+// the one rule every reader asks (product review B11): what such a change
+// writes is a service, so the kernel checks it as one, a preview runs it
+// and a listing names it a service.
+func (c Change) StartsGoldenPath() bool {
+	return c.Kind == KindGoldenPath && c.Start != nil && c.Start.GoldenPath != nil
 }
 
 // uses resolves each use the configurations of service plan p set: a

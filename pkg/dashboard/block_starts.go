@@ -13,7 +13,7 @@ import (
 // draft, a Delivery row and its link say service, never "golden-path
 // <the new service's name>". origin is "" for every other change.
 func objectOf(c block.Change) (kind block.Kind, origin string) {
-	if c.Kind == block.KindGoldenPath && c.Start != nil && c.Start.GoldenPath != nil {
+	if c.StartsGoldenPath() {
 		return block.KindService, path.Base(c.Start.GoldenPath.Repo)
 	}
 	return c.Kind, ""

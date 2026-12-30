@@ -77,10 +77,10 @@ func UnpinnedOfferings(c *contract.Contract, refs validation.ConfigRefs, f Facts
 // UnpinnedEditRefs is BlockRefNotPinned for each registry reference c's
 // edit writes into a block with no digest, at its edit path: one rule for
 // every kind whose own planner does not judge it (unified audit U50). A
-// service's references keep their profile rule (UnpinnedOfferings), and an
+// service's references, and a golden-path start's, keep their profile rule (UnpinnedOfferings), and an
 // offering's interface and adapters the binding's check.
 func UnpinnedEditRefs(c Change) []refusal.Refusal {
-	if c.Edit == nil || c.Kind == KindService {
+	if c.Edit == nil || c.WritesService() {
 		return nil
 	}
 	var out []refusal.Refusal
@@ -140,12 +140,12 @@ func registryRef(ref string) (repo, digest string, ok bool) {
 // the same draft), every block the draft of p requires by a reference p's
 // edit sets: a plan never passes a reference its test refuses (unified
 // audit RC95: implements=bogus planned clean and only test refused it). A
-// service keeps its profile rule (UnpinnedOfferings). A refusal about the interface an adapter implements
+// service, and a golden-path start that writes one, keeps its profile rule (UnpinnedOfferings). A refusal about the interface an adapter implements
 // names, as its next step, the same plan pinned to the newest published
 // revision of the interface it implements now.
 func (k *Kernel) editedRefs(ctx context.Context, p Plan) []refusal.Refusal {
 	c := p.Change
-	if c.Edit == nil || c.Kind == KindService {
+	if c.Edit == nil || writesService(p) {
 		return nil
 	}
 	refs, iface := editedRequires(p)

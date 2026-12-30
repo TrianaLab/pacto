@@ -209,12 +209,10 @@ func previewable(c Change, at string) error {
 			WithCLI("pacto publish " + c.Name)
 	case c.Action != "" && c.Action != ActionEdit:
 		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services as they would publish; a "+string(c.Action)+" of "+c.Name+" runs nowhere to preview")
-	case c.Kind == KindGoldenPath && c.Start.Name() == "golden-path":
-		return nil
-	case c.Kind != KindService:
+	case !c.WritesService():
 		return refusal.New(refusal.ArgumentInvalid, at, "a preview runs services; "+string(c.Kind)+" "+c.Name+" publishes first: "+
 			"a preview's services consume catalog blocks by their published reference, and a ladder, placement or Stage changes real environments")
-	case previewableService(c):
+	case c.StartsGoldenPath() || previewableService(c):
 		return nil
 	}
 	return refusal.New(refusal.ArgumentInvalid, at, "service "+c.Name+" is no change a preview runs: preview an edit of a published revision, "+
