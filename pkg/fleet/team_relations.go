@@ -50,26 +50,57 @@ func (q *Query) teamSideOf(s *ServiceRecord) teamSide {
 // rows it counts are one answer.
 func (q *Query) teamCrossings(owner string) (callers, callees map[teamSide][]string, offerings map[string]map[ServiceKey]bool) {
 	callers, callees, offerings = map[teamSide][]string{}, map[teamSide][]string{}, map[string]map[ServiceKey]bool{}
-	sideOf := func(k ServiceKey) teamSide { return q.teamSideOf(q.snap.Services[k]) }
-	for _, e := range q.svcEdges() { // built once per query: every team's page reads the same edges
-		from, to := sideOf(e.from), sideOf(e.to)
-		if from.owner == owner {
-			if o := q.snap.Services[e.to].Offering; o != "" {
-				if offerings[o] == nil {
-					offerings[o] = map[ServiceKey]bool{}
-				}
-				offerings[o][e.from] = true
+	idx := q.buildCrossingEdges
+	if q.crossIdx != nil {
+		idx = q.crossIdx
+	}
+	x := idx()
+	for _, i := range x.byOwner[owner] { // only the edges with a side of owner's: every other edge crosses nothing of its
+		e := x.edges[i]
+		if e.from.owner == owner && e.offering != "" {
+			if offerings[e.offering] == nil {
+				offerings[e.offering] = map[ServiceKey]bool{}
 			}
+			offerings[e.offering][e.fromKey] = true
 		}
-		row := q.snap.Services[e.from].Name + " -> " + q.snap.Services[e.to].Name
 		switch {
-		case from.owner == owner && to.owner != owner:
-			callees[to] = append(callees[to], row)
-		case to.owner == owner && from.owner != owner:
-			callers[from] = append(callers[from], row)
+		case e.from.owner == owner && e.to.owner != owner:
+			callees[e.to] = append(callees[e.to], e.row)
+		case e.to.owner == owner && e.from.owner != owner:
+			callers[e.from] = append(callers[e.from], e.row)
 		}
 	}
 	return callers, callees, offerings
+}
+
+// crossingEdge is one service dependency edge as teamCrossings reads it: the
+// team side of each end, its "from -> to" row and the callee's offering.
+type crossingEdge struct {
+	fromKey       ServiceKey
+	from, to      teamSide
+	row, offering string
+}
+
+// crossingEdges is every service dependency edge read once per query, with
+// the positions of those each owner is a side of: a team's page reads its own
+// edges, never every edge's two owners again (433 team pages at scale 1000).
+type crossingEdges struct {
+	edges   []crossingEdge
+	byOwner map[string][]int
+}
+
+func (q *Query) buildCrossingEdges() crossingEdges {
+	x := crossingEdges{byOwner: map[string][]int{}}
+	for i, e := range q.svcEdges() {
+		from, to := q.snap.Services[e.from], q.snap.Services[e.to]
+		c := crossingEdge{fromKey: e.from, from: q.teamSideOf(from), to: q.teamSideOf(to), row: from.Name + " -> " + to.Name, offering: to.Offering}
+		x.edges = append(x.edges, c)
+		x.byOwner[c.from.owner] = append(x.byOwner[c.from.owner], i)
+		if c.to.owner != c.from.owner {
+			x.byOwner[c.to.owner] = append(x.byOwner[c.to.owner], i)
+		}
+	}
+	return x
 }
 
 // TeamUnownedDependencies is the dependencies between the team owner's
