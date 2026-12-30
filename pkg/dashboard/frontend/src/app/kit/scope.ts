@@ -157,6 +157,10 @@ export const lensOf = (p: URLSearchParams): string => p.get('lens') || (p.get('o
 // R8-17 (RC32): the drawing level a lens draws its objects at, part of the one page state: the Security and Problems lenses
 // mark services (a red carrier), which the Groups level does not draw, so a door into either opens the map at Services
 export const LENS_LEVEL: Readonly<Record<string, number>> = { security: 1, problems: 1 };
+// fitLevel: the level every fit of the drawing lands on (its first fit, a regroup on a new scope or grouping): the level
+// kept or held, never below the lens's (LENS_LEVEL), so a fit that lands after the lens asked for its level (a new scope
+// while the glide still ran) keeps the red carriers drawn. null: nothing kept and no lens level, the whole fit
+export const fitLevel = (lvl: number | null, lens: string): number | null => { const f = LENS_LEVEL[lens] ?? 0; return lvl == null ? (f || null) : Math.max(lvl, f); };
 // lensScope: where a lens looks, in the banner's words, from the page state's scope (a fleet lens always looks everywhere)
 export const lensScope = (lens: string): string => (FLEET_LENSES.has(lens) || SCOPE.get() === 'fleet' ? 'across everything' : `in ${showCur()}`);
 // the lenses of Home's one lens banner (kit/LensBanner.svelte): each lens's name and what it narrows (the Problems lens its
