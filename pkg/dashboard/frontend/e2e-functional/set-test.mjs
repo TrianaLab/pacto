@@ -1,6 +1,6 @@
 // set-test on the real build (#600 M15f): Settings as the chart's values schema draws them. Ctrl K opens it; the search
 // narrows the rows; a list setting (the default approvers) takes a chip, the change is pending with Preview the impact and
-// Discard the change, and Discard drops it; a number out of its range says the plan refuses it; Code shows the values;
+// Discard draft, and Discard drops it; a number out of its range says the plan refuses it; Code shows the values;
 // detectors and axe at 1440 in both themes and at 390.
 import { pageKit } from './kit.mjs';
 const { open, ok, done } = await pageKit();
@@ -29,10 +29,10 @@ const wm = '#set-delivery-breakGlass-windowMinutes';
 await p.fill(wm, '99999'); await p.press(wm, 'Tab'); await p.waitForTimeout(300);
 ok(/From \d+ to \d+ min: the plan refuses a value outside it/.test(await p.textContent('.set-row[data-skey="delivery.breakGlass.windowMinutes"]')), 'a number names its range: the plan refuses a value out of it');
 
-await p.getByRole('button', { name: 'Discard the change' }).first().click(); await p.waitForTimeout(300);
+await p.locator('[data-setdiscard]').first().click(); await p.waitForTimeout(300);
 const pendGone = (await p.locator('#set-pend').count()) === 0;
 /* the approvers row is on the first tab: back there, the chip it gained is gone */ await p.click('#app nav.tabs a >> nth=0'); await p.settle(); await p.evaluate(() => document.querySelectorAll('details.set-g').forEach((d) => { d.open = true; })); await p.waitForTimeout(150);
-ok(pendGone && (await p.locator(`${apRow} .pe-chip`).count()) === before, 'Discard the change drops what was pending');
+ok(pendGone && (await p.locator(`${apRow} .pe-chip`).count()) === before, 'Discard draft drops what was pending');
 
 await p.locator('#app .ph [data-code]').first().click(); await p.waitForTimeout(400);
 ok(/registry|delivery|dashboard/.test(await p.locator('#dlg-root pre').first().textContent().catch(() => '')), 'Code shows the settings values');

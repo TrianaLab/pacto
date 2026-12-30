@@ -114,8 +114,7 @@ func TestMCPStatsStdioRegisteredWithoutRegistry(t *testing.T) {
 	statsRegistry(t)
 	s := statsMCPSession(t, map[string]string{})
 	text, isErr := callText(t, s, "pacto_stats", map[string]any{})
-	expect(t, isErr && strings.Contains(text, "registry: "+refusal.Sentence(errNoStatsRegistryMCP.Error()).String()+"
-"), "answer = %s", text)
+	expect(t, isErr && strings.Contains(text, "registry: "+refusal.Sentence(errNoStatsRegistryMCP.Error()).String()+"\n"), "answer = %s", text)
 	expect(t, strings.Contains(agentContextText(t, s), "pacto_stats totals"), "no stats guidance in the agent context")
 	// A bad argument is the tool's error, not a smaller answer.
 	t.Setenv("PACTO_STATS_REGISTRY", "r.example/s")
