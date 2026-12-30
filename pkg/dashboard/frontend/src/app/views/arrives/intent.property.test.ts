@@ -68,6 +68,8 @@ it('asks every permission of the drawn service\'s team, never of the selected bl
   expect(stmts.length).toBeGreaterThan(3);
   expect(stmts.filter((l) => /\bsvcV\b/.test(l) && !/ownerLossWords/.test(l))).toEqual([]);
   expect(src).toMatch(/const svcTeam = \$derived\(model \? model\.team : drawnTeam \|\| mineTeam\(\)\)/);
+  // a new service's owner left empty (a person on two teams picks one) stays empty: never a fleet service's of the same name
+  expect(src).toMatch(/const teamOf = \(n\?: CNode\) => \(n \? n\.owner \?\? n\.base\?\.owner \?\? owners\[n\.name\] \?\? '' : ''\)/);
 });
 
 // path-graph 34: the live check planned the changes alone while the Review's flow also planned the later ones (a new

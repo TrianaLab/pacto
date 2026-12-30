@@ -223,8 +223,9 @@
   // does not read answers by kit/acting noOwner); a new one's, the owner its form names, else the reader's own team (ownWant)
   // ownWant carries no owner since R13-01 (it asks of the reader's own objects, MINE): a new service with no owner named is
   // the team the server reads for what the reader makes (mineTeam), and its permission is asked of MINE (mayNew)
-  const teamOf = (n?: CNode) => (n ? n.owner || n.base?.owner || owners[n.name] || '' : '');
-  // teamOf: a service block's team as its form starts from (its own pick, its published base, the fleet's owner). The drawn
+  const teamOf = (n?: CNode) => (n ? n.owner ?? n.base?.owner ?? owners[n.name] ?? '' : '');
+  // teamOf: a service block's team as its form starts from (its own pick, even none yet, its published base, the fleet's
+  // owner: a new service's owner left empty stays empty, never a fleet service's of the same name). The drawn
   // service's team is its own block's, never the form's of the block selected: placing api-gateway beside an adopted
   // legacy-billing selected it, and Try in a temporary environment then asked team platform-foundations (path-graph alike)
   const drawnTeam = $derived(teamOf(c.nodes.find((n) => n.kind === 'service' && n.name === scope)));
