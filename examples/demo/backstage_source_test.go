@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/backstage"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -90,10 +92,23 @@ func TestDemoBackstageEdge(t *testing.T) {
 	}
 }
 
-// demoGoldenPaths is how many golden paths the demo declares: http-service,
-// queue-worker (source_starter.go) and observability-stack
+// demoOwnGoldenPaths are the golden paths the demo platform declares:
+// http-service, queue-worker (source_starter.go) and observability-stack
 // (source_obs_stacks.go).
-const demoGoldenPaths = 3
+var demoOwnGoldenPaths = []string{"http-service", "queue-worker", obsPath}
+
+// demoGoldenPaths is how many golden paths the demo lists: its own and every
+// starter golden path the import brought, which leaves out the one a golden
+// path of its own replaces by name.
+func demoGoldenPaths() int {
+	n := len(demoOwnGoldenPaths)
+	for _, e := range starter.Entries() {
+		if e.Kind == catalogpack.KindGoldenPath && !slices.Contains(demoOwnGoldenPaths, e.Name) {
+			n++
+		}
+	}
+	return n
+}
 
 // TestDemoInferredTemplates: the catalog's springboot-service and
 // objectstore-service templates are inferred golden paths, springboot-service with a scaffolder link on the configured base; its
@@ -116,11 +131,11 @@ func TestDemoInferredTemplates(t *testing.T) {
 		sb.URL != demoBackstageBase+"/create/templates/default/springboot-service" || sb.Entity != "template:default/springboot-service" {
 		t.Errorf("springboot-service = %+v", sb)
 	}
-	if len(res.Entities) != demoGoldenPaths {
-		t.Fatalf("golden paths = %+v, want %d", res.Entities, demoGoldenPaths)
+	if len(res.Entities) != demoGoldenPaths() {
+		t.Fatalf("golden paths = %+v, want %d", res.Entities, demoGoldenPaths())
 	}
-	if d := list.Declared; len(d) != 1 || d[0].Name != "http-service" || d[0].DeclaredAs != res.Entities[0].Key {
-		t.Errorf("declared = %+v, golden path %q", d, res.Entities[0].Key)
+	if d := list.Declared; len(d) != 1 || d[0].Name != "http-service" || !slices.ContainsFunc(res.Entities, func(e fleet.EntityRef) bool { return e.Key == d[0].DeclaredAs && e.Label == "http-service" }) {
+		t.Errorf("declared = %+v, golden paths %+v", d, res.Entities)
 	}
 }
 

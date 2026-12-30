@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
 // The pending agent drafts in the browser demo: an agent planned, over the
@@ -127,4 +128,59 @@ func (s *demoDrafts) Replace(_ context.Context, id string, d blockdraft.Draft) (
 	d.ID, d.Author, d.CreatedAt, d.ExpiresAt = id, old.Author, old.CreatedAt, old.ExpiresAt
 	s.drafts[i] = d
 	return d, nil
+}
+
+// The agent's request for team payments: pay-agent asks, over the
+// dashboard's /mcp, to add the starter cache offering to payments-api, the
+// payments team's API, its edit the request the offering's consume snippet
+// gives (the change Offerings' Request plans), so a person on the team
+// reviews, publishes or withdraws it from Home's Review list.
+const (
+	demoRequestService  = "payments-api"
+	demoRequestOffering = "cache"
+)
+
+// seedRequest adds the agent's request for team payments, its intent digest
+// the one w plans now, so publishing it plans the same change. It adds
+// nothing when q serves no snippet for the offering or the plan is refused.
+func (s *demoDrafts) seedRequest(w demoBlockWriter, q *fleet.Query) {
+	c, ok := demoRequestChange(q)
+	if !ok {
+		return
+	}
+	p, _, err := w.PlanPending(nil, c)
+	if err != nil || p.IntentDigest == "" {
+		return
+	}
+	at := demoNow().Add(-50 * time.Minute) // older than the agent's acceptance draft, which Home keeps first
+	exp := at.Add(7 * 24 * time.Hour)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.drafts = append(s.drafts, blockdraft.Draft{ID: fmt.Sprintf("%d-%s", exp.Unix(), strings.TrimPrefix(p.IntentDigest, "sha256:")[:12]), Kind: c.Kind, Name: c.Name, Change: c,
+		IntentDigest: p.IntentDigest, Author: demoDraftAgent, AuthorSource: "reviewed", ActorClass: "agent", CreatedAt: at, ExpiresAt: exp})
+}
+
+// demoRequestChange is the service edit that adds the starter cache offering
+// to payments-api: each configuration the offering's served consume snippet
+// gives, as Offerings' Request writes it (requestEdit).
+func demoRequestChange(q *fleet.Query) (block.Change, bool) {
+	d, err := q.EntityDetail(fleet.KindOffering, demoRequestOffering)
+	if err != nil || d.Offering == nil || len(d.Offering.Providers.Items) == 0 || d.Offering.Providers.Items[0].Consume == nil {
+		return block.Change{}, false
+	}
+	var cfgs []any
+	for _, c := range d.Offering.Providers.Items[0].Consume.Entries.Configurations {
+		e := map[string]any{"name": c.Name, "ref": c.Ref, "required": c.Required}
+		if c.ProviderConfiguration != "" {
+			e["configuration"] = c.ProviderConfiguration
+		}
+		if len(c.Values) > 0 {
+			e["values"] = c.Values
+		}
+		cfgs = append(cfgs, e)
+	}
+	if len(cfgs) == 0 {
+		return block.Change{}, false
+	}
+	return block.Change{Kind: block.KindService, Name: demoRequestService, Edit: &block.Edit{Set: map[string]any{"add_configuration_refs": cfgs}}}, true
 }

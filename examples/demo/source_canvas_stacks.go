@@ -21,9 +21,10 @@ import (
 // 56 at n=56), the room where a person focuses one service among many; it
 // stays behind ?scale because the Delivery read pages 25 services, and 66
 // would push the story's own off its first page. edge-gateway is the shared
-// gateway, made as the starter shared-gateway golden path makes one: it runs
-// no workload and claims the gateway offering, with the certificate its https
-// listener serves. The services routed through
+// gateway, made from the starter shared-gateway golden path (its origin): it
+// runs no workload and claims the gateway offering, with the certificate its
+// https listener serves. The observability stacks pass it as their golden
+// path's gateway variable (source_obs_stacks.go). The services routed through
 // it name it as the gateway of their http-route or grpc-route claims; each
 // database claims PostgreSQL 17.2.0 with a backup configuration at its
 // backup input, but for bookings-reports', which has none. Built in memory
@@ -101,19 +102,37 @@ func stackRevisions(src *EmbedSource, byRef map[string]*contract.Bundle) []fleet
 		}
 	}
 	at := demoNow().Add(-48 * time.Hour)
+	origin := sharedGatewayOrigin(byRef)
 	var out []fleet.RawRevision
 	for _, s := range bookingsStack {
-		b, doc, h := offeringBundle(s.files(refs))
+		b, doc, h := offeringBundle(s.files(refs, origin))
 		out = append(out, fleet.RawRevision{Bundle: b, Document: doc, RequestedRef: requestedRef(demoRegistry, s.name, "1.0.0"),
 			ResolvedRef: demoRegistry + s.name + "@" + h, Digest: h, FetchedAt: &at})
 	}
 	return out
 }
 
-// files is s's bundle: its contract and the interface it serves.
-func (s stackService) files(refs map[string]string) fstest.MapFS {
+// sharedGatewayOrigin is the service.origin the gateway records: the starter
+// shared-gateway golden path byRef holds, at its catalog version and digest;
+// "" when byRef holds none.
+func sharedGatewayOrigin(byRef map[string]*contract.Bundle) string {
+	repo := catalogRegistry + "golden-paths/shared-gateway"
+	for ref, b := range byRef {
+		if digest, ok := strings.CutPrefix(ref, repo+"@"); ok && b.Contract != nil {
+			return fmt.Sprintf("  origin:\n    ref: %s:%s\n    digest: %s\n", repo, b.Contract.Service.Version, digest)
+		}
+	}
+	return ""
+}
+
+// files is s's bundle: its contract and the interface it serves; the
+// gateway records origin, the golden path it was made from.
+func (s stackService) files(refs map[string]string, origin string) fstest.MapFS {
 	var b strings.Builder
 	fmt.Fprintf(&b, "pactoVersion: \"%s\"\nservice:\n  name: %s\n  version: 1.0.0\n  summary: %s\n  owner:\n    team: %s\n", contract.Current(), s.name, s.summary, stackTeam)
+	if s.name == stackGateway {
+		b.WriteString(origin)
+	}
 	fsys := fstest.MapFS{}
 	switch s.route {
 	case "http":

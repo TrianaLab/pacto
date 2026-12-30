@@ -35,7 +35,13 @@ func TestOwnPublishIsSignedAsTheSession(t *testing.T) {
 		t.Run(f.name, func(t *testing.T) {
 			b := bootFixture(t, f)
 			h := b.Handler
-			if err := b.Delivery.SetPersona(story.Alice.Name, false); err != nil { // the person the tab opens as (boot.js)
+			// the person the tab opens as (boot.js) and a service of that person's team: the small fleet is the platform
+			// team's, and opens as pat
+			person, ownPublishService, team := story.Alice.Name, ownPublishService, "payments"
+			if f.in.Fleet == smallFleetParam {
+				person, ownPublishService, team = story.Pat.Name, smallServices[0].name, smallTeam()
+			}
+			if err := b.Delivery.SetPersona(person, false); err != nil {
 				t.Fatal(err)
 			}
 			var session struct {
@@ -46,7 +52,7 @@ func TestOwnPublishIsSignedAsTheSession(t *testing.T) {
 				t.Fatal("the signed-in session names no identity its signature names (signsAs)")
 			}
 			v := publishChange(t, h, dashboard.BlockChangeInput{Kind: "service", Name: ownPublishService, Edit: map[string]any{"add_environments": []any{map[string]any{
-				"name": "pr-own", "noFile": true, "lifetime": "temporary", "expires": "2099-01-01T00:00:00Z", "owner": map[string]any{"team": "payments"}}}}})
+				"name": "pr-own", "noFile": true, "lifetime": "temporary", "expires": "2099-01-01T00:00:00Z", "owner": map[string]any{"team": team}}}}})
 			// the reads publishedVersion makes (data/builder/drafts.ts): the service by name, its history at the version,
 			// the revision it jumped to
 			entities := "/api/fleet/entities?name=" + ownPublishService + "&kinds=service&limit=50"

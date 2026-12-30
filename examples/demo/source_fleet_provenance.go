@@ -8,29 +8,40 @@ import (
 	"github.com/Masterminds/semver/v3"
 
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// provenanced are the services whose revisions the demo registry checked, and
-// what accepted their signer: payments-service publishes from the retired
-// pacto-actions workflow, which the installation's rule covers, shipping-rates
-// from a workflow the rule covers, orders-service from one a person pinned,
-// postgresql (an offering) from its own workflow the rule covers. Every other
-// revision is not checked.
-var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "postgresql": "rule", "shipping-rates": "rule"}
+// provenanced are the services, other than offerings, whose revisions the
+// demo registry checked, and what accepted their signer: payments-service
+// publishes from the retired pacto-actions workflow, which the
+// installation's rule covers, shipping-rates from a workflow the rule
+// covers, orders-service from one a person pinned.
+var provenanced = map[string]string{"payments-service": "rule", "orders-service": "pin", "shipping-rates": "rule"}
+
+// checkedBy is what accepted the signer of c's revisions, "" when the demo
+// registry checked none: every offering publishes from its own workflow the
+// installation's rule covers, so each is requestable as on a real install,
+// and the services provenanced names as it names them.
+func checkedBy(c *contract.Contract) string {
+	if c.Service.Offering != "" {
+		return "rule"
+	}
+	return provenanced[c.Service.Name]
+}
 
 // demoPactoActions is the certificate subject of a publish through the
 // retired pacto-actions reusable workflow, at its v2 tag.
 const demoPactoActions = "https://github.com/TrianaLab/pacto-actions/.github/workflows/ci.yml@refs/tags/v2.0.0"
 
-// withProvenance sets the signature check on every revision of each
-// provenanced service, as the registry source's ProvenanceFunc would, with
+// withProvenance sets the signature check on every revision checkedBy
+// names, as the registry source's ProvenanceFunc would, with
 // the repository and ref the CI certificate attests.
 func withProvenance(revs []fleet.RawRevision, source string) {
 	for i, r := range revs {
-		name := r.Bundle.Contract.Service.Name
-		if provenanced[name] == "" {
+		name, by := r.Bundle.Contract.Service.Name, checkedBy(r.Bundle.Contract)
+		if by == "" {
 			continue
 		}
 		repo, ref := "https://github.com/trianalab/"+name, "refs/heads/main"
@@ -39,14 +50,14 @@ func withProvenance(revs []fleet.RawRevision, source string) {
 			subject = demoPactoActions
 		}
 		reason := "signed by " + subject + ", which the publisher rule \"derived from ghcr.io/trianalab\" covers"
-		if provenanced[name] == "pin" {
+		if by == "pin" {
 			ref = "refs/heads/release"
 			subject = repo + "/.github/workflows/release.yml@" + ref
 			reason = "signed by " + subject + ", which bob@example.com pinned for " + name
 		}
 		const issuer = "https://token.actions.githubusercontent.com"
 		revs[i].Provenance = &fleet.BundleProvenance{
-			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: provenanced[name], Signer: subject,
+			Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: by, Signer: subject,
 				Issuer: issuer, SignerRepository: repo, SignerRef: ref, Bundles: 1, Reason: reason},
 			Signers: []fleet.VerifiedSigner{{Subject: subject, Issuer: issuer}},
 			Referrers: fleet.NewReferrersPreview([]fleet.OCIReferrer{{ArtifactType: "application/vnd.dev.sigstore.bundle.v0.3+json",

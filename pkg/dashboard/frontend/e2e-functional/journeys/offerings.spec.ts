@@ -329,7 +329,7 @@ test.describe('UC-OFFER-AUTHOR: combine blocks', () => {
 // What a block needs and serves reads from block get on its page (composable blocks Phase 11, spec 7.1)
 test.describe('UC-OFFER-REQUEST: needs and serves', () => {
   test('[UC-OFFER-REQUEST] edge: an offering page shows the Needs and Serves rows its block declares', async ({ page }) => {
-    const name = 'lgtm'; // the starter offering made of other offerings (examples/demo/starter/offerings)
+    const name = 'lgtm'; // the starter offering made of other offerings (catalog/starter/offerings)
     await open(page, `#/offerings/${name}`);
     const rows = view(page).locator('[data-block-row]');
     await expect(rows.filter({ hasText: /^Needs: / })).toHaveCount(1);

@@ -13,7 +13,7 @@
 // A cluster=observe in it (boot.js passes the page's ?cluster=) is handed to
 // the engine as __pactoCluster, the second demo cluster, which runs profile
 // observe, and is left out of the sibling URLs so the cached engine is the same
-// for every profile; org= and scale= ride along the same way. A story=k (the
+// for every profile; org=, scale= and fleet= ride along the same way. A story=k (the
 // story's boot) is handed over as __pactoStoryStart the same way: the engine
 // then runs the story's requests only up to k, and op "story" runs the rest as
 // the story reaches them (__pactoStory). A start=<ms> (boot.js keptStart) is
@@ -24,9 +24,11 @@ var query = new URLSearchParams(self.location.search);
 self.__pactoCluster = query.get("cluster") || "";
 self.__pactoOrg = query.get("org") || ""; // ?org=large or flat: the delivery profile (source_delivery_org.go)
 self.__pactoScale = query.get("scale") || ""; // ?scale=: the cardinality multiplier (source_scale.go)
+self.__pactoFleet = query.get("fleet") || ""; // ?fleet=small: the small team's fleet (source_small.go)
 query.delete("scale");
 query.delete("cluster");
 query.delete("org");
+query.delete("fleet");
 self.__pactoStoryStart = query.get("story") || "";
 query.delete("story");
 self.__pactoStart = query.get("start") || ""; // when this browser first opened the demo (boot.js keptStart)

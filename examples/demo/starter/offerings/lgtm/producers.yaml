@@ -1,3 +1,0 @@
-# The adapters the lgtm offering binds: helm in every environment unless
-# one overrides it under adapters.<environment>.
-adapter: oci://ghcr.io/trianalab/pacto/catalog/adapters/lgtm/helm:1.1.0

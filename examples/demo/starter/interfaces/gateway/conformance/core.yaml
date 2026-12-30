@@ -1,3 +1,0 @@
-class: internal
-listeners:
-  - {protocol: http, port: 80, hostname: edge.conformance.test}

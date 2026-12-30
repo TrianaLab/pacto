@@ -65,7 +65,8 @@ func holdGC(story bool) (settle func()) {
 type bootInput struct {
 	Bundles, Partners, Story fs.FS
 	// Scale is ?scale= (source_scale.go); State is ?state= (boot.js demoState): "empty" boots no fleet.
-	Scale, State, Org, Cluster, StoryStart string
+	// Fleet is ?fleet=: "small" boots the small fleet (source_small.go) in place of the enterprise world.
+	Scale, State, Org, Cluster, StoryStart, Fleet string
 	// After schedules f after d (time.AfterFunc in the tab); Dispatch fires a page event; Report writes the console.
 	After    func(time.Duration, func())
 	Dispatch func(string)
@@ -104,7 +105,11 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	var cur atomic.Pointer[fleet.Query] // a claim signed in the tab, or the story's publish, refolds it
 	// ?scale= grows the story's collections (source_scale.go).
 	scale = parseScale(in.Scale)
+	small := in.Fleet == smallFleetParam // ?fleet=small: the small team's fleet, with none of the enterprise world's delivery or story
 	snap, byRef, err := buildDemoFleet(src, partners)
+	if small {
+		snap, byRef, err = buildSmallFleet()
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +148,9 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 		}); err != nil {
 			return
 		}
+		if small {
+			return
+		}
 		// The organization's Stages, their week and a promoter that keeps moving them (source_delivery_org.go).
 		// Nobody on the page asked for those moves, so they ask for pacto:moved, which the page reads only while Live is on.
 		d.orgDelivery(demoStart).live(9*time.Second, in.After, func() { in.Dispatch("pacto:moved") })
@@ -176,7 +184,11 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	opts.Stats = d.withRuns(opts.Stats)
 	// ?cluster=observe opens the second demo cluster, which runs profile observe: no delivery, and the Overview's
 	// First value card.
-	d.wireFor(in.Cluster, &opts)
+	if small {
+		d.wireObserve(&opts) // its two services run no Stage yet
+	} else {
+		d.wireFor(in.Cluster, &opts)
+	}
 	opts.OwnerPolicy = demoOwnerPolicy
 	// Declare an inferred service from its page (source_declare.go): nobody
 	// signs in the demo, so Save draft keeps a draft-<n> in the tab.
@@ -191,7 +203,9 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	// (__pactoStory(k)), so the story's first chapter waits on none of them.
 	folder := &demoFolder{src: src, partners: partners, byRef: byRef, cur: &cur, refresh: refresh}
 	var world *storyWorld
-	atWrite(demoStart.UnixMilli(), func() { world, err = wireStory(folder, in.Story, in.StoryStart, audit, d, declarer) }) // the story's records at the kept start
+	if !small {
+		atWrite(demoStart.UnixMilli(), func() { world, err = wireStory(folder, in.Story, in.StoryStart, audit, d, declarer) }) // the story's records at the kept start
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +229,8 @@ func bootDemo(in bootInput) (*demoBoot, error) {
 	writer := demoBlockWriter{opts.Blocks, func(r *http.Request) string { return d.State(r).User }, func(r *http.Request) []string { return d.State(r).Groups }, tab}
 	opts.BlockWrites = writer
 	drafts := newDemoDrafts(writer)
-	drafts.seedAccess(writer, byRef) // refunds asks obs-platform for access (source_obs_stacks.go)
+	drafts.seedAccess(writer, byRef)       // refunds asks obs-platform for access (source_obs_stacks.go)
+	drafts.seedRequest(writer, cur.Load()) // pay-agent asks to add cache to payments-api (source_drafts.go)
 	opts.Drafts = drafts
 	// a person's ask is planned under the registry the writer plans in, so it records the revision it changes (cold test 12 B4, B5)
 	opts.BlockRegistry = demoDeclareRegistry

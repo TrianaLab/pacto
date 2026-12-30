@@ -118,8 +118,9 @@ func routesGolden(t *testing.T, get func(string, any)) {
 			Total int `json:"total"`
 		}
 		get("/api/fleet/entities?kinds=service&template=exclude&createdFrom="+url.QueryEscape(g.Key)+"&limit=1", &created)
-		if f := served(t, get, "golden.services", url.Values{"object": {g.Label}}); f.Total != created.Total {
-			t.Errorf("golden.services of %s: %d, the created-from list %d", g.Label, f.Total, created.Total)
+		// by its key: a golden path of another domain (the starter catalog's) shares no name lookup with the platform's
+		if f := served(t, get, "golden.services", url.Values{"object": {g.Key}}); f.Total != created.Total {
+			t.Errorf("golden.services of %s: %d, the created-from list %d", g.Key, f.Total, created.Total)
 		}
 	}
 }

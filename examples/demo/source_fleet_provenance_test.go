@@ -34,15 +34,39 @@ func TestDemoRevisionsReadNoAcceptance(t *testing.T) {
 	checked, unchecked := 0, 0
 	for _, r := range demoFleet(t).Revisions {
 		switch a := r.Provenance; {
-		case provenanced[r.Service] == "":
+		case r.Contract == nil || a == nil || checkedBy(r.Contract) == "" || a.Signature.Source != checkedBy(r.Contract):
 			unchecked++
 		case a.Acceptances == nil || len(a.Acceptances.Ranges)+len(a.Acceptances.Breaks) != 0:
-			t.Errorf("%s %s acceptances = %+v", r.Service, r.Version, a.Acceptances)
+			t.Errorf("%s %s provenance = %+v", r.Service, r.Version, a)
 		default:
 			checked++
 		}
 	}
 	if checked == 0 || unchecked == 0 {
 		t.Fatalf("checked %d, unchecked %d", checked, unchecked)
+	}
+}
+
+// TestDemoHidesNoOfferingForAnUncheckedSignature: the demo's offerings are
+// requestable as on a real install, so no offering revision in the demo
+// fleet that a registry publishes is left out of the Add list because no
+// source checked its signature: every one is signed by a publisher a rule,
+// pin, policy or the release signer covers, or judged as the declaration it
+// is. An inferred offering (its pacto.inferred.yaml record) is read through
+// the cluster's detection, which checks no signatures on a real install
+// either, so it is left as it is.
+func TestDemoHidesNoOfferingForAnUncheckedSignature(t *testing.T) {
+	n := 0
+	for _, r := range demoFleet(t).Revisions {
+		if r.Contract == nil || r.Contract.Service.Offering == "" || r.Record != nil && r.Record.Declaration == nil {
+			continue
+		}
+		n++
+		if _, _, reason, why, _ := fleet.OfferingAcceptance(r); reason == fleet.ConsumableExcludedAcceptanceUnknown && r.Provenance == nil {
+			t.Errorf("offering %s %s (%s): %s", r.Service, r.Version, r.RequestedRef, why)
+		}
+	}
+	if n == 0 {
+		t.Fatal("no offering revision")
 	}
 }

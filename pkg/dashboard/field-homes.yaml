@@ -637,9 +637,11 @@ api:
     "workload.repositoryUnknown": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "workload.source": {today: "parent: InferredServiceEntity", home: {page: service, section: observed-runtime}}
     "currentRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "currentRevision.replaces": {today: "none", home: {page: service, section: header}}
     "currentRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
     "ownerRevision.importedFrom": {today: "none", home: {page: service, section: header}}
+    "ownerRevision.replaces": {today: "none", home: {page: service, section: header}}
     "ownerRevision.ownerClaims": {today: "none", home: {page: service, section: header}}
     "ownerRevision.repositoryFacts": {today: "none", home: {page: service, section: header}}
     "publishedRevision.canonical": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
@@ -702,6 +704,7 @@ api:
     "publishedRevision.version": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.withGaps": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.importedFrom": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
+    "publishedRevision.replaces": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.ownerClaims": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "publishedRevision.repositoryFacts": {today: "the newest published revision every section is built from (cold test 2)", home: {page: service, section: header}}
     "routesBehind": {today: "ServiceEntity / Is called by", home: {page: service, section: focus}}
@@ -1197,15 +1200,19 @@ api:
     "version": {today: "RevisionEntity", home: {page: revision, section: header}}
     "workload": {today: "RevisionEntity / Capabilities", home: {page: revision, section: workload}}
     "currentRevision.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "currentRevision.replaces": {today: "none", home: {page: revision, section: header}}
     "currentRevision.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "currentRevision.repositoryFacts": {today: "none", home: {page: revision, section: header}}
     "next.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "next.replaces": {today: "none", home: {page: revision, section: history}}
     "next.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "next.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "previous.importedFrom": {today: "none", home: {page: revision, section: history}}
+    "previous.replaces": {today: "none", home: {page: revision, section: history}}
     "previous.ownerClaims": {today: "none", home: {page: revision, section: history}}
     "previous.repositoryFacts": {today: "none", home: {page: revision, section: history}}
     "service.importedFrom": {today: "none", home: {page: revision, section: header}}
+    "service.replaces": {today: "none", home: {page: revision, section: header}}
     "service.ownerClaims": {today: "none", home: {page: revision, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: revision, section: header}}
   ProductTargetDetail:
@@ -1425,9 +1432,11 @@ api:
     "stale": {today: "TargetEntity", home: {page: target, section: header}}
     "cluster.producedBy": {today: "none", home: {page: target, section: header}}
     "revision.importedFrom": {today: "none", home: {page: target, section: header}}
+    "revision.replaces": {today: "none", home: {page: target, section: header}}
     "revision.ownerClaims": {today: "none", home: {page: target, section: header}}
     "revision.repositoryFacts": {today: "none", home: {page: target, section: header}}
     "service.importedFrom": {today: "none", home: {page: target, section: header}}
+    "service.replaces": {today: "none", home: {page: target, section: header}}
     "service.ownerClaims": {today: "none", home: {page: target, section: header}}
     "service.repositoryFacts": {today: "none", home: {page: target, section: header}}
   ProductOwnerDetail:
@@ -1850,9 +1859,11 @@ api:
     "source": {today: "FleetMapRail", home: {page: my-work, section: attention}}
     "summary": {today: "FleetOverview", home: {page: my-work, section: attention}}
     "caller.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "caller.replaces": {today: "none", home: {page: my-work, section: attention}}
     "caller.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "caller.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "entity.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "entity.replaces": {today: "none", home: {page: my-work, section: attention}}
     "entity.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "entity.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider.availability": {today: "none", home: {page: my-work, section: attention}}
@@ -1915,6 +1926,7 @@ api:
     "provider.version": {today: "none", home: {page: my-work, section: attention}}
     "provider.withGaps": {today: "none", home: {page: my-work, section: attention}}
     "provider.importedFrom": {today: "none", home: {page: my-work, section: attention}}
+    "provider.replaces": {today: "none", home: {page: my-work, section: attention}}
     "provider.ownerClaims": {today: "none", home: {page: my-work, section: attention}}
     "provider.repositoryFacts": {today: "none", home: {page: my-work, section: attention}}
     "provider": {container: its fields have their own entries}
@@ -2410,6 +2422,7 @@ api:
     "relations.callers": {today: "none", home: {page: owner, section: relations}}
     "relations.offerings": {today: "none", home: {page: owner, section: offerings}}
     "owner.importedFrom": {today: "none", home: {page: owner, section: team}}
+    "owner.replaces": {today: "none", home: {page: owner, section: team}}
     "owner.ownerClaims": {today: "none", home: {page: owner, section: team}}
     "owner.repositoryFacts": {today: "none", home: {page: owner, section: team}}
   PersonAnswer:

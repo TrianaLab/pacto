@@ -62,7 +62,7 @@ func main() {
 	// The tab's engine (boot.go): the same boot the dataset integrity test loads for every fixture.
 	b, err := bootDemo(bootInput{
 		Bundles: sub(embeddedBundles, "bundles"), Partners: sub(embeddedPartners, "partners"), Story: sub(embeddedStory, "story"),
-		Scale: scaleParam, Org: param("__pactoOrg"), Cluster: param("__pactoCluster"), StoryStart: param("__pactoStoryStart"),
+		Scale: scaleParam, Org: param("__pactoOrg"), Cluster: param("__pactoCluster"), StoryStart: param("__pactoStoryStart"), Fleet: param("__pactoFleet"),
 		After:    func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		Dispatch: dispatch,
 		Report:   consoleError,

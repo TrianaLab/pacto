@@ -1,2 +1,0 @@
-class: vcluster-small
-kubernetesVersion: "1.36"

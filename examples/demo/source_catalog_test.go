@@ -1,16 +1,15 @@
 package main
 
 import (
-	"bytes"
-	"io/fs"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
@@ -47,20 +46,23 @@ func TestDemoOfferingImplementsTheCatalogInterface(t *testing.T) {
 	assertCatalogRows(t, q)
 }
 
-// assertCatalogRows: the catalog lists the postgresql interface and its two
-// adapters, and every other starter interface and adapter (18 and 24).
+// assertCatalogRows: the catalog lists one row for every starter interface
+// and adapter, the postgresql family among them.
 func assertCatalogRows(t *testing.T, q *fleet.Query) {
 	t.Helper()
 	rows, err := q.Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindInterface, fleet.KindAdapter}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	kinds := map[fleet.EntityKind]int{}
+	kinds, want := map[fleet.EntityKind]int{}, map[fleet.EntityKind]int{}
 	for _, r := range rows.Entities {
 		kinds[r.Kind]++
 	}
-	if kinds[fleet.KindInterface] != 18 || kinds[fleet.KindAdapter] != 24 {
-		t.Errorf("catalog rows = %v, want 18 interfaces and 24 adapters", kinds)
+	for _, e := range starter.Entries() {
+		want[fleet.EntityKind(e.Kind)]++
+	}
+	if kinds[fleet.KindInterface] != want[fleet.KindInterface] || kinds[fleet.KindAdapter] != want[fleet.KindAdapter] {
+		t.Errorf("catalog rows = %v, want the starter catalog's %d interfaces and %d adapters", kinds, want[fleet.KindInterface], want[fleet.KindAdapter])
 	}
 }
 
@@ -162,24 +164,34 @@ func mustPartners(t *testing.T) *EmbedSource {
 	return partners
 }
 
-// TestDemoStarterIsTheShippedCatalog: the demo's starter copy is byte for
-// byte the catalog Pacto ships (catalog/starter), so it never drifts from it.
-func TestDemoStarterIsTheShippedCatalog(t *testing.T) {
+// TestDemoHoldsTheStarterCatalog: the demo is seeded from the starter
+// catalog Pacto ships. Every starter bundle (interface, adapter, offering and
+// golden path) is in the demo fleet at catalogRegistry/<path> at its
+// catalog.yaml version, unless the platform holds its own block at the
+// import's target path (the import rule, catalogpack.Keeps): then that one
+// stands in for it, in the platform's registry or the catalog's.
+func TestDemoHoldsTheStarterCatalog(t *testing.T) {
+	refs := map[string]bool{}
+	for _, r := range demoFleet(t).Revisions {
+		refs[r.RequestedRef] = true
+		repo, _, _ := strings.Cut(r.RequestedRef, ":"+r.Version)
+		refs[repo] = true
+	}
 	n := 0
-	err := fs.WalkDir(embeddedStarter, "starter", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
+	for _, e := range starter.Entries() {
+		if !starterBundle(e) {
+			continue
 		}
 		n++
-		got, _ := fs.ReadFile(embeddedStarter, p)
-		want, err := os.ReadFile(filepath.Join("..", "..", "catalog", filepath.FromSlash(p)))
-		if err != nil || !bytes.Equal(got, want) {
-			t.Errorf("%s differs from catalog/%s (%v): copy it again", p, p, err)
+		if refs[catalogRegistry+e.Path+":"+e.Version] {
+			continue
 		}
-		return nil
-	})
-	if err != nil || n < 100 {
-		t.Fatalf("walked %d files: %v", n, err)
+		if target := starterTarget(e); !refs[demoRegistry+target] && !refs[catalogRegistry+target] {
+			t.Errorf("starter %s %s %s: not in the demo fleet at %s, and the platform holds nothing at %s", e.Kind, e.Name, e.Version, catalogRegistry+e.Path, target)
+		}
+	}
+	if n < 60 {
+		t.Fatalf("read %d starter bundles", n)
 	}
 }
 
@@ -200,5 +212,64 @@ func TestDemoAttachments(t *testing.T) {
 	}
 	for _, p := range pairs {
 		t.Logf("%s -> %s at %s %v hint=%v", p.Attachable, p.Target, p.Input, p.Environments, p.Hint)
+	}
+}
+
+// TestDemoOwnOfferingsSayWhatTheyReplace: every offering of the platform's
+// own whose name a starter offering holds says it replaces that starter
+// offering (postgresql among them), and no other offering row says so.
+func TestDemoOwnOfferingsSayWhatTheyReplace(t *testing.T) {
+	rows, err := fleet.NewQuery(demoFleet(t)).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]bool{}
+	for _, e := range starter.Entries() {
+		names[e.Name] = names[e.Name] || e.Kind == catalogpack.KindOffering
+	}
+	seen := false
+	for _, r := range rows.Entities {
+		own := !slices.ContainsFunc(r.ImportedFrom, func(c string) bool { return strings.Contains(c, starterCatalog) })
+		want := ""
+		if own && names[r.Key] {
+			want = r.Key
+		}
+		if r.Replaces != want {
+			t.Errorf("offering %s (imported from %v) replaces %q, want %q", r.Key, r.ImportedFrom, r.Replaces, want)
+		}
+		seen = seen || r.Key == "postgresql" && r.Replaces == "postgresql"
+	}
+	if !seen {
+		t.Error("postgresql, the platform's own, does not say it replaces the starter postgresql")
+	}
+}
+
+// TestDemoPinsOnlyWhatTheFleetHolds: every catalog reference a demo
+// revision pins by digest names a revision the fleet holds, so no own block
+// pins a starter entry the import left out for the platform's own.
+func TestDemoPinsOnlyWhatTheFleetHolds(t *testing.T) {
+	snap := demoFleet(t)
+	held := map[string]bool{}
+	for _, r := range snap.Revisions {
+		held[r.ResolvedRef] = true
+	}
+	n := 0
+	for _, r := range snap.Revisions {
+		if r.Contract == nil {
+			continue
+		}
+		for _, c := range r.Contract.Configurations {
+			repo, digest, ok := strings.Cut(c.Ref, "@")
+			if !ok || !strings.HasPrefix(c.Ref, catalogRegistry) {
+				continue
+			}
+			n++
+			if base, _, _ := strings.Cut(strings.TrimPrefix(repo, catalogRegistry), ":"); !held[catalogRegistry+base+"@"+digest] {
+				t.Errorf("%s %s: %s pins no revision of the fleet", r.Service, r.Version, c.Ref)
+			}
+		}
+	}
+	if n == 0 {
+		t.Fatal("no catalog reference pinned")
 	}
 }

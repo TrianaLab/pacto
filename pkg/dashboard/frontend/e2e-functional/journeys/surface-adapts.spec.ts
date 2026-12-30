@@ -32,8 +32,7 @@ test.describe('the surface adapts to its boxes', () => {
     await page.addInitScript(() => sessionStorage.removeItem('pacto-canvas-draft'));
     await open(page, '#/build/service/payments-webhooks?env=test');
     await expect(room(page).locator('.iso-n[data-name="payments-webhooks"]')).toBeVisible({ timeout: 30_000 });
-    // two blocks the service uses stand on What it uses (two the demo offers in test: redis's provider is from a source that
-    // checks no signatures, so its acceptance is unknown and it is offered to nobody)
+    // two blocks the service uses stand on What it uses (two of the offerings the demo offers in test)
     for (const o of ['postgresql', 'cache']) {
       await view(page).locator('[data-cb-pq]').fill(o);
       await view(page).locator(`[data-cb-pal="off:${o}"]`).click();

@@ -19,7 +19,7 @@ import (
 
 // The demo dataset integrity validator (round 13: R13-02, R13-08, R13-09,
 // R13-11, R13-12). Every fixture the address can open (boot.js: the story,
-// ?state=long, ?state=large, ?state=empty, ?org=, ?cluster=observe) is booted
+// ?state=long, ?state=large, ?state=empty, ?org=, ?cluster=observe, ?fleet=small) is booted
 // through bootDemo, the very boot the tab runs, and read through the handler
 // the dashboard reads. A violation is a fact of the demo data two surfaces
 // would tell differently; the fix belongs in the data (bundles, sources,
@@ -69,6 +69,7 @@ func demoFixtures() []demoFixture {
 		{"large", in(func(b *bootInput) { b.Scale, b.State = "1000", "large" })},
 		{"org-large", in(func(b *bootInput) { b.Org = "large" })},
 		{"cluster-observe", in(func(b *bootInput) { b.Cluster = "observe" })},
+		{"fleet-small", in(func(b *bootInput) { b.Fleet = smallFleetParam })},
 	}
 }
 

@@ -195,3 +195,25 @@ func TestDeclarationEntries(t *testing.T) {
 		t.Errorf("want places %d kinds, kinds lists %d", len(want), len(kinds))
 	}
 }
+
+// TestKeeps: an import keeps what the target repository holds when it lists
+// the entry's version and, on the installation's own starter import, when it
+// lists any version (the platform's own wins by name); an empty repository
+// is never kept.
+func TestKeeps(t *testing.T) {
+	for _, c := range []struct {
+		held    []string
+		starter bool
+		want    bool
+	}{
+		{nil, false, false},
+		{nil, true, false},
+		{[]string{"1.0.0"}, false, false},
+		{[]string{"1.0.0"}, true, true},
+		{[]string{"1.0.0", "1.1.0"}, false, true},
+	} {
+		if got := Keeps(c.held, "1.1.0", c.starter); got != c.want {
+			t.Errorf("Keeps(%v, 1.1.0, %v) = %v, want %v", c.held, c.starter, got, c.want)
+		}
+	}
+}

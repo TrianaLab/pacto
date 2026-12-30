@@ -1,0 +1,1 @@
+import{Js as e,Nl as t,Os as n,Yl as r,Zl as i}from"./index-DvBGO-dp.js";var a=i(null),o=null,s=()=>{if(!o){let t=e.fieldRules().then(e=>{o===t&&r(a,e,!0)},()=>{o===t&&(o=null)});o=t}return t(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;n(e=>{e&&(r(a,null),o=null)});export{c as n,s as t};

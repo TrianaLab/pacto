@@ -1,6 +1,7 @@
 // The short demos (#600 M16 phase 12b): one per user story, 3 to 6 steps each, over the same engine and the same
 // guiding motion as the long tour (frames.ts). Each frame opens a route, spotlights one control, detects its one action
 // from the address and the dashboard's own landmarks, and Skip performs that same action.
+//   who-breaks   see who a change breaks: the proposal in the Audit log > its breaking change > the consumer it breaks > Changes
 //   delivery     ship a change through Delivery: see it wait at prod, read why, approve it, watch it move, find the record
 //   offer        offer something to teams: Build > The catalog > Offer to teams > an interface and its name > the adapter > Publish > Offerings
 //   request      request infrastructure: Offerings > PostgreSQL > for a service > Requested, then Ready > Data and Requested by
@@ -16,6 +17,63 @@ type Step = Omit<Frame, 'world' | 'route' | 'result' | 'skip'> & { world?: Frame
 // and its Skip clicks its target, on the frame's own page (a reader who wandered off is taken back there first)
 const step = (s: Step): Frame => ({ world: 1, result: s.target, skip: async () => { await goto(s.route(), s.target); click(s.target()); }, ...s });
 const click = (el: Element | null | undefined) => (el as HTMLElement | null | undefined)?.click();
+
+// ---- See who a change breaks ----
+// The agent's proposal of payments-api 5.0.0 (the story world's first request), which removes an operation refunds-worker
+// 0.2.0 calls: the Audit log opens it on payments-api's Changes tab, compared with the version that runs.
+const WSVC = 'payments-api';
+const WTO = '5.0.0';
+const WBROKEN = 'refunds-worker';
+type StoryWorld = { __pactoStoryWorld?: (k: number) => unknown };
+const onProposal = () => path() === `/services/${WSVC}/changes` && new URLSearchParams(location.hash.split('?')[1] ?? '').has('proposal');
+const proposalLink = () => q<HTMLElement>(`#app a[href^="#/services/${WSVC}/changes?proposal="]`);
+const impactFig = () => q<HTMLElement>('#app [data-fig-home="impact"]');
+const whatChanged = () => (onProposal() ? q<HTMLElement>('#app details.md:has(pre.code) > summary') : null);
+const changesOpen = () => !!q('#app details.md[open]:has(pre.code)');
+const brokenChip = () => (onProposal() ? q<HTMLElement>(`#app .vl-err a[data-ent="svc:${WBROKEN}"]`) : null);
+// the proposal's own address, once the reader stood on it: the ending stays there
+let proposalAt = '';
+
+export const WHO_BREAKS: Story = {
+  id: 'who-breaks', title: 'See who a change breaks', line: 'Open a proposed change, read what breaks and find the consumer it breaks before it ships.',
+  acts: { change: 'The change', breaking: 'What breaks', consumer: 'Who it breaks' },
+  recap: [
+    ['The change', `${WSVC} ${WTO}, proposed by an agent and refused`],
+    ['What breaks', 'the operation it removes'],
+    ['Who it breaks', `${WBROKEN}, which calls that operation`],
+  ],
+  // the agent's three requests: the proposal of 5.0.0, then 4.3.0 and refunds-worker 0.2.0 published
+  world: async () => { await actAs('alice'); await (window as unknown as StoryWorld).__pactoStoryWorld?.(3); },
+  frames: [
+    bookend({ id: 'open', act: 'open', world: 1, route: '', action: 'Start the demo.', narration: 'See who a change breaks.' }),
+    step({
+      id: 'change', act: 'change', pace: 'hold', action: `Open ${WSVC}'s proposed ${WTO}.`, detected: 'proposal opened',
+      narration: `The Audit log keeps every change and every proposal. An agent proposed ${WSVC} ${WTO} and Pacto refused it. Open the proposal.`,
+      route: () => stay(path() === '/audit' || onProposal(), `#/audit?obj=${encodeURIComponent(WSVC)}`),
+      target: proposalLink,
+      done: () => { if (onProposal()) proposalAt = location.hash; return onProposal(); },
+      result: impactFig,
+    }),
+    step({
+      id: 'breaking', act: 'breaking', pace: 'hold', action: 'Open What changed.', detected: 'the breaking change read',
+      narration: `${WSVC}'s Changes tab compares ${WTO} with the version that runs. Open What changed: the operation ${WTO} removes is the breaking change, so Pacto stops it.`,
+      route: () => stay(onProposal(), proposalAt || `#/audit?obj=${encodeURIComponent(WSVC)}`),
+      target: whatChanged,
+      done: changesOpen,
+      result: () => q<HTMLElement>('#app details.md[open] pre.code'),
+    }),
+    step({
+      id: 'consumer', act: 'consumer', pace: 'button', action: `Find ${WBROKEN}.`, detected: '',
+      narration: `${WBROKEN} 0.2.0 calls the operation ${WTO} removes, so it is the consumer the change breaks: it stands under incompatible. Pacto names it before anything ships.`,
+      route: () => stay(onProposal(), proposalAt || `#/audit?obj=${encodeURIComponent(WSVC)}`),
+      target: () => brokenChip() ?? impactFig(),
+      done: () => false,
+    }),
+    { ...bookend({ id: 'explore', act: 'end', world: 1, route: '', action: 'Explore freely.',
+      narration: `You opened a proposed change, read what it breaks and found ${WBROKEN}, the consumer it breaks, on ${WSVC}'s Changes tab. The dashboard is yours now, with the same data.` }),
+    route: () => stay(onProposal(), proposalAt || `#/audit?obj=${encodeURIComponent(WSVC)}`) },
+  ],
+};
 
 // ---- Ship a change through Delivery ----
 const DSVC = 'payments-service';

@@ -5,7 +5,9 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -222,6 +224,27 @@ func originMatches(r EntityRef, origin string) bool {
 		return true
 	}
 	return slices.ContainsFunc(r.ImportedFrom, func(c string) bool { return strings.Contains(c, StarterCatalog) }) == (origin == OriginStarter)
+}
+
+// starterOfferings is the offering names of the starter catalog Pacto ships.
+var starterOfferings = sync.OnceValue(func() map[string]bool {
+	out := map[string]bool{}
+	for _, e := range starter.Entries() {
+		out[e.Name] = out[e.Name] || e.Kind == string(KindOffering)
+	}
+	return out
+})
+
+// replacesStarter is the starter offering r, an offering row, replaces: its
+// name when r is the platform's own (OriginOwn) and the starter catalog
+// Pacto ships holds an offering of that name, which the starter import then
+// leaves out because the platform's own wins by name (catalogpack.Keeps);
+// "" otherwise.
+func replacesStarter(r EntityRef) string {
+	if r.Kind == KindOffering && originMatches(r, OriginOwn) && starterOfferings()[r.Key] {
+		return r.Key
+	}
+	return ""
 }
 
 // TaxonomyText is the closed table as one line, for flag help and errors:

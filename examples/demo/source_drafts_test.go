@@ -9,6 +9,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -137,5 +138,37 @@ func TestDemoDraftsAskKeepsItsTime(t *testing.T) {
 	}
 	if !at[0].Equal(at[1]) {
 		t.Errorf("the deadline moved: %s then %s", at[0], at[1])
+	}
+}
+
+// TestDemoDraftsSeedARequestForTeamPayments: the tab opens with a pending
+// agent draft that adds the starter cache offering to payments-api, a
+// service its payments team owns; the tab's writer plans it again to the
+// same intent digest, so publishing it plans the same change.
+func TestDemoDraftsSeedARequestForTeamPayments(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	snap := demoFleet(t)
+	q := fleet.NewQuery(snap)
+	s := newDemoDrafts(w)
+	s.seedRequest(w, q)
+	ds, _ := s.List(context.Background())
+	var d *blockdraft.Draft
+	for i := range ds {
+		if ds[i].ActorClass == "agent" && ds[i].Kind == block.KindService && ds[i].Name == demoRequestService {
+			d = &ds[i]
+		}
+	}
+	if d == nil {
+		t.Fatalf("no agent draft for %s in %+v", demoRequestService, ds)
+	}
+	refs, _ := d.Change.Edit.Set["add_configuration_refs"].([]any)
+	if len(refs) == 0 || !strings.Contains(refs[0].(map[string]any)["ref"].(string), "offerings/"+demoRequestOffering+":"+starterVersion(demoRequestOffering)) {
+		t.Errorf("the draft adds %v, not the starter %s offering at %s", refs, demoRequestOffering, starterVersion(demoRequestOffering))
+	}
+	if svc := snap.Services[fleet.NewServiceKey(demoRequestService)]; svc == nil || !strings.HasPrefix(svc.Owner.Team, "payments") {
+		t.Errorf("%s is not owned by a payments team", demoRequestService)
+	}
+	if p, _, err := w.PlanPending(nil, d.Change); err != nil || p.IntentDigest != d.IntentDigest {
+		t.Fatalf("planned again: %v, %q vs %q", err, p.IntentDigest, d.IntentDigest)
 	}
 }

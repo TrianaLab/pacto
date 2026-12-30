@@ -324,6 +324,10 @@ type EntityRef struct {
 	// imported current revisions came from (see [BlockImport.From]),
 	// distinct and sorted, at most MaxRowPublishers.
 	ImportedFrom []string `json:"importedFrom,omitempty" doc:"On an offering list row: the catalogs, or refs, its visible providers' current revisions were imported from, at most 3"`
+	// Replaces is, on an OFFERING list row of the platform's own, the
+	// offering of the starter catalog Pacto ships that it replaces: one of
+	// the same name, which the starter import leaves out for it.
+	Replaces string `json:"replaces,omitempty" doc:"On an offering list row of the platform's own: the starter catalog offering of the same name it replaces, which the starter import leaves out"`
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`

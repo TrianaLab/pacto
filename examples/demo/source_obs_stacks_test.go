@@ -205,3 +205,51 @@ func TestDemoCombineIsOneChange(t *testing.T) {
 		}
 	}
 }
+
+// TestDemoObsStacksGoThroughSharedGateway: every part of an observability
+// stack that takes a gateway names one made from the starter shared-gateway
+// golden path (its origin), which the stack passes as the golden path's
+// gateway variable; each route has its certificate and DNS record parts in
+// the same stack.
+func TestDemoObsStacksGoThroughSharedGateway(t *testing.T) {
+	newest := map[string]*fleet.ContractRevision{}
+	for _, r := range demoFleet(t).Revisions {
+		if r.Contract != nil && (newest[r.Service] == nil || r.FetchedAt != nil && newest[r.Service].FetchedAt != nil && r.FetchedAt.After(*newest[r.Service].FetchedAt)) {
+			newest[r.Service] = r
+		}
+	}
+	for _, stack := range []string{obsPlatform, obsPayments, obsTrial} {
+		r := newest[stack]
+		if r == nil {
+			t.Fatalf("no %s", stack)
+		}
+		names := map[string]bool{}
+		for _, c := range r.Contract.Configurations {
+			names[c.Name] = true
+		}
+		routes := 0
+		for _, c := range r.Contract.Configurations {
+			if gw, ok := c.Values["gateway"].(string); ok {
+				o := newest[gw]
+				if o == nil || o.Contract.Service.Origin == nil || !strings.Contains(o.Contract.Service.Origin.Ref, catalogRegistry+"golden-paths/shared-gateway:") {
+					t.Errorf("%s %s: gateway %s is not made from the starter shared-gateway golden path", stack, c.Name, gw)
+				}
+			}
+			if !strings.HasSuffix(c.Name, "-route") {
+				continue
+			}
+			routes++
+			tls, _ := c.Values["tls"].(map[string]any)
+			dns, _ := c.Values["dns"].(map[string]any)
+			if cert, _ := tls["certificate"].(string); !names[cert] {
+				t.Errorf("%s %s: certificate %q is no part of the stack", stack, c.Name, cert)
+			}
+			if rec, _ := dns["record"].(string); !names[rec] {
+				t.Errorf("%s %s: DNS record %q is no part of the stack", stack, c.Name, rec)
+			}
+		}
+		if routes != 2 {
+			t.Errorf("%s: %d routes, want 2", stack, routes)
+		}
+	}
+}

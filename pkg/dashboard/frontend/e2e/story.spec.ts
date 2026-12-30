@@ -193,7 +193,7 @@ test.describe('the demo story', () => {
     await expect(page.getByTestId('story-short')).toHaveCount(0);
     await expect(page.getByText('Shorter story')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: 'Show me how' })).toBeVisible();
-    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/, /^Try a change before it ships/]);
+    await expect(page.locator('[data-story-pick]')).toHaveText([/^Fix a problem/, /^See who a change breaks/, /^Ship a change through Delivery/, /^Offer something to teams/, /^Request infrastructure/, /^Add an environment/, /^Try a change before it ships/]);
     await expect(page.getByTestId('story-start')).toHaveAttribute('data-story-pick', 'fix');
   });
 
@@ -420,6 +420,17 @@ test.describe('the short demos', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
   });
   const api = (page: Page, path: string) => page.evaluate(async (p) => (await fetch(p)).json(), path);
+
+  test('see who a change breaks: the proposal opens on its Changes tab with the breaking change and the consumer it breaks', async ({ page }) => {
+    test.setTimeout(420_000);
+    const problems: string[] = [];
+    expect(await walkDemo(page, 'who-breaks', problems)).toEqual(['change', 'breaking', 'consumer']);
+    expect(problems).toEqual([]);
+    await page.getByTestId('story-ending').getByRole('button', { name: 'Explore freely' }).click();
+    // the ending stays on payments-api's Changes tab at the proposed pair, refunds-worker under incompatible
+    await expect.poll(() => new URL(page.url()).hash).toMatch(/^#\/services\/payments-api\/changes\?proposal=/);
+    await expect(app(page).locator('.vl-err a[data-ent="svc:refunds-worker"]')).toBeVisible({ timeout: T });
+  });
 
   test('ship a change through Delivery: it waits, the reader approves it, it reaches prod and the Audit log has it', async ({ page }) => {
     test.setTimeout(420_000);

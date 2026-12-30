@@ -236,3 +236,12 @@ func isVersion(v string) bool {
 	_, err := semver.Parse(v, semver.Strict)
 	return err == nil
 }
+
+// Keeps says an import keeps what an installation's registry holds at an
+// entry's target repository (Path) instead of copying the entry: the
+// repository lists the entry's version or, on the installation's own
+// starter import, any version, so the platform's own block of that name
+// wins. Every reader that decides what an import brings asks it.
+func Keeps(held []string, version string, starterImport bool) bool {
+	return slices.Contains(held, version) || starterImport && len(held) > 0
+}

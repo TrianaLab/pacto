@@ -8013,6 +8013,8 @@ export interface components {
              * @description On an offering list row: how many more publishers than Publishers lists
              */
             publishersMore?: number;
+            /** @description On an offering list row of the platform's own: the starter catalog offering of the same name it replaces, which the starter import leaves out */
+            replaces?: string;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */
@@ -14671,6 +14673,8 @@ export interface components {
              * @description On an offering list row: how many more publishers than Publishers lists
              */
             publishersMore?: number;
+            /** @description On an offering list row of the platform's own: the starter catalog offering of the same name it replaces, which the starter import leaves out */
+            replaces?: string;
             /** @description The first repository URL of an inferred service's group, on list rows */
             repository?: string;
             /** @description On a repository: its CI caller, last plan, services, owners and provenance */

@@ -80,3 +80,26 @@ func hasAnchor(md, anchor string) bool {
 	}
 	return false
 }
+
+// TestEntriesNameTheirAdapterKey: every adapter entry is read with the
+// interface it implements and its adapter key, and no other entry is.
+func TestEntriesNameTheirAdapterKey(t *testing.T) {
+	for _, e := range Entries() {
+		if (e.Kind == "adapter") != (e.Interface != "" && e.Adapter != "") {
+			t.Errorf("entry %+v", e)
+		}
+	}
+}
+
+// TestFSHoldsEveryEntry: FS holds catalog.yaml and the directory of every
+// entry but a package.
+func TestFSHoldsEveryEntry(t *testing.T) {
+	if _, err := FS.ReadFile("catalog.yaml"); err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range Entries() {
+		if _, err := FS.ReadDir(e.Path); err != nil && e.Kind != "package" {
+			t.Errorf("%s %s at %s: %v", e.Kind, e.Name, e.Path, err)
+		}
+	}
+}

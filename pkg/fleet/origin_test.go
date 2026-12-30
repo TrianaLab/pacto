@@ -23,3 +23,24 @@ func TestOriginMatches(t *testing.T) {
 		t.Error("an origin asked of services is refused")
 	}
 }
+
+// TestReplacesStarter: the platform's own offering that holds the name of an
+// offering in the starter catalog Pacto ships replaces it, as the starter
+// import keeps the platform's own by name; an offering imported from the
+// starter catalog, and an own offering of a name the catalog lacks, replace
+// nothing.
+func TestReplacesStarter(t *testing.T) {
+	for _, c := range []struct {
+		r    EntityRef
+		want string
+	}{
+		{EntityRef{Kind: KindOffering, Key: "postgresql"}, "postgresql"},
+		{EntityRef{Kind: KindOffering, Key: "postgresql", ImportedFrom: []string{"ghcr.io/trianalab/pacto/" + StarterCatalog}}, ""},
+		{EntityRef{Kind: KindOffering, Key: "redis"}, ""},
+		{EntityRef{Kind: KindService, Key: "postgresql"}, ""},
+	} {
+		if got := replacesStarter(c.r); got != c.want {
+			t.Errorf("replacesStarter(%s %s from %v) = %q, want %q", c.r.Kind, c.r.Key, c.r.ImportedFrom, got, c.want)
+		}
+	}
+}

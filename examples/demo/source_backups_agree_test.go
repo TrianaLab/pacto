@@ -97,7 +97,7 @@ func noBackupRefused(vs []delivery.Verdict) bool {
 // builder, resolves through the resolver the demo's gates read revisions
 // with, so no gate says it cannot read an offering the catalog offers.
 func TestDemoEveryStarterOfferingResolves(t *testing.T) {
-	revs, byRef, err := demoStarterRevisions()
+	revs, byRef, err := demoStarterRevisions(nil) // nothing held: every starter offering
 	if err != nil {
 		t.Fatal(err)
 	}

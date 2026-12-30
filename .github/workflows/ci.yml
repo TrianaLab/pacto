@@ -124,6 +124,9 @@ jobs:
               # the fixtures and the host that serve it are inputs to this leg. A
               # demo-only PR used to skip it entirely and land untested.
               - 'examples/demo/**'
+              # The demo seeds its fleet from the starter catalog as it ships
+              # (catalog/starter FS), so a catalog change is a demo change.
+              - 'catalog/starter/**'
               # The payments story the demos play (examples/story).
               - 'examples/story/**'
               # The leg also builds an offline `pacto doc --format html` export and

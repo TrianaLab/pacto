@@ -4,11 +4,14 @@ import (
 	"embed"
 	"fmt"
 	"io/fs"
+	"maps"
 	"path"
-	"regexp"
 	"strings"
+	"sync"
 	"testing/fstest"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/lock"
@@ -65,16 +68,6 @@ func demoCatalogRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, e
 	return revs, byRef, nil
 }
 
-// embeddedStarter is the starter catalog Pacto ships (catalog/starter),
-// copied whole but for the postgresql family the demo's ./catalog already
-// holds: catalog.yaml and every interface, adapter and offering it lists.
-// The demo platform imported it, so Offerings, the Request story and Build >
-// Offer something show each starter offering with its interface and the
-// adapter it binds; the platform's own postgresql replaces the starter one.
-//
-//go:embed starter
-var embeddedStarter embed.FS
-
 // starterCatalog is the catalog the starter offerings were imported from:
 // the starter pack's own name (catalog.yaml), which the dashboard names
 // "Pacto starter catalog".
@@ -84,44 +77,67 @@ const starterCatalog = "starter-catalog"
 // catalog domain of the interfaces they share a name with.
 const starterDomain = "starter"
 
-// starterEntry is one catalog.yaml entry: what it is, where its bundle sits
-// in the pack (and so its repository under catalogRegistry) and its version.
-var starterEntry = regexp.MustCompile(`\{name: [a-z0-9-]+, kind: (?:interface|adapter|offering), path: ([a-z0-9/-]+), version: ([0-9.]+)`)
-
 // starterVersion is the version the starter catalog lists for the offering
 // name, "" when it lists none: the one place a demo source reads a starter
 // offering's version, so a new catalog version never strands a pin.
 func starterVersion(name string) string {
-	idx, _ := fs.ReadFile(embeddedStarter, "starter/catalog.yaml") // embedded: it reads
-	for _, m := range starterEntry.FindAllStringSubmatch(string(idx), -1) {
-		if m[1] == "offerings/"+name {
-			return m[2]
+	for _, e := range starter.Entries() {
+		if e.Kind == catalogpack.KindOffering && e.Name == name {
+			return e.Version
 		}
 	}
 	return ""
 }
 
-// demoStarterRevisions is every starter interface, adapter and offering the
-// demo copied, each at catalogRegistry/<path> with its catalog.yaml version,
-// signed by the release workflow like the rest of the catalog, and each
-// offering recorded as imported from the starter catalog. As an import does,
-// each reference to an earlier entry (an adapter's interface, an offering's
-// interface and adapters) is pinned by that entry's digest: catalog.yaml
-// lists interfaces, then adapters, then offerings.
-func demoStarterRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
-	idx, err := fs.ReadFile(embeddedStarter, "starter/catalog.yaml")
-	if err != nil {
-		return nil, nil, err
+// starterBundle says the starter entry e is a Pacto bundle the fleet reads
+// (an interface, an adapter, an offering or a golden path), not a package
+// or an installation document's values.
+func starterBundle(e starter.Entry) bool {
+	return e.Kind != catalogpack.KindPackage && !catalogpack.Declaration(e.Kind)
+}
+
+// starterTarget is the path the import lands e under in the installation's
+// registry (catalogpack's Path): the repository whose versions decide, by
+// catalogpack.Keeps, whether the platform's own block of that name wins.
+func starterTarget(e starter.Entry) string {
+	return catalogpack.Entry{Name: e.Name, Kind: e.Kind, Interface: e.Interface, Adapter: e.Adapter}.Path()
+}
+
+// heldVersions is, by the path under registry of each revision's requested
+// repository, the versions revs hold there: what an import finds at an
+// entry's target repository.
+func heldVersions(held map[string][]string, registry string, revs []fleet.RawRevision) {
+	for _, r := range revs {
+		if rest, ok := strings.CutPrefix(r.RequestedRef, registry); ok {
+			repo, ver, _ := strings.Cut(rest, ":")
+			held[repo] = append(held[repo], ver)
+		}
 	}
+}
+
+// demoStarterRevisions is every bundle of the starter catalog Pacto ships
+// (starter.FS, the catalog itself) that the demo platform imported, each at
+// catalogRegistry/<path> with its catalog.yaml version, signed by the
+// release workflow like the rest of the catalog, and each offering recorded
+// as imported from the starter catalog. An entry is left out exactly where
+// the import leaves it out (catalogpack.Keeps on the installation's starter
+// import): held, by target path, names what the platform already holds, so
+// its own postgresql and observability-stack and the catalog's postgresql
+// interface win. As an
+// import does, each reference to an earlier entry (an adapter's interface,
+// an offering's interface and adapters, a golden path's interfaces) is
+// pinned by that entry's digest: catalog.yaml lists interfaces, then
+// adapters, then offerings and golden paths.
+func demoStarterRevisions(held map[string][]string) ([]fleet.RawRevision, map[string]*contract.Bundle, error) {
 	var revs []fleet.RawRevision
 	byRef := map[string]*contract.Bundle{}
 	var pins []string // old, new pairs for strings.NewReplacer
-	for _, m := range starterEntry.FindAllStringSubmatch(string(idx), -1) {
-		dir, ver := m[1], m[2]
-		if _, err := fs.Stat(embeddedStarter, "starter/"+dir); err != nil {
-			continue // the postgresql family, which ./catalog holds
+	for _, e := range starter.Entries() {
+		if !starterBundle(e) || catalogpack.Keeps(held[starterTarget(e)], e.Version, true) {
+			continue
 		}
-		b, doc, h, err := pinnedBundle("starter/"+dir, strings.NewReplacer(pins...))
+		dir, ver := e.Path, e.Version
+		b, doc, h, err := pinnedStarter(dir, pins)
 		if err != nil {
 			return nil, nil, fmt.Errorf("starter %s: %w", dir, err)
 		}
@@ -152,15 +168,62 @@ func demoStarterRevisions() ([]fleet.RawRevision, map[string]*contract.Bundle, e
 	return revs, byRef, nil
 }
 
-// pinnedBundle is the bundle under dir in embeddedStarter with pin applied to
+// demoPinnable is every bundle the platform's own blocks may pin, by its
+// pinned ref: the payments story's contracts, the Pacto catalog's and every
+// starter bundle, nothing held. The platform's own blocks are built from it
+// before demoDomainRegistries knows them all, and so which starter entries
+// the import leaves out; an entry it leaves out is one no own block pins
+// (TestDemoPinsOnlyWhatTheFleetHolds).
+func demoPinnable() (map[string]*contract.Bundle, error) {
+	_, out, err := storyRevisions()
+	if err != nil {
+		return nil, err
+	}
+	for _, read := range []func() ([]fleet.RawRevision, map[string]*contract.Bundle, error){demoCatalogRevisions, func() ([]fleet.RawRevision, map[string]*contract.Bundle, error) { return demoStarterRevisions(nil) }} {
+		_, refs, err := read()
+		if err != nil {
+			return nil, err
+		}
+		maps.Copy(out, refs)
+	}
+	return out, nil
+}
+
+// pinnedStarters keeps each starter bundle pinnedBundle built, by its
+// directory and pins: the catalog never changes in a tab, and every fold of
+// the fleet reads it again (twice: demoPinnable, then demoDomainRegistries).
+var pinnedStarters sync.Map
+
+// pinnedBundleOf is one bundle pinnedBundle built.
+type pinnedBundleOf struct {
+	b   *contract.Bundle
+	doc *contract.Document
+	h   string
+}
+
+// pinnedStarter is pinnedBundle of dir with pins (old, new pairs), built once.
+func pinnedStarter(dir string, pins []string) (*contract.Bundle, *contract.Document, string, error) {
+	key := dir + "\n" + strings.Join(pins, "\n")
+	if v, ok := pinnedStarters.Load(key); ok {
+		p := v.(pinnedBundleOf)
+		return p.b, p.doc, p.h, nil
+	}
+	b, doc, h, err := pinnedBundle(dir, strings.NewReplacer(pins...))
+	if err == nil {
+		pinnedStarters.Store(key, pinnedBundleOf{b, doc, h})
+	}
+	return b, doc, h, err
+}
+
+// pinnedBundle is the bundle under dir in starter.FS with pin applied to
 // every file, its document and its content digest.
 func pinnedBundle(dir string, pin *strings.Replacer) (*contract.Bundle, *contract.Document, string, error) {
 	mfs := fstest.MapFS{}
-	err := fs.WalkDir(embeddedStarter, dir, func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(starter.FS, dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		data, err := fs.ReadFile(embeddedStarter, p)
+		data, err := fs.ReadFile(starter.FS, p)
 		mfs[strings.TrimPrefix(p, dir+"/")] = &fstest.MapFile{Data: []byte(pin.Replace(string(data)))}
 		return err
 	})

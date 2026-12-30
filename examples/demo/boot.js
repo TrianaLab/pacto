@@ -8,7 +8,7 @@
   "use strict";
 
 
-  // bootParam reads a boot switch (scale, org, cluster, as, live) through the one reader of the host switches, the page's
+  // bootParam reads a boot switch (scale, org, fleet, cluster, as, live) through the one reader of the host switches, the page's
   // public/host.js (__pactoHostParam, loaded before this script): the address's query or the hash's query, so both forms
   // open the same demo (unified audit round 1, U01). This script parses no address key itself.
   var bootParam = window.__pactoHostParam;
@@ -22,7 +22,7 @@
   // RC23: the switches that pick a fleet, read here and nowhere else: the page reads the fleet this tab runs from
   // window.__pactoFixture. Every key this script reads is a host key no page writes (data/urlParams.ts HOST_KEYS), and
   // data/fixture.boot.test.ts holds both, by reading every key this script's code reads, in whatever callback it is read.
-  var FIXTURE_KEYS = ["scale", "fixture", "state", "demo", "empty", "fail", "names", "long", "cluster", "org"];
+  var FIXTURE_KEYS = ["scale", "fixture", "state", "demo", "empty", "fail", "names", "long", "cluster", "org", "fleet"];
   var storyMode = (function () {
     var h = window.location.hash;
     var resumed = false;
@@ -201,6 +201,8 @@
   if (cluster) { engineURL.searchParams.set("cluster", cluster); }
   var org = bootParam("org"); // large or flat: Delivery's organization profile
   if (org) { engineURL.searchParams.set("org", org); }
+  var fleet = bootParam("fleet"); // small: the small team's fleet beside the enterprise one (source_small.go)
+  if (fleet) { engineURL.searchParams.set("fleet", fleet); }
   // demoState (R6-39, RC72): the one switch that opens every state the audit plan names, ?state=<name> on any route:
   // empty, loading, error, large, long (63-character names), restricted (view only) and stopped (a decision that stopped
   // waiting). The older spellings land on the same state: ?demo=<name>, ?empty=1, ?fail=1 and ?fixture=long. The page reads
@@ -250,7 +252,7 @@
   var usual = new URLSearchParams(window.location.search);
   FIXTURE_KEYS.forEach(function (k) { usual.delete(k); });
   window.__pactoFixture = Object.freeze({
-    id: [["scale", scale || ""], ["state", DEMO_STATE], ["cluster", cluster || ""], ["org", org || ""], ["story", storyMode ? "1" : ""]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + "=" + p[1]; }).join("&"),
+    id: [["scale", scale || ""], ["state", DEMO_STATE], ["cluster", cluster || ""], ["org", org || ""], ["fleet", fleet || ""], ["story", storyMode ? "1" : ""]].filter(function (p) { return p[1]; }).map(function (p) { return p[0] + "=" + p[1]; }).join("&"),
     scale: scale || "",
     state: DEMO_STATE,
     usual: usual.toString() ? "?" + usual.toString() : "",
@@ -349,7 +351,8 @@
           // page's own ?as= (Argo CD's Read as, Settings' viewer view) never changes who the tab acts as.
           var asked = bootParam("as") || (DEMO_STATE === "restricted" ? "val" : null);
           if (asked && !PERSON_IDS.includes(asked)) { window.__pactoAsIgnored = asked; asked = null; }
-          var as = storyMode ? "alice" : asked || kept || "alice";
+          // the small fleet (?fleet=small) is one team's, the platform team's (source_small.go): it opens as pat of that team
+          var as = storyMode ? "alice" : asked || (bootParam("fleet") === "small" ? "pat" : kept) || "alice";
           // __pactoSetPersona(name, fresh) switches who the tab acts as and resolves to "" or the reason the engine
           // refused; the page reads again as that person (pacto:identity). __pactoAs names who it acts as now.
           window.__pactoAs = as;

@@ -10,7 +10,7 @@ const read = new Set<string>();
 // page's own field ('Read as' on Connect) can never change who I am. withQ drops a page's write of one, and
 // urlkeys.test.ts fails a view that reads or writes one. Every key boot.js reads is one: data/fixture.boot.test.ts runs
 // boot.js and fails a key it reads that is not here (RC23: a page that wrote ?names= moved the fleet and rebuilt the engine).
-export const HOST_KEYS: readonly string[] = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'demo', 'empty', 'fail', 'names', 'long', 'delay', 'statepath', 'org', 'cluster', 'n', 'story', 'frame', 'reset'];
+export const HOST_KEYS: readonly string[] = ['live', 'as', 'theme', 'scale', 'fixture', 'state', 'demo', 'empty', 'fail', 'names', 'long', 'delay', 'statepath', 'org', 'cluster', 'fleet', 'n', 'story', 'frame', 'reset'];
 const BOOT = HOST_KEYS;
 // the shell's keys, one meaning on every page (Root's drill, the scope's show and lens, the glossary dialog, the
 // drill-down way back): a page may read them, never give them a meaning of its own

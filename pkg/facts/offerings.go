@@ -147,7 +147,13 @@ func goldenPaths(q *fleet.Query, _ Scope) ([]string, error) {
 }
 
 // goldenServices is every service in view whose declared origin resolves to
-// the golden path named by object: the rows its page lists as created from it.
+// the golden path object names, by its name or its service key as every
+// service lookup resolves one (a golden path of another domain, the starter
+// catalog's, has a key of its own): the rows its page lists as created from it.
 func goldenServices(q *fleet.Query, s Scope) ([]string, error) {
-	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateExclude, CreatedFrom: string(fleet.NewServiceKey(s.Object))})
+	key := fleet.NewServiceKey(s.Object)
+	if svc, err := q.LookupService(s.Object); err == nil {
+		key = svc.Key
+	}
+	return entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindService}, Template: fleet.TemplateExclude, CreatedFrom: string(key)})
 }

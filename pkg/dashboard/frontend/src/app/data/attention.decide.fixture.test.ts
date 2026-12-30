@@ -1,6 +1,6 @@
 // RC02 (real fixture, To decide): the decisions a person reads are the served todo.decide rows, each in the words the
 // model gives the decision its reads name. examples/demo TestDecideFixture writes, for every demo fixture (the default
-// fleet, its long and large scale fixtures, the large organization, the observed cluster) and the fleet's and team
+// fleet, its long and large scale fixtures, the large organization, the observed cluster, the small fleet) and the fleet's and team
 // payments' scopes, the inbox's held changes and the changes in flight the model words decisions from (decisionsOf) and
 // the served todo.decide and decisions.waiting rows. Through the real row reader and the real model, every served row
 // names a decision of the reads by the one decision key, and To decide lists exactly the served rows, dressed.
@@ -17,7 +17,7 @@ const fx = JSON.parse(readFileSync(join(__dirname, 'testdata', 'decide-demo.json
 
 describe('To decide lists the real served rows through the real model (RC02)', () => {
   it('holds every demo fixture, the scale fixtures included, and their decisions', () => {
-    expect(Object.keys(fx).sort()).toEqual(['cluster-observe', 'default', 'large', 'long', 'org-large']);
+    expect(Object.keys(fx).sort()).toEqual(['cluster-observe', 'default', 'fleet-small', 'large', 'long', 'org-large']);
     expect(Object.values(fx).flat().reduce((n, s) => n + s.served['todo.decide'].length, 0)).toBeGreaterThan(0);
   });
   for (const [name, scopes] of Object.entries(fx)) for (const s of scopes) it(`${name} ${s.team || 'fleet'}: every decision row is a decision of the reads, listed in its words`, () => {

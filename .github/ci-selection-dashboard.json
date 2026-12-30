@@ -3,6 +3,7 @@
     "pkg/dashboard/**",
     "internal/cli/testdata/agent-paths.yaml",
     "examples/demo/**",
+    "catalog/starter/**",
     "examples/story/**",
     "pkg/doc/**",
     "internal/cli/doc.go",

@@ -1,4 +1,0 @@
-serviceAccountName: fixture
-entries:
-  - name: API_KEY
-    remoteRef: fixture/api-key

@@ -205,6 +205,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	addRevisions(col, byRef, workerPath, demoWorkerPathNext(), demoBehindService(workerPath))
 	// Two environment offerings and checkout-web's preview pr-482 (source_environments.go).
 	envRevs := demoEnvironmentRevisions()
+	withProvenance(envRevs, "local")
 	addRevisions(col, byRef, envRevs...)
 	vcluster, preview := envRevs[0], envRevs[2]
 	addRevisions(col, byRef, claims...)
@@ -217,11 +218,13 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	withTabExceptions(orgRevs, excepted)
 	orgSource := fleet.NewMemorySource("teams-registry", "oci", &fleet.Collection{Revisions: orgRevs})
 
-	// The payments story's and the Pacto catalog's registries (demoDomainRegistries).
-	domainSources, err := demoDomainRegistries(byRef)
+	// What the platform's own blocks below pin: the payments story's contracts, the Pacto catalog and every starter
+	// bundle, before the import decides which starter entries the platform's own replaces (demoDomainRegistries).
+	pinned, err := demoPinnable()
 	if err != nil {
 		return nil, nil, err
 	}
+	maps.Copy(byRef, pinned)
 	// subscriptions, whose database has a backup policy (source_backups.go).
 	backups, backupsTarget := demoBackupsRevision(src, byRef)
 	col.Revisions = append(col.Revisions, backups)
@@ -234,6 +237,12 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// the observability stacks and their collectors (source_obs_stacks.go)
 	obs := obsRevisions(byRef)
 	addRevisions(col, byRef, obs...)
+	// The payments story's and the Pacto catalog's registries, the starter entries among them that the platform's own,
+	// now whole, leaves to the import (demoDomainRegistries).
+	domainSources, err := demoDomainRegistries(byRef, pinned, col.Revisions)
+	if err != nil {
+		return nil, nil, err
+	}
 	withTabExceptions(col.Revisions, excepted)
 	col.Providers = []fleet.Provider{demoRegistryRow(demoNativeRegistry, col.Revisions)}
 
@@ -804,8 +813,11 @@ func demoCatalog() (*externalcatalog.Catalog, error) {
 // links to its revision and a story service page lists its Stages. The Pacto
 // catalog the platform builds on: the postgresql interface the postgresql
 // offering implements and the adapters its producers.yaml binds, with the
-// starter catalog the platform imported (source_catalog.go).
-func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, error) {
+// starter catalog the platform imported (source_catalog.go), where own (the
+// platform's own registry) and the catalog hold nothing of that name. A ref
+// of pinned (demoPinnable) neither registry serves, a starter entry the
+// import left out, leaves byRef.
+func demoDomainRegistries(byRef, pinned map[string]*contract.Bundle, own []fleet.RawRevision) ([2]fleet.Source, error) {
 	storyRevs, storyRefs, err := storyRevisions()
 	if err != nil {
 		return [2]fleet.Source{}, err
@@ -814,12 +826,20 @@ func demoDomainRegistries(byRef map[string]*contract.Bundle) ([2]fleet.Source, e
 	if err != nil {
 		return [2]fleet.Source{}, err
 	}
-	starterRevs, starterRefs, err := demoStarterRevisions()
+	held := map[string][]string{}
+	heldVersions(held, demoRegistry, own)
+	heldVersions(held, catalogRegistry, catalogRevs)
+	starterRevs, starterRefs, err := demoStarterRevisions(held)
 	if err != nil {
 		return [2]fleet.Source{}, err
 	}
 	catalogRevs = append(catalogRevs, starterRevs...)
 	maps.Copy(catalogRefs, starterRefs)
+	for ref := range pinned {
+		if storyRefs[ref] == nil && catalogRefs[ref] == nil {
+			delete(byRef, ref)
+		}
+	}
 	maps.Copy(byRef, storyRefs)
 	maps.Copy(byRef, catalogRefs)
 	return [2]fleet.Source{

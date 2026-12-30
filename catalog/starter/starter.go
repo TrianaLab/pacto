@@ -3,26 +3,35 @@
 package starter
 
 import (
-	_ "embed"
+	"embed"
 	"regexp"
 )
 
 //go:embed catalog.yaml
 var source string
 
+// FS is the starter catalog as it ships: catalog.yaml and every directory
+// its entries name but the packages (crossplane), so the demo seeds its
+// fleet from the catalog itself. A reader that only lists entries reads
+// Entries; the linker keeps FS only in a binary that reads it.
+//
+//go:embed catalog.yaml interfaces adapters offerings golden-paths gates ladders
+var FS embed.FS
+
 // Entry is one entry of the starter catalog, with the directory under
-// catalog/starter that holds it. Its kind is as written: this tree names
+// catalog/starter that holds it and, for an adapter, the interface it
+// implements and its adapter key. Its kind is as written: this tree names
 // no kind by an older name (TestNoReaderOfARetiredCatalogKind), and this
 // package stays free of the registry client catalogpack brings.
-type Entry struct{ Name, Kind, Path, Version string }
+type Entry struct{ Name, Kind, Path, Version, Interface, Adapter string }
 
-var entryLine = regexp.MustCompile(`\{name: ([a-z0-9-]+), kind: ([a-z-]+), path: ([^,}]+), version: ([0-9.]+)`)
+var entryLine = regexp.MustCompile(`\{name: ([a-z0-9-]+), kind: ([a-z-]+), path: ([^,}]+), version: ([0-9.]+)(?:, interface: ([a-z0-9-]+), adapter: ([a-zA-Z0-9]+))?`)
 
 // Entries is every entry, in the catalog's order.
 func Entries() []Entry {
 	var out []Entry
 	for _, m := range entryLine.FindAllStringSubmatch(source, -1) {
-		out = append(out, Entry{Name: m[1], Kind: m[2], Path: m[3], Version: m[4]})
+		out = append(out, Entry{Name: m[1], Kind: m[2], Path: m[3], Version: m[4], Interface: m[5], Adapter: m[6]})
 	}
 	return out
 }

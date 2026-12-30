@@ -179,7 +179,8 @@ func TestDemoCreatorRefusals(t *testing.T) {
 	in.Offerings = []dashboard.CreateServiceOffering{{Offering: "redis", Values: map[string]any{"a": 1}},
 		{Offering: "postgresql", Environments: map[string]map[string]any{"prod": {"storageGi": 20}}}}
 	post(t, h, "/api/fleet/services", in, &ans)
-	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingAcceptanceUnknown" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
+	// redis is accepted now (its publisher is trusted), and its open schema takes no value
+	if len(ans.Refusals) != 2 || ans.Refusals[0].Code != "OfferingSchemaOpen" || ans.Refusals[1].Code != "EnvironmentNotDeclared" {
 		t.Fatalf("refusals = %+v", ans.Refusals)
 	}
 	var out dashboard.CreateServiceAcceptAnswer

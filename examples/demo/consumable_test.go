@@ -2,18 +2,21 @@ package main
 
 import (
 	"fmt"
+	"maps"
 	"slices"
-	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
-// TestDemoConsumableOfferings: the demo lists postgresql 17.2.0, signed under
-// its publisher rule, objectstore 1.0.0, accepted by dana's declaration, and
-// every starter offering but postgresql as the offerings a caller may consume; postgresql-ha's signer is not accepted
-// (source_starter.go) and every other provider is unchecked, so the answer is
-// partial.
+// TestDemoConsumableOfferings: every offering the demo platform publishes is
+// one a caller may consume, as on a real install: postgresql 17.2.0 and the
+// platform's other offerings signed under its publisher rule, objectstore
+// 1.0.0 accepted by dana's declaration, and every starter offering but
+// postgresql, which the platform's own replaces. postgresql-ha's signer is
+// not accepted (source_starter.go), so it is left out; the answer is partial.
 func TestDemoConsumableOfferings(t *testing.T) {
 	res, err := fleet.NewQuery(demoFleet(t)).Entities(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindOffering}, Consumable: true})
 	if err != nil {
@@ -23,9 +26,15 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	for _, e := range res.Entities {
 		rows[e.Key] = e.Consumable
 	}
+	own := []string{"environment-cloud", "environment-vcluster", "messaging", "objectstore", "postgresql", "redis", "security-scanning", "shared-policy"}
 	starters := consumableStarters(t, res)
-	if len(rows) != 2+starters || starters != 17 || rows["postgresql"] == nil || rows["objectstore"] == nil {
-		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 17 starter offerings (%d)", rows, starters)
+	if len(rows) != len(own)+starters || starters != starterOfferingsImported(own) || rows["postgresql-ha"] != nil {
+		t.Fatalf("consumable rows = %v, want %v and the %d starter offerings imported (%d)", slices.Sorted(maps.Keys(rows)), own, starterOfferingsImported(own), starters)
+	}
+	for _, o := range own {
+		if rows[o] == nil {
+			t.Errorf("%s is not consumable", o)
+		}
 	}
 	if p := rows["objectstore"].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
 		t.Fatalf("objectstore providers = %+v", p)
@@ -37,16 +46,18 @@ func TestDemoConsumableOfferings(t *testing.T) {
 	if res.Meta.Completeness != fleet.CompletenessPartial {
 		t.Fatalf("completeness = %s, want partial", res.Meta.Completeness)
 	}
-	var unknown string
-	for _, l := range res.Meta.Limitations {
-		if l.Code == fleet.LimitationOfferingAcceptanceUnknown {
-			unknown = l.Message
+}
+
+// starterOfferingsImported is how many starter offerings the import brought:
+// every one but those an offering of the platform's own (own) replaces by name.
+func starterOfferingsImported(own []string) int {
+	n := 0
+	for _, e := range starter.Entries() {
+		if e.Kind == catalogpack.KindOffering && !slices.Contains(own, e.Name) {
+			n++
 		}
 	}
-	// The six of the story plus the two environment offerings (source_environments.go).
-	if !strings.Contains(unknown, "8 providers") {
-		t.Fatalf("OFFERING_ACCEPTANCE_UNKNOWN = %q, want 8 providers", unknown)
-	}
+	return n
 }
 
 // checkDemoPostgresql: postgresql 17.2.0, which implements the catalog's

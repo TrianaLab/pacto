@@ -189,6 +189,7 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	ref.Availability, ref.AvailabilityProvenance = av.State, rowProvenance(av)
 	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
 	ref.ImportedFrom = q.offeringImports(f.providers)
+	ref.Replaces = replacesStarter(*ref)
 	q.setImplementation(ref, f.providers)
 }
 

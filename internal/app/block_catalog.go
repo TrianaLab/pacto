@@ -346,7 +346,7 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 	switch {
 	case err != nil:
 		return row, refusal.New(refusal.RegistryUnreadable, target, "listing "+target+": "+err.Error())
-	case slices.Contains(tags, e.Version), len(tags) > 0 && BlockCallerOf(ctx).StarterImport:
+	case catalogpack.Keeps(tags, e.Version, BlockCallerOf(ctx).StarterImport):
 		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
 	case rewrite:
 		row.Action, row.Reason = catalogRewrite, "references rewritten to "+registry+": signed by you on publish"
