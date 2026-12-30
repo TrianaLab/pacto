@@ -1,6 +1,7 @@
 package contract
 
 import (
+	"io/fs"
 	"reflect"
 	"strings"
 	"testing"
@@ -107,5 +108,32 @@ func TestBundleCompleteKeepsDeclaredName(t *testing.T) {
 	}
 	if _, ok := b.NameInferred(); ok {
 		t.Fatal("a declared name is not inferred")
+	}
+}
+
+// TestWithDocument: an unpublished edit reads its own pacto.yaml over the
+// bundle's other files, keeps the bundle's service name when it names none,
+// and refuses a document that does not parse.
+func TestWithDocument(t *testing.T) {
+	b := &Bundle{Contract: &Contract{Service: Service{Name: "orders"}}, FS: fstest.MapFS{"pacto.yaml": {Data: []byte("old")}, "interfaces/api.yaml": {Data: []byte("openapi")}}}
+	doc := []byte("pactoVersion: \"2.0\"\nservice:\n  version: 2.0.0\n")
+	got, err := WithDocument(b, doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Contract.Service.Name != "orders" || got.Contract.Service.Version != "2.0.0" {
+		t.Errorf("service = %+v", got.Contract.Service)
+	}
+	if raw, _ := fs.ReadFile(got.FS, "pacto.yaml"); string(raw) != string(doc) {
+		t.Errorf("pacto.yaml = %q", raw)
+	}
+	if api, _ := fs.ReadFile(got.FS, "interfaces/api.yaml"); string(api) != "openapi" {
+		t.Errorf("the bundle's other files are lost: %q", api)
+	}
+	if _, err := WithDocument(&Bundle{}, []byte("service: [")); err == nil {
+		t.Error("a document that does not parse was read")
+	}
+	if e, err := WithDocument(&Bundle{}, doc); err != nil || e.FS == nil {
+		t.Errorf("a bundle with no files: %v %v", e, err)
 	}
 }

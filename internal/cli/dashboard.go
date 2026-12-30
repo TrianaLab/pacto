@@ -717,16 +717,23 @@ func managerPublished(mgr *fleet.Manager) func() *fleet.Query {
 // revision's pinned ResolvedRef is what gets read.
 func impactProviderForFleet(svc *app.Service, trusted bool, prov *app.ProvenanceChecker) func(ctx context.Context, snap *fleet.FleetSnapshot, oldRef, newRef string, includeObserved bool) (*impact.Result, error) {
 	return func(ctx context.Context, snap *fleet.FleetSnapshot, oldRef, newRef string, includeObserved bool) (*impact.Result, error) {
+		// An unpublished contract (dashboard.ProposedContract) has no new ref: it is read over the old revision's files
+		proposed := dashboard.ProposedContract(ctx)
 		if !trusted {
 			var err error
-			if oldRef, newRef, err = pinSharedImpactRefs(snap, oldRef, newRef); err != nil {
+			if proposed != nil {
+				oldRef, _, err = pinSharedImpactRefs(snap, oldRef, oldRef)
+			} else {
+				oldRef, newRef, err = pinSharedImpactRefs(snap, oldRef, newRef)
+			}
+			if err != nil {
 				return nil, err
 			}
 		}
 		// Acceptances are read for a local viewer or a signed-in person
 		// only, over revisions of the snapshot they see.
 		return svc.ImpactWithSnapshot(ctx, app.ImpactOptions{
-			OldPath: oldRef, NewPath: newRef,
+			OldPath: oldRef, NewPath: newRef, NewContract: proposed,
 			IncludeObserved: includeObserved,
 			Acceptances:     dashboard.ReadsAcceptances(ctx),
 			Fleet:           app.FleetOptions{Provenance: prov},

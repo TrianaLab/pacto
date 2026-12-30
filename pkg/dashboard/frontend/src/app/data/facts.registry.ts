@@ -152,7 +152,6 @@ export const REGISTRY = {
   'drafts.review': { served: true, person: true, scope: 'person', read: 'facts', what: 'pending drafts the caller may publish' },
   'domain.calledBy': { served: true, scope: 'object', read: 'facts', what: 'domains whose services call one domain\'s' },
   'domain.calls': { served: true, scope: 'object', read: 'facts', what: 'domains one domain\'s services call' },
-  'service.versions': { served: true, scope: 'object', read: 'facts', what: 'versions of a service\'s revisions, newest first (its Overview and Changes alike)' },
   // ── round 12 (lane facts): the figures each page draws from its own server answer, keyed so a second surface is held to one number ──
   'offering.consumers': { served: true, scope: 'object', read: 'facts', what: 'services that use one offering' },
   'services.staged': { served: true, scope: 'view', read: 'facts', what: 'services with a Stage in one environment (what a gate into it would hold)' },
@@ -167,7 +166,7 @@ export const REGISTRY = {
   'drill.ok': { served: true, scope: 'object', read: 'facts', what: 'distinct findings of a drill\'s subject that are suggestions' },
   'golden.services': { served: true, scope: 'object', read: 'facts', what: 'services created from one golden path' },
   'gate.holdsNow': { served: true, scope: 'view', read: 'facts', what: 'decisions waiting for a person to move a change into one environment (a gate into it keeps them waiting now)' },
-  'service.versionStates': { served: true, scope: 'object', read: 'facts', what: 'versions of one service, each with its one state (running, next, older, unpublished) and where it runs' },
+  'service.versionStates': { served: true, scope: 'object', read: 'facts', what: 'versions of one service, each with its one state (running, next, older, unpublished) where it runs and its revision key: a service\'s one version list (B7)' },
   'service.stages': { served: true, scope: 'object', read: 'facts', what: 'Stages of one service (a drill and its page)' },
   'externals.unclaimed': { served: true, scope: 'view', read: 'facts', what: 'outside systems no declared contract claims' },
   'security.expiringSoon': { served: true, scope: 'view', read: 'facts', what: 'exceptions in force that expire within 7 days' },

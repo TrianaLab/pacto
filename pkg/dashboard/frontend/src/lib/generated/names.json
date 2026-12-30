@@ -6,6 +6,7 @@
     "Add a ladder",
     "Add an adapter",
     "Add an interface",
+    "Add or change what it uses",
     "Adoption",
     "Approve",
     "Audit log",
@@ -20,6 +21,7 @@
     "Credits",
     "Data sources",
     "Delivery",
+    "Edit",
     "Emergency access",
     "Environment",
     "Evidence",
@@ -41,12 +43,14 @@
     "Offering",
     "Offerings",
     "Owner",
+    "Paste or upload a contract",
     "Policy",
     "Producer",
     "Promote",
     "Registry",
     "Reporters",
     "Save as a golden path",
+    "See who it breaks",
     "Service",
     "Set a spending budget",
     "Settings",
@@ -57,7 +61,8 @@
     "The platform",
     "To decide",
     "Try in a temporary environment",
-    "Version"
+    "Version",
+    "What changed"
   ],
   "banned": [
     {
@@ -158,6 +163,11 @@
     {
       "rule": "check-budget",
       "word": "--check-budget\\b",
+      "flags": ""
+    },
+    {
+      "rule": "try-a-change-first",
+      "word": "\\bTry a change first\\b",
       "flags": ""
     }
   ],

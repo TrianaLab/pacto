@@ -185,7 +185,6 @@
  "service.targetsWarning": "#/services/:service",
  "service.uses": "#/services/:service",
  "service.versionStates": "#/services/:service",
- "service.versions": "#/services/:service",
  "services": "#/metrics",
  "services.declared": "#/",
  "services.error": "#/",

@@ -135,6 +135,18 @@ test('G: comparing the two published checkout revisions finds a breaking change 
   await expect(view(page)).toContainText(fixture.ordersName, { timeout: T });
 });
 
+// G2 — #706 4.1: an unpublished contract pasted on the Changes tab is compared with what runs, as a published one would be:
+// one that drops every interface of checkout reaches orders, which calls it
+test('G2: pasting an unpublished checkout contract that drops its interfaces names orders among who it breaks', async ({ page }) => {
+  await open(page, `#/services/${encodeURIComponent(fixture.checkoutName)}/changes`);
+  const fold = view(page).locator('[data-chg-paste]');
+  await fold.locator('summary').click();
+  await fold.locator('[data-chg="contract"]').fill(`pactoVersion: "2.0"\nservice:\n  name: ${fixture.checkoutName}\n  version: 99.0.0\n`);
+  await fold.getByRole('button', { name: 'See who it breaks' }).click();
+  await expect(view(page).locator('.chg-prop')).toContainText('pasted, not published', { timeout: T });
+  await expect(view(page).locator('[data-live="chg"]')).toContainText(fixture.ordersName, { timeout: T });
+});
+
 // H — the remote, signed evidence target sits beside Kubernetes, OCI and observation, attributed to the Evidence Server.
 test('H: the external payments target is reachable and attributed to the Evidence Server', async ({ page }) => {
   await open(page, entityUrl('services', fixture.evidenceService));

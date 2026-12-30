@@ -967,7 +967,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, `#/services/${SVC}`);
     // C10: Change and try… is a primary action beside Change, never under More; cold test 15 C10: it says a change comes first
     const t = page.locator('main .view.on .ph-actions [data-svc-change] + [data-svc-try]');
-    await expect(t).toHaveText('Try a change first'); // V29b: said apart from Change
+    await expect(t).toHaveText('Add or change what it uses'); // #706 4.1: said apart from Edit
     await expect(t).toHaveAttribute('data-href', `#/services/${SVC}?edit=1&try=1`);
     await t.click();
     await ready(page);

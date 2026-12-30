@@ -69,10 +69,10 @@ describe('R10-08: every door survives a reload, and the edit door follows the pe
     if (_k === 'declare') expect(doorTitle(u)).toBe(title);
   });
   it('Change for a person who may publish, Propose a change for one whose change is a draft, none for view-only', () => {
-    expect(editDoor('orders', { may: 'allowed', why: '', who: 'orders' })?.label).toBe('Change');
+    expect(editDoor('orders', { may: 'allowed', why: '', who: 'orders' })?.label).toBe('Edit');
     expect(editDoor('orders', { may: 'refused', why: 'x', who: 'orders', ask: 'draft' })).toEqual({ label: 'Propose a change', href: '#/services/orders?edit=1' });
     expect(editDoor('orders', { may: 'refused', why: 'x', who: 'orders', ask: 'access-request' })).toBeNull();
     // RC85: a door never blinks out while the answer loads: it stays, busy
-    expect(editDoor('orders', { may: 'loading', why: 'x', who: '' })).toEqual({ label: 'Change', href: '#/services/orders?edit=1', busy: true });
+    expect(editDoor('orders', { may: 'loading', why: 'x', who: '' })).toEqual({ label: 'Edit', href: '#/services/orders?edit=1', busy: true });
   });
 });

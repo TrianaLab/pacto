@@ -20,6 +20,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -779,6 +780,13 @@ func (f *demoFolder) publish(r fleet.RawRevision) error {
 func demoImpactProvider(byRef map[string]*contract.Bundle) func(context.Context, *fleet.FleetSnapshot, string, string, bool) (*impact.Result, error) {
 	return func(ctx context.Context, snap *fleet.FleetSnapshot, oldRef, newRef string, includeObserved bool) (*impact.Result, error) {
 		oldB, newB := byRef[oldRef], byRef[newRef]
+		// an unpublished contract (the Changes tab's paste) is read over the old revision's files
+		if doc := dashboard.ProposedContract(ctx); doc != nil && oldB != nil {
+			var err error
+			if newB, err = contract.WithDocument(oldB, doc); err != nil {
+				return nil, err
+			}
+		}
 		if oldB == nil || newB == nil {
 			return nil, fmt.Errorf("unknown revision reference (old=%q new=%q)", oldRef, newRef)
 		}

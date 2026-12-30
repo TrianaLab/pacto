@@ -395,11 +395,11 @@ export const viewOnlyNow = async (): Promise<boolean> => {
 export const blockedWhy = (ref: ObjRef | null, what = ''): string => canAct(ref, 'blockPublish', what).why;
 // editDoor (R10-08, RC25), beside the one permission answer it reads so the door words (kit/doors.ts) import no runtime
 // state:: a page's door into the builder for its object, from the one permission answer (kit/acting
-// may): Change when the person may publish, Propose a change when their change goes to the owning team as a draft (the
+// may): Edit (the glossary's name for a contract edit) when the person may publish, Propose a change when their change goes to the owning team as a draft (the
 // page promises drafts, so the door shows), none for a view-only person or an agent. RC85: while the answer loads the door
 // stays, busy (the Act around it reads the same loading answer), so a door never blinks out and back
-export function editDoor(svc: string, m: May, origin?: BuilderOrigin): { label: 'Change' | 'Propose a change'; href: string; busy?: true } | null {
+export function editDoor(svc: string, m: May, origin?: BuilderOrigin): { label: 'Edit' | 'Propose a change'; href: string; busy?: true } | null {
   if (!svc) return null;
   const href = builderHref({ svc }, origin);
-  return when(m, { loading: { label: 'Change', href, busy: true }, allowed: { label: 'Change', href }, refused: (r) => (r.ask === 'draft' ? { label: 'Propose a change' as const, href } : null) });
+  return when(m, { loading: { label: 'Edit', href, busy: true }, allowed: { label: 'Edit', href }, refused: (r) => (r.ask === 'draft' ? { label: 'Propose a change' as const, href } : null) });
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io/fs"
 	"strings"
+	"testing/fstest"
 )
 
 // Bundle represents a contract bundled with its referenced files.
@@ -80,4 +81,35 @@ func WalkDocs(fsys fs.FS, fn func(path string) bool) {
 		}
 		return nil
 	})
+}
+
+// WithDocument is b with raw as its pacto.yaml: an unpublished edit of b's
+// contract read over b's other files (its interfaces, schemas and docs), as
+// the dashboard's Changes tab compares a pasted contract with what runs.
+func WithDocument(b *Bundle, raw []byte) (*Bundle, error) {
+	c, err := parseStrict(raw)
+	if err != nil {
+		return nil, err
+	}
+	if c.Service.Name == "" && b.Contract != nil {
+		c.Service.Name = b.Contract.Service.Name // an edit of b names b's service unless it says otherwise
+	}
+	base := b.FS
+	if base == nil {
+		base = fstest.MapFS{}
+	}
+	return &Bundle{Contract: c, RawYAML: raw, FS: withDoc{base, raw}}, nil
+}
+
+// withDoc is base with its pacto.yaml replaced.
+type withDoc struct {
+	base fs.FS
+	doc  []byte
+}
+
+func (w withDoc) Open(name string) (fs.File, error) {
+	if name == "pacto.yaml" {
+		return fstest.MapFS{name: {Data: w.doc}}.Open(name)
+	}
+	return w.base.Open(name)
 }

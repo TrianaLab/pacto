@@ -15,9 +15,11 @@ it('renders a revision diff in one component', () => {
   // the compare answer is drawn only by AggDiff (ViewContract hands it over); a component drawing it is a second renderer
   // R13-28 (RC94): one version-diff view per object, the service's Changes tab; the contract page draws none
   expect(all.filter((f) => f.rel.endsWith('.svelte') && /<AggDiff\b|\bcmp\.changes\b|RevisionCompare\['changes'\]/.test(f.src)).map((f) => f.rel).sort()).toEqual(['app/views/changes/AggDiff.svelte', 'app/views/changes/ViewChanges.svelte']);
-  // R6-26 (RC56): a service's Changes tab leads with the same component for its pair, above who it would break
+  // #706 4.1: a service's Changes tab leads with who it would break; the same component for its pair opens below, behind
+  // What changed
   const vcs = all.find((f) => f.rel === 'app/views/changes/ViewChanges.svelte')!.src;
-  expect(vcs.indexOf('<AggDiff')).toBeLessThan(vcs.indexOf('<Fig question='));
+  expect(vcs.indexOf('<AggDiff')).toBeGreaterThan(vcs.indexOf('<Fig question='));
+  expect(vcs).toMatch(/<details class="sec md" id="chg-diff" data-chg-diff><summary class="h4">What changed<\/summary><AggDiff /);
   // the impact answer's change list is drawn only for a proposal, which has no revision to compare; a published pair links
   const vc = all.find((f) => f.rel === 'app/views/changes/ViewChanges.svelte')!.src;
   expect(vc).toMatch(/\{#if !proposal && !ev && cmp\}<p class="more" data-compare-link><a href="#chg-diff">/);

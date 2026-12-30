@@ -363,7 +363,7 @@ func holdNames(versions, status Fact, at string) []string {
 	var out []string
 	for _, row := range versions.Rows {
 		parts := strings.Split(row, "\t")
-		if len(parts) != 3 || parts[1] == "older" || parts[1] == "next" || parts[2] == "" {
+		if len(parts) < 3 || parts[1] == "older" || parts[1] == "next" || parts[2] == "" {
 			continue
 		}
 		for _, env := range strings.Split(parts[2], ",") {

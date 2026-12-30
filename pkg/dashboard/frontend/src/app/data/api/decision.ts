@@ -181,7 +181,9 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     impact: raise ? `Future ${where0} promotions of ${svc} run without a person after verification.` : oneOff ? `${title}${target ? ` acts on ${target}` : ''}; no version moves, so its consumers keep calling the version that runs.` : cw.impact,
     facts, checks, whyYou, refusal, acts, deciders: teams, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, phase: waiting ? s.phase : s.outcome || 'Running' || '', by: s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? 'pacto' : '', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
-    breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : '',
+    // B7: every approval links to the Changes tab on its pair; with no from known, on the tab's default pair (running in
+    // production → the next candidate, the waiting version included)
+    breaks: from && ver && from !== ver ? compareHref(svc, from, ver) : ver && !from ? compareHref(svc) : '',
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version

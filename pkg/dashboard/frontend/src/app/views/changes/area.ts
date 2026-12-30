@@ -4,7 +4,8 @@ import { serviceCode, readEntityDetail } from '../../data/ax/reads.ts';
 import { page, type Route } from '../../router.ts';
 import { pageParam, detailHref } from '../../kit/kit.ts';
 
-import { cached } from '../../data/core.ts';
+import { cached, soft } from '../../data/core.ts';
+import { readEnvironments, prodEnv } from '../../data/shell/entity.ts';
 import * as D from '../../data/api/changes.ts';
 
 import { chgHref } from './changes.ts';
@@ -22,18 +23,28 @@ async function refOf(key: string): Promise<string> {
 
 const pageOf = (r: Route) => pageParam('page', Infinity, r.query);
 
-// ?proposal=<oci ref>: who a proposed contract (content no fleet source names yet) would break, against what runs. The To
-// side is the proposal, named by the version its contract declares; the CLI line names both references.
-async function proposed(svc: D.Svc, revs: D.Rev[], proposal: string, page: number, offset: number) {
-  const from = D.runningOf(revs, svc);
+// isProd: the server's production predicate over the environments answer's tiers (data/states.ts prodEnv); an answer that
+// failed reads names only
+async function prodOf(): Promise<(env: string) => boolean> {
+  const env = await soft(readEnvironments({}));
+  return (e) => prodEnv(e, env?.environmentTiers);
+}
+
+// ?proposal=<oci ref> or ?contract=1 with a pasted pacto.yaml (B7): who a contract no fleet source names yet would break,
+// against what runs in production. The To side is the proposal, named by the version its contract declares; the CLI line
+// names both references when there are two.
+async function proposed(svc: D.Svc, revs: D.VerRow[] | null, to: { ref: string } | { yaml: string }, page: number, offset: number) {
+  const from = D.fromOf(revs, await prodOf());
+  const ask = (f: D.Rev) => ('ref' in to ? D.impactProposal(svc, f, to.ref, offset) : D.impactContract(svc, f, to.yaml, offset));
   const [imp, landed, code, ref] = await Promise.all([
-    from ? D.impactProposal(svc, from, proposal, offset).catch(() => null) : Promise.resolve(null),
+    from ? ask(from).catch(() => null) : Promise.resolve(null),
     D.landed(),
     serviceCode(svc.name, svc.key),
     from ? refOf(from.key) : Promise.resolve(''),
   ]);
-  const to: D.Rev = { key: proposal, v: imp?.newRevision?.version || 'the proposal', tag: 'proposed' };
-  return { svc, revs, pair: from ? ([from, to] as [D.Rev, D.Rev]) : null, mode: '' as const, rev: '', imp, landed, code, page, refs: [ref, proposal], proposal };
+  const key = 'ref' in to ? to.ref : imp?.newRevision?.key || 'the pasted contract';
+  const rto: D.Rev = { key, v: imp?.newRevision?.version || ('ref' in to ? 'the proposal' : 'the pasted contract'), tag: 'proposed' };
+  return { svc, revs, pair: from ? ([from, rto] as [D.Rev, D.Rev]) : null, mode: '' as const, rev: '', imp, landed, code, page, refs: 'ref' in to ? [ref, to.ref] : [], proposal: key, pasted: !('ref' in to) };
 }
 
 
@@ -73,15 +84,17 @@ export const pages = [
       const svc = await D.resolve('service', name);
       if (!svc || svc === 'ambiguous') return { pick: { miss: name, several: svc === 'ambiguous', list: await D.suggest(name).catch(() => []), pool: await D.suggestPool().catch(() => []) } };
       const mode = D.eventOf(r.query), rev = r.query.get('rev') ?? '', proposal = mode ? '' : r.query.get('proposal') ?? '';
-      const revs = await D.revisionsOf(svc);
-      if (proposal) return { changes: await proposed(svc, revs, proposal, page, offset) };
+      const revs = await D.versionList(svc.name), pasted = mode ? '' : D.pastedContract(svc.name);
+      if (proposal) return { changes: await proposed(svc, revs, { ref: proposal }, page, offset) };
+      if (pasted && r.query.get('contract') === '1') return { changes: await proposed(svc, revs, { yaml: pasted }, page, offset) };
       // a door that names its pair in the compare form's words (latest, running:production) is resolved by fleet-compare
       const asked = mode ? '' : r.query.get('compare') ?? '', [qa, qb] = asked.split('..');
-      const served = qa && qb && !(revs.some((x) => x.v === qa) && revs.some((x) => x.v === qb)) ? await D.compareOf(svc.name, qa, qb).catch(() => null) : null;
+      const served = qa && qb && !(revs?.some((x) => x.v === qa) && revs?.some((x) => x.v === qb)) ? await D.compareOf(svc.name, qa, qb).catch(() => null) : null;
       const sv = served ? { a: served.a.version || served.a.key, b: served.b.version || served.b.key } : null;
       // a pair the address names that Pacto cannot find is said, never swapped for another pair
       const miss = qa && qb && !D.askedPair(revs, asked, sv) ? { a: qa, b: qb } : null;
-      const pair = mode || miss ? null : D.pairOf(revs, svc, asked || null, sv);
+      // B7: the address's pair, else running in production → the next candidate
+      const pair = mode || miss ? null : asked ? D.askedPair(revs, asked, sv) : D.defaultPair(revs, await prodOf());
       // a regression names the revision it is about; with none named yet the page asks for one
       const [imp, landed, code] = await Promise.all([
         mode === 'regressed' && !rev ? Promise.resolve(null) : mode ? D.impactEvent(svc, mode, { revision: rev }, offset) : pair ? D.impactPair(svc, pair[0], pair[1], offset) : Promise.resolve(null),
@@ -90,7 +103,7 @@ export const pages = [
       ]);
       // the CLI line names the two revisions by the references Pacto read them from, never a placeholder
       const refs = pair ? await Promise.all(pair.map((x) => refOf(x.key))) : [];
-      // R6-26 (RC56): the tab leads with what changed, the one compare component's answer for the same pair
+      // what changed, the one compare component's answer for the same pair, opens under the consumers (#706 4.1)
       const cmp = pair ? await D.compareOf(svc.name, pair[0].v, pair[1].v).catch(() => null) : null;
       return { changes: { svc, revs, pair, mode, rev, imp, landed, code, page, refs, cmp, miss } };
     },

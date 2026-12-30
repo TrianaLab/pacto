@@ -9,9 +9,11 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/opencontainers/go-digest"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
@@ -430,6 +432,7 @@ type impactRequest struct {
 	FromRevisionKey string `json:"fromRevisionKey,omitempty" doc:"Canonical revision key of the old revision. Required unless event is set"`
 	ToRevisionKey   string `json:"toRevisionKey,omitempty" doc:"Canonical revision key of the new revision. Required unless event or toRef is set"`
 	ToRef           string `json:"toRef,omitempty" doc:"Instead of toRevisionKey: the digest-pinned OCI reference (oci://registry/repo@sha256:...) of a proposed revision no fleet source names yet, read as a revision of fromRevisionKey's service"`
+	ToContract      string `json:"toContract,omitempty" maxLength:"262144" doc:"Instead of toRevisionKey or toRef: the pacto.yaml text of an unpublished contract, read as a revision of fromRevisionKey's service over that revision's other files (its interfaces and schemas)"`
 	Event           string `json:"event,omitempty" enum:"unavailable,removed,regressed,changed" doc:"Ask what happens if serviceKey becomes unavailable, is removed or regressed, or externalKey changes or becomes unavailable, instead of comparing two revisions"`
 	Revision        string `json:"revision,omitempty" doc:"With event regressed: the artifact digest (sha256:...) or version that regressed; a digest lets the answer cite delivery's recorded failures"`
 	IncludeObserved bool   `json:"includeObserved,omitempty"`
@@ -446,8 +449,8 @@ func changeRequestErr(b impactRequest) error {
 		return huma.Error422UnprocessableEntity("offeringKey", errors.New("offeringKey is read only with event unavailable or removed"))
 	case b.ExternalKey != "":
 		return huma.Error422UnprocessableEntity("externalKey", errors.New("externalKey is read only with event changed or unavailable"))
-	case b.FromRevisionKey == "" || (b.ToRevisionKey == "") == (b.ToRef == ""):
-		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and one of toRevisionKey or toRef; an event needs event and serviceKey"))
+	case b.FromRevisionKey == "" || b2i(b.ToRevisionKey != "")+b2i(b.ToRef != "")+b2i(b.ToContract != "") != 1:
+		return huma.Error422UnprocessableEntity("revisionKey", errors.New("a contract change needs fromRevisionKey and one of toRevisionKey, toRef or toContract; an event needs event and serviceKey"))
 	}
 	return nil
 }
@@ -487,11 +490,14 @@ func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetI
 	if err != nil {
 		return nil, huma.Error422UnprocessableEntity("fromRevisionKey", err)
 	}
-	newRef, err := impact.ImmutableRef(toRev)
-	if err != nil {
+	// An unpublished contract has no reference: the provider reads its text from the context (ProposedContract)
+	newRef, actx := "", s.withAcceptanceReads(ctx)
+	if b.ToContract != "" {
+		actx = context.WithValue(actx, proposedContractKey{}, []byte(b.ToContract))
+	} else if newRef, err = impact.ImmutableRef(toRev); err != nil {
 		return nil, huma.Error422UnprocessableEntity("toRevisionKey", err)
 	}
-	res, err := s.opts.Impact(s.withAcceptanceReads(ctx), q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
+	res, err := s.opts.Impact(actx, q.SnapshotForSerialization(), oldRef, newRef, b.IncludeObserved)
 	if err != nil {
 		return nil, impactHTTPError(ctx, err)
 	}
@@ -501,7 +507,7 @@ func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetI
 	if res.SnapshotID != snap.SnapshotID {
 		return nil, huma.Error409Conflict("snapshot changed during analysis; refetch and retry")
 	}
-	if b.ToRef != "" {
+	if b.ToRef != "" || b.ToContract != "" {
 		toRev.Version = res.NewVersion // a proposal's version is the one its contract declares
 	}
 	p := toProductImpact(impact.BuildProductOutcome(q.ProductMeta(), snap, svcKey, fromRev, toRev, res, b.Limit, b.Offset, b.Outcome))
@@ -513,12 +519,15 @@ func (s *Server) fleetImpactPost(ctx context.Context, q *fleet.Query, in *fleetI
 // reference reads as a revision of the old revision's service, so the answer
 // projects it on the fleet like any published one.
 func productPair(snap *fleet.FleetSnapshot, b impactRequest) (fleet.ServiceKey, *fleet.ContractRevision, *fleet.ContractRevision, error) {
-	if b.ToRef == "" {
+	if b.ToRef == "" && b.ToContract == "" {
 		return impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.ToRevisionKey)
 	}
 	svc, from, _, err := impact.ProductRevisions(snap, b.ServiceKey, b.FromRevisionKey, b.FromRevisionKey)
 	if err != nil {
 		return "", nil, nil, err
+	}
+	if b.ToContract != "" {
+		return proposedPair(svc, from, b.ToContract)
 	}
 	_, dgst, err := fleet.ParseCanonicalOCIRef(b.ToRef)
 	if err != nil {
@@ -526,6 +535,40 @@ func productPair(snap *fleet.FleetSnapshot, b impactRequest) (fleet.ServiceKey, 
 	}
 	return svc, from, &fleet.ContractRevision{Key: fleet.RevisionKey(string(svc) + "@" + dgst.String()), Service: from.Service, Domain: from.Domain,
 		ServiceKey: svc, ResolvedRef: b.ToRef, Digest: dgst.String()}, nil
+}
+
+// proposedPair reads an unpublished contract's text as a revision of from's
+// service: it must parse and name that service. Its key is its content's
+// digest, so one text is one revision.
+func proposedPair(svc fleet.ServiceKey, from *fleet.ContractRevision, text string) (fleet.ServiceKey, *fleet.ContractRevision, *fleet.ContractRevision, error) {
+	c, err := contract.Parse(strings.NewReader(text))
+	if err != nil {
+		return "", nil, nil, fmt.Errorf("toContract: %w", err)
+	}
+	if c.Service.Name != "" && c.Service.Name != from.Service {
+		return "", nil, nil, fmt.Errorf("toContract names service %q, not %q", c.Service.Name, from.Service)
+	}
+	dgst := digest.FromString(text).String()
+	return svc, from, &fleet.ContractRevision{Key: fleet.RevisionKey(string(svc) + "@" + dgst), Service: from.Service, Domain: from.Domain,
+		ServiceKey: svc, Digest: dgst, Version: c.Service.Version}, nil
+}
+
+// ProposedContract is the pacto.yaml text of the unpublished contract an
+// impact request compares (toContract), or nil when it compares references.
+// The provider reads it as the new revision over the old revision's files.
+func ProposedContract(ctx context.Context) []byte {
+	b, _ := ctx.Value(proposedContractKey{}).([]byte)
+	return b
+}
+
+type proposedContractKey struct{}
+
+// b2i is 1 for true and 0 for false.
+func b2i(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 // productQueryError maps a product-query error to HTTP: absent → 404, a document

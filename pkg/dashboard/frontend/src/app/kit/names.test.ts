@@ -2,6 +2,8 @@
 // shows is some row's dashboard label (pkg/glossary/names.yaml, mirrored in names.json), and every retired word a person
 // still searches with lands on a lexicon entry.
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import NAMES from '../../lib/generated/names.json' with { type: 'json' };
 import { SECTION_LABEL } from '../ui.svelte.ts';
 import { BUILD_DOORS, COMBINE, LEXICON, ALIASES, BANNED } from './vocab.ts';
@@ -12,6 +14,15 @@ describe('the dashboard names come from the glossary (#706 C1)', () => {
     const labels = new Set(NAMES.labels);
     const shown = [...Object.values(SECTION_LABEL), ...BUILD_DOORS.map((d) => d.t), COMBINE.t, ...CF_GOALS.map((g) => g[1])];
     expect(shown.filter((l) => !labels.has(l))).toEqual([]);
+  });
+  // #706 4.1: the service page's doors and the Changes tab's controls say glossary labels, and their sources say them
+  it('the service page and the Changes tab say glossary labels', () => {
+    const labels = new Set(NAMES.labels);
+    const said: [string, string[]][] = [['views/entity/ViewService.svelte', ['Add or change what it uses']], ['kit/acting.ts', ['Edit']], ['views/changes/ViewChanges.svelte', ['What changed', 'Paste or upload a contract', 'See who it breaks']]];
+    for (const [f, ls] of said) for (const l of ls) {
+      expect(labels.has(l), l).toBe(true);
+      expect(readFileSync(join(__dirname, '..', f), 'utf8'), `${f} says ${l}`).toContain(l);
+    }
   });
   it('every retired word a person searches with lands on a lexicon entry', () => {
     for (const [w, k] of Object.entries(NAMES.aliases)) {

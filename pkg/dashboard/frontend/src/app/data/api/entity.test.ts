@@ -733,7 +733,8 @@ describe('the frame on every entity page', () => {
     expect(document.querySelector('[data-svc-uses-reading]')?.textContent).toContain('Reading what payments-service uses…');
     await vi.waitFor(() => expect(document.querySelector('[data-svc-uses-reading]')).toBeNull());
     await settle();
-    expect(heads().slice(0, 5)).toEqual(['Data Add a data store', 'To do', 'What is around it, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
+    // #706 4.1: no To do card on the service page; its one next action is the header's primary
+    expect(heads().slice(0, 4)).toEqual(['Data Add a data store', 'What is around it, and does every version fit?', 'Uses 3 Add a dependency', 'Is called by 1']);
     // r4 M18: the callers and the link to the drawing never sit side by side in one line
     expect(document.querySelector('.svc-by a[href="#svc-map"]')).toBeNull();
     expect(document.querySelector('[data-svc-seemap]')?.textContent).toBe('See them in the drawing');
@@ -753,7 +754,10 @@ describe('the frame on every entity page', () => {
     const b = btns();
     // cold test 3 C10: one name for adding a resource (Add resource), and Try in a temporary environment beside Change
     expect(b).not.toContain('Request a resource');
-    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, 'cold test 15 C10: a change comes first').toBe('Try a change first');
+    expect(document.querySelector('.ph-actions [data-svc-change] + [data-svc-try]')?.textContent, '#706 4.1: the builder door names what it adds or changes').toBe('Add or change what it uses');
+    expect(document.querySelectorAll('.ph-actions .btn.primary').length, '#706 4.1: one primary in the header').toBeLessThanOrEqual(1);
+    expect(document.querySelector('[data-next-step]'), '#706 4.1: no Next line restates it').toBeNull();
+    expect(document.querySelector('[data-svc-edit]')?.textContent, 'the contract edit is Edit (glossary)').toBe('Edit');
     expect(document.querySelector('[data-svc-try]')?.tagName).toBe('BUTTON');
     expect(document.querySelector('[data-svc-try]')?.getAttribute('data-href')).toBe('#/services/payments-service?edit=1&try=1');
     for (const a of ['View file', 'Retire version 2.1.0', 'Deprecate service', 'Remove request postgresql', 'Remove request objectstore', 'Rescan in CI', 'Previous page', 'Next page']) expect(b).toContain(a);

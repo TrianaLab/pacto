@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/opencontainers/go-digest"
+
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -386,11 +388,38 @@ func TestProductImpactPost_Proposal(t *testing.T) {
 		t.Fatalf("provider got %q; new revision %+v", gotNew, out.NewRevision)
 	}
 	for _, bad := range []impactRequest{
-		{FromRevisionKey: revKey, ToRevisionKey: revKey, ToRef: proposal}, // one of the two
-		{FromRevisionKey: revKey, ToRef: "ghcr.io/acme/proposed:latest"},  // not digest-pinned
-		{FromRevisionKey: "nope@x", ToRef: proposal},                      // no old revision
+		{FromRevisionKey: revKey, ToRevisionKey: revKey, ToRef: proposal},                                // one of the two
+		{FromRevisionKey: revKey, ToRef: "ghcr.io/acme/proposed:latest"},                                 // not digest-pinned
+		{FromRevisionKey: "nope@x", ToRef: proposal},                                                     // no old revision
+		{FromRevisionKey: revKey, ToRef: proposal, ToContract: "service:\n  name: x\n"},                  // one of the two
+		{FromRevisionKey: revKey, ToContract: "service: [not a contract"},                                // does not parse
+		{FromRevisionKey: revKey, ToContract: "pactoVersion: \"2.0\"\nservice:\n  name: someone-else\n"}, // another service
 	} {
 		postJSON(t, base+"/api/fleet/impact", bad, http.StatusUnprocessableEntity, nil)
+	}
+}
+
+// TestProductImpactPost_Contract: an unpublished contract's text is read as
+// a revision of the old one's service: the provider gets no new reference and
+// the text through ProposedContract, and the new revision is keyed by the
+// text's digest and names the version its contract declares.
+func TestProductImpactPost_Contract(t *testing.T) {
+	q := demoFleetQuery(t)
+	revKey := firstRevKey(t, q)
+	name := q.SnapshotForSerialization().Revisions[fleet.RevisionKey(revKey)].Service
+	text := "pactoVersion: \"2.0\"\nservice:\n  name: " + name + "\n  version: 9.1.0\n"
+	var gotNew string
+	var gotDoc []byte
+	base, cancel := startFleetTestServer(t, func(context.Context) (*fleet.Query, error) { return q, nil },
+		func(ctx context.Context, _ *fleet.FleetSnapshot, _, newRef string, _ bool) (*impact.Result, error) {
+			gotNew, gotDoc = newRef, ProposedContract(ctx)
+			return &impact.Result{SchemaVersion: impact.SchemaVersion, SnapshotID: q.SnapshotID(), NewVersion: "9.1.0"}, nil
+		})
+	defer cancel()
+	var out ProductImpact
+	postJSON(t, base+"/api/fleet/impact", impactRequest{FromRevisionKey: revKey, ToContract: text}, http.StatusOK, &out)
+	if gotNew != "" || string(gotDoc) != text || out.NewRevision == nil || out.NewRevision.Version != "9.1.0" || !strings.HasSuffix(out.NewRevision.Key, "@"+digest.FromString(text).String()) {
+		t.Fatalf("provider got %q %q; new revision %+v", gotNew, gotDoc, out.NewRevision)
 	}
 }
 

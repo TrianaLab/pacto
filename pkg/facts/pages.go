@@ -1,6 +1,8 @@
 package facts
 
 import (
+	"cmp"
+	"maps"
 	"slices"
 	"strings"
 
@@ -9,16 +11,15 @@ import (
 )
 
 // The page facts a second surface repeats (round 12, lane facts): a domain's
-// relations, the temporary environments and a service's versions, each one
-// function, so the domain page, Delivery's side node and panel and the
-// service and Changes pages read one answer.
+// relations and the temporary environments, each one function, so the domain
+// page and Delivery's side node and panel read one answer. A service's versions
+// are service.versionStates alone (B7, one version list per service).
 
 func init() {
 	obj := []string{sObject}
 	defs["domain.calledBy"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(true))}
 	defs["domain.calls"] = Def{Unit: "domain", Scopes: obj, rows: count(domainLinks(false))}
 	defs["delivery.temporary"] = Def{Unit: "temporary environment", Scopes: tempScopes, rows: count(temporaryEnvironments)}
-	defs["service.versions"] = Def{Unit: "version", Scopes: obj, rows: count(serviceVersions)}
 }
 
 // domainLinks is the domains whose services depend on the domain s.Object's
@@ -66,18 +67,9 @@ func temporaryEnvironments(q *fleet.Query, s Scope) ([]string, error) {
 	return slices.Compact(rows), err
 }
 
-// serviceVersions is the versions of a service's revisions, newest first,
-// each once.
-func serviceVersions(q *fleet.Query, s Scope) ([]string, error) {
-	sv, err := service(q, s)
-	if err != nil {
-		return nil, err
-	}
-	return versionsOf(q, sv), nil
-}
-
-// versionsOf is sv's published versions, newest first.
-func versionsOf(q *fleet.Query, sv *fleet.ServiceRecord) []string {
+// versionsOf is sv's published versions, each with the key of its newest
+// revision (several revisions may carry one version).
+func versionsOf(q *fleet.Query, sv *fleet.ServiceRecord) map[string]string {
 	snap := q.SnapshotForSerialization()
 	var revs []*fleet.ContractRevision
 	for _, k := range sv.Revisions {
@@ -89,15 +81,13 @@ func versionsOf(q *fleet.Query, sv *fleet.ServiceRecord) []string {
 	slices.SortStableFunc(revs, func(a, b *fleet.ContractRevision) int {
 		return b2i(fleet.LessRevisionChrono(a, b)) - b2i(fleet.LessRevisionChrono(b, a))
 	})
-	var rows []string
-	seen := map[string]bool{}
+	keys := map[string]string{}
 	for _, r := range revs {
-		if !seen[r.Version] {
-			seen[r.Version] = true
-			rows = append(rows, r.Version)
+		if _, seen := keys[r.Version]; !seen {
+			keys[r.Version] = string(r.Key)
 		}
 	}
-	return rows
+	return keys
 }
 
 func init() {
@@ -175,10 +165,11 @@ func laddersServices(in Input, s Scope) ([]string, bool, error) {
 
 func init() {
 	// RC06: each version of one service (object: its name) with its one state and where it runs, newest first:
-	// "<version>\t<state>\t<env,env>". running: a target reports it or a Stage applied it (a promotion delivered it);
+	// "<version>\t<state>\t<env,env>\t<revision key>" (the key '' for an unpublished one). running: a target reports it or a Stage applied it (a promotion delivered it);
 	// unpublished: it runs and no revision of it is published; next: published and newer than all that runs (with
 	// nothing running, the newest published); older: published, runs nowhere, older than what runs. The service page,
-	// Changes and the builder's run words read this one answer.
+	// Changes (its pickers and default pair), the builder's run words and every approval link read this one answer:
+	// it is a service's one version list (B7).
 	defs["service.versionStates"] = Def{Unit: "version", Scopes: []string{sObject}, rows: live(versionStates)}
 	liveKeys["service.versionStates"] = true
 }
@@ -190,13 +181,13 @@ func versionStates(in Input, s Scope) ([]string, bool, error) {
 	}
 	published := versionsOf(in.Q, sv)
 	envs := runningEnvs(in, sv)
-	all := slices.Clone(published)
+	all := slices.Collect(maps.Keys(published))
 	for v := range envs {
 		if !slices.Contains(all, v) {
 			all = append(all, v)
 		}
 	}
-	slices.SortStableFunc(all, func(a, b string) int { return semver.Compare(b, a) })
+	slices.SortFunc(all, func(a, b string) int { return cmp.Or(semver.Compare(b, a), strings.Compare(b, a)) })
 	top := ""
 	if i := slices.IndexFunc(all, func(v string) bool { return len(envs[v]) > 0 }); i >= 0 {
 		top = all[i]
@@ -205,7 +196,8 @@ func versionStates(in Input, s Scope) ([]string, bool, error) {
 	for i, v := range all {
 		e := slices.DeleteFunc(slices.Clone(envs[v]), func(x string) bool { return x == "" })
 		slices.Sort(e)
-		rows = append(rows, v+"\t"+versionState(v, i, top, len(envs[v]) > 0, slices.Contains(published, v))+"\t"+strings.Join(e, ","))
+		key, pub := published[v]
+		rows = append(rows, v+"\t"+versionState(v, i, top, len(envs[v]) > 0, pub)+"\t"+strings.Join(e, ",")+"\t"+key)
 	}
 	return rows, true, nil
 }

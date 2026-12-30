@@ -40,7 +40,11 @@ type ImpactOptions struct {
 	NewDirName   string
 	OldOverrides override.Overrides
 	NewOverrides override.Overrides
-	Fleet        FleetOptions
+	// NewContract, when set, is the pacto.yaml text of an unpublished
+	// contract: the new revision is OldPath's files with this document
+	// (contract.WithDocument), and NewPath reads as OldPath.
+	NewContract []byte
+	Fleet       FleetOptions
 	// IncludeObserved lets observed (runtime) relationships raise consumer
 	// confidence when the graph carries them, and surfaces observed-only
 	// consumers derived from Traces.
@@ -153,6 +157,9 @@ func (s *Service) ImpactWithSnapshot(ctx context.Context, opts ImpactOptions, sn
 // leaks.
 func (s *Service) ImpactOnSnapshot(ctx context.Context, opts ImpactOptions, snap *fleet.FleetSnapshot, addMissing bool) (*impact.Result, error) {
 	opts.Fleet = opts.Fleet.withoutListings()
+	if opts.NewContract != nil {
+		opts.NewPath = opts.OldPath // an unpublished edit lives where the revision it edits does (its domain, its repository)
+	}
 	oldBundle, newBundle, err := s.resolveImpactPair(ctx, opts)
 	if err != nil {
 		return nil, err
@@ -332,7 +339,11 @@ func (s *Service) resolveImpactPair(ctx context.Context, opts ImpactOptions) (ol
 	if oldBundle, err = s.resolveBundleWithOverrides(ctx, opts.OldPath, opts.OldOverrides); err != nil {
 		return nil, nil, fmt.Errorf("old revision: %w", err)
 	}
-	if newBundle, err = s.resolveNewRevision(ctx, opts); err != nil {
+	if opts.NewContract != nil {
+		if newBundle, err = contract.WithDocument(oldBundle, opts.NewContract); err != nil {
+			return nil, nil, fmt.Errorf("new revision: %w", err)
+		}
+	} else if newBundle, err = s.resolveNewRevision(ctx, opts); err != nil {
 		return nil, nil, err
 	}
 	return oldBundle, newBundle, nil

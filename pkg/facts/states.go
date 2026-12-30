@@ -346,10 +346,11 @@ var States = map[string]map[string]Meaning{
 		"ok":      m("ok", "Ready to send for review: Pacto checked the change and found no problem."),
 		"*":       m("unknown", "Pacto cannot tell yet whether it is ready to send for review."),
 	},
-	// a version of a service (service.versionStates): where it runs and whether it is published
+	// a version of a service (service.versionStates): where it runs and whether it is published; next is the candidate the
+	// Changes tab opens on (B7: running in production → next)
 	"versionState.state": {
-		"running": m("ok", "", "runs"), "unpublished": m("warn", "no revision of it is published", "runs"), "next": m("wait", "published, not running yet"),
-		"older": m("unknown", "published, runs nowhere"), "*": m("unknown", "Pacto cannot tell where it runs"), "": m("unknown", "Pacto cannot tell where it runs"),
+		"running": m("ok", "", "runs", "published"), "unpublished": m("warn", "no revision of it is published", "runs"), "next": m("wait", "published, not running yet", "next", "published"),
+		"older": m("unknown", "published, runs nowhere", "published"), "*": m("unknown", "Pacto cannot tell where it runs"), "": m("unknown", "Pacto cannot tell where it runs"),
 	},
 	// RC06: a status tone in the words of each place that names it: a dimension's three-word verdict, a check's
 	// result, a finding's kind, a drill's group; an unlisted tone reads Can't tell, never OK

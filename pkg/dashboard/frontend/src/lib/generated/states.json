@@ -2630,16 +2630,24 @@
     },
     "next": {
       "tone": "wait",
-      "word": "published, not running yet"
+      "word": "published, not running yet",
+      "is": [
+        "next",
+        "published"
+      ]
     },
     "older": {
       "tone": "unknown",
-      "word": "published, runs nowhere"
+      "word": "published, runs nowhere",
+      "is": [
+        "published"
+      ]
     },
     "running": {
       "tone": "ok",
       "is": [
-        "runs"
+        "runs",
+        "published"
       ]
     },
     "unpublished": {

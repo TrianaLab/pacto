@@ -1,6 +1,6 @@
 // The changes area's data (#600, phase M6): Check a change, a service's or an external system's Changes, the version
 // history and the compare of two revisions. Every answer comes from the generated SDK through the facade: fleet-entities
-// resolves a name and lists revisions, fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
+// resolves a name, the served service.versionStates is the one version list (B7), fleet-impact (POST) answers who a change reaches, fleet-history and fleet-compare
 // answer the history and the compare. The recent services the picker offers stay in this browser (a UI preference).
 import { newestFirst } from '../versions.ts';
 import { servicesQ } from '../population.ts';
@@ -9,7 +9,9 @@ import { api, isServiceDetail, type ProductImpact, type HistoryWindow, type Revi
 import { readRecent, rememberRecent, landedOf } from '../../../lib/changeCheck.ts';
 import type { components } from '../../../lib/generated/schema';
 import { cached } from '../core.ts';
-import { toneOf } from '../states.ts';
+import { toneOf, wordOf, is } from '../states.ts';
+import { fact, factNow, type FactRow } from '../fact.svelte.ts';
+import { versionOfRow } from '../factRows.ts';
 import { lastVisit } from '../../../lib/lastVisit.ts';
 
 type Ref = components['schemas']['ProductRef'];
@@ -45,42 +47,59 @@ export async function resolve(kind: 'service' | 'external', seg: string): Promis
 // change is the newest against the one before it)
 export const runningVersion = async (vs: readonly string[]): Promise<string> => (await newestFirst(vs).catch(() => [])).at(-1) ?? '';
 
-// The service's revisions, newest first: the newest is tagged newest, the one the service reads as current running.
-// At most 200: a picker never lists the whole universe of a long history (the history strip pages it instead).
-export async function revisionsOf(svc: Svc): Promise<Rev[]> {
-  const page = await cached(`chg:revs:${svc.key}`, () => api.fleetEntities({ kinds: ['revision'], service: svc.key, limit: 200 }));
-  const revs = (page.entities ?? []).map((e) => ({ key: e.key, v: e.version || e.label }));
-  // newest first in the server's semver order (a prerelease before its release); one it cannot order goes last
-  const order = await newestFirst(revs.map((r) => r.v)).catch(() => [] as string[]), rank = (v: string) => { const i = order.indexOf(v); return i < 0 ? order.length : i; };
-  const out = revs.sort((a, b) => rank(a.v) - rank(b.v));
-  const runs = new Set((svc.running ?? []).map((x) => x.v));
-  return out.map((r, i) => ({ ...r, tag: runs.has(r.v) || r.v === svc.version ? 'running' : i === 0 ? 'newest' : undefined }));
+// B7 (#706): a service's one version list is the served fact service.versionStates (pkg/facts versionStates), newest
+// first, each version with its one state (running, next, older or unpublished), where it runs and the key of its newest
+// revision ('' for an unpublished one, which no compare can name). This module is its only reader (versions.arch.test):
+// the Versions list, the compare pickers, the default pair, the builder's run words and every approval link read it here.
+export type VerRow = Rev & { envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
+export const VERSIONS = 'service.versionStates';
+export const verRowOf = (x: FactRow): VerRow => {
+  const { v, state, envs, key } = versionOfRow(x);
+  const st = state as VerRow['state'];
+  // a picker's tag: where a running version runs, else the server's word for its state
+  const tag = is('versionState.state', st, 'runs') && envs.length ? `runs in ${envs.join(', ')}` : wordOf('versionState.state', st);
+  return { v, key, envs, state: st, ...(tag ? { tag } : {}) };
+};
+// versionFact: the list as a reactive answer, for a component (the builder's run words)
+export const versionFact = (name: string) => fact(VERSIONS, { object: name });
+// versionList: the list as a loader awaits it. At most 200 rows: a picker never lists a whole long history (the
+// Versions list and the history strip page it instead). null: Pacto cannot tell them (a failed read), never none.
+// ponytail: 200-row cap, as the revision picker had; page the pickers if a running version can sit beyond it
+export async function versionList(name: string): Promise<VerRow[] | null> {
+  const f = await factNow(VERSIONS, { object: name, rows: 200 });
+  return f.state === 'known' ? f.rows.map(verRowOf) : null;
+}
+// the versions a compare can name: the published ones (the server's flag, each with its revision key)
+export function comparable<R extends Rev & { state?: string }>(list: readonly R[]): R[];
+export function comparable<R extends Rev & { state?: string }>(list: readonly R[] | null): R[] | null;
+export function comparable<R extends Rev & { state?: string }>(list: readonly R[] | null): R[] | null { return list && list.filter((r) => r.key && (!r.state || is('versionState.state', r.state, 'published'))); }
+// the next candidate of a list, as the server flags it
+export const nextOf = <R extends Rev & { state?: string }>(list: readonly R[] | null): R | null => comparable(list)?.find((r) => !!r.state && is('versionState.state', r.state, 'next')) ?? null;
+
+// fromOf: the side a change is compared from: the running version whose environments hold production (isProd, the
+// server's predicate: data/states.ts prodEnv), else the oldest running one; with nothing running, the newest older one
+export function fromOf(list: readonly VerRow[] | null, isProd: (env: string) => boolean): VerRow | null {
+  if (!list) return null;
+  const pub = comparable(list), runs = pub.filter((r) => is('versionState.state', r.state, 'runs'));
+  return runs.find((r) => r.envs.some(isProd)) ?? runs.at(-1) ?? pub.find((r) => !is('versionState.state', r.state, 'next')) ?? null;
+}
+// defaultPair (B7): what the Changes tab opens on: running in production → the next candidate (the newest version that
+// runs nowhere yet and is newer than what runs, a version waiting for approval included); null with no next candidate
+export function defaultPair(list: readonly VerRow[] | null, isProd: (env: string) => boolean): [VerRow, VerRow] | null {
+  const to = nextOf(list), from = fromOf(list, isProd);
+  return to && from && from.key !== to.key ? [from, to] : null;
 }
 
-// One version of the versions list (unified audit round 1, U07, RC06), as the server's service.versionStates rows say it
-// (pkg/facts: running, next, older or unpublished, and where it runs); views/changes/Versions.svelte draws them.
-export type VerRow = { v: string; key: string; envs: string[]; state: 'running' | 'next' | 'older' | 'unpublished' };
-
-// The pair a Changes page compares: the address's compare=a..b (versions), else what runs against the newest. A service
-// with one revision has nothing to compare (null).
 // askedPair: the pair an address names (compare=a..b), by version or key, else by the pair fleet-compare resolved its words
 // to (latest, running:production, last-breaking, a digest), so every door may name a pair as the compare form does and the
 // Changes tab opens on that pair (R13-28, RC94); null when either side names no revision, never another pair
-export function askedPair(revs: Rev[], compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
-  const find = (v: string) => revs.find((r) => r.v === v || r.key === v);
+export function askedPair<R extends Rev>(revs: readonly R[] | null, compare: string | null, served?: { a: string; b: string } | null): [R, R] | null {
+  if (!revs) return null;
+  const find = (v: string) => revs.find((r) => r.key && (r.v === v || r.key === v));
   const [a, b] = (compare ?? '').split('..');
   if (!a || !b) return null;
   const fa = find(a) ?? (served ? find(served.a) : undefined), fb = find(b) ?? (served ? find(served.b) : undefined);
   return fa && fb ? [fa, fb] : null;
-}
-export function pairOf(revs: Rev[], svc: Svc, compare: string | null, served?: { a: string; b: string } | null): [Rev, Rev] | null {
-  const find = (v: string) => revs.find((r) => r.v === v);
-  const asked = askedPair(revs, compare, served);
-  if (asked) return asked;
-  // the next change is the newest revision when it does not run yet; with the newest running there is none
-  if (revs.length < 2 || (svc.version && revs[0].v === svc.version)) return null;
-  const from = (svc.version && find(svc.version)) || revs[1];
-  return [from, revs[0]];
 }
 
 const IMPACT_PAGE = 50;
@@ -95,8 +114,20 @@ export function impactProposal(svc: Svc, from: Rev, ref: string, offset = 0): Pr
   return cached(`chg:imp:${from.key}..${ref}:${offset}`, () =>
     api.fleetImpactByIdentity({ serviceKey: svc.key, fromRevisionKey: from.key, toRef: ref, limit: IMPACT_PAGE, offset }));
 }
-// The revision a proposal is compared with: the one the service runs, else the newest.
-export const runningOf = (revs: Rev[], svc: Svc): Rev | null => revs.find((r) => r.v === svc.version) ?? revs[0] ?? null;
+// An unpublished contract (B7, #706 4.1): pacto.yaml text pasted or uploaded on the Changes tab, compared with the running
+// revision as a published one would be, over that revision's other files; the answer names the version it declares
+export function impactContract(svc: Svc, from: Rev, yaml: string, offset = 0): Promise<ProductImpact> {
+  return cached(`chg:imp:${from.key}..yaml:${hashOf(yaml)}:${offset}`, () =>
+    api.fleetImpactByIdentity({ serviceKey: svc.key, fromRevisionKey: from.key, toContract: yaml, limit: IMPACT_PAGE, offset }));
+}
+// The pasted contract of a service stays in this page's memory, never in the address or in storage: the tab's ?contract=1
+// reads it back, so a shared link never carries a draft and nothing outlives the page
+// ponytail: a reload forgets the paste (the tab then opens on its default pair); keep it in the draft store if that matters
+const PASTED = new Map<string, string>();
+export const pastedContract = (name: string): string => PASTED.get(name) ?? '';
+export const pasteContract = (name: string, yaml: string) => { PASTED.set(name, yaml); };
+// hashOf: a short cache key for a text (FNV-1a), never sent anywhere
+const hashOf = (t: string) => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return (h >>> 0).toString(36); };
 // What a Changes page asks instead of comparing two revisions: the service (or, with offering, every provider of a platform
 // offering) becomes unavailable or is removed, or one revision of it regressed (a version or an artifact digest).
 export type EventKind = 'unavailable' | 'removed' | 'regressed';
@@ -150,7 +181,9 @@ export async function suggest(text: string): Promise<Suggestion[]> {
   if (!nm) return [];
   const page = await cached(`chg:sug:${nm}`, () => api.fleetEntities({ ...servicesQ('declared'), text: nm, limit: 50 }));
   const hit = rank((page.entities ?? []).map(svcOf), nm);
-  if (ver != null && hit[0]) return (await revisionsOf(hit[0])).filter((r) => r.v.startsWith(ver)).slice(0, 8).map((r) => ({ name: hit[0].name, key: hit[0].key, ver: r.v, from: hit[0].version, why: r.tag || 'revision' }));
+  // name@version lists that service's published versions; versions Pacto cannot tell list the service itself
+  const vs = ver != null && hit[0] ? comparable(await versionList(hit[0].name)) : null;
+  if (vs) return vs.filter((r) => r.v.startsWith(ver!)).slice(0, 8).map((r) => ({ name: hit[0].name, key: hit[0].key, ver: r.v, from: hit[0].version, why: r.tag || 'revision' }));
   return hit.map(sugOf);
 }
 const rank = (vs: Svc[], nm: string) => vs.filter((v) => v.name.toLowerCase().includes(nm))

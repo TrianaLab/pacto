@@ -76,17 +76,19 @@ test.describe('UC-AUDIT', () => {
 });
 
 test.describe('UC-CHECK-CHANGE', () => {
-  test('[UC-CHECK-CHANGE] edge: R6-26 a compare on the Changes tab leads with what changed, drawn by the compare component', async ({ page }) => {
+  test('[UC-CHECK-CHANGE] edge: R6-26 a compare on the Changes tab draws what changed with the compare component, under who it breaks', async ({ page }) => {
     await open(page, '#/services/payments-service/changes');
     const vals = await view(page).locator('[data-chg="from"] option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     if (vals.length < 2) return; // a service with one revision has nothing to compare
     await open(page, `#/services/payments-service/changes?compare=${encodeURIComponent(vals[1])}..${encodeURIComponent(vals[0])}`);
     const diff = view(page).locator('[data-chg-diff]');
-    await expect(diff, 'the tab leads with what changed').toHaveCount(1, { timeout: 20_000 });
+    await expect(diff, 'what changed is drawn for the pair').toHaveCount(1, { timeout: 20_000 });
     {
+      // #706 4.1: the tab leads with who it breaks; what changed opens below, behind What changed
       const imp = view(page).locator('[data-live="chg"]');
       const [d, f] = await Promise.all([diff.boundingBox(), (await imp.count()) ? imp.first().boundingBox() : null]);
-      if (d && f) expect(d.y, 'what changed comes first').toBeLessThanOrEqual(f.y);
+      if (d && f) expect(d.y, 'who it breaks comes first').toBeGreaterThanOrEqual(f.y);
+      await expect(diff.locator(':scope > summary')).toHaveText('What changed');
     }
     await expect(view(page).locator('.chg-ref b').filter({ hasText: /^Refused/ })).toHaveCount(0);
   });

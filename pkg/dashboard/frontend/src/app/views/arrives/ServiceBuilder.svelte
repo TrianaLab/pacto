@@ -30,7 +30,8 @@
   // one figure, one place (2026-12-29): a picker that holds the first page of the fleet's services counts none of them; it
   // links to their home with no number (homes.arch.test.ts)
   const EVERY_SERVICE = `${homeOf('services.declared')}?show=all`;
-  import { callersOf, rowKeys, rowText, versionOfRow } from '../../data/factRows.ts';
+  import { callersOf, rowKeys, rowText } from '../../data/factRows.ts';
+  import { versionFact, verRowOf } from '../../data/shell/entity.ts';
   import { readPending, staleBase, publishedVersion, publisherOf } from '../../data/builder/drafts.ts';
   import { identity } from '../../kit/human.ts';
   import { waitingOfferings, sharedOffered, gatewayFit, gatewayAddresses, certHost, type CertAnswer } from '../../data/builder/catalog.ts';
@@ -1578,9 +1579,9 @@
   // delivered yet says so, and a service that runs elsewhere names where (cold test 2, B1)
   // (RC06, R11-04) where the service runs, for a box's run words: the server's version states (pkg/facts
   // service.versionStates: a target reports it or a Stage applied it), never a reading of the builder's own lists
-  const VS = $derived(scope ? fact('service.versionStates', { object: scope }) : null);
+  const VS = $derived(scope ? versionFact(scope) : null);
   // (null while they are unknown: a box then says where its service runs is unknown, never that it runs nowhere)
-  const servedWhere = $derived(VS?.state === 'known' ? byEnvOrder([...new Set(VS.rows.map(versionOfRow).filter(({ state }) => state === 'running' || state === 'unpublished').flatMap(({ envs }) => envs))], envs.map((r) => r.name)) : null);
+  const servedWhere = $derived(VS?.state === 'known' ? byEnvOrder([...new Set(VS.rows.map(verRowOf).filter(({ state }) => state === 'running' || state === 'unpublished').flatMap(({ envs }) => envs))], envs.map((r) => r.name)) : null);
   const boxRuns = (n: CNode) => { const o = node(c, ownerOf(c, n.id) ?? '')?.name ?? 'its service'; const r = runOf(n); return r && runArrived(r) ? `${o} runs it in ${env}: ${r.words}` : boxRunWords({ owner: o, where: o === scope ? servedWhere : null, undelivered: o === scope ? model?.undelivered ?? '' : '', live: !!liveOf(n), env }); };
   const stOf = (n: CNode) => { const r = refusedOf(n); return r.length ? 'err' : n.pub ? (liveOf(n) ? 'ok' : 'wait') : 'draft'; };
 

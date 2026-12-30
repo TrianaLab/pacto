@@ -106,7 +106,8 @@ describe('one rendering per concept', () => {
     expect(bad).toEqual([]);
   });
   it('draws a to do list only through kit/TodoRail.svelte, on Home and on every entity page that has one', () => {
-    for (const f of ['map/FleetMap.svelte', 'views/entity/ViewService.svelte', 'views/entity/ViewOwner.svelte', 'views/delivery/ViewStage.svelte', 'views/arrives/BuildOfferPage.svelte']) expect(src(f), f).toMatch(/<TodoRail\b/);
+    // #706 4.1: the service page draws no To do card (its one next action is the header's primary, header.arch.test.ts)
+    for (const f of ['map/FleetMap.svelte', 'views/entity/ViewOwner.svelte', 'views/delivery/ViewStage.svelte', 'views/arrives/BuildOfferPage.svelte']) expect(src(f), f).toMatch(/<TodoRail\b/);
     expect(src('views/entity/ViewService.svelte'), 'no local todoRow snippet').not.toMatch(/todoRow/);
   });
   it('draws a calm empty state only through kit/Calm.svelte', () => {

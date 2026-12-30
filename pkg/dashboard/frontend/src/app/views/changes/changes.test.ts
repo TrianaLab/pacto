@@ -12,7 +12,7 @@ import HistorySection from './HistorySection.svelte';
 import { canonAll } from '../../kit/canon.ts';
 import { gateOf } from './changes.ts';
 import { api, type ProductImpact, type HistoryWindow, type RevisionCompare } from '../../../lib/api.ts';
-import { resolve, pairOf, runningOf, runningVersion, impactProposal, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
+import { resolve, defaultPair, fromOf, askedPair, versionList, runningVersion, impactProposal, impactContract, tallyOf, verdictOf, compareToken, loadHistory, suggestNow, type Consumer } from '../../data/api/changes.ts';
 import { forget } from '../../data/core.ts';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -49,7 +49,8 @@ function impact(over: Partial<ProductImpact> = {}): ProductImpact {
   } as ProductImpact;
 }
 const svc = { key: 'billing', name: 'billing', version: '1.4.0', owner: 'team-billing' };
-const revs = [{ key: 'r3', v: '2.0.0', tag: 'newest' }, { key: 'r2', v: '1.4.0', tag: 'running' }, { key: 'r1', v: '1.3.0' }];
+// the one version list (B7): newest first, each with its served state
+const revs = [{ key: 'r3', v: '2.0.0', tag: 'newest', state: 'next' }, { key: 'r2', v: '1.4.0', tag: 'running', state: 'running' }, { key: 'r1', v: '1.3.0', state: 'older' }];
 
 describe('the sankey', () => {
   const fx = fixtures as Record<string, { call: string; html: string }>;
@@ -263,22 +264,70 @@ describe('the changes data', () => {
     expect(body.querySelector('[data-chg="to"]')).toBeNull();
   });
 
+  // at scale: 3,000 consumers with long names, the breaking lane draws eight, each naming its owner, and Show all opens
+  // the rest in place
+  it('caps each lane at eight over 3,000 consumers, the breaking ones naming owner and cluster', () => {
+    const items = Array.from({ length: 3000 }, (_, i) => consumer(`consumer-${i}-${'n'.repeat(150)}`, i % 3 ? 'compatible' : 'incompatible', 'declared'));
+    const body = draw(ViewChanges, { svc, revs, pair: [revs[1], revs[0]], mode: '', imp: impact({ consumers: { ...impact().consumers, items, total: 3000, matching: 3000, count: 3000 } }), landed: [], code: null, page: 1 });
+    const inc = body.querySelector('.vlane.vl-err')!;
+    expect(inc.querySelectorAll('.chipl').length).toBe(8);
+    expect(inc.querySelector('.chipl [data-owner]')!.textContent).toBe('· team-consumer-0-' + 'n'.repeat(150));
+    expect(inc.querySelector('.chipl .more')!.textContent).toBe('eu-prod /');
+    const all = inc.querySelector<HTMLButtonElement>('button.linkb')!;
+    expect(all.textContent).toBe('Show all');
+    all.click(); flushSync();
+    expect(inc.querySelectorAll('.chipl').length).toBe(1000);
+    // the consumers lead: the lanes come before the drawing, and what changed waits below it
+    const html = body.innerHTML;
+    expect(html.indexOf('class="vlanes"')).toBeLessThan(html.indexOf('<svg'));
+  });
+
   it('compares a proposal with what runs, by its reference', async () => {
-    expect(runningOf(revs, svc)!.v).toBe('1.4.0');
-    expect(runningOf(revs, { ...svc, version: '' })!.v).toBe('2.0.0');
-    expect(runningOf([], svc)).toBeNull();
     const post = vi.spyOn(api, 'fleetImpactByIdentity').mockResolvedValue(impact());
     await impactProposal(svc, revs[1], 'oci://r/billing@sha256:p');
     expect(post).toHaveBeenCalledWith({ serviceKey: 'billing', fromRevisionKey: 'r2', toRef: 'oci://r/billing@sha256:p', limit: 50, offset: 0 });
+    await impactContract(svc, revs[1], 'service:\n  name: billing\n');
+    expect(post).toHaveBeenLastCalledWith({ serviceKey: 'billing', fromRevisionKey: 'r2', toContract: 'service:\n  name: billing\n', limit: 50, offset: 0 });
   });
 
-  it('compares what runs against the newest, or the address\'s pair', () => {
-    expect(pairOf(revs, svc, null)!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
-    expect(pairOf(revs, svc, '1.3.0..1.4.0')!.map((r) => r.v)).toEqual(['1.3.0', '1.4.0']);
-    expect(pairOf(revs.slice(0, 1), svc, null)).toBeNull();
-    // the next change is one not running yet: with the newest running there is none, unless the address names a pair
-    expect(pairOf(revs, { ...svc, version: '2.0.0' }, null)).toBeNull();
-    expect(pairOf(revs, { ...svc, version: '2.0.0' }, '1.4.0..2.0.0')!.map((r) => r.v)).toEqual(['1.4.0', '2.0.0']);
+  // B7: the one version list is the served service.versionStates, its revision key in the fourth column
+  it('reads the one version list from the served fact, unpublished versions naming no revision', async () => {
+    const rows = ['2.0.0\tnext\t\tr3', '1.4.0\trunning\tprod,staging\tr2', '1.3.5\tunpublished\tdev\t', '1.3.0\tolder\t\tr1'];
+    vi.spyOn(api, 'facts').mockResolvedValue({ facts: [{ key: 'service.versionStates', scope: { object: 'billing' }, total: rows.length, known: true, rows, unit: 'version', asOf: '' }] } as never);
+    const list = await versionList('billing');
+    expect(list!.map((r) => [r.v, r.state, r.key, r.envs.join(',')])).toEqual([['2.0.0', 'next', 'r3', ''], ['1.4.0', 'running', 'r2', 'prod,staging'], ['1.3.5', 'unpublished', '', 'dev'], ['1.3.0', 'older', 'r1', '']]);
+    expect(defaultPair(list, (e) => e === 'prod')!.map((r) => r.key)).toEqual(['r2', 'r3']);
+    // an address names a published version only: an unpublished one is no revision to compare
+    expect(askedPair(list, '1.3.5..2.0.0')).toBeNull();
+    expect(askedPair(list, '1.3.0..1.4.0')!.map((r) => r.key)).toEqual(['r1', 'r2']);
+  });
+
+  // B7 property: over generated histories, the default pair is production's running version → the next candidate
+  it('opens on running in production → the next candidate, over generated histories', () => {
+    const rng = (seed: number) => { let x = seed; return () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648); };
+    const ENVS = ['dev', 'staging', 'prod', 'prod-eu'], isProd = (e: string) => e.startsWith('prod');
+    for (let seed = 1; seed <= 400; seed++) {
+      const r = rng(seed), n = 1 + Math.floor(r() * 12);
+      // newest first; a version that runs is running (or unpublished without a key), above every run the newer ones are next
+      const runs = Array.from({ length: n }, () => (r() < 0.35 ? ENVS.filter(() => r() < 0.4) : []));
+      const top = runs.findIndex((e) => e.length);
+      const list = runs.map((envs, i) => {
+        const unpub = envs.length > 0 && r() < 0.15;
+        const state = envs.length ? (unpub ? 'unpublished' : 'running') : (top < 0 ? i === 0 : i < top) ? 'next' : 'older';
+        return { v: `${n - i}.0.0`, key: unpub ? '' : `k${n - i}`, envs, state } as const;
+      }).map((x) => ({ ...x, envs: [...x.envs] }));
+      const pair = defaultPair(list, isProd);
+      const next = list.find((x) => x.state === 'next' && x.key);
+      const running = list.filter((x) => x.state === 'running');
+      if (!next) { expect(pair, `seed ${seed}: no next candidate`).toBeNull(); continue; }
+      const want = running.find((x) => x.envs.some(isProd)) ?? running.at(-1) ?? list.find((x) => x.state === 'older');
+      if (!want) { expect(pair, `seed ${seed}: nothing to compare from`).toBeNull(); continue; }
+      expect(pair, `seed ${seed}`).not.toBeNull();
+      expect(pair![1], `seed ${seed}: to is the newest next`).toBe(next);
+      expect(pair![0], `seed ${seed}: from runs in production when anything does`).toBe(want);
+      expect(fromOf(list, isProd)).toBe(want);
+      expect(pair!.every((x) => x.key), `seed ${seed}: both sides are published revisions`).toBe(true);
+    }
   });
   it('reads what runs now as the oldest version its targets run, in the server\'s semver order; none named is unknown', async () => {
     // R15-fields: the order is the server's (POST /api/versions/order); a prerelease runs before its release

@@ -22,6 +22,7 @@ exports[`lexicon lint > bans exactly these terms 1`] = `
   "break-glass /\\bbreak[- ]?glass\\b/i",
   "take-ownership /\\bunclaimed\\b|\\bclaim the external\\b|\\bClaim them\\b|\\bclaim it for your team\\b/i",
   "check-budget /--check-budget\\b/",
+  "try-a-change-first /\\bTry a change first\\b/",
   "mock /\\bmock-?ups?\\b/i",
   "confirm-placement /\\bconfirm (?:placement|perf)\\b/i",
   "dri /\\bDRIs?\\b/",

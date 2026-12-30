@@ -237,7 +237,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(res, 'the builder names the decision that delivers it').toHaveAttribute('title', /^Next: approve \d+\.\d+\.\d+ into test\.$/, { timeout: 60_000 });
     const href = (await res.getAttribute('href'))!, text = (await res.getAttribute('title'))!, act = (await res.innerText()).replace(/^Next: /, '');
     expect(text, 'the builder names the next step').toMatch(/^Next: /);
-    for (const [where, h] of [['the service page', `#/services/${SVC}`], ['Delivery', '#/delivery/published']] as const) {
+    // #706 4.1: the service page says it once, as its header's one primary (no Next line beside it)
+    await go(page, `#/services/${SVC}`);
+    await expect(view(page).locator('.ph-actions .btn.primary'), 'the service page has one primary').toHaveCount(1, { timeout: 20_000 });
+    await expect(view(page).locator('.ph-actions [data-svc-decide]'), 'its primary takes the same step').toHaveAttribute('data-href', href);
+    await expect(view(page).locator('[data-next-step]'), 'and no Next line repeats it').toHaveCount(0);
+    for (const [where, h] of [['Delivery', '#/delivery/published']] as const) {
       await go(page, h);
       const n = view(page).locator('[data-next-step]').filter({ hasText: text });
       await expect(n, `${where} says the same next step`).toHaveCount(1, { timeout: 20_000 });

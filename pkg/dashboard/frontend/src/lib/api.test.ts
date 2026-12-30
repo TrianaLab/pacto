@@ -512,14 +512,12 @@ describe('static / WASM transport seam (request-semantic fixtures)', () => {
       { method: 'GET', path: '/api/services', response: [] },
       { method: 'GET', path: '/api/services/svc', response: { name: 'svc' } },
       { method: 'GET', path: '/api/graph', response: { nodes: [] } },
-      { method: 'GET', path: '/api/services/svc/versions', response: [{ version: '1.0.0', isCurrent: true }] },
       { method: 'GET', path: '/api/services/svc/dependents', response: [] },
       { method: 'GET', path: '/api/services/svc/refs', response: null },
     ]);
     expect(await api.services()).toEqual([]);
     expect(await api.service('svc')).toEqual({ name: 'svc' });
     expect(await api.graph()).toEqual({ nodes: [] });
-    expect(await api.versions('svc')).toEqual([{ version: '1.0.0', isCurrent: true }]);
     expect(await api.dependents('svc')).toEqual([]);
     expect(await api.crossRefs('svc')).toBeNull();
     expect(mockFetch).not.toHaveBeenCalled();

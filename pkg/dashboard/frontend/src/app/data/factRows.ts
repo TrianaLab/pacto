@@ -104,11 +104,12 @@ export const claimOfRow = (r0: Row) => {
   const [offering = '', phase = '', tone = '', word = ''] = r.split('\t');
   return { offering, phase, tone, word };
 };
-// a version row of service.versionStates: "<version>\t<state>\t<environments, comma-separated>"
+// a version row of service.versionStates: "<version>\t<state>\t<environments, comma-separated>\t<revision key>"
+// (data/api/changes.ts verRowOf is its one reader, B7)
 export const versionOfRow = (r0: Row) => {
   const r = txt(r0);
-  const [v = '', state = '', envs = ''] = r.split('\t');
-  return { v, state, envs: envs ? envs.split(',') : [] };
+  const [v = '', state = '', envs = '', key = ''] = r.split('\t');
+  return { v, state, envs: envs ? envs.split(',') : [], key };
 };
 // an accepted break row of contract.acceptedBreaks: "<consumer and provider>@<version>"
 export const breakOfRow = (r0: Row) => {

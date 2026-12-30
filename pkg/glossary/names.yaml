@@ -466,7 +466,7 @@
 - id: changes-tab
   concept: "What a change breaks, on a service"
   name: Changes tab
-  dashboard: [Changes]
+  dashboard: [Changes, What changed, Paste or upload a contract, See who it breaks]
   retired:
     - id: change-analysis
       word: '\bChange analysis\b'
@@ -477,7 +477,13 @@
 - id: edit
   concept: A contract edit in the dashboard
   name: Edit
+  dashboard: [Edit, Add or change what it uses]
   retired:
+    - id: try-a-change-first
+      word: '\bTry a change first\b'
+      surfaces: [dashboard-copy]
+      catches: ["Try a change first"]
+      spares: ["Add or change what it uses", "Try in a temporary environment"]
     - id: your-changes
       word: '\bYour changes\b'
       catches: ["Your changes"]

@@ -318,8 +318,8 @@ crud:
       api: fleet-service-detail
       mcp: pacto_fleet_get
       cli: fleet get
-      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "{dels} delOwner={m.team || undefined}"}
-      journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE] happy: a service shows what it uses and what calls it, its History and its Cost"
+      dashboard: {route: "#/services/<name>", file: views/entity/ViewService.svelte, marker: "'Add or change what it uses'"}
+      journey: "e2e-functional/journeys/entity.spec.ts: [UC-SERVICE] happy: the header has one primary, and Add or change what it uses opens the builder"
     update:
       api: block-check
       mcp: pacto_block_check

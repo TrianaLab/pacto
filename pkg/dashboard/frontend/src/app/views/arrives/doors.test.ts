@@ -150,7 +150,7 @@ const DOORS: [string, Parameters<typeof builderHref>[0], Parameters<typeof build
   ['Start from a golden path', { gp: 'http-service' }, 'offerings', 'Offerings'],
   ['Describe it in a contract', { adopt: 'billing/Deployment/legacy-billing', name: 'legacy-billing', declare: '1' }, 'service:legacy-billing', 'legacy-billing'],
   ['Change a service', { svc: 'payments' }, undefined, 'payments'],
-  ['Try a change first', { svc: 'payments', try: '1' }, undefined, 'payments'],
+  ['Add or change what it uses', { svc: 'payments', try: '1' }, undefined, 'payments'],
   ['Plan the upgrade', { svc: 'payments', upgrade: 'openssl@3.0.14', cve: 'CVE-1' }, 'vulnerabilities', 'payments'],
   ['Add a backup', { svc: 'payments', env: 'prod', focus: 'db', field: 'backupBucket' }, undefined, 'payments'],
 ];

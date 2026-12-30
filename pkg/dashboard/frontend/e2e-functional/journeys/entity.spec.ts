@@ -118,35 +118,19 @@ test.describe('UC-ASK-OWNER', () => {
 });
 
 test.describe('UC-SERVICE', () => {
-  // #600 M16 phase 13d: one to do rail everywhere. The service page's to do is Home's rail, its slice of the same answer,
-  // in the same place (beside the main drawing when wide, above it when narrow) and with the same card
-  test('[UC-SERVICE] happy: the service page draws its to do in Home\'s rail, beside its drawing, with the same card geometry', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, '#/');
-    const card = async (rail: string) => {
-      const c = view(page).locator(`${rail} #mq-fix ~ ol .mq-i`).first();
-      await expect(c).toBeVisible({ timeout: 20_000 });
-      return c.evaluate((el) => { const cs = getComputedStyle(el), t = getComputedStyle(el.querySelector('.mq-t')!); return { pad: cs.padding, bl: cs.borderLeftWidth, rad: cs.borderRadius, font: t.fontSize, svc: el.querySelector('.mq-t b')?.textContent ?? '' }; });
-    };
-    const home = await card('#me-queue');
-    expect(home.svc, 'Home\'s first Fix names its service').not.toBe('');
-    await open(page, `#/services/${encodeURIComponent(home.svc)}`);
-    const ent = await card('#todo-rail');
-    expect(ent.svc).toBe(home.svc);
-    // the same row, ruled the same way; Home's rail is wider (direction A lays it beside the key figures, above the
-    // drawing), so only the row's own geometry is compared
-    for (const k of ['pad', 'bl', 'rad', 'font'] as const) expect(ent[k], `the card's ${k} matches Home's`).toBe(home[k]);
-    await expect(view(page).locator('#todo-rail #mq-sum'), 'counted as Home counts it').toHaveText(/^To decide \d+ \+ \d+ things? you can fix \+ Review \d+ = \d+ (of your \d+|for .+)$/);
-    const rail = (await view(page).locator('#todo-rail').boundingBox())!, draw = (await view(page).locator('.todo-draw').boundingBox())!;
-    expect(rail.x + rail.width <= draw.x + 1, 'the rail sits beside the drawing on a wide screen').toBe(true);
-    await page.setViewportSize({ width: 1024, height: 800 });
-    await expect.poll(async () => { const r = (await view(page).locator('#todo-rail').boundingBox())!, d = (await view(page).locator('.todo-draw').boundingBox())!; return r.y + r.height <= d.y + 1; }, { message: 'the rail sits above the drawing on a narrow screen' }).toBe(true);
-    // All findings, under More details (read closed: the fold keeps its rows in the page), never repeats an item the rail shows
-    const shown = await view(page).locator('#todo-rail .mq-i').count();
-    const inRail = (await view(page).locator('#todo-rail #mq-fix ~ ol a.mq-main').evaluateAll((as) => as.map((a) => new URLSearchParams((a.getAttribute('href') ?? '').split('?')[1] ?? '').get('drill')))).filter(Boolean);
-    const inAll = await view(page).locator('#s-more .needs [data-drill]').evaluateAll((es) => es.map((e) => (e as HTMLElement).dataset.drill));
-    expect(shown).toBeGreaterThan(0);
-    for (const pk of inRail) expect(inAll, `All findings never repeats ${pk}, a Fix of the rail`).not.toContain(pk);
+  // #706 4.1 rule 5: the service page's one next action is its header's primary, shown once: no Next line and no To do
+  // card restate it; the builder door is Add or change what it uses, and the contract edit is Edit
+  test('[UC-SERVICE] happy: the header has one primary, and Add or change what it uses opens the builder', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    const acts = view(page).locator('.ph-actions');
+    await expect(acts.locator('[data-svc-edit]'), 'the contract edit is Edit').toHaveText('Edit', { timeout: 20_000 });
+    expect(await acts.locator('.btn.primary').count(), 'at most one primary').toBeLessThanOrEqual(1);
+    await expect(view(page).locator('[data-next-step]'), 'no Next line').toHaveCount(0);
+    await expect(view(page).locator('#todo-rail'), 'no To do card').toHaveCount(0);
+    const add = acts.locator('[data-svc-try]');
+    await expect(add).toHaveText(/^(Add or change what it uses|Temporary environment .+)$/);
+    await add.click();
+    await expect(page).toHaveURL(new RegExp(`#/services/${SVC}\\?edit=1&(try=1|preview=)`));
   });
   test('[UC-SERVICE] edge: a declared service draws its neighbourhood in isometric, with zoom, fit and the Legend', async ({ page }) => {
     await open(page, '#/services/orders-service');
@@ -225,7 +209,7 @@ test.describe('UC-SERVICE', () => {
     await page.locator('[role=dialog] input, .pal input, #pal input').first().pressSequentially(SVC, { delay: 30 });
     await page.locator(`#sres [role=option][data-h="#/services/${SVC}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/services/${SVC}$`));
-    for (const sel of ['.ph-verdict', '.strip4', '#todo-rail #mq-h']) {
+    for (const sel of ['.ph-verdict', '.strip4']) {
       const b = await view(page).locator(sel).first().boundingBox();
       expect(b && b.y + b.height <= 800, `${sel} is above the fold at 1280x800`).toBe(true);
     }

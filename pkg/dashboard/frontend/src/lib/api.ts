@@ -611,8 +611,6 @@ export const api = {
     unwrap(client.GET('/api/services/{name}', { params: { path: { name } } })),
   serviceAtVersion: (name: string, version: string): Promise<GetResponse<'/api/services/{name}/versions/{version}'>> =>
     unwrap(client.GET('/api/services/{name}/versions/{version}', { params: { path: { name, version } } })),
-  versions: (name: string): Promise<GetResponse<'/api/services/{name}/versions'>> =>
-    unwrap(client.GET('/api/services/{name}/versions', { params: { path: { name } } })),
   serviceSources: (name: string): Promise<GetResponse<'/api/services/{name}/sources'>> =>
     unwrap(client.GET('/api/services/{name}/sources', { params: { path: { name } } })),
   dependents: (name: string): Promise<GetResponse<'/api/services/{name}/dependents'>> =>
