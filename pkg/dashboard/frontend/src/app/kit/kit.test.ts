@@ -209,3 +209,15 @@ it('the glossary holds each term once and explains applier, WAL, member, re-appr
   expect(ks.length).toBe(new Set(ks).size);
   for (const t of ['applier', 'wal archive', 'member cluster', 're-approve', 'canvas']) expect(GLOSS_ALL.some((e) => e.t.toLowerCase() === t), t).toBe(true);
 });
+
+import { pointAt } from './kit.ts';
+describe('pointAt (a pointer to a control is never a dead end)', () => {
+  it('focuses the control, else its reason\'s way forward, else the reason', () => {
+    document.body.innerHTML = '<button id="b">Discard</button><button id="d" disabled aria-describedby="w">Discard</button><span id="w">Only team platform can remove it. <a href="#/teams/platform">open the team</a></span><button id="e" disabled aria-describedby="r">Discard</button><span id="r">Pacto is reading it.</span>';
+    expect(pointAt(document.getElementById('b'))).toBe(true); expect(document.activeElement?.id).toBe('b');
+    expect(pointAt(document.getElementById('d'))).toBe(true); expect(document.activeElement?.textContent).toBe('open the team');
+    expect(pointAt(document.getElementById('e'))).toBe(true); expect(document.activeElement?.id).toBe('r');
+    expect(pointAt(null)).toBe(false);
+    document.body.innerHTML = '';
+  });
+});

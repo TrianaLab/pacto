@@ -58,3 +58,34 @@ it('offers Discard draft for every kept draft, never behind the permission', () 
   const at = src.indexOf('data-cb-discard-draft="1"');
   expect(src.slice(at - 200, at)).not.toMatch(/\{#if can\}/);
 });
+
+// path-graph (alike, the adopted legacy-billing): svcV is the selected block's form, so a permission that read it followed
+// the selection: placing api-gateway asked team platform-foundations for Try in a temporary environment, placing another
+// service asked its own team. Every permission the builder asks (a Want, may, mayDraft, mayNew, canAct) is of the drawn
+// service's team (svcTeam, drawnTeam from its own block), never of whichever block is selected
+it('asks every permission of the drawn service\'s team, never of the selected block\'s form', () => {
+  const stmts = src.split(/\n/).filter((l) => /\b(Want\b|may\(|mayDraft\(|mayNew\(|canAct\(|svcTeam\b|drawnTeam\b)/.test(l) && /\$derived|=>|const /.test(l) && !/^\s*\/\//.test(l));
+  expect(stmts.length).toBeGreaterThan(3);
+  expect(stmts.filter((l) => /\bsvcV\b/.test(l) && !/ownerLossWords/.test(l))).toEqual([]);
+  expect(src).toMatch(/const svcTeam = \$derived\(model \? model\.team : drawnTeam \|\| mineTeam\(\)\)/);
+});
+
+// path-graph 34: the live check planned the changes alone while the Review's flow also planned the later ones (a new
+// service's blocks), so lgtm's missing values.database on a golden-path service held nothing and Review answered "A
+// required field is empty" after the click. Every flow the builder plans with takes the one plan (planWith)
+it('plans the live check and the Review with the one plan, the later changes too', () => {
+  const flows = [...src.matchAll(/createBlockFlow\(([^\n]*)/g)].map((m) => m[1]);
+  expect(flows.length).toBeGreaterThan(1);
+  for (const f of flows) expect(f, f.slice(0, 80)).toMatch(/^changes, (planWith\)|\{ \.\.\.planWith,)/);
+  expect(src).toMatch(/const planWith: [^=]+= \{ named: true, then: /);
+});
+
+// path-graph 34: the Connections list selected a drawn line by its own id, and a block's line to the shared gateway it
+// names (via:) is no connection of the draft, so its click selected nothing. Every place that selects a connection goes
+// through the one selectEdge, which selects that block for such a line
+it('selects every connection through the one selectEdge, the drawing\'s rule for a line to a shared gateway', () => {
+  const direct = src.split('\n').filter((l) => /selE\(\)/.test(l) && !/const selE = |const selectEdge = /.test(l));
+  expect(direct).toEqual([]);
+  expect(src).toMatch(/const selectEdge = \(eid: string\) => \{ if \(eid\.startsWith\('via:'\)\) sel = eid\.slice\(4\);/);
+  expect(src).toMatch(/data-cb-conn=\{x\.text\} onclick=\{\(\) => selectEdge\(x\.id\)\}/);
+});

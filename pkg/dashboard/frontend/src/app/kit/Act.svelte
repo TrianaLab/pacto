@@ -71,17 +71,18 @@
   const by = $derived(why ? id : undefined);
   // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
-  // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
+  // it. One kept click, kept however long the action stays busy (a slow engine's plan ran past 4 s and a kept click that
+  // expired then opened nothing: Review and publish pressed while a new service was planned, r17 M4 on a hosted runner)
   // The kept click runs a task after the action is free, never inside the flush that freed it: the answer that ends the
   // wait also lands what it waited for (a rename the name check passed is an edit, which resets the change flow), so a
   // click run in that flush is undone by the edit it waited for. Busy again by then, it stays kept for the next free.
-  let kept: { e: MouseEvent; at: number } | null = null;
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (!why && Date.now() - k.at < 4000) onclick?.(k.e); }); });
+  let kept: { e: MouseEvent } | null = null;
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (!why) onclick?.(k.e); }); });
   // a click the browser counts as the second of a double click (MouseEvent.detail > 1) while the action is busy is a repeat:
   // dropped, never kept, so a double click on Extend extends once. Timing is never the test: a single click on a stepper's
   // next Continue, landing while the step its last click opened checks its values, is kept (UC-GP-ACCEPT: a click 130 ms
   // after the one before was dropped as a repeat and the wizard stayed on step 2)
-  const press = (e: MouseEvent) => { if (busy) { if (e.detail <= 1) kept = { e, at: Date.now() }; return; } onclick?.(e); };
+  const press = (e: MouseEvent) => { if (busy) { if (e.detail <= 1) kept = { e }; return; } onclick?.(e); };
 </script>
 
 {#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
