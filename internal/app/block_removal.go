@@ -49,7 +49,7 @@ func (r removalRecorder) Publish(ctx context.Context, p block.Plan, a block.Appr
 		return ref, nil
 	}
 	if err := r.s.recordRemoval(ctx, c, ref, cmp.Or(signerOf(sn), a.OnBehalfOf)); err != nil {
-		return ref, refusal.New(refusal.RegistryUnreadable, ref.Repo, c.Name+" was removed, but recording the removal failed: "+err.Error()+"; the Audit log does not show it")
+		return ref, refusal.New(refusal.RegistryUnreadable, ref.Repo, "The block "+c.Name+" was removed, but recording the removal failed: "+err.Error()+"; the Audit log does not show it")
 	}
 	return ref, nil
 }
