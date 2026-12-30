@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // The journeys are dealt over dashboard-functional's shards by what each spec
@@ -146,5 +148,5 @@ func journeyShards(root string) ([][]string, error) {
 			return shards, nil
 		}
 	}
-	return nil, fmt.Errorf("a journey spec alone takes past %.0f%% of the step's %d minutes: split it", journeyFill*100, timeout/60)
+	return nil, fmt.Errorf("a journey spec alone takes past %.0f%% of the step's %s: split it", journeyFill*100, words.Count(timeout/60, "minute", "minutes"))
 }
