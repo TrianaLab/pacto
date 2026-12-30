@@ -585,7 +585,7 @@ func TestCatalogDefaultRefAbsentSaysWhatToDo(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	if r := missingPack(defaultCatalogPack+":9.9.9", errors.New("name unknown")); !strings.Contains(r.Message, "the release of Pacto 9.9.9 publishes it") ||
-		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, "go run ./cmd/seedregistry") {
+		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, "pacto sandbox") {
 		t.Fatalf("%+v", r)
 	}
 }

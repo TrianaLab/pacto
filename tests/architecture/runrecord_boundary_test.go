@@ -52,8 +52,8 @@ var (
 		modRoot + "tests/acceptance/scenario", modRoot + "tests/acceptance/scenario/project", modRoot + "tests/acceptance/kind/productready", modRoot + "tests/acceptance/kind/storystats",
 		modRoot + "tests/acceptance/kind/joinsign", modRoot + "tests/acceptance/kind/laddersign",
 		modRoot + "tests/provideradapter",
-		// The seeded registry imports the starter catalog through the CLI, as pacto block starter does.
-		modRoot + "cmd/seedregistry",
+		// The seeded registry (pacto sandbox) imports the starter catalog through the CLI, as pacto block starter does.
+		modRoot + "cmd/seedregistry", modRoot + "internal/sandbox",
 		// Round 12 (lane facts): pkg/facts counts the metric figures (metric.*) over the run records stats prepares, the
 		// one function GET /api/facts, pacto fleet facts and pacto_fleet_facts read; it shows a figure and decides nothing.
 		// Its property check (test support) reaches them through it and the CLI.

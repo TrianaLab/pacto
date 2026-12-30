@@ -25,8 +25,8 @@ func TestToolGrantNarrowsAGovernedCaller(t *testing.T) {
 	if !r.IsError || !strings.Contains(contentText(r), "ToolNotGranted") {
 		t.Fatalf("an ungranted tool answered %v", contentText(r))
 	}
-	if names := listedTools(t, server); len(names) != 1 || names[0] != "pacto_schema" {
-		t.Fatalf("a governed caller lists %v, want only pacto_schema", names)
+	if names := toolNames(t, catalogSession(t, server)); len(names) != 1 || !names["pacto_schema"] {
+		t.Fatalf("a governed caller is served %v, want only pacto_schema", names)
 	}
 	open := mustNew("test", Authoring{}, Modes{ToolGrant: func(context.Context) (block.AgentGrant, bool) { return block.AgentGrant{}, false }})
 	if names := listedTools(t, open); len(names) < 2 {

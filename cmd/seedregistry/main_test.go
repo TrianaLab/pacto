@@ -5,9 +5,6 @@ import (
 	"cmp"
 	"context"
 	"errors"
-	"io"
-	"log"
-	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -16,20 +13,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/go-containerregistry/pkg/registry"
-	"github.com/google/go-containerregistry/pkg/v1/random"
-
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/sandbox"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/oci"
-	"github.com/trianalab/pacto/v5/pkg/plugin"
-	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
-	"github.com/trianalab/pacto/v5/pkg/signing"
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
+
+// pacto runs one pacto command in process (cli.InProcess): the tests read
+// the seeded registry through it.
+var pacto = cli.InProcess
 
 // usageHook runs check on the usage run prints, while the registry still
 // serves, then cancels run's context.
@@ -184,7 +179,7 @@ func (sd seedCLI) services() string {
 func checkRefusedPublish(sd seedCLI, key, before string) {
 	t := sd.t
 	route := "oci://" + sd.refOf("offering", "http-route")
-	refused, err := sd.planFile("service/"+ExampleService, "--set", `add_configuration_refs=[{"name":"web","ref":"`+route+`","values":{"host":"pay.apps.example.io","visibility":"internal","gateway":"no-such-gateway"}}]`)
+	refused, err := sd.planFile("service/"+sandbox.ExampleService, "--set", `add_configuration_refs=[{"name":"web","ref":"`+route+`","values":{"host":"pay.apps.example.io","visibility":"internal","gateway":"no-such-gateway"}}]`)
 	raw, _ := os.ReadFile(refused)
 	if r, ok := refusal.As(err); !ok || r.Code != refusal.GatewayUnknown || strings.Contains(string(raw), `"intentDigest": "sha256`) {
 		t.Fatalf("the refused plan: %v\n%s", err, raw)
@@ -208,7 +203,7 @@ func checkDraftStarts(sd seedCLI, key string) {
 		"scratch":     {"service/scratch-svc", "--start", "scratch", "--owner", "payments", "--interface", "api:8080/http"},
 		"external":    {"service/stripe", "--start", "external:stripe", "--owner", "payments"},
 		"golden path": {"golden-path/from-path", "--start", "golden-path:" + sd.refOf("golden-path", "http-postgres"), "--owner", "payments", "--language", "go"},
-		"edit":        {"service/" + ExampleService, "--set", `add_configuration_refs=[{"name":"db","ref":"` + pg + `","values":{"class":"small","version":"17"}}]`},
+		"edit":        {"service/" + sandbox.ExampleService, "--set", `add_configuration_refs=[{"name":"db","ref":"` + pg + `","values":{"class":"small","version":"17"}}]`},
 	} {
 		f, err := sd.planFile(args...)
 		if err != nil {
@@ -239,7 +234,7 @@ func checkWorkedExample(t *testing.T, registry, offerings string) {
 	t.Helper()
 	var svcs bytes.Buffer
 	if err := pacto(t.Context(), &svcs, "block", "list", "--registry", registry, "--kind", "service"); err != nil ||
-		!strings.Contains(svcs.String(), "\t"+ExampleService+"\t") || !strings.Contains(svcs.String(), "\t"+ExampleGateway+"\t") {
+		!strings.Contains(svcs.String(), "\t"+sandbox.ExampleService+"\t") || !strings.Contains(svcs.String(), "\t"+sandbox.ExampleGateway+"\t") {
 		t.Fatalf("services: %v\n%s", err, svcs.String())
 	}
 	refOf := func(name string) string {
@@ -267,10 +262,10 @@ func checkMissingGateway(t *testing.T, registry, example, route string) {
 	t.Helper()
 	var out bytes.Buffer
 	dir := t.TempDir()
-	routed := strings.Replace(exampleServiceYAML, "workload: service", "configurations:\n  - name: web\n    ref: "+route+
+	routed := strings.Replace(sandbox.ExampleServiceYAML, "workload: service", "configurations:\n  - name: web\n    ref: "+route+
 		"\n    configuration: provisioning\n    required: true\n    values: {host: pay.apps.example.io, visibility: internal, gateway: no-such-gateway, interface: api}\nworkload: service", 1)
 	if err := errors.Join(os.MkdirAll(dir+"/interfaces", 0o700), os.WriteFile(dir+"/pacto.yaml", []byte(routed), 0o600),
-		os.WriteFile(dir+"/interfaces/openapi.yaml", []byte(exampleOpenAPI), 0o600)); err != nil {
+		os.WriteFile(dir+"/interfaces/openapi.yaml", []byte(sandbox.ExampleOpenAPI), 0o600)); err != nil {
 		t.Fatal(err)
 	}
 	if err := pacto(t.Context(), &out, "validate", dir); err == nil || !strings.Contains(out.String(), "[GatewayUnknown] configurations.web.values.gateway") ||
@@ -310,40 +305,6 @@ func TestMainExitsOnAnError(t *testing.T) {
 	main()
 	if code != 1 {
 		t.Fatalf("exit %d", code)
-	}
-}
-
-func TestRunRefusesABusyAddress(t *testing.T) {
-	if err := run(t.Context(), opts{addr: "256.0.0.1:1"}, nil); err == nil {
-		t.Fatal("listened on no address")
-	}
-	if err := run(t.Context(), opts{addr: "127.0.0.1:0", dir: t.TempDir()}, nil); err == nil {
-		t.Fatal("seeded from an empty tree")
-	}
-}
-
-// TestSeedRefusesAKeysFile: keys that name a file are refused.
-func TestTrustConfigNeedsItsKeys(t *testing.T) {
-	if _, err := trustConfig(t.TempDir()+"/missing.pub", ""); err == nil {
-		t.Fatal("a trust config from a missing key")
-	}
-}
-
-func TestSeedRefusesAKeysFile(t *testing.T) {
-	f := t.TempDir() + "/file"
-	if err := os.WriteFile(f, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := seed(t.Context(), "127.0.0.1:1", opts{keys: f}); err == nil {
-		t.Fatal("seeded into a file")
-	}
-}
-
-// TestPushServicesNeedsTheRegistry: with no registry to read, no service
-// is published.
-func TestPushServicesNeedsTheRegistry(t *testing.T) {
-	if err := pushServices(t.Context(), "127.0.0.1:1/acme", t.TempDir()+"/k", t.TempDir()); err == nil {
-		t.Fatal("published to no registry")
 	}
 }
 
@@ -397,23 +358,23 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 	sd := seedCLI{t: t, registry: registry}
 	ref := func(kind, name string) string { return "oci://" + sd.refOf(kind, name) }
 	fill := strings.NewReplacer("<registry>", registry, "<team>", "payments", "<offering>", ref("offering", "postgresql"),
-		"<http-route>", ref("offering", "http-route"), "<host>", "pay.apps.example.io", "<gateway service>", ExampleGateway,
+		"<http-route>", ref("offering", "http-route"), "<host>", "pay.apps.example.io", "<gateway service>", sandbox.ExampleGateway,
 		"<certificate>", ref("offering", "certificate"), "<route or empty>", "", "<backup>", ref("offering", "backup"), "<database>", "db",
 		"<time>", time.Now().Add(48*time.Hour).UTC().Format(time.RFC3339), "<environment offering>", ref("offering", "vcluster"), "<range>", "^2.0.0",
 		"<interface ref>", ref("interface", "postgresql"), "<env>", "staging", "<field>", "maxConnections", "<account>", "123456789012",
 		"<offering name>", "postgresql", "<category>", "database", "<family>", "relational", "<key>", "uri", "<api group>", "example.io",
-		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", SeedGate,
+		"<YYYY-MM-DD>", time.Now().UTC().Format(time.DateOnly), "<ladder>", sandbox.SeedLadder, "<from>", "staging", "<to>", "production", "<gate block>", sandbox.SeedGate,
 		"<golden path ref>", ref("golden-path", block.GatewayGoldenPath))
-	names := map[string]string{"Start from a golden path": "fresh-gw", "Add a backup": ExampleDatabaseService, "Offer to teams": "pg2",
-		"Make an offering available in an environment, or take it away": SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, or change its default": "postgresql",
-		"Change a Stage, its gates or its approvals": SeedStage, "Add a gate to a promotion step": SeedLadder, "Compose several offerings in one service": ExampleService}
+	names := map[string]string{"Start from a golden path": "fresh-gw", "Add a backup": sandbox.ExampleDatabaseService, "Offer to teams": "pg2",
+		"Make an offering available in an environment, or take it away": sandbox.SeedLadder, "Define an interface": "kv", "Add a field teams fill to an interface, or change its default": "postgresql",
+		"Change a Stage, its gates or its approvals": sandbox.SeedStage, "Add a gate to a promotion step": sandbox.SeedLadder, "Compose several offerings in one service": sandbox.ExampleService}
 	values := map[string]string{"Add a database, a cache, a bucket or a queue": `{"class":"small","version":"17"}`, "Compose several offerings in one service": `{"class":"small","version":"17"}`,
 		"Add a TLS certificate": `{"host":"pay.apps.example.io","issuer":"letsencrypt"}`, "Add a backup": `{"schedule":"0 2 * * *","storageLocation":"acme-backups"}`}
 	for _, task := range tasks.Build() {
 		if task.CLI == "" {
 			continue // a hole pkg/tasks/testdata/gaps.yaml names
 		}
-		name := cmp.Or(names[task.Name], ExampleService)
+		name := cmp.Or(names[task.Name], sandbox.ExampleService)
 		if task.Level >= 2 && task.Level <= 5 && names[task.Name] == "" {
 			name = "postgresql"
 		}
@@ -433,7 +394,7 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 		// a task of two steps runs its first as written; the second plans
 		// what the published first declares (unified audit R6-38)
 		line, _, _ = strings.Cut(line, ", publish it, then ")
-		line = strings.NewReplacer("<service>", ExampleService, "<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
+		line = strings.NewReplacer("<service>", sandbox.ExampleService, "<name>", name, "{...}", values[task.Name], "<value>", "100", "<adapter ref>", ref("adapter", "postgresql-cloudnativepg")).Replace(line)
 		if why, skip := taskNotRun[task.Name]; skip && why != "" {
 			checkCommandsParse(t, line)
 			continue
@@ -455,72 +416,11 @@ func checkTaskExamples(t *testing.T, registry string) map[string]string {
 // pacto block get by kind/name as a person types it, with no refusal.
 func checkEveryKindReads(t *testing.T, registry string) {
 	t.Helper()
-	for _, args := range [][]string{{"ladder/" + SeedLadder}, {"stage/" + SeedStage}, {"policy/" + SeedGate}, {"placement/" + SeedPlacement},
-		{"producer/" + SeedProducer}, {"producer/" + SeedProducer, "--detail", "install"}} {
+	for _, args := range [][]string{{"ladder/" + sandbox.SeedLadder}, {"stage/" + sandbox.SeedStage}, {"policy/" + sandbox.SeedGate}, {"placement/" + sandbox.SeedPlacement},
+		{"producer/" + sandbox.SeedProducer}, {"producer/" + sandbox.SeedProducer, "--detail", "install"}} {
 		var out bytes.Buffer
 		if err := pacto(t.Context(), &out, append([]string{"block", "get", "--registry", registry}, args...)...); err != nil {
 			t.Errorf("pacto block get %v: %v\n%s", args, err, out.String())
 		}
-	}
-}
-
-// TestSeedPlatformAndTrustNeedTheirInputs: no installation key, no registry
-// to declare into, or a public key that does not read seeds nothing.
-func TestSeedPlatformAndTrustNeedTheirInputs(t *testing.T) {
-	dir := t.TempDir()
-	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/missing.key"); err == nil {
-		t.Fatal("declared with no key")
-	}
-	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
-		t.Fatal(err)
-	}
-	if err := seedPlatform(t.Context(), "127.0.0.1:1/acme", dir+"/install.key"); err == nil || !strings.Contains(err.Error(), "declaring ") {
-		t.Fatalf("declared into no registry: %v", err)
-	}
-	if err := writeBlocksTrust(dir+"/trust.yaml", dir+"/missing.pub", dir+"/install.pub"); err == nil {
-		t.Fatal("trusted a missing key")
-	}
-}
-
-// TestSeedProducerNeedsTheRegistry: a package that cannot be pushed, an
-// adapter package the registry does not hold, or a producer the registry
-// refuses, seeds no producer and says which step failed.
-func TestSeedProducerNeedsTheRegistry(t *testing.T) {
-	dir := t.TempDir()
-	if err := writeKey(dir+"/install.key", dir+"/install.pub"); err != nil {
-		t.Fatal(err)
-	}
-	kp, err := signing.LoadKey(dir + "/install.key")
-	if err != nil {
-		t.Fatal(err)
-	}
-	reg := registry.New(registry.Logger(log.New(io.Discard, "", 0)))
-	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPut && strings.Contains(r.URL.Path, "/platform/producers/") {
-			http.Error(w, "refused", http.StatusForbidden)
-			return
-		}
-		reg.ServeHTTP(w, r)
-	}))
-	host := strings.TrimPrefix(srv.URL, "http://")
-	t.Setenv("PACTO_INSECURE_REGISTRIES", host)
-	svc := app.NewService(oci.NewCachedStore(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(host))), &plugin.SubprocessRunner{})
-	if err := seedProducer(t.Context(), svc, "127.0.0.1:1/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "pushing the package") {
-		t.Fatalf("pushed to no registry: %v", err)
-	}
-	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "reading the package") {
-		t.Fatalf("published with no adapter package: %v", err)
-	}
-	pc := publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), host)
-	img, _ := random.Image(64, 1)
-	digest, err := pc.Write(t.Context(), host+"/acme/crossplane/"+SeedAdapterPackage, img)
-	if err == nil {
-		err = pc.Tag(t.Context(), host+"/acme/crossplane/"+SeedAdapterPackage, digest, "1.1.0")
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := seedProducer(t.Context(), svc, host+"/acme", signing.Keyed(kp, "")); err == nil || !strings.Contains(err.Error(), "publishing the producer") {
-		t.Fatalf("published a refused producer: %v", err)
 	}
 }

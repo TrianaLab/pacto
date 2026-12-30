@@ -586,12 +586,12 @@ func TestCreateInfrastructurePromptNamesNext(t *testing.T) {
 	}
 }
 
-// TestServerForIsTheRestartCommand: a prompt names the one restart command
+// TestServingCommandIsTheRestartCommand: a prompt names the one restart command
 // initialize and pacto_capabilities name, for delivery and the fleet alike
 // (unified audit U53).
-func TestServerForIsTheRestartCommand(t *testing.T) {
+func TestServingCommandIsTheRestartCommand(t *testing.T) {
 	for _, tool := range []string{"pacto_delivery_operation_plan", "pacto_fleet_get"} {
-		if got := serverFor(tool); !strings.HasPrefix(got, tasks.RestartCommand("<registry>")) {
+		if got := servingCommand(tool); !strings.HasPrefix(got, tasks.RestartCommand("<registry>")) {
 			t.Errorf("%s: %s", tool, got)
 		}
 	}

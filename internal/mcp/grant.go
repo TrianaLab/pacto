@@ -8,6 +8,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // ToolGrant is what the caller ctx names may call and whether a grant
@@ -16,7 +17,9 @@ import (
 type ToolGrant func(ctx context.Context) (grant block.AgentGrant, governed bool)
 
 // grantedTools refuses a governed caller's call of a tool its grant does
-// not list with ToolNotGranted, lists only the tools it does, and carries
+// not list with ToolNotGranted, lists the tools it does and every other
+// tasks.Families tool as a stub (product review #706, B3: every server
+// lists every tool), drops any other ungranted tool, and carries
 // the environments the grant reaches to the delivery writes
 // (block.WithAgentEnvironments).
 func grantedTools(grant ToolGrant) mcpsdk.Middleware {
@@ -38,8 +41,11 @@ func grantedTools(grant ToolGrant) mcpsdk.Middleware {
 				granted := *list
 				granted.Tools = nil
 				for _, t := range list.Tools {
-					if slices.Contains(tools, t.Name) {
+					switch _, family := tasks.FamilyOf(t.Name); {
+					case slices.Contains(tools, t.Name):
 						granted.Tools = append(granted.Tools, t)
+					case family:
+						granted.Tools = append(granted.Tools, stub(t.Name, "Not granted to you: a call answers ToolNotGranted.", notGrantedKey, CallerFrom(ctx)))
 					}
 				}
 				return &granted, err

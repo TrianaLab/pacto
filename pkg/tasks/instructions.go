@@ -16,6 +16,11 @@ const AgentContextURI = "pacto://agent-context"
 // restart its own.
 const AskRestart = "you cannot restart your own server, so ask the person to restart it as "
 
+// TrySandbox is how a person tries a plan with no installation: the agent
+// context, pacto block starter --help and the IndexMissing refusal say it.
+const TrySandbox = "To try a plan with no installation, run pacto sandbox: it serves the starter catalog, already imported, in a registry on localhost, " +
+	"and prints the pacto mcp that reads it"
+
 // RestartAsNote is where an agent reads the restart command with the
 // registry filled in.
 const RestartAsNote = "pacto_capabilities answers restartAs with the registry filled in when this server knows it"

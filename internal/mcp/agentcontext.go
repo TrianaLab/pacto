@@ -175,7 +175,7 @@ const otherServer = " (another pacto mcp serves it)"
 // writeTasks lists every builder task with its tool call and its CLI
 // command, from the one task registry (cold test 9, B7).
 func writeTasks(b *strings.Builder, s func(string) bool) {
-	b.WriteString("\n## What you can build\n\n" + tasks.TaskIndexIntro + "\n\n")
+	b.WriteString("\n## What you can build\n\n" + tasks.TaskIndexIntro + " " + tasks.TrySandbox + ".\n\n")
 	for _, t := range tasks.Build() {
 		if t.Tool == "" {
 			continue // a hole tasks' gaps.yaml names

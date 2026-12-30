@@ -64,9 +64,10 @@ func NewCatalogServer(version string, cat *catalog.Catalog) *mcpsdk.Server {
 	server := newBareServer(version, mcpsdk.ServerOptions{})
 	registerCatalogSurface(server, cat)
 	registerAgentContext(server, "")
-	// a server of its own that serves discovery and nothing else: it lists
-	// no stub (tasks.OwnServers, TestCatalogServerExposesTheWholeDiscoverySurfaceAndNothingElse)
-	server.AddReceivingMiddleware(sessionInstructions)
+	// a server of its own that serves discovery and nothing else
+	// (tasks.OwnServers): every other tool is a stub that only answers
+	// which pacto mcp serves it
+	finishServer(server)
 	return server
 }
 

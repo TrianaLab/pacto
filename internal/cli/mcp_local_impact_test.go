@@ -13,15 +13,18 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
-// TestBareServerServesLocalImpact (decision D6): bare pacto mcp over stdio
-// serves pacto_impact over the --local folders, as pacto impact --local
-// reads them, so a provider's change names the consumer beside it.
+// TestBareServerServesLocalImpact (decision D6): bare pacto mcp over stdio,
+// no flag at all, serves pacto_impact over its own folder (--local
+// defaults to .), as pacto impact --local . reads it, so a provider's
+// change names the consumer beside it.
 func TestBareServerServesLocalImpact(t *testing.T) {
 	oldDir, newDir := t.TempDir(), t.TempDir()
 	testutil.WriteOrders(t, oldDir, "1.0.0", "service")
 	testutil.WriteOrders(t, newDir, "2.0.0", "job")
 	root, _ := testutil.ImpactFleet(t, "^1.0.0")
-	server, err := MCPServer(context.Background(), app.NewService(nil, nil), "--local", root)
+	// no --local: the server reads its own folder, as pacto impact --local . does
+	t.Chdir(root)
+	server, err := MCPServer(context.Background(), app.NewService(nil, nil))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,8 +47,9 @@ func TestBareServerServesLocalImpact(t *testing.T) {
 }
 
 // TestConfigWritesTheFullServer (decision D6): pacto mcp config --registry
-// writes the one server that serves a whole change; with no registry it
-// writes bare pacto mcp, which serves local impact.
+// writes the one server that serves a whole change, and so does the
+// registry pacto ci resolves when no --registry is given; with no registry
+// at all it writes bare pacto mcp, which serves local impact.
 func TestConfigWritesTheFullServer(t *testing.T) {
 	out, _, err := runRoot(t, defaultDeps(), nil, "mcp", "config", "--registry", "ghcr.io/acme")
 	if err != nil {
@@ -61,6 +65,17 @@ func TestConfigWritesTheFullServer(t *testing.T) {
 	if got := c.MCPServers["pacto"].Args; strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Errorf("pacto mcp config --registry args %v, want %v", got, want)
 	}
+	// with no --registry, the registry pacto ci resolves from the CI
+	// environment (internal/ci ResolveRegistry)
+	t.Setenv("GITLAB_CI", "")
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("GITHUB_SERVER_URL", "")
+	t.Setenv("GITHUB_REPOSITORY_OWNER", "Acme")
+	out, _, err = runRoot(t, defaultDeps(), nil, "mcp", "config")
+	if err != nil || json.Unmarshal([]byte(out), &c) != nil || strings.Join(c.MCPServers["pacto"].Args, " ") != strings.Join(want, " ") {
+		t.Errorf("pacto mcp config in GitHub Actions of owner Acme: %v %s, want %v", err, out, want)
+	}
+	t.Setenv("GITHUB_ACTIONS", "")
 	out, stderr, err := runRoot(t, defaultDeps(), nil, "mcp", "config")
 	if err != nil || json.Unmarshal([]byte(out), &c) != nil || strings.Join(c.MCPServers["pacto"].Args, " ") != "mcp" || !strings.Contains(stderr, "--registry") {
 		t.Errorf("pacto mcp config with no registry: %v %s %s", err, out, stderr)

@@ -338,6 +338,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDeliveryCommand(svc, v, d))
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
+	root.AddCommand(newSandboxCommand())
 
 	mergeCommands(root)
 	groupCommands(root)

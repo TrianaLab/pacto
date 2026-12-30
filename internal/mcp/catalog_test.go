@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/catalog"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
@@ -338,12 +339,13 @@ func TestCatalogModeCannotReachTheAuthoringTools(t *testing.T) {
 			// The arguments are the ones that would make the call succeed on an
 			// authoring server, so a pass here means the tool is absent, not that
 			// the request was malformed.
-			_, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{
+			// A stub lists the name and answers only ToolNotServed.
+			res, err := s.CallTool(context.Background(), &mcpsdk.CallToolParams{
 				Name:      name,
 				Arguments: map[string]any{"name": "svc", "path": t.TempDir(), "dry_run": true},
 			})
-			if err == nil {
-				t.Errorf("CallTool(%s) succeeded; catalog mode must not expose it", name)
+			if err == nil && (structuredRefusal(t, res) == nil || structuredRefusal(t, res).Code != refusal.ToolNotServed) {
+				t.Errorf("CallTool(%s) answered %s; catalog mode must not serve it", name, contentText(res))
 			}
 		})
 	}

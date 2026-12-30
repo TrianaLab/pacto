@@ -219,7 +219,7 @@ func missingPack(at string, err error) *refusal.Refusal {
 	r := refusal.New(refusal.RegistryUnreadable, at, "reading the catalog "+at+": "+err.Error())
 	if v, ok := strings.CutPrefix(at, defaultCatalogPack+":"); ok {
 		r.Message += "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet"
-		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout"
+		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: pacto sandbox"
 	}
 	return r
 }

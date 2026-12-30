@@ -688,7 +688,7 @@ func testBlockRegistryIndexMissing(t *testing.T, e *idxEnv, k *block.Kernel) {
 	t.Helper()
 	_, err := k.List(t.Context(), block.ListQuery{Registry: e.ir.host + "/other/x"})
 	if r, _ := refusal.As(err); r == nil || r.Code != refusal.IndexMissing || !strings.Contains(r.CLI, "pacto block starter --registry "+e.ir.host+"/other/x --sign-key") ||
-		!strings.Contains(r.CLI, "ask the platform team") || !strings.Contains(r.Message, "go run ./cmd/seedregistry") || !strings.Contains(r.MCP, "pacto_block_list") {
+		!strings.Contains(r.CLI, "ask the platform team") || !strings.Contains(r.Message, "pacto sandbox") || !strings.Contains(r.MCP, "pacto_block_list") {
 		t.Fatalf("absent index: %+v", r)
 	}
 }

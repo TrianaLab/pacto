@@ -1,14 +1,23 @@
 // Package starter is the starter catalog Pacto ships (catalog.yaml), as the
-// dashboard's Build and pacto fleet facts read it.
+// dashboard's Build and pacto fleet facts read it, and its whole source tree
+// (FS), as pacto sandbox seeds it.
 package starter
 
 import (
-	_ "embed"
+	"embed"
 	"regexp"
 )
 
 //go:embed catalog.yaml
 var source string
+
+// FS is the starter catalog source tree, as cmd/gencatalogpack builds it:
+// pacto sandbox seeds a registry from it with no Pacto checkout. A
+// skeleton that is a Go module of its own (a go.mod) is left out, as go
+// embed leaves out every nested module.
+//
+//go:embed catalog.yaml charts.yaml adapters crossplane interfaces offerings all:templates
+var FS embed.FS
 
 // Entry is one entry of the starter catalog.
 type Entry struct{ Name, Kind, Version string }

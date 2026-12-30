@@ -23,7 +23,8 @@ var namesTheProduct = regexp.MustCompile(`(?i)\bPacto (is|tells|lets|helps)\b`)
 
 // TestToolDescriptionsNamingPactoUseTheTagline: a tool description that
 // says what Pacto is says it with the Tagline, never its own sentence;
-// pacto_schema, the one tool every authoring server offers, leads with it.
+// pacto_schema, the one tool every authoring server serves, leads with it
+// (a stub of it on the catalog server says where it is served).
 func TestToolDescriptionsNamingPactoUseTheTagline(t *testing.T) {
 	for name, server := range instructionCombos(t) {
 		session := catalogSession(t, server)
@@ -35,7 +36,7 @@ func TestToolDescriptionsNamingPactoUseTheTagline(t *testing.T) {
 			if namesTheProduct.MatchString(tool.Description) && !strings.Contains(tool.Description, positioning.Tagline) {
 				t.Errorf("%s: %s says what Pacto is in its own words: %q", name, tool.Name, tool.Description)
 			}
-			if tool.Name == "pacto_schema" && !strings.Contains(tool.Description, positioning.Tagline) {
+			if tool.Name == "pacto_schema" && !IsStub(tool) && !strings.Contains(tool.Description, positioning.Tagline) {
 				t.Errorf("%s: pacto_schema lacks the Tagline: %q", name, tool.Description)
 			}
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // starterAuthor is who a proposed starter catalog upgrade's pending draft
@@ -37,9 +38,7 @@ pass --catalog. Like pacto block plan it reads the fleet through the
 current kubeconfig context to tell which blocks are in use; --no-cluster
 skips that read, for a registry no cluster uses yet.
 
-To try it with no installation, run the seeded demo registry from a Pacto
-checkout (go run ./cmd/seedregistry): it serves the starter catalog,
-already imported, on localhost.
+` + tasks.TrySandbox + `.
 
 With no import recorded in <registry>/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a

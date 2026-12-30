@@ -14,6 +14,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/sandbox"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -79,9 +80,9 @@ func checkEveryNextConverges(t *testing.T, registry string, cs *mcpsdk.ClientSes
 	iface, adapter := "oci://"+sd.refOf("interface", "postgresql"), "oci://"+sd.refOf("adapter", "postgresql-cloudnativepg")
 	lines = append(lines,
 		"pacto block plan policy/r16-gate --set statement.action=deny --set name=x --set rules=y --registry "+registry+" --out "+dir+"/gate.json",
-		"pacto block plan ladder/"+SeedLadder+` --set 'ladders.default.gates.staging>production=["r16-gate"]' --registry `+registry+" --out "+dir+"/ladder.json",
-		"pacto block plan ladder/"+SeedLadder+` --set 'environments.staging.offerings=["postgresql","r16-offering"]' --registry `+registry+" --out "+dir+"/ladder2.json",
-		"pacto block get producer/"+SeedProducer+" --detail schema --registry "+registry,
+		"pacto block plan ladder/"+sandbox.SeedLadder+` --set 'ladders.default.gates.staging>production=["r16-gate"]' --registry `+registry+" --out "+dir+"/ladder.json",
+		"pacto block plan ladder/"+sandbox.SeedLadder+` --set 'environments.staging.offerings=["postgresql","r16-offering"]' --registry `+registry+" --out "+dir+"/ladder2.json",
+		"pacto block get producer/"+sandbox.SeedProducer+" --detail schema --registry "+registry,
 		"pacto block plan interface/postgresql --set 'core.properties.maxConnections={\"type\":\"integer\",\"default\":100}' --registry "+registry+" --out "+dir+"/interface-core.json",
 		"pacto block plan offering/r16-pg --implements "+iface+" --set adapter="+adapter+" --registry "+registry+" --out "+dir+"/offering.json")
 	codes := map[refusal.Code]bool{}

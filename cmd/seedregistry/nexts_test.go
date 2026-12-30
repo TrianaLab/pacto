@@ -9,6 +9,7 @@ import (
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/internal/sandbox"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -45,7 +46,7 @@ func checkRefusalNextsRun(t *testing.T, registry string) {
 		code       refusal.Code
 		fill       map[string]string
 	}{
-		{"a class far from every class", "pacto block plan service/" + ExampleService + ` --set 'add_configuration_refs=[{"name":"db","ref":"` + pg +
+		{"a class far from every class", "pacto block plan service/" + sandbox.ExampleService + ` --set 'add_configuration_refs=[{"name":"db","ref":"` + pg +
 			`","values":{"class":"tiny","version":"17"}}]' --registry ` + registry, refusal.ClassNotOffered, map[string]string{"<value>": "small"}},
 		{"a document plan with no values", "pacto block plan policy --registry " + registry, refusal.ArgumentInvalid, nil},
 		{"an output the detail does not print", "pacto block get offering/postgresql --registry " + registry + " -o yaml --detail block", refusal.ArgumentInvalid, nil},
@@ -111,7 +112,7 @@ func checkEveryKindSchemaReads(t *testing.T, cs *mcpsdk.ClientSession, registry 
 			t.Errorf("pacto_block_get {ref: %s, detail: input_schema}:\n%.300s", k, text)
 		}
 	}
-	if out, r := runLine(t, "pacto block get producer/"+SeedProducer+" --registry "+registry+" --detail input_schema"); r != nil || !strings.Contains(out, `"install"`) {
+	if out, r := runLine(t, "pacto block get producer/"+sandbox.SeedProducer+" --registry "+registry+" --detail input_schema"); r != nil || !strings.Contains(out, `"install"`) {
 		t.Errorf("a named producer's input schema: %+v\n%.200s", r, out)
 	}
 }
@@ -156,7 +157,7 @@ func checkOneDraftPerIntent(t *testing.T, registry, key string, cs *mcpsdk.Clien
 	t.Helper()
 	sd := seedCLI{t: t, registry: registry}
 	pg := "oci://" + sd.refOf("offering", "postgresql")
-	f, err := sd.planFile("service/"+ExampleService, "--set", `add_configuration_refs=[{"name":"orders-db","ref":"`+pg+`","values":{"class":"medium","version":"17"}}]`)
+	f, err := sd.planFile("service/"+sandbox.ExampleService, "--set", `add_configuration_refs=[{"name":"orders-db","ref":"`+pg+`","values":{"class":"medium","version":"17"}}]`)
 	if err != nil {
 		t.Fatal(err)
 	}

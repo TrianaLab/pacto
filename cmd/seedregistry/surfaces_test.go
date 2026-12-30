@@ -10,6 +10,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
+	"github.com/trianalab/pacto/v5/internal/sandbox"
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/oci"
@@ -24,7 +25,7 @@ func mcpSession(t *testing.T, registry string) *mcpsdk.ClientSession {
 	c := oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(oci.EnvInsecureRegistries()...))
 	svc := app.NewService(oci.NewCachedStore(c), &plugin.SubprocessRunner{})
 	svc.RegistryIndex = true
-	args := testutil.ShellWords(strings.TrimPrefix(mcpCommand(registry), "pacto mcp "))
+	args := testutil.ShellWords(strings.TrimPrefix(sandbox.MCPCommand(registry), "pacto mcp "))
 	srv, err := cli.MCPServer(oci.WithPingCache(t.Context()), svc, args...)
 	if err != nil {
 		t.Fatalf("pacto mcp %v: %v", args, err)
@@ -105,8 +106,8 @@ func checkEveryKindReadsOnBothSurfaces(t *testing.T, registry string, cs *mcpsdk
 	// every block get reads by kind/name, the listing of its kind lists: the
 	// seed's producer, which no index holds, is listed from the registry's
 	// catalog of platform/producers (unified audit R6-37, RC71)
-	if text, isErr := mcpCall(t, cs, "pacto_block_get", map[string]any{"ref": "producer/" + SeedProducer, "registry": registry}); isErr {
-		t.Errorf("pacto_block_get producer/%s: %s", SeedProducer, text)
+	if text, isErr := mcpCall(t, cs, "pacto_block_get", map[string]any{"ref": "producer/" + sandbox.SeedProducer, "registry": registry}); isErr {
+		t.Errorf("pacto_block_get producer/%s: %s", sandbox.SeedProducer, text)
 	}
 	for _, k := range []block.Kind{block.KindService, block.KindOffering, block.KindLadder, block.KindStage, block.KindPolicy, block.KindPlacement, block.KindProducer} {
 		if !read[k] {
@@ -163,8 +164,8 @@ func checkTasksAgreeOnMCP(t *testing.T, registry string, cs *mcpsdk.ClientSessio
 func checkNextStepsRun(t *testing.T, registry string, cs *mcpsdk.ClientSession) {
 	t.Helper()
 	for name, line := range map[string]string{
-		"an unpublished offering": "pacto block plan ladder/" + SeedLadder + ` --set 'environments.staging.offerings=["postgresql","no-such-offering"]' --registry ` + registry,
-		"an unpublished gate":     "pacto block plan ladder/" + SeedLadder + ` --set 'ladders.default.gates.staging>production=["no-such-gate"]' --registry ` + registry,
+		"an unpublished offering": "pacto block plan ladder/" + sandbox.SeedLadder + ` --set 'environments.staging.offerings=["postgresql","no-such-offering"]' --registry ` + registry,
+		"an unpublished gate":     "pacto block plan ladder/" + sandbox.SeedLadder + ` --set 'ladders.default.gates.staging>production=["no-such-gate"]' --registry ` + registry,
 	} {
 		var out bytes.Buffer
 		args := append(testutil.ShellWords(strings.TrimPrefix(line, "pacto ")), "-o", "json")

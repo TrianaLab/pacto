@@ -20,11 +20,16 @@ import (
 // server does not serve; its value is the pacto mcp flags that serve it.
 const notServedKey = "pacto/notServed"
 
+// notGrantedKey marks, in a governed caller's tool list, a stub for a tool
+// its agent-access grant does not list (grantedTools).
+const notGrantedKey = "pacto/notGranted"
+
 // IsStub reports whether t is a stub registerUnserved listed: a tool
 // another server serves, listed so an agent knows it exists.
 func IsStub(t *mcpsdk.Tool) bool {
-	_, ok := t.Meta[notServedKey]
-	return ok
+	_, unserved := t.Meta[notServedKey]
+	_, ungranted := t.Meta[notGrantedKey]
+	return unserved || ungranted
 }
 
 // finishServer is the last step of every server: it lists every tool the
@@ -36,35 +41,32 @@ func finishServer(server *mcpsdk.Server) {
 }
 
 // registerUnserved lists every tasks.Families tool server did not register
-// as a stub (product review #706, B3): one server lists every tool, so an
+// as a stub (product review #706, B3): every server lists every tool, so an
 // agent knows each exists, and a call answers ToolNotServed with the
-// server that serves it. The stub's description is its family's About. A
-// tool whose pacto mcp flags (tasks.ModeOf) the server already serves
-// another tool of is withheld from this caller, never served elsewhere
-// (a person's delivery writes, a provider the server was not given), so it
-// gets no stub: restarting with those flags would not serve it.
+// server that serves it (servingCommand). No mode exempts a tool: a tool
+// another tool of the same pacto mcp flags is served beside is still a
+// stub here, since its restart command serves it.
 func registerUnserved(server *mcpsdk.Server) {
 	reg := registeredOn(server)
-	servedModes := map[string]bool{}
 	for _, f := range tasks.Families {
 		for _, name := range f.Tools {
 			if reg(name) {
-				servedModes[tasks.ModeOf(name)] = true
-			}
-		}
-	}
-	for _, f := range tasks.Families {
-		for _, name := range f.Tools {
-			if reg(name) || servedModes[tasks.ModeOf(name)] {
 				continue
 			}
-			server.AddTool(&mcpsdk.Tool{Name: name, Description: f.About + ". Not served here: a call answers which pacto mcp serves it.",
-				InputSchema: map[string]any{"type": "object"}, OutputSchema: toolOutputSchema(), Annotations: readOnly(false), Meta: mcpsdk.Meta{notServedKey: tasks.ModeOf(name)}},
+			server.AddTool(stub(name, "Not served here: a call answers which pacto mcp serves it.", notServedKey, servingCommand(name)),
 				func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 					return refusalResult(notServed(name), nil), nil
 				})
 		}
 	}
+}
+
+// stub is the listed stand-in for the family tool name: its family's
+// About, then note, no arguments, and key in its _meta (IsStub).
+func stub(name, note, key, value string) *mcpsdk.Tool {
+	f, _ := tasks.FamilyOf(name)
+	return &mcpsdk.Tool{Name: name, Description: f.About + ". " + note, InputSchema: map[string]any{"type": "object"},
+		OutputSchema: toolOutputSchema(), Annotations: readOnly(false), Meta: mcpsdk.Meta{key: value}}
 }
 
 // registeredOn reports whether server registered tool through addTool.
@@ -82,14 +84,18 @@ func registeredOn(server *mcpsdk.Server) func(string) bool {
 // notServed is the refusal a stub answers: the pacto mcp that serves name,
 // which the person starts (an agent cannot restart its own server).
 func notServed(name string) *refusal.Refusal {
-	cmd := servingCommand(name)
-	return refusal.New(refusal.ToolNotServed, name, "The tool "+name+" is not served here: "+tasks.AskRestart+cmd+".").WithCLI(cmd)
+	return refusal.New(refusal.ToolNotServed, name, "The tool "+name+" is not served here: "+whereServed(name)+".").WithCLI(servingCommand(name))
 }
 
-// servingCommand is the pacto mcp that serves name: the one restart
-// command for the fleet and delivery, pacto mcp with the tool's own flags
-// otherwise.
+// servingCommand is the one rule for which pacto mcp serves name, read
+// from its flags (tasks.ModeOf): the one restart command for the fleet and
+// delivery, any stdio server for a tool every stdio server serves, pacto
+// mcp with the tool's own flags otherwise. whereServed, the stubs, the
+// prompts and every refusal's next step read it.
 func servingCommand(name string) string {
+	if strings.HasPrefix(name, changesURI) {
+		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
+	}
 	switch m := tasks.ModeOf(name); m {
 	case "--fleet", "--delivery":
 		return tasks.RestartCommand("<registry>")

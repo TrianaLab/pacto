@@ -51,6 +51,6 @@ var CommandGroups = map[string]string{
 	"dashboard": "see", "stats": "see", "run": "see", "otel": "see", "agent": "see", "explain": "see", "skills": "see",
 	"lock": "gate", "migrate": "gate", "key": "gate", "evidence": "gate",
 	"block": "deliver", "delivery": "deliver", "cluster": "deliver", "bootstrap": "deliver", "pull": "deliver",
-	"export": "deliver", "generate": "deliver", "doc": "deliver", "publish": "deliver",
+	"export": "deliver", "generate": "deliver", "doc": "deliver", "publish": "deliver", "sandbox": "deliver",
 	"login": "also", "logout": "also", "version": "also", "update": "also", "completion": "also",
 }

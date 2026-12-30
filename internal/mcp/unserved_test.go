@@ -13,14 +13,11 @@ import (
 )
 
 // TestEveryFamilyToolIsListed (product review #706, B3): every server shape
-// lists every tasks.Families tool, served or a stub, and a stub's call
-// answers ToolNotServed with the pacto mcp that serves it. A governed
-// caller lists only what its grant names (TestToolGrantNarrowsAGovernedCaller).
+// lists every tasks.Families tool, served or a stub; no shape and no mode
+// is exempt. A stub's call answers ToolNotServed with the pacto mcp that
+// serves it, or, for a governed caller, ToolNotGranted.
 func TestEveryFamilyToolIsListed(t *testing.T) {
 	for name, server := range everyShape(t) {
-		if name == "http+granted" || name == "catalog" {
-			continue // a grant narrows the list; the catalog server serves discovery alone (tasks.OwnServers)
-		}
 		session := catalogSession(t, server)
 		tools := map[string]*mcpsdk.Tool{}
 		for tl, err := range session.Tools(context.Background(), nil) {
@@ -32,30 +29,53 @@ func TestEveryFamilyToolIsListed(t *testing.T) {
 		for _, f := range tasks.Families {
 			for _, tool := range f.Tools {
 				tl := tools[tool]
-				switch {
-				case tl == nil && !servesMode(tools, tasks.ModeOf(tool)):
+				if tl == nil {
 					t.Errorf("%s: tools/list lacks %s", name, tool)
-				case tl == nil: // withheld from this caller: the server serves its flags (registerUnserved)
-				case IsStub(tl):
-					res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: tool, Arguments: map[string]any{}})
-					r := structuredRefusal(t, res)
-					if err != nil || r == nil || r.Code != refusal.ToolNotServed || r.CLI != servingCommand(tool) || !strings.Contains(r.CLI, "pacto mcp") {
-						t.Errorf("%s: the stub %s answers %+v %v", name, tool, r, err)
+					continue
+				}
+				if !IsStub(tl) {
+					continue
+				}
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: tool, Arguments: map[string]any{}})
+				r := structuredRefusal(t, res)
+				if _, ungranted := tl.Meta[notGrantedKey]; ungranted {
+					if err != nil || r == nil || r.Code != refusal.ToolNotGranted {
+						t.Errorf("%s: the ungranted stub %s answers %+v %v", name, tool, r, err)
 					}
+				} else if err != nil || r == nil || r.Code != refusal.ToolNotServed || r.CLI != servingCommand(tool) {
+					t.Errorf("%s: the stub %s answers %+v %v, want ToolNotServed naming %s", name, tool, r, err, servingCommand(tool))
 				}
 			}
 		}
 	}
 }
 
-// TestServingCommandNamesTheMode: a stub names the restart command for the
-// fleet and delivery, and the tool's own flags otherwise.
-func TestServingCommandNamesTheMode(t *testing.T) {
-	for tool, want := range map[string]string{"pacto_fleet_get": tasks.RestartCommand("<registry>"), "pacto_delivery_status": tasks.RestartCommand("<registry>"),
-		"pacto_publish": "pacto mcp --publish", "pacto_catalog_revision": "pacto mcp --root <ref>", "pacto_edit": "pacto mcp --transport stdio",
-		"pacto_fleet_audit": "pacto mcp " + tasks.AuditMode} {
-		if got := servingCommand(tool); got != want {
-			t.Errorf("%s: %q, want %q", tool, got, want)
+// TestServingCommandIsTheToolsMode: one rule answers which pacto mcp
+// serves a tool. For every tasks.Families tool, servingCommand is built
+// from tasks.ModeOf (which TestEveryToolIsServedByItsDocumentedMode pins
+// to the server those flags build), and whereServed, which the prompts
+// and every refusal's next step read, names that command.
+func TestServingCommandIsTheToolsMode(t *testing.T) {
+	for _, f := range tasks.Families {
+		for _, tool := range f.Tools {
+			cmd := servingCommand(tool)
+			switch m := tasks.ModeOf(tool); m {
+			case "--fleet", "--delivery":
+				if cmd != tasks.RestartCommand("<registry>") {
+					t.Errorf("%s (%s): %q, want the restart command", tool, m, cmd)
+				}
+			case "":
+				if cmd != "pacto mcp --transport stdio" {
+					t.Errorf("%s (every stdio server): %q", tool, cmd)
+				}
+			default:
+				if cmd != "pacto mcp "+m {
+					t.Errorf("%s (%s): %q", tool, m, cmd)
+				}
+			}
+			if !strings.Contains(whereServed(tool), cmd) {
+				t.Errorf("%s: whereServed %q does not name %q", tool, whereServed(tool), cmd)
+			}
 		}
 	}
 }
@@ -103,12 +123,14 @@ func TestMergedToolAnswersItsSuccessor(t *testing.T) {
 	}
 }
 
-// TestWhereServedNamesEachServer: every tool family says which pacto mcp
-// serves it; the fleet and delivery families name the one restart command
-// that serves both.
+// TestWhereServedNamesEachServer: every tool says which pacto mcp serves
+// it; the fleet and delivery families name the one restart command that
+// serves both, and a tool with flags of its own names those.
 func TestWhereServedNamesEachServer(t *testing.T) {
 	for name, want := range map[string]string{"pacto_bundle_notes": "pacto mcp <bundle-ref>", "pacto_catalog_revision": "pacto mcp --root", "pacto_publish": "pacto mcp --publish",
-		"pacto_block_drafts": "--drafts-registry", "pacto_delivery_get": "pacto mcp --fleet --delivery --index", "pacto_fleet_get": "pacto mcp --fleet --delivery --index"} {
+		"pacto_block_drafts": "--drafts-registry", "pacto_delivery_get": "pacto mcp --fleet --delivery --index", "pacto_fleet_get": "pacto mcp --fleet --delivery --index",
+		"pacto_ci_init": "pacto mcp --transport stdio", "pacto_impact": "pacto mcp --transport stdio", "pacto_fleet_audit": "pacto mcp " + tasks.AuditMode,
+		"pacto_fleet_clusters": "pacto mcp " + tasks.ClustersMode} {
 		if got := whereServed(name); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", name, got)
 		}
@@ -183,8 +205,9 @@ func TestNoAgentTextNamesAMergedTool(t *testing.T) {
 }
 
 // TestEveryPromptIsPrefixed (product review #706, section 4.5): every
-// prompt a server registers starts with pacto_, and every task a platform
-// prompt names is a task the registry holds (taskSteps).
+// prompt a server registers starts with pacto_, and every flow leads
+// through a step (a task a platform prompt names that the registry lacks
+// panics in taskSteps).
 func TestEveryPromptIsPrefixed(t *testing.T) {
 	for name, server := range everyShape(t) {
 		for p, err := range catalogSession(t, server).Prompts(context.Background(), nil) {
@@ -205,12 +228,6 @@ func TestEveryPromptIsPrefixed(t *testing.T) {
 			t.Errorf("%s leads through no step", p.prompt.Name)
 		}
 	}
-	for _, names := range [][]string{{"Offer to teams", "Set an offering's platform values"}, {"Compose several offerings in one service"},
-		{"Add an environment from an offering", "Make an offering available in an environment", "Add a gate to a promotion step", "Change a Stage"}} {
-		if got := len(taskSteps(names...)(nil, all)); got != len(names)+1 {
-			t.Errorf("taskSteps %v renders %d steps, want one per task and the two-person rule", names, got)
-		}
-	}
 }
 
 // isTool reports whether name is a tool some Pacto server registers, never
@@ -218,15 +235,4 @@ func TestEveryPromptIsPrefixed(t *testing.T) {
 func isTool(name string) bool {
 	_, ok := tasks.FamilyOf(name)
 	return ok
-}
-
-// servesMode reports whether tools holds a served tool pacto mcp mode
-// serves.
-func servesMode(tools map[string]*mcpsdk.Tool, mode string) bool {
-	for name, tl := range tools {
-		if !IsStub(tl) && isTool(name) && tasks.ModeOf(name) == mode {
-			return true
-		}
-	}
-	return false
 }

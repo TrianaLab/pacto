@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -193,21 +194,26 @@ var flowPrompts = []flowPrompt{
 
 // taskSteps is a flow of the tasks whose names start with names, in order:
 // each step is its task's MCP call and caveat from the one task registry
-// (tasks.Build), so no prompt types a call by hand.
+// (tasks.Build), so no prompt types a call by hand. A name no task starts
+// with panics when flowPrompts is built, so a renamed task fails every
+// test instead of dropping its step.
 func taskSteps(names ...string) func(map[string]string, served) []flowStep {
+	picked := make([]tasks.Task, len(names))
+	for i, n := range names {
+		j := slices.IndexFunc(tasks.Build(), func(t tasks.Task) bool { return strings.HasPrefix(t.Name, n) })
+		if j < 0 {
+			panic("mcp: no Build task is named " + n)
+		}
+		picked[i] = tasks.Build()[j]
+	}
 	return func(_ map[string]string, s served) []flowStep {
 		steps := []flowStep{say(block.RuleTwoPeople)}
-		for _, n := range names {
-			for _, t := range tasks.Build() {
-				if strings.HasPrefix(t.Name, n) {
-					text := t.Name + ": call " + t.MCP + "."
-					if c := t.CaveatFor(true); c != "" {
-						text += " Note: " + c + "."
-					}
-					steps = append(steps, s.do(text, t.Tool))
-					break
-				}
+		for _, t := range picked {
+			text := t.Name + ": call " + t.MCP + "."
+			if c := t.CaveatFor(true); c != "" {
+				text += " Note: " + c + "."
 			}
+			steps = append(steps, s.do(text, t.Tool))
 		}
 		return steps
 	}
@@ -259,40 +265,21 @@ func (s served) step(text string, names ...string) string {
 const proposeCommand = "pacto delivery propose --stage <the plan's Stage> --type <the plan's type> --to <the plan's to> --reason <the plan's reason> " +
 	"--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>"
 
-// serverFor is the pacto mcp that serves name.
-func serverFor(name string) string {
-	switch {
-	case strings.HasPrefix(name, "pacto_delivery_"):
-		return tasks.RestartCommand("<registry>") // the one restart command initialize and every prompt name (unified audit U53)
-	case strings.HasPrefix(name, changesURI):
-		return "pacto mcp --fleet over a live source (a cluster, an Evidence Server or a registry)"
-	case name == "pacto_publish" || name == "pacto_publish_plan":
-		return "pacto mcp --publish"
-	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
-		return "pacto mcp --registry <registry> over stdio, or pacto mcp --transport http --fleet --drafts-registry <registry>"
-	case name == "pacto_catalog_revision":
-		return "pacto mcp --root <contract root>"
-	case name == "pacto_bundle_notes":
-		return "pacto mcp <bundle-ref>"
-	case name == "pacto_edit" || name == "pacto_check" || strings.HasPrefix(name, "pacto_block_"):
-		return "pacto mcp --transport stdio"
-	}
-	return tasks.RestartCommand("<registry>") + " (add --k8s to read what the cluster runs)"
-}
-
-// whereServed says how to reach a server that serves name.
+// whereServed says how to reach a server that serves name: the command
+// servingCommand names, with what that server needs beside it.
 func whereServed(name string) string {
+	cmd := servingCommand(name)
 	switch {
 	case name == "pacto_delivery_operation_propose":
-		return serverFor(name) + " serves it only when the apiserver says the caller is an agent; otherwise hand the person the command " + proposeCommand
+		return cmd + " serves it only when the apiserver says the caller is an agent; otherwise hand the person the command " + proposeCommand
 	case strings.HasPrefix(name, changesURI):
-		return "connect to the dashboard /mcp or start " + serverFor(name)
-	case name == "pacto_edit" || name == "pacto_check":
-		return "start " + serverFor(name) + " beside the contract files"
-	case strings.HasPrefix(name, "pacto_block_") && name != "pacto_block_drafts" && name != "pacto_block_withdraw":
-		return "start " + serverFor(name)
+		return "connect to the dashboard /mcp or start " + cmd
+	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
+		return "start " + cmd + " over stdio, or pacto mcp --transport http --fleet --drafts-registry <registry>"
+	case tasks.ModeOf(name) == "":
+		return "start " + cmd + " beside the contract files"
 	}
-	return tasks.AskRestart + serverFor(name) + ", or connect you to the dashboard's /mcp"
+	return tasks.AskRestart + cmd + ", or connect you to the dashboard's /mcp"
 }
 
 // arg is a prompt argument, or a placeholder naming it.

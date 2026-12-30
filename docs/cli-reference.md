@@ -1053,9 +1053,7 @@ pass --catalog. Like pacto block plan it reads the fleet through the
 current kubeconfig context to tell which blocks are in use; --no-cluster
 skips that read, for a registry no cluster uses yet.
 
-To try it with no installation, run the seeded demo registry from a Pacto
-checkout (go run ./cmd/seedregistry): it serves the starter catalog,
-already imported, on localhost.
+To try a plan with no installation, run pacto sandbox: it serves the starter catalog, already imported, in a registry on localhost, and prints the pacto mcp that reads it.
 
 With no import recorded in &lt;registry&gt;/pacto-starter-catalog it copies the
 catalog by digest, keeping every entry whose repository already holds a
@@ -4088,6 +4086,33 @@ pacto run --contract <dir|oci ref> [flags] -- command [args...]
       --report string                   file every round is appended to instead of stderr (truncated when the run starts)
       --ringbuf-size uint32             kernel ring buffer size in bytes; a power of two and a multiple of the page size (default 262144)
       --stabilization-window duration   how long a negative must persist before it is reported (default 2m0s)
+```
+
+---
+
+## `pacto sandbox`
+
+Serves a local OCI registry, in memory, that already holds the starter catalog imported into an organization, beside the services the pacto block plan --help worked example names, so an agent or a person can list offerings and plan a change with no cluster, no Docker and no registry of their own.
+
+It prints the environment and every command that uses the registry, then serves until Ctrl+C. The starter catalog's packages are placeholders, so a plan works and an install does not. The registry forgets everything when the command stops.
+
+```
+pacto sandbox [flags]
+```
+
+**Examples:**
+
+```
+  pacto sandbox --addr 127.0.0.1:5055 --org acme
+```
+
+**Flags:**
+
+```
+      --addr string         the address the registry listens on (default "127.0.0.1:5055")
+  -h, --help[=true|false]   help for sandbox
+      --keys string         where the vendor, installation and agent keys and the built catalog are written (default: pacto-seed under the temporary directory)
+      --org string          the organization path the starter catalog is imported under (default "acme")
 ```
 
 ---
