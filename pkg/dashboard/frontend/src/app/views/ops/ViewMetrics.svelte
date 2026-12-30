@@ -77,7 +77,7 @@
   // the newest bucket holds now: without a coverage record of its own it takes the snapshot's coverage the tiles show
   const nowAt = (i: number) => i === B.length - 1;
   const mPts = $derived(B.map((b, i) => matchOfCoverage(b.coverage?.match)?.percent ?? (nowAt(i) ? M?.percent ?? null : null)));
-  // completeness is the share of judged services fully described, so the percent agrees with the fraction beside it
+  // completeness is the share of judged services fully described, so the line agrees with the tile's percent
   const full = (c?: { judged?: number; fullyDescribed?: number } | null) => (c?.judged ? Math.round((100 * (c.fullyDescribed ?? 0)) / c.judged) : null);
   const cPts = $derived(B.map((b, i) => full(b.coverage?.contracts) ?? (nowAt(i) ? full(C) : null)));
   const hasLine = $derived([...mPts, ...cPts].some((x) => x != null));

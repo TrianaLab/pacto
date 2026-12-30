@@ -63,15 +63,15 @@ test.describe('cold test round 16: change summary and decisions', () => {
     await expect(item.locator('[data-change-sum]'), 'Home says the same').toHaveText(`${want.join('. ')}.`, { timeout: 30_000 });
   });
 
-  test('[UC-HOME] edge: r16 M13 Offerings and the catalog count offerings from one selector and say what each number counts', async ({ page }) => {
+  test('[UC-HOME] edge: r16 M13 Offerings counts the offerings and says what the number counts; the catalog lists them and links there with no count', async ({ page }) => {
     await open(page, '#/offerings');
     const said = view(page).locator('[data-off-counts]');
     await expect(said).toContainText(/^You can add /, { timeout: 30_000 });
-    const a = (await said.innerText()).trim();
     await open(page, '#/build/catalog');
-    // the same counts from the one selector; the catalog names the page its Not available to you section is on (r17 M9)
-    await expect(view(page).locator('[data-off-counts]'), 'the catalog says the same sentence').toHaveText(a.replace(/Not available to you\.$/, 'Not available to you on Offerings.'), { timeout: 30_000 });
-    const all = a.match(/of the (\d+) offerings|all (\d+) offerings/)!;
-    await expect(view(page).locator('#bk-of .more')).toHaveText(all[1] ?? all[2]);
+    // one figure, one place: the catalog lists the offerings and links to Offerings for how many, with no number of its own
+    const sec = view(page).locator('section[aria-labelledby="bk-of"]');
+    await expect(sec.locator('[data-bk-off]').first()).toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-off-counts]'), 'the catalog counts no offerings').toHaveCount(0);
+    await expect(sec.locator('a[href="#/offerings"]')).toHaveText('See every offering in Offerings');
   });
 });

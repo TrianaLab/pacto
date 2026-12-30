@@ -291,7 +291,8 @@ test.describe('UC-METRICS', () => {
     const t = await view(page).innerText();
     // the fraction may sit on the line under its percentage (a tile: "75%" over "39 of 111 fully described")
     const bad = [...t.matchAll(/(\d+)%(?:(?!\d+%)[\s\S]){0,40}?\b(\d+) of (\d+)\b/g)].filter(([, p, a, b]) => +b > 0 && Math.abs(+p - Math.round((100 * +a) / +b)) > 1).map((m) => m[0]);
-    expect(t, 'completeness draws a percentage beside its fraction').toMatch(/\d+%[\s,·]+\d+ of \d+/);
+    // W1 text diet (one figure, one place): completeness is its share in words, its judged services are counted where they are listed
+    expect(t, 'completeness draws its share and what it is a share of').toMatch(/\d+%[\s·]+of judged services fully described/);
     expect(bad, 'percentages that disagree with their fraction').toEqual([]);
   });
 });
@@ -581,7 +582,8 @@ test.describe('UC-VERSION-HISTORY', () => {
     expect(ends.length, 'the history groups its revisions').toBeGreaterThan(1);
     expect(ends.filter((e) => !e), 'every group dated').toEqual([]);
     expect(ends, 'the groups run newest first').toEqual([...ends].sort().reverse());
-    const win = (await sec.getByText(/^Window \d{4}/).first().innerText()).match(/\d{4}-\d\d-\d\d/g) ?? [];
+    // the window is the strip's own (DrawStrip's name: "…; window <start> to <end>."), the text diet drew no Window line
+    const win = ((await sec.getByRole('img', { name: /^History of / }).first().getAttribute('aria-label')) ?? '').match(/window (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)/)?.slice(1) ?? [];
     expect(win[1], 'the window ends on the newest revision').toBe(ends[0]);
     expect(day(await sec.getByRole('slider', { name: 'Start of the range' }).getAttribute('aria-valuetext')), 'the strip starts where the window starts').toBe(win[0]);
     expect(day(await sec.getByRole('slider', { name: 'End of the range' }).getAttribute('aria-valuetext')), 'the strip ends where the window ends').toBe(win[1]);
