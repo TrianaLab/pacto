@@ -471,7 +471,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 		"--traces", demoTraces)
 	defer func() { _ = session.Close() }()
 
-	// pacto_fleet_search returns all 46 services (the five the dashboard redesign seeds: checkout-api, ledger-sync, payments-api, refunds-worker and support-portal), the empty newsletter-service contract, the golden path, the second provider and the security scanning offering included
+	// pacto_fleet_search returns all 45 services (the five the dashboard redesign seeds: checkout-api, ledger-sync, payments-api, refunds-worker and support-portal), the empty newsletter-service contract, the golden path, the second provider and the security scanning offering included
 	searchRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{
 		Name:      "pacto_fleet_search",
 		Arguments: map[string]any{"detail": "full"}, // every service, past the summary cap
