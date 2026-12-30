@@ -88,6 +88,25 @@ export function routes() {
 export const FLOW = /^#\/(build\/new|build\/service|build\/path\?focus|sources\/connect|sources\/add-cluster|offerings\/[^/?]+\/create)|[?&](declare|accept|edit|connect)=1|[?&]step=/;
 export const shardOf = () => (process.env.SHARD || '0/1').split('/').map(Number);
 
+// path-graph's parts: parts(seeds, modes, n, route, heavy, heavySeeds) is the [flow, mode, seeds] pairs of each of n
+// parts. A pair is a flow (route(seed)) in one mode: its seeds walk in one part, so they share that mode's edges. The
+// pairs run mode by mode, so each part holds flows of every mode (walked flow-first with n a multiple of the four modes,
+// every part had one mode only, and the settled ones carried all the work). A heavy pair (heavy(flow, mode)) splits into
+// groups of heavySeeds seeds and walks alone in its part: a light pair beside it ran a builder part past its deadline;
+// the light pairs fill the parts no heavy pair holds, by seed count (the most seeds first, each to the least loaded
+// part), or every n-th pair when there are more heavy pairs than parts. Every (seed, mode) is in exactly one part
+// (paths-lib.test.mjs), the same one on every run for the same seeds.
+export function parts(seeds, modes, n, route, heavy, heavySeeds) {
+  const S = [...new Set(seeds)].sort(); const flows = [...new Set(S.map(route))].sort();
+  const chunks = (xs, k) => Array.from({ length: Math.ceil(xs.length / k) }, (_, i) => xs.slice(i * k, i * k + k));
+  const all = modes.flatMap((m) => flows.flatMap((f) => { const ss = S.filter((s) => route(s) === f); return (heavy(f, m) ? chunks(ss, heavySeeds) : [ss]).map((g) => [f, m, g]); }));
+  const H = all.filter(([f, m]) => heavy(f, m)), L = all.filter(([f, m]) => !heavy(f, m));
+  if (n <= H.length) return Array.from({ length: n }, (_, k) => [...H, ...L].filter((_, i) => i % n === k));
+  const out = [...H.map((p) => [p]), ...Array.from({ length: n - H.length }, () => [])]; const load = Array(n - H.length).fill(0);
+  L.map((p, i) => [p, i]).sort((x, y) => y[0][2].length - x[0][2].length || x[1] - y[1]).forEach(([p, i]) => { const k = load.indexOf(Math.min(...load)); load[k] += p[2].length; out[H.length + k].push([p, i]); });
+  return out.map((ps, k) => (k < H.length ? ps : ps.sort((x, y) => x[1] - y[1]).map(([p]) => p)));
+}
+
 // scanRoutes(cat): open every route (route map and extra routes) at 1440 in ?live=0 once its data settled, read the
 // findings of one owned category, open every fold and read again. Returns finding strings "<route id> <hash>: <el> <msg>".
 // layout: true reads the layout categories (window.__vqaLayoutCats) at 1280x800, 1440x900 and 390x844 instead, opens

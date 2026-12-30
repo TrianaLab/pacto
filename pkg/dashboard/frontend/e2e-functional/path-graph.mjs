@@ -26,7 +26,7 @@
 import fs from 'fs';
 import path from 'path';
 import * as ENV from './env.mjs';
-import { browser, pool, finish, routes, shardOf, FLOW, KD } from './paths-lib.mjs';
+import { browser, pool, finish, routes, shardOf, parts, FLOW, KD } from './paths-lib.mjs';
 
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
@@ -136,9 +136,10 @@ async function apply(p, a) {
   const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; /* an alike control's copy by its own identity first: a replay places the same service, so the controls named after it are there again */ if (dk && /\|a service to call /.test(key)) { const d = st.filter((x) => x.dk === dk); if (d.length === 1) return d[0].el; } const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; if (nth && c.length) return c[c.length - 1].el; /* a list a live read draws shorter: its last copy of the same control stands in */ const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
   const el = h.asElement(); if (!el) return false; p.lastEl = el;
   if (a.kind === 'select') { await el.evaluate((s, v) => { s.value = v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }, a.opt); return true; }
+  const t0 = Date.now(); let k = 'click';
   await el.scrollIntoViewIfNeeded({ timeout: 2000 }).catch(() => {});
-  await el.click({ timeout: 4000 }).catch(async () => { await el.evaluate((x) => x.click()); });
-  return true;
+  await el.click({ timeout: 4000 }).catch(async () => { k = 'click-fallback'; await el.evaluate((x) => x.click()); });
+  tally(k, Date.now() - t0); return true;
 }
 // stable(p): the state once two reads 300 ms apart agree (at most 2 s): a list a late read collapses (a pick that folds its
 // cards) is no state whose controls a replay could find again
@@ -288,7 +289,7 @@ async function walk(B, seed, mode) {
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
     const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
-    await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); } }));
+    await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); tally('idle', 100); } }));
     for (const w of ws) await w.p.close2();
     // the proof that an alike control's copies are one edge: its first and its last copy reach the same signature
     for (const l of mine.filter((x) => x.alike)) { const f = l.alike.of, same = f.out && l.out && (f.settled && l.settled ? f.settled === l.settled : f.out.replace(/ #\d+/g, '') === l.out.replace(/ #\d+/g, '')); /* the state each copy settles on: a placed service's panel opens once its read answers, sooner for one read before */
@@ -302,19 +303,18 @@ async function walk(B, seed, mode) {
 // ---- discovery: flow links on the hubs and on every seed's first screen ----
 // where a part's page time goes (paths.txt's # page time line): each page method's total seconds and calls; evaluate holds
 // quick, settle, findings and every sense, waitForTimeout<ms> the fixed waits
-const PROF = new Map(); const prof = (p) => { for (const m of ['open', 'soft', 'quick', 'settle', 'findings', 'waitForTimeout', 'evaluate']) { const f = p[m].bind(p); p[m] = async (...a) => { const t = Date.now(); try { return await f(...a); } finally { const k = m === 'waitForTimeout' ? m + a[0] : m; const v = PROF.get(k) || [0, 0]; v[0] += Date.now() - t; v[1]++; PROF.set(k, v); } }; } return p; };
+// click (Playwright's click with its actionability waits) and click-fallback (one that timed out and was dispatched), and
+// idle: a walker waiting for an edge while the others expand theirs
+const PROF = new Map(); const tally = (k, ms) => { const v = PROF.get(k) || [0, 0]; v[0] += ms; v[1]++; PROF.set(k, v); }; const prof = (p) => { for (const m of ['open', 'soft', 'quick', 'settle', 'findings', 'waitForTimeout', 'evaluate']) { const f = p[m].bind(p); p[m] = async (...a) => { const t = Date.now(); try { return await f(...a); } finally { const k = m === 'waitForTimeout' ? m + a[0] : m; const v = PROF.get(k) || [0, 0]; v[0] += Date.now() - t; v[1]++; PROF.set(k, v); } }; } return p; };
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', '#/services/legacy-billing' /* a found service: its Describe it in a contract is the builder's adopt door */, ...seeds.keys()];
   await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
 const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
 if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
-// a part takes every SN-th (flow, mode) pair: the seeds of one flow (ROUTE) walk a mode in one part, so they share that
-// mode's edges. The pairs run mode by mode, so each part holds flows of every mode: walked flow-first with SN a multiple of
-// the four modes, every part had one mode only, and the settled ones (the whole graph) carried all the work
-const flows = [...new Set(SEEDS.map((s) => ROUTE(s)))].sort();
-// the heavy pairs first, one to a part: a settled walk of the builder or of Path to production takes a thousand edges, and
-// two of them in one part ran it out of time; every other pair fills the parts after them
+// a part's (flow, mode) pairs come from parts() in paths-lib.mjs: the heavy pairs first, one to a part (a settled walk of
+// the builder or of Path to production takes a thousand edges, and two of them in one part ran it out of time); every
+// other pair fills the parts after them
 const HEAVY = /^\/(build\/(service|path)|services\/)/;
 const heavy = (f, m) => m.startsWith('settled') && HEAVY.test(f);
 // a heavy flow with many seeds (the builder's ?add=<offering>, one per catalog entry) splits into groups of HEAVY_SEEDS,
@@ -325,18 +325,15 @@ const HEAVY_SEEDS = 2;
 // (each environment and gate it focuses draws its own controls) passed 60 on a walk that ended in 11 minutes; a runaway
 // signature brings thousands. Each walk's summary in paths.txt says its busiest signature's count
 const SIG_BOUND = +process.env.PG_SIG_BOUND || 300;
-const chunks = (xs, n) => Array.from({ length: Math.ceil(xs.length / n) }, (_, i) => xs.slice(i * n, i * n + n));
-const all0 = MODES.flatMap((m) => flows.flatMap((f) => { const ss = SEEDS.filter((s) => ROUTE(s) === f); return (heavy(f, m) ? chunks(ss, HEAVY_SEEDS) : [ss]).map((g) => [f, m, g]); }));
-const pairs = [...all0.filter(([f, m]) => heavy(f, m)), ...all0.filter(([f, m]) => !heavy(f, m))];
-// a heavy pair walks alone in its part: a light pair beside it ran a builder part past its deadline; the light pairs fill
-// the parts no heavy pair holds (every SN-th pair when there are more heavy pairs than parts)
-const H = all0.filter(([f, m]) => heavy(f, m)).length;
-// the light pairs fill the parts no heavy pair holds, by seed count (the most seeds first, each to the least loaded part)
-const lightOf = (sh) => { const load = Array(SN - H).fill(0), at = new Map(); pairs.slice(H).map((p, i) => [p, i]).sort((x, y) => y[0][2].length - x[0][2].length || x[1] - y[1]).forEach(([p, i]) => { const k = load.indexOf(Math.min(...load)); load[k] += p[2].length; at.set(i, k); }); return pairs.slice(H).filter((_, i) => at.get(i) === sh - H); };
-const mine = SN > H ? (SH < H ? [pairs[SH]] : lightOf(SH)) : pairs.filter((_, i) => i % SN === SH);
+const mine = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS)[SH];
 const units = mine.flatMap(([, m, g]) => g.map((s) => [s, m]));
 let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
-await Promise.all(units.map(([s, m]) => slot(() => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); })));
+const walk1 = (s, m) => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); };
+// a heavy pair's seeds walk one after the other in one slot: each heavy walk takes PG_WALKERS + 2 pages, and the two seeds
+// of a heavy group walked at once put eight pages on a two-core runner (part 50 of 192: 568 edges unvisited, a soft reset
+// 3 s and a fresh document 47 s where a part with one heavy walk took 0.4 s and 18 s). They share their mode's edges
+// either way, so the second walks only what the first did not reach
+await Promise.all(mine.map(([f, m, g]) => (heavy(f, m) ? slot(async () => { for (const s of g) await walk1(s, m); }) : Promise.all(g.map((s) => slot(() => walk1(s, m)))))));
 clearInterval(beat);
 await B.close();
 const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
