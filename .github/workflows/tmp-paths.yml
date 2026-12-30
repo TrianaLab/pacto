@@ -1,0 +1,66 @@
+# TEMPORARY (fix/681-paths-split): the heaviest path-graph parts of PR #681's sample, before and after; removed before merge
+name: tmp-paths
+on:
+  push:
+    branches: [fix/681-paths-split]
+permissions:
+  contents: read
+jobs:
+  dashboard-functional-paths:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.leg == 'detectors' && 75 || matrix.leg == 'paths' && 85 || 45 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: [{leg: paths, shard: 2, of: 192}, {leg: paths, shard: 10, of: 192}, {leg: paths, shard: 18, of: 192}, {leg: paths, shard: 26, of: 192}, {leg: paths, shard: 42, of: 192}, {leg: paths, shard: 50, of: 192}, {leg: paths, shard: 146, of: 192}]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      # Chromium's system libraries, cached; see .github/actions/playwright-deps.
+      - name: Playwright system libraries
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
+      - name: Functional checks over the built WASM demo
+        if: matrix.leg != 'detectors' && matrix.leg != 'paths'
+        timeout-minutes: 35
+        env:
+          FN_GREP: ''
+          FN_SPECS: ${{ matrix.specs }} # a journeys shard's spec files, dealt by their recorded times (tests/ciselect journeyShards)
+        run: make test-browser-functional FN_LEG=${{ matrix.leg }} FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Every edge of every flow over the built WASM demo
+        if: matrix.leg == 'paths'
+        timeout-minutes: 75
+        env:
+          JOB_TIMEOUT: '4200' # run.sh's job cap, 70 minutes; a part stops itself 5 minutes inside it, and what it has not taken by then stays unvisited and fails it
+          PG_WALKERS: '2' # pages that take one walk's edges from one queue
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Detector suite over the built WASM demo
+        if: matrix.leg == 'detectors'
+        timeout-minutes: 65
+        env:
+          FAST: '1'
+          P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
+        run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
+      - name: Upload crawl report and traces
+        if: failure() || matrix.leg == 'paths' || matrix.leg == 'detectors' # path-graph's paths.txt is its coverage record and a detector shard's .meta files its job times (run.sh job-times), kept when they pass too
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-${{ matrix.leg }}-${{ strategy.job-index }}
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out
+            pkg/dashboard/frontend/test-results
+          include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
