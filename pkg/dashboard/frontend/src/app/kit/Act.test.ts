@@ -103,6 +103,25 @@ describe('kit Act: a shared reason is never a dangling reference (R7-12)', () =>
     expect(shared.querySelector('[data-act-why]'), 'not said twice').toBeNull();
     expect(holder.querySelector('#cf-why-y')).not.toBeNull();
   });
+  // path graph (run 52754829273): a builder Review pointed at the sentence another control said first; that control's
+  // reason lifted, its sentence went, and Review stood disabled naming an element no longer there (disabled, says nothing)
+  it('says its reason itself once the sentence it pointed at goes, whoever drew it', async () => {
+    const why = 'Give every block the values it needs before you review the change.';
+    const host = document.createElement('main'); host.innerHTML = `<p id="before">${why}</p>`; document.body.append(host);
+    const d = document.createElement('div'); host.append(d);
+    apps.push(mount(Act, { target: d, props: { children: label, action: 'local', why, 'data-x': 'r' } as never })); flushSync();
+    await Promise.resolve(); flushSync();
+    const b = d.querySelector<HTMLButtonElement>('button[data-x]')!;
+    const live = () => { const by = b.getAttribute('aria-describedby'); const e = by ? document.getElementById(by) : null; return e && !e.closest('[hidden]') ? e.textContent : null; };
+    expect(b.getAttribute('aria-describedby'), 'points at the sentence said before it').toBe('before');
+    host.querySelector('#before')!.remove();
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect(live(), 'says it itself once that sentence went').toBe(why);
+    host.prepend(Object.assign(document.createElement('p'), { id: 'again', textContent: why }));
+    const s2 = document.createElement('section'); s2.hidden = true; host.append(s2);
+    await new Promise((r) => setTimeout(r, 0)); flushSync();
+    expect(live(), 'still said').toBe(why);
+  });
   it('no control in the app names a reason id that nothing renders (every whyShared names a whyId)', async () => {
     const { readFileSync, readdirSync, statSync } = await import('node:fs');
     const { join } = await import('node:path');
