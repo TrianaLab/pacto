@@ -2,6 +2,7 @@ package delivery
 
 import (
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -187,5 +188,27 @@ func TestPlanRefusalsServed(t *testing.T) {
 	}
 	if a := AnswerPlan(p, ClassHuman, StageSpec{}); len(a.Refusals) != len(want) {
 		t.Fatalf("%+v", a.Refusals)
+	}
+}
+
+// A sentence a person reads never carries a conflict's raw code: PlanNext and
+// the Stage's progress say a "Code: message" conflict by its refusal's words
+// (conflictRefusal), whichever code the catalog holds or does not hold.
+func TestConflictSentencesCarryNoCode(t *testing.T) {
+	rawCode := regexp.MustCompile(`\b[A-Z][a-z0-9]+(?:[A-Z][a-z0-9]+)+:`)
+	codes := []string{"ChangeWindowClosed", "NotACatalogCode"}
+	for _, e := range refusal.Catalog() {
+		codes = append(codes, string(e.Code))
+	}
+	for _, c := range codes {
+		p := Plan{Predicted: PredictRejected, Conflicts: []string{c + ": reason: give one"}}
+		for _, line := range PlanNext(p, ClassHuman, StageSpec{}) {
+			if rawCode.MatchString(line) {
+				t.Fatalf("%s: PlanNext says the raw code: %q", c, line)
+			}
+		}
+		if got := conflictRefusal(p.Conflicts[0]).Message; got != "Give one." {
+			t.Fatalf("%s: %q", c, got)
+		}
 	}
 }
