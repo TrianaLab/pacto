@@ -412,6 +412,24 @@ func inScope(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 }
 
 func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
+	if s.Env != "" {
+		// a scope narrowed to an environment is the same scope's services that run there: the scope without it is read
+		// once (memoized) and every environment's services come from one index of the targets, so a page asking each
+		// environment's figure walks the fleet once, never once per environment (stress fleet-env x100: 42 reads at
+		// about 190 ms each on the WASM engine, each re-reading every service and every target)
+		base := s
+		base.Env = ""
+		svcs, err := inScope(q, base, declaration)
+		if err != nil {
+			return nil, err
+		}
+		running, err := runningByEnv(q)
+		if err != nil {
+			return nil, err
+		}
+		in := running[s.Env]
+		return slices.DeleteFunc(svcs, func(k string) bool { return !in[k] }), nil
+	}
 	svcs, err := entityKeys(q, fleet.ServicesFilter(fleet.EntityFilter{Audience: audience(s), BusinessDomain: s.Domain, Cluster: s.Cluster}, declaration))
 	if err == nil && s.Service != "" {
 		snap := q.SnapshotForSerialization()
@@ -420,21 +438,33 @@ func inScope0(q *fleet.Query, s Scope, declaration string) ([]string, error) {
 			return sv == nil || sv.Name != s.Service
 		})
 	}
-	if err != nil || s.Env == "" {
-		return svcs, err
+	return svcs, err
+}
+
+// runningByEnv is, per environment, the services one of whose targets runs there (a service is in an environment when
+// one of its targets runs there), read once per snapshot.
+func runningByEnv(q *fleet.Query) (map[string]map[string]bool, error) {
+	type answer struct {
+		m   map[string]map[string]bool
+		err error
 	}
-	// a service is in an environment when one of its targets runs there
-	targets, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}, Environment: s.Env})
-	if err != nil {
-		return nil, err
-	}
-	snap, running := q.SnapshotForSerialization(), map[string]bool{}
-	for _, k := range targets {
-		if t := snap.Targets[fleet.TargetKey(k)]; t != nil {
-			running[string(t.ServiceKey)] = true
+	a := q.Memo("runningByEnv", func() any {
+		targets, err := entityKeys(q, fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}})
+		if err != nil {
+			return answer{err: err}
 		}
-	}
-	return slices.DeleteFunc(svcs, func(k string) bool { return !running[k] }), nil
+		snap, m := q.SnapshotForSerialization(), map[string]map[string]bool{}
+		for _, k := range targets {
+			if t := snap.Targets[fleet.TargetKey(k)]; t != nil && t.Environment != "" {
+				if m[t.Environment] == nil {
+					m[t.Environment] = map[string]bool{}
+				}
+				m[t.Environment][string(t.ServiceKey)] = true
+			}
+		}
+		return answer{m: m}
+	}).(answer)
+	return a.m, a.err
 }
 
 // audience is the services of s's teams, nil for every service.

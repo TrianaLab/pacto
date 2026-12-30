@@ -61,3 +61,50 @@ func twoTeams(t *testing.T, q *fleet.Query) (owner map[string]string, a, b strin
 	t.Fatal("the generated fleet has no two services of different teams")
 	return nil, "", ""
 }
+
+// TestEnvScopeIsTheScopeRunningThere holds an environment-scoped population (read through one index of the targets per
+// snapshot, never a walk of the fleet per environment) equal to its definition: the same scope's services, each of which
+// has a target the fleet lists in that environment, for every environment a target names, with and without a team.
+func TestEnvScopeIsTheScopeRunningThere(t *testing.T) {
+	q := genQuery(t, 40)
+	owner, a, _ := twoTeams(t, q)
+	snap := q.SnapshotForSerialization()
+	envs := map[string]bool{"no-such-env": true}
+	for _, tg := range snap.Targets {
+		if tg.Environment != "" {
+			envs[tg.Environment] = true
+		}
+	}
+	if len(envs) < 2 {
+		t.Fatal("the generated fleet names no environment")
+	}
+	held := 0
+	for env := range envs {
+		for _, team := range []string{"", owner[a]} {
+			tks, err := q.EntityKeys(fleet.EntityFilter{Kinds: []fleet.EntityKind{fleet.KindTarget}, Environment: env})
+			if err != nil {
+				t.Fatal(err)
+			}
+			running := map[string]bool{}
+			for _, k := range tks {
+				running[string(snap.Targets[fleet.TargetKey(k)].ServiceKey)] = true
+			}
+			base, err := facts.Compute(facts.Input{Q: q}, "services", facts.Scope{Team: team})
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := slices.DeleteFunc(base.Rows, func(k string) bool { return !running[k] })
+			got, err := facts.Compute(facts.Input{Q: q}, "services", facts.Scope{Team: team, Env: env})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(got.Rows, want) {
+				t.Errorf("services in %s (team %q): %v, want %v", env, team, got.Rows, want)
+			}
+			held += len(got.Rows)
+		}
+	}
+	if held == 0 {
+		t.Error("no environment holds a service: the test compares nothing")
+	}
+}
