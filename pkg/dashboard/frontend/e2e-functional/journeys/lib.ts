@@ -49,7 +49,9 @@ export const test = base.extend<{ guard: void }>({
     const open: string[] = [];
     // copy lint where the journey ends: each hit is keyed "<hash path> lint:<rule>" and known-defects.yaml lint: names the
     // DEFECTS.md row of the finding it is (match over the key, got over the sample), never the use case
-    const c = page.isClosed() ? null : await page.evaluate(COPY).catch(() => null);
+    // the page words what it drew in the next frame (kit/post.ts humanizeText runs in a requestAnimationFrame): a drill the
+    // journey's last click opened is read once that frame has passed, never as it was first drawn
+    const c = page.isClosed() ? null : await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())))).then(() => page.evaluate(COPY)).catch(() => null);
     // a test that breaks the page on purpose names the copy it expects (annotation allow-lint: <regex over the key>)
     const allowLint = test.info().annotations.filter((a) => a.type === 'allow-lint').map((a) => new RegExp(a.description || '^$'));
     if (c) {
