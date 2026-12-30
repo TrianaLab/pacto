@@ -320,7 +320,10 @@ async function signin(_c: Case, answer: Case | null): Promise<Seen> {
   const f = g.querySelector<HTMLInputElement>('#signin-token')!;
   typeIn(f, answer ? '' : 'a-token'); leave(f); await settle();
   const why = g.querySelector('[data-form-why]');
-  return { said: why?.isConnected ? why.textContent!.trim() : '', invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: disabled(g.querySelector('button[type=submit]')) };
+  // the pristine rule (kit/validation form): a token not given yet never disables Sign in; the press starts nothing
+  const said = why?.isConnected ? why.textContent!.trim() : '';
+  const ev = new Event('submit', { cancelable: true }); const fm = g.querySelector('form')!; const signedIn = vi.fn(); fm.addEventListener('submit', signedIn); fm.dispatchEvent(ev);
+  return { said, invalid: f.getAttribute('aria-invalid') === 'true', confirmOff: !disabled(g.querySelector('button[type=submit]')) && ev.defaultPrevented && !signedIn.mock.calls.length };
 }
 
 // presence (required()): an offering's binding, a value its picked adapter requires; the plan judges every other value

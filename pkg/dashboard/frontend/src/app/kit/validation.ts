@@ -4,17 +4,18 @@ import { CHECKING } from './words.ts';
 // field, the enabled state of every action that uses the input (Copy, Review, Publish: each an Act or a Identifier given
 // `why`) and the Review itself, which lists every reason the form would refuse later. A disabled action always shows its
 // reason beside it (kit/Act.svelte).
-export type Rule = [field: string, failing: unknown, why: string];
+// pending: a required value not given yet (required()), which the pristine rule says as a hint, never a hold
+export type Rule = [field: string, failing: unknown, why: string, pending?: boolean];
 // the reason a form holds while its field check (kit/fieldCheck.svelte.ts) has not answered lives in kit/words.ts, so the
 // shell's Act reads it without this module (TestFirstLoadBudget)
 export { CHECKING };
 // invalid: a field's aria-invalid, from the same result, once shown (left, typed in or tried) (fields.arch.test.ts: no field states its invalidity any other way)
-export type Validation = { ok: boolean; why: string; of: (field: string) => string; invalid: (field: string, shown?: boolean) => 'true' | undefined; reasons: { field: string; why: string }[] };
+export type Validation = { ok: boolean; why: string; of: (field: string) => string; invalid: (field: string, shown?: boolean) => 'true' | undefined; reasons: { field: string; why: string; pending?: boolean }[] };
 
 // validation: the first failing rule of each field is its message; why is the first of them all ('' when the form holds)
 export function validation(rules: Rule[]): Validation {
-  const reasons: { field: string; why: string }[] = [];
-  for (const [field, failing, why] of rules) if (failing && !reasons.some((r) => r.field === field)) reasons.push({ field, why });
+  const reasons: Validation['reasons'] = [];
+  for (const [field, failing, why, pending] of rules) if (failing && !reasons.some((r) => r.field === field)) reasons.push(pending ? { field, why, pending } : { field, why });
   const of = (f: string) => reasons.find((r) => r.field === f)?.why ?? '';
   return { ok: !reasons.length, why: reasons[0]?.why ?? '', of, invalid: (f, shown = true) => (of(f) && shown ? 'true' : undefined), reasons };
 }
@@ -56,13 +57,16 @@ export const valueOr = (typed: string, suggestion: string) => typed.trim() || su
 
 // formResult (round 3 M3, RC05): the one result of a form, its required (and conditional) fields counted: a rule holds a
 // required field that is empty or a conditional one whose condition holds and whose value is empty.
-export const required = (field: string, value: unknown, what: string, when = true): Rule => [field, when && !String(value ?? '').trim(), `Give ${what}.`];
+export const required = (field: string, value: unknown, what: string, when = true): Rule => [field, when && !String(value ?? '').trim(), `Give ${what}.`, true];
 export const formResult = (rules: Rule[]): Validation => validation(rules);
 
 // use:form={result}: the one way a form says its result. Every control inside that uses the input (a submit, a Copy, a
-// Continue, a Review: marked data-form-uses, plus every submit button) is disabled while the result refuses, with the
-// reason naming the field beside it (data-form-why, the first refusal), every field the result names is aria-invalid, and
-// a submit is stopped. A form without use:form fails forms.lint.test.ts.
+// Continue, a Review: marked data-form-uses, plus every submit button) is disabled while a refusal holds it, with the
+// reason naming the field beside it (data-form-why, the first refusal), every field the result names is aria-invalid once
+// shown, and a submit the result refuses is stopped. The pristine rule (pristine/press above) holds here too: a required
+// value not given yet (required(), pending) never disables the action. It is a hint (role=status, data-pending) until
+// the person presses the action, which then starts nothing and says it as the alert, its field brought into view.
+// A form without use:form fails forms.lint.test.ts.
 let forms = 0;
 export function form(node: HTMLElement, v: Validation) {
   let cur = v, tried = false;
@@ -73,15 +77,19 @@ export function form(node: HTMLElement, v: Validation) {
   why.className = 'more'; why.dataset.formWhy = ''; why.id = `fw-${++forms}`;
   const apply = () => {
     node.dataset.form = cur.ok ? 'ok' : 'refused';
+    const hold = cur.reasons.find((r) => !r.pending), held = !!hold || cur.why === CHECKING;
     const uses = [...node.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('[data-form-uses], button[type=submit]')];
     for (const u of uses) {
-      if (u instanceof HTMLButtonElement) u.disabled = !cur.ok;
+      if (u instanceof HTMLButtonElement) u.disabled = held;
       // a check still running is a moment's wait: the control says it is busy (aria-busy) while it holds
       if (cur.why === CHECKING) { u.setAttribute('aria-busy', 'true'); u.dataset.formChecking = ''; } else if ('formChecking' in u.dataset) { delete u.dataset.formChecking; u.removeAttribute('aria-busy'); }
-      else if (!cur.ok) u.setAttribute('aria-disabled', 'true'); else u.removeAttribute('aria-disabled');
+      else if (held) u.setAttribute('aria-disabled', 'true'); else u.removeAttribute('aria-disabled');
       if (!cur.ok) u.setAttribute('aria-describedby', why.id); else if (u.getAttribute('aria-describedby') === why.id) u.removeAttribute('aria-describedby');
     }
-    why.textContent = cur.why;
+    // a pending value left before any press is a hint; once pressed, or beside a hold, the reason is the alert
+    const hint = !held && !tried && !cur.ok;
+    why.textContent = hold?.why ?? cur.why;
+    if (hint) { why.setAttribute('role', 'status'); why.dataset.pending = ''; } else { if (cur.ok || held) why.removeAttribute('role'); else why.setAttribute('role', 'alert'); delete why.dataset.pending; }
     const last = uses.at(-1);
     // R4-13 (RC05): each message once, at its field. When the field already shows the first refusal (its own message,
     // .ferr), the action points at that message instead of repeating it beside itself
