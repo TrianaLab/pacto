@@ -54,18 +54,20 @@ func SameTeam(a, b string) bool {
 
 // SameOwnerKey reports whether two owner keys name one owner: the same kind, and for a team the same TeamName (RC38: one
 // comparison rule for every team key, whoever spelled it), for a DRI the same value.
-func SameOwnerKey(a, b string) bool {
-	ka, ea := ParseOwnerKey(a)
-	kb, eb := ParseOwnerKey(b)
+func SameOwnerKey(a, b string) bool { return OwnerKeyIdentity(a) == OwnerKeyIdentity(b) }
+
+// OwnerKeyIdentity is the owner a key names, comparable: the same kind, a team's value in TeamName's form, a DRI's
+// as written, and a key that does not parse as itself (Kind empty, never equal to a parsed key's). Two keys name one
+// owner exactly when their identities are equal (SameOwnerKey), so an index keyed by it finds every spelling of one.
+func OwnerKeyIdentity(key string) OwnerKey {
+	k, err := ParseOwnerKey(key)
 	switch {
-	case ea != nil || eb != nil:
-		return a == b
-	case ka.Kind != kb.Kind:
-		return false
-	case ka.Kind == OwnerKindTeam:
-		return TeamName(ka.Value) == TeamName(kb.Value)
+	case err != nil:
+		return OwnerKey{Value: key}
+	case k.Kind == OwnerKindTeam:
+		k.Value = TeamName(k.Value)
 	}
-	return ka.Value == kb.Value
+	return k
 }
 
 // externalOwnerPrefix marks an owner team that is an external system's vendor: owner.team external/stripe names Stripe.

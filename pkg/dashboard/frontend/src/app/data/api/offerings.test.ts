@@ -140,6 +140,19 @@ describe('the catalog read', () => {
     expect(entities.mock.calls.filter(([p]) => (p as { consumable?: boolean }).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
   });
 
+  // the catalog's rows are looked up, never listed (the cards and folds page the served facts): they are read whole, so no
+  // offering past a first page is missed and no read is a page whose total a label would owe (stress offerings at x1000)
+  it('reads the declared catalog whole, in the server\'s largest pages', async () => {
+    const row = (k: string) => ({ kind: 'offering', key: k, label: k, owner: 'infra' });
+    entities.mockImplementation(async (p: Record<string, unknown>) => {
+      if (p.template || p.declaration || p.consumable) return list([]);
+      return p.offset ? list([row('o500')], { total: 501 }) : list(Array.from({ length: 500 }, (_, i) => row(`o${i}`)), { total: 501 });
+    });
+    const c = await catalog();
+    expect([c.offerings.length, c.offTotal, c.partial]).toEqual([501, 501, false]);
+    expect(entities.mock.calls.filter(([p]) => !(p as Record<string, unknown>).template && !(p as Record<string, unknown>).declaration && !(p as Record<string, unknown>).consumable)).toEqual([[expect.objectContaining({ limit: 500 })], [expect.objectContaining({ limit: 500, offset: 500 })]]);
+  });
+
   it('reads every offering\'s facts only when the catalog\'s one page holds them all', async () => {
     const use = { consumer: { key: 'a', label: 'a', status: 'Compliant' } };
     detail.mockResolvedValue({ entity: { kind: 'offering' }, offering: { consumers: { items: [use] }, availability: { byEnvironment: [{ environment: 'prod', state: 'available' }] } } });

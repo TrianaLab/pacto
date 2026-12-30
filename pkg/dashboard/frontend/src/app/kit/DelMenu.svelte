@@ -20,6 +20,7 @@
   import { ApiError, personLine } from '../data/errors.ts';
   import { createBlockFlow } from '../data/blockFlow.svelte.ts';
   import ChangeFlow from './ChangeFlow.svelte';
+  import Act from './Act.svelte';
   import { when } from './acting.ts';
   import { cliOf, delOwner, mayDel, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
@@ -92,7 +93,7 @@
     const why = (p.needsPersonWhy ?? '').split('; ');
     return personLine({ needsPerson: p.needsPerson, needsPersonWhy: (p.needsPerson ?? []).map((c, k) => (c === 'DestructiveNeedsPerson' ? `it ${i.verb.toLowerCase()}s the ${i.kind} ${i.name}, which only a person decides` : why[k])).filter(Boolean).join('; ') });
   };
-  const pick = (e: Event, i: DelItem) => { (e.currentTarget as Element).closest('.ovm')?.removeAttribute('open'); void open(i); };
+  const pick = (e: Event, i: DelItem) => { (e.target as Element).closest('.ovm')?.removeAttribute('open'); void open(i); };
   const fold = $derived(items.length >= 3 || (!!extra && items.length > 0));
 </script>
 
@@ -114,7 +115,7 @@
 <!-- Keep editing goes back to what the removal takes away (above), with nothing to edit: its review plans it again -->
 {#snippet again()}<p class="more" data-del-again>A removal has no fields: review it again to publish it.</p>{/snippet}
 
-{#if flat}{@render extra?.()}{#if mode !== 'ask'}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}{:else}<!-- R13-22 (RC63): who may not remove asks from More too, the one place a destructive action sits, never as the header's lead button -->{#each items.filter((i) => i.change) as i (i.key)}<button type="button" class="ovm-i" data-del-ask={i.key} onclick={(e) => pick(e, i)}>Ask to {askLabel(i).charAt(0).toLowerCase() + askLabel(i).slice(1)}</button>{/each}{/if}
+{#if flat}{@render extra?.()}{#if mode !== 'ask'}{#each items as i (i.key)}<Act action="local" class="ovm-i" data-del={i.key} {busy} onclick={(e) => pick(e, i)}>{i.label}</Act>{/each}{:else}<!-- R13-22 (RC63): who may not remove asks from More too, the one place a destructive action sits, never as the header's lead button -->{#each items.filter((i) => i.change) as i (i.key)}<button type="button" class="ovm-i" data-del-ask={i.key} onclick={(e) => pick(e, i)}>Ask to {askLabel(i).charAt(0).toLowerCase() + askLabel(i).slice(1)}</button>{/each}{/if}
 {:else if mode === 'ask'}{#if items.length}<OwnerLine owner={own} {asks} line={!headed?.()} {sm} {of} />{/if}{#if extra}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra()}</MenuButton>{/if}
-{:else if !fold}{#each items as i (i.key)}<button type="button" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</button>{/each}
-{:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<button type="button" class="ovm-i" data-del={i.key} disabled={busy} aria-busy={busy ? 'true' : undefined} onclick={(e) => pick(e, i)}>{i.label}</button>{/each}</MenuButton>{/if}
+{:else if !fold}{#each items as i (i.key)}<Act action="local" class="btn {i.short ? 'sm' : sm ? 'ph-del sm' : 'ph-del'}" data-del={i.key} {busy} aria-label={i.short ? `${i.short} ${i.name}` : undefined} onclick={() => open(i)}>{i.short ?? i.label}</Act>{/each}
+{:else}<MenuButton label="⋯" aria={of ? `More actions for ${of}` : 'More actions'}>{@render extra?.()}{#each items as i (i.key)}<Act action="local" class="ovm-i" data-del={i.key} {busy} onclick={(e) => pick(e, i)}>{i.label}</Act>{/each}</MenuButton>{/if}

@@ -64,7 +64,7 @@ export function effectiveOf(g: Pick<Gate, 'type' | 'rule' | 'block' | 'threshold
   switch (g.type) {
     case 'readiness': { const n = typeof v?.minScore === 'number' ? v.minScore : th?.minScore; const to = th?.maxScore != null && typeof v?.minScore !== 'number' ? th.maxScore : null; return n == null ? 'unknown' : to != null ? `scores ${n} to ${to}` : `score ${n}`; }
     case 'person': { const who = approversOf(g, v); return who.length ? who.map((w) => (isTeamKey(w) ? teamSaid(w) : w.replace(/^(role|user):/, '$1 '))).join(', ') : 'any person'; }
-    case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : th?.waves; return n == null ? 'unknown' : `${n} waves`; }
+    case 'waves': { const n = typeof v?.waves === 'number' ? v.waves : th?.waves; return n == null ? 'unknown' : `moves in ${n} waves`; }
     case 'budget': return th?.budgetMin == null ? 'unknown' : `${th.budgetMin}% left`;
     case 'soak': return th?.window || 'unknown';
     // R6-05: a change window reads its days, hours and time zone, never "on"

@@ -129,6 +129,7 @@ async function apply(p, a) {
       if (!vis(x) || x.readOnly || x.disabled || x.value) continue; const k = x.dataset.cff || x.name || ''; const v = V[k] || (x.type === 'number' ? '1' : x.type === 'email' ? 'walk@acme.example' : x.type === 'url' ? 'https://example.com' : 'walk-x');
       const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(x), 'value').set; set.call(x, v); x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); x.dispatchEvent(new Event('blur', { bubbles: true })); } }); return true; }
   if (a.kind === 'signin') { await p.locator('#pacto-signin button.primary').first().click({ timeout: 4000 }); return true; }
+  if (a.kind === 'goto') { if (await p.writes()) await p.open(a.hash); else await p.soft(a.hash); return true; }
   // by its key; else by its data-* identity, when its label names a state that changed since (a pick "Already in your catalog")
   const h = await p.evaluateHandle(({ key, nth, dk }) => { const st = window.__pgLast; if (!st) return null; /* an alike control's copy by its own identity first: a replay places the same service, so the controls named after it are there again */ if (dk && /\|a service to call /.test(key)) { const d = st.filter((x) => x.dk === dk); if (d.length === 1) return d[0].el; } const c = st.filter((x) => x.k === key); if (c[nth]) return c[nth].el; if (nth && c.length) return c[c.length - 1].el; /* a list a live read draws shorter: its last copy of the same control stands in */ const d = dk ? st.filter((x) => x.dk === dk) : []; return d.length === 1 ? d[0].el : null; }, a);
   const el = h.asElement(); if (!el) return false; p.lastEl = el;
@@ -148,12 +149,12 @@ const lines = []; if (process.env.PG_TRACE) { const push = lines.push.bind(lines
 const FAILS = new Map(); let transitions = 0;
 // the edges of each mode, shared by the seeds of this part: the walker that first sees an edge owns it and takes it
 const EDGES = new Map(); const edgesOf = (mode) => EDGES.get(mode) || EDGES.set(mode, new Map()).get(mode);
-const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
+const desc = (a) => a.kind === 'fill' ? 'fill empty fields' : a.kind === 'signin' ? 'sign in' : a.kind === 'goto' ? `open ${a.hash}` : `${a.kind} "${a.label}"${a.opt ? ' = ' + a.opt : ''}${a.nth ? ' #' + (a.nth + 1) : ''}`;
 // the actions of a state: a sign-in alone; else every control (a select: another value than it holds), and one fill when
 // fields are empty. A choice or tab already on is no transition.
 // a state offers action a: a fill or a sign-in always, a control once its nth copy is drawn; loose, once any copy is,
 // after the waits, for a live list that draws fewer (apply() then takes its last copy)
-const has = (s, a, loose) => a.kind === 'fill' || a.kind === 'signin' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
+const has = (s, a, loose) => a.kind === 'fill' || a.kind === 'signin' || a.kind === 'goto' || s.acts.filter((x) => x.key === a.key).length > (loose ? 0 : a.nth || 0) || (!!a.dk && s.acts.filter((x) => x.dk === a.dk).length === 1);
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
@@ -163,8 +164,10 @@ async function walk(B, seed, mode) {
   // a state's address is its key where the app keeps the state in it: the walker opens the edge's state by its hash (the same
   // document by p.soft, a fresh one after a write) and takes the edge there when the page lands on the same signature and
   // draws the control, instead of replaying the whole path to it (a settled builder or Path to production walk replayed 5.6
-  // clicks an edge on average and ran out of its part's time). A route whose address does not hold its state (a draft kept in
-  // sessionStorage, a typed field) misses; after JUMP_MISS misses with no hit its edges replay from the seed straight away
+  // clicks an edge on average and ran out of its part's time). A state whose address does not hold it (a draft kept in
+  // sessionStorage, a typed field, an open dialog) misses; after JUMP_MISS misses with no hit its edges replay from the seed
+  // straight away. Counted by the state's signature, not its route: a route's page opens by its address while its dialogs
+  // and typed fields never do, and counted by route they kept trying (239 misses beside 385 hits in a 15-minute part)
   const jumps = new Map(); const JUMP_MISS = 3;
   const PK = (pth) => pth.map(desc).join(' > '); // a path's key: where a walker's page stands
   // the refusals each fill of this mode drew for the walker's own values (by the fill's path key): the same refusal shown
@@ -176,7 +179,7 @@ async function walk(B, seed, mode) {
   const SOFT = !early; // before the data settles is a cold start: a fresh document every time
   // a walker: one page with its own start state; PG_WALKERS of them take the walk's edges from one queue, so a big flow
   // runs on as many pages as the part gives it
-  const walker = async () => { const p = await B.page({ live }); let start = null;
+  const walker = async () => { const p = prof(await B.page({ live })); let start = null;
   const replay = async (pth, fresh0 = false, slow = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await stable(p); } /* a page that reads its data again after the reset: its start once it stands still */ if (!s0 || s0.fp !== start) { if (softMiss < 3) { const a = new Set(start.split('|')), b = new Set((s0?.fp ?? '').split('|')); lines.push(`${seed} | ${tag} | (soft reset) | the start differs: +${[...b].filter((x) => !a.has(x)).slice(0, 4).join(', ')} -${[...a].filter((x) => !b.has(x)).slice(0, 4).join(', ')}`.slice(0, 400)); } fresh = true; softMiss++; } else softHit++; }
@@ -200,11 +203,11 @@ async function walk(B, seed, mode) {
       const same = s.acts.filter((x) => x.key === a.key), copies = same.length; if (/\|a service to call /.test(a.key) && copies > 1) { const l = { ...e, k: k + ' :: last', a: { ...a, nth: copies - 1, dk: same[copies - 1].dk }, alike: { of: e, copies } }; E.set(l.k, l); mine.push(l); } }
     if (n) states++; };
   // jump(e): the page on e's state by its address, or null (then the edge replays its path)
-  const jump = async (e) => { const r = ROUTE(e.hash); const j = jumps.get(r) || jumps.set(r, { hit: 0, miss: 0 }).get(r); if (!j.hit && j.miss >= JUMP_MISS) return null;
+  const jump = async (e) => { const j = jumps.get(e.sig) || jumps.set(e.sig, { hit: 0, miss: 0 }).get(e.sig); if (!j.hit && j.miss >= JUMP_MISS) return null;
     if (await p.writes()) await p.open(e.hash); else await p.soft(e.hash);
     let s = await senseKeep(p).catch(() => null); if (!s || s.sig !== e.sig) { await p.settle(); s = await stable(p); }
     if (s && s.sig === e.sig) { j.hit++; return s; } j.miss++; return null; };
-  return { p, replay, seen, jump, here: null }; };
+  return { p, replay, seen, jump, here: null, at: null }; };
   const w0 = await walker();
   try {
     if (!(await w0.replay([]))) throw new Error('the seed did not open');
@@ -219,12 +222,17 @@ async function walk(B, seed, mode) {
       let b = null; const offers = (s) => has(s, a);
       // the page already stands on the edge's state (the step before reached it, and this edge is one of that state's): no
       // replay, when the control is there; else the replay below
-      const atHere = w.here === PK(pth); w.here = null;
-      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true)) { b = s; reused++; } }
-      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true)) { b = s; jumped++; } }
+      // base: the steps the page took to stand where it does, which a state this edge reaches records as its path. The page
+      // may stand on the edge's state changed in place since (a fill, a fold, a pick, a next page an earlier edge took
+      // there), or on it opened by its address: a path that left those steps out replayed to another state, its control
+      // missing ("the replay did not reach the control", 82 and 113 edges of two parts, each after two fresh documents)
+      const atHere = w.here === PK(pth) && !!w.at; w.here = null; let base = pth; const at = w.at; w.at = null;
+      if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true)) { b = s; base = at; reused++; } }
+      if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
       for (let t = 0; t < 3 && !b; t++) { if (!(await replay(pth, t > 0, t === 2))) continue; let s = await senseKeep(p); for (let w = 0; w < (t === 2 ? 30 : 8) && !offers(s); w++) { await p.waitForTimeout(400); s = await senseKeep(p); } /* a control a late read draws; the last try waits 12 s for a live list */ if (has(s, a, true)) b = s; }
+      if (b) w2 = [...base, a].map(desc).join(' > ');
       if (!b) { e.st = 'unvisited'; e.why = 'the replay did not reach the control'; lines.push(`${seed} | ${tag} | ${w2} | UNVISITED the replay did not reach the control`); return; }
       const e0 = p.errs.length; const url0 = p.url(); const pop0 = p.popups; const ask0 = p.leaveAsked || 0;
       let ok = false; try { ok = await apply(p, a); } catch (err) { ok = null; e.st = 'taken'; lines.push(`${seed} | ${tag} | ${w2} | FAIL click threw ${err.message.split('\n')[0].slice(0, 80)}`); F(`${w2} @ ${b.hash}`, `the click threw ${err.message.split('\n')[0].slice(0, 80)}`); }
@@ -237,9 +245,9 @@ async function walk(B, seed, mode) {
       const moved = a.kind === 'fill' || !p.lastEl ? false : await p.lastEl.evaluate((x) => { const f = document.activeElement; return !!f && f !== document.body && f !== x && !x.contains(f) && !f.contains(x); }).catch(() => false);
       const s2 = await senseKeep(p).catch(() => null); if (!s2) { lines.push(`${seed} | ${tag} | ${w2} | FAIL the page went away`); F(w2, 'the page went away'); return; }
       // an error that only narrowed (one block of two still lacks its values: the same first clause, shorter) is not new
-      const clause = (t) => t.split(/[;:]/)[0].trim(); const own = pth.flatMap((x, i) => (x.kind === 'fill' ? fillErrs.get(PK(pth.slice(0, i + 1))) || [] : []));
+      const clause = (t) => t.split(/[;:]/)[0].trim(); const own = base.flatMap((x, i) => (x.kind === 'fill' ? fillErrs.get(PK(base.slice(0, i + 1))) || [] : []));
       const newErr = s2.errors.filter((x) => !b.errors.includes(x) && !b.errors.some((y) => y !== x && y.includes(clause(x))) && !own.includes(x));
-      if (a.kind === 'fill' && newErr.length) fillErrs.set(PK([...pth, a]), newErr);
+      if (a.kind === 'fill' && newErr.length) fillErrs.set(PK([...base, a]), newErr);
       const outs = [];
       // the dirty-form guard asked before the step dropped the typed input, and the walker discarded it (serve-mem leaveGuard)
       if ((p.leaveAsked || 0) > ask0) outs.push('asks before it drops the typed input');
@@ -252,12 +260,12 @@ async function walk(B, seed, mode) {
       const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
       else if (left) { outs.push(`next: leaves the flow to ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }
-      else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); const st = (await stable(p)) || s2; e.settled = `next: ${st.sig}`; await seen(st, [...pth, a]); w.here = PK([...pth, a]); } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
-      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); if (s2.sig === b.sig && !s2.dlg === !b.dlg) w.here = PK(pth); } /* in place on the same signature: the state's next edge is taken where the page stands */
+      else if (s2.sig !== b.sig || s2.acts.some((x) => !b.acts.some((y) => y.key === x.key))) { outs.push(`next: ${s2.sig === b.sig ? 'the same state, more controls' : s2.sig}${s2.dlg ? ` "${s2.head}"` : ''}`); if (early) { for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); } else { await p.settle(); const st = (await stable(p)) || s2; e.settled = `next: ${st.sig}`; await seen(st, [...base, a]); w.here = PK([...base, a]); w.at = [...base, a]; } } /* the state's edges once its reads settled: a control a pending read draws for a moment is no edge */
+      else if (p.url() !== url0 || s2.text !== b.text || s2.fp !== b.fp || s2.dlg !== b.dlg || s2.sign !== b.sign || s2.head !== b.head || (s2.toast && s2.toast !== b.toast) || moved) /* fp: a control pressed or chosen in place; head: another dialog on top; moved: a Fill in that takes the reader to its field */ { outs.push(s2.sign && !b.sign ? 'next: asks to sign in' : s2.toast && s2.toast !== b.toast && s2.text === b.text && s2.fp === b.fp ? `in place: says ${s2.toast.slice(0, 60)}` : moved && s2.text === b.text && s2.fp === b.fp ? 'in place: the focus moved to the field it names' : 'in place: the view changed'); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); if (s2.sig === b.sig && !s2.dlg === !b.dlg) { w.here = PK(pth); w.at = [...base, a]; } } /* in place on the same signature: the state's next edge is taken where the page stands */
       else if (p.popups > pop0) outs.push('next: opens a new tab');
       // the control the step before pressed, pressed again (an Edit that is open, a pick already made): its first press
       // was judged on the state before, and doing nothing more is its answer
-      else if (pth.length && pth[pth.length - 1].key === a.key && (pth[pth.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
+      else if (base.length && base[base.length - 1].key === a.key && (base[base.length - 1].nth || 0) === (a.nth || 0)) outs.push('in place: the same control again, already done');
       else if (a.kind !== 'fold') { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
     const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
@@ -270,11 +278,14 @@ async function walk(B, seed, mode) {
       lines.push(`${seed} | ${tag} | (alike) | ${l.a.label}: ${l.alike.copies} copies at ${l.sig}, the first and the last ${same ? 'reach the same signature: one edge' : `differ (${f.settled ?? f.out} / ${l.settled ?? l.out})`}`);
       if (!same && f.st === 'taken' && l.st === 'taken') F(`(alike) @ ${l.hash}`, `the copies of "${l.a.label}" reach different states, so they are not one edge`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
-  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, ${jumped} on the state opened by its address, with no replay · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
+  lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, ${jumped} on the state opened by its address, with no replay (${[...jumps.values()].reduce((m, j) => m + j.miss, 0)} openings missed its signature) · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
   await w0.p.close2().catch(() => {});
 }
 
 // ---- discovery: flow links on the hubs and on every seed's first screen ----
+// where a part's page time goes (paths.txt's # page time line): each page method's total seconds and calls; evaluate holds
+// quick, settle, findings and every sense, waitForTimeout<ms> the fixed waits
+const PROF = new Map(); const prof = (p) => { for (const m of ['open', 'soft', 'quick', 'settle', 'findings', 'waitForTimeout', 'evaluate']) { const f = p[m].bind(p); p[m] = async (...a) => { const t = Date.now(); try { return await f(...a); } finally { const k = m === 'waitForTimeout' ? m + a[0] : m; const v = PROF.get(k) || [0, 0]; v[0] += Date.now() - t; v[1]++; PROF.set(k, v); } }; } return p; };
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
 if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', '#/services/legacy-billing' /* a found service: its Describe it in a contract is the builder's adopt door */, ...seeds.keys()];
   await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
@@ -321,7 +332,7 @@ const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const
 const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
-  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
+  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# page time (s/calls): ${[...PROF].map(([k, [t, n]]) => `${k} ${Math.round(t / 1000)}/${n}`).join(', ')}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
   '# unvisited edges (mode | state | control | why | seed path)', ...unvisited.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why} | ${e.seed} ${e.path.map(desc).join(' > ')}`), '',
   '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
 console.log(`paths: ${out} (${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited)`);

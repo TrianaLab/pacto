@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"fmt"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -146,7 +145,7 @@ func TestDemoDataStagesPlanBackupAndRestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

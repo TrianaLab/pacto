@@ -6,7 +6,8 @@ export { ApiError };
 // which the screen that raised it maps to its own field (round 9, B4 and B6), never to words of its own
 // configuration and field: the contract configuration the refusal is about and the key inside its values (R15-fields)
 // next: the exact call that clears it, when it names one (a UseNotAllowed's draft on the used service: AskAccess)
-export type Refusal = { code: string; message: string; cli?: string; path?: string; configuration?: string; field?: string; next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string } };
+// of: the change a flow that writes several planned it for (its block's name), so a page names the block it refuses
+export type Refusal = { code: string; message: string; cli?: string; path?: string; configuration?: string; field?: string; of?: string; next?: { draft?: string; set?: string; service?: string; entry?: string; edit?: string } };
 export const NO_ANSWER = 'Pacto did not answer';
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : e == null ? '' : String(e)) || NO_ANSWER;
 

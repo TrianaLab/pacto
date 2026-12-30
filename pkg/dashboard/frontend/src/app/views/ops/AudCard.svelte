@@ -17,6 +17,7 @@ import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   import { recordHref } from '../../data/ax/events.ts';
   import { audWhen, actorShort, audKind, kindWord, audObjHref, audSigOf, audRetireOf, audSupersededBy, type AuditEvent, audVer } from './ops.ts';
   import { audOutcome } from '../../data/ax/reads.ts';
+  import Act from '../../kit/Act.svelte';
   let { e, wide, chainZ }: { e: AuditEvent; wide: AuditEvent[]; chainZ: boolean } = $props();
   // R6-16 (RC33): a record opened from an object's section offers the way back to that object, by its name
   const backTo = $derived(backOf(addressQuery()));
@@ -83,4 +84,4 @@ import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   {#if decided.length}<h3 class="h4">The same decision <span class="more">on {name(e)} {audVer(subj ?? e) || 'this version'}</span></h3><ul class="rows aud-dec">{#each decided as d (d.digest)}<li data-aud-dec={d.action}><a class="t1" href={recordHref(d.digest)}><b>{actorShort(d.actor)}</b> {d.words}{d.environment ? ` into ${d.environment}` : ''}</a><span class="s">{audWhen(d.time)}</span></li>{/each}</ul>{/if}
   <!-- R17-24 (RC33): a promotion says who approved it, or that nobody had to: the Stage took it on its own -->
   {#if /^promot/.test(e.action ?? '') && !e.subject && !decided.some((d) => /^approv/.test(d.action ?? ''))}<p class="more" data-aud-noapproval>No person approved it: the Stage took it on its own, as its level allows.</p>{/if}
-  <div class="actions"><button type="button" class="btn primary" data-aud-verify={e.digest} disabled={busy} onclick={verify}>Verify again</button><a class="btn" href={audObjHref(e)}>Open {name(e)}</a>{#if retire}<a class="btn" data-audretire={e.digest} href={retire[1]}>{retire[0]}</a>{/if}</div></section>
+  <div class="actions"><Act action="local" class="btn primary" data-aud-verify={e.digest} {busy} onclick={verify}>Verify again</Act><a class="btn" href={audObjHref(e)}>Open {name(e)}</a>{#if retire}<a class="btn" data-audretire={e.digest} href={retire[1]}>{retire[0]}</a>{/if}</div></section>

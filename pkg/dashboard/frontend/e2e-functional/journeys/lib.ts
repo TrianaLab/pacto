@@ -81,6 +81,11 @@ export async function settled(page: Page) {
   // a page draws its heading before its reads land: every part still reading says so (kit/Waiting, data-waiting), so a
   // settled page is one with no part reading. A read past its bound stays as it is: the test's own checks judge that page.
   await page.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 20_000, polling: 100 }).catch(() => {});
+  // a part that reads when it mounts and draws nothing meanwhile (an interface's own actions on How it is built, U28 on a
+  // hosted runner) is settled by the page's one busy signal, the one every detector waits on (data/core.ts and
+  // data/fact.svelte.ts __pactoFactsBusy): no read on its way, held for two polls so a read one answer starts is seen
+  await page.evaluate(() => { (window as unknown as { __jIdle?: number }).__jIdle = 0; }).catch(() => {});
+  await page.waitForFunction(() => { const w = window as unknown as { __pactoFactsBusy?: () => boolean; __jIdle?: number }; if (w.__pactoFactsBusy?.()) { w.__jIdle = 0; return false; } w.__jIdle = (w.__jIdle ?? 0) + 1; return w.__jIdle >= 2; }, null, { timeout: 20_000, polling: 100 }).catch(() => {});
 }
 // nodeAt(page, name): where the fleet view draws name, in page pixels, once it does: the map lays out a frame or more
 // after the view settles, so a first read can find no node yet

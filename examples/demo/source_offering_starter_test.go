@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"net/http"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func TestDemoStarterOfferingPublishedIsRequestable(t *testing.T) {
 	if _, _, err := (demoBlockWriter{k: demoBlocks(nil), tab: tab}).Publish(nil, nil, p, ""); err == nil || len(revs) != 1 {
 		t.Errorf("an unidentified caller folded a revision: %v", err)
 	}
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

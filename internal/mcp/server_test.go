@@ -173,3 +173,17 @@ func TestInstructionsDescribeDeliveryAsOptIn(t *testing.T) {
 		t.Error("contractIntro still says alpha")
 	}
 }
+
+// TestBlockSentenceByServer: a server with the drafts but not the publish
+// tool says its plans are drafts a person publishes, and one with no block
+// write tool says where plan and publish run.
+func TestBlockSentenceByServer(t *testing.T) {
+	drafts := blockSentence(func(n string) bool { return n == "pacto_block_drafts" })
+	if !strings.Contains(drafts, "as a draft a person publishes") {
+		t.Errorf("drafts server: %s", drafts)
+	}
+	none := blockSentence(func(string) bool { return false })
+	if !strings.Contains(none, "Plan and publish blocks beside you") {
+		t.Errorf("read-only server: %s", none)
+	}
+}

@@ -36,7 +36,11 @@ ok(!s1.hs, `${w} no horizontal scroll`);
   await approve(); await p.waitForTimeout(10600);
   /* the toast names the signer as the page names a person (actorWord: alice@example.com reads Alice) */ ok(new RegExp(`Signed as (${X.user}|${X.user[0].toUpperCase()}${X.user.slice(1).split('@')[0]})`).test(await p.textContent('#toast')), `${w} signed after the undo window`);
   // on the real build the signed change goes on through the promoter (moving, verifying, then off the map once concluded), never back to the gate
-  const s3 = await state(); ok(s3.nu === N0 - 1 && !s3.sending && !s3.card && (s3.st === 'tk-running' || ENV.REAL && ['tk-moving', ''].includes(s3.st)), `${w} no undo: change stays (${s3.nu} need you, chip ${s3.st || 'gone'})`);
+  // the demo's promoter takes its first step 1.5 s after the signature is written (examples/demo/boot.go newDemoDelivery), so
+  // until then the signed change still waits at the gate: the state is read again until the step lands (or 20 s pass)
+  const moved = (s) => s.nu === N0 - 1 && !s.sending && !s.card && (s.st === 'tk-running' || ENV.REAL && ['tk-moving', ''].includes(s.st));
+  let s3 = await state(); for (const t0 = Date.now(); !moved(s3) && Date.now() - t0 < 20000; s3 = await state()) await p.waitForTimeout(250);
+  ok(moved(s3), `${w} no undo: change stays (${s3.nu} need you, chip ${s3.st || 'gone'})`);
   // the chip's panel shows autonomy and the next step up
   if ((w < 700 || process.env.ORG === 'large') && process.env.ORG !== 'flat') { /* no room for every chip on a phone or at org=large: the environment's zoom holds it */ await p.goto(BASE + '#/delivery?focus=env:' + NEXT); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); } await p.locator(`[data-tok="${X.tok}"]:visible`).first().click(); await p.waitForTimeout(300); const pd = await p.textContent('#dlg-root .dlg'); ok(process.env.ORG === 'flat' ? !/Promotes automatically/.test(pd) : /Promotes automatically/.test(pd) && /Ask to promote into|Ask for |As far as it goes|What keeps it from promoting further on its own/.test(pd) /* a step, the end, or what blocks the next level */, `${w} chip panel: autonomy track and next step`); await p.keyboard.press('Escape');
   await p.goto(BASE + '#/delivery/history'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(500); ok(X.hist.test(await p.textContent('#app')), `${w} History tab lists it`);

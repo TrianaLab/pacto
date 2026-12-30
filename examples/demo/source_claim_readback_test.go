@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
@@ -21,7 +20,7 @@ func TestDemoClaimReadsBackEverywhere(t *testing.T) {
 	p := f.planInferredFrom()
 	f.ask(dashboard.DeclareInput{ClaimInput: claimTeam, IntentDigest: p.IntentDigest})
 	f.personSignsAndPublishes(p)
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,7 +3,6 @@
   import { bundleOfRow } from '../../data/factRows.ts';
   import Act from '../../kit/Act.svelte';
   import Cli from '../../kit/Cli.svelte';
-  import { figAttrs } from '../../data/figures.ts';
   import { PLATFORM } from '../../data/builder/perm.ts';
   import ChangeFlow, { type Sentence } from '../../kit/ChangeFlow.svelte';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
@@ -18,12 +17,11 @@
   import { detailHref, plural } from '../../kit/kit.ts';
   import { catalog, type Off } from '../../data/builder/reads.ts';
   import { fact } from '../../data/facts.registry.ts';
-  import FactFig from '../../kit/FactFig.svelte';
 
   let { name, gpKey }: { name: string; gpKey: string } = $props();
   // R10-22: the create flow's next step (Choose what it bundles) lands here: ?focus=bundled brings the section into view
   const focusAsked = (el: HTMLElement) => { if (new URLSearchParams(location.hash.split('?')[1] ?? '').get('focus') === 'bundled') requestAnimationFrame(() => { el.scrollIntoView?.({ block: 'start' }); el.focus(); }); };
-  // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"), the heading and the chips alike
+  // what it bundles: the served fact (pkg/facts golden.bundled, "<offering> via <dependency>"); its chips are its rows, its count lives on its home
   type Bundle = { offering: string; dep: string };
   const BF = $derived(fact('golden.bundled', { object: name }));
   const B = $derived<Bundle[] | null | undefined>(BF.state === 'loading' ? undefined : BF.state !== 'known' ? null : BF.rows.map(bundleOfRow));
@@ -40,6 +38,8 @@
   const sentences = $derived<Sentence[]>(edit ? [{ text: what, remove: () => { edit = null; what = ''; } }] : []);
   const major = (v: string) => (/^\d+/.exec(v)?.[0] ?? '');
   function preview(e: Record<string, unknown>, w: string) { edit = e; what = w; void flow.preview(); }
+  // R11-16 (disabled-why): what keeps Plan adding it off, said beside it (kit/Act); a plan in flight only makes it busy
+  const addWhy = $derived(B == null ? 'Pacto is reading the golden path first.' : !pick ? (left.length ? 'Pick an offering to add first.' : 'Every requestable offering is in it already.') : '');
   const add = () => { const o = left.find((x) => x.n === pick); if (o) void preview({ [`dependencies.${o.n}`]: { ref: o.snippet!.ref, ...(major(o.v) ? { compatibility: `^${major(o.v)}.0.0` } : {}) } }, `Add ${o.n}`); };
   const remove = (b: Bundle) => preview({ [`dependencies.${b.dep}`]: null }, `Remove ${b.offering}`);
   const cli = $derived(`pacto block plan golden-path/${name}${Object.entries(edit ?? {}).map(([k, v]) => ` --set '${k}=${JSON.stringify(v)}'`).join('')}`);
@@ -47,10 +47,10 @@
     steps: ['Plan the next version with pacto_block_plan and the dependencies.<name> edit path.', 'Show who the change reaches: services created from it later request what it bundles.', 'Stop before publishing: a person publishes the plan by its intent digest.'] }));
 </script>
 
-<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings <span class="more" {...figAttrs('golden.bundled', name)}><FactFig f={BF} /></span></h2>
+<section class="sec" id="gp-bundled" aria-labelledby="gpb-h"><h2 class="h4" id="gpb-h" tabindex="-1" {@attach focusAsked}>Bundled offerings</h2>
   <p class="more">Every service created from it requests these. A change is the golden path's next version; services created before keep what they have.</p>
   <FactList k="golden.bundled" at={{ object: name }} page="gbp" label="what {name} bundles" cls="pe-chips">{#snippet row(r)}{@const b = bundleOfRow(r)}<li class="pe-chip"><a class="apv" href={detailHref('off', b.offering)}>{b.offering}</a><Act action={{ owner: PLATFORM, verb: 'remove', what: `${b.offering} from this golden path` }} data-gpb-rm={b.dep} aria-label="Remove {b.offering} from {name}" {busy} onclick={() => remove(b)}>×</Act></li>{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">It bundles nothing yet.</li></ul>{/snippet}</FactList>
-  <h3 class="h4 more">Add an offering</h3><div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><button type="button" class="btn" data-gpb-add="1" disabled={busy || !pick || B == null} onclick={add}>Plan adding it</button>{#if !busy && (!pick || B == null)}<!-- R11-16 (disabled-why): the reason sits beside the disabled button --><span class="more" data-why>{B == null ? 'Pacto is reading the golden path first.' : left.length ? 'Pick an offering to add first.' : 'Every requestable offering is in it already.'}</span>{/if}</div>
+  <h3 class="h4 more">Add an offering</h3><div class="form gpb-add"><label class="fld"><span>Add an offering</span><select data-gpb-pick="1" bind:value={pick} disabled={!left.length}>{#if !left.length}<option value="">{offs === null ? 'the catalog is unknown' : 'every requestable offering is bundled'}</option>{:else}<option value="">pick an offering</option>{#each left as o (o.key)}<option value={o.n}>{o.n} {o.v}</option>{/each}{/if}</select></label><Act action={{ owner: PLATFORM, verb: 'edit', what: 'what this golden path bundles' }} class="btn" data-gpb-add="1" why={addWhy} {busy} onclick={add}>Plan adding it</Act></div>
   {#snippet code()}<Cli s={cli} />{/snippet}
   {#if edit}<ChangeFlow {flow} kind="golden-path" {name} home={detailHref('gp', name)} {sentences} edit={code} what="the next version" owner={PLATFORM} />{/if}
   <div class="actions"><AgentPrompt {spec} /></div>

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"maps"
 	"net/http"
-	"os"
 	"path"
 	"slices"
 	"strings"
@@ -21,7 +20,7 @@ import (
 // some consumer accepts alone is VersionInUse naming it, and a publish
 // answers what a live host answers.
 func TestDemoServiceLifecycle(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +54,7 @@ func TestDemoServiceLifecycle(t *testing.T) {
 // design, yet a service version nobody uses retires: who uses it is every
 // consumer the fleet shows, never unknown.
 func TestDemoServiceNobodyUsesRetires(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +86,7 @@ func TestDemoServiceNobodyUsesRetires(t *testing.T) {
 // that nobody signs in the demo, so it is held as a person's pending draft
 // (block.Decide, R12-13), naming DestructiveNeedsPerson, and nothing is written.
 func TestDemoOfferingRetire(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +111,7 @@ func TestDemoOfferingRetire(t *testing.T) {
 // is refused with CatalogInUse, and no planner is needed to say so; the
 // tab's fleet is read in part, so what uses it is unknown, never "nothing".
 func TestDemoCatalogInUse(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +136,7 @@ func TestDemoCatalogInUse(t *testing.T) {
 // path that sets its summary or owner plans from its current revision, as
 // the app's planners do; publishing it happens from the block's folder.
 func TestDemoContractEdits(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +194,7 @@ var demoRequestPostgres = []any{map[string]any{"name": "postgresql", "ref": "oci
 // returns it with the revisions a publish folds in.
 func newDemoRequestWriter(t *testing.T) (demoBlockWriter, *[]fleet.RawRevision) {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

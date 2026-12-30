@@ -159,7 +159,11 @@ func (s *Server) ownerWhy(ctx context.Context, q *fleet.Query, st AuthState, per
 		}
 	}
 	if q != nil {
-		for _, m := range q.Memberships(person, func(team string) bool { return groups[contract.TeamName(team)] }) {
+		var inGroup func(string) bool // nil with no session group: no team is asked (every facts read resolves its caller)
+		if len(groups) > 0 {
+			inGroup = func(team string) bool { return groups[contract.TeamName(team)] }
+		}
+		for _, m := range q.Memberships(person, inGroup) {
 			for _, why := range m.Why {
 				w.add(m.OwnerKey, why)
 			}

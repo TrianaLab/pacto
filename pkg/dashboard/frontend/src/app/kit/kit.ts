@@ -372,3 +372,16 @@ export function askedToFix(who: string | undefined): string {
   const n = (who as string).match(/^(\d+) owners claim it$/)?.[1];
   return n ? `${n} teams claim it and disagree, so any of them can fix it; settling the owner comes first.` : 'Only contacts are named, no team, so anyone who may change it can fix it.';
 }
+
+// pointAt: a notice's pointer to a control (Discard above) moves the focus to it, or, while it cannot run (kit/Act draws it
+// disabled with its reason named by aria-describedby), to that reason's way forward (WhoCan's ask) or the reason itself,
+// never to nothing: a pointer at a refused Discard focused the row it stood in and did nothing (path-graph 34)
+export function pointAt(b: HTMLElement | null | undefined): boolean {
+  if (!b) return false;
+  if (!(b as HTMLButtonElement).disabled) { b.focus(); return true; }
+  const why = document.getElementById(b.getAttribute('aria-describedby') ?? '');
+  if (!why) return false;
+  const go = why.querySelector<HTMLElement>('a[href], button:not([disabled])');
+  if (go) go.focus(); else { why.tabIndex = -1; why.focus(); }
+  return true;
+}

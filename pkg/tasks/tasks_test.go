@@ -369,3 +369,33 @@ func TestRulesSayEachOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestFamilyModesNameEveryServer: the families line names each family with
+// the flag that serves it, a tool another server serves beside its family,
+// and the servers of their own; a name no family lists is no tool.
+func TestFamilyModesNameEveryServer(t *testing.T) {
+	line := FamilyModes()
+	for _, f := range Families {
+		if !strings.Contains(line, f.Name+" (") {
+			t.Errorf("FamilyModes names no family %q: %s", f.Name, line)
+		}
+	}
+	for tool, mode := range toolModes {
+		if _, ok := FamilyOf(tool); ok && !strings.Contains(line, tool+": pacto mcp "+mode) {
+			t.Errorf("FamilyModes does not say %s is served by %s: %s", tool, mode, line)
+		}
+	}
+	for _, o := range OwnServers {
+		if !strings.Contains(line, "pacto mcp "+o.Mode+" serves "+o.Serves) {
+			t.Errorf("FamilyModes names no own server %s", o.Mode)
+		}
+	}
+	if IsTool("pacto_no_such_tool") || ModeOf("pacto_no_such_tool") != "" {
+		t.Error("a name no family lists reads as a tool")
+	}
+	for _, f := range Families {
+		if len(f.Tools) > 0 && !IsTool(f.Tools[0]) {
+			t.Errorf("%s of %s is no tool", f.Tools[0], f.Name)
+		}
+	}
+}

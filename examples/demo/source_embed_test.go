@@ -18,7 +18,7 @@ import (
 // ./bundles relative to this package, so go test (cwd = package dir) finds them.
 func bundlesFS(t *testing.T) *EmbedSource {
 	t.Helper()
-	src, err := NewEmbedSource(os.DirFS("bundles"))
+	src, err := NewEmbedSource(treeFS("bundles"))
 	if err != nil {
 		t.Fatalf("NewEmbedSource: %v", err)
 	}

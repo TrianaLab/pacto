@@ -191,7 +191,12 @@ test.describe('cold test round 5, lane A', () => {
     await expect(sum).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('#me-queue'), 'Home lists the preview to-do').toContainText('Your temporary environment is ready');
     for (let i = 0; i < 3; i++) {
-      expect(Number(await page.locator('#nav-att').textContent()), 'the badge reads Home\'s count').toBe(Number((await sum.textContent())?.match(/= (\d+)/)?.[1]));
+      // the sum is read once its parts are in (aria-busy gone), by the figure it serves (data-fig-value), never its words
+      // mid-read ("= …" read as NaN on a loaded runner)
+      await expect(sum).not.toHaveAttribute('aria-busy', 'true', { timeout: 20_000 });
+      const fig = Number(await sum.getAttribute('data-fig-value'));
+      expect(fig, 'Home serves its count').not.toBeNaN();
+      expect(Number(await page.locator('#nav-att').textContent()), 'the badge reads Home\'s count').toBe(fig);
       await page.waitForTimeout(2_500);
     }
     // discarded, it asks nothing: no to-do toast on any later page load

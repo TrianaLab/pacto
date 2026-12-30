@@ -71,18 +71,21 @@
   const by = $derived(why ? id : undefined);
   // R4-13 (RC05), first click acts: a click that lands while the action is busy for a moment (its form re-reading the value
   // the person just typed) is kept and runs once the action is free, never lost under the pointer; a reason appearing drops
-  // it. ponytail: one kept click, kept 4 s; a longer wait reads as the person's next attempt
+  // it. One kept click, kept however long the action stays busy (a slow engine's plan ran past 4 s and a kept click that
+  // expired then opened nothing: Review and publish pressed while a new service was planned, r17 M4 on a hosted runner)
   // The kept click runs a task after the action is free, never inside the flush that freed it: the answer that ends the
   // wait also lands what it waited for (a rename the name check passed is an edit, which resets the change flow), so a
   // click run in that flush is undone by the edit it waited for. Busy again by then, it stays kept for the next free.
-  let kept: { e: MouseEvent; at: number } | null = null;
-  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (!why && Date.now() - k.at < 4000) onclick?.(k.e); }); });
-  // a click while the action runs what this control's own click started (busy rose within a second of it) is a repeat, a
-  // double click: dropped, never kept, so a double click on Extend extends once
-  let ranAt = 0, busyAt = 0;
-  $effect(() => { if (busy) busyAt ||= Date.now(); else { busyAt = 0; ranAt = 0; } });
-  const press = (e: MouseEvent) => { if (busy) { if (!(ranAt && (busyAt || Date.now()) - ranAt < 1000)) kept = { e, at: Date.now() }; return; } ranAt = Date.now(); onclick?.(e); };
+  // A link keeps its click by the same rule (Connect's Review and publish: the blur of the field it leaves starts a check, so
+  // the click landed busy and was dropped): once free, the link is clicked again, which runs its onclick and opens its href.
+  let kept: { e: MouseEvent; el: HTMLElement } | null = null;
+  $effect(() => { if (busy || !kept) return; const k = kept; kept = null; setTimeout(() => { if (busy) { kept = k; return; } if (why) return; if (href) k.el.click(); else onclick?.(k.e); }); });
+  // a click the browser counts as the second of a double click (MouseEvent.detail > 1) while the action is busy is a repeat:
+  // dropped, never kept, so a double click on Extend extends once. Timing is never the test: a single click on a stepper's
+  // next Continue, landing while the step its last click opened checks its values, is kept (UC-GP-ACCEPT: a click 130 ms
+  // after the one before was dropped as a repeat and the wizard stayed on step 2)
+  const press = (e: MouseEvent) => { if (busy) { e.preventDefault(); if (e.detail <= 1) kept = { e, el: e.currentTarget as HTMLElement }; return; } onclick?.(e); };
 </script>
 
-{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why || busy) e.preventDefault(); else onclick?.(e); }}>{@render children()}</a>
+{#if !refusal?.hidden}{#if href}<a {...rest as HTMLAnchorAttributes} {...da} data-may-ask={ask} {href} aria-disabled={why || busy ? 'true' : undefined} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={(e) => { if (why) e.preventDefault(); else press(e); }}>{@render children()}</a>
 {:else}<button type="button" {...rest} {...da} data-may-ask={ask} disabled={!!why} aria-busy={busy || loading ? 'true' : undefined} aria-describedby={by} onclick={press}>{@render children()}</button>{/if}{#if loading && !shared}<span class="visually-hidden" {id} data-act-loading>{why}</span>{:else if why && !shared}<span class="more" {id} data-act-why data-act-denied={refusal ? refusal.ask : undefined}>{why}{#if refusal && owner && refusal.ask}{' '}<Chunk load={whoCan}>{#snippet children(W)}<W.default {owner} what={asked} bare />{/snippet}</Chunk>{/if}</span>{/if}{/if}

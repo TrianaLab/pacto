@@ -24,12 +24,24 @@ describe('the block flow (frontend-07)', () => {
     // only a pinned reference is judged now (a bare name is pinned and judged by the plan after the publish)
     expect(check).toHaveBeenCalledTimes(1);
     expect(check).toHaveBeenCalledWith({ ref: pinned, values: { visibility: 'public' }, environments: { prod: { visibility: 'public', host: 'pay.example.io' } } });
-    expect(f.errs).toEqual([{ code: 'ParameterRequired', message: 'service pay: web: values.host is required by this offering and has no value', path: 'web.values.host' }]);
+    expect(f.errs).toEqual([{ code: 'ParameterRequired', message: 'service pay: web: values.host is required by this offering and has no value', path: 'web.values.host', configuration: 'web', of: 'pay' }]);
     expect(f.ready, 'Publish waits for the value').toBe(false);
     check.mockResolvedValue({ refusals: [] } as never);
     await f.preview();
     expect(f.errs).toEqual([]);
     expect(f.ready).toBe(true);
+  });
+
+  // path-graph 34: the builder found the block a refusal is about from a second list rebuilt in errs' order, which left the
+  // later changes out, so their refusals showed with no Select (a dead end). Every refusal of a plan or a later change
+  // names the change it refuses (of) and the configuration it serves
+  it('names the change and the configuration of every refusal it holds, the later changes\' too', async () => {
+    vi.spyOn(api, 'blockPlan').mockImplementation(async (c) => ({ intentDigest: '', declarations: '', refusals: [{ code: 'ParameterRequired', path: 'values.database', message: 'required', configuration: 'lgtm' }] }) as never);
+    vi.spyOn(api, 'blockCheck').mockResolvedValue({ refusals: [{ code: 'ParameterRequired', path: 'values.host', message: 'required' }] } as never);
+    const pinned = 'oci://reg.io/acme/http-route:1.0.0@sha256:d';
+    const f = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: {} }, { kind: 'service', name: 'web-a', edit: {} }] as never, { named: true, then: () => [{ kind: 'service', name: 'fresh', edit: { add_configuration_refs: [{ name: 'route', ref: pinned, values: {} }] } }] as never });
+    await f.preview();
+    expect(f.errs.map((r) => [r.of, r.configuration])).toEqual([['pay', 'lgtm'], ['web-a', 'lgtm'], ['fresh', 'route']]);
   });
 
   it('a flow that proposes sends each planned change to the owning team as a draft and never publishes it (cold test 11 B5)', async () => {
@@ -104,7 +116,7 @@ describe('the block flow (frontend-07)', () => {
     const pub = vi.spyOn(api, 'blockPublish');
     const f = createBlockFlow(() => [{ kind: 'ladder', name: 'map' }, { kind: 'placement', name: 'p' }] as never);
     await f.preview();
-    expect(f.errs).toEqual([{ code: '', message: 'placement p: down' }]); // a call that never reached the server has no code (R15-fields)
+    expect(f.errs).toEqual([{ code: '', message: 'placement p: down', of: 'p' }]); // a call that never reached the server has no code (R15-fields)
     expect(f.ready).toBe(false);
     expect(await f.publish()).toBe(false);
     expect(pub).not.toHaveBeenCalled();

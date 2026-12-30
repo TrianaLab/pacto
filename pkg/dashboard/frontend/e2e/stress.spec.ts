@@ -68,10 +68,9 @@ test('every route of the use-case catalog has an address to open', () => {
 // The live poll and the engine's refresh empty the cache and let every view ask again (see readProblems).
 // pacto:moved is the demo promoter's step, which re-reads Home and Delivery (data/live.svelte.ts drawsMoves).
 const POLLS = new Set(['GET /api/fleet/overview', 'GET /api/delivery/inbox?limit=1', 'EVENT pacto:refresh', 'EVENT pacto:moved']);
-// A read the page walks page by page and joins onto what it draws, never listing it: Delivery's model reads every Stage's
-// autonomy (readAutonomy) to put each Stage's proposal and blockers on its chips, so no label owes that read's total.
-const JOINED = /^GET \/api\/delivery\/autonomy\?limit=200(&offset=\d+)?$/;
-type Served = { path: string; start: number; end: number; total?: number };
+type Served = { path: string; start: number; end: number; total?: number; got?: number };
+// walkKey: a paged read's path without its offset, so the pages of one walk share it
+const walkKey = (p: string) => p.replace(/([?&])offset=\d+(&|$)/, (_, a, b) => (b ? a : '')).replace(/[?&]$/, '');
 type Win = Window & { __pactoReady?: Promise<void>; __served?: Served[]; __shifts?: { t: number; v: number; src: string }[]; __vqa?: () => { cat: string; el: string; msg: string }[] };
 
 /** Records every API path the app asks where boot.js routes it (Playwright never sees a wasm-served fetch), with the
@@ -118,6 +117,7 @@ function recordServed() {
               const got = Math.max(0, ...Object.values(d ?? {}).filter(Array.isArray).map((x) => (x as unknown[]).length));
               const pg = d?.page ?? d?.meta;
               const whole = !pg?.offset && typeof pg?.limit === 'number' && pg.limit > 0 && t <= pg.limit;
+              rec.got = got;
               if (typeof t === 'number' && t > got && !whole && !/[?&]limit=1(&|$)/.test(String(a[1]))) rec.total = t;
             } catch { /* not JSON */ }
           }
@@ -172,9 +172,13 @@ async function totalProblems(page: Page, mark: number): Promise<string[]> {
     return { labels: out, links, here: location.hash, served: (window as unknown as Win).__served!.slice(m) };
   }, { m: mark, sel: LABELS });
   const newest = new Map(served.filter((r) => r.end).map((r) => [r.path, r]));
+  // A read the page walks page by page until it holds the whole total joins it onto what it draws, never listing a part:
+  // the fleet map's group pages, Delivery's autonomy of every Stage. Its pages together hold the total, so no label owes it.
+  const held = new Map<string, number>();
+  for (const r of newest.values()) held.set(walkKey(r.path), (held.get(walkKey(r.path)) ?? 0) + (r.got ?? 0));
   const out: string[] = [];
   for (const r of newest.values()) {
-    if (r.total === undefined || POLLS.has(r.path) || JOINED.test(r.path)) continue;
+    if (r.total === undefined || POLLS.has(r.path) || (held.get(walkKey(r.path)) ?? 0) >= r.total) continue;
     const n = r.total;
     const home = homeOfRead(r.path);
     if (home && !homeRx(home.replace(/\/$/, '') || '#').test(pathOf(here))) {

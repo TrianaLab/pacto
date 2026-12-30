@@ -248,12 +248,29 @@ func checkEveryKeyAnswer(t *testing.T, in facts.Input, k string, s facts.Scope) 
 	if f.Total != len(f.Rows) || (!f.Known && f.Total != 0) {
 		t.Errorf("%s %+v: total %d over %d rows, known %v", k, s, f.Total, len(f.Rows), f.Known)
 	}
+	// a fact's rows are a set: each row once, so a list keyed by its rows (kit/FactList) repeats no key and a figure never
+	// counts one thing twice (crawl x-service-2: service.limitations repeated a limitation every target reported)
+	if d := firstRepeat(f.Rows); d != "" {
+		t.Errorf("%s %+v: row %q twice", k, s, d)
+	}
 	// R12-01, R13-02 (RC12, property): the same key and scope at the same as-of answers the same total, rows and order on
 	// every call, so every surface that asks it (a card's count and its rows, a badge, a palette count) reads one answer
 	if g, err := facts.Compute(in, k, s); err != nil || g.Total != f.Total || g.Known != f.Known || !slices.Equal(g.Rows, f.Rows) {
 		t.Errorf("%s %+v: a repeated call answers %d %v %v, the first %d %v %v (%v)", k, s, g.Total, g.Known, g.Rows, f.Total, f.Known, f.Rows, err)
 	}
 	return f.Known
+}
+
+// firstRepeat is the first row that appears twice, "" when every row is once.
+func firstRepeat(rows []string) string {
+	seen := map[string]bool{}
+	for _, r := range rows {
+		if seen[r] {
+			return r
+		}
+		seen[r] = true
+	}
+	return ""
 }
 
 // checkLiveUnreadOrFailing: Live unread: every live key is unknown; every reader failing: a live key errs.

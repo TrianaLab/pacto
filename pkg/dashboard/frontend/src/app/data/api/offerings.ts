@@ -390,19 +390,24 @@ const waitingOf = (inf: ProductEntityList | null) => (inf?.entities ?? []).filte
 export type FoundCatalog = Pick<Catalog, 'offerings' | 'golden'>;
 export const foundOfferings = (): Promise<FoundCatalog | null> => inferredList().then((inf) => ({ offerings: waitingOf(inf), golden: [] }), () => null);
 
-// The consumable rows that mark an offering requestable, for the catalog and the picker's pages: one read per snapshot.
-// Read in the server's largest pages (500) until the total is read, so an offering past the first page is requestable too.
-const CONS_LIMIT = 500;
-const consumableList = () => cached('offerings:consumable', async () => {
-  const first = await api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT });
+// wholeList: every row of an offering list, read in the server's largest pages (500) until its total is read. The
+// catalog's lists are joined, never listed: a row is looked up (is it requestable, is it declared, who offers it) for the
+// cards and folds the served facts page, so a lookup past a first page would miss an offering and a page of rows would
+// be a list whose total no label states (stress offerings at x1000: 100 of 327 declared offerings read as one page).
+const WHOLE_PAGE = 500;
+async function wholeList(q: Omit<Parameters<typeof api.fleetEntities>[0], 'limit' | 'offset'>): Promise<ProductEntityList> {
+  const first = await api.fleetEntities({ ...q, limit: WHOLE_PAGE });
   const rows = [...(first.entities ?? [])];
   while (rows.length < first.total) {
-    const next = await api.fleetEntities({ kinds: ['offering'], consumable: true, limit: CONS_LIMIT, offset: rows.length });
+    const next = await api.fleetEntities({ ...q, limit: WHOLE_PAGE, offset: rows.length });
     if (!next.entities?.length) break;
     rows.push(...next.entities);
   }
-  return { ...first, entities: rows };
-});
+  return { ...first, entities: rows, truncated: rows.length < first.total };
+}
+// The consumable rows that mark an offering requestable, for the catalog and the picker's pages: one read per snapshot,
+// whole, so an offering past the first page is requestable too.
+const consumableList = () => cached('offerings:consumable', () => wholeList({ kinds: ['offering'], consumable: true }));
 
 // One page of the offerings the viewer may request (the consumable rows, read whole once per snapshot), of one interface
 // category and family when the address names them. How many there are is the served offerings.requestable over the same
@@ -439,7 +444,7 @@ export function catalog(): Promise<Catalog> {
 }
 async function readWholeCatalog(): Promise<Catalog> {
   const [all, cons, inf, gps0] = await Promise.all([
-    api.fleetEntities({ kinds: ['offering'], limit: LIMIT }),
+    wholeList({ kinds: ['offering'] }),
     consumableList().catch(() => null),
     inferredList().catch(() => null),
     api.fleetEntities({ kinds: ['service'], template: 'only', limit: LIMIT }).catch(() => null),
@@ -461,8 +466,8 @@ async function readWholeCatalog(): Promise<Catalog> {
   };
 }
 
-// The catalog with every declared offering's facts, when its one page holds them all (the catalog's own fleets); past one
-// page it carries none, and a page reads the facts of the cards it draws.
+// The catalog with every declared offering's facts, when one page (LIMIT) holds them all (the catalog's own fleets); past
+// one page it carries none, and a page reads the facts of the cards it draws.
 // The family of the offering name names (relational, keyValue...), read by that name alone so a catalog past its first
 // page still answers; '' when no offering of that name is read.
 // strict: a failed read rejects instead of answering '' (cold test 13 B6: a block whose kind could not be read is never
@@ -474,7 +479,7 @@ export async function familyOf(name: string, strict = false): Promise<string> {
 export async function catalogWithFacts(): Promise<Catalog> {
   const c = await catalog();
   const ds = c.offerings.filter((o) => o.prov === 'declared');
-  if (c.offTotal > ds.length) return c;
+  if (c.offTotal > ds.length || ds.length > LIMIT) return c;
   const f = await factsOf(ds.map((o) => o.key));
   return { ...c, offerings: c.offerings.map((o) => withFacts(o, f.get(o.key))) };
 }

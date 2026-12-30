@@ -614,7 +614,7 @@ jobs:
       only by the one id component (kit/Identifier.svelte), mono or code no excuse, under the default, scale=1000,
       state=long and empty=1 fixtures, folds and menus open, at 1440 (maintainer finding 2026-12-29). Part 4 of 4 (SHARD=3/4)
     routes: route-map.yaml and extra-routes.yaml (every route)
-  - job: label-occlusion
+  - job: label-occlusion-0
     file: label-occlusion.mjs
     class: generic
     checks: >-
@@ -623,7 +623,40 @@ jobs:
       visible label (elementsFromPoint over a grid of its box); at 1280 and 1440 on every svg drawing, no label plate covers
       drawn geometry under it (a model, a step's side face, the track) and every drawn object maps to exactly one model
       entity (none without one, none drawn as two models, none named twice); it first checks that a box laid over a label
-      fails and that a copy of a signpost laid over a model of the Stage scene fails both
+      fails and that a copy of a signpost laid over a model of the Stage scene fails both (the self-checks run in part 1). Part 1 of 4 (SHARD=0/4)
+    routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
+  - job: label-occlusion-1
+    file: label-occlusion.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing (Home fleet drawing and its full screen: a canvas whose labels a fillText recorder
+      reads; service scene, offering models, builder scene: an svg) at 1280, 1440 and 390, nothing painted later covers a
+      visible label (elementsFromPoint over a grid of its box); at 1280 and 1440 on every svg drawing, no label plate covers
+      drawn geometry under it (a model, a step's side face, the track) and every drawn object maps to exactly one model
+      entity (none without one, none drawn as two models, none named twice); it first checks that a box laid over a label
+      fails and that a copy of a signpost laid over a model of the Stage scene fails both. Part 2 of 4 (SHARD=1/4)
+    routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
+  - job: label-occlusion-2
+    file: label-occlusion.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing (Home fleet drawing and its full screen: a canvas whose labels a fillText recorder
+      reads; service scene, offering models, builder scene: an svg) at 1280, 1440 and 390, nothing painted later covers a
+      visible label (elementsFromPoint over a grid of its box); at 1280 and 1440 on every svg drawing, no label plate covers
+      drawn geometry under it (a model, a step's side face, the track) and every drawn object maps to exactly one model
+      entity (none without one, none drawn as two models, none named twice); it first checks that a box laid over a label
+      fails and that a copy of a signpost laid over a model of the Stage scene fails both. Part 3 of 4 (SHARD=2/4)
+    routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
+  - job: label-occlusion-3
+    file: label-occlusion.mjs
+    class: generic
+    checks: >-
+      on every route with a drawing (Home fleet drawing and its full screen: a canvas whose labels a fillText recorder
+      reads; service scene, offering models, builder scene: an svg) at 1280, 1440 and 390, nothing painted later covers a
+      visible label (elementsFromPoint over a grid of its box); at 1280 and 1440 on every svg drawing, no label plate covers
+      drawn geometry under it (a model, a step's side face, the track) and every drawn object maps to exactly one model
+      entity (none without one, none drawn as two models, none named twice); it first checks that a box laid over a label
+      fails and that a copy of a signpost laid over a model of the Stage scene fails both. Part 4 of 4 (SHARD=3/4)
     routes: route-map.yaml and extra-routes.yaml (every route with a drawing)
   - job: tab-title
     file: tab-title.mjs

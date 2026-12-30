@@ -84,9 +84,13 @@ const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET
 
 async function worker(W, THEME, list) {
   const ctx = await b.newContext({ viewport: { width: W, height: W < 700 ? 844 : 720 }, reducedMotion: 'reduce' }); await memServe(ctx);
-  const p = await ctx.newPage(); p.setDefaultTimeout(3000); const SEEN = new Set();
+  const p = await ctx.newPage(); p.setDefaultTimeout(3000); const SEEN = new Set(); let booted = false;
+  // one document per width and theme: a route after the first is opened by its hash through a route that draws nothing (the
+  // path-graph's soft reset), so no route boots the engine again; opening a popover writes nothing. A load that fails boots
+  // a fresh document (popover-layout-0 ran 50 minutes when every route and every reopened route booted its own)
+  const hop = async (r) => { await p.evaluate(async (h) => { location.hash = '#/__path-graph-reset'; await new Promise((res) => setTimeout(res, 60)); location.hash = h; }, r.slice(r.indexOf('#'))); };
   for (const r of list) {
-    const load = async () => { for (let i = 0; i < 4; i++) { try { await p.goto(`${BASE}&theme=${THEME}&n=${Math.random()}${r}`, { timeout: 20000 }); await ENV.booted(p, 60000); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); await p.waitForTimeout(400); return true; } catch (e) { if (!isReset(e)) { bad.push(`${r}@${W}/${THEME} load: ${e.message.slice(0, 100)}`); return false; } await p.waitForTimeout(400); } } return false; };
+    const load = async () => { for (let i = 0; i < 4; i++) { try { if (booted && i === 0 && r.includes('#')) await hop(r); else { await p.goto(`${BASE}&theme=${THEME}&n=${Math.random()}${r}`, { timeout: 20000 }); booted = true; } await ENV.booted(p, 60000); await p.waitForFunction(() => !document.querySelector('[aria-busy="true"]'), null, { timeout: 15000, polling: 100 }).catch(() => {}); await p.waitForTimeout(400); return true; } catch (e) { if (!isReset(e)) { bad.push(`${r}@${W}/${THEME} load: ${e.message.slice(0, 100)}`); return false; } await p.waitForTimeout(400); } } return false; };
     if (!(await load())) continue;
     const area = (r.split('#/')[1] || '').split(/[/?]/)[0];
     const keys = await p.locator(SEL).evaluateAll(KEYS); let dirty = false;

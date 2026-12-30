@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -18,7 +17,7 @@ import (
 // restore proposed for a person's approval is read back on its data box from
 // its operation record.
 func TestDemoSubmittedRestoreStaysOnItsDataPage(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +57,7 @@ func TestDemoSubmittedRestoreStaysOnItsDataPage(t *testing.T) {
 // first (x-pacto-name), so its record link, its decision and the address a
 // person reloads still find it; a name already taken falls back to the counter.
 func TestDemoReplayedRestoreKeepsItsName(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +129,7 @@ func TestDemoPeopleDecideWhatSomeoneElseAsked(t *testing.T) {
 // restore that names it still plans and still waits for its person, and
 // nothing reads as asked for earlier than it was.
 func TestDemoReplayedDataOperationsKeepTheirStamps(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

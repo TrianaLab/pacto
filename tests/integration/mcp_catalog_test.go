@@ -224,8 +224,13 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 	if init.Capabilities == nil || init.Capabilities.Resources == nil || init.Capabilities.Tools == nil {
 		t.Fatalf("server capabilities = %+v, want resources and tools advertised", init.Capabilities)
 	}
-	if !strings.Contains(init.Instructions, "pacto://catalog") {
-		t.Errorf("instructions do not point at the catalog resource:\n%s", init.Instructions)
+	// the instructions point at the agent context (pkg/tasks renders them), whose resource list names the catalog
+	if !strings.Contains(init.Instructions, "pacto://agent-context") {
+		t.Errorf("instructions do not point at the agent context:\n%s", init.Instructions)
+	}
+	ac, err := session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: "pacto://agent-context"})
+	if err != nil || len(ac.Contents) == 0 || !strings.Contains(ac.Contents[0].Text, "pacto://catalog") {
+		t.Errorf("the agent context does not name the catalog resource (err %v): %+v", err, ac)
 	}
 
 	resources, err := session.ListResources(ctx, &mcpsdk.ListResourcesParams{})
@@ -237,7 +242,7 @@ func TestMCPCatalogDiscoveryOverStdio(t *testing.T) {
 		uris = append(uris, r.URI)
 	}
 	slices.Sort(uris)
-	if want := []string{"pacto://catalog", "pacto://catalog/closure", "pacto://refusals"}; !slices.Equal(uris, want) {
+	if want := []string{"pacto://agent-context", "pacto://catalog", "pacto://catalog/closure", "pacto://refusals"}; !slices.Equal(uris, want) {
 		t.Fatalf("resources = %v, want exactly %v", uris, want)
 	}
 
@@ -466,7 +471,7 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 		"--traces", demoTraces)
 	defer func() { _ = session.Close() }()
 
-	// pacto_fleet_search returns all 46 services (the five the dashboard redesign seeds: checkout-api, ledger-sync, payments-api, refunds-worker and support-portal), the empty newsletter-service contract, the golden path, the second provider and the security scanning offering included
+	// pacto_fleet_search returns all 45 services (the five the dashboard redesign seeds: checkout-api, ledger-sync, payments-api, refunds-worker and support-portal), the empty newsletter-service contract, the golden path, the second provider and the security scanning offering included
 	searchRes, err := session.CallTool(ctx, &mcpsdk.CallToolParams{
 		Name:      "pacto_fleet_search",
 		Arguments: map[string]any{"detail": "full"}, // every service, past the summary cap
@@ -483,8 +488,10 @@ func TestMCPFleetDemoSurface(t *testing.T) {
 	if err := json.Unmarshal([]byte(searchText), &searchResp); err != nil {
 		t.Fatalf("decode search response: %v\npayload:\n%s", err, searchText)
 	}
-	if got := len(searchResp.Services); got != 46 {
-		t.Errorf("pacto_fleet_search returned %d services, want 46", got)
+	// 46 bundles, 45 services: stripe-api declares serviceType external, so it is the external system Stripe (the
+	// external catalog's entry it aliases), listed among a text search's externals and never as a logical service
+	if got := len(searchResp.Services); got != 45 {
+		t.Errorf("pacto_fleet_search returned %d services, want 45", got)
 	}
 
 	// pacto_fleet_status with needs_attention returns the NonCompliant and Unknown targets

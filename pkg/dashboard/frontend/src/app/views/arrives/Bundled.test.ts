@@ -77,7 +77,7 @@ it('a disabled Plan adding it says why beside it (R11-16 disabled-why)', async (
   app = mount(Bundled, { target: document.body, props: { name: 'http-service', gpKey: 'service:http-service' } });
   await settle();
   expect(document.querySelector<HTMLButtonElement>('[data-gpb-add]')!.disabled).toBe(true);
-  expect(document.querySelector('.gpb-add [data-why]')?.textContent).toBe('Pick an offering to add first.');
+  expect(document.querySelector('.gpb-add [data-act-why]')?.textContent).toBe('Pick an offering to add first.');
   expect(disabledWhy()).toEqual([]);
   // the rule itself catches a bare disabled button
   const b = document.createElement('div'); b.innerHTML = '<div class="form"><button type="button" disabled>Go</button></div>'; document.body.append(b);

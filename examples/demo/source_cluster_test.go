@@ -23,7 +23,7 @@ import (
 // demoFleet builds the browser demo's fleet from the same bundles the wasm binary embeds.
 func demoFleet(t *testing.T) *fleet.FleetSnapshot {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

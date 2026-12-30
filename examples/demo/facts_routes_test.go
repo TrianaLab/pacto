@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"os"
 	"slices"
 	"testing"
 
@@ -369,7 +368,7 @@ func routesFleetStatus(t *testing.T, get func(string, any)) {
 // one demo delivery engine: each environment's Stages, and those frozen and
 // paused, are the rows GET /api/delivery/environments answers.
 func TestDeliveryFactsAgreeWithDelivery(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

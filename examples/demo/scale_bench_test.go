@@ -17,11 +17,11 @@ import (
 // BenchmarkDemoFleetX1000 builds and precomputes the demo's fleet at
 // ?scale=1000, what the tab does before its first paint.
 func BenchmarkDemoFleetX1000(b *testing.B) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		b.Fatal(err)
 	}
-	src, err := NewEmbedSource(os.DirFS("bundles"))
+	src, err := NewEmbedSource(treeFS("bundles"))
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func BenchmarkDemoFleetX1000(b *testing.B) {
 // faster Build is held to the same fleet. Rewrite with PACTO_UPDATE_GOLDEN=1
 // only when a change means to alter it.
 func TestDemoFleetGolden(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,11 @@ func TestDemoFleetGolden(t *testing.T) {
 // read that copies the whole fleet, or a snapshot built and thrown away, fails
 // here before it fails in a tab.
 func TestScaleBootMemory(t *testing.T) {
+	// the race detector doubles what the boot allocates (9856 MiB against 4786 MiB without it, run 52682546322), so the
+	// bound is the product's only without it: test-fleet-budgets (ci-engine rest) runs this test with no race detector
+	if raceEnabled {
+		t.Skip("a memory bound of the product: run without the race detector by test-fleet-budgets")
+	}
 	const (
 		allocBound = 6 << 30    // every byte the boot allocates, garbage included
 		sysBound   = 1536 << 20 // the memory it takes from the system past what the process held (about 1 GiB)

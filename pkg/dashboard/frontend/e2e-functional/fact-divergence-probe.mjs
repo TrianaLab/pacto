@@ -137,6 +137,38 @@ const CASES = [
   [8, 'a cluster\'s population two segments under its cluster\'s page', [{ route: '#/clusters/eu-prod/x/y', html: `<p>${fig('services.error', 2, '{"cluster":"eu-prod"}')}</p>` }], {}, false],
   [8, 'an environment\'s population on a service page of that name', [{ route: '#/services/prod', html: `<p>${fig('environment.attention', 2, '{"object":"prod"}')}</p>` }], {}, true],
   [8, 'an offering\'s consumers on that offering\'s page', [{ route: '#/offerings/cache', html: `<p>${fig('offering.consumers', 2, '{"object":"cache"}')}</p>` }], {}, false],
+  // W1 integrity 2: a key's own ":name" home is filled from the figure's scope, so one object's figure never sits at home
+  // on another object's page (the object's own page walked, drawing no such figure)
+  [8, 'a service\'s callers on another service\'s page', [{ route: '#/services/orders', html: '<h1>orders</h1>' }, { route: '#/services/payments', html: `<p>${fig('service.callers', 2, '{"object":"orders"}')}</p>` }], {}, true],
+  [8, 'a service\'s callers on its own page', [{ route: '#/services/orders', html: `<p>${fig('service.callers', 2, '{"object":"orders"}')}</p>` }], {}, false],
+  [8, 'an offering\'s consumers on another offering\'s page', [{ route: '#/offerings/redis', html: '<h1>redis</h1>' }, { route: '#/offerings/cache', html: `<p>${fig('offering.consumers', 2, '{"object":"redis"}')}</p>` }], {}, true],
+  [8, 'an advisory\'s services on another advisory\'s page', [{ route: '#/vulnerabilities/CVE-1', html: '<h1>CVE-1</h1>' }, { route: '#/vulnerabilities/CVE-2', html: `<p>${fig('cve.affected', 3, '{"object":"CVE-1"}')}</p>` }], {}, true],
+  [8, 'a Stage\'s checks on another Stage\'s page', [{ route: '#/stages/b/staging', html: '<h1>b staging</h1>' }, { route: '#/stages/a/prod', html: `<p>${fig('step.checks', 3, '{"object":"b/staging"}')}</p>` }], {}, true],
+  [8, 'a Stage\'s checks on its own Stage\'s page', [{ route: '#/stages/b/staging', html: `<p>${fig('step.checks', 3, '{"object":"b/staging"}')}</p>` }], {}, false],
+  [8, 'a team\'s members on another team\'s page', [{ route: '#/teams/payments', html: '<h1>payments</h1>' }, { route: '#/teams/media', html: `<p>${fig('team.members', 3, '{"team":"payments"}')}</p>` }], {}, true],
+  [8, 'a team\'s members on its own team\'s page', [{ route: '#/teams/payments', html: `<p>${fig('team.members', 3, '{"team":"team:payments"}')}</p>` }], {}, false],
+  // the stage's HTML is text: its legend and side list, and an svg inside a caption
+  [8, 'a count in the isometric stage\'s legend at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><div class="iso-stage"><svg width="200" height="40"><text x="4" y="20">29%</text></svg><section class="iso-leg"><p>12 services shown</p></section></div></figure>' }], {}, true],
+  [8, 'a count in the isometric stage\'s side list at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><div class="iso-stage"><section class="iso-leg iso-side"><ul><li>12 services</li></ul></section></div></figure>' }], {}, true],
+  [8, 'a count the isometric stage\'s svg draws at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><div class="iso-stage"><svg width="200" height="40"><text x="4" y="20">payments 29%</text></svg></div></figure>' }], {}, false],
+  [8, 'an svg inside a caption draws a count at the drawing\'s home', [{ route: '#/metrics', html: '<figure data-fig-home="match"><figcaption><svg width="200" height="40"><text x="4" y="20">12 services</text></svg></figcaption></figure>' }], {}, true],
+  // currencies are the ones the cost lens emits
+  [8, 'an advisory id beside a count on Metrics', [{ route: '#/metrics', html: '<p>Open CVE 12</p>' }], {}, true],
+  [8, 'a spend in the currency the cost lens serves', [{ route: '#/metrics', html: '<p><span data-cur="CHF">CHF 1,200</span></p>' }], {}, false],
+  // values tied to their unit
+  [8, 'room for N more services', [{ route: '#/', html: '<p>room for 4 more services</p>' }], {}, true],
+  [8, 'room for N more pods under a quota', [{ route: '#/services/a', html: '<p>ResourceQuota pods: pods 36 of 40 used, room for 4 more pods</p>' }], {}, false],
+  [8, 'N waves outside the rollout plan\'s wording', [{ route: '#/', html: '<p>12 waves</p>' }], {}, true],
+  [8, 'the rollout plan\'s waves', [{ route: '#/delivery', html: '<p>Moves in 2 waves, each verified before the next</p>' }], {}, false],
+  [8, 'a bare quoted number', [{ route: '#/', html: '<p>Asked "12"</p>' }], {}, true],
+  // a range of anything but replicas or a score is two counts
+  [8, 'from N to M services', [{ route: '#/', html: '<p>from 3 to 12 services</p>' }], {}, true],
+  [8, 'a minimum of N of M services', [{ route: '#/', html: '<p>minimum 3 of 12 services</p>' }], {}, true],
+  [8, 'a score of N of M services', [{ route: '#/', html: '<p>score 12 of 40 services</p>' }], {}, true],
+  [8, 'a replica range in a scale form', [{ route: '#/services/a', html: '<p>From 0 to 7: ResourceQuota pods leaves room for 4 more pods</p>' }], {}, false],
+  [8, 'a readiness raised to its minimum', [{ route: '#/stages/a/prod', html: '<p>a: raise readiness to 80</p>' }], {}, false],
+  // a bar's value is a drawn figure only at its declared home
+  [8, 'a bar chart\'s value away from its declared key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><ol class="bars hb"><li><a href="#/teams/a">a</a><span class="bar"></span><span class="v">29</span></li></ol></figure>' }], {}, true],
 ];
 
 const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];

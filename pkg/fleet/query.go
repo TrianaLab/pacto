@@ -68,9 +68,18 @@ type Query struct {
 	// claimsBySvc memoizes serviceOwnerClaims per service: every list,
 	// aggregate and owner answer walks it for each service.
 	claimsBySvc func() map[ServiceKey]ownerClaimSet
-	// currentOwners memoizes the owners every service's current claims name
-	// (Memberships reads them on every request: who is looking).
-	currentOwners func() []contract.Owner
+	// ownerIdx memoizes the owners every service's current claims name,
+	// indexed (Memberships reads them on every request: who is looking).
+	ownerIdx func() ownerIndex
+	// metaSrcs memoizes the sources every answer's meta lists, bounded
+	// (metaSources).
+	metaSrcs func() sourcesCut
+	// relIdx memoizes the relationships by service (graphEdges).
+	relIdx func() relIndexes
+	// ownerDecls memoizes the current claims' owners by key (OwnerDeclarations).
+	ownerDecls func() map[contract.OwnerKey][]OwnerDeclaration
+	// crossIdx memoizes the dependency edges with their team sides (teamCrossings).
+	crossIdx func() crossingEdges
 	// availNames memoizes the declared dependency edges by provider every
 	// availIndex reads, and useIdx the indexes every offering use joins
 	// (offeringUsesIn): an offering detail read builds neither again.
@@ -94,6 +103,10 @@ type Query struct {
 	// and Graph (a service's callers at scale 1000 spent most of their time
 	// there).
 	clusters func() clusterCut
+	// svcEdges memoizes dependencyEdges over every service but a golden
+	// path for teamCrossings, read only: a page per team (433 teams at scale
+	// 1000) folded every relationship again.
+	svcEdges func() []*mapEdge
 }
 
 // clusterCut is clusterSummaries' answer: the summaries and whether they
@@ -120,9 +133,16 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
+	q.svcEdges = sync.OnceValue(func() []*mapEdge {
+		return q.dependencyEdges(func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template })
+	})
 	q.clusters = sync.OnceValue(func() clusterCut { l, c := clusterSummaries(q.snap); return clusterCut{l, c} })
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
-	q.currentOwners = sync.OnceValue(q.buildCurrentOwners)
+	q.ownerIdx = sync.OnceValue(q.buildOwnerIndex)
+	q.metaSrcs = sync.OnceValue(q.boundMetaSources)
+	q.relIdx = sync.OnceValue(q.buildRelIndexes)
+	q.ownerDecls = sync.OnceValue(q.buildOwnerDeclarations)
+	q.crossIdx = sync.OnceValue(q.buildCrossingEdges)
 	q.content = sync.OnceValue(s.ContentID)
 	q.repos = sync.OnceValue(func() map[string]*repositoryEntry { return buildRepositoryIndex(q.snap) })
 	q.joined = sync.OnceValue(q.joinRuns)
@@ -352,8 +372,33 @@ type Meta struct {
 // one limitation per target in the snapshot, and an unbounded envelope would then
 // be most of every answer. These answers also go straight to an MCP tool result,
 // where that is a context bomb rather than merely bytes.
+// sourcesCut is the snapshot's sources as an answer's meta lists them, and
+// whether the bound cut any.
+type sourcesCut struct {
+	sources   []SourceState
+	truncated bool
+}
+
+func (q *Query) boundMetaSources() sourcesCut {
+	s, t := boundSources(cloneSources(q.snap.Sources))
+	return sourcesCut{s, t}
+}
+
+// metaSources is the snapshot's sources bounded (boundSources), bounded once
+// per query and copied per answer: every answer's meta lists them, and a deep
+// copy of every source per answer was the cost of a read at scale (a
+// thousand sources copied to keep fifty).
+func (q *Query) metaSources() ([]SourceState, bool) {
+	cut := q.boundMetaSources
+	if q.metaSrcs != nil {
+		cut = q.metaSrcs
+	}
+	c := cut()
+	return cloneSources(c.sources), c.truncated
+}
+
 func (q *Query) meta() Meta {
-	srcs, srcTrunc := boundSources(cloneSources(q.snap.Sources))
+	srcs, srcTrunc := q.metaSources()
 	lims, limTrunc := BoundLimitations(cloneLimitations(q.snap.Limitations))
 	clusters, clusterTrunc := q.clusterMeta()
 	return Meta{
@@ -1415,19 +1460,24 @@ func (q *Query) resolveGraphScope(gq GraphQuery) (rootKey ServiceKey, scopeRev R
 // are service-level. An edge to an external system follows graphProvenance,
 // the rule the external graph draws its consumers by.
 func (q *Query) graphEdges(nodeSet map[ServiceKey]bool, rootSvc ServiceKey, dir Direction, scopeRev RevisionKey, includeObserved bool) (edges, unresolved []Relationship) {
+	idx := q.buildRelIndexes
+	if q.relIdx != nil {
+		idx = q.relIdx
+	}
+	x := idx()
 	// Inferred relationships are runtime calls, so they come with the observed
 	// ones only; impact's declared walk never sees them.
 	defer func() {
 		if !includeObserved {
 			return
 		}
-		for _, rel := range q.snap.InferredRelationships {
-			if edgeInScope(rel, nodeSet, rootSvc, dir, scopeRev) {
+		for _, i := range x.inferred.spanned(nodeSet, rootSvc, dir) {
+			if rel := q.snap.InferredRelationships[i]; edgeInScope(rel, nodeSet, rootSvc, dir, scopeRev) {
 				edges = append(edges, rel)
 			}
 		}
 	}()
-	for i := range q.snap.Relationships {
+	for _, i := range x.declared.spanned(nodeSet, rootSvc, dir) {
 		rel := q.snap.Relationships[i]
 		if rel.Type != RelationshipDependency && !ConsumesEdge(rel) {
 			continue
@@ -1442,6 +1492,46 @@ func (q *Query) graphEdges(nodeSet map[ServiceKey]bool, rootSvc ServiceKey, dir 
 		}
 	}
 	return edges, unresolved
+}
+
+// relIndex is the positions of a relationship list by the service each
+// relationship comes from and the one it goes to.
+type relIndex struct{ byFrom, byTo map[ServiceKey][]int }
+
+// relIndexes indexes the snapshot's relationships and its inferred ones once
+// per query: a graph reads the edges its nodes span, never every edge of the
+// fleet again (every service's callers read a graph).
+type relIndexes struct{ declared, inferred relIndex }
+
+func (q *Query) buildRelIndexes() relIndexes {
+	return relIndexes{indexRelationships(q.snap.Relationships), indexRelationships(q.snap.InferredRelationships)}
+}
+
+func indexRelationships(rels []Relationship) relIndex {
+	x := relIndex{byFrom: map[ServiceKey][]int{}, byTo: map[ServiceKey][]int{}}
+	for i, r := range rels {
+		x.byFrom[r.FromService] = append(x.byFrom[r.FromService], i)
+		x.byTo[r.ToService] = append(x.byTo[r.ToService], i)
+	}
+	return x
+}
+
+// spanned is the positions, in list order, of every relationship edgeInScope
+// may keep for the root and nodeSet: by where it goes for dependents, else by
+// where it comes from.
+func (x relIndex) spanned(nodeSet map[ServiceKey]bool, root ServiceKey, dir Direction) []int {
+	by := x.byFrom
+	if dir == DirectionDependents {
+		by = x.byTo
+	}
+	out := slices.Clone(by[root])
+	for k, in := range nodeSet {
+		if in && k != root {
+			out = append(out, by[k]...)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 func edgeInScope(rel Relationship, nodeSet map[ServiceKey]bool, rootSvc ServiceKey, dir Direction, scopeRev RevisionKey) bool {

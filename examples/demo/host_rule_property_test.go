@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"maps"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -32,7 +31,7 @@ const hostAsker = "host-asker"
 // (POST /api/block/plan, demoServicePlanner), judged by the provision gate's
 // own rule (delivery.ContractHostRefusal).
 func TestEveryClusterServesAHostOnce(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +176,7 @@ func askHeldHosts(t *testing.T, p demoServicePlanner, route string, holders map[
 // while a host another service holds on that cluster is still refused
 // HostHeld, naming the holder.
 func TestADraftsOwnPreviewNeverHoldsItsHost(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

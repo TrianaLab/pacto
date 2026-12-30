@@ -73,3 +73,6 @@ release/proofs/
 # Actual output a golden test writes beside its golden when they differ
 *.got
 /laddersign
+
+# go test -c binaries (a 122 MB examples/demo/demo.test was once committed; GitHub refuses files over 100 MB)
+*.test

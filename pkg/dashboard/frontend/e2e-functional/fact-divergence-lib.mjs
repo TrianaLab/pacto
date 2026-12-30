@@ -40,7 +40,7 @@
 //                                or threshold, a step of a wizard, a workload's replicas and a pager are values, never
 //                                counts (a range of anything else is two counts); a drawing that declares its keys
 //                                (data-fig-home, kit/Fig fig=, each key of one home) draws their figures at their home in what
-//                                the drawing itself draws (SVG text, the isometric stage, a bar's value), never in its
+//                                the drawing itself draws (SVG text, the isometric stage's svg, a bar's value), never in its
 //                                caption, legend, foot, aside or prose; a spend in a currency the cost lens formats is a value
 //                                only on its home, Metrics' Cost lens. A home is a page by the router's same-page rule
 //                                (pageKey: a page and its tabs). And a figure drawn
@@ -64,23 +64,31 @@ export const homeRx = (h, vals = {}) => { const segs = pk(h).split('/'); const t
   return new RegExp('^' + segs.map((s) => (s === '*' ? '[^/]+' : s[0] === ':' ? (vals[s.slice(1)] != null ? esc(vals[s.slice(1)]) : '[^/]+') : esc(s))).join('/') + tail + '$'); };
 // SCOPE_HOMES: a population taken over ONE object's scope is counted on that object's page (pkg/facts scopeHomes, written
 // to testdata/facts-scope-homes.json by TestScopeHomesGolden): its dimensions joined by "+", each ":name" its value. A key
-// over {object} is at home on its own key's home with that object in its ":name" segments (a Stage "svc/env" fills both)
+// over {object} is at home on its own key's home with that object in its ":name" segments (homeVals)
 export const SCOPE_HOMES = JSON.parse(fs.readFileSync(new URL('../src/app/data/testdata/facts-scope-homes.json', import.meta.url), 'utf8'));
-const scopeHome = (key, at, route) => {
-  let sc; try { sc = JSON.parse(at || '{}'); } catch { return false; }
+// the object's own segment: its value as the page's address writes it (a team key "team:media" is the team media)
+const seg = (k, v) => encodeURIComponent(k === 'team' ? teamKey(String(v)) : String(v));
+const scopeJSON = (at) => { try { const sc = JSON.parse(at || '{}'); return sc && typeof sc === 'object' ? sc : {}; } catch { return {}; } };
+// OBJECT_DIMS: the scope dimensions that name one object; a figure with none is unscoped (a window is no object)
+const OBJECT_DIMS = ['object', 'team', 'domain', 'cluster', 'service', 'env'];
+// homeVals: a home's ":name" segments filled from the figure's scope: an {object} fills them in order ("svc/env" fills
+// both), else each by its own dimension (":team" from team). A scoped figure fills an unnamed segment with nothing, so
+// it is at home only on its own object's page; an unscoped figure (the key's own whole) keeps the wildcard
+const homeVals = (h, sc) => { const ps = (h.match(/:[a-z]+/g) || []).map((p) => p.slice(1));
+  if (!ps.length || !OBJECT_DIMS.some((k) => sc[k])) return {};
+  const vs = sc.object ? String(sc.object).split('/') : [];
+  return Object.fromEntries(ps.map((p, i) => [p, sc.object ? (vs.length === ps.length ? seg('', vs[i]) : '\0') : sc[p] ? seg(p, sc[p]) : '\0'])); };
+const scopeHome = (sc, route) => {
   const dims = Object.keys(sc).filter((k) => sc[k]).sort();
-  // the object's own segment: its value as the page's address writes it (a team key "team:media" is the team media)
-  const seg = (k, v) => encodeURIComponent(k === 'team' ? teamKey(String(v)) : String(v));
-  if (dims.join('+') === 'object') { const h = HOMES[key] || ''; const ps = h.match(/:[a-z]+/g) || []; const vs = String(sc.object).split('/');
-    return ps.length > 0 && ps.length === vs.length && homeRx(h, Object.fromEntries(ps.map((p, i) => [p.slice(1), seg('', vs[i])]))).test(pk(route)); }
   const h = SCOPE_HOMES[dims.join('+')]; if (!h) return false;
   return homeRx(h, Object.fromEntries(dims.map((k) => [k, seg(k, sc[k])]))).test(pk(route));
 };
-// atHome: route is key's home, or (at: the figure's scope) the page of the one object the figure is taken over; the drill
-// is one overlay on every page, so a drill figure is at home wherever the drill is open
+// atHome: route is key's home (its ":name" segments the object the figure is taken over), or the page of the one object
+// the figure's scope names; the drill is one overlay on every page, so a drill figure is at home wherever the drill is open
 export const atHome = (key, route, at = '') => { const h = HOMES[key];
   if ((key === 'drill' || key.startsWith('drill.')) && /[?&]drill=/.test(route)) return true;
-  return (!!h && homeRx(h).test(pk(route))) || (!!at && scopeHome(key, at, route)); };
+  const sc = scopeJSON(at);
+  return (!!h && homeRx(h, homeVals(h, sc)).test(pk(route))) || scopeHome(sc, route); };
 // famHomes: the homes of a key a drawing declares (data-fig-home, kit/Fig fig=): its own, else every home of the keys of
 // that family. A family whose keys live on more than one home names no one home, and fails rule 8 where it is declared
 export const famHomes = (k) => (HOMES[k] ? [HOMES[k]] : [...new Set(Object.entries(HOMES).filter(([kk]) => kk.startsWith(k + '.')).map(([, h]) => h))]);
@@ -212,17 +220,17 @@ export const COLLECT = () => {
   const minScores = [...new Set([...pageText.matchAll(/raise readiness(?: from \d+)? to (\d+)|readiness \d+ meets (?:min score )?(\d+)/g)].map((m) => m[1] ?? m[2]))]; const decides = { none: /no person decides/i.test(pageText), waits: /Waits for a person/.test(pageText) };
   // rule 8: every number drawn in visible text outside a figure (said facts taken out). Values are never counts: versions and
   // ranges, dates, clock times and zones, names holding digits, durations, a readiness score or minimum, a wizard's step
-  const VALUES = [/\bpods\s+\d+\s+of\s+\d+\s+used\b|\broom for \d+ more\b|\b\d+\s+waves?\b/gi, /\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
+  const VALUES = [/\bpods\s+\d+\s+of\s+\d+\s+used\b|\bmoves in \d+ waves?\b/gi, /\b[vV]?\d+(?:\.\d+){1,3}(?:[-+][\w.]+)?\b/g, /[\^~><=]+\s?\d+(?:\.\d+)*/g, /\b\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?)?/g,
     /\b\d{1,2}:\d{2}(?::\d{2})?\b/g, /\b(?:GMT|UTC)[+-]\d{1,2}\b/g, /\b[\w-]*[A-Za-z][\w-]*\d[\w-]*\b|\b\d[\w-]*[A-Za-z][\w-]*\b/g,
     /\b\d+\s*(?:ms|s|sec|seconds?|min|minutes?|h|hours?|d|days?|w|weeks?|months?|years?)\b(?:\s+ago)?/gi, /\bstep \d+ of \d+\b/gi,
-    /\breadiness reaches \d+(?: \(now \d+ of \d+\))?/g, /\b(?:readiness|minimum|min score|scores?)\s*:?\s+(?:(?:of|from|is)\s+)?\d+(?:\s*[–-]\s*\d+|\s+(?:to|of)\s+\d+)?/gi, /\b(?:from|to) \d+(?= in |\b)/g,
+    /\breadiness reaches \d+(?: \(now \d+ of \d+\))?/g, /\b(?:readiness|minimum|min score|scores?)\s*:?\s+(?:(?:of|from|is|to)\s+)?\d+(?:\s*[–-]\s*\d+|\s+to\s+\d+|\s+of\s+\d+(?=\s*(?:%|points?\b)))?/gi, /\bfrom \d+ to \d+(?=:?\s*(?:replicas?\b|ResourceQuota\b))/gi,
     // a version series ("1.x"), a line of a file, a workload's replicas, a document's own version number, a range of scores ("80–100") and an
     // observed error budget are values of one object, never a count of a population
     /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?:\s+to\s+\d+)?\s+replicas?(?:,\s*\d+\s+now)?\b|\breplicas\s+\d+\b|\b\d+\s+more\s+pods?\b|\bResourceQuota\s+\S+/gi, /\b\d{7,}\b/g, /\b[Vv]ersion \d+\b/g, /\berror budget \d+%/gi,
     // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
-    // a number with no fact anywhere else. A currency is an ISO code the lens formats (kit money: Intl, currencyDisplay
-    // code), never any three capitals ("12 SLO")
-    ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? ((c) => [new RegExp(`\\b(?:${c})[\\s\\u00a0]?[\\d,.]+\\b|\\b[\\d.,]+[\\s\\u00a0]?(?:${c})\\b`, 'g')])(Intl.supportedValuesOf('currency').join('|')) : [])];
+    // a number with no fact anywhere else. A currency is one the lens can emit (kit money: Intl, currencyDisplay code): a
+    // currency the page's cost lens serves (data-cur), or EUR, USD and GBP; never any ISO code ("CVE 12" is no spend)
+    ...(/^#\/metrics(?:\?|$)/.test(location.hash) ? ((c) => [new RegExp(`\\b(?:${c})[\\s\\u00a0]?[\\d,.]+\\b|\\b[\\d.,]+[\\s\\u00a0]?(?:${c})\\b`, 'g')])([...new Set(['EUR', 'USD', 'GBP', ...[...document.querySelectorAll('[data-cur]')].map((e) => e.dataset.cur).filter((c) => /^[A-Z]{3}$/.test(c))])].join('|')) : [])];
   const strays = []; const tws8 = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   const said8 = (saidAll || []).map((sd) => String(sd.text));
   // an element's own words read whole (its direct text, one node or several a template split): a value split across nodes
@@ -236,16 +244,16 @@ export const COLLECT = () => {
     let t = tx ? ([...tx.querySelectorAll('tspan')].map((c) => c.textContent).join(' ') || [...tx.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('')) : [...el.childNodes].filter((c) => c.nodeType === 3).map((c) => c.nodeValue).join('');
     if (el.closest('[data-fact], [data-fig], script, style, code, pre, textarea, input, select, option, .mono, time, kbd, .cm-editor, #dlg-root .code, .pager, [data-pager], title') || !vis(el)) continue;
     // words quoted from an address or a field ("ins:test>prod:1", “2.0.0”) are values the reader typed or followed: one
-    // token, no space; a quoted phrase ("4 services") is words like any other
-    t = t.replace(/“[^”\s]*”|"[^"\s]*"/g, ' ');
+    // token, no space, holding a non-digit; a quoted phrase ("4 services") or a bare quoted number ("12") is words like any other
+    t = t.replace(/“(?=[^”\s]*[^\d”\s])[^”\s]*”|"(?=[^"\s]*[^\d"\s])[^"\s]*"/g, ' ');
     for (const x of said8) t = t.split(x).join(' ');
     for (const re of VALUES) t = t.replace(re, ' ');
     const m = t.match(/(?<![\w./-])\d[\d,]*(?:\.\d+)?%?(?![\w/-])/g); if (!m) continue;
     const blk = el.closest('li, tr, p, h1, h2, h3, h4, summary, button, a, label, td, dd, .chip, text, div') || el;
     // a drawing that declares the key it draws (kit/Fig fig=, data-fig-home): at that key's home the numbers the drawing
-    // itself draws (its SVG text, its isometric stage, a bar chart's value beside its bar) are its figures; its caption,
-    // legend, foot, aside and prose are text
-    const drawnBy = el.closest('svg, .iso-stage, ol.bars > li > .v, ol.bars > li > .r') ? el.closest('[data-fig-home]') : null;
+    // itself draws (its SVG text, the isometric stage's svg, a bar chart's value beside its bar) are its figures; its caption,
+    // legend, foot, aside and prose are text, and so is the stage's HTML (legend, side list, crumb, tooltip) and an svg in them
+    const drawnBy = el.closest('svg, ol.bars > li > .v') && !el.closest('figcaption, .legend, .iso-leg, .iso-side, .iso-ui, .iso-tip') ? el.closest('[data-fig-home]') : null;
     strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk), home: drawnBy?.getAttribute('data-fig-home') || '' });
   }
   // landed: the address the page settled on (a route that redirects, #/clusters to #/sources/clusters, is judged where it landed)
@@ -443,8 +451,8 @@ export function judge(pages, ctx = {}) {
     for (const [obj, xs] of byObj) { const ws = new Set(xs.map((x) => x.word)); if (ws.size > 1) add(7, xs[0].route, obj, `reads ${[...ws].map((w) => `"${w}"`).join(' and ')}`, xs.map((x) => `${x.route} "${x.where}": ${x.word}`).slice(0, 3).join(' | ')); }
   }
   // 8 one figure, one place: a bare number is no figure; a figure away from its home is the fact its home draws
-  const homeAt = new Set(); const homeWalked = new Map();
-  for (const { route: asked, obs } of pages) { const route = obs.landed || asked; for (const f of obs.figs) if (atHome(f.key, route, f.at)) { homeAt.add(f.key + '|' + norm(f.at)); (homeWalked.get(f.key) || homeWalked.set(f.key, new Set()).get(f.key)).add(decodeURIComponent(route)); } }
+  const homeAt = new Set(); const walked = pages.map(({ route, obs }) => obs.landed || route);
+  for (const { route: asked, obs } of pages) { const route = obs.landed || asked; for (const f of obs.figs) if (atHome(f.key, route, f.at)) homeAt.add(f.key + '|' + norm(f.at)); }
   for (const { route: asked, obs } of pages) { const route = obs.landed || asked;
     // a number a drawing draws (its SVG text, its isometric stage) under a declared key is that key's figure at its one home
     const mixed = new Set();
@@ -456,10 +464,11 @@ export function judge(pages, ctx = {}) {
     const off = new Set();
     for (const f of obs.figs) {
       if (atHome(f.key, route, f.at) || homeAt.has(f.key + '|' + norm(f.at))) continue;
-      // ponytail: an object's home (a service's page) is compared only when the walk read that object's home; the route
-      // map names one object per kind, so an object never walked is not judged here (the walk would need its address)
-      const h = HOMES[f.key] || ''; const vals = Object.values(JSON.parse(norm(f.at) || '{}')).map(String).filter(Boolean);
-      if (/:[a-z]/.test(h) && ![...(homeWalked.get(f.key) || [])].some((r) => vals.some((v) => r.includes(v.split('|')[0])))) continue;
+      // ponytail: an object's home (a service's page) is compared only when the walk read that object's home (its ":name"
+      // segments filled from the figure's scope); the route map names one object per kind, so an object never walked is
+      // not judged here (the walk would need its address)
+      const h = HOMES[f.key] || '';
+      if (/:[a-z]/.test(h)) { const rx = homeRx(h, homeVals(h, scopeJSON(f.at))); if (!walked.some((r) => rx.test(pk(r)))) continue; }
       const k = f.key + '|' + norm(f.at); if (off.has(k)) continue; off.add(k);
       add(8, route, f.key, `draws ${f.n ?? f.text} away from its home ${h || '(none)'}, over a scope its home never draws (${norm(f.at) || 'none'})`, `${f.comp} "${f.where}"`);
     }

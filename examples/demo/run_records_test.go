@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ import (
 // seeded history is built.
 func runRecordsDemo(t *testing.T) (*demoDelivery, func() []runrecord.Record, func(path string, out any) int) {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

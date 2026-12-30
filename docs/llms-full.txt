@@ -838,11 +838,11 @@ covers your own issuer and turning the endpoint off.
 
 ## Which tools exist { #which-tools-exist }
 
-How you start the server decides what the agent can reach. If it must change
-nothing at all, use `--root`.
+How you start the server decides what the agent can reach; with `--root` it
+changes nothing.
 
-Every tool, by family, with the `pacto mcp` flags that serve it, generated
-from the task registry like the [MCP reference](mcp-reference.md#which-server-serves-each-tool):
+Each tool family and the flags that serve it, as in the
+[MCP reference](mcp-reference.md#which-server-serves-each-tool):
 
 | Family | Tools | Served by |
 |---|---|---|
@@ -860,20 +860,16 @@ from the task registry like the [MCP reference](mcp-reference.md#which-server-se
 
 `pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
 
-A bundle server (`pacto mcp ./my-service --base-url https://...`) also serves
-one tool per API operation of the service, named by its `operationId` (or
-`<method>_<path>`); `--base-url` is where the running service answers. No
-server approves a change: the delivery tools ask for or cancel one, and only
-for an agent.
+A bundle server (`pacto mcp ./my-service --base-url https://...`) adds one
+tool per API operation. No server approves a change.
 
-The contract tools write to the folder the agent names, relative to where the
-server started, so start it in the project the agent should work on. Calls to
+The contract tools write relative to where the server started, so start it in
+the agent's project. Calls to
 your own service are read-only unless you pass `--allow-writes`.
 Fleet answers carry `asOf` and `completeness`: when a source was unreachable
 the answer says `partial`, and "not found" then means "not known".
-`--fleet` rebuilds its snapshot when a call arrives 30 seconds or more after
-the last attempt and cuts a rebuild after 5 minutes. A snapshot over a minute
-old answers `partial` with a `SOURCE_STALE` limitation that gives its age. In delivery
+`--fleet` rebuilds its snapshot at most every 30 seconds; one over a minute old
+answers `partial` with a `SOURCE_STALE` limitation that gives its age. In delivery
 mode, give the agent a kubeconfig for its own service account, never yours.
 
 ## stdio

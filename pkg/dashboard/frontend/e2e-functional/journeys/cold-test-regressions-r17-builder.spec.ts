@@ -110,7 +110,7 @@ test.describe('UC-SERVICE-BUILD', () => {
   test('[UC-SERVICE-BUILD] edge: U28 changing how the database is made from the service builder lands where Build > The catalog does, with the same editors', async ({ page }) => {
     // the editors drawn once the page settles: the interface's and adapter's own actions read their records when they mount
     const read = () => view(page).locator('[data-impl] [data-bind-edit], [data-impl] [data-accounts-edit], [data-impl] [data-canon]').evaluateAll((l) => l.map((e) => [...e.attributes].filter((a) => /^data-(bind-edit|accounts-edit|canon)$/.test(a.name)).map((a) => `${a.name}=${a.value}`).join(' ')).sort());
-    const editors = async () => { await expect(view(page).locator('[data-impl]')).toBeVisible({ timeout: 30_000 }); let was: string[] = [], now = await read(); for (let i = 0; i < 20 && JSON.stringify(was) !== JSON.stringify(now); i++) { await page.waitForTimeout(750); was = now; now = await read(); } return now; };
+    const editors = async () => { await expect(view(page).locator('[data-impl]')).toBeVisible({ timeout: 30_000 }); await settled(page); let was: string[] = [], now = await read(); for (let i = 0; i < 20 && JSON.stringify(was) !== JSON.stringify(now); i++) { await page.waitForTimeout(750); was = now; now = await read(); } return now; };
     const path = () => page.evaluate(() => location.hash.split('?')[0]);
     await open(page, '#/services/subscriptions?edit=1&focus=database');
     const go = view(page).locator('[data-cb-stepdown-go]');

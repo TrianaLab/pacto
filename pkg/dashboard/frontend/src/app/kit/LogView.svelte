@@ -6,6 +6,7 @@
   import { untrack } from 'svelte';
   import { whyText } from '../data/errors.ts';
   import Waiting from './Waiting.svelte';
+  import Act from './Act.svelte';
   import { localStamp } from './kit.ts';
 
   // since: when the environment started (RFC 3339), '' when unknown: lines stamped before it are left out (cold test 15 C11)
@@ -44,7 +45,7 @@
 </script>
 
 <section class="logv" data-logs={svc} aria-label="Logs of {svc} in {ns}">
-  <p class="more" title="namespace {ns}">The newest lines {svc} writes, on your clock. <button type="button" class="btn sm" data-logs-again disabled={busy} onclick={() => void read()}>{busy ? 'Reading…' : 'Read again'}</button></p>
+  <p class="more" title="namespace {ns}">The newest lines {svc} writes, on your clock. <Act action="local" class="btn sm" data-logs-again {busy} onclick={() => void read()}>{busy ? 'Reading…' : 'Read again'}</Act></p>
   {#if unread}<p class="more" data-logs-why>Pacto could not read its logs: {unread}</p>
   {:else if r && !r.pods?.length}<p class="more" data-logs-none>No pod of {svc} runs here yet, so it has written nothing.</p>
   {:else if r}{#each r.pods ?? [] as p (p.pod)}{@const k = kept(p.lines ?? [])}{@const lines = k.lines}<p class="more">Pod {p.pod}{p.why ? `: Pacto could not read it, ${p.why}` : lines.length ? '' : k.dropped ? ': nothing written since the environment started' : ': nothing written yet'}{k.dropped ? `. ${k.dropped === 1 ? 'One line' : `${k.dropped} lines`} from before the environment started ${k.dropped === 1 ? 'is' : 'are'} left out` : ''}</p>{#if lines.length}<pre class="code logv-pre" data-logs-pod={p.pod} title={lines.join('\n')}>{lines.map(localLine).join('\n')}</pre>{/if}{/each}

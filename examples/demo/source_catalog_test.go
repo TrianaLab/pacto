@@ -155,7 +155,7 @@ func bindingWriter(t *testing.T) demoBlockWriter {
 
 func mustPartners(t *testing.T) *EmbedSource {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

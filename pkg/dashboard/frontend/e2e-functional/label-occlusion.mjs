@@ -45,7 +45,9 @@ const check = (deep = false) => {
   const st = document.createElement('style'); st.textContent = '* { pointer-events: auto !important; }'; document.head.append(st);
   const out = []; const done = new Set();
   // probe(name, under, box, lay): over 5x3 points of box (scrolled into the window first), the first element above under
-  // (the label, or the canvas it is drawn on) that paints there
+  // (the label, or the canvas it is drawn on) that paints there. lay is the label's fixed or sticky layer (null in the flow):
+  // a box of another such layer (the top bar, a toast, a sticky column) covers it only at some scroll, so it is passed
+  // over; a box in the flow is never passed over, also when the drawing itself is sticky (Home's map, a service's scene)
   const probe = (name, under, box, lay) => { let r = box(); if (r.width < 2 || r.height < 2) return;
     if (r.top < 0 || r.bottom > innerHeight) { window.scrollBy(0, r.top - innerHeight / 2); r = box(); }
     const x0 = Math.max(r.left, 0), x1 = Math.min(r.right, innerWidth), y0 = Math.max(r.top, 0), y1 = Math.min(r.bottom, innerHeight); if (x1 - x0 < 2 || y1 - y0 < 2) return;
@@ -54,7 +56,7 @@ const check = (deep = false) => {
     const own = under instanceof SVGElement && under.localName !== 'svg' ? under.closest('.pl, .lb, .iso-sign') || under.parentElement : null;
     for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = x0 + (x1 - x0) * (0.1 + 0.2 * i), y = y0 + (y1 - y0) * (0.25 + 0.25 * j);
       const stack = document.elementsFromPoint(x, y); const k = stack.findIndex((e) => e === under || under.contains(e)); if (k < 0) continue; n++;
-      for (const e of stack.slice(0, k)) { if (e.contains(under) || (own && own.contains(e)) || fixedOf(e) !== lay || !paints(e, x, y)) continue; hits.set(e, (hits.get(e) || 0) + 1); break; } }
+      for (const e of stack.slice(0, k)) { if (e.contains(under) || (own && own.contains(e)) || ((lyr) => lyr && lyr !== lay)(fixedOf(e)) || !paints(e, x, y)) continue; hits.set(e, (hits.get(e) || 0) + 1); break; } }
     for (const [e, c] of hits) out.push(`label "${name}" is covered by ${desc(e)} at ${c} of ${n} points`); };
   for (const root of roots) { const host = root.closest('figure') || root.parentElement;
     if (root.localName === 'canvas') { const lay = fixedOf(root);

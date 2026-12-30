@@ -2,7 +2,6 @@ package main
 
 import (
 	"maps"
-	"os"
 	"slices"
 	"testing"
 	"time"
@@ -99,7 +98,7 @@ func TestScaleSourcesDraftsMembers(t *testing.T) {
 }
 
 func TestScaleGrowsTheStoryFleet(t *testing.T) {
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}

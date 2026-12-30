@@ -6,7 +6,6 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"slices"
 	"strconv"
@@ -98,7 +97,7 @@ func stepSurfacesAgree(t *testing.T, s demoScale) {
 // alice's delivery wired in, and that delivery.
 func stepDemoHandler(t *testing.T, s demoScale) (http.Handler, *demoDelivery) {
 	t.Helper()
-	partners, err := NewEmbedSource(os.DirFS("partners"))
+	partners, err := NewEmbedSource(treeFS("partners"))
 	if err != nil {
 		t.Fatal(err)
 	}
