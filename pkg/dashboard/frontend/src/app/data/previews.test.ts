@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 const state = vi.fn(), discard = vi.fn();
 vi.mock('../../lib/api.ts', () => ({ api: { blockPreviewState: (e: string) => state(e), blockPreviewDiscard: (r: string[], c?: string, e?: string) => discard(r, c, e) }, ApiError: class extends Error {} }));
-const { keepPreview, keptPreview, dropPreview, previewsOf, startedHere, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
+const { keepPreview, keptPreview, dropPreview, previewsOf, onPreviews, startedHere, discardPreview, previewStatus, previewPhase } = await import('./previews.ts');
 
 const pv = (service: string, environment: string, expires = '2026-12-14T18:00:00Z') => ({ service, environment, expires, changeSet: 'cs-1', refs: [`oci://r/${service}:1.9.0-preview.x@sha256:a`], changes: [] });
 const NOW = +new Date('2026-12-14T16:00:00Z');
@@ -22,6 +22,18 @@ describe('the previews this browser started (cold test 1 B10, cold test 5 B3)', 
     expect(keptPreview('orders', NOW)?.environment).toBe('preview-b');
     expect(keptPreview('orders', +new Date('2026-12-15T00:00:00Z')), 'past its end').toBeNull();
     expect(localStorage.getItem('pacto-previews'), 'and gone from the browser').toBeNull();
+  });
+
+  // service-builder.spec C10: the service page drew its Try button before the builder started a preview (a view kept
+  // alive across the hash change), so it listens: every change of the kept previews, and only a change, reads them again
+  it('tells a page each time the kept previews change, never when a write changes nothing', () => {
+    const fn = vi.fn(); const off = onPreviews(fn);
+    keepPreview(pv('payments', 'preview-a')); expect(fn).toHaveBeenCalledTimes(1);
+    keepPreview(pv('payments', 'preview-a')); expect(fn, 'the same preview filed again').toHaveBeenCalledTimes(1);
+    dropPreview('preview-zzz'); expect(fn, 'nothing dropped').toHaveBeenCalledTimes(1);
+    dropPreview('preview-a'); expect(fn).toHaveBeenCalledTimes(2);
+    dispatchEvent(new StorageEvent('storage', { key: 'pacto-previews' })); expect(fn, 'another tab').toHaveBeenCalledTimes(3);
+    off(); keepPreview(pv('orders', 'preview-b')); expect(fn, 'unsubscribed').toHaveBeenCalledTimes(3);
   });
 
   it('lists a preview this browser started before the fleet lists it, read back first, never one the fleet holds or that ended', async () => {
