@@ -31,7 +31,7 @@ func TestOwnerPolicyCheck(t *testing.T) {
 		t.Fatalf("empty policy: %v", err)
 	}
 	exact := OwnerPolicy{SourceOwnerID: "1001", TeamSourceRepositories: map[string][]fleet.SourceRepository{
-		"payments": {{Repository: "https://github.com/acme/payments-api", ID: "301"}}, "Payments": {{Repository: "https://github.com/Acme/Payments-API"}}}}
+		"payments": {{Repository: "https://github.com/acme/payments-api", ID: "301"}}, "Payments": {{Repository: "https://github.com/Acme/Payments-API", ID: "301"}}}}
 	if err := exact.Check(); err != nil {
 		t.Fatalf("exact team source repositories, one team's two spellings: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestOwnerPolicyRefusesSquattableSources(t *testing.T) {
 	src := func(team string, urls ...string) map[string][]fleet.SourceRepository {
 		out := map[string][]fleet.SourceRepository{}
 		for _, u := range urls {
-			out[team] = append(out[team], fleet.SourceRepository{Repository: u})
+			out[team] = append(out[team], fleet.SourceRepository{Repository: u, ID: "7"})
 		}
 		return out
 	}
@@ -84,8 +84,11 @@ func TestOwnerPolicyRefusesSquattableSources(t *testing.T) {
 		"no repository":   {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: src("platform", "https://github.com/")}, "no exact repository URL"},
 		"empty":           {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: src("platform", "")}, "no exact repository URL"},
 		"no owner id":     {OwnerPolicy{TeamSourceRepositories: src("platform", "https://github.com/acme/pg")}, "sourceOwnerId"},
-		"two teams claim": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/payments-api"}}, "payments": {{Repository: "https://github.com/acme/payments-api"}}}}, "claimed by both team payments and team platform"},
-		"two teams, case": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/API"}}, "payments": {{Repository: "https://github.com/acme/api"}}}}, "claimed by both"},
+		// team-source-id-optional-squat: a name freed by a rename or a
+		// delete is anyone's in the organization, so an entry names its id.
+		"no id":           {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}}}}, "names no id"},
+		"two teams claim": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/payments-api", ID: "7"}}, "payments": {{Repository: "https://github.com/acme/payments-api", ID: "7"}}}}, "claimed by both team payments and team platform"},
+		"two teams, case": {OwnerPolicy{SourceOwnerID: "1", TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/API", ID: "7"}}, "payments": {{Repository: "https://github.com/acme/api", ID: "7"}}}}, "claimed by both"},
 	} {
 		if err := c.p.Check(); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, c.want)
@@ -99,13 +102,19 @@ func TestOwnerPolicyRefusesSquattableSources(t *testing.T) {
 	if p, why := ReadOwnerPolicy(path); p != nil || !strings.Contains(why, "no exact repository URL") {
 		t.Fatalf("a glob in the mounted policy: %+v %q", p, why)
 	}
-	// An entry reads from its URL alone or from an object naming its id;
-	// an unknown key in the object is refused.
-	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":["https://github.com/acme/payments-api",{"repository":"https://github.com/acme/ledger","id":"42"}]}}`), 0o600); err != nil {
+	// An entry is an object naming its id; a URL alone is refused, and so
+	// is an unknown key in the object.
+	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":[{"repository":"https://github.com/acme/ledger","id":"42"}]}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if p, why := ReadOwnerPolicy(path); p == nil || why != "" || p.TeamSourceRepositories["payments"][1] != (fleet.SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42"}) {
+	if p, why := ReadOwnerPolicy(path); p == nil || why != "" || p.TeamSourceRepositories["payments"][0] != (fleet.SourceRepository{Repository: "https://github.com/acme/ledger", ID: "42"}) {
 		t.Fatalf("exact entries: %+v %q", p, why)
+	}
+	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":["https://github.com/acme/payments-api"]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, why := ReadOwnerPolicy(path); p != nil || !strings.Contains(why, "names no id") {
+		t.Fatalf("a URL alone: %+v %q", p, why)
 	}
 	if err := os.WriteFile(path, []byte(`{"sourceOwnerId":"1","teamSourceRepositories":{"payments":[{"repository":"https://github.com/acme/ledger","ids":"42"}]}}`), 0o600); err != nil {
 		t.Fatal(err)

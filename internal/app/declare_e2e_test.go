@@ -30,7 +30,7 @@ func TestDeclareEndToEndFleetShowsDeclaration(t *testing.T) {
 	rekorURL = ""
 	pc := newProvenanceChecker(publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), e.host))
 	pc.root, pc.rootAt = e.ss.Root, time.Now()
-	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}}, nil)
+	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}, InteractiveIssuers: []string{personIssuer}}, nil)
 	svc := NewService(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(e.host)), nil)
 	snap, err := svc.Fleet(t.Context(), FleetOptions{OCIRefs: []string{"oci://" + e.host + "/acme/invoices:" + res.Tag}, Provenance: pc})
 	if err != nil {

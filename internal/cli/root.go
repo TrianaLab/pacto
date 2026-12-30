@@ -233,6 +233,10 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		}
 		if svc != nil {
 			svc.ExternalCatalogRef = externalCatalogRef(cmd, v.GetString(externalCatalogKey))
+			// The command's --trust (else --delivery-trust) is the process's
+			// one trust config: every owner-policy read (the fleet list, the
+			// binding base, the provision plan) verifies with it.
+			svc.TrustPath = trustPath(cmd)
 		}
 
 		if v.GetBool("no-cache") {

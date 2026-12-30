@@ -3949,36 +3949,32 @@
             "object",
             "null"
           ],
-          "description": "Per team, the source code repositories it owns, each an exact repository URL (https://github.com/acme/payments-api) or {repository, id} naming its immutable id too; a pattern is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
+          "description": "Per team, the source code repositories it owns, each {repository, id}: an exact repository URL (https://github.com/acme/payments-api) and its immutable id; a pattern, or an entry with no id, is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
           "additionalProperties": {
             "type": [
               "array",
               "null"
             ],
             "items": {
-              "oneOf": [
-                {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "repository",
+                "id"
+              ],
+              "properties": {
+                "repository": {
                   "type": "string",
                   "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$"
                 },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "repository"
+                "id": {
+                  "type": [
+                    "string",
+                    "integer"
                   ],
-                  "properties": {
-                    "repository": {
-                      "type": "string",
-                      "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$"
-                    },
-                    "id": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  }
+                  "minLength": 1
                 }
-              ]
+              }
             }
           },
           "propertyNames": {
@@ -4003,7 +3999,7 @@
             "boolean",
             "null"
           ],
-          "description": "Accept a person's declaration of an offering from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
+          "description": "Accept a person's declaration of an offering or a service's cluster facts from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
           "x-pacto-tier": "sensitive-person"
         },
         "emailIssuers": {

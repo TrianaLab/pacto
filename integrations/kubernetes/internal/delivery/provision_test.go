@@ -55,20 +55,23 @@ func withDatabase(version string, storage int) *contract.Bundle {
 	return b
 }
 
+// acmeRepoID is acmeRepo's immutable repository id.
+const acmeRepoID = "301"
+
 // ciTeamOwnsAll is an installation signer policy whose owner policy gives
 // every registry repository to team payments, whose CI publishes from
 // acmeRepo.
 func ciTeamOwnsAll() *fleet.DeclarationSignerPolicy {
 	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
 		TeamRepositories:       map[string][]string{"payments": {"*/*", "*/*/*", "*/*/*/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"payments": {{Repository: acmeRepo}}}, SourceOwnerID: "1001"}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"payments": {{Repository: acmeRepo, ID: acmeRepoID}}}, SourceOwnerID: "1001"}
 }
 
 // accepting checks every offering's signature as accepted.
 func accepting(_ context.Context, refs []string) []delivery.OfferingRevision {
 	out := make([]delivery.OfferingRevision, len(refs))
 	for i, r := range refs {
-		out[i] = delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerRepositoryOwnerID: "1001"}}}
+		out[i] = delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001"}}}
 	}
 	return out
 }

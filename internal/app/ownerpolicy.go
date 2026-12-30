@@ -2,8 +2,11 @@ package app
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -25,7 +28,8 @@ import (
 // service whose bundle is ref (repository path), and when there is none, why.
 // A server with OwnerPolicyPath reads its mount. Anyone else reads the
 // ownerPolicy section of the signed target snapshots beside ref, verified
-// with the trust config at trust (else $PACTO_DELIVERY_TRUST): only
+// with the trust config at trust (else the process's, s.TrustPath, else
+// $PACTO_DELIVERY_TRUST): only
 // snapshots a key scoped to their cluster signed, complete and fresh, count,
 // and only when every one carries the same policy. Every root beside ref
 // that holds target snapshots is read and must carry that one policy, so a
@@ -37,7 +41,7 @@ func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery
 	if s.OwnerPolicyPath != "" {
 		return delivery.ReadOwnerPolicy(s.OwnerPolicyPath)
 	}
-	tc, err := DeliveryTrust(trust)
+	tc, err := DeliveryTrust(cmp.Or(trust, s.TrustPath))
 	switch {
 	case err != nil:
 		return nil, "trust unreadable: " + err.Error()
@@ -67,26 +71,58 @@ func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery
 	return policy, ""
 }
 
-// asOfMarks is, per cluster, the newest asOf of a target snapshot whose
-// owner policy counted.
+// asOfMarks is, per cluster (its kube-system uid, unique across
+// installations), the newest asOf of a target snapshot whose owner policy
+// counted. With file set it is kept there too (beside the bundle cache), so
+// a fresh process never takes a snapshot older than one an earlier process
+// on this machine read (owner-policy-replay-window-fresh-process).
 type asOfMarks struct {
-	mu sync.Mutex
-	m  map[string]time.Time
+	mu   sync.Mutex
+	m    map[string]time.Time
+	file string
+	read bool
 }
 
 // see records asOf for cluster and reports whether it is no older than the
-// newest already seen, and that newest.
+// newest already seen, and that newest. A file that cannot be read or
+// written keeps the marks in memory alone.
 func (a *asOfMarks) see(cluster string, asOf time.Time) (time.Time, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if newest, ok := a.m[cluster]; ok && asOf.Before(newest) {
+	if !a.read && a.file != "" {
+		a.read = true
+		if raw, err := os.ReadFile(a.file); err == nil {
+			_ = json.Unmarshal(raw, &a.m) // a corrupt file is no mark
+		}
+	}
+	newest, ok := a.m[cluster]
+	switch {
+	case ok && asOf.Before(newest):
 		return newest, false
+	case ok && asOf.Equal(newest):
+		return asOf, true
 	}
 	if a.m == nil {
 		a.m = map[string]time.Time{}
 	}
 	a.m[cluster] = asOf
+	if a.file != "" {
+		// ponytail: last writer wins between concurrent processes; a lost
+		// mark is the in-memory window again, never a wrong policy.
+		raw, _ := json.Marshal(a.m)
+		_ = os.WriteFile(a.file, raw, 0o600)
+	}
 	return asOf, true
+}
+
+// policyMarksFile is where s keeps its asOfMarks: beside its bundle cache
+// (pacto's cache directory), "" for a Service with none, which keeps them
+// in memory.
+func (s *Service) policyMarksFile() string {
+	if dir := bundleStoreCacheDir(s.BundleStore); dir != "" {
+		return filepath.Join(filepath.Dir(dir), "owner-policy-marks.json")
+	}
+	return ""
 }
 
 // notFoundReason says why no target snapshot beside ref was read: a
@@ -120,6 +156,9 @@ func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *d
 	if err != nil || truncated {
 		return nil, "the clusters in " + path + " could not all be listed"
 	}
+	s.policyMarks.mu.Lock()
+	s.policyMarks.file = s.policyMarksFile()
+	s.policyMarks.mu.Unlock()
 	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: s.env().now(), marks: &s.policyMarks}
 	var policy *delivery.OwnerPolicy
 	var canonical []byte

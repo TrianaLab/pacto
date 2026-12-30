@@ -76,6 +76,8 @@ vars:
   PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
   PAUSE: registry.k8s.io/pause:3.9
   SOURCE: https://github.com/acme/shop
+  # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
+  SOURCE_ID: '781924908'
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   # The temporary environment pr-412 expires this long (12m) after the run
   # publishes it: long enough for the promoter to create its Stage first.
@@ -489,7 +491,7 @@ steps:
           --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
           --set, delivery.environments.enabled=false, --set, delivery.environments.retireAfter=1m, --set, delivery.environments.createNamespaces=true,
           --set, delivery.uninstall.wait=30s,
-          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["${SOURCE}"]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":[{"repository":"${SOURCE}","id":"${SOURCE_ID}"}]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${KEYDIR}/trusted_root.json",
           --set, "delivery.publishers.trustedRootNamespaces={staging,production,pr-412}",
           --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
           --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,

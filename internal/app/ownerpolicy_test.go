@@ -265,3 +265,32 @@ func TestOwnerPolicySnapshotReplay(t *testing.T) {
 		t.Fatalf("an older snapshot after a newer one: %+v %q", p, why)
 	}
 }
+
+// TestOwnerPolicyReplayFreshProcess (owner-policy-replay-window-fresh-process,
+// R5-SNAPSHOT-REPLAY-residual): the newest asOf read per cluster is kept
+// beside the bundle cache, so a fresh process over the same cache refuses
+// a stale copy pushed back over the canonical tag; a Service with no cache
+// keeps its marks in memory, and a corrupt marks file is no mark.
+func TestOwnerPolicyReplayFreshProcess(t *testing.T) {
+	e := newSnapEnv(t)
+	trust := trustFile(t, e.scoped("rec", snapA))
+	base := strings.TrimSuffix(e.repo, delivery.TargetSnapshotRepository)
+	cache := filepath.Join(t.TempDir(), "oci")
+	process := func() *Service {
+		return &Service{BundleStore: dirStore{dir: cache}, sys: sysDeps{now: func() time.Time { return snapNow }}}
+	}
+	e.push(t, e.key, snapA, policySnapshot(snapA, snapNow, approvers("admin")))
+	if p, why := process().OwnerPolicy(t.Context(), base+"invoices", trust); p == nil || why != "" {
+		t.Fatalf("the canonical policy: %+v %q", p, why)
+	}
+	e.push(t, e.key, snapA, policySnapshot(snapA, snapNow.Add(-5*time.Minute), approvers("admin", "removed")))
+	if p, why := process().OwnerPolicy(t.Context(), base+"invoices", trust); p != nil || !strings.Contains(why, "replayed") {
+		t.Fatalf("a fresh process took an older snapshot: %+v %q", p, why)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(cache), "owner-policy-marks.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, why := process().OwnerPolicy(t.Context(), base+"invoices", trust); p == nil || why != "" {
+		t.Fatalf("a corrupt marks file: %+v %q", p, why)
+	}
+}

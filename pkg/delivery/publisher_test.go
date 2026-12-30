@@ -228,3 +228,19 @@ func TestStageRefusesUntrustedCIIdentity(t *testing.T) {
 		}
 	}
 }
+
+// TestAnchoredMatchIsWhole (R6-ALT-1): a pinned pattern with a top-level
+// alternation is matched whole, ^(?:p)$: ^a|b$ admits a and b, never a
+// subject that only starts with a or ends with b.
+func TestAnchoredMatchIsWhole(t *testing.T) {
+	p := `^alice@acme\.com|bob@acme\.com$`
+	if !PinnedPattern(p) {
+		t.Fatal("the pattern is pinned")
+	}
+	for s, want := range map[string]bool{"alice@acme.com": true, "bob@acme.com": true,
+		"alice@acme.com.evil.example": false, "jimbob@acme.com": false} {
+		if got := anchoredMatch(p, s); got != want {
+			t.Errorf("%s: matched %v, want %v", s, got, want)
+		}
+	}
+}

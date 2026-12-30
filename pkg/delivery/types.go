@@ -573,8 +573,8 @@ type ClassPolicy struct {
 	// tokens only to an interactive login. A keyless certificate names the
 	// same person for a login and for that person's ambient token (a cached
 	// device or application-default credential), so no reader can tell
-	// them apart otherwise. Empty (the default), every issuer of Signers
-	// counts.
+	// them apart otherwise. Empty (the default), no person's declaration
+	// counts unless the owner policy sets allowAnyIssuer.
 	InteractiveIssuers []string `json:"interactiveIssuers,omitempty"`
 	// GateProviders names the type of each gate provider the chart
 	// configures (delivery.gates.providers), never its URL or signers, so a

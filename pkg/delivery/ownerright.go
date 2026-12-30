@@ -44,21 +44,21 @@ type OwnerPolicy struct {
 	// TeamSourceRepositories scope CI publishing as TeamRepositories scope
 	// a person: a CI publish of an offering is accepted only at a
 	// registry repository whose owner team is the one team listing the
-	// certificate's source repository here, by its exact URL and, when the
-	// entry names it, its immutable id.
-	TeamSourceRepositories map[string][]fleet.SourceRepository `json:"teamSourceRepositories,omitempty" doc:"Per team, the source code repositories it owns, each an exact URL (https://github.com/acme/payments-api) or an object {repository, id} naming the repository's immutable id too: a CI publish of an offering is accepted only at a registry repository whose owner team (teamRepositories) is the one team listing the certificate's source repository. A pattern is refused, and so is a repository two teams list"`
+	// certificate's source repository here, by its exact URL and its
+	// immutable id.
+	TeamSourceRepositories map[string][]fleet.SourceRepository `json:"teamSourceRepositories,omitempty" doc:"Per team, the source code repositories it owns, each an object {repository, id}: the exact URL (https://github.com/acme/payments-api) and the repository's immutable id, which a repository renamed away and recreated under the name never carries: a CI publish of an offering is accepted only at a registry repository whose owner team (teamRepositories) is the one team listing the certificate's source repository. A pattern is refused, and so is a repository two teams list"`
 	// SourceOwnerID is the immutable id of the organization the source
 	// repositories belong to: a CI certificate's source repository owner
 	// id must equal it.
 	SourceOwnerID  string `json:"sourceOwnerId,omitempty" doc:"The immutable id of the organization (GitHub's repository_owner_id) every teamSourceRepositories entry belongs to; a CI publish of an offering is accepted only from a certificate whose source repository owner id equals it. Required when teamSourceRepositories is set"`
-	AllowAnyIssuer bool   `json:"allowAnyIssuer,omitempty" doc:"Accept a person's declaration of an offering from every issuer of the signer policy when it names no interactiveIssuers. False refuses them all until interactiveIssuers names the issuers whose tokens only an interactive login gets"`
+	AllowAnyIssuer bool   `json:"allowAnyIssuer,omitempty" doc:"Accept a person's declaration of an offering or a service's cluster facts from every issuer of the signer policy when it names no interactiveIssuers. False refuses them all until interactiveIssuers names the issuers whose tokens only an interactive login gets"`
 }
 
 // Check refuses a rule with no issuer or a subject pattern that is not pinned,
 // an empty email issuer, more than MaxOwnerPolicyRules rules, team
 // repositories that are malformed or claimed by two teams, and team source
-// repositories that are no exact repository URL, that two teams claim or
-// that name no sourceOwnerId.
+// repositories that are no exact repository URL, that name no immutable id,
+// that two teams claim or that name no sourceOwnerId.
 func (p OwnerPolicy) Check() error {
 	if err := checkTeamRepositories(p.TeamRepositories); err != nil {
 		return err
@@ -119,6 +119,8 @@ func checkTeamRepositories(repos map[string][]string) error {
 // checkTeamSourceRepositories refuses a source repository that is no
 // exact URL (a scheme, a host and a path, with no pattern character: a
 // pattern admits every repository a member creates under a matching name),
+// one that names no immutable id (a name freed by a rename or a delete is
+// anyone's in the organization),
 // one two teams claim (compared without case, as the forge compares
 // names; one team's two spellings are one team) and, with any entry, an
 // empty ownerID.
@@ -129,6 +131,9 @@ func checkTeamSourceRepositories(repos map[string][]fleet.SourceRepository, owne
 			u, err := url.Parse(e.Repository)
 			if err != nil || u.Scheme == "" || u.Host == "" || strings.Trim(u.Path, "/") == "" || strings.ContainsAny(e.Repository, "*?[]#\\") {
 				return fmt.Errorf("teamSourceRepositories of team %s: %q is no exact repository URL (https://github.com/<org>/<repository>): a pattern admits every repository a member creates under a matching name", team, e.Repository)
+			}
+			if e.ID == "" {
+				return fmt.Errorf("teamSourceRepositories of team %s: %q names no id: write {repository: <url>, id: <id>} with the repository's immutable id (gh api repos/<org>/<repository> --jq .id), since any member of the organization who recreates a renamed or deleted repository under its name would publish as the team", team, e.Repository)
 			}
 			key := strings.ToLower(e.Repository)
 			if other, ok := claimed[key]; ok && !contract.SameTeam(other, team) {

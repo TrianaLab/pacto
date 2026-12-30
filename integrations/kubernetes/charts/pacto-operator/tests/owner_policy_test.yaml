@@ -120,24 +120,24 @@ tests:
       declare.teamRepositories:
         payments: [registry.acme.io/payments/*]
       declare.teamSourceRepositories:
-        payments: [https://github.com/acme/payments-api, {repository: https://github.com/acme/ledger, id: "42"}]
+        payments: [{repository: https://github.com/acme/payments-api, id: 41}, {repository: https://github.com/acme/ledger, id: "42"}]
       declare.sourceOwnerId: "1001"
       declare.allowAnyIssuer: true
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":["https://github.com/acme/payments-api",{"id":"42","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":[{"id":"41","repository":"https://github.com/acme/payments-api"},{"id":"42","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
 
   - it: TestDeclareSourceOwnerIdFromANumber
     template: templates/owner-policy.yaml
     set:
       declare.teamSourceRepositories:
-        payments: [https://github.com/acme/payments-api]
+        payments: [{repository: https://github.com/acme/payments-api, id: "41"}]
       declare.sourceOwnerId: 1174237615
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1174237615","teamSourceRepositories":{"payments":["https://github.com/acme/payments-api"]},"teams":{}}'
+          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1174237615","teamSourceRepositories":{"payments":[{"id":"41","repository":"https://github.com/acme/payments-api"}]},"teams":{}}'
 
   - it: TestDeclareTeamSourceRepositoriesRefuseAPattern
     template: templates/owner-policy.yaml
@@ -152,10 +152,30 @@ tests:
     template: templates/owner-policy.yaml
     set:
       declare.teamSourceRepositories:
-        payments: [https://github.com/acme/payments-api]
+        payments: [{repository: https://github.com/acme/payments-api, id: "41"}]
     asserts:
       - failedTemplate:
           errorPattern: declare.sourceOwnerId is required
+
+  # team-source-id-optional-squat: a name freed by a rename or a delete is
+  # anyone's in the organization, so every entry names its immutable id.
+  - it: TestDeclareTeamSourceRepositoriesNeedTheirId
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [{repository: https://github.com/acme/payments-api}]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - failedTemplate: {}
+
+  - it: TestDeclareTeamSourceRepositoriesRefuseAURLAlone
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [https://github.com/acme/payments-api]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - failedTemplate: {}
 
   - it: TestDeclareFlagsInControllerArgs
     template: templates/deployment.yaml

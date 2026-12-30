@@ -22,6 +22,8 @@ vars:
   HOST: invoices.${DOMAIN}
   DEX_ISSUER: https://pacto-dex.pacto-operator-system.svc:5554/dex
   SOURCE: https://github.com/acme/platform
+  # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
+  SOURCE_ID: '491435723'
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   PAUSE_IMG: registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
   FLUX_LAYER_TYPE: application/vnd.cncf.flux.content.v1.tar+gzip
@@ -251,7 +253,7 @@ setup:
             "delivery.image.repository=${DL_REPO}", "delivery.image.tag=${VER}", delivery.image.pullPolicy=Never,
             "delivery.insecureRegistries[0]=${REG_HOST}", delivery.promoter.poll=2s, delivery.promoter.resync=15s,
             delivery.publishers.registry=ghcr.io/acme,
-            "declare.teamRepositories.platform={*/*,*/*/*,*/*/*/*,*/*/*/*/*}", "declare.teamSourceRepositories.platform={${SOURCE}}", declare.sourceOwnerId=1174237615,
+            "declare.teamRepositories.platform={*/*,*/*/*,*/*/*/*,*/*/*/*/*}", "declare.teamSourceRepositories.platform[0].repository=${SOURCE}", "declare.teamSourceRepositories.platform[0].id=${SOURCE_ID}", declare.sourceOwnerId=1174237615,
             delivery.recorder.enabled=true, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", delivery.recorder.poll=5s,
             delivery.recorder.signing.ed25519.secretName=recorder-key, delivery.recorder.signing.allowOperatorReadableKey=true,
             "blocks.publishers[0].kinds={interface,adapter}", "blocks.publishers[0].attests={adapter}"]

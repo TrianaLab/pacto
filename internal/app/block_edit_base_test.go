@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -207,12 +208,12 @@ func TestPersonBindingNamesInheritedSelfAttestedAdapters(t *testing.T) {
 	}
 }
 
-// TestRollbackNotes (binding-base-rollback-by-tag-deletion): a person's
-// binding whose base is older than a version of the offering the fleet
-// knows accepted says so in the plan; a newer version nobody accepted, a
-// prerelease or another repository's says nothing.
-func TestRollbackNotes(t *testing.T) {
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryOwnerID: "1001"}}
+// TestNewerAccepted (binding-base-rollback-by-tag-deletion): the versions
+// of an offering the fleet knows accepted that are newer than a base; a
+// newer version nobody accepted, a prerelease or another repository's is
+// none.
+func TestNewerAccepted(t *testing.T) {
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001"}}
 	rev := func(repo, version string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: version, Offering: "postgresql"}}
 		d := "sha256:" + strings.Repeat("0", 61) + strings.ReplaceAll(version, ".", "")
@@ -220,23 +221,26 @@ func TestRollbackNotes(t *testing.T) {
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: prov}
 	}
 	policy := &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/offerings/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/platform"}}}, SourceOwnerID: "1001"}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301"}, {Repository: "https://github.com/acme/platform", ID: "302"}}}, SourceOwnerID: "1001"}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: policy}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
 		rev("reg.example/offerings/pg", "1.1.0", ci), rev("reg.example/offerings/pg", "1.2.0", ci), rev("reg.example/offerings/pg", "1.3.0", nil)}}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := bindingDraft{repo: "reg.example/offerings/pg", from: "1.1.0"}
-	if notes := rollbackNotes(snap, d); len(notes) != 1 || !strings.Contains(notes[0].Message, "version 1.2.0") || strings.Contains(notes[0].Message, "1.3.0") {
-		t.Fatalf("notes %+v", notes)
+	const repo = "reg.example/offerings/pg"
+	if newer := newerAccepted(snap, repo, "1.1.0"); !slices.Equal(newer, []string{"1.2.0"}) {
+		t.Fatalf("newer %v", newer)
 	}
 	for _, from := range []string{"1.2.0", "not-a-version"} {
-		if notes := rollbackNotes(snap, bindingDraft{repo: d.repo, from: from}); len(notes) != 0 {
-			t.Errorf("from %s: %+v", from, notes)
+		if newer := newerAccepted(snap, repo, from); len(newer) != 0 {
+			t.Errorf("from %s: %v", from, newer)
 		}
 	}
-	if notes := rollbackNotes(snap, bindingDraft{repo: "reg.example/offerings/other", from: "1.0.0"}); len(notes) != 0 {
-		t.Errorf("another repository: %+v", notes)
+	if newer := newerAccepted(snap, "reg.example/offerings/other", "1.0.0"); len(newer) != 0 {
+		t.Errorf("another repository: %v", newer)
+	}
+	if newer := newerAccepted(nil, repo, "1.0.0"); len(newer) != 0 {
+		t.Errorf("no fleet: %v", newer)
 	}
 }
 
@@ -357,10 +361,11 @@ func TestPersonEditBaseBranches(t *testing.T) {
 	}
 }
 
-// TestPersonBindingShowsARollback (binding-base-rollback-by-tag-deletion):
-// a person's binding plan whose base is older than a version the fleet
-// knows accepted holds for the person and says so.
-func TestPersonBindingShowsARollback(t *testing.T) {
+// TestEditRefusesARollback (binding-base-rollback-by-tag-deletion): a
+// person's binding, revision or lifecycle edit whose base is older than a
+// version the fleet knows accepted (its tag deleted or hidden) is refused,
+// naming the version: editBase is every edit's one base.
+func TestEditRefusesARollback(t *testing.T) {
 	noAmbient(t)
 	e := newCanonEnv(t)
 	carol := e.carolCtx(t)
@@ -369,21 +374,26 @@ func TestPersonBindingShowsARollback(t *testing.T) {
 	repo := e.registry + "/pg"
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "pg"}}
 	d := "sha256:" + strings.Repeat("c", 64)
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryOwnerID: "1001"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg",
+		SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001"}}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
-		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg"}, {Repository: "https://github.com/acme/platform"}}}, SourceOwnerID: "1001"}},
+		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301"}}}, SourceOwnerID: "1001"}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: c}, RequestedRef: "oci://" + repo + ":1.2.0",
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: ci}}}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := WithBlockCaller(t.Context(), func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Fleet = snap; return bc }())
-	p, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)}))
-	if err != nil {
-		t.Fatal(err)
+	if _, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)})); codeOf(err) != refusal.VersionConflict || !strings.Contains(err.Error(), "the fleet knows version 1.2.0") {
+		t.Fatalf("a binding: %v", err)
 	}
-	if !strings.Contains(planNotes(p), "the fleet knows version 1.2.0") || len(p.NeedsPerson) == 0 {
-		t.Fatalf("notes %s, needs %v", planNotes(p), p.NeedsPerson)
+	keep := func(_ string, old map[string][]byte) (map[string][]byte, any, error) { return old, nil, nil }
+	change := block.Change{Kind: block.KindOffering, Registry: e.registry, Name: "pg", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}
+	if _, err := e.svc.revisionDraftWith(ctx, change, keep); codeOf(err) != refusal.VersionConflict {
+		t.Fatalf("a revision edit: %v", err)
+	}
+	if _, err := planLifecycle(ctx, e.svc, change); codeOf(err) != refusal.VersionConflict {
+		t.Fatalf("a lifecycle edit: %v", err)
 	}
 }
 
@@ -442,5 +452,70 @@ func TestEveryKindEditStartsFromTheAcceptedVersion(t *testing.T) {
 	}
 	if got := string(p.Files[DefaultContractPath]); strings.Contains(got, "planted") || !strings.Contains(got, "version: 1.1.0") {
 		t.Fatalf("the lifecycle edit started from the planted tag:\n%s", got)
+	}
+}
+
+// TestEditBaseKindIsTheRepositorys (editbase-kind-from-candidate): a
+// version that drops service.offering, pushed above an accepted offering by
+// a CI identity the derived publisher rule covers, is never the base of an
+// edit of that offering: a repository any of whose versions is an offering
+// takes only an accepted offering as the base. A repository with no
+// offering keeps its service base.
+func TestEditBaseKindIsTheRepositorys(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	o := sigstoreRoot(t)
+	root, err := os.ReadFile(o.TrustedRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const source = "https://github.com/acme/orders"
+	as := func(tok string) context.Context {
+		return e.bindingCtx(t, func(bc *BlockCaller) {
+			bc.Declare.Signing = o
+			bc.Declare.Signing.Login = func(context.Context) (string, error) { return tok, nil }
+			bc.Accept.Trust = func(context.Context) (Installation, error) {
+				return Installation{Config: delivery.PublisherConfig{Registry: "ghcr.io/acme", DefaultBranch: "main"},
+					Signers:            []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{e.registry + "/*"}, TrustedRoot: string(root)}},
+					InteractiveIssuers: []string{personIssuer}}, nil
+			}
+		})
+	}
+	ci := as(sigtest.CIToken(source+"/.github/workflows/ci.yml@refs/heads/main", ghIssuer, source, "refs/heads/main"))
+	carol := as(personToken("carol@acme.com"))
+	publishBinding(t, carol, offeringPlanner{e.svc}, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	sc, err := e.svc.declareSigner(ci, BlockCallerOf(ci).Declare.Signing, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := e.registry + "/pg"
+	planted := map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: pg\n  version: 1.9.0\n  summary: planted\n  owner: {team: platform}\n")}
+	if _, err := pushSignedBundle(ci, e.reg, repo, "1.9.0", planted, sc.Signer, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	keep := func(_ string, old map[string][]byte) (map[string][]byte, any, error) { return old, nil, nil }
+	change := block.Change{Kind: block.KindOffering, Registry: e.registry, Name: "pg", Edit: &block.Edit{Set: map[string]any{"service.summary": "x"}}}
+	d, err := e.svc.revisionDraftWith(carol, change, keep)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.from.Contract.Service.Version != "1.0.0" || d.from.Contract.Service.Offering == "" {
+		t.Fatalf("the offering's edit started from %s (offering %q)", d.from.Contract.Service.Version, d.from.Contract.Service.Offering)
+	}
+	// Only the non-offering version is accepted: none is the base.
+	only := e.registry + "/only"
+	e.pushFiles(t, only, "1.0.0", map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: only\n  version: 1.0.0\n  owner: {team: platform}\n  offering: only\n")}, e.vendor)
+	if _, err := pushSignedBundle(ci, e.reg, only, "1.1.0", map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: only\n  version: 1.1.0\n  owner: {team: platform}\n")}, sc.Signer, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.svc.editBase(carol, e.reg, only, true); codeOf(err) != refusal.OfferingNotAccepted {
+		t.Fatalf("a repository whose only accepted version drops its offering: %v", err)
+	}
+	// A repository with no offering keeps a service's base.
+	if _, err := pushSignedBundle(ci, e.reg, e.registry+"/orders", "1.0.0", map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: orders\n  version: 1.0.0\n  owner: {team: platform}\n")}, sc.Signer, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if base, err := e.svc.editBase(carol, e.reg, e.registry+"/orders", false); err != nil || base.tag != "1.0.0" {
+		t.Fatalf("a service's base: %q %v", base.tag, err)
 	}
 }

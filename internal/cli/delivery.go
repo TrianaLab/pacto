@@ -107,6 +107,15 @@ func deliveryClient(cmd *cobra.Command, d deps) (*app.Delivery, string, error) {
 	return c, ns, err
 }
 
+// ownerPolicyReader is the owner-policy reader a command's provision plans
+// read with: the signed target snapshots verified with the trust config the
+// command was given (trustPath), the one its fleet list reads with.
+func ownerPolicyReader(cmd *cobra.Command) app.OwnerPolicyFunc {
+	s := app.NewService(nil, nil)
+	s.TrustPath = trustPath(cmd)
+	return s.OwnerPolicyReader()
+}
+
 // trustPath is the trust config --trust, else --delivery-trust, names.
 func trustPath(cmd *cobra.Command) string {
 	path, _ := cmd.Flags().GetString("trust")
@@ -126,7 +135,7 @@ func deliveryClientFor(cmd *cobra.Command, d deps, dyn dynamic.Interface) (*app.
 	}
 	c := (&app.Delivery{Dynamic: app.DeliveryServed(dyn), Registry: d.newDeliveryRegistry, Records: d.newRecordRepo, Trust: trust,
 		Policy: delivery.DefaultClassPolicy(), PolicyNamespace: policyNS, Now: time.Now, ServedVersions: servedVersions(d),
-		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings(nil) // the CLI mounts no owner policy
+		TrustedRoot: flagString(cmd)("trusted-root"), Provisioned: provisionedReader(cmd)}).CheckOfferings(ownerPolicyReader(cmd)) // the CLI mounts no owner policy
 	if joins := promoteJoins(cmd, dyn, policyNS); joins != nil {
 		svc := app.NewService(nil, nil)
 		c.Members, c.PeerStages = svc.PlanMembers(joins), svc.PlanPeerStages(joins)

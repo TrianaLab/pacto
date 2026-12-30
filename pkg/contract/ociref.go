@@ -243,6 +243,22 @@ func OCIRepository(ref string) string {
 	return repo
 }
 
+// CanonicalOCIRepository is repo with its host in the one form a registry
+// client resolves it to: lowercased, a default :443 port dropped, and
+// index.docker.io and registry-1.docker.io folded into docker.io. Two
+// spellings of one physical repository are then one string.
+func CanonicalOCIRepository(repo string) string {
+	host, rest, found := strings.Cut(repo, "/")
+	host = strings.TrimSuffix(strings.ToLower(host), ":443")
+	if host == "index.docker.io" || host == "registry-1.docker.io" {
+		host = "docker.io"
+	}
+	if !found {
+		return host
+	}
+	return host + "/" + rest
+}
+
 // OCIDomain returns the domain a reference's service lives under: the
 // repository with its final segment (the service name) removed, scheme, tag and
 // digest dropped. A single-segment reference has the default (empty) domain, and

@@ -567,7 +567,7 @@ func TestIndexFleetSourceOwnerDeclaredWhenAllowed(t *testing.T) {
 	rekorURL = ""
 	pc := newProvenanceChecker(publish.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), e.host))
 	pc.root, pc.rootAt = e.ss.Root, time.Now()
-	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}}, nil)
+	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}, InteractiveIssuers: []string{personIssuer}}, nil)
 	svc := NewService(oci.NewClient(oci.NewKeychain(oci.EnvCredentialOptions()), oci.WithInsecureRegistries(e.host)), nil)
 	svc.sys.refusalRepo = anonRepo
 	repo := e.host + "/acme/invoices"

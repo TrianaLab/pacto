@@ -36,6 +36,8 @@ vars:
   EV: http://127.0.0.1:${LOCAL_EV_PORT}
   GITOPS_USERS: '["system:serviceaccount:flux-system:kustomize-controller","system:serviceaccount:argocd:argocd-application-controller","kubernetes-admin"]'
   SOURCE: https://github.com/acme/billing
+  # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
+  SOURCE_ID: '814795555'
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   # The CI workflow that tests the adapter e2e and attests its conformance
   # proof: an identity other than the one that publishes it (MQ6).
@@ -428,7 +430,7 @@ setup:
           --set, controller.stabilizationWindow=5s, --set, delivery.createNamespace=false, --set-json, "delivery.admissionPolicies.gitopsUsers=${GITOPS_USERS}",
           --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
           --set, "delivery.insecureRegistries[0]=${REG_HOST}", --set, delivery.promoter.poll=2s, --set, delivery.promoter.resync=15s,
-          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["${SOURCE}"]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${KEYS}/trusted_root.json",
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":[{"repository":"${SOURCE}","id":"${SOURCE_ID}"}]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${KEYS}/trusted_root.json",
           --set, delivery.recorder.enabled=true, --set, "delivery.recorder.streamsRepository=${REG_HOST}/pacto-delivery-streams", --set, delivery.recorder.poll=5s,
           --set, delivery.recorder.signing.ed25519.secretName=recorder-key, --set, delivery.recorder.signing.allowOperatorReadableKey=true,
           --set-json, 'blocks.publishers=[{"identity":"${ATTESTER_SUBJECT}","issuer":"https://token.actions.githubusercontent.com","attests":["adapter"]}]',

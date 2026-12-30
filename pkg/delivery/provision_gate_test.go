@@ -27,11 +27,14 @@ const strictSchema = `{"type":"object","additionalProperties":false,"properties"
 // repository.
 func acceptedSignature() *fleet.BundleProvenance {
 	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: platformSource,
-		SignerRepositoryOwnerID: acmeOwnerID}}
+		SignerRepositoryID: platformSourceID, SignerRepositoryOwnerID: acmeOwnerID}}
 }
 
 // platformSource is the source repository acceptedSignature's CI attests.
 const platformSource = "https://github.com/acme/platform"
+
+// platformSourceID is platformSource's immutable repository id.
+const platformSourceID = "491435723"
 
 // ciDeclarers is an installation signer policy whose owner policy gives
 // every registry repository to team platform and platformSource to its
@@ -39,7 +42,7 @@ const platformSource = "https://github.com/acme/platform"
 func ciDeclarers() *fleet.DeclarationSignerPolicy {
 	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
 		TeamRepositories:       map[string][]string{"platform": {"*", "*/*", "*/*/*", "*/*/*/*", "*/*/*/*/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: platformSource}}}, SourceOwnerID: acmeOwnerID}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: platformSource, ID: platformSourceID}}}, SourceOwnerID: acmeOwnerID}
 }
 
 // provisionIn is a provision of to, the revision running in staging, after

@@ -138,14 +138,15 @@ func signersOf(p *fleet.BundleProvenance) []fleet.VerifiedSigner {
 // and when there is none, why (Service.OwnerPolicy).
 type OwnerPolicyFunc func(ctx context.Context, repo string) (*delivery.OwnerPolicy, string)
 
-// fleetOwnerPolicy is Service.OwnerPolicy with the fleet's trust config
-// path: a server's mounted policy, else the signed target snapshots.
 // OwnerPolicyReader is the owner-policy reader of s, the one a process's
 // fleet list, binding base and provision plan (Delivery.CheckOfferings)
 // share: its mount when s has OwnerPolicyPath, else the signed target
-// snapshots verified with $PACTO_DELIVERY_TRUST.
+// snapshots verified with s.TrustPath (else $PACTO_DELIVERY_TRUST).
 func (s *Service) OwnerPolicyReader() OwnerPolicyFunc { return s.fleetOwnerPolicy("") }
 
+// fleetOwnerPolicy is Service.OwnerPolicy with the trust config path trust,
+// else the process's (s.TrustPath): a server's mounted policy, else the
+// signed target snapshots.
 func (s *Service) fleetOwnerPolicy(trust string) OwnerPolicyFunc {
 	return func(ctx context.Context, repo string) (*delivery.OwnerPolicy, string) {
 		return s.OwnerPolicy(ctx, repo, trust)

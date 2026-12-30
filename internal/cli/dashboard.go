@@ -126,6 +126,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 			externalCatalog := v.GetString("dashboard.external-catalog")
 			portal := dashboard.Portal{Name: v.GetString("dashboard.portal-name"), EntityURL: v.GetString("dashboard.portal-entity-url")}
 			svc.OwnerPolicyPath = v.GetString("dashboard.owner-policy")
+			svc.TrustPath = v.GetString("dashboard.delivery-trust") // PACTO_DASHBOARD_DELIVERY_TRUST too
 			// Named contexts outside a pod replace the ambient one, as a source
 			// and as the sign-in cluster.
 			contexts := splitList(v.GetStringSlice("dashboard.context"))

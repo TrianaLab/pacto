@@ -3,7 +3,9 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"hash/fnv"
 	"regexp"
+	"strconv"
 	"testing/fstest"
 	"time"
 
@@ -123,13 +125,22 @@ func demoHandover(now time.Time, cluster string) (fleet.RawRevision, *contract.B
 // their organization, the owner policy's sourceOwnerId.
 const demoOwnerID = "1001"
 
+// demoRepoID is the immutable id the demo's CI certificates attest for the
+// source repository at url: a number its URL fixes.
+func demoRepoID(url string) string {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(url))
+	return strconv.FormatUint(uint64(h.Sum32()), 10)
+}
+
 // demoCISources are the source repositories team platform's CI publishes
-// the demo's offerings from, each an exact URL: the starter catalog's
-// repository and each offering's own.
+// the demo's offerings from, each an exact URL and its id: the starter
+// catalog's repository and each offering's own.
 func demoCISources() []fleet.SourceRepository {
 	var out []fleet.SourceRepository
 	for _, name := range []string{"pacto", "postgresql", "redis", "messaging", "security-scanning", "shared-config", "shared-policy"} {
-		out = append(out, fleet.SourceRepository{Repository: "https://github.com/trianalab/" + name})
+		url := "https://github.com/trianalab/" + name
+		out = append(out, fleet.SourceRepository{Repository: url, ID: demoRepoID(url)})
 	}
 	return out
 }

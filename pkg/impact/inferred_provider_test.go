@@ -205,7 +205,7 @@ func claimedStripeFleet(t *testing.T, revs ...fleet.RawRevision) *fleet.FleetSna
 		Revisions: append(revs, claim, fleet.RawRevision{Bundle: mkBundle(svcContract("checkout", "1.0.0", contract.Owner{Team: "shop"}, pinned("^2023.10")))}),
 		Targets:   []fleet.RawTarget{{Scope: "prod", Kind: "deployment", Name: "checkout", Service: "checkout", Compliance: fleet.StatusCompliant, EvidenceAt: fresh()}},
 	}
-	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
+	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}, InteractiveIssuers: []string{ana.Issuer}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: policy}, fleet.NewMemorySource("test", "memory", col))
 	if err != nil {
 		t.Fatal(err)

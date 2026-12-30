@@ -84,7 +84,7 @@ func (e *carryCIEnv) attachTo(t *testing.T, dgst string, r delivery.AcceptanceRe
 // opts plans the repository verifying acceptances under the test Sigstore.
 func (e *carryCIEnv) opts(bundles map[string]*contract.Bundle) CIOptions {
 	return CIOptions{Root: e.root, Registry: e.host + "/acme", Bundles: bundles,
-		Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}}
+		Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}}
 }
 
 // publishCI runs pacto ci --publish and returns reports' row.

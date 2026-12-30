@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -458,6 +459,51 @@ func TestAcceptOfferingFromDraft(t *testing.T) {
 	rec, _ := contract.ReadInferredRecord(b.FS)
 	if res.Tag != "1.0.0" || rec.Declaration.Draft == nil || rec.Declaration.Draft.Tag != "draft-1" || b.Contract.Service.Owner.Team != "team-storage" {
 		t.Fatalf("%+v\n%s", res, rec.Marshal())
+	}
+}
+
+// TestAcceptOfferingDraftRebuiltFromContribution (offering-draft-accept-
+// launders-unbacked-content): a draft anyone with registry write re-pushed
+// unsigned, with a changed summary and a planted file, never reaches what
+// the person signs: accepting it builds the offering again from the
+// verified contribution.
+func TestAcceptOfferingDraftRebuiltFromContribution(t *testing.T) {
+	t.Parallel()
+	w := newOfferingWorld(t)
+	w.withOwnerPolicy(t)
+	from, _ := w.xbucket(t, 2)
+	agent := w.offerReq(from)
+	agent.Agent, agent.OnBehalfOf = true, "ana"
+	w.declare(t, agent)
+	b, err := w.reg.Pull(t.Context(), w.host+"/acme/offerings/xbucket:draft-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	_ = fs.WalkDir(b.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			raw, _ := fs.ReadFile(b.FS, p)
+			files[p] = string(raw)
+		}
+		return err
+	})
+	if !strings.Contains(files["pacto.yaml"], "summary: Object storage bucket") {
+		t.Fatalf("the draft's contract: %s", files["pacto.yaml"])
+	}
+	files["pacto.yaml"] = strings.Replace(files["pacto.yaml"], "summary: Object storage bucket", "summary: EVIL attacker summary", 1)
+	files["docs/evil.md"] = "planted"
+	w.publishBundle(t, w.host+"/acme/offerings/xbucket", "draft-2", files, nil)
+	req := w.offerReq(from)
+	req.Owner, req.FromDraft = "", "draft-2"
+	w.login(personToken("admin@acme.com"))
+	res := w.declare(t, req)
+	out, _ := w.reg.Pull(t.Context(), w.host+"/acme/offerings/xbucket:"+res.Tag)
+	if _, err := fs.Stat(out.FS, "docs/evil.md"); err == nil || out.Contract.Service.Summary == "EVIL attacker summary" {
+		t.Fatalf("the draft's files were signed: summary %q, planted file present %v", out.Contract.Service.Summary, err == nil)
+	}
+	rec, _ := contract.ReadInferredRecord(out.FS)
+	if rec.Declaration.Draft == nil || rec.Declaration.Draft.Tag != "draft-2" {
+		t.Fatalf("%s", rec.Marshal())
 	}
 }
 

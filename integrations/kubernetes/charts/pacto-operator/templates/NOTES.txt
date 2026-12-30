@@ -518,7 +518,7 @@ source repositories (declare.teamSourceRepositories).
 {{- if and (dig "identities" "signers" list .Values.delivery) (not (dig "identities" "interactiveIssuers" list .Values.delivery)) (not (dig "allowAnyIssuer" false $declare)) }}
 
 WARNING: delivery.identities.interactiveIssuers is empty, so no person's declaration of
-an offering is accepted. List the issuers whose tokens only an interactive login gets,
+an offering or a service's cluster facts is accepted. List the issuers whose tokens only an interactive login gets,
 or set declare.allowAnyIssuer=true to accept every signer issuer.
 {{- end }}
 {{- if include "pacto-operator.recorderEnabled" . }}

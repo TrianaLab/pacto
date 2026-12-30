@@ -1763,8 +1763,18 @@ func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePl
 	}
 	sub := req
 	sub.Dir, sub.FromDraft, sub.draft = dir, "", req.FromDraft
-	if req.Template != nil {
-		sub.Dir = "" // the golden path is drafted again from the template just read
+	_, offer := req.offered()
+	if offer || req.Template != nil {
+		// A golden path is drafted again from the template just read, and an
+		// offering from the contribution req.From names, verified as signed
+		// by its producer: the draft's files are anyone's with registry
+		// write, so they never reach what the person signs. An offering
+		// draft proposes its owner team alone, which the plan names.
+		sub.Dir = ""
+	}
+	proposedOwner := offer && sub.Owner == "" && dr.bundle.Contract.Service.Owner.Team != ""
+	if proposedOwner {
+		sub.Owner = dr.bundle.Contract.Service.Owner.Team
 	}
 	plan, d, err := s.PlanDeclare(ctx, sub)
 	switch {
@@ -1774,13 +1784,17 @@ func (s *Service) fromDraft(ctx context.Context, req DeclareRequest) (*DeclarePl
 		return plan, nil, refusal.New(refusal.SignerNotAllowed, "--sign-key", "accepting a draft takes a person's Sigstore login: "+plan.Signer.Why)
 	}
 	_, claim := req.claimed()
-	if _, offer := req.offered(); !claim && !offer && req.Template == nil {
+	if !claim && !offer && req.Template == nil {
 		// A claim's folder is written from its name and owner alone, an
-		// offering's from its verified contribution and a golden path's from
-		// the template: nothing in it is left to back.
+		// offering's again from its verified contribution (never from the
+		// draft's files) and a golden path's from the template: nothing in it
+		// is left to back.
 		plan.Unbacked, plan.UnbackedUnchecked = s.unbacked(ctx, req, dr.object, d.bundle)
 	}
 	plan.Notes = append(plan.Notes, dr.notes(req.Accept)...)
+	if proposedOwner {
+		plan.Notes = append(plan.Notes, "owner team "+sub.Owner+" is the draft's proposal: pass --owner to name another")
+	}
 	// The record is packed again with the person as asker before it is signed.
 	dec := d.record.Declaration
 	dec.Draft = &contract.InferredDraft{Tag: req.FromDraft, Digest: repo + "@" + dr.digest, Asker: dr.dec.Asker, OnBehalfOf: dr.dec.OnBehalfOf}

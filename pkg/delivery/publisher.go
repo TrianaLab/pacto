@@ -386,13 +386,15 @@ func ruleCovering(service ServiceRef, id PublisherIdentity, rules []PublisherRul
 	return nil
 }
 
-// anchoredMatch reports whether s matches the pinned pattern p; an open or
-// invalid pattern matches nothing.
+// anchoredMatch reports whether all of s matches the pinned pattern p; an
+// open or invalid pattern matches nothing. The pattern is matched whole, as
+// ^(?:p)$, so a top-level alternation (^a|b$) matches a or b and nothing
+// that merely starts with a or ends with b.
 func anchoredMatch(p, s string) bool {
 	if !PinnedPattern(p) {
 		return false
 	}
-	return regexp.MustCompile(p).MatchString(s) // PinnedPattern compiled it
+	return regexp.MustCompile("^(?:" + p + ")$").MatchString(s) // PinnedPattern compiled it
 }
 
 // PinFor is the pin of service that names id, or nil. Only a CI identity is

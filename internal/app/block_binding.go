@@ -360,7 +360,8 @@ type editBase struct {
 // only over an accepted base (how set). When none of repo's versions is
 // accepted, a binding, whose version always declares (strict), is refused;
 // any other edit starts from the newest published and declares nothing, so
-// it is accepted no more than its base.
+// it is accepted no more than its base. A base older than a version the
+// caller's fleet view knows accepted is refused (newerAccepted).
 func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo string, strict bool) (editBase, error) {
 	var out editBase
 	var err error
@@ -373,6 +374,17 @@ func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo strin
 	}
 	if err != nil {
 		return out, err
+	}
+	// The registry's tags are anyone's with tag delete: a base older than a
+	// version the caller's fleet view knows accepted rolls back what that
+	// version changed, so the edit is refused until the tag is back. A view
+	// that cannot be read knows no mark.
+	if snap, verr := s.useView(ctx, repo); verr == nil {
+		if newer := newerAccepted(snap, repo, out.tag); len(newer) > 0 {
+			return out, refusal.New(refusal.VersionConflict, "version", "the fleet knows version "+strings.Join(newer, ", ")+" of "+repo+
+				" accepted, newer than "+out.tag+", the newest version the registry lists as accepted: a newer tag was deleted or hidden, so an edit from "+
+				out.tag+" would roll back what it changed. Restore the tag of "+newer[len(newer)-1]+" and plan again")
+		}
 	}
 	out.files = baseFiles(out.bundle)
 	if rec, _ := contract.ReadInferredRecord(out.bundle.FS); out.how == fleet.AcceptanceDeclaration && rec != nil {
@@ -400,20 +412,44 @@ func baseFiles(b *contract.Bundle) map[string][]byte {
 // accepted. So is a tag whose bundle is another version (an alias a writer
 // moved): the base is what its tag says, so each digest is a candidate
 // under one tag at most. Every final version is paged through, so
-// unaccepted tags pushed above the newest accepted one never hide it. None
-// accepted is OfferingNotAccepted, saying why the newest is not.
+// unaccepted tags pushed above the newest accepted one never hide it. The
+// kind is the repository's, never the candidate's: a repository any of
+// whose versions is an offering takes only an offering as the base, so a
+// version that drops service.offering (accepted on its signer alone) never
+// stands in for the accepted offering below it. None accepted is
+// OfferingNotAccepted, saying why the newest is not.
 func (s *Service) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, string, *contract.Bundle, string, error) {
 	accepted := s.acceptedAt(ctx, reg, repo)
 	hows := map[string]string{}
+	offerings := false
 	keep := func(tag, digest string, b *contract.Bundle) string {
-		if b.Contract.Service.Version != tag {
+		switch {
+		case b.Contract.Service.Version != tag:
 			return "holds version " + b.Contract.Service.Version + ", not the " + tag + " its tag says"
+		case offerings && b.Contract.Service.Offering == "":
+			return "is no offering, and " + repo + " holds offerings: a version that drops service.offering is never an offering's base"
 		}
 		how, why := accepted(digest, b)
 		hows[tag] = how
 		return why
 	}
 	tag, digest, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
+	if err == nil && tag != "" && b.Contract.Service.Offering == "" {
+		// ponytail: pulls every final version of a repository whose base is
+		// no offering; a kind index (the manifest's io.pacto.kind) would
+		// read heads alone.
+		anyOffering := func(_, _ string, o *contract.Bundle) string {
+			if o.Contract.Service.Offering == "" {
+				return "is no offering"
+			}
+			return ""
+		}
+		var t string
+		if t, _, _, _, err = newestFinal(ctx, reg, repo, AcceptOptions{}, anyOffering); err == nil && t != "" {
+			offerings = true
+			tag, digest, b, passed, err = newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
+		}
+	}
 	switch {
 	case err != nil:
 		return "", "", nil, "", err
@@ -585,13 +621,10 @@ func (pl bindingPlanner) impact(ctx context.Context, c block.Change, d bindingDr
 		env, _, _ = strings.Cut(env, ".")
 		envs[env], all = true, all || !ok
 	}
-	snap, uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
+	uses, live, partial, err := pl.reach(ctx, d, func(env string) bool { return all || envs[env] })
 	if err != nil {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers unread: " + refusal.Cause(ctx, err)})
 		return
-	}
-	if notes := rollbackNotes(snap, d); d.declares && len(notes) > 0 {
-		p.Notes, p.NeedsPerson = append(p.Notes, notes...), append(p.NeedsPerson, refusal.BindingNeedsPerson)
 	}
 	if partial != "" {
 		p.Gates = append(p.Gates, block.GateResult{Gate: "impact", Verdict: "consumers read in part (completeness partial: " + partial + "): the consumers listed are those read"})
@@ -640,44 +673,39 @@ func (pl bindingPlanner) holdMoves(ctx context.Context, d bindingDraft, p *block
 // consumer the live composites its providers report in an environment in
 // accepts, and why the uses were read in part ("" when whole); a view read
 // in part is an error.
-func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) (*fleet.FleetSnapshot, []block.Use, map[string][]string, string, error) {
+func (pl bindingPlanner) reach(ctx context.Context, d bindingDraft, in func(env string) bool) ([]block.Use, map[string][]string, string, error) {
 	snap, err := pl.s.useSnapshot(ctx, d.repo)
 	if err != nil {
-		return nil, nil, nil, "", err
+		return nil, nil, "", err
 	}
 	// An offering's uses fail only as read in part (block.PartialUses),
 	// which still answers the uses read: liveComposites names why.
 	uses, _ := fleet.BlockUses(snap, block.KindOffering, block.Ref{Repo: d.repo, Version: d.from}) //nolint:errcheck // see above
 	live, partial := liveComposites(snap, path.Base(d.repo), in)
-	return snap, uses, live, partial, nil
+	return uses, live, partial, nil
 }
 
-// rollbackNotes says, for a person's binding d declares, each version of
-// its offering the fleet snap knows accepted that is newer than d.from,
-// the newest the registry lists as accepted (binding-base-rollback-by-tag-deletion):
-// its tag was deleted or hidden, so the new version silently rolls back
-// what the newer one changed. A person decides, with the plan saying so.
-func rollbackNotes(snap *fleet.FleetSnapshot, d bindingDraft) []block.Note {
-	from, err := semver.NewVersion(d.from)
-	if err != nil {
+// newerAccepted is each final version of repo the fleet snap knows
+// accepted that is newer than from, sorted (binding-base-rollback-by-tag-deletion):
+// the fleet's index and targets keep the high-water mark of what was
+// accepted, which deleting or hiding a tag never lowers.
+func newerAccepted(snap *fleet.FleetSnapshot, repo, from string) []string {
+	f, err := semver.NewVersion(from)
+	if err != nil || snap == nil {
 		return nil
 	}
 	var newer []string
 	for _, rev := range snap.Revisions {
 		v, err := semver.NewVersion(rev.Version)
-		if err != nil || contract.OCIRepository(rev.ResolvedRef) != d.repo || v.Prerelease() != "" || !v.GreaterThan(from) || slices.Contains(newer, rev.Version) {
+		if err != nil || contract.OCIRepository(rev.ResolvedRef) != repo || v.Prerelease() != "" || !v.GreaterThan(f) || slices.Contains(newer, rev.Version) {
 			continue
 		}
 		if how, _, _, _, _ := snap.RevisionAcceptance(rev); how != "" {
 			newer = append(newer, rev.Version)
 		}
 	}
-	if len(newer) == 0 {
-		return nil
-	}
 	slices.Sort(newer)
-	return []block.Note{{Code: refusal.BindingNeedsPerson, Path: "version", Message: "the fleet knows version " + strings.Join(newer, ", ") + " of " + d.repo +
-		" accepted, newer than " + d.from + " this version edits, which the registry lists as the newest accepted: a newer tag was deleted or hidden, so this version rolls back what it changed. Restore the tag, or publish knowing this"}}
+	return newer
 }
 
 // stateful says the offering d drafts keeps state: its own state, else

@@ -112,7 +112,9 @@ func (p *ProvenanceChecker) RevisionEvidence(ctx context.Context, to delivery.Re
 	if to.Bundle == nil || to.ContractRef == "" {
 		return vuln.Evidence{Err: "the contract of the revision was not read: " + to.Err}, nil
 	}
-	policy := (&Service{sys: p.sys}).fleetOwnerPolicy("")
+	p.mu.Lock()
+	policy := p.ownerPolicy // the process's reader (Delivery.CheckOfferings), else the snapshots beside each repository
+	p.mu.Unlock()
 	return p.reader(to.ContractRef, to.Bundle.Contract).Revision(ctx, to.ContractRef), p.exceptions(ctx, to.ContractRef, to.Bundle, policy)
 }
 

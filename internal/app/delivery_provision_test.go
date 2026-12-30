@@ -220,7 +220,7 @@ func TestCheckOfferingsReadsTheSignerPolicy(t *testing.T) {
 	p = newProvenanceChecker(nil)
 	p.remember(pinned, &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnverified, Source: "rule"}})
 	p.Trust = func(context.Context) (Installation, error) {
-		return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil
+		return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}, InteractiveIssuers: []string{personIssuer}}, nil
 	}
 	got := offeringSignatures(p)(t.Context(), []string{pinned})
 	if d := got[0].Declarers; d == nil || d.Allows(contract.InferredSigner{Subject: "carol@acme.com", Issuer: personIssuer}) != "" {

@@ -22,7 +22,7 @@ func TestOfferingAcceptanceRefusesAMisnamedBundle(t *testing.T) {
 	}
 	owns := &DeclarationSignerPolicy{Signers: anaPolicy().Signers, Teams: anaPolicy().Teams, InteractiveIssuers: anaPolicy().InteractiveIssuers,
 		TeamRepositories:       map[string][]string{"t": {csmDomain + "/carol-pg"}, "billing": {csmDomain + "/pg"}},
-		TeamSourceRepositories: map[string][]SourceRepository{"billing": {{Repository: "github.com/acme/pg"}}}, SourceOwnerID: acmeOwner}
+		TeamSourceRepositories: map[string][]SourceRepository{"billing": {{Repository: "github.com/acme/pg", ID: "301"}}}, SourceOwnerID: acmeOwner}
 	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), owns, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
 		t.Errorf("a person-declared misnamed bundle: %q %q %q", how, reason, why)
 	}
@@ -117,17 +117,21 @@ func TestInteractiveIssuersRefuseAmbientTokens(t *testing.T) {
 // refused unless the owner policy sets allowAnyIssuer, so a default
 // installation never counts an ambient token of a covered person as their
 // login; unread teams leave allowAnyIssuer unknown, never positive. A
-// service's cluster facts are not offerings and stay allowed.
+// service's cluster facts follow the same default
+// (service-declaration-counts-ambient-token).
 func TestAmbientTokenRefusedByDefault(t *testing.T) {
 	open := anaPolicy()
 	open.InteractiveIssuers = nil
 	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), open, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "allowAnyIssuer") {
 		t.Errorf("no interactiveIssuers, allowAnyIssuer off: %q %q %q", how, reason, why)
 	}
-	if why := open.Allows(ana); why != "" {
-		t.Errorf("cluster facts: %q", why)
+	if why := open.Allows(ana); !strings.Contains(why, "allowAnyIssuer") {
+		t.Errorf("cluster facts by an ambient token: %q", why)
 	}
 	open.AllowAnyIssuer = true
+	if why := open.Allows(ana); why != "" {
+		t.Errorf("cluster facts, allowAnyIssuer: %q", why)
+	}
 	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), open, teamT); how != AcceptanceDeclaration {
 		t.Errorf("allowAnyIssuer: %q %q", how, why)
 	}
@@ -169,6 +173,8 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 	overlap.TeamSourceRepositories = map[string][]SourceRepository{"platform": {{Repository: "https://github.com/acme/pg-ha"}}, "apps": {{Repository: "https://github.com/ACME/pg-ha"}}}
 	noOwner := *policy
 	noOwner.SourceOwnerID = ""
+	noID := *policy
+	noID.TeamSourceRepositories = map[string][]SourceRepository{"platform": {{Repository: "https://github.com/acme/pg-ha"}}}
 	pgHA := DeclarationScope{Repository: "ghcr.io/acme/postgresql-ha", Service: "postgresql-ha"}
 	eve := contract.InferredSigner{Subject: "eve@acme.com", Issuer: anaIssuer, Class: contract.SignerClassHuman}
 	cases := []struct {
@@ -191,6 +197,9 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 		// An organization recreated under a freed name has another owner id.
 		{"another organization of the name", with(ci("https://github.com/acme/pg-ha"), func(s *BundleSignature) { s.SignerRepositoryOwnerID = "2002" }), nil, policy, pgHA, ConsumableExcludedNotAccepted, "not the \"1001\" sourceOwnerId names"},
 		{"no sourceOwnerId", ci("https://github.com/acme/pg-ha"), nil, &noOwner, pgHA, ConsumableExcludedNotAccepted, "set declare.sourceOwnerId"},
+		// team-source-id-optional-squat: an entry with no id would let any
+		// member who recreates a renamed repository under its name publish.
+		{"an entry with no id", ci("https://github.com/acme/pg-ha"), nil, &noID, pgHA, ConsumableExcludedNotAccepted, "names no immutable id"},
 		// R5-TEAMSRC-OVERLAP: a source two teams list publishes for neither.
 		{"a source two teams claim", ci("https://github.com/acme/pg-ha"), nil, &overlap, pgHA, ConsumableExcludedNotAccepted, "claimed by teams apps and platform"},
 		{"a source two teams claim, into the other's", ci("https://github.com/acme/pg-ha"), nil, &overlap, DeclarationScope{Repository: "ghcr.io/acme/checkout", Service: "checkout"}, ConsumableExcludedNotAccepted, "claimed by teams"},
@@ -208,6 +217,34 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 		how, _, reason, why, _ := OfferingAcceptance(tc.prov, tc.rec, tc.policy, tc.scope)
 		if reason != tc.reason || !strings.Contains(why, tc.want) || (reason == "") != (how == AcceptancePublisher) {
 			t.Errorf("%s: %q %q %q", tc.name, how, reason, why)
+		}
+	}
+}
+
+// TestMergedRevisionJudgedAtItsOwnRepository (merged-revision-scope-first-wins):
+// one digest read at its own repository and, copied, at another repository
+// of the same domain is one revision, judged at the repository whose name
+// is its service whichever source answered first.
+func TestMergedRevisionJudgedAtItsOwnRepository(t *testing.T) {
+	d := "sha256:" + strings.Repeat("d", 64)
+	at := func(id, repo string) Source {
+		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "api", Version: "1.0.0", Offering: "api"}}
+		return NewMemorySource(id, "oci", &Collection{Revisions: []RawRevision{{Bundle: &contract.Bundle{Contract: c}, Domain: "reg.example/payments",
+			RequestedRef: "oci://" + repo + ":1.0.0", ResolvedRef: repo + "@" + d, Digest: d}}})
+	}
+	copied, own := at("copy", "reg.example/payments/billing"), at("own", "reg.example/payments/api")
+	for name, sources := range map[string][]Source{"copy first": {copied, own}, "own first": {own, copied}} {
+		snap, err := Build(t.Context(), BuildOptions{}, sources...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(snap.Revisions) != 1 {
+			t.Fatalf("%s: %d revisions", name, len(snap.Revisions))
+		}
+		for _, rev := range snap.Revisions {
+			if got := RevisionScope(rev).Repository; got != "reg.example/payments/api" {
+				t.Errorf("%s: judged at %s", name, got)
+			}
 		}
 	}
 }

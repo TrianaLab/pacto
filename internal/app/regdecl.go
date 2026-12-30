@@ -133,12 +133,15 @@ func signerRoots(signers []delivery.PersonSigner) rootsRead {
 
 // policyFor is the policy asker is judged with: the installation's, else
 // (none read) one that allows asker, a person public-good Sigstore vouches
-// for, as pacto block publish lets them declare.
+// for, as pacto block publish lets them declare. With no installation there
+// are no interactive issuers to name, so any issuer counts there
+// (AllowAnyIssuer), and the run notes the declarations rest on public-good
+// Sigstore alone.
 func (t *declarationTrust) policyFor(asker contract.InferredSigner) *fleet.DeclarationSignerPolicy {
 	if t.policy != nil {
 		return t.policy
 	}
-	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: asker.Issuer, Subjects: regexp.QuoteMeta(asker.Subject)}}}
+	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: asker.Issuer, Subjects: regexp.QuoteMeta(asker.Subject)}}, AllowAnyIssuer: true}
 }
 
 // countedDeclaration is repo@digest, read under tag, when it counts as a

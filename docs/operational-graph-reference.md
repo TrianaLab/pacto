@@ -1248,22 +1248,21 @@ reported it).
   pin belongs to a Stage and covers the services that Stage delivers, so it
   never accepts an offering. The owner policy maps each team to its
   registry repositories (`teamRepositories`) and to its source code
-  repositories (`teamSourceRepositories`). Each source entry is an exact
-  repository URL, such as `https://github.com/acme/payments-api`, or an
-  object that also names the repository's immutable id:
+  repositories (`teamSourceRepositories`). Each source entry names an exact
+  repository URL and the repository's immutable id:
   `{repository: https://github.com/acme/ledger, id: "689473120"}`. The
   owner policy also names the organization's immutable id
   (`sourceOwnerId`). A CI publish is accepted only when all of these hold:
   - the team that owns the offering's registry repository is the one team
     that lists the certificate's source repository;
-  - the entry's id, when it names one, equals the certificate's source
-    repository id;
+  - the entry's id equals the certificate's source repository id;
   - the certificate's source repository owner id equals `sourceOwnerId`.
 
   A pattern is refused when the policy is read. Any org member who can
   create a repository could otherwise match one. So is a source repository
-  that two teams list. With a repository id, a repository that is renamed
-  away and recreated under the same name publishes nothing. With the owner
+  that two teams list, and an entry with no id. With the repository id, a
+  repository that is renamed away and recreated under the same name, by
+  any member of the organization, publishes nothing. With the owner
   id, an organization recreated under a freed name publishes nothing. A
   repository no team owns accepts no CI publish and no person's
   declaration. A rule's `services` and `repository` can narrow this
@@ -1284,8 +1283,8 @@ reported it).
   could sign and push a declaration outside pacto. List in
   [`delivery.identities.interactiveIssuers`](integrations/kubernetes/delivery-setup.md#delivery-signed-approvals)
   the issuers that issue tokens to an interactive login alone: only their
-  people may then declare an offering. With the list empty, no person's
-  declaration of an offering is accepted unless the installation sets
+  people may then declare an offering or a service's cluster facts. With the
+  list empty, no person's declaration is accepted unless the installation sets
   `declare.allowAnyIssuer: true`, and the chart warns at install. An
   installation upgrading from an earlier release that relied on the empty
   list must set one of the two.
@@ -1298,8 +1297,18 @@ reported it).
   own publisher's attestation alone is accepted on that attestation only
   when the declaration names it: the version adds or changes it, a
   person-declared base vouched for it, or the plan named it for the person
-  to acknowledge. When the fleet knows an accepted version newer than the
-  base, the plan says so: a newer tag was deleted or hidden.
+  to acknowledge. The base of an offering is always an offering: a newer
+  version that drops `service.offering` never stands in for it. When the
+  fleet knows an accepted version newer than the base, a newer tag was
+  deleted or hidden, and the edit is refused until the tag is restored.
+- **Owner-policy revocation window.** A client with no mounted owner policy
+  reads it from the signed target snapshots, each fresh for 15 minutes. It
+  keeps the newest snapshot time it read per cluster beside its bundle
+  cache, so it never takes an older one again. A client that has not read a
+  newer snapshot can still take a copy from before a policy change, pushed
+  by someone with registry write, for up to 15 minutes after the change.
+  Revoke a team member's write access to the registry together with the
+  policy change; the operator's gate reads its own mount and has no window.
 - **A Pacto target wins.** When a Pacto target runs as the workload, or may run
   as it (two targets name it, or its cluster is unknown), the
   [Pacto target link](#when-a-contract-takes-over) decides and the declaration

@@ -61,6 +61,7 @@ FIX="$HERE/fixtures/producers"
 PAUSE_IMG=registry.k8s.io/pause:3.9@sha256:7031c1b283388d2c2e09b57badb803c05ebed362dc88d84b480cc47f72a21097
 FLUX_LAYER_TYPE=application/vnd.cncf.flux.content.v1.tar+gzip
 SOURCE=https://github.com/acme/billing
+SOURCE_ID=814795555 # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
 CI_SUBJECT="$SOURCE/.github/workflows/release.yml@refs/heads/main"
 GITOPS_USERS='["system:serviceaccount:flux-system:kustomize-controller","kubernetes-admin"]'
 XR=xkubesecrets.e2e.pacto.run
@@ -157,7 +158,7 @@ SETS=(--set global.imageRegistry= --set image.repository="$OP_REPO" --set image.
       --set profile=platform --set platform.crossplane.install=true -f "$KEYS/producer-values.yaml")
 helm install pacto "$PACTO_CHART" -n "$NS" --kube-context "$CTX_M" "${SETS[@]}" --set platform.flux.install=true --set dashboard.enabled=false \
   --set-json "delivery.admissionPolicies.gitopsUsers=$GITOPS_USERS" --set delivery.promoter.poll=2s --set delivery.promoter.resync=15s \
-  --set delivery.publishers.registry=ghcr.io/acme --set-json 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}' --set-json "declare.teamSourceRepositories={\"platform\":[\"$SOURCE\"]}" --set declare.sourceOwnerId=1174237615 \
+  --set delivery.publishers.registry=ghcr.io/acme --set-json 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}' --set-json "declare.teamSourceRepositories={\"platform\":[{\"repository\":\"$SOURCE\",\"id\":\"$SOURCE_ID\"}]}" --set declare.sourceOwnerId=1174237615 \
   --set delivery.recorder.enabled=true --set delivery.recorder.streamsRepository="$REG/pacto-delivery-streams" --set delivery.recorder.poll=5s \
   --set delivery.recorder.signing.ed25519.secretName=recorder-key --set delivery.recorder.signing.allowOperatorReadableKey=true \
   --wait --timeout 300s >/dev/null || fail "helm install pacto on the member did not roll out"

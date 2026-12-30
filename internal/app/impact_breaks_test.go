@@ -57,7 +57,7 @@ func newBreakRepo(t *testing.T, expires string) *breakRepo {
 
 // policy lets the test Sigstore's people sign.
 func (e *breakRepo) policy() *delivery.ClassPolicy {
-	return &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}
+	return &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}
 }
 
 // planCI plans the repository with web running and env as the CI context.
@@ -160,8 +160,10 @@ func TestImpactTrust(t *testing.T) {
 	if impactTrust(ImpactOptions{Fleet: FleetOptions{Provenance: pc}}) == nil {
 		t.Fatal("the provenance checker's trust")
 	}
-	in, _ := impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "x"}}}})(t.Context())
-	if len(in.Signers) != 1 {
+	// Every field a declaration is judged with carries over, the
+	// interactive issuers and humanGroups included.
+	in, _ := impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "x"}}, InteractiveIssuers: []string{"x"}, HumanGroups: []string{"people"}}})(t.Context())
+	if len(in.Signers) != 1 || len(in.InteractiveIssuers) != 1 || len(in.HumanGroups) != 1 {
 		t.Fatal(in)
 	}
 }
@@ -184,7 +186,7 @@ func TestImpactReadsRangeAcceptances(t *testing.T) {
 	if e.svc.impactAcceptances(t.Context(), ImpactOptions{}, &fleet.FleetSnapshot{}, nil) != nil {
 		t.Fatal("a caller that reads no acceptances read them")
 	}
-	pol := &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}
+	pol := &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}
 	read := e.svc.impactAcceptances(t.Context(), ImpactOptions{Acceptances: true, Signers: pol}, &fleet.FleetSnapshot{}, nil)
 	accs, complete := read(fleet.ServiceKey(e.key("reports")))
 	if !complete || len(accs) != 1 || accs[0].State != impact.AcceptCounted || len(accs[0].Fields) != 1 || accs[0].Fields[0] != "dependencies[ledger].compatibility" {

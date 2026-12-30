@@ -1307,8 +1307,8 @@ delivery:
     # only issuers that issue tokens to an interactive login alone. A keyless certificate names the
     # same person for a login and for that person's ambient token (a cached device or
     # application-default credential), so an agent holding such a token could otherwise declare as
-    # the person outside pacto. Empty, no person declares an offering unless `declare.allowAnyIssuer`
-    # is true; a service's cluster facts may still be declared through every issuer of `signers`.
+    # the person outside pacto. Empty, no person declares an offering or a service's cluster facts
+    # unless `declare.allowAnyIssuer` is true.
     interactiveIssuers: []
 
   recorder:
@@ -1562,11 +1562,12 @@ declare:
   # covers an offering only at a repository its person's own team owns here; the team a bundle names
   # never counts. Two teams claiming one repository are refused and the owner policy reads as unread
   teamRepositories: {}
-  # -- Per team, the source code repositories it owns, as `team: [repository]`. Each entry is an exact
-  # repository URL, for example `https://github.com/acme/payments-api`, or `{repository: <url>, id: <id>}`
-  # naming the repository's immutable id too (GitHub's `repository_id`), which a repository renamed away
-  # and recreated under the same name never carries. A pattern is refused, since any member who may create
-  # a repository would match it, and so is a repository two teams list. A CI publish of an offering (a
+  # -- Per team, the source code repositories it owns, as `team: [{repository: <url>, id: <id>}]`. Each
+  # entry is an exact repository URL, for example `https://github.com/acme/payments-api`, and the
+  # repository's immutable id (GitHub's `repository_id`, as `gh api repos/<org>/<repository> --jq .id`
+  # prints it), which a repository renamed away and recreated under the same name never carries. A
+  # pattern is refused, since any member who may create a repository would match it, and so are an entry
+  # with no id and a repository two teams list. A CI publish of an offering (a
   # publisher rule, the derived rule or the signed policy) is accepted only at a registry repository whose
   # owner team in `teamRepositories` is the one team listing the certificate's source repository here; a
   # repository no team owns accepts none. Needs `sourceOwnerId`. Empty, no CI publish of an offering is
@@ -1579,7 +1580,7 @@ declare:
   # renamed or recreated under a freed name never publishes as yours. Required when
   # `teamSourceRepositories` is set
   sourceOwnerId: ""
-  # -- Accept a person's declaration of an offering from every issuer of `delivery.identities.signers`
+  # -- Accept a person's declaration of an offering or a service's cluster facts from every issuer of `delivery.identities.signers`
   # when `delivery.identities.interactiveIssuers` is empty. False, the default, refuses them all until
   # `interactiveIssuers` names the issuers whose tokens only an interactive login gets
   allowAnyIssuer: false

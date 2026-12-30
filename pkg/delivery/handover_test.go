@@ -35,7 +35,7 @@ func handoverSnap(t *testing.T, from, to Revision) *fleet.FleetSnapshot {
 	})
 	workloads := fleet.NewMemorySource("k8s-workloads", fleet.SourceKindKubernetesWorkloads, &fleet.Collection{
 		InferredServices: []fleet.RawInferredService{{Namespace: "prod", Kind: "Deployment", Name: "legacy"}}})
-	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}
+	policy := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}, InteractiveIssuers: []string{ana.Issuer}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }, DeclarationSigners: policy},
 		fleet.NewMemorySource(SnapshotSourceID, fleet.SourceKindKubernetes, col), workloads)
 	if err != nil {

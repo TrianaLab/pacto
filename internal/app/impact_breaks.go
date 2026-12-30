@@ -84,7 +84,11 @@ func impactTrust(opts ImpactOptions) func(context.Context) (Installation, error)
 	switch {
 	case opts.Signers != nil:
 		p := opts.Signers
-		return func(context.Context) (Installation, error) { return Installation{Signers: p.Signers}, nil }
+		// every field a declaration is judged with (Installation.Declarers),
+		// so the interactive issuers and humanGroups never drop on the way
+		return func(context.Context) (Installation, error) {
+			return Installation{Signers: p.Signers, HumanGroups: p.HumanGroups, InteractiveIssuers: p.InteractiveIssuers}, nil
+		}
 	case opts.Fleet.Provenance != nil:
 		return opts.Fleet.Provenance.Trust
 	}

@@ -337,3 +337,18 @@ func TestParseOCIReferenceGrammar(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalOCIRepository(t *testing.T) {
+	for in, want := range map[string]string{
+		"registry.acme.io/payments/x":        "registry.acme.io/payments/x",
+		"Registry.ACME.io:443/payments/x":    "registry.acme.io/payments/x",
+		"registry.acme.io:5000/payments/X":   "registry.acme.io:5000/payments/X",
+		"index.docker.io/library/nginx":      "docker.io/library/nginx",
+		"registry-1.docker.io/library/nginx": "docker.io/library/nginx",
+		"Localhost:443":                      "localhost",
+	} {
+		if got := contract.CanonicalOCIRepository(in); got != want {
+			t.Errorf("%s: %s, want %s", in, got, want)
+		}
+	}
+}

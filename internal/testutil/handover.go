@@ -31,7 +31,7 @@ func HandoverQuery(t *testing.T) *fleet.Query {
 			OwnerRight: &fleet.OwnerRightCheck{Allowed: true}}}
 	cl := &fleet.Cluster{ID: "9f1c4e2a-0000-4000-8000-00000000000a", Name: "eu", NameSource: fleet.ClusterNameFromContext}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return handoverNow },
-		DeclarationSigners: &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}}},
+		DeclarationSigners: &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: ana.Issuer, Subjects: `[^@]+@acme\.com`}}, InteractiveIssuers: []string{ana.Issuer}}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}),
 		fleet.NewMemorySource("k8s-workloads", fleet.SourceKindKubernetesWorkloads, &fleet.Collection{Cluster: cl,
 			InferredServices: []fleet.RawInferredService{{Namespace: "billing", Kind: "Deployment", Name: "invoices",

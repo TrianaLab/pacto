@@ -52,6 +52,12 @@ type Service struct {
 	// --owner-policy). Empty reads the policy from the signed target
 	// snapshots beside the registry.
 	OwnerPolicyPath string
+	// TrustPath is the delivery trust config the process was given (a
+	// command's --trust or --delivery-trust); empty reads
+	// $PACTO_DELIVERY_TRUST. Every owner-policy read of the process (the
+	// fleet list, the binding base, the provision plan) verifies the target
+	// snapshots with it, so they read one policy.
+	TrustPath string
 	// BlockRender renders a block's fixtures against its committed golden
 	// for suite check 9 (gencatalogpack's crossplane render); nil leaves
 	// the check not run.

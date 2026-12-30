@@ -36,7 +36,7 @@ func declFiles(version, asker, domain string, draft bool, baseline *contract.Inf
 func (e *declareEnv) trustingAcme(t *testing.T) *declarationTrust {
 	t.Helper()
 	return declarationTrustFrom(t.Context(), impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{
-		{Issuer: personIssuer, Subjects: `.+@acme\.com`, TrustedRoot: string(e.ss.RootJSON)}}}}))
+		{Issuer: personIssuer, Subjects: `.+@acme\.com`, TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}}))
 }
 
 // noPublicGood fails the test when public-good Sigstore's root is fetched.
@@ -309,7 +309,7 @@ func TestCountedDeclarationSignerWithoutRootUsesPublicGood(t *testing.T) {
 	e := newDeclareEnv(t)
 	publicGoodIs(t, e.ss.Root, nil)
 	d := e.signedDecl(t, "0.1.0", personToken("ana@acme.com"), declFiles("0.1.0", "ana@acme.com", "", false, nil))
-	tr := declarationTrustFrom(t.Context(), impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}}}))
+	tr := declarationTrustFrom(t.Context(), impactTrust(ImpactOptions{Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `.+@acme\.com`}}, InteractiveIssuers: []string{personIssuer}}}))
 	if got, why, err := e.counted(t, tr, e.reg, "0.1.0", d); got == nil || err != nil {
 		t.Fatalf("%v %q", err, why)
 	}

@@ -271,7 +271,7 @@ func (e *ciPlanEnv) pushSnapshot(t *testing.T) string {
 // policy lets the private Sigstore's people sign acceptances and
 // declarations.
 func (e *ciPlanEnv) policy() *delivery.ClassPolicy {
-	return &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}
+	return &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}
 }
 
 // acceptBreak plans pacto block plan service/reports --break ledger@3.0.0 from the

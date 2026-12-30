@@ -63,10 +63,12 @@ type DeclarationSignerPolicy struct {
 }
 
 // SourceRepository is one source code repository a team owns: its exact
-// URL, as a CI certificate attests it (SourceRepositoryURI), and, when set,
-// its immutable id (SourceRepositoryIdentifier), which a repository renamed
+// URL, as a CI certificate attests it (SourceRepositoryURI), and its
+// immutable id (SourceRepositoryIdentifier), which a repository renamed
 // away and recreated under the same name by someone else never carries. It
-// reads from a JSON string (the URL alone) or an object.
+// reads from an object or, so the owner policy's check can say what is
+// missing, a JSON string (the URL alone): an entry with no id accepts no
+// CI publish.
 type SourceRepository struct {
 	Repository string `json:"repository"`
 	ID         string `json:"id,omitempty"`
@@ -248,11 +250,12 @@ func (p *DeclarationSignerPolicy) judgeUnknown(s contract.InferredSigner, scope 
 			}
 		}
 		if w == "" {
-			// A person's declaration of an offering needs an issuer the
-			// installation counts as interactive, or allowAnyIssuer: an
-			// ambient token never counts as the person by default.
+			// A person's declaration, of an offering or of a service's
+			// cluster facts, needs an issuer the installation counts as
+			// interactive, or allowAnyIssuer: an ambient token never counts
+			// as the person by default.
 			switch {
-			case scope == nil || len(p.InteractiveIssuers) > 0 || p.AllowAnyIssuer:
+			case len(p.InteractiveIssuers) > 0 || p.AllowAnyIssuer:
 				return "", false
 			case p.Teams == nil:
 				return "whether the installation accepts a declaration from any issuer is unknown: it names no interactiveIssuers and its owner policy, which may set allowAnyIssuer, was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")", true
@@ -282,16 +285,17 @@ func notInteractive(issuer string) string {
 	return "the installation accepts declarations only from issuers that issue interactive-only tokens (interactiveIssuers), and " + issuer + " is none of them"
 }
 
-// noInteractiveIssuers is why a person's declaration of an offering is
-// refused on an installation that names no interactiveIssuers and does not
-// set allowAnyIssuer: an ambient token never counts as a person by default.
-const noInteractiveIssuers = "the installation names no interactiveIssuers (delivery.identities.interactiveIssuers) and does not set declare.allowAnyIssuer, so no person's declaration of an offering is accepted: an ambient token of the person would count as their login"
+// noInteractiveIssuers is why a person's declaration, of an offering or of
+// a service's cluster facts, is refused on an installation that names no
+// interactiveIssuers and does not set allowAnyIssuer: an ambient token never
+// counts as a person by default.
+const noInteractiveIssuers = "the installation names no interactiveIssuers (delivery.identities.interactiveIssuers) and does not set declare.allowAnyIssuer, so no person's declaration is accepted: an ambient token of the person would count as their login"
 
 // covers is why entry e, which takes s as a person, does not cover scope.
 func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSigner, scope DeclarationScope) string {
 	if len(e.Repositories) > 0 {
 		for _, pat := range e.Repositories {
-			if ok, _ := path.Match(pat, scope.Repository); ok && scope.Repository != "" {
+			if repositoryMatch(pat, scope.Repository) && scope.Repository != "" {
 				return ""
 			}
 		}
@@ -307,6 +311,15 @@ func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSign
 	return ""
 }
 
+// repositoryMatch reports whether the repository pattern pat matches
+// repository, both with their host in contract.CanonicalOCIRepository's one
+// form: Registry.acme.io/x and registry.acme.io:443/x are registry.acme.io/x,
+// so no alias of a repository escapes a pattern that names its host.
+func repositoryMatch(pat, repository string) bool {
+	ok, _ := path.Match(contract.CanonicalOCIRepository(pat), contract.CanonicalOCIRepository(repository))
+	return ok
+}
+
 // owner is the one team whose p.TeamRepositories claim repository, in
 // contract.TeamName's one form (one team's two spellings are one owner),
 // or why there is none: the owner policy was not read, or no team or more
@@ -317,7 +330,7 @@ func (p *DeclarationSignerPolicy) owner(repository string) (string, string) {
 	}
 	var owners []string
 	for t, pats := range p.TeamRepositories {
-		if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, repository); return ok }) {
+		if slices.ContainsFunc(pats, func(pat string) bool { return repositoryMatch(pat, repository) }) {
 			owners = append(owners, contract.TeamName(t))
 		}
 	}
@@ -364,9 +377,11 @@ func (p *DeclarationSignerPolicy) CIPublishes(sig BundleSignature, repository st
 		return "its CI signer's source repository " + strconv.Quote(source) + " is none of team " + team + "'s source repositories (teamSourceRepositories, exact URLs), and team " + team + " owns repository " + strconv.Quote(repository), false
 	case len(owners) > 1:
 		return "its CI signer's source repository " + strconv.Quote(source) + " is claimed by teams " + strings.Join(owners, " and ") + " in teamSourceRepositories, so it publishes for neither", false
-	case owners[0] != team:
+	case !contract.SameTeam(owners[0], team):
 		return "its CI signer's source repository " + strconv.Quote(source) + " belongs to team " + owners[0] + ", and team " + team + " owns repository " + strconv.Quote(repository), false
-	case entry.ID != "" && entry.ID != sig.SignerRepositoryID:
+	case entry.ID == "":
+		return "team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names no immutable id, so a repository of that name recreated by any member of the organization would publish as the team: add its id", false
+	case entry.ID != sig.SignerRepositoryID:
 		return "its CI signer's source repository " + strconv.Quote(source) + " has id " + strconv.Quote(sig.SignerRepositoryID) + ", not the " + strconv.Quote(entry.ID) + " teamSourceRepositories names: a repository of that name was renamed away and recreated", false
 	case p.SourceOwnerID == "":
 		return "the owner policy names no sourceOwnerId, the id of the organization its source repositories belong to, so no CI publish is accepted: set declare.sourceOwnerId", false
@@ -397,14 +412,15 @@ func (p *DeclarationSignerPolicy) sourceOwners(source, team string) ([]string, S
 }
 
 // member reports whether s matches a rule of team under p.Teams, compared
-// in contract.SameTeam's one form.
+// in contract.SameTeam's one form. A rule's subject matches the whole
+// subject (^(?:rule)$), as a signer entry's does: ^a|b$ is a or b.
 func (p *DeclarationSignerPolicy) member(s contract.InferredSigner, team string) bool {
 	for t, rules := range p.Teams {
 		if !contract.SameTeam(t, team) {
 			continue
 		}
 		for _, r := range rules {
-			re, err := regexp.Compile(r.Subject)
+			re, err := regexp.Compile("^(?:" + r.Subject + ")$")
 			if err == nil && r.Issuer == s.Issuer && re.MatchString(s.Subject) {
 				return true
 			}

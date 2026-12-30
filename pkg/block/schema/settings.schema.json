@@ -1929,7 +1929,7 @@
       "description": "Who may set a service owner with pacto block publish, beside the owner's members.",
       "properties": {
         "allowAnyIssuer": {
-          "description": "Accept a person's declaration of an offering from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
+          "description": "Accept a person's declaration of an offering or a service's cluster facts from every signer issuer when delivery.identities.interactiveIssuers is empty. False refuses them all until interactiveIssuers is set.",
           "type": [
             "boolean",
             "null"
@@ -2049,36 +2049,32 @@
         "teamSourceRepositories": {
           "additionalProperties": {
             "items": {
-              "oneOf": [
-                {
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "minLength": 1,
+                  "type": [
+                    "string",
+                    "integer"
+                  ]
+                },
+                "repository": {
                   "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$",
                   "type": "string"
-                },
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "id": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "repository": {
-                      "pattern": "^[a-z][a-z0-9+.-]*://[^/*?\\[\\]#\\\\]+/[^*?\\[\\]#\\\\]+$",
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "repository"
-                  ],
-                  "type": "object"
                 }
-              ]
+              },
+              "required": [
+                "repository",
+                "id"
+              ],
+              "type": "object"
             },
             "type": [
               "array",
               "null"
             ]
           },
-          "description": "Per team, the source code repositories it owns, each an exact repository URL (https://github.com/acme/payments-api) or {repository, id} naming its immutable id too; a pattern is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
+          "description": "Per team, the source code repositories it owns, each {repository, id}: an exact repository URL (https://github.com/acme/payments-api) and its immutable id; a pattern, or an entry with no id, is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
           "maxProperties": 256,
           "propertyNames": {
             "maxLength": 63,

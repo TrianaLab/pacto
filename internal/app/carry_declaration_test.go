@@ -128,7 +128,7 @@ var ledgerManifest = map[string]string{"deploy/app.yaml": "apiVersion: apps/v1\n
 
 func (e *declCIEnv) opts(bundles map[string]*contract.Bundle) CIOptions {
 	return CIOptions{Root: e.root, Registry: e.host + "/acme", Bundles: bundles,
-		Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}}
+		Signers: &delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}, InteractiveIssuers: []string{personIssuer}}}
 }
 
 func (e *declCIEnv) plan(t *testing.T) (ci.Row, *ci.Plan, *contract.Bundle) {

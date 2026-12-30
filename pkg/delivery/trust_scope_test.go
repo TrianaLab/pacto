@@ -79,11 +79,15 @@ func TestEnvironmentGateRefusesAMisnamedOffering(t *testing.T) {
 // TestDeclarationSignersCarryInteractiveIssuers: the identity policy's
 // interactiveIssuers reach the policy a declaration is judged with, so the
 // gate, the list and the operator refuse a declaration signed through any
-// other issuer; unset, every issuer counts.
+// other issuer; unset, no issuer counts unless the owner policy sets
+// allowAnyIssuer.
 func TestDeclarationSignersCarryInteractiveIssuers(t *testing.T) {
 	signers := []PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`}}
-	if why := DeclarationSigners(ClassPolicy{Signers: signers}, nil, "", "").Allows(carol); why != "" {
-		t.Errorf("off: %s", why)
+	if why := DeclarationSigners(ClassPolicy{Signers: signers}, &OwnerPolicy{}, "", "").Allows(carol); !strings.Contains(why, "allowAnyIssuer") {
+		t.Errorf("off: %q", why)
+	}
+	if why := DeclarationSigners(ClassPolicy{Signers: signers}, &OwnerPolicy{AllowAnyIssuer: true}, "", "").Allows(carol); why != "" {
+		t.Errorf("off, allowAnyIssuer: %s", why)
 	}
 	if why := DeclarationSigners(ClassPolicy{Signers: signers, InteractiveIssuers: []string{"https://login.example"}}, nil, "", "").Allows(carol); !strings.Contains(why, "interactive-only") {
 		t.Errorf("an issuer the list leaves out: %q", why)

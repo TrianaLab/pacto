@@ -40,6 +40,8 @@ vars:
   HELM_CHART_CONFIG: application/vnd.cncf.helm.config.v1+json
   CVE: CVE-2026-0001
   SOURCE: https://github.com/acme/shop
+  # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
+  SOURCE_ID: '781924908'
   VULNSIGN: ${KEYDIR}/vulnsign
   VULNS_ROOT: ${KEYDIR}/vulns-root.json
   VULNS_EXCEPTION: ${KEYDIR}/vulns-exception.json
@@ -848,7 +850,7 @@ steps:
               '[{issuer: "https://idp-vulns.acme.test", subjects: "[^@]+@e\\.com", trustedRoot: $$r}, {issuer: $$si, subjects: "[^@]+@e\\.com", trustedRoot: $$s}]']
         save: SIGNERS
       - run: [helm, upgrade, pacto-operator, "${OP_CHART}", -n, "${NS}", --reuse-values,
-              --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["${SOURCE}"]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",
+              --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":[{"repository":"${SOURCE}","id":"${SOURCE_ID}"}]}', --set, declare.sourceOwnerId=1174237615, --set-file, "delivery.publishers.trustedRoot=${VULNS_ROOT}",
               --set-json, "delivery.identities.signers=${SIGNERS}", --wait, --timeout, 240s]
         timeout: 5m
         because: the pacto-operator chart rolls out the publisher rule and the owner's signer

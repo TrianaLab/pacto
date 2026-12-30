@@ -65,11 +65,12 @@ A CI publish of an offering (a publisher rule, the derived rule or the signed
 policy) is accepted only at a registry repository whose owner team in
 `declare.teamRepositories` is the one team listing the certificate's source
 repository in `declare.teamSourceRepositories`. Each entry there is an exact
-repository URL, optionally with the repository's immutable id, and the
+repository URL with the repository's immutable id, and the
 certificate's organization id must equal `declare.sourceOwnerId`: a pattern
-is refused, since any member who may create a repository would match it. A
-repository no team owns accepts none. A person's declaration of an offering
-needs an issuer listed in `delivery.identities.interactiveIssuers`, or
+is refused, since any member who may create a repository would match it, and
+so is an entry with no id, since any member may recreate a renamed repository
+under its name. A repository no team owns accepts none. A person's declaration of an offering
+or of a service's cluster facts needs an issuer listed in `delivery.identities.interactiveIssuers`, or
 `declare.allowAnyIssuer: true`.
 
 An installation upgrading from an earlier release adds the mappings:
@@ -82,7 +83,7 @@ declare:
     payments: ["ghcr.io/acme/payments-*"]
   teamSourceRepositories:
     payments:
-      - https://github.com/acme/payments-api
+      - {repository: "https://github.com/acme/payments-api", id: "689473119"}  # gh api repos/acme/payments-api --jq .id
       - {repository: "https://github.com/acme/ledger", id: "689473120"}
   sourceOwnerId: "50211873"  # gh api orgs/acme --jq .id
 delivery:

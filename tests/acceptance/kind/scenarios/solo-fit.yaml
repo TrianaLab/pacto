@@ -63,6 +63,8 @@ vars:
   CATALOG_ORG: acme
   PACK_VERSION: 1.0.0
   SOURCE: https://github.com/acme/platform
+  # the fake forge's immutable id of SOURCE (testutil.RepositoryID)
+  SOURCE_ID: '491435723'
   CI_SUBJECT: ${SOURCE}/.github/workflows/release.yml@refs/heads/main
   ZOT: pacto-zot.${NS}.svc:5000
   LOCAL_REG_PORT: "5652"
@@ -303,7 +305,7 @@ steps:
           --set, "registry=${REG_HOST}/acme",
           --set-json, 'insecureRegistries=["${ZOT}","${REG_HOST}"]',
           --set-json, 'delivery.insecureRegistries=["${ZOT}","${REG_HOST}"]',
-          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":["${SOURCE}"]}', --set, declare.sourceOwnerId=1174237615,
+          --set, delivery.publishers.registry=ghcr.io/acme, --set-json, 'declare.teamRepositories={"platform":["*/*","*/*/*","*/*/*/*","*/*/*/*/*"]}', --set-json, 'declare.teamSourceRepositories={"platform":[{"repository":"${SOURCE}","id":"${SOURCE_ID}"}]}', --set, declare.sourceOwnerId=1174237615,
           --set-file, "blocks.publishers[0].key=${KEYS}/upstream.pub",
           --set, "blocks.publishers[0].kinds={interface,adapter}", --set, "blocks.publishers[0].attests={adapter}",
           --wait, --timeout, 600s]

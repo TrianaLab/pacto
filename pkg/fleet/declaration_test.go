@@ -27,7 +27,7 @@ func anaPolicy() *DeclarationSignerPolicy {
 	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
 		Teams:                  map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
 		TeamRepositories:       map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}},
-		TeamSourceRepositories: map[string][]SourceRepository{"t": {{Repository: "github.com/acme/pg"}}}, SourceOwnerID: acmeOwner,
+		TeamSourceRepositories: map[string][]SourceRepository{"t": {{Repository: "github.com/acme/pg", ID: "301"}}}, SourceOwnerID: acmeOwner,
 		InteractiveIssuers: []string{anaIssuer}}
 }
 
@@ -437,7 +437,7 @@ func acceptedFixture(state, signerClass string) (*BundleProvenance, *contract.In
 	return prov, &contract.InferredRecord{Declaration: &contract.InferredDeclaration{State: state, Asker: asker}}
 }
 
-var anaSigners = &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.+@acme\.com`}}}
+var anaSigners = &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.+@acme\.com`}}, InteractiveIssuers: []string{"https://idp"}}
 
 func TestDeclarationAcceptedHumanAsker(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassHuman)

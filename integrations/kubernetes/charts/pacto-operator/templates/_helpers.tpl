@@ -106,7 +106,8 @@ The controller's ServiceAccount name.
 The owner policy JSON (an OwnerPolicy) from the declare block, empty when
 neither defaultApprovers.bootstrap, teams nor teamSourceRepositories holds an
 entry and allowAnyIssuer is false. teamSourceRepositories needs
-sourceOwnerId. Nil-safe: a release
+sourceOwnerId, and each of its entries an immutable id (a number is
+written as its decimal string). Nil-safe: a release
 upgraded with --reuse-values from 6.x has no declare key.
 */}}
 {{- define "pacto-operator.ownerPolicy.json" -}}
@@ -118,7 +119,18 @@ upgraded with --reuse-values from 6.x has no declare key.
 {{- if or $approvers $teams $sources $anyIssuer }}
 {{- $p := dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) }}
 {{- with dig "teamRepositories" dict $d }}{{ $_ := set $p "teamRepositories" . }}{{ end }}
-{{- with $sources }}{{ $_ := set $p "teamSourceRepositories" . }}{{ end }}
+{{- $norm := dict }}
+{{- range $team, $entries := $sources }}
+{{- $list := list }}
+{{- range $entries }}
+{{- $id := "" }}
+{{- if kindIs "map" . }}{{ $raw := get . "id" }}{{ if kindIs "float64" $raw }}{{ $id = printf "%.0f" $raw }}{{ else if $raw }}{{ $id = toString $raw }}{{ end }}{{ end }}
+{{- if not $id }}{{ fail (printf "declare.teamSourceRepositories.%s: %v names no id: write {repository: <url>, id: <id>} with the repository's immutable id (gh api repos/<org>/<repository> --jq .id), since any member of the organization who recreates a renamed or deleted repository under its name would publish as the team" $team .) }}{{ end }}
+{{- $list = append $list (dict "repository" (get . "repository") "id" $id) }}
+{{- end }}
+{{- $_ := set $norm $team $list }}
+{{- end }}
+{{- with $norm }}{{ $_ := set $p "teamSourceRepositories" . }}{{ end }}
 {{- $rawOwner := dig "sourceOwnerId" "" $d }}
 {{- $owner := "" }}
 {{- if kindIs "float64" $rawOwner }}{{ $owner = printf "%.0f" $rawOwner }}{{ else if $rawOwner }}{{ $owner = toString $rawOwner }}{{ end }}

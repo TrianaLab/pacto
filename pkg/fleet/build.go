@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"maps"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -1067,10 +1068,21 @@ func mergeRevision(existing, add *ContractRevision) []Limitation {
 	mergeProvenance(existing, add)
 	lims := mergeRevisionDocs(existing, add)
 	lims = append(lims, mergeRevisionLock(existing, add)...)
-	if existing.ResolvedRef == "" {
+	// The revision is judged at the repository it was read at
+	// (RevisionScope), and a copy of its digest under another repository
+	// name reads as misnamed: the contribution read at the repository whose
+	// name is the service's wins, whatever order the sources answered in
+	// (merged-revision-scope-first-wins).
+	if existing.ResolvedRef == "" || !atOwnRepository(existing) && atOwnRepository(add) {
 		existing.ResolvedRef = add.ResolvedRef
 	}
 	return lims
+}
+
+// atOwnRepository reports whether r was read at a repository whose last
+// segment is its service.
+func atOwnRepository(r *ContractRevision) bool {
+	return path.Base(contract.OCIRepository(r.ResolvedRef)) == r.Service
 }
 
 // mergeRevisionLock folds a second contributor's pacto.lock into the revision.
