@@ -24,7 +24,8 @@ test.describe('UC-SERVICE-BUILD combine', () => {
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.removeItem('pacto-combine'); }); });
 
   test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one offering and offer it to teams', async ({ page }) => {
-    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+    // offering a block to teams is the platform team's to publish (Combined: ChangeFlow owner PLATFORM): Pat combines
+    await open(page, `#/build/service/${SVC}?env=${ENV}`, { as: 'pat' });
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     // the rail says how before anything is selected, so the gesture is found without help
     await expect(view(page).locator('[data-cb-combine-hint]')).toContainText('Shift-click blocks to combine them');
@@ -45,6 +46,8 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect(from.locator('[data-cmb-defaults]')).toContainText('the defaults teams start from');
     await expect(from.locator('[data-cmb-open]')).toContainText('what teams fill');
     await from.locator('[data-cmb="name"]').fill('payments-stack');
+    // the platform team owns what it offers, so Pat publishes it here (owned by payments it would wait in their Review)
+    await from.locator('[data-cmb="owner"]').fill('platform');
     await view(page).locator('[data-cf-review]').click();
     // the Review stands in place of the form (no drawer): one change, said by its plan (plan.says), the new service, its
     // blocks and the golden path it offers

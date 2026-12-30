@@ -6,7 +6,7 @@ import { test, expect, open, settled, view, LIVE } from './lib';
 
 test.describe('unified audit round 12: the builder, Build pages and drawings', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:') && /"kind":"canvas"/.test(localStorage.getItem(k) ?? '')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] edge: R12-07 a shared gateway whose certificate does not cover the service is not offered, and the gateways sit in one group', async ({ page }) => {
     await open(page, '#/services/payments-webhooks?edit=1&env=test');
