@@ -1034,9 +1034,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     }
   });
 
-  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words and its connection is marked', async ({ page }) => {
-    // objectstore is the consumable offering that hands the app nothing (cache now passes its Secret's keys). M17's "This
-    // block has no settings" has no demo offering left to show it: every consumable starter offering has settings
+  test('[UC-SERVICE-BUILD] edge: cold test 3 M16 M17 a block that gives no Secret says so in plain words and its connection is marked, and a block with no settings says so', async ({ page }) => {
+    // objectstore is the consumable offering that hands the app nothing (cache now passes its Secret's keys); status-page
+    // is the one whose provider fixes every value (an empty closed schema, examples/demo demoDeclaredStatusPage): M17
     await open(page, BUILD); await ready(page);
     // C11: dropped on the service, it is added and connected once, said next to it
     await view(page).locator('[data-cb-pq]').fill('objectstore');
@@ -1047,6 +1047,13 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-conn-none]')).toContainText('passes nothing to the app');
     await expect(view(page).locator('[data-cb-conn-none]')).not.toContainText('producers.yaml');
     await expect(room(page).locator('.iso-e.sel[data-key]'), 'the selected connection is marked').toHaveCount(1);
+    // M17: a block of an offering with nothing to set says so in its panel, never an empty form
+    await view(page).locator('[data-cb-pq]').fill('status-page');
+    await view(page).locator('[data-cb-pal="off:status-page"]').click();
+    await view(page).locator('[data-cb-pq]').fill('');
+    await room(page).locator('.iso-n[data-name="status-page"]').last().click();
+    await expect(view(page).locator('[data-cb-nosettings]')).toContainText('This block has no settings');
+    await expect(view(page).locator('.cb-side [data-schemaform]'), 'no empty form').toHaveCount(0);
   });
 
   for (const theme of ['dark', 'light'] as const) for (const [w, h] of [[1280, 720], [1440, 900], [1920, 1080]] as const) {

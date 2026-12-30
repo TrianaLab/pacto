@@ -195,6 +195,10 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	objectstore, objectstoreBundle := demoDeclaredObjectstore()
 	col.Revisions = append(col.Revisions, objectstore)
 	byRef[objectstore.ResolvedRef] = objectstoreBundle
+	// status-page 1.0.0, whose provider fixes every value: a block of it has no settings.
+	statusPage, statusPageBundle := demoDeclaredStatusPage()
+	col.Revisions = append(col.Revisions, statusPage)
+	byRef[statusPage.ResolvedRef] = statusPageBundle
 	// ledger-export was published by hand: its repository has no CI connected.
 	gap := demoAdoptionGap(demoNow())
 	col.Revisions = append(col.Revisions, gap)

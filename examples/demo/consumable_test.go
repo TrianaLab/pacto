@@ -10,7 +10,8 @@ import (
 )
 
 // TestDemoConsumableOfferings: the demo lists postgresql 17.2.0, signed under
-// its publisher rule, objectstore 1.0.0, accepted by dana's declaration, and
+// its publisher rule, objectstore 1.0.0 and status-page 1.0.0 (a provider that
+// fixes every value: no field to set), accepted by dana's declaration, and
 // every starter offering but postgresql as the offerings a caller may consume; postgresql-ha's signer is not accepted
 // (source_starter.go) and every other provider is unchecked, so the answer is
 // partial.
@@ -24,11 +25,17 @@ func TestDemoConsumableOfferings(t *testing.T) {
 		rows[e.Key] = e.Consumable
 	}
 	starters := consumableStarters(t, res)
-	if len(rows) != 2+starters || starters != 17 || rows["postgresql"] == nil || rows["objectstore"] == nil {
-		t.Fatalf("consumable rows = %v, want postgresql, objectstore and the 17 starter offerings (%d)", rows, starters)
+	if len(rows) != 3+starters || starters != 17 || rows["postgresql"] == nil || rows["objectstore"] == nil || rows["status-page"] == nil {
+		t.Fatalf("consumable rows = %v, want postgresql, objectstore, status-page and the 17 starter offerings (%d)", rows, starters)
 	}
-	if p := rows["objectstore"].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
-		t.Fatalf("objectstore providers = %+v", p)
+	for _, n := range []string{"objectstore", "status-page"} {
+		if p := rows[n].Providers; len(p) != 1 || p[0].Acceptance != "declaration" || p[0].Publisher != "dana@acme.example" {
+			t.Fatalf("%s providers = %+v", n, p)
+		}
+	}
+	// M17: status-page's provider fixes every value, so a consumer has no parameter to set
+	if p := rows["status-page"].Providers[0]; len(p.Parameters) != 0 {
+		t.Fatalf("status-page parameters = %+v, want none", p.Parameters)
 	}
 	if p := rows["postgresql"].Providers; len(p) != 1 {
 		t.Fatalf("postgresql providers = %+v", p)
