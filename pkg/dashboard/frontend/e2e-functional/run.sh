@@ -93,20 +93,27 @@ J+=("ovm|echo '== ovm'; node ovm-test.mjs")
 J+=("taint|t taint node taint.mjs") # API strings never become markup
 J+=("csp-next|t csp-next node csp-next.mjs") # no Content-Security-Policy violation on any route
 J+=("bench|t bench node bench.mjs") # the 2D fleet map draws within its p95 budget (window.__perf.bench)
+# every job runs under one cap (JOB_TIMEOUT seconds, then KILL 30 s later), so a job that hangs fails by name and never
+# holds its lane until the step's own timeout (where every job queued behind it went unrun and unreported)
+JOB_TIMEOUT=${JOB_TIMEOUT:-2400}; JOBCAP=; command -v timeout >/dev/null && JOBCAP="timeout -k 30 $JOB_TIMEOUT"
 i=0; ji=0; for j in "${J[@]}"; do n=${j%%|*}; cmd=${j#*|}
   if [ -n "$ONLY" ]; then hit=; for w in $ONLY; do case "$n" in "$w"|"$w"-*|"$w"[a-z]*) hit=1;; esac; done; [ -z "$hit" ] && continue; fi
   if [ -n "$JOB_SHARD" ]; then ji=$((ji+1)); [ $(( (ji - ${JOB_SHARD%/*}) % ${JOB_SHARD#*/} )) -ne 0 ] && continue; fi
   printf -v k '%03d' $i
   cat > "$D/$k.$n.sh" <<EOF
 cd "$HERE"; unset P; export FULL=$D/$k.$n.full; s=\$(date +%s) # P is the runner's job count; a job's own page parallelism keeps its default
-t() { local name=\$1; shift; local o; o=\$("\$@" 2>&1); local rc=\$?; printf '%s\n' "\$o" > "\$FULL"; echo "\$name: \$(printf '%s\n' "\$o" | grep -v '^[[:space:]]*\$' | tail -1)"; return \$rc; }
+t() { local name=\$1; shift; local o; "\$@" > "\$FULL" 2>&1; local rc=\$?; o=\$(cat "\$FULL"); echo "\$name: \$(printf '%s\n' "\$o" | grep -v '^[[:space:]]*\$' | tail -1)"; return \$rc; }
 set -o pipefail; ( $cmd ) > $D/$k.$n.out 2>&1; rc=\$?
 [ \$rc -ne 0 ] && echo "FAIL job $n exited non-zero" >> $D/$k.$n.out
 echo "  [$n \$(( \$(date +%s)-s ))s]" >> $D/$k.$n.out; echo "$n \$(( \$(date +%s)-s )) \$rc" > $D/$k.$n.meta
 EOF
   i=$((i+1)); done
 # longest first (seconds from the last full run, kept in ART/run-times), so the slowest job never starts last
-for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; [ "$n" = bench ] && continue; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 bash
+for f in "$D"/*.sh; do n=$(basename "$f" .sh); n=${n#*.}; [ "$n" = bench ] && continue; echo "$(grep -m1 "^$n " "$ART/run-times" 2>/dev/null | cut -d' ' -f2 || echo 0) $f"; done | sort -rn | cut -d' ' -f2 | xargs -P "$P" -n1 $JOBCAP bash
+# a job the cap stopped wrote no .meta: it fails with the time it took and the last line it wrote (t writes FULL as it
+# goes), and the jobs queued behind it ran (a layout-cats part that hung held its lane for the step's 65 minutes)
+for f in "$D"/*.sh; do b=${f%.sh}; n=$(basename "$b"); n=${n#*.}; [ "$n" = bench ] || [ -e "$b.meta" ] || [ ! -e "$b.out" ] && continue
+  echo "FAIL job $n timed out after ${JOB_TIMEOUT}s: $(grep -v '^[[:space:]]*$' "$b.full" 2>/dev/null | tail -1)" >> "$b.out"; echo "$n $JOB_TIMEOUT 124" > "$b.meta"; done
 # the bench measures frame times: it runs last and alone, so no other job's browser shares the machine with it
 for f in "$D"/*.bench.sh; do [ -e "$f" ] && bash "$f"; done
 fi
