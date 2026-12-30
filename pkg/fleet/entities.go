@@ -1392,7 +1392,7 @@ func (q *Query) usesOfOffering(offering string) []OfferingUse {
 			return v.([]OfferingUse)
 		}
 	}
-	uses, _ := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == offering }, "")
+	uses, _ := q.offeringUsesOf(offering)
 	if q.usesOf != nil {
 		q.usesOf.Store(offering, uses)
 	}

@@ -3,6 +3,7 @@ package fleet
 import (
 	"cmp"
 	"fmt"
+	"iter"
 	"maps"
 	"path"
 	"slices"
@@ -1401,11 +1402,13 @@ func (q *Query) offeringUnresolvedUses(offering string, providers []EntityRef) (
 	}
 	// A restricted view still matches the hidden providers, so the count never
 	// drops because the viewer cannot see one; only the count leaves.
-	m := providerMatchOf(q.snap, keys)
+	// both indexes are built once per query: an offering page reads its own providers' revisions and the parsed
+	// unresolved references, never every revision and every relationship again
+	m := providerMatchOf(q.Memo("fleet.revisionsByService", func() any { return revisionsByService(q.snap) }).(map[ServiceKey][]*ContractRevision), keys)
 	h := q.snap.hiddenProviderMatch[offering]
 	maps.Copy(m.repos, h.repos)
 	maps.Copy(m.names, h.names)
-	u := UnresolvedUses{Count: countUnresolved(q.snap, m, []string{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef}), Provenance: ProvenanceInferred}
+	u := UnresolvedUses{Count: countUnresolved(q.Memo("fleet.unresolvedRefs", func() any { return unresolvedRefsOf(q.snap) }).([]unresolvedRef), m, []string{RelationshipDependency, RelationshipConfigRef, RelationshipPolicyRef}), Provenance: ProvenanceInferred}
 	if u.Count == 0 {
 		return u, nil
 	}
@@ -1496,15 +1499,28 @@ type EntityDetail struct {
 // owner, source, domain, offering, external, repository, environment,
 // interface and adapter.
 func (q *Query) EntityDetail(kind EntityKind, key string) (*EntityDetail, error) {
-	d, err := q.entityDetail(kind, key)
-	if err != nil {
-		return nil, err
+	// one detail per entity per query: a page reads it and its facts (pkg/facts offering.runsIn, ...) read it again,
+	// so an offering card built its detail twice (the offerings route at x100)
+	type answer struct {
+		d   *EntityDetail
+		err error
 	}
-	d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
-	// One terminal deep copy severs every alias into the snapshot: a caller may
-	// mutate any nested map, slice or pointer without touching the snapshot or a
-	// later answer (requirement: product-query immutability).
-	return jsonClone(d), nil
+	a := q.Memo("fleet.entityDetail\x00"+string(kind)+"\x00"+key, func() any {
+		d, err := q.entityDetail(kind, key)
+		if err != nil {
+			return answer{nil, err}
+		}
+		d.EntityStatus = q.StatusOf(d.Entity.Kind, d.Entity.Key)
+		return answer{jsonClone(d), nil}
+	}).(answer)
+	if a.err != nil {
+		return nil, a.err
+	}
+	// One deep copy per answer severs every alias into the snapshot and the
+	// memo: a caller may mutate any nested map, slice or pointer without
+	// touching the snapshot or a later answer (requirement: product-query
+	// immutability).
+	return jsonClone(a.d), nil
 }
 
 func (q *Query) entityDetail(kind EntityKind, key string) (*EntityDetail, error) {
@@ -1936,7 +1952,7 @@ func (q *Query) offeringDetail(key string) (*EntityDetail, error) {
 	for _, ref := range shown {
 		items = append(items, q.offeringProvider(q.snap.Services[ServiceKey(ref.Key)], x))
 	}
-	uses, conflicts := q.offeringUses(func(p *ServiceRecord) bool { return p.Offering == key }, "")
+	uses, conflicts := q.offeringUsesOf(key)
 	hidden, declared := map[ServiceKey]bool{}, map[ServiceKey]bool{}
 	for _, ref := range providers {
 		maps.Copy(hidden, q.snap.hiddenConsumers[ServiceKey(ref.Key)])
@@ -2009,8 +2025,81 @@ func (q *Query) offeringProvider(s *ServiceRecord, x *availIndex) OfferingProvid
 // provider that declares no offering is a resource only when a provider
 // reported on it, so a plain service dependency never reads as one.
 func (q *Query) offeringUses(match func(provider *ServiceRecord) bool, from ServiceKey) ([]OfferingUse, []Limitation) {
-	uses, lims := q.offeringUsesIn(q.snap.Relationships, match, from, true)
+	return reportedUses(q.offeringUsesIn(q.usesEdges(from), match, from, true))
+}
+
+// offeringUsesOf is offeringUses of the providers of offering, read from the
+// relationships to them alone (relsAt), never every relationship per offering.
+func (q *Query) offeringUsesOf(offering string) ([]OfferingUse, []Limitation) {
+	match := func(p *ServiceRecord) bool { return p.Offering == offering }
+	return reportedUses(q.offeringUsesIn(q.relsAt(true, q.providersOf(offering)...), match, "", true))
+}
+
+// reportedUses is uses without the uses of a provider that declares no
+// offering and that no provider reported on.
+func reportedUses(uses []OfferingUse, lims []Limitation) ([]OfferingUse, []Limitation) {
 	return slices.DeleteFunc(uses, func(u OfferingUse) bool { return u.Offering == "" && !u.reported() }), lims
+}
+
+// usesEdges is the relationships a use from from ("" any consumer) may be:
+// from's own (relsAt) when it is set, every relationship otherwise.
+func (q *Query) usesEdges(from ServiceKey) iter.Seq[*Relationship] {
+	if from != "" {
+		return q.relsAt(false, from)
+	}
+	return relsOf(q.snap.Relationships)
+}
+
+// relsOf yields a pointer to each relationship of rels, in order.
+func relsOf(rels []Relationship) iter.Seq[*Relationship] {
+	return func(yield func(*Relationship) bool) {
+		for i := range rels {
+			if !yield(&rels[i]) {
+				return
+			}
+		}
+	}
+}
+
+// relsAt yields the snapshot's declared relationships to (byTo) or from keys,
+// in list order, from the per-query relationship index (relIdx): an offering
+// or a service reads its own edges, never every edge of the fleet.
+func (q *Query) relsAt(byTo bool, keys ...ServiceKey) iter.Seq[*Relationship] {
+	idx := q.buildRelIndexes // a bare query (&Query{snap: s}) memoizes nothing
+	if q.relIdx != nil {
+		idx = q.relIdx
+	}
+	by := idx().declared.byFrom
+	if byTo {
+		by = idx().declared.byTo
+	}
+	var pos []int
+	for _, k := range keys {
+		pos = append(pos, by[k]...)
+	}
+	slices.Sort(pos)
+	pos = slices.Compact(pos) // a key named twice yields its edges once
+	return func(yield func(*Relationship) bool) {
+		for _, i := range pos {
+			if !yield(&q.snap.Relationships[i]) {
+				return
+			}
+		}
+	}
+}
+
+// providersOf is the services that provide offering, inferred ones included,
+// indexed once per query.
+func (q *Query) providersOf(offering string) []ServiceKey {
+	return q.Memo("fleet.providersByOffering", func() any {
+		out := map[string][]ServiceKey{}
+		for k, s := range q.snap.Services {
+			if s.Offering != "" {
+				out[s.Offering] = append(out[s.Offering], k)
+			}
+		}
+		return out
+	}).(map[string][]ServiceKey)[offering]
 }
 
 // reported reports whether a provider reported on u: any status besides the
@@ -2026,7 +2115,7 @@ func (u OfferingUse) reported() bool {
 // type, over every revision. Revisions that disagree on the range status make
 // it unknown. With provisioning it joins what providers report and returns the
 // provisioning conflicts the rows raise.
-func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *ServiceRecord) bool, from ServiceKey, provisioning bool) ([]OfferingUse, []Limitation) {
+func (q *Query) offeringUsesIn(edges iter.Seq[*Relationship], match func(provider *ServiceRecord) bool, from ServiceKey, provisioning bool) ([]OfferingUse, []Limitation) {
 	offeringUsesInCalls.Add(1)
 	type useKey struct {
 		consumer, provider ServiceKey
@@ -2037,8 +2126,7 @@ func (q *Query) offeringUsesIn(edges []Relationship, match func(provider *Servic
 	rels := map[useKey][]*Relationship{}
 	var uses []OfferingUse
 	var keys []useKey // keys[j] is the key of uses[j]
-	for i := range edges {
-		rel := &edges[i]
+	for rel := range edges {
 		if !offeringRelationship(rel, from) {
 			continue
 		}

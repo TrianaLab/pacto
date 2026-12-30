@@ -44,13 +44,12 @@ type ObservedConsumersPreview struct {
 // declare no use of any of them (declared holds those that do), then the
 // providers' uncontracted callers, sorted by provider then consumer or caller.
 func (q *Query) observedConsumers(providers []*ServiceRecord, declared map[ServiceKey]bool) ObservedConsumersPreview {
-	isProvider := map[ServiceKey]*ServiceRecord{}
+	isProvider, keys := map[ServiceKey]*ServiceRecord{}, make([]ServiceKey, 0, len(providers))
 	for _, p := range providers {
-		isProvider[p.Key] = p
+		isProvider[p.Key], keys = p, append(keys, p.Key)
 	}
 	var out []ObservedConsumer
-	for i := range q.snap.Relationships {
-		rel := &q.snap.Relationships[i]
+	for rel := range q.relsAt(true, keys...) {
 		p := isProvider[rel.ToService]
 		if p == nil || rel.Provenance != ProvenanceObserved || rel.Hidden || declared[rel.FromService] || rel.FromService == rel.ToService {
 			continue

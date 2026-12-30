@@ -329,7 +329,7 @@ func (q *Query) revisionTemplateEdges(rev *ContractRevision) ([]Relationship, ma
 // templateRequirements are the offering uses the golden path s requires
 // through edges.
 func (q *Query) templateRequirements(s *ServiceRecord, edges []Relationship) []OfferingUse {
-	reqs, _ := q.offeringUsesIn(edges, func(*ServiceRecord) bool { return true }, s.Key, false)
+	reqs, _ := q.offeringUsesIn(relsOf(edges), func(*ServiceRecord) bool { return true }, s.Key, false)
 	return reqs
 }
 

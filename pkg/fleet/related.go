@@ -320,7 +320,7 @@ func relationProvenance(s *ServiceDetailData) map[string]string {
 // declaredUses are the declared dependency uses of the snapshot that match,
 // keyed by pick, from the same rows the offering pages show.
 func (q *Query) declaredUses(match func(*ServiceRecord) bool, from ServiceKey, pick func(OfferingUse) string) map[string]OfferingUse {
-	uses, _ := q.offeringUsesIn(q.snap.Relationships, match, from, false)
+	uses, _ := q.offeringUsesIn(q.usesEdges(from), match, from, false)
 	out := map[string]OfferingUse{}
 	for _, u := range uses {
 		if u.Via == RelationshipDependency {

@@ -662,7 +662,7 @@ func OwnerRef(key string) EntityRef { return ownerEntityRef(key) }
 
 // UsesOf is every declared use of provider, with provisioning, whether or not it provides an offering.
 func (q *Query) UsesOf(provider ServiceKey) ([]OfferingUse, []Limitation) {
-	return q.offeringUsesIn(q.snap.Relationships, func(p *ServiceRecord) bool { return p.Key == provider }, "", true)
+	return q.offeringUsesIn(q.relsAt(true, provider), func(p *ServiceRecord) bool { return p.Key == provider }, "", true)
 }
 
 // HiddenProviders counts, in a restricted snapshot, the providers of
