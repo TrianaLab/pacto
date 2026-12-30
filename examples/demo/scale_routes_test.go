@@ -55,8 +55,13 @@ const routeAlloc = 512 << 20
 // limit, so every 100 to 200 MiB a read allocated set off a collection of the whole fleet, and every map grouping,
 // attention read and Audit figure copied every attention item or Audit event. A route is timed in the process's CPU
 // time, never the clock a shared runner inflates, after a collection of what the routes before it left, and never
-// under the race detector; its bytes and collections hold on any runner.
+// under the race detector, whose instrumentation also moves values to the heap.
 func TestScaleRoutesKeepTheEngine(t *testing.T) {
+	// the race detector's instrumentation moves values to the heap: its bytes are not the tab's (audit 430 MiB without
+	// it, 593 MiB under it); test-fleet-budgets runs it without
+	if raceEnabled {
+		t.Skip("a budget of bytes and CPU time: test-fleet-budgets runs it without the race detector")
+	}
 	if testing.Short() {
 		t.Skip("boots the x1000 fleet")
 	}
@@ -156,7 +161,7 @@ func (c routeCosts) check(t *testing.T, routeBound time.Duration) {
 		if c.gcs[r] > routeCollections {
 			t.Errorf("%s: the engine's reads set off %d collections of the whole fleet, past %d", r, c.gcs[r], routeCollections)
 		}
-		if !raceEnabled && c.took[r] > routeBound {
+		if c.took[r] > routeBound {
 			t.Errorf("%s: the engine's reads took %v of CPU time, about %v in the tab, past %v (%v in the tab: ROUTE_BUDGET on this machine)",
 				r, c.took[r].Round(time.Millisecond), tab.Round(time.Millisecond), routeBound.Round(time.Millisecond), time.Duration(float64(routeBound)*wasmFactor).Round(time.Millisecond))
 		}

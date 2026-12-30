@@ -952,8 +952,10 @@ endif
 # shard's hour beside its coverage run, run 52626242670), part of ci-test on a laptop.
 ci-examples:
 	@echo "==> Running example tests (no coverage gate)..."
-# The demo package alone ran 597 s under -race on a CI runner, against go test's 10 m default.
-	@go test -race -timeout 40m ./examples/...
+# The demo package's 465 tests share process globals, so they run serially in one process: under -race that passed
+# go test's 40 minutes on every CI run. It runs as three processes of a third of its tests each (go-test-parts.sh).
+	@go test -race -timeout 40m $$(go list ./examples/... | grep -vx github.com/trianalab/pacto/v5/examples/demo)
+	@bash scripts/ci/go-test-parts.sh ./examples/demo 3 40m -race
 	@echo "==> Validating demo contracts (offline, full validator over the closure)..."
 	@$(MAKE) -C examples/demo validate
 
