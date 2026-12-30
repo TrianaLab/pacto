@@ -40,4 +40,6 @@
   const label = $derived(f.state === 'loading' ? 'reading…' : f.state !== 'known' ? `${f.unit}: unknown, Pacto cannot tell` : [unit, where, f.window ? `over ${f.window}` : '', f.env ? `in ${f.env}` : '', f.asOf ? `as of ${asOfText(f.asOf)}` : ''].filter(Boolean).join(' · '));
 </script>
 
-<span class="fact {cls}" {...factAttrs(f)} title={label}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare && !f.says ? fmt(f.total) : unit}{#if !bare && orgWide(f)}<span class="fact-org">{' '}{ORG_WIDE}</span>{/if}</span>
+<!-- a figure still read is busy (aria-busy, as kit/Waiting marks a part still read): a page never reports drawn while a
+     figure will still grow from '…' to its words and move what sits beside it (stress build-path: the ladder legend) -->
+<span class="fact {cls}" {...factAttrs(f)} title={label} aria-busy={f.state === 'loading' ? 'true' : undefined}>{f.state === 'loading' ? '…' : f.state !== 'known' ? 'unknown' : bare && !f.says ? fmt(f.total) : unit}{#if !bare && orgWide(f)}<span class="fact-org">{' '}{ORG_WIDE}</span>{/if}</span>

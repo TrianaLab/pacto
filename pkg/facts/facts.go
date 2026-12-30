@@ -298,9 +298,10 @@ func Compute(in Input, key string, s Scope) (Fact, error) {
 		if err != nil {
 			return answer{err: err}
 		}
-		if rows == nil {
-			rows = []string{}
-		}
+		// a fact's rows are a set: each row once, in the order first listed, so a figure never counts one thing twice
+		// and a list keyed by its rows (kit/FactList) repeats no key (crawl x-service-2: a limitation every target of
+		// notification-worker reported, and a dependency two relationships named, each listed twice)
+		rows = uniqueRows(rows)
 		f := Fact{Key: key, Total: len(rows), Known: known, Rows: rows, Value: value, Unit: d.Unit, Many: d.Many, Scope: s, Env: s.Env, AsOf: in.Q.AsOf()}
 		if slices.Contains(d.Scopes, sWindow) {
 			f.Window = s.Window
@@ -1027,4 +1028,17 @@ type Answer struct {
 // dashboard's GET /api/facts reads them for an unrestricted viewer.
 func RecordsOver(q *fleet.Query, set stats.RecordSet, now time.Time) *Records {
 	return &Records{Set: set, Scope: stats.Scope{Place: stats.FleetPlacement(q, nil)}, Now: now}
+}
+
+// uniqueRows is rows with each row once, in the order first listed; never nil.
+func uniqueRows(rows []string) []string {
+	seen := make(map[string]bool, len(rows))
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		if !seen[r] {
+			seen[r] = true
+			out = append(out, r)
+		}
+	}
+	return out
 }
