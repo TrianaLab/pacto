@@ -158,7 +158,7 @@ func buildSmallFleet() (*fleet.FleetSnapshot, map[string]*contract.Bundle, error
 		addRevisions(own, byRef, r)
 	}
 	withProvenance(own.Revisions, "local")
-	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour},
+	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, StarterOfferings: starter.OfferingNames()},
 		fleet.NewMemorySource("local", "local", own), fleet.NewMemorySource("catalog-registry", "oci", &fleet.Collection{Revisions: catalogRevs}))
 	return snap, byRef, err
 }

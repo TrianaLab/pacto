@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/examples/story"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
@@ -394,7 +395,7 @@ func buildDemoFleetWith(src, partnersSrc *EmbedSource, ready []fleet.RawProvisio
 	// the clusters the previews a person started in the tab produced (source_preview.go)
 	sources = append(sources, demoPreviewMembers(ready, claims)...)
 	snap, err := fleet.Build(context.Background(),
-		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners()},
+		fleet.BuildOptions{Now: demoNow, FreshnessWindow: 24 * time.Hour, ExternalCatalog: cat, DeclarationSigners: demoHandoverSigners(), StarterOfferings: starter.OfferingNames()},
 		sources...)
 	if err != nil {
 		return nil, nil, err

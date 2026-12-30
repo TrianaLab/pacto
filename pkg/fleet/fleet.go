@@ -1995,6 +1995,8 @@ type FleetSnapshot struct {
 	stageTies []sourcedStageTie
 	// declarationSigners is BuildOptions.DeclarationSigners.
 	declarationSigners *DeclarationSignerPolicy
+	// starterOfferings is BuildOptions.StarterOfferings.
+	starterOfferings []string
 	// inferredLinkNotes are the limitations replaceByInferredFrom raised
 	// that name a workload, with that workload and the declaring services,
 	// so a restricted view drops those it may not see.

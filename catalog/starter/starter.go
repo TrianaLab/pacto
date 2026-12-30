@@ -36,6 +36,18 @@ func Entries() []Entry {
 	return out
 }
 
+// OfferingNames is the name of every offering entry, in the catalog's order:
+// what an installation's own offering of the same name replaces.
+func OfferingNames() []string {
+	var out []string
+	for _, e := range Entries() {
+		if e.Kind == "offering" {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
 // Group is one group of starter offerings, by what they are for.
 type Group struct {
 	Key, Label string

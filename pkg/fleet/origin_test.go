@@ -25,10 +25,10 @@ func TestOriginMatches(t *testing.T) {
 }
 
 // TestReplacesStarter: the platform's own offering that holds the name of an
-// offering in the starter catalog Pacto ships replaces it, as the starter
-// import keeps the platform's own by name; an offering imported from the
-// starter catalog, and an own offering of a name the catalog lacks, replace
-// nothing.
+// offering in the starter catalog replaces it, as the starter import keeps
+// the platform's own by name; an offering imported from the starter catalog,
+// an own offering of a name the catalog lacks and any offering when no
+// starter catalog is named replace nothing.
 func TestReplacesStarter(t *testing.T) {
 	for _, c := range []struct {
 		r    EntityRef
@@ -39,8 +39,11 @@ func TestReplacesStarter(t *testing.T) {
 		{EntityRef{Kind: KindOffering, Key: "redis"}, ""},
 		{EntityRef{Kind: KindService, Key: "postgresql"}, ""},
 	} {
-		if got := replacesStarter(c.r); got != c.want {
+		if got := replacesStarter(c.r, []string{"cache", "postgresql"}); got != c.want {
 			t.Errorf("replacesStarter(%s %s from %v) = %q, want %q", c.r.Kind, c.r.Key, c.r.ImportedFrom, got, c.want)
 		}
+	}
+	if got := replacesStarter(EntityRef{Kind: KindOffering, Key: "postgresql"}, nil); got != "" {
+		t.Errorf("with no starter catalog named, postgresql replaces %q", got)
 	}
 }

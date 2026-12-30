@@ -87,6 +87,11 @@ type BuildOptions struct {
 	// declared revision's cluster facts are shown only when its verified
 	// signer is a person it allows. Nil or unread shows none of them.
 	DeclarationSigners *DeclarationSignerPolicy
+	// StarterOfferings are the offering names of the starter catalog the
+	// installation imports from (catalog/starter): an offering of the
+	// platform's own of one of these names replaces it (EntityRef.Replaces).
+	// Nil names none.
+	StarterOfferings []string
 }
 
 // Build composes an immutable [FleetSnapshot] from the given sources. It calls
@@ -129,6 +134,7 @@ func Build(ctx context.Context, opts BuildOptions, sources ...Source) (*FleetSna
 		Clusters:              clusters.records,
 		clusterKeyed:          clusters.multi,
 		declarationSigners:    opts.DeclarationSigners,
+		starterOfferings:      opts.StarterOfferings,
 	}
 
 	// Zero configured sources is NOT the same as "every source was available and

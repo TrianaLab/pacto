@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/internal/fleetsrc"
 	"github.com/trianalab/pacto/v5/internal/k8sclient"
@@ -313,6 +314,7 @@ func (s *Service) Fleet(ctx context.Context, opts FleetOptions) (*fleet.FleetSna
 	}
 	return fleet.Build(ctx, fleet.BuildOptions{
 		DeclarationSigners:         s.declarationSigners(ctx, opts),
+		StarterOfferings:           starter.OfferingNames(),
 		ExternalCatalog:            cat,
 		ExternalCatalogLimitations: catLims,
 		Now:                        opts.Now,

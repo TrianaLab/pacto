@@ -104,7 +104,6 @@
 - {rule: proposal/held-operation, path: pkg/dashboard/frontend/, count: 1, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: provisioning-reporter/provider-adapter, path: catalog/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: provisioning-reporter/provider-adapter, path: docs/, count: 13, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: provisioning-reporter/provider-adapter, path: examples/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: provisioning-reporter/provider-adapter, path: integrations/kubernetes/charts/, count: 15, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: provisioning-reporter/provider-adapter, path: integrations/kubernetes/cmd/, count: 8, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: provisioning-reporter/provider-adapter, path: integrations/kubernetes/docs/, count: 56, owner: W10, why: "the docs and README prose rename it (section 3)"}
@@ -145,11 +144,9 @@
 - {rule: take-ownership/take-ownership, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: temporary-environment/ephemeral, path: catalog/, count: 11, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: temporary-environment/ephemeral, path: docs/, count: 12, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: temporary-environment/ephemeral, path: examples/, count: 11, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: temporary-environment/ephemeral, path: integrations/kubernetes/docs/, count: 10, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: catalog/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: temporary-environment/preview-environment, path: examples/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: temporary-environment/preview-environment, path: pkg/block/, count: 2, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: pkg/dashboard/frontend/, count: 1, owner: W3, why: "the builder and Offerings rename it (section 3)"}
