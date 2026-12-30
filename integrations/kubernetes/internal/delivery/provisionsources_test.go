@@ -9,6 +9,8 @@ package delivery
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -37,7 +39,7 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 	if s := got[0].Signature.Signature; got[0].Digest != accepted || s.Status != fleet.SignatureVerified || s.Source != "rule" || s.Signer != acmeSubject {
 		t.Errorf("accepted: %+v", got[0])
 	}
-	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, ""); reason != "" {
+	if _, _, reason, _, _ := fleet.OfferingAcceptance(got[0].Signature, nil, got[0].Declarers, fleet.DeclarationScope{}); reason != "" {
 		t.Errorf("the gate does not accept a rule-signed offering: %s", reason)
 	}
 	if s := got[1].Signature.Signature; s.Status != fleet.SignatureUnsigned {
@@ -80,14 +82,59 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	ref := "oci://" + w.host + "/payments@" + person
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Team: "payments"}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
-	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, ""); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
+	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
 	}
 	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}}
+	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"payments": {{Issuer: "https://accounts.google.com", Subject: `^dana@example\.com$`}}}}
 	o = w.p.Offerings(t.Context(), []string{ref})[0]
-	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, ""); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
+	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
 		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
+	}
+	// An entry naming no repositories covers only her own team's offerings.
+	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: scope.Repository, Team: "platform"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
+		t.Errorf("another team's offering: %q %s", how, reason)
+	}
+}
+
+// TestPublishersOfferingsReadTheMountedPoliciesAgain: the identity and
+// owner policies are read from their mounted files on every check, so a
+// person removed out of band is no longer accepted without a restart, and a
+// file that no longer reads covers nobody.
+func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
+	w := newWatch(t, registryAt("-"))
+	person := w.push("1.2.0", "", w.signer(sigtest.Token("dana@example.com", "https://accounts.google.com")))
+	ref := "oci://" + w.host + "/payments@" + person
+	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
+		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
+	dir := t.TempDir()
+	ids, owners := filepath.Join(dir, "identities.json"), filepath.Join(dir, "owner-policy.json")
+	write := func(path, data string) {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(ids, `{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com"}]}`)
+	write(owners, `{"teams":{"payments":[{"issuer":"https://accounts.google.com","subject":"^dana@example\\.com$"}]}}`)
+	w.p.IdentitiesFile, w.p.OwnerPolicyFile = ids, owners
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Team: "payments"}
+	judge := func() (string, string) {
+		o := w.p.Offerings(t.Context(), []string{ref})[0]
+		how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope)
+		return how, why
+	}
+	if how, why := judge(); how != fleet.AcceptanceDeclaration {
+		t.Fatalf("dana in the mounted policies: %q %s", how, why)
+	}
+	write(owners, `{"teams":{"payments":[]}}`)
+	if how, why := judge(); how != "" || !strings.Contains(why, "no member of team payments") {
+		t.Fatalf("dana removed from her team: %q %s", how, why)
+	}
+	write(ids, `{`)
+	if how, why := judge(); how != "" || !strings.Contains(why, "could not be read") {
+		t.Fatalf("an identity file that no longer reads: %q %s", how, why)
 	}
 }
 

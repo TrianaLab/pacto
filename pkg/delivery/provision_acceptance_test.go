@@ -3,7 +3,6 @@ package delivery
 import (
 	"context"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -22,10 +21,14 @@ const (
 
 var carol = contract.InferredSigner{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassHuman}
 
+// offeringsRepo is the repository the gate's offering (offeringRef) and
+// the chained offering bundle (chainB) are read at.
+const offeringsRepo = "reg.example/offerings/postgresql"
+
 // carolPolicy is an installation signer policy covering every example.com
-// person of dexIssuer.
+// person of dexIssuer for the offerings under reg.example/offerings.
 func carolPolicy() *fleet.DeclarationSignerPolicy {
-	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`}}}
+	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: []string{"reg.example/offerings/*"}}}}
 }
 
 // personSigned is the check a person's own publish gets: no publisher rule
@@ -45,11 +48,13 @@ func declaredFS(state string, asker contract.InferredSigner) fstest.MapFS {
 }
 
 // declaredIn is createIn with its offering's bundle fsys, signature prov
-// and signer policy policy.
+// and signer policy policy; team t owns the offering.
 func declaredIn(fsys fstest.MapFS, prov *fleet.BundleProvenance, policy *fleet.DeclarationSignerPolicy) PlanInput {
 	in := createIn()
 	for k, r := range in.To.ConfigRefs {
-		r.OfferingFS = fsys
+		o := *r.Offering
+		o.Service.Owner.Team = "t"
+		r.OfferingFS, r.Offering, r.Provider = fsys, &o, &o
 		in.To.ConfigRefs[k] = r
 	}
 	in.Offerings[0].Signature, in.Offerings[0].Declarers = prov, policy
@@ -129,8 +134,9 @@ func listVerdict(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.MapFS, 
 	if fsys == nil {
 		fsys = fstest.MapFS{}
 	}
-	rev := fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fsys}, Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/postgresql:17.0.0",
-		Digest: "sha256:" + strings.Repeat("c", 64), Provenance: prov}
+	digest := "sha256:" + strings.Repeat("c", 64)
+	rev := fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fsys}, Domain: path.Dir(offeringsRepo), RequestedRef: "oci://" + offeringsRepo + ":17.0.0",
+		ResolvedRef: "oci://" + offeringsRepo + "@" + digest, Digest: digest, Provenance: prov}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{Now: func() time.Time { return now }, DeclarationSigners: policy},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{rev}}))
 	if err != nil {
@@ -161,23 +167,47 @@ func cloneProv(p *fleet.BundleProvenance) *fleet.BundleProvenance {
 	return &c
 }
 
+// oraclePeople is, for each subjects pattern and team rule the generator
+// draws, the generated subjects it admits, written out by hand: the oracle
+// never compiles a pattern the way the code under test does.
+var oraclePeople = map[string][]string{
+	`[^@]+@example\.com`:   {carolSubject},
+	`^[^@]+@example\.com$`: {carolSubject},
+	`[^@]+@acme\.com`:      {"bob@acme.com"},
+	`.*`:                   {carolSubject, "bob@acme.com"}, // the workload URI matches, but names no person
+}
+
+// oracleScope is where the generated offering is read and who owns it.
+var oracleScope = struct{ repo, team string }{offeringsRepo, "t"}
+
 // acceptanceOracle is the acceptance rule as its text states it, written
-// apart from fleet.acceptance: the verdict on an offering bundle whose
-// signature check is p and whose record is rec, for service under policy.
-// A bundle no person declared is accepted only when its verified signer is
-// a publisher (rule, pin, policy or release). A declared one is accepted
-// only when a signer the reader verified and classified as a person is its
-// asker, and the installation signer policy has an issuer entry for that
-// person whose anchored subjects match them, which names no workload or
-// system user, under no humanGroups allowlist, and whose services cover
-// service. A draft is never a version. No signature check, an unknown
-// signature or a policy not read is unknown, never accepted.
-func acceptanceOracle(p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy, service string) Result {
+// apart from the code under test (no fleet helper, no compiled pattern:
+// who a pattern admits is oraclePeople): the verdict on an offering bundle
+// whose signature check is p and whose record is rec, read at
+// oracleScope.repo and owned by oracleScope.team, under policy.
+//
+//   - A draft is never a version. No signature check or an unknown
+//     signature is unknown.
+//   - A person declared it when a signer the reader verified and classed
+//     as a person is the declaration's asker and some entry of the asker's
+//     issuer (every entry counts, none shadows another) takes the asker as
+//     a person (its subjects admit them, no system: username prefix, no
+//     humanGroups) and covers the offering: an entry naming repositories
+//     covers the repository it was read at; one naming none covers only an
+//     offering whose owner team the asker belongs to under the owner
+//     policy's team rules.
+//   - Whatever record it carries, a revision whose verified signer is a
+//     publisher (rule, pin, policy or release) is accepted.
+//   - Otherwise: an asker who did not sign is refused; an unread policy, or
+//     unread team rules an entry needs, is unknown; anything else refused.
+func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.InferredRecord, policy *fleet.DeclarationSignerPolicy) Result {
+	publisher := p != nil && p.Signature.Status == fleet.SignatureVerified &&
+		(p.Signature.Source == "rule" || p.Signature.Source == "pin" || p.Signature.Source == "policy" || p.Signature.Source == "release")
 	if rec == nil || rec.Declaration == nil {
 		switch {
 		case p == nil || p.Signature.Status == fleet.SignatureUnknown:
 			return Unknown
-		case p.Signature.Status == fleet.SignatureVerified && slices.Contains([]string{"rule", "pin", "policy", "release"}, p.Signature.Source):
+		case publisher:
 			return Pass
 		}
 		return Fail
@@ -188,28 +218,50 @@ func acceptanceOracle(p *fleet.BundleProvenance, rec *contract.InferredRecord, p
 		return Fail
 	case p == nil || p.Signature.Status == fleet.SignatureUnknown:
 		return Unknown
-	case !slices.Contains(p.Signers, fleet.VerifiedSigner{Subject: d.Asker.Subject, Issuer: d.Asker.Issuer, Class: contract.SignerClassHuman}):
-		return Fail
-	case policy == nil || policy.Unread != "":
-		return Unknown
 	}
-	for _, e := range policy.Signers {
-		if e.Issuer != d.Asker.Issuer {
-			continue
+	signed := false
+	for _, s := range p.Signers {
+		signed = signed || s == fleet.VerifiedSigner{Subject: d.Asker.Subject, Issuer: d.Asker.Issuer, Class: contract.SignerClassHuman}
+	}
+	admits := func(pattern, subject string) bool {
+		people, ok := oraclePeople[pattern]
+		if !ok && pattern != "" {
+			t.Fatalf("the oracle has no hand table for pattern %q", pattern)
 		}
-		subject := d.Asker.Subject
-		matched, _ := regexp.MatchString("^(?:"+e.Subjects+")$", subject)
-		lower := strings.ToLower(subject)
-		workload := strings.Contains(subject, "://") || strings.HasSuffix(lower, "gserviceaccount.com") || strings.Contains(lower, ".svc.id.goog")
-		scoped := len(e.Services) == 0
-		for _, pat := range e.Services {
-			ok, _ := path.Match(pat, service)
-			scoped = scoped || ok
+		return slices.Contains(people, subject)
+	}
+	read := policy != nil && policy.Unread == ""
+	covered, teamsUnknown := false, false
+	if read {
+		for _, e := range policy.Signers {
+			person := e.Issuer == d.Asker.Issuer && admits(e.Subjects, d.Asker.Subject) &&
+				!strings.HasPrefix(e.UsernamePrefix, "system:") && len(policy.HumanGroups) == 0
+			if !person {
+				continue
+			}
+			if len(e.Repositories) > 0 {
+				for _, pat := range e.Repositories {
+					ok, _ := path.Match(pat, oracleScope.repo)
+					covered = covered || ok
+				}
+				continue
+			}
+			if policy.Teams == nil {
+				teamsUnknown = true
+				continue
+			}
+			for _, m := range policy.Teams[oracleScope.team] {
+				covered = covered || m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
+			}
 		}
-		if e.Subjects != "" && matched && !workload && !strings.HasPrefix(e.UsernamePrefix+subject, "system:") && len(policy.HumanGroups) == 0 && scoped {
-			return Pass
-		}
+	}
+	switch {
+	case signed && covered, publisher:
+		return Pass
+	case !signed:
 		return Fail
+	case !read, teamsUnknown:
+		return Unknown
 	}
 	return Fail
 }
@@ -220,7 +272,10 @@ func acceptanceOracle(p *fleet.BundleProvenance, rec *contract.InferredRecord, p
 // services scope, humanGroups, prefixes) and configuration chain (the
 // offering at the first hop, or reached through a first hop carol signed),
 // the provisioning gate and the consumable list each reach the verdict
-// the rule's text gives (acceptanceOracle), and so agree.
+// the rule's text gives (acceptanceOracle), and so agree. The policies
+// draw repository scopes in and out of the offering's repository and
+// domain, entries naming no repositories against the owner's team and
+// another, unread team rules and several entries of one issuer.
 func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	bob := contract.InferredSigner{Subject: "bob@acme.com", Issuer: dexIssuer, Class: contract.SignerClassHuman}
 	workload := contract.InferredSigner{Subject: "https://github.com/acme/pg/.github/workflows/p.yml@refs/heads/main", Issuer: dexIssuer, Class: contract.SignerClassHuman}
@@ -242,19 +297,27 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 		"an agent's draft":  declaredFS(contract.DeclarationDraft, contract.InferredSigner{Subject: carolSubject, Issuer: dexIssuer, Class: contract.SignerClassAgent}),
 	}
 	carolEntry := carolPolicy().Signers[0]
-	scoped := func(services ...string) *fleet.DeclarationSignerPolicy {
+	unscoped := fleet.PersonSigner{Issuer: dexIssuer, Subjects: carolEntry.Subjects}
+	inTeam := func(team string) map[string][]fleet.TeamMember {
+		return map[string][]fleet.TeamMember{team: {{Issuer: dexIssuer, Subject: `^[^@]+@example\.com$`}}}
+	}
+	repos := func(patterns ...string) fleet.PersonSigner {
 		e := carolEntry
-		e.Services = services
-		return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{e}}
+		e.Repositories = patterns
+		return e
 	}
 	policies := map[string]*fleet.DeclarationSignerPolicy{
 		"none": nil, "unread": {Unread: "forbidden"}, "carol": carolPolicy(),
-		"acme":                  {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}},
-		"anyone":                {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}},
-		"carol for postgresql":  scoped("postgres*"),
-		"carol for billing":     scoped("billing-*"),
-		"carol, humanGroups":    {Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}},
-		"carol as system users": {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:"}}},
+		"acme":                        {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t")},
+		"anyone, own team":            {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t")},
+		"carol for billing":           {Signers: []fleet.PersonSigner{repos("reg.example/billing/*")}},
+		"carol for another domain":    {Signers: []fleet.PersonSigner{repos("other.example/offerings/*")}},
+		"carol, her team owns it":     {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t")},
+		"carol, another team owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("payments")},
+		"carol, teams not read":       {Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden"},
+		"carol, second entry":         {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.example/*/*"}}, repos("reg.example/billing/*"), carolEntry}},
+		"carol, humanGroups":          {Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}},
+		"carol as system users":       {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}},
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
 	sources := []string{"rule", "pin", "none", fleet.SignatureSourceOperator}
@@ -268,7 +331,7 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 					for pn, policy := range policies {
 						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: source, Signer: "ci@acme"}, Source: "oci", Signers: ss}
 						for _, p := range []*fleet.BundleProvenance{prov, nil} {
-							want := acceptanceOracle(p, rec, policy, "postgresql")
+							want := acceptanceOracle(t, p, rec, policy)
 							seen[want]++
 							const at = "status %s source %s signers %q bundle %q policy %q checked %v"
 							gate := verdictOf(t, planOf(declaredIn(fsys, cloneProv(p), policy)), GateOffering).Result
@@ -310,15 +373,30 @@ func TestOfferingAcceptanceGateAgreesWithList(t *testing.T) {
 // services and the humanGroups allowlist included); unread signers cover
 // nobody.
 func TestDeclarationSigners(t *testing.T) {
-	p := DeclarationSigners(ClassPolicy{Signers: []PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, ClientID: "sigstore"}}}, "")
-	if why := p.Allows(carol, "pg"); why != "" {
+	p := DeclarationSigners(ClassPolicy{Signers: []PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, ClientID: "sigstore"}}}, nil, "", "")
+	if why := p.Allows(carol); why != "" {
 		t.Errorf("carol refused: %s", why)
 	}
-	if why := DeclarationSigners(ClassPolicy{}, "forbidden").Allows(carol, "pg"); !strings.Contains(why, "forbidden") {
+	if why := DeclarationSigners(ClassPolicy{}, nil, "", "forbidden").Allows(carol); !strings.Contains(why, "forbidden") {
 		t.Errorf("unread = %q", why)
 	}
-	if why := DeclarationSigners(ClassPolicy{Signers: p.Signers, HumanGroups: []string{"people"}}, "").Allows(carol, "pg"); !strings.Contains(why, "humanGroups") {
+	if why := DeclarationSigners(ClassPolicy{Signers: p.Signers, HumanGroups: []string{"people"}}, nil, "", "").Allows(carol); !strings.Contains(why, "humanGroups") {
 		t.Errorf("humanGroups = %q", why)
+	}
+	// The owner policy's team rules make the team members; with none read,
+	// who belongs to a team is unknown.
+	if why := p.Covers(carol, fleet.DeclarationScope{Team: "t"}); !strings.Contains(why, "no owner policy was read") {
+		t.Errorf("no owner policy = %q", why)
+	}
+	owners := &OwnerPolicy{Teams: map[string][]SignerRule{"t": {{Issuer: dexIssuer, Subject: `^carol@example\.com$`}}},
+		DefaultApprovers: []SignerRule{{Issuer: dexIssuer, Subject: `^.*$`}}}
+	withTeams := DeclarationSigners(ClassPolicy{Signers: p.Signers}, owners, "", "")
+	if why := withTeams.Covers(carol, fleet.DeclarationScope{Team: "t"}); why != "" {
+		t.Errorf("carol in t: %s", why)
+	}
+	// A default approver is no team member, and nor is the owner's DRI.
+	if why := withTeams.Covers(carol, fleet.DeclarationScope{Team: "payments"}); !strings.Contains(why, "no member of team payments") {
+		t.Errorf("carol in payments = %q", why)
 	}
 }
 
@@ -338,7 +416,7 @@ func TestDeclarationPersonIsTheApprovalPerson(t *testing.T) {
 					for _, sub := range subjects {
 						_, src, err := ApproverIdentity(issuer, sub, pol)
 						approves := err == nil && src == ClassByUser
-						declares := DeclarationSigners(pol, "").Allows(contract.InferredSigner{Subject: sub, Issuer: issuer, Class: contract.SignerClassHuman}, "pg") == ""
+						declares := DeclarationSigners(pol, nil, "", "").Allows(contract.InferredSigner{Subject: sub, Issuer: issuer, Class: contract.SignerClassHuman}) == ""
 						if approves != declares {
 							t.Errorf("pattern %q prefix %q groups %v issuer %s subject %s: approves %v, declares %v", pattern, prefix, groups, issuer, sub, approves, declares)
 						}
@@ -346,5 +424,29 @@ func TestDeclarationPersonIsTheApprovalPerson(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// TestProvisionOfferingNamedByItsRepository: the gate refuses an offering
+// bundle whose service name is not the one the repository it was read at
+// names, and a consumer dependency on that repository that names another
+// service (attack: a person scoped to team-a's offerings writes
+// service.name team-a-postgres into a bundle pushed where consumers read
+// postgresql, so the self-written name lands inside their scope).
+func TestProvisionOfferingNamedByItsRepository(t *testing.T) {
+	in := declaredIn(declaredFS(contract.DeclarationDeclared, carol), personSigned(carolSubject, contract.SignerClassHuman), carolPolicy())
+	r := in.To.ConfigRefs["database"]
+	r.Offering.Service.Name = "team-a-postgres"
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || !strings.Contains(v.Message, "names itself team-a-postgres") {
+		t.Fatalf("a bundle named into another's scope: %+v", v)
+	}
+	in = declaredIn(declaredFS(contract.DeclarationDeclared, carol), personSigned(carolSubject, contract.SignerClassHuman), carolPolicy())
+	in.To.Bundle.Contract.Dependencies = []contract.Dependency{{Name: "billing-db", Ref: in.To.ConfigRefs["database"].Ref, Required: true}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || !strings.Contains(v.Message, "dependency billing-db names "+offeringsRepo) {
+		t.Fatalf("a dependency naming another service: %+v", v)
+	}
+	in.To.Bundle.Contract.Dependencies[0].NameFromRef = true // a name the parser guessed from the path is no claim
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Pass {
+		t.Fatalf("a derived dependency name: %+v", v)
 	}
 }

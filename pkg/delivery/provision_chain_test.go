@@ -94,3 +94,34 @@ func TestProvisionChainHopMustPinADigest(t *testing.T) {
 		t.Fatalf("an offering reached through a tag: %+v", v)
 	}
 }
+
+// TestProvisionChainRendersTheJudgedBundle: the change binds the bundle the
+// offering gate judged (the chain's offering, OfferingRef), never the first
+// hop (attack: an application team pins its own unsigned provider whose
+// configuration chains to an accepted offering, and adds a schema and a
+// producers file of its own the adapter would render).
+func TestProvisionChainRendersTheJudgedBundle(t *testing.T) {
+	unsigned := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureUnsigned, Source: "rule"}}
+	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
+	p := planOf(chainIn(t, chainB, declaredFS(contract.DeclarationDeclared, carol), map[string]*fleet.BundleProvenance{chainA: unsigned, chainB: byCarol}, carolPolicy()))
+	if v := verdictOf(t, p, GateOffering); v.Result != Pass {
+		t.Fatalf("an offering carol signed and declared: %+v", v)
+	}
+	repo, _, digest := contract.SplitOCIRef(chainB)
+	if p.Provision == nil || len(p.Provision.Changes) != 1 || p.Provision.Changes[0].OfferingRepository != repo || p.Provision.Changes[0].OfferingDigest != digest {
+		t.Fatalf("the change binds another bundle than the one judged: %+v", p.Provision)
+	}
+}
+
+// TestProvisionChainGuaranteesJudgedOnTheOffering: what a dependency
+// requires is judged on the accepted offering bundle and matched by its
+// repository, never on what an earlier, unjudged hop claims.
+func TestProvisionChainGuaranteesJudgedOnTheOffering(t *testing.T) {
+	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
+	in := chainIn(t, chainB, declaredFS(contract.DeclarationDeclared, carol), map[string]*fleet.BundleProvenance{chainB: byCarol}, carolPolicy())
+	in.To.ConfigRefs["database"].Provider.Interfaces = []contract.Interface{{Name: "db", Type: contract.InterfaceTypeOpenAPI}} // the first hop claims it
+	in.To.Bundle.Contract.Dependencies = []contract.Dependency{{Name: "postgresql", Ref: chainB, Required: true, Requires: []contract.Requirement{{Interface: "db"}}}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.ProviderCannotSatisfy) {
+		t.Fatalf("an interface only the unjudged first hop claims: %+v", v)
+	}
+}

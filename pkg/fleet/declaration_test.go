@@ -19,10 +19,16 @@ const (
 
 var ana = contract.InferredSigner{Subject: anaSubject, Issuer: anaIssuer, Class: contract.SignerClassHuman}
 
-// anaPolicy allows every acme.com person of anaIssuer.
+// anaPolicy allows every acme.com person of anaIssuer, each a member of
+// team t under the owner policy, so the entry (no repositories) covers t's
+// offerings.
 func anaPolicy() *DeclarationSignerPolicy {
-	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}}}
+	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
+		Teams: map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}}}
 }
+
+// teamT is the scope of an offering team t owns, read nowhere in particular.
+var teamT = DeclarationScope{Team: "t"}
 
 // anaSigned is a provenance whose verified signers include ana, a person.
 func anaSigned() *BundleProvenance {
@@ -431,7 +437,7 @@ var anaSigners = &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "http
 
 func TestDeclarationAcceptedHumanAsker(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassHuman)
-	s, lim, ok := DeclarationAccepted(prov, rec, anaSigners, "")
+	s, lim, ok := DeclarationAccepted(prov, rec, anaSigners, nil)
 	if !ok || lim != (Limitation{}) || s != (VerifiedSigner{Subject: "ana@acme.com", Issuer: "https://idp", Class: contract.SignerClassHuman}) {
 		t.Fatalf("%+v %+v %v", s, lim, ok)
 	}
@@ -439,18 +445,18 @@ func TestDeclarationAcceptedHumanAsker(t *testing.T) {
 
 func TestDeclarationAcceptedDraftRefused(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDraft, contract.SignerClassHuman)
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationDraftIgnored {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, nil); ok || lim.Code != LimitationDeclarationDraftIgnored {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 }
 
 func TestDeclarationAcceptedOtherSigner(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassCI)
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationSignerUnverified {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, nil); ok || lim.Code != LimitationDeclarationSignerUnverified {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 	prov.Signers[0] = VerifiedSigner{Subject: "bob@acme.com", Issuer: "https://idp", Class: contract.SignerClassHuman}
-	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, ""); ok || lim.Code != LimitationDeclarationSignerUnverified {
+	if _, lim, ok := DeclarationAccepted(prov, rec, anaSigners, nil); ok || lim.Code != LimitationDeclarationSignerUnverified {
 		t.Fatalf("%+v %v", lim, ok)
 	}
 }
@@ -459,7 +465,7 @@ func TestDeclarationAcceptedPolicyRefuses(t *testing.T) {
 	prov, rec := acceptedFixture(contract.DeclarationDeclared, contract.SignerClassHuman)
 	other := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: "https://idp", Subjects: `.+@other\.com`}}}
 	for _, p := range []*DeclarationSignerPolicy{nil, other} {
-		if _, lim, ok := DeclarationAccepted(prov, rec, p, ""); ok || lim.Code != LimitationDeclarationSignerNotAllowed || lim.Message == "" {
+		if _, lim, ok := DeclarationAccepted(prov, rec, p, nil); ok || lim.Code != LimitationDeclarationSignerNotAllowed || lim.Message == "" {
 			t.Fatalf("%+v %v", lim, ok)
 		}
 	}

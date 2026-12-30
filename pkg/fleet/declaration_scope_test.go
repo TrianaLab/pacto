@@ -12,25 +12,98 @@ func anaDeclared(asker contract.InferredSigner) *contract.InferredRecord {
 	return &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared, Asker: asker}}
 }
 
-// TestDeclarationScopedLikePublisherRules: a person the signer policy
-// covers declares only the services their signer entry's services cover,
-// as a publisher rule's services scope its CI (attack: any covered person
-// gets any offering revision accepted for any service). The scope is one
-// rule (ServesService) on the gate (OfferingAcceptance), the list and a
-// handover's declaration (DeclarationAccepted).
-func TestDeclarationScopedLikePublisherRules(t *testing.T) {
-	scoped := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Services: []string{"billing-*"}}}}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, "payments-db"); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, `cover no service named "payments-db"`) {
-		t.Fatalf("a declarer outside the services her signer entry covers: %q %q %q", how, reason, why)
+// TestDeclarationScopedByRepository: a signer entry naming repositories
+// covers an offering revision only at a repository it matches, the
+// repository the reader verified the signature at, which no bundle can
+// claim (attack: a person scoped to team-a's services names their bundle
+// team-a-postgres and pushes it where consumers read postgres). Same-named
+// services in two domains are two repositories, so they never collide.
+func TestDeclarationScopedByRepository(t *testing.T) {
+	scoped := &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/billing/*"}}}}
+	for repo, want := range map[string]bool{
+		"reg.acme.io/billing/db":      true,
+		"reg.acme.io/payments/db":     false,
+		"reg.acme.io/billing/db/more": false,
+		"other.io/billing/db":         false,
+		"":                            false,
+	} {
+		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo, Team: "billing"})
+		if (how == AcceptanceDeclaration) != want || (!want && reason != ConsumableExcludedNotAccepted) {
+			t.Errorf("%q: %q %q %q", repo, how, reason, why)
+		}
 	}
-	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, "billing-db"); how != AcceptanceDeclaration || who != anaSubject {
-		t.Fatalf("a declarer inside her scope: %q %q %q", how, who, why)
-	}
-	if _, lim, ok := DeclarationAccepted(anaSigned(), anaDeclared(ana), scoped, "payments"); ok || lim.Code != LimitationDeclarationSignerNotAllowed {
-		t.Fatalf("a handover outside her scope: %+v", lim)
+	if _, lim, ok := DeclarationAccepted(anaSigned(), anaDeclared(ana), scoped, &DeclarationScope{Repository: "reg.acme.io/payments/db"}); ok || !strings.Contains(lim.Message, "cover no repository") {
+		t.Fatalf("a declaration outside her repositories: %+v", lim)
 	}
 	if !ServesService(nil, "anything") || ServesService([]string{"billing-*"}, "payments") || !ServesService([]string{"x", "pay*"}, "payments") {
 		t.Error("ServesService")
+	}
+}
+
+// TestDeclarationEmptyScopeCoversOwnTeamOnly: a signer entry naming no
+// repositories covers only the offerings whose owner team the person
+// belongs to under the installation's owner policy, never every service
+// (attack: any covered person declares another team's offering). An
+// offering naming no team is covered by no such entry, and an unread owner
+// policy is unknown, never accepted.
+func TestDeclarationEmptyScopeCoversOwnTeamOnly(t *testing.T) {
+	p := anaPolicy()
+	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db", Team: "payments"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
+		t.Fatalf("another team's offering: %q %q %q", how, reason, why)
+	}
+	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Team: "t"}); how != AcceptanceDeclaration || who != anaSubject {
+		t.Fatalf("her own team's offering: %q %q %q", how, who, why)
+	}
+	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names no owner team") {
+		t.Fatalf("an offering with no team: %q %q %q", how, reason, why)
+	}
+	unread := &DeclarationSignerPolicy{Signers: p.Signers, TeamsUnread: "forbidden"}
+	if how, _, reason, why, fix := OfferingAcceptance(anaSigned(), anaDeclared(ana), unread, teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "forbidden") || fix != fixOwnerPolicy {
+		t.Fatalf("an unread owner policy: %q %q %q %q", how, reason, why, fix)
+	}
+	// A declaration of a service's cluster facts needs the person alone.
+	if why := p.Allows(ana); why != "" {
+		t.Fatalf("Allows: %s", why)
+	}
+}
+
+// TestDeclarationSameIssuerEntriesAllCount: every entry of one issuer is
+// read, so per-team entries under one identity provider each cover their
+// people; the first entry never shadows a later one.
+func TestDeclarationSameIssuerEntriesAllCount(t *testing.T) {
+	p := &DeclarationSignerPolicy{Signers: []PersonSigner{
+		{Issuer: anaIssuer, Subjects: `[^@]+@other\.com`, Repositories: []string{"reg.acme.io/*"}},
+		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/billing/*"}},
+		{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.acme.io/payments/*"}},
+	}}
+	for _, repo := range []string{"reg.acme.io/billing/db", "reg.acme.io/payments/db"} {
+		if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo}); how != AcceptanceDeclaration {
+			t.Errorf("%s: %q %q", repo, how, why)
+		}
+	}
+	if why := p.Allows(ana); why != "" {
+		t.Errorf("Allows: %s", why)
+	}
+	if why := p.Covers(ana, DeclarationScope{Repository: "reg.acme.io/ops/db"}); !strings.Contains(why, "matches none of the subjects") {
+		t.Errorf("the reason is the first entry's: %s", why)
+	}
+}
+
+// TestDeclarationInheritedKeepsThePublisherRule: a version a publisher
+// rule covers is accepted whatever declaration it inherited from the
+// version it edits (a person-declared v1, then CI's v2 built from it); the
+// declarer is never credited, and a draft is never a version.
+func TestDeclarationInheritedKeepsThePublisherRule(t *testing.T) {
+	if how, who, reason, why, _ := OfferingAcceptance(csmRule(), anaDeclared(ana), anaPolicy(), teamT); how != AcceptancePublisher || who == anaSubject || reason != "" {
+		t.Fatalf("a rule-signed version carrying ana's declaration: %q %q %q %q", how, who, reason, why)
+	}
+	draft := anaDeclared(ana)
+	draft.Declaration.State = contract.DeclarationDraft
+	if how, _, reason, _, _ := OfferingAcceptance(csmRule(), draft, anaPolicy(), teamT); how != "" || reason != ConsumableExcludedNotAccepted {
+		t.Fatalf("a draft: %q %q", how, reason)
+	}
+	if how, _, reason, _, _ := OfferingAcceptance(nil, anaDeclared(ana), anaPolicy(), teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown {
+		t.Fatalf("unchecked: %q %q", how, reason)
 	}
 }
 
@@ -58,9 +131,27 @@ func TestDeclarationNeedsTheReadersPerson(t *testing.T) {
 		"under humanGroups": {anaSigned(), ana, &DeclarationSignerPolicy{Signers: anaPolicy().Signers, HumanGroups: []string{"people"}}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			if how, _, reason, why, _ := OfferingAcceptance(tc.prov, anaDeclared(tc.asker), tc.policy, "pg"); how != "" || reason != ConsumableExcludedNotAccepted {
+			if how, _, reason, why, _ := OfferingAcceptance(tc.prov, anaDeclared(tc.asker), tc.policy, teamT); how != "" || reason != ConsumableExcludedNotAccepted {
 				t.Fatalf("accepted: %q %q %q", how, reason, why)
 			}
 		})
+	}
+}
+
+// TestRevisionScopeIsTheReadersFacts: a snapshot revision is judged for
+// the repository it was resolved at and its owner team, under the signer
+// policy the snapshot was built with.
+func TestRevisionScopeIsTheReadersFacts(t *testing.T) {
+	p := anaPolicy()
+	rev := csmDeclRev(t, ana, anaSigned())
+	rev.ResolvedRef = "oci://" + csmDomain + "/pg@" + rev.Digest
+	q := csmFleet(t, p, rev)
+	if q.snap.DeclarationSigners() != p {
+		t.Fatal("the snapshot's signer policy")
+	}
+	for _, rev := range q.snap.Revisions {
+		if sc := RevisionScope(rev); sc.Team != "t" || sc.Repository != csmDomain+"/pg" {
+			t.Errorf("scope = %+v of %s", sc, rev.ResolvedRef)
+		}
 	}
 }

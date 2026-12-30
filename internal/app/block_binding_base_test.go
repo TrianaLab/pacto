@@ -2,6 +2,9 @@ package app
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"os"
 	"strings"
 	"testing"
 
@@ -14,16 +17,22 @@ import (
 )
 
 // carolCtx is a caller of e's registry who logs in as carol, judged under
-// an installation whose signer policy covers every acme.com person.
+// an installation whose signer policy covers every acme.com person for the
+// offerings in e's registry, under the Sigstore root it carries.
 func (e *canonEnv) carolCtx(t *testing.T) context.Context {
 	t.Helper()
 	o := sigstoreRoot(t)
+	root, err := os.ReadFile(o.TrustedRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
 	tok := personToken("carol@acme.com")
 	o.Login = func(context.Context) (string, error) { return tok, nil }
 	return e.bindingCtx(t, func(bc *BlockCaller) {
 		bc.Declare.Signing = o
 		bc.Accept.Trust = func(context.Context) (Installation, error) {
-			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`}}}, nil
+			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: `[^@]+@acme\.com`,
+				Repositories: []string{e.registry + "/*"}, TrustedRoot: string(root)}}}, nil
 		}
 	})
 }
@@ -163,15 +172,80 @@ func TestBindingLoginThatMayNotDeclareWritesADraft(t *testing.T) {
 	}
 }
 
-// TestNewestFinalStopsAtItsLimit: past limit versions newestFinal stops,
-// saying why the newest was passed over.
-func TestNewestFinalStopsAtItsLimit(t *testing.T) {
+// TestPersonBindingBaseIsWhatItsTagSays: a tag whose bundle is another
+// version (an alias a writer moved above the newest accepted version, to
+// roll the edit back) or another service (an accepted bundle copied in from
+// elsewhere) is never the base, however accepted its content is.
+func TestPersonBindingBaseIsWhatItsTagSays(t *testing.T) {
+	noAmbient(t)
 	e := newCanonEnv(t)
-	for _, v := range []string{"1.0.0", "1.1.0"} {
-		e.pushFiles(t, e.registry+"/pg", v, map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: pg\n  version: " + v + "\n  owner: {team: platform}\n")}, e.vendor)
+	pl := offeringPlanner{e.svc}
+	carol := e.carolCtx(t)
+	_, first := publishBinding(t, carol, pl, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	_, second := publishBinding(t, carol, pl, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)}))
+	if err := e.reg.Tag(t.Context(), first.Repo, first.Digest, "9.0.0"); err != nil {
+		t.Fatal(err)
 	}
-	tag, _, _, passed, err := newestFinal(t.Context(), e.reg, e.registry+"/pg", AcceptOptions{}, 1, func(string, *contract.Bundle) string { return "is refused" })
-	if err != nil || tag != "" || passed != "1.1.0 is refused" {
-		t.Fatalf("%q %q %v", tag, passed, err)
+	e.pushFiles(t, first.Repo, "9.1.0", map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: mysql\n  version: 9.1.0\n  owner: {team: platform}\n")}, e.vendor)
+	_, ref := publishBinding(t, carol, pl, bindingChange("pg", map[string]any{"adapters.prod.ref": ociPinned(e.adapter)}))
+	if ref.Version != "1.0.2" {
+		t.Fatalf("carol's edit started from %s, not %s, the newest accepted version its tag names", ref.Version, second.Version)
+	}
+}
+
+// TestPersonBindingPagesPastUnacceptedVersions: unaccepted versions pushed
+// above the newest accepted one, however many, never hide it.
+func TestPersonBindingPagesPastUnacceptedVersions(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	pl := offeringPlanner{e.svc}
+	carol := e.carolCtx(t)
+	_, first := publishBinding(t, carol, pl, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	for i := range 20 {
+		v := fmt.Sprintf("2.%d.0", i)
+		e.pushFiles(t, first.Repo, v, map[string][]byte{DefaultContractPath: []byte("pactoVersion: \"2.6\"\nservice:\n  name: pg\n  version: " + v + "\n  owner: {team: platform}\n")}, e.vendor)
+	}
+	if _, ref := publishBinding(t, carol, pl, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)})); ref.Version != "1.0.1" {
+		t.Fatalf("carol's edit started from %s", ref.Version)
+	}
+}
+
+// TestPersonBindingBaseJudgedUnderTheInstallationRoot: whether a base is
+// accepted is judged under the trust the installation holds, never a root
+// the caller passes (attack: a forged version under an attacker's root,
+// accepted because the person's client verifies with that root).
+func TestPersonBindingBaseJudgedUnderTheInstallationRoot(t *testing.T) {
+	noAmbient(t)
+	e := newCanonEnv(t)
+	pl := offeringPlanner{e.svc}
+	carol := e.carolCtx(t)
+	publishBinding(t, carol, pl, bindingChange("pg", map[string]any{implementsPath: ociPinned(e.iface), "adapter": ociPinned(e.adapter)}))
+	ctx := WithBlockCaller(t.Context(), func() BlockCaller {
+		bc := BlockCallerOf(carol)
+		trust := bc.Accept.Trust
+		bc.Accept.Trust = func(ctx context.Context) (Installation, error) {
+			in, err := trust(ctx)
+			in.Signers[0].TrustedRoot = "" // the installation trusts public-good Sigstore; the caller still passes the test root
+			return in, err
+		}
+		return bc
+	}())
+	if _, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapters.staging.ref": ociPinned(e.adapter)})); !isRefusal(err, refusal.OfferingNotAccepted) {
+		t.Fatalf("a base accepted under the caller's root: %v", err)
+	}
+}
+
+// TestInstallationRootUnread: with no installation trust, or one that
+// cannot be read, no root is taken from it (public-good Sigstore, under
+// which a private signer reads unaccepted, never accepted).
+func TestInstallationRootUnread(t *testing.T) {
+	if installationRoot(t.Context(), nil) != "" {
+		t.Error("no trust reader")
+	}
+	failing := func(context.Context) (Installation, error) {
+		return Installation{Signers: []delivery.PersonSigner{{TrustedRoot: "{}"}}}, errors.New("forbidden")
+	}
+	if installationRoot(t.Context(), failing) != "" {
+		t.Error("an unread trust")
 	}
 }

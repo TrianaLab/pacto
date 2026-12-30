@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/producer"
@@ -282,48 +283,77 @@ func (pl bindingPlanner) current(ctx context.Context, c block.Change, d *binding
 	return nil
 }
 
-// maxBaseCandidates bounds how many of an offering's newest final versions
-// newestAccepted checks for the installation's acceptance.
-// ponytail: a fixed bound; page the tags if an offering ever keeps more
-// unaccepted versions above its newest accepted one.
-const maxBaseCandidates = 16
-
 // newestAccepted is the newest final version of repo the installation
 // accepts as an offering, with its bundle: fleet.OfferingAcceptance, the one
 // rule the provision gate and the consumable list judge with, on its
 // signature checked under the installation's trust (BlockCaller.Accept.Trust)
-// and its own record. A version that is not accepted, or whose acceptance
-// is unknown, is passed over: a person's declaration never launders a
-// version nobody accepted. None accepted is OfferingNotAccepted, saying why
-// the newest is not.
+// and its own record, for repo and the owner team it names. A version that
+// is not accepted, or whose acceptance is unknown, is passed over: a
+// person's declaration never launders a version nobody accepted. So is a
+// tag whose bundle is another service, or another version (an alias a
+// writer moved): the base is what its tag says, so each digest is a
+// candidate under one tag at most. Every final version is paged through,
+// so unaccepted tags pushed above the newest accepted one never hide it. None accepted is
+// OfferingNotAccepted, saying why the newest is not.
 func (pl bindingPlanner) newestAccepted(ctx context.Context, reg publish.Registry, repo string) (string, *contract.Bundle, error) {
 	bc := BlockCallerOf(ctx)
 	prov := acceptProvenanceOver(reg, bc.Accept.Trust)
-	keep := func(string, *contract.Bundle) string { return "cannot be checked: the registry lists no signatures" }
+	keep := func(string, string, *contract.Bundle) string {
+		return "cannot be checked: the registry lists no signatures"
+	}
 	if prov != nil {
-		// ponytail: one trusted root, the one the person signs with; a
-		// publisher's signature under another root reads unaccepted (refused,
-		// never accepted) until the checker takes a root per signer.
-		prov.TrustedRoot = bc.Declare.Signing.TrustedRoot
-		keep = func(digest string, b *contract.Bundle) string {
+		// The trust is the installation's alone: a root the caller passes
+		// (--trusted-root) never judges whether someone else's version is
+		// accepted.
+		prov.TrustedRootJSON = installationRoot(ctx, bc.Accept.Trust)
+		prov.OwnerPolicy = func(ctx context.Context) (*delivery.OwnerPolicy, string) { return pl.s.OwnerPolicy(ctx, repo, "") }
+		keep = func(tag, digest string, b *contract.Bundle) string {
+			switch {
+			case b.Contract.Service.Name != path.Base(repo):
+				return "is the service " + b.Contract.Service.Name + ", not " + path.Base(repo)
+			case b.Contract.Service.Version != tag:
+				return "holds version " + b.Contract.Service.Version + ", not the " + tag + " its tag says"
+			}
 			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
 			how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
-				rec, prov.DeclarationSigners(ctx), b.Contract.Service.Name)
+				rec, prov.DeclarationSigners(ctx), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Team: b.Contract.Service.Owner.Team})
 			if how != "" {
 				return ""
 			}
 			return "is not accepted: " + why
 		}
 	}
-	tag, _, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, maxBaseCandidates, keep)
+	tag, _, b, passed, err := newestFinal(ctx, reg, repo, AcceptOptions{}, keep)
 	switch {
 	case err != nil:
 		return "", nil, err
 	case tag == "":
 		return "", nil, refusal.New(refusal.OfferingNotAccepted, "name", "a person's binding version starts from the newest version of "+repo+
-			" the installation accepts, and none of its newest versions is: "+passed)
+			" the installation accepts, and none of its versions is: "+passed)
 	}
 	return tag, b, nil
+}
+
+// installationRoot is the Sigstore trusted root the installation signer
+// policy's first signer entry carries, read from cluster-held trust; ""
+// (public-good Sigstore) when none carries one or the trust cannot be read.
+// ponytail: one root per check; a publisher under another private root
+// reads unaccepted (refused, never accepted) until the checker takes a root
+// per signer.
+func installationRoot(ctx context.Context, trust func(context.Context) (Installation, error)) string {
+	if trust == nil {
+		return ""
+	}
+	in, err := trust(ctx)
+	if err != nil {
+		return ""
+	}
+	for _, sg := range in.Signers {
+		if sg.TrustedRoot != "" {
+			return sg.TrustedRoot
+		}
+	}
+	return ""
 }
 
 // unchanged says the draft edits a published offering and sets nothing it

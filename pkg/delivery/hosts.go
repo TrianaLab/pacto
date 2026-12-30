@@ -388,7 +388,7 @@ func (c HostClaim) holderReports() []fleet.ProvisioningRecord {
 
 // ownOffering says whether a report's provider is r's own offering.
 func ownOffering(r validation.ResolvedConfigRef) func(provider string) bool {
-	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	repo, _, _ := contract.SplitOCIRef(r.OfferingRef)
 	return func(p string) bool { return p == path.Base(repo) || p == r.Offering.Service.Offering }
 }
 

@@ -153,6 +153,7 @@ const (
 	fixPublisherRule   = "add an installation publisher rule for this repository"
 	fixValidRevision   = "publish a valid revision"
 	fixWholeView       = "ask with a view that may read every revision of the provider"
+	fixOwnerPolicy     = "ask where the installation's owner policy is read, or scope the signer entry by repositories"
 )
 
 // acceptance is the one acceptance rule of an offering revision: how it is
@@ -160,19 +161,34 @@ const (
 // why it is not. p is its signature check (its verified signers with their
 // classes), rec the bundle's own inferred record and policy the
 // installation's signer policy, read only from cluster-held trust, and
-// service the offering revision's service name, which policy's signers must
-// cover as a publisher rule's services must ([ServesService]). A revision a
-// person declared (rec carries a declaration) is accepted only when
-// [DeclarationAccepted] accepts its declarer: a person whose verified
-// signature names the declaration's asker and whom policy covers. Any other
-// revision is judged by its verified signer (publisher rule, pin, policy or
-// release signer). Unknown is never positive: a revision no source checked
-// is acceptance-unknown, never accepted. The consumable list and the
-// provisioning gate both judge with it ([OfferingAcceptance]).
-func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, service string) (how, publisher string, ex exclusion) {
-	if rec != nil && rec.Declaration != nil {
-		return declarationAcceptance(p, rec, policy, service)
+// scope what the revision is judged for (where its signature was verified
+// and its owner team), which policy's signer entry must cover
+// ([DeclarationSignerPolicy.Covers]). A revision is accepted when a person
+// declared it (rec carries a declaration) and [DeclarationAccepted] accepts
+// the declarer: a person whose verified signature names the declaration's
+// asker and whose entry covers scope; or when its verified signer is
+// accepted (publisher rule, pin, policy or release signer), whatever record
+// it carries: a declaration an edit inherited never refuses what a
+// publisher rule covers. A draft is never a version. Unknown is never
+// positive: a revision no source checked is acceptance-unknown, never
+// accepted. The consumable list and the provisioning gate both judge with
+// it ([OfferingAcceptance]).
+func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
+	if rec == nil || rec.Declaration == nil {
+		return signerAcceptance(p)
 	}
+	how, publisher, ex = declarationAcceptance(p, rec, policy, scope)
+	if ex.reason == "" || rec.Declaration.State != contract.DeclarationDeclared {
+		return how, publisher, ex
+	}
+	if how, publisher, sex := signerAcceptance(p); sex.reason == "" {
+		return how, publisher, sex
+	}
+	return "", "", ex
+}
+
+// signerAcceptance is [acceptance] of a revision by its verified signer.
+func signerAcceptance(p *BundleProvenance) (how, publisher string, ex exclusion) {
 	switch {
 	case p == nil:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, noSignatureCheck, fixSignatureSource}
@@ -202,19 +218,29 @@ func acceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *Decla
 // acceptance-unknown, why says why and fix, for some unknown causes, what
 // makes it known. prov is the revision's signature check, rec its bundle's
 // inferred record (nil for none) and policy the installation's signer
-// policy from cluster-held trust (nil when none was read), service the
-// offering's service name. The provisioning
-// gate judges the revision a consumer pinned with the rule the consumable
-// list uses.
-func OfferingAcceptance(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, service string) (how, publisher, reason, why, fix string) {
-	how, publisher, ex := acceptance(prov, rec, policy, service)
+// policy from cluster-held trust (nil when none was read), scope what the
+// revision is judged for, read by the caller and never from the bundle's
+// claims about where it lives. The provisioning gate judges the revision a
+// consumer pinned with the rule the consumable list uses.
+func OfferingAcceptance(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher, reason, why, fix string) {
+	how, publisher, ex := acceptance(prov, rec, policy, scope)
 	return how, publisher, ex.reason, ex.why, ex.fix
 }
 
 // RevisionAcceptance is [OfferingAcceptance] of rev, a revision of s, under
 // the installation signer policy s was built with.
 func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publisher, reason, why, fix string) {
-	return OfferingAcceptance(rev.Provenance, rev.Record, s.declarationSigners, rev.Service)
+	return OfferingAcceptance(rev.Provenance, rev.Record, s.declarationSigners, RevisionScope(rev))
+}
+
+// DeclarationSigners is the installation signer policy s was built with
+// (BuildOptions.DeclarationSigners), nil when none was given.
+func (s *FleetSnapshot) DeclarationSigners() *DeclarationSignerPolicy { return s.declarationSigners }
+
+// RevisionScope is what rev is judged for as an offering revision: the
+// repository it was resolved and checked at and its owner team.
+func RevisionScope(rev *ContractRevision) DeclarationScope {
+	return DeclarationScope{Repository: contract.OCIRepository(rev.ResolvedRef), Team: rev.Owner.Team}
 }
 
 // noSignatureCheck is why a revision no source checked signatures of is
@@ -225,7 +251,7 @@ const noSignatureCheck = "this source checks no signatures (a --local fleet or t
 // never a version, whatever its signature; no or an unknown signature
 // check, or an absent or unread signer policy, is unknown; a declarer
 // [DeclarationAccepted] refuses is not accepted.
-func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, service string) (how, publisher string, ex exclusion) {
+func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope DeclarationScope) (how, publisher string, ex exclusion) {
 	switch {
 	case rec.Declaration.State != contract.DeclarationDeclared:
 		return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: "a declaration draft is not a version"}
@@ -234,12 +260,14 @@ func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, po
 	case p.Signature.Status == SignatureUnknown:
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, "its signatures could not be checked", fixSignatureAgain}
 	}
-	signer, lim, ok := DeclarationAccepted(p, rec, policy, service)
+	signer, lim, ok := DeclarationAccepted(p, rec, policy, &scope)
 	switch {
 	case ok:
 		return AcceptanceDeclaration, signer.Subject, exclusion{}
 	case lim.Code == LimitationDeclarationSignerNotAllowed && (policy == nil || policy.Unread != ""):
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixSignerRule}
+	case lim.Code == LimitationDeclarationSignerNotAllowed && policy.teamsUnknown(rec.Declaration.Asker, scope):
+		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixOwnerPolicy}
 	}
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: lim.Message}
 }
@@ -286,7 +314,7 @@ func (q *Query) consumableProvider(s *ServiceRecord) (ConsumableProvider, exclus
 	if sn == nil {
 		return ConsumableProvider{}, exclusion{reason: ConsumableExcludedNothingToConsume}
 	}
-	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.declarationSigners, newest.Service)
+	how, publisher, ex := acceptance(newest.Provenance, newest.Record, q.snap.declarationSigners, RevisionScope(newest))
 	if ex.reason != "" {
 		return ConsumableProvider{}, ex
 	}

@@ -62,12 +62,12 @@ func TestKeylessRefusalNamesAgents(t *testing.T) {
 }
 
 func TestClassPolicySignersJSON(t *testing.T) {
-	p, err := ParseClassPolicy([]byte(`{"signers":[{"issuer":"https://idp.acme.example","clientID":"sigstore","usernamePrefix":"oidc:","subjects":"^a$","fulcioURL":"https://f","timestampURL":"https://t","trustedRoot":"{}","services":["pg-*"]}]}`))
+	p, err := ParseClassPolicy([]byte(`{"signers":[{"issuer":"https://idp.acme.example","clientID":"sigstore","usernamePrefix":"oidc:","subjects":"^a$","fulcioURL":"https://f","timestampURL":"https://t","trustedRoot":"{}","repositories":["reg.acme.example/pg-*"]}]}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	s, ok := p.SignerFor("https://idp.acme.example")
-	if !ok || !reflect.DeepEqual(s, PersonSigner{Issuer: "https://idp.acme.example", ClientID: "sigstore", UsernamePrefix: "oidc:", Subjects: "^a$", Services: []string{"pg-*"}, FulcioURL: "https://f", TimestampURL: "https://t", TrustedRoot: "{}"}) {
+	if !ok || !reflect.DeepEqual(s, PersonSigner{Issuer: "https://idp.acme.example", ClientID: "sigstore", UsernamePrefix: "oidc:", Subjects: "^a$", Repositories: []string{"reg.acme.example/pg-*"}, FulcioURL: "https://f", TimestampURL: "https://t", TrustedRoot: "{}"}) {
 		t.Errorf("%+v %v", s, ok)
 	}
 	if _, ok := p.SignerFor("https://other.example"); ok {

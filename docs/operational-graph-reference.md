@@ -1223,12 +1223,13 @@ reported it).
 
 - **Signer rule.** A hand-over needs a signature the fleet verified whose
   subject and issuer are those of the declaration's asker signing as a person.
-  The installation signer rule must also allow that person for that service
-  ([`delivery.identities.signers`](integrations/kubernetes/delivery-setup.md#delivery-signed-approvals):
-  an entry's `services` patterns scope whose revisions its people declare,
-  as a publisher rule's `services` scope its CI, and empty covers every
-  service). The same rule accepts an offering revision a person declared, on
-  the provision gate and the consumable list.
+  The installation signer rule must also allow that person
+  ([`delivery.identities.signers`](integrations/kubernetes/delivery-setup.md#delivery-signed-approvals)).
+  The same rule accepts an offering revision a person declared, on the
+  provision gate and the consumable list, scoped by the entry: its
+  `repositories` patterns name the registry repositories its people may
+  declare offerings at, and an entry with none covers only the offerings
+  owned by a team the person belongs to under the owner policy.
   Only a registry read checks signatures, so a hand-over never happens in a
   `--local` fleet or from the Kubernetes source alone. Otherwise the twin stays
   inferred and `INFERRED_LINK_IGNORED` says why and names the fix.

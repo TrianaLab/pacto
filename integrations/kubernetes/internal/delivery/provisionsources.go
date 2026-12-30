@@ -31,7 +31,7 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 	reg := p.Reg()
 	b := p.basisFor(ctx, reg, "", delivery.ServiceRef{}, nil)
 	tm, rootErr := p.root()
-	declarers := delivery.DeclarationSigners(p.Identities, "")
+	declarers := p.declarers()
 	out := make([]delivery.OfferingRevision, 0, len(refs))
 	for _, ref := range refs {
 		o := delivery.OfferingRevision{Ref: ref, Declarers: declarers}
@@ -60,4 +60,22 @@ func (p *Publishers) Offerings(ctx context.Context, refs []string) []delivery.Of
 		out = append(out, o)
 	}
 	return out
+}
+
+// declarers is the installation signer policy offerings are judged with:
+// the identity policy and the owner policy's teams, each read again from
+// its mounted file when one is set.
+func (p *Publishers) declarers() *fleet.DeclarationSignerPolicy {
+	ids, unread := p.Identities, ""
+	if p.IdentitiesFile != "" {
+		var err error
+		if ids, err = LoadClassPolicy(p.IdentitiesFile, p.Identities.ControllerUser); err != nil {
+			unread = err.Error()
+		}
+	}
+	owners, ownersFrom := p.OwnerPolicy, ""
+	if p.OwnerPolicyFile != "" {
+		owners, ownersFrom = delivery.ReadOwnerPolicy(p.OwnerPolicyFile)
+	}
+	return delivery.DeclarationSigners(ids, owners, ownersFrom, unread)
 }

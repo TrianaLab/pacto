@@ -182,7 +182,9 @@ func (t *declarationTrust) count(ctx context.Context, reg publish.Registry, want
 	if err != nil || why != "" {
 		return nil, why, err
 	}
-	signer, lim, ok := fleet.DeclarationAccepted(&fleet.BundleProvenance{Signers: signers}, rec, t.policyFor(asker), want.Name)
+	// A declaration of a service's cluster facts needs a person the policy
+	// vouches for; only an offering revision's acceptance is scoped.
+	signer, lim, ok := fleet.DeclarationAccepted(&fleet.BundleProvenance{Signers: signers}, rec, t.policyFor(asker), nil)
 	if !ok {
 		return nil, notAccepted(asker, signers, lim), nil
 	}

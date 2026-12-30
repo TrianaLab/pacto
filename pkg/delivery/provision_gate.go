@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"io/fs"
+	"path"
 	"slices"
 	"strings"
 
@@ -227,6 +228,12 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 				"offering " + slug + " of configuration " + r.Name + " is inferred, so nobody accepted its parameters"}}
 		}
 	}
+	repo := contract.OCIRepository(r.OfferingRef)
+	if path.Base(repo) != r.Offering.Service.Name {
+		return []note{{Fail, refusal.OfferingNotAccepted, "pin the offering at the repository its service name names",
+			"offering " + slug + " of configuration " + r.Name + " is read at " + repo + " but names itself " + r.Offering.Service.Name +
+				": a repository holds the service its name says, so a bundle never names itself into another's scope"}}
+	}
 	out := acceptanceNotes(in, r, slug)
 	return append(out, dependencyNotes(in, r, slug)...)
 }
@@ -237,10 +244,7 @@ func offeringNotes(in PlanInput, r validation.ResolvedConfigRef) []note {
 // declaration that bundle carries and the installation signer policy the
 // signature checker read. Refused Fails, unknown asks a person.
 func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
-	o := offeringRevision(in, r)
-	// ponytail: an unreadable record was refused already (offeringNotes).
-	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, r.Offering.Service.Name)
+	_, reason, why, fix := offeringAcceptance(in, r)
 	subject := "offering " + slug + " (" + short(r.OfferingRef) + ")"
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
@@ -249,6 +253,21 @@ func acceptanceNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) 
 		return []note{{result: Unknown, next: fix, msg: "Pacto cannot tell whether " + subject + " is accepted: " + why}}
 	}
 	return nil
+}
+
+// offeringAcceptance is fleet.OfferingAcceptance of the bundle that
+// provides the offering r resolved to (offeringRevision): its signature
+// check, the record it carries and the installation signer policy the
+// signature checker read, judged for the repository it was read at and its
+// owner team. The gate, the adapter waiver (bindingByPerson) and the list
+// read this one answer.
+func offeringAcceptance(in PlanInput, r validation.ResolvedConfigRef) (how, reason, why, fix string) {
+	o := offeringRevision(in, r)
+	// ponytail: an unreadable record was refused already (offeringNotes).
+	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
+	how, _, reason, why, fix = fleet.OfferingAcceptance(o.Signature, rec, o.Declarers,
+		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef), Team: r.Offering.Service.Owner.Team})
+	return how, reason, why, fix
 }
 
 // offeringRevision is the signature check of the bundle that provides the
@@ -262,23 +281,30 @@ func offeringRevision(in PlanInput, r validation.ResolvedConfigRef) OfferingRevi
 	return OfferingRevision{}
 }
 
-// dependencyNotes judges the offering r resolved to against every
-// dependency of the consumer on its repository: its version must be inside
-// the dependency's range, and it must meet every guarantee the dependency
-// requires, all of them listed at once.
+// dependencyNotes judges the offering r resolved to, the bundle the gate
+// accepts (r.Offering, read at r.OfferingRef), against every dependency of
+// the consumer on its repository: the dependency names that service, its
+// version must be inside the dependency's range, and it must meet every
+// guarantee the dependency requires, all of them listed at once. Nothing an
+// earlier hop of the chain claims is read.
 func dependencyNotes(in PlanInput, r validation.ResolvedConfigRef, slug string) []note {
 	c := in.To.Bundle.Contract
-	repo, _, _ := contract.SplitOCIRef(r.Ref)
+	repo := contract.OCIRepository(r.OfferingRef)
 	version := r.Offering.Service.Version
 	var out []note
 	for _, d := range c.Dependencies {
-		if dRepo, _, _ := contract.SplitOCIRef(d.Ref); d.Ref == "" || dRepo != repo {
+		if d.Ref == "" || contract.OCIRepository(d.Ref) != repo {
+			continue
+		}
+		if !d.NameFromRef && d.Name != r.Offering.Service.Name {
+			out = append(out, note{Fail, refusal.OfferingNotAccepted, "name dependency " + d.Name + " after the service its repository holds",
+				"dependency " + d.Name + " names " + repo + ", whose offering " + slug + " is the service " + r.Offering.Service.Name})
 			continue
 		}
 		if n, ok := rangeNote(d, slug, version); ok {
 			out = append(out, n)
 		}
-		if unmet := contract.Unmet(c.Service.Name, d, cmp.Or(r.Provider, r.Offering)); len(unmet) > 0 {
+		if unmet := contract.Unmet(c.Service.Name, d, r.Offering); len(unmet) > 0 {
 			parts := make([]string, len(unmet))
 			for i, m := range unmet {
 				parts[i] = m.String()

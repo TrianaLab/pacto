@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"regexp"
 	"testing/fstest"
 	"time"
 
@@ -47,8 +48,11 @@ const handoverManifest = "kind: Deployment\nmetadata:\n  name: invoices\n"
 // every example.com person of the demo's simulated sign-in may claim an
 // external system in the tab.
 func demoHandoverSigners() *fleet.DeclarationSignerPolicy {
+	// dana belongs to team-storage under the owner policy, so the entry
+	// (no repositories) covers the objectstore offering her team owns.
 	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: handoverIssuer, Subjects: `[^@]+@acme\.example`},
-		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`}}}
+		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`}},
+		Teams: map[string][]fleet.TeamMember{"team-storage": {{Issuer: handoverIssuer, Subject: "^" + regexp.QuoteMeta(demoObjectstoreAsker) + "$"}}}}
 }
 
 // demoHandover is a person declaring a running workload: the invoices

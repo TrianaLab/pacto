@@ -84,12 +84,21 @@ type ProvenanceChecker struct {
 	// signatures are verified with instead of public-good Sigstore's, as an
 	// installation with a private Sigstore sets delivery.publishers.trustedRoot.
 	TrustedRoot string
+	// TrustedRootJSON, when set, is the trusted_root.json itself, as the
+	// installation signer policy carries it; it wins over TrustedRoot.
+	TrustedRootJSON string
 
 	// Trust reads what the installation trusts (Delivery.InstallationTrust):
 	// its publisher trust config and a reader of a service's pins. nil, or a
 	// config it cannot read, judges against the rule inferred from the
 	// revision's own registry, which never reads verified.
 	Trust func(ctx context.Context) (Installation, error)
+
+	// OwnerPolicy, when set, reads the installation's owner policy, whose
+	// team rules say who belongs to an offering's owner team for the signer
+	// policy (Installation.Owners). nil reads none: a signer entry naming
+	// no repositories then covers nobody it can name.
+	OwnerPolicy func(ctx context.Context) (*delivery.OwnerPolicy, string)
 
 	// Budget bounds every check of one fleet refresh: past it, what is left
 	// reads unknown until the next refresh. Zero is the registry source's
@@ -497,6 +506,9 @@ func (p *ProvenanceChecker) installation(ctx context.Context) *installTrust {
 // derived from the configured registry.
 func (p *ProvenanceChecker) readInstallation(ctx context.Context) *installTrust {
 	in, err := p.Trust(ctx)
+	if p.OwnerPolicy != nil && err == nil {
+		in.Owners, in.OwnersFrom = p.OwnerPolicy(ctx)
+	}
 	if errors.Is(err, ErrNoInstallationTrust) {
 		return &installTrust{inferred: true, operator: in.Config.InferredSigner}
 	}
@@ -706,9 +718,12 @@ func (p *ProvenanceChecker) trustedRoot() (root.TrustedMaterial, error) {
 	if !at.IsZero() && p.now().Before(at.Add(ttlFor(err == nil))) {
 		return tm, err
 	}
-	if p.TrustedRoot != "" {
+	switch {
+	case p.TrustedRootJSON != "":
+		tm, err = root.NewTrustedRootFromJSON([]byte(p.TrustedRootJSON))
+	case p.TrustedRoot != "":
 		tm, err = declareRoot(p.TrustedRoot)
-	} else {
+	default:
 		tm, err = publicGoodRoot(signing.PublicTUF)
 	}
 	p.mu.Lock()

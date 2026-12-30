@@ -755,16 +755,16 @@ func acceptRepo(opts AcceptOptions) (string, error) {
 // newestPublished is repo's newest final version: its tag, manifest digest
 // and bundle. A repository with none is NotPublished.
 func newestPublished(ctx context.Context, reg publish.Registry, repo string, opts AcceptOptions) (string, string, *contract.Bundle, error) {
-	t, d, b, _, err := newestFinal(ctx, reg, repo, opts, 0, nil)
+	t, d, b, _, err := newestFinal(ctx, reg, repo, opts, nil)
 	return t, d, b, err
 }
 
 // newestFinal is newestPublished of the newest final versions keep takes
 // (nil takes any): keep says why it passes a version over, "" to take it.
-// Past limit versions (0 for no limit) it stops; passed says why the newest
-// was passed over, and with none taken err is nil and the tag "".
-func newestFinal(ctx context.Context, reg publish.Registry, repo string, opts AcceptOptions, limit int,
-	keep func(digest string, b *contract.Bundle) string) (tag, digest string, b *contract.Bundle, passed string, err error) {
+// passed says why the newest was passed over, and with none taken err is
+// nil and the tag "".
+func newestFinal(ctx context.Context, reg publish.Registry, repo string, opts AcceptOptions,
+	keep func(tag, digest string, b *contract.Bundle) string) (tag, digest string, b *contract.Bundle, passed string, err error) {
 	tags, err := reg.Tags(ctx, repo)
 	if err != nil {
 		return "", "", nil, "", fmt.Errorf("listing the versions in %s: %w", repo, err)
@@ -774,9 +774,7 @@ func newestFinal(ctx context.Context, reg publish.Registry, repo string, opts Ac
 		if strings.Contains(t, "-") {
 			continue // a candidate is never what an acceptance attaches to
 		}
-		if n++; limit > 0 && n > limit {
-			break
-		}
+		n++
 		head, err := reg.Head(ctx, repo+":"+t)
 		if err != nil || head == nil {
 			return "", "", nil, "", fmt.Errorf("reading %s:%s: %w", repo, t, cmp.Or(err, errdef.ErrNotFound))
@@ -787,7 +785,7 @@ func newestFinal(ctx context.Context, reg publish.Registry, repo string, opts Ac
 		}
 		why := ""
 		if keep != nil {
-			why = keep(head.Digest, b)
+			why = keep(t, head.Digest, b)
 		}
 		if why == "" {
 			return t, head.Digest, b, passed, nil

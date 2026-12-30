@@ -243,7 +243,7 @@ func TestAdapterProofGate(t *testing.T) {
 		{"untrusted signer", &AdapterProofs{Ref: ref, Proofs: []SignedProof{{Proof: good, Signer: "mallory@evil"}}}, false, Fail},
 		{"kind-less signer", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(good, kindLess)}}, false, Fail},
 		{"self-attested", &AdapterProofs{Ref: ref, Publisher: attester.Identity, Proofs: []SignedProof{signed(good, attester)}}, false, Fail},
-		{"self-attested, a person signed the binding", &AdapterProofs{Ref: ref, Publisher: attester.Identity, Proofs: []SignedProof{signed(good, attester)}}, true, Pass},
+		{"self-attested, a person declared the binding", &AdapterProofs{Ref: ref, Publisher: attester.Identity, Proofs: []SignedProof{signed(good, attester)}}, true, Pass},
 		{"brownfield drift", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Cluster: &edited}, false, Fail},
 		{"brownfield cluster not read", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}}, false, Unknown},
 		{"brownfield unchanged", &AdapterProofs{Ref: ref, Proofs: []SignedProof{signed(bf, attester)}, Cluster: &same}, false, Pass},
@@ -258,13 +258,56 @@ func TestAdapterProofGate(t *testing.T) {
 				in.Adapters = []AdapterProofs{*tc.proofs}
 			}
 			if tc.byPerson {
-				in.Offerings[0].Signature.Signers = []fleet.VerifiedSigner{{Subject: "ana@acme", Class: string(ClassHuman)}}
+				personDeclares(in)
 			}
 			v := verdictOf(t, planOf(in), GateOffering)
 			if v.Result != tc.want || tc.want == Fail && v.Citation["code"] != string(refusal.AdapterNotConformant) {
 				t.Fatalf("%+v", v)
 			}
 		})
+	}
+}
+
+// personDeclares makes in's offering one carol declared and signed as
+// herself, under a signer policy covering its repository.
+func personDeclares(in PlanInput) {
+	r := in.To.ConfigRefs["database"]
+	fsys := fstest.MapFS{}
+	for k, v := range r.OfferingFS.(fstest.MapFS) {
+		fsys[k] = v
+	}
+	for k, v := range declaredFS(contract.DeclarationDeclared, carol) {
+		fsys[k] = v
+	}
+	r.OfferingFS = fsys
+	in.To.ConfigRefs["database"] = r
+	in.Offerings[0].Signature = personSigned(carolSubject, contract.SignerClassHuman)
+	in.Offerings[0].Declarers = &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`,
+		Repositories: []string{contract.OCIRepository(r.OfferingRef)}}}}
+}
+
+// TestAdapterSelfAttestationNeedsTheDeclarer: a self-attested proof holds
+// only when the acceptance rule accepted the binding as a person's
+// declaration; a co-signer classed human (any email certificate the root
+// accepts, covered by no signer policy) never lifts the refusal, nor does a
+// declaring person the policy does not cover.
+func TestAdapterSelfAttestationNeedsTheDeclarer(t *testing.T) {
+	cnpg := cnpgFixture(t)
+	attester := block.Publisher{Identity: "release@acme", Issuer: "https://token.actions.githubusercontent.com", Kinds: []block.Kind{block.KindAdapter}, Attests: []block.Kind{block.KindAdapter}}
+	self := AdapterProofs{Ref: cnpgRepo + "@" + cnpgDigest, Publisher: attester.Identity,
+		Proofs: []SignedProof{{Proof: proofOf(t, cnpg), Signer: attester.Identity, Attests: attester.AttestsFor(block.KindAdapter)}}}
+	in := adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Adapters = []AdapterProofs{self}
+	in.Offerings[0].Signature.Signers = []fleet.VerifiedSigner{{Subject: "mallory@gmail.com", Issuer: "https://accounts.google.com", Class: string(ClassHuman)}}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail || v.Citation["code"] != string(refusal.AdapterNotConformant) {
+		t.Fatalf("a human-classed co-signer lifted the self-attestation refusal: %+v", v)
+	}
+	in = adapterIn(t, cnpgByDefault(t, c3, cnpg), "")
+	in.Adapters = []AdapterProofs{self}
+	personDeclares(in)
+	in.Offerings[0].Declarers.Signers[0].Repositories = []string{"reg.example/elsewhere/*"}
+	if v := verdictOf(t, planOf(in), GateOffering); v.Result != Fail {
+		t.Fatalf("a declarer outside the policy lifted the refusal: %+v", v)
 	}
 }
 

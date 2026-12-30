@@ -271,8 +271,9 @@ func (s *Service) environmentOffering(ctx context.Context, snap *fleet.FleetSnap
 		out.Err = refusal.Cause(ctx, err)
 		return out
 	}
-	rec, recErr := contract.ReadInferredRecord(b.FS)
-	out.Contract, out.Block, out.Inferred = b.Contract, blockOf(r, b), rec != nil || recErr != nil
+	out.Record, _ = contract.ReadInferredRecord(b.FS) // an unreadable record reads Inferred
+	out.Contract, out.Block, out.Inferred = b.Contract, blockOf(r, b), validation.UnacceptedOffering(b.FS)
+	out.Declarers = snap.DeclarationSigners()
 	for _, rev := range snap.Revisions {
 		if r.Digest != "" && rev.Digest == r.Digest {
 			out.Signature = rev.Provenance

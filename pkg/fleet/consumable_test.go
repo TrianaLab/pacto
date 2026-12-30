@@ -477,14 +477,14 @@ func TestEntitiesWithoutConsumableUnchanged(t *testing.T) {
 // TestOfferingAcceptanceMatchesList: the export judges a revision as the
 // consumable list does, for an accepted, a refused and an unknown one.
 func TestOfferingAcceptanceMatchesList(t *testing.T) {
-	how, publisher, reason, _, _ := OfferingAcceptance(csmRule(), nil, nil, "")
+	how, publisher, reason, _, _ := OfferingAcceptance(csmRule(), nil, nil, DeclarationScope{})
 	if how != AcceptancePublisher || publisher != csmRule().Signature.Signer || reason != "" {
 		t.Errorf("accepted = %q %q %q", how, publisher, reason)
 	}
-	if _, _, reason, why, _ := OfferingAcceptance(csmProv(SignatureUnverified, SignatureSourceOperator), nil, nil, ""); reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "operator") {
+	if _, _, reason, why, _ := OfferingAcceptance(csmProv(SignatureUnverified, SignatureSourceOperator), nil, nil, DeclarationScope{}); reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "operator") {
 		t.Errorf("operator-signed = %q %q", reason, why)
 	}
-	if _, _, reason, why, fix := OfferingAcceptance(nil, nil, nil, ""); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
+	if _, _, reason, why, fix := OfferingAcceptance(nil, nil, nil, DeclarationScope{}); reason != ConsumableExcludedAcceptanceUnknown || why != noSignatureCheck || fix != fixSignatureSource {
 		t.Errorf("unchecked = %q %q %q", reason, why, fix)
 	}
 }
@@ -498,15 +498,16 @@ func TestOfferingAcceptanceJudgesTheDeclaration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if how, who, reason, _, _ := OfferingAcceptance(anaSigned(), rec, anaPolicy(), ""); how != AcceptanceDeclaration || who != anaSubject || reason != "" {
+	if how, who, reason, _, _ := OfferingAcceptance(anaSigned(), rec, anaPolicy(), teamT); how != AcceptanceDeclaration || who != anaSubject || reason != "" {
 		t.Errorf("accepted = %q %q %q", how, who, reason)
 	}
-	if _, _, reason, why, fix := OfferingAcceptance(anaSigned(), rec, nil, ""); reason != ConsumableExcludedAcceptanceUnknown || why != noSignerPolicy || fix != fixSignerRule {
+	if _, _, reason, why, fix := OfferingAcceptance(anaSigned(), rec, nil, teamT); reason != ConsumableExcludedAcceptanceUnknown || why != noSignerPolicy || fix != fixSignerRule {
 		t.Errorf("no policy = %q %q %q", reason, why, fix)
 	}
-	// A publisher rule's verified signer never stands in for the declarer.
-	if _, _, reason, _, _ := OfferingAcceptance(csmRule(), rec, anaPolicy(), ""); reason != ConsumableExcludedNotAccepted {
-		t.Errorf("CI-signed declaration = %q", reason)
+	// A publisher rule's verified signer never stands in for the declarer:
+	// a CI-signed bundle that claims ana's declaration is the publisher's.
+	if how, who, _, _, _ := OfferingAcceptance(csmRule(), rec, anaPolicy(), teamT); how != AcceptancePublisher || who == anaSubject {
+		t.Errorf("CI-signed declaration = %q %q", how, who)
 	}
 	q := csmFleet(t, anaPolicy(), csmDeclRev(t, ana, anaSigned()))
 	for _, rev := range q.snap.Revisions {

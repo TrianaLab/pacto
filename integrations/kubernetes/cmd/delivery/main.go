@@ -297,6 +297,7 @@ func runPromoter(args []string) error {
 	provisionSources(&cluster, pubs, evidenceReader(evidenceURLs, remoteEvidenceURLs, *evidenceTrust,
 		oci.NewClient(keychain, oci.WithInsecureRegistries(insecure...))))
 	pubs.OwnerPolicy, pubs.Identities = readOwnerPolicy(*ownerPolicy), policy
+	pubs.IdentitiesFile, pubs.OwnerPolicyFile = *identities, *ownerPolicy
 	cluster.AdapterSilence = time.Duration(silence)
 	cluster.Vulnerabilities = pubs.Vulnerabilities(readOnlyOptions(keychain, insecure), policy.Signers)
 	recordOpts := ocireferrer.Options{Keychain: keychain, Insecure: insecure, Scope: scope}

@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"cmp"
 	"path"
 	"regexp"
 	"slices"
@@ -13,15 +14,38 @@ import (
 // DeclarationSignerPolicy is the reader's installation signer policy
 // (delivery.identities.signers, the identity policy the chart mounts): the
 // issuers whose people may declare a service, each with the anchored regular
-// expression a person's whole subject must match and the services it
-// covers, and the deprecated humanGroups allowlist. Unread says why it could
-// not be read; then no declaration's cluster facts are shown. It is the one
-// signer policy type end to end: approvals (delivery.ApproverIdentity) and
+// expression a person's whole subject must match and the registry
+// repositories it covers, and the deprecated humanGroups allowlist. Teams
+// is who belongs to each owner team, read from the installation's owner
+// policy (cluster-held, never from a bundle): an entry that names no
+// repositories covers only the offerings of its person's own teams. Unread
+// says why the policy could not be read, TeamsUnread why the teams could
+// not; then no declaration's cluster facts are shown. It is the one signer
+// policy type end to end: approvals (delivery.ApproverIdentity) and
 // declarations read the same fields.
 type DeclarationSignerPolicy struct {
 	Signers     []PersonSigner
 	HumanGroups []string
+	Teams       map[string][]TeamMember
+	TeamsUnread string
 	Unread      string
+}
+
+// TeamMember matches one member of an owner team by the OIDC issuer,
+// compared exactly, and the anchored subject pattern of the owner policy's
+// team rule (delivery.SignerRule).
+type TeamMember struct {
+	Issuer  string
+	Subject string
+}
+
+// DeclarationScope is what an offering revision a person declared is judged
+// for, every fact read by the reader and never taken from the bundle's
+// claims about itself: Repository the registry repository (host/path) its
+// signature was verified at, and Team its owner team.
+type DeclarationScope struct {
+	Repository string
+	Team       string
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an
@@ -38,11 +62,13 @@ type PersonSigner struct {
 	// match (it is anchored at both ends); required, since an issuer vouches
 	// for addresses that are no approver.
 	Subjects string `json:"subjects"`
-	// Services are the service name patterns (path.Match) whose revisions
-	// this signer's people may declare, as a publisher rule's services
-	// scope what its CI may publish ([ServesService]); empty covers every
-	// service.
-	Services []string `json:"services,omitempty"`
+	// Repositories are the registry repository patterns (path.Match over
+	// host/path, for example registry.acme.io/payments/*) whose offering
+	// revisions this signer's people may declare: the repository the
+	// signature was verified at, which no bundle can claim. Empty covers
+	// only the offerings owned by a team the person belongs to under the
+	// installation's owner policy ([DeclarationSignerPolicy.Covers]).
+	Repositories []string `json:"repositories,omitempty"`
 	// FulcioURL and TimestampURL are where a client gets its certificate
 	// and its signed timestamp.
 	FulcioURL    string `json:"fulcioURL,omitempty"`
@@ -76,9 +102,9 @@ func (s PersonSigner) Person(san string, humanGroups []string) string {
 	return ""
 }
 
-// ServesService reports whether service patterns (path.Match) cover name;
-// empty covers every service. It is the one scope rule: a publisher rule's
-// services and a person signer's services scope acceptance alike.
+// ServesService reports whether a publisher rule's service patterns
+// (path.Match) cover name; empty covers every service. Publisher rules
+// alone use it: a person signer is scoped by [DeclarationSignerPolicy.Covers].
 func ServesService(patterns []string, name string) bool {
 	for _, p := range patterns {
 		if ok, _ := path.Match(p, name); ok {
@@ -92,28 +118,101 @@ func ServesService(patterns []string, name string) bool {
 // declaration's cluster facts.
 const noSignerPolicy = "no installation signer policy was given to this reader"
 
-// Allows is why s may not declare a revision of service under p, "" when
-// it may: a person ([PersonSigner.Person]) of a listed issuer whose
-// services cover service ([ServesService]). An unread or absent policy
-// allows nobody: unknown is never positive.
-func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner, service string) string {
+// Allows is why s is no person p vouches for, "" when it is: any entry of
+// s's issuer whose person rule ([PersonSigner.Person]) takes s. It judges a
+// declaration of a service's cluster facts; an offering revision is judged
+// by [DeclarationSignerPolicy.Covers]. An unread or absent policy allows
+// nobody: unknown is never positive.
+func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner) string {
+	return p.judge(s, nil)
+}
+
+// Covers is why s may not declare an offering revision of scope under p, ""
+// when it may: any entry of s's issuer whose person rule takes s and that
+// covers scope. An entry naming repositories covers a revision verified at
+// a repository one of them matches; an entry naming none covers only a
+// revision whose owner team s belongs to under p.Teams. An unknown
+// repository or team covers nothing.
+func (p *DeclarationSignerPolicy) Covers(s contract.InferredSigner, scope DeclarationScope) string {
+	return p.judge(s, &scope)
+}
+
+// judge is Allows (scope nil) or Covers: why no entry takes s, the reason
+// of the first entry of s's issuer when none does.
+func (p *DeclarationSignerPolicy) judge(s contract.InferredSigner, scope *DeclarationScope) string {
 	switch {
 	case p == nil:
 		return noSignerPolicy
 	case p.Unread != "":
 		return "the installation signer policy could not be read (" + p.Unread + ")"
 	}
-	i := slices.IndexFunc(p.Signers, func(ps PersonSigner) bool { return ps.Issuer == s.Issuer })
-	if i < 0 {
-		return "the installation signer policy lists no issuer " + s.Issuer
+	why := "the installation signer policy lists no issuer " + s.Issuer
+	first := true
+	for _, e := range p.Signers {
+		if e.Issuer != s.Issuer {
+			continue
+		}
+		w := e.Person(s.Subject, p.HumanGroups)
+		if w == "" && scope != nil {
+			w = p.covers(e, s, *scope)
+		}
+		if w == "" {
+			return ""
+		}
+		if first {
+			why, first = w, false
+		}
 	}
-	if why := p.Signers[i].Person(s.Subject, p.HumanGroups); why != "" {
-		return why
+	return why
+}
+
+// covers is why entry e, which takes s as a person, does not cover scope.
+func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSigner, scope DeclarationScope) string {
+	if len(e.Repositories) > 0 {
+		for _, pat := range e.Repositories {
+			if ok, _ := path.Match(pat, scope.Repository); ok && scope.Repository != "" {
+				return ""
+			}
+		}
+		return "the installation signer policy's signers of " + s.Issuer + " cover no repository " + strconv.Quote(scope.Repository)
 	}
-	if !ServesService(p.Signers[i].Services, service) {
-		return "the installation signer policy's signers of " + s.Issuer + " cover no service named " + strconv.Quote(service)
+	switch {
+	case scope.Team == "":
+		return "the offering names no owner team, and a signer entry with no repositories covers only its person's own teams"
+	case p.Teams == nil:
+		return "who belongs to team " + scope.Team + " is unknown: the installation's owner policy was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")"
+	case !p.member(s, scope.Team):
+		return "the signer is no member of team " + scope.Team + " under the installation's owner policy, and a signer entry with no repositories covers only its person's own teams"
 	}
 	return ""
+}
+
+// teamsUnknown reports whether only an unread owner policy keeps an entry
+// from covering scope for s: an entry of s's issuer takes s as a person and
+// names no repositories, scope names a team and the teams were not read.
+// Unknown is never positive, nor is it a refusal.
+func (p *DeclarationSignerPolicy) teamsUnknown(s contract.InferredSigner, scope DeclarationScope) bool {
+	return p != nil && p.Unread == "" && p.Teams == nil && scope.Team != "" &&
+		slices.ContainsFunc(p.Signers, func(e PersonSigner) bool {
+			return e.Issuer == s.Issuer && len(e.Repositories) == 0 && e.Person(s.Subject, p.HumanGroups) == ""
+		})
+}
+
+// member reports whether s matches a rule of team under p.Teams, compared
+// in contract.SameTeam's one form.
+func (p *DeclarationSignerPolicy) member(s contract.InferredSigner, team string) bool {
+	for t, rules := range p.Teams {
+		if !contract.SameTeam(t, team) {
+			continue
+		}
+		for _, r := range rules {
+			re, err := regexp.Compile(r.Subject)
+			if err == nil && r.Issuer == s.Issuer && re.MatchString(s.Subject) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // acceptDeclaration is the one place that decides whether the facts of a
@@ -133,7 +232,7 @@ func acceptDeclaration(rev *ContractRevision, rec *contract.InferredRecord, sign
 	if asker == nil {
 		return rec, nil, true
 	}
-	_, lim, ok := DeclarationAccepted(rev.Provenance, rec, signers, rev.Service)
+	_, lim, ok := DeclarationAccepted(rev.Provenance, rec, signers, nil)
 	if lim.Code == LimitationDeclarationDraftIgnored {
 		return nil, []Limitation{{Code: lim.Code, Source: rev.Source,
 			Message: "revision " + rev.Service + " is a declaration draft, not a version, so it is left out until a person accepts it"}}, false
@@ -150,16 +249,19 @@ func acceptDeclaration(rev *ContractRevision, rec *contract.InferredRecord, sign
 }
 
 // DeclarationAccepted is the one declaration predicate: whether the
-// declarer of rec (which must carry a declaration), a revision of service,
-// is accepted: a person whose signature prov verified and classified human
-// (the reader's own classification, never the record's claim: an ambient
-// or CI-classified signer never counts) and whom policy allows for service.
+// declarer of rec (which must carry a declaration) is accepted: a person
+// whose signature prov verified and classified human (the reader's own
+// classification, never the record's claim: an ambient or CI-classified
+// signer never counts) whom policy vouches for, and, for an offering
+// revision (scope set), whose entry covers scope ([DeclarationSignerPolicy.Covers]);
+// a declaration of a service's cluster facts (scope nil) needs the person
+// alone ([DeclarationSignerPolicy.Allows]).
 // When it is not, the limitation's code and message say why: a draft is
 // never a version (LimitationDeclarationDraftIgnored), no verified
 // signature names the asker as a person (LimitationDeclarationSignerUnverified),
 // or policy does not allow the asker (LimitationDeclarationSignerNotAllowed).
 // Its Source is left to the caller.
-func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, service string) (VerifiedSigner, Limitation, bool) {
+func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, policy *DeclarationSignerPolicy, scope *DeclarationScope) (VerifiedSigner, Limitation, bool) {
 	d := rec.Declaration
 	switch {
 	case d.State != contract.DeclarationDeclared:
@@ -167,7 +269,8 @@ func DeclarationAccepted(prov *BundleProvenance, rec *contract.InferredRecord, p
 	case !signedBy(prov, d.Asker):
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerUnverified, Message: "no signature this reader verified names its declarer as a person"}, false
 	}
-	if why := policy.Allows(d.Asker, service); why != "" {
+	why := policy.judge(d.Asker, scope)
+	if why != "" {
 		return VerifiedSigner{}, Limitation{Code: LimitationDeclarationSignerNotAllowed, Message: why}, false
 	}
 	return VerifiedSigner{Subject: d.Asker.Subject, Issuer: d.Asker.Issuer, Class: contract.SignerClassHuman}, Limitation{}, true

@@ -263,8 +263,10 @@ func TestGuardedSourceClient(t *testing.T) {
 }
 
 // TestSourceVerifierPersonSigned: with no publisher trusted for kind
-// source, a data source instance a person the installation signer policy
-// allows signed is trusted; an unsigned one, or any one when the trusted
+// source, a data source instance signed by a person whose signer entry
+// names its repository is trusted; an unsigned one, one whose signer's
+// entry names no repositories (a data source has no owner team, so such an
+// entry covers none) or another repository, or any one when the trusted
 // root cannot be read, is not.
 func TestSourceVerifierPersonSigned(t *testing.T) {
 	e := newDeclareEnv(t)
@@ -275,14 +277,18 @@ func TestSourceVerifierPersonSigned(t *testing.T) {
 	signed := e.publishBundle(t, repo, "signed", files, &person)
 	files["pacto.yaml"] += "  summary: unsigned\n"
 	unsigned := e.publishBundle(t, repo, "unsigned", files, nil)
-	verifier := func(root string) func(string) bool {
+	scoped := func(root string, repos ...string) func(string) bool {
 		pc := &ProvenanceChecker{now: time.Now, TrustedRoot: root, Trust: func(context.Context) (Installation, error) {
-			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", TrustedRoot: string(e.ss.RootJSON)}}}, nil
+			return Installation{Signers: []delivery.PersonSigner{{Issuer: personIssuer, Subjects: ".*", Repositories: repos, TrustedRoot: string(e.ss.RootJSON)}}}, nil
 		}}
 		return e.svc.sourceVerifier(t.Context(), FleetOptions{Provenance: pc, Discover: []string{e.host + "/acme"}}, block.Facts{}, repo)
 	}
+	verifier := func(root string) func(string) bool { return scoped(root, e.host+"/acme/*") }
 	if v := verifier(e.root); !v(signed) || v(unsigned) {
 		t.Fatalf("signed %v, unsigned %v", v(signed), v(unsigned))
+	}
+	if scoped(e.root)(signed) || scoped(e.root, e.host+"/other/*")(signed) {
+		t.Fatal("trusted by a signer entry that does not name its repository")
 	}
 	if verifier(filepath.Join(t.TempDir(), "missing.json"))(signed) {
 		t.Fatal("trusted with no trusted root read")

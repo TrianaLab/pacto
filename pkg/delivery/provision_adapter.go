@@ -190,12 +190,15 @@ func proofNotes(in PlanInput, c ProvisionChange, r validation.ResolvedConfigRef,
 	return []note{{Fail, refusal.AdapterNotConformant, next, subject + ": " + refused}}
 }
 
-// bindingByPerson reports whether a person signed the bundle that provides
-// the offering r names (offeringRevision), whose producers file is the
-// binding: one of its verified signers is of class human.
+// bindingByPerson reports whether a person published the bundle that
+// provides the offering r names, whose producers file is the binding: the
+// acceptance rule accepted it as that person's declaration
+// (fleet.AcceptanceDeclaration), so the person is verified, covered by the
+// installation signer policy and scoped to it. A co-signer classed human is
+// no such person.
 func bindingByPerson(in PlanInput, r validation.ResolvedConfigRef) bool {
-	o := offeringRevision(in, r)
-	return o.Signature != nil && slices.ContainsFunc(o.Signature.Signers, func(s fleet.VerifiedSigner) bool { return s.Class == string(ClassHuman) })
+	how, _, _, _ := offeringAcceptance(in, r)
+	return how == fleet.AcceptanceDeclaration
 }
 
 // adapterValueNotes is the D11 check of the values the configuration r

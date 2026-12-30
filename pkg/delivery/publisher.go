@@ -125,10 +125,25 @@ func VerifiedSigners(ids []PublisherIdentity, rules []SignerClassRule) []fleet.V
 
 // DeclarationSigners is the installation signer policy pol's signers and
 // humanGroups make, the one a person's declaration is judged with
-// (fleet.DeclarationAccepted) as its approvals are (ApproverIdentity);
-// unread says why they could not be read, and then it covers nobody.
-func DeclarationSigners(pol ClassPolicy, unread string) *fleet.DeclarationSignerPolicy {
-	return &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, Unread: unread}
+// (fleet.DeclarationAccepted) as its approvals are (ApproverIdentity), with
+// the team members of the installation's owner policy owners (its team
+// rules only: a bundle's owner DRI or contacts never make a member), which
+// a signer entry naming no repositories needs; ownersFrom says why owners
+// is nil. unread says why the signers could not be read, and then it
+// covers nobody.
+func DeclarationSigners(pol ClassPolicy, owners *OwnerPolicy, ownersFrom, unread string) *fleet.DeclarationSignerPolicy {
+	p := &fleet.DeclarationSignerPolicy{Signers: pol.Signers, HumanGroups: pol.HumanGroups, Unread: unread}
+	if owners == nil {
+		p.TeamsUnread = cmp.Or(ownersFrom, "no owner policy was read")
+		return p
+	}
+	p.Teams = map[string][]fleet.TeamMember{}
+	for team, rules := range owners.Teams {
+		for _, r := range rules {
+			p.Teams[team] = append(p.Teams[team], fleet.TeamMember{Issuer: r.Issuer, Subject: r.Subject})
+		}
+	}
+	return p
 }
 
 // ReadsAsDecision reports whether a record signed by class decides: only a

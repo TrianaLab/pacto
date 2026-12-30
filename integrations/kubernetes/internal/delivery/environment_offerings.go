@@ -25,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/validation"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
@@ -303,11 +304,11 @@ func (r *EnvironmentReconciler) environmentOffering(ctx context.Context, ref str
 			return nil
 		})
 	}
-	rec, recErr := contract.ReadInferredRecord(b.FS)
-	out.Contract, out.Block, out.Inferred = b.Contract, block.FromBundle(block.ParseRef(ref), b.Contract, files), rec != nil || recErr != nil
+	out.Record, _ = contract.ReadInferredRecord(b.FS) // an unreadable record reads Inferred
+	out.Contract, out.Block, out.Inferred = b.Contract, block.FromBundle(block.ParseRef(ref), b.Contract, files), validation.UnacceptedOffering(b.FS)
 	if r.Cluster.Offerings != nil {
 		for _, o := range r.Cluster.Offerings(ctx, []string{ref}) {
-			out.Signature = o.Signature
+			out.Signature, out.Declarers = o.Signature, o.Declarers
 		}
 	}
 	return out

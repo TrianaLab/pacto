@@ -88,6 +88,12 @@ type Publishers struct {
 	// signer for the offering's service, as an approval is judged
 	// (delivery.DeclarationSigners). No signers covers nobody.
 	Identities delivery.ClassPolicy
+	// IdentitiesFile and OwnerPolicyFile, when set, are the mounted files
+	// Identities and OwnerPolicy were read from at start, read again on
+	// every offering check (the kubelet updates a projected ConfigMap), so
+	// a signer or team member removed out of band is no longer accepted
+	// without a restart; a file that no longer reads covers nobody.
+	IdentitiesFile, OwnerPolicyFile string
 
 	mu       sync.Mutex
 	policies map[string]delivery.PublisherPolicy // verified in this process, by digest

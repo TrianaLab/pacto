@@ -645,7 +645,9 @@ func renderRequest(claim contract.Claim, r validation.ResolvedConfigRef, env str
 		return nil, ""
 	}
 	values := claimValues(claim, env)
-	repo, _, digest := contract.SplitOCIRef(r.Ref)
+	// The bundle the offering gate judged (OfferingRef), never the first
+	// hop: what is rendered is what was accepted.
+	repo, _, digest := contract.SplitOCIRef(r.OfferingRef)
 	req := &request{config: claim.Configuration, offering: r.Offering.Service.Offering, provider: r.Offering.Service.Name,
 		repo: repo, digest: digest, values: values, env: claim.Env, stateful: r.Offering.State != nil && r.Offering.State.Type == contract.StateStateful}
 	req.class, _ = values[schemax.ClassProperty].(string)

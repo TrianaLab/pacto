@@ -3647,7 +3647,7 @@
                   "usernamePrefix": {
                     "type": "string"
                   },
-                  "services": {
+                  "repositories": {
                     "type": "array",
                     "items": {
                       "type": "string",

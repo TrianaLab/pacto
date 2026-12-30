@@ -689,3 +689,27 @@ func TestPlanEnvironmentCarriesClass(t *testing.T) {
 		t.Fatalf("plan %+v", p)
 	}
 }
+
+// TestEnvironmentOfferingJudgedByTheOneRule: an environment offering is
+// judged with the provision gate's acceptance rule, record and installation
+// signer policy included: a covered person's declaration is accepted
+// though no publisher rule covers them, as on the consumable list, and an
+// uncovered one is refused.
+func TestEnvironmentOfferingJudgedByTheOneRule(t *testing.T) {
+	declared := declaredFS(contract.DeclarationDeclared, carol)
+	rec, _ := contract.ReadInferredRecord(declared)
+	for name, tc := range map[string]struct {
+		repos []string
+		want  Result
+	}{
+		"covered":     {[]string{contract.OCIRepository(vclusterRef)}, Pass},
+		"not covered": {[]string{"reg.example/elsewhere/*"}, Fail},
+	} {
+		in := unattendedIn(accepted("payments", now, preview("pr-482", later, nil)))
+		in.Environment.Offering.Signature, in.Environment.Offering.Record = personSigned(carolSubject, contract.SignerClassHuman), rec
+		in.Environment.Offering.Declarers = &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@example\.com`, Repositories: tc.repos}}}
+		if v := verdictOf(t, planOf(in), GateOffering); v.Result != tc.want {
+			t.Errorf("%s: %+v", name, v)
+		}
+	}
+}

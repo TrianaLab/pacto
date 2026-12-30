@@ -160,13 +160,18 @@ type EnvironmentCreation struct {
 // EnvironmentOfferingRevision is the offering an environment declaration
 // names, as read: its reference, contract and parameters (Block), what the
 // installation's publisher rules made of its signature (nil when nothing
-// checked it), whether it is an inferred bundle and why it could not be
-// read.
+// checked it), the inferred record its bundle carries (nil for none), the
+// installation signer policy a person's declaration of it is judged with
+// (nil when none was read), whether nobody accepted its inferred offering
+// (validation.UnacceptedOffering) and why it could not be read. It is
+// judged with the provision gate's one acceptance rule.
 type EnvironmentOfferingRevision struct {
 	Ref       string
 	Contract  *contract.Contract
 	Block     block.Block
 	Signature *fleet.BundleProvenance
+	Record    *contract.InferredRecord
+	Declarers *fleet.DeclarationSignerPolicy
 	Inferred  bool
 	Err       string
 }
@@ -444,7 +449,8 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 			"offering " + slug + " of environment " + env.Name + " is inferred, so nobody accepted its parameters"}}
 	}
 	var out []note
-	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, nil, nil, "") // a bundle with any record reads Inferred and was refused above, so only the publisher branch judges
+	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, o.Record, o.Declarers,
+		fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref), Team: o.Contract.Service.Owner.Team})
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		out = append(out, note{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", "offering " + slug + " is not accepted: " + why})

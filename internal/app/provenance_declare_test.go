@@ -43,10 +43,21 @@ func TestProvenanceDeclarationSigners(t *testing.T) {
 	}
 	trustingIn(pc, Installation{Signers: []delivery.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, SignersUnread: ""}, nil)
 	// The whole signer reaches the policy: one signer policy type end to end.
-	want := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}}
+	want := &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: provIssuer, Subjects: `.+@acme\.com`, ClientID: "x"}}, TeamsUnread: "no owner policy was read"}
 	if got := pc.DeclarationSigners(t.Context()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("policy %+v", got)
 	}
+	// The owner policy's team rules, when a reader of it is set, make the
+	// team members a signer entry naming no repositories covers.
+	pc.trust = nil
+	pc.OwnerPolicy = func(context.Context) (*delivery.OwnerPolicy, string) {
+		return &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"pay": {{Issuer: provIssuer, Subject: `^ana@acme\.com$`}}}}, ""
+	}
+	want.Teams, want.TeamsUnread = map[string][]fleet.TeamMember{"pay": {{Issuer: provIssuer, Subject: `^ana@acme\.com$`}}}, ""
+	if got := pc.DeclarationSigners(t.Context()); !reflect.DeepEqual(got, want) {
+		t.Fatalf("policy with teams %+v", got)
+	}
+	pc.OwnerPolicy = nil
 	pc.trust = nil
 	trustingIn(pc, Installation{}, errors.New("forbidden"))
 	if got := pc.DeclarationSigners(t.Context()); got == nil || got.Unread != "forbidden" {

@@ -94,12 +94,18 @@ type Installation struct {
 	Signers                []delivery.PersonSigner
 	HumanGroups            []string
 	SignersUnread          string
+	// Owners is the installation's owner policy, whose team rules say who
+	// belongs to an offering's owner team (a signer entry naming no
+	// repositories covers only its person's teams); OwnersFrom says why it
+	// is nil.
+	Owners     *delivery.OwnerPolicy
+	OwnersFrom string
 }
 
 // Declarers is the installation signer policy in's signers make, the one
 // a person's declaration is judged with (delivery.DeclarationSigners).
 func (in Installation) Declarers() *fleet.DeclarationSignerPolicy {
-	return delivery.DeclarationSigners(delivery.ClassPolicy{Signers: in.Signers, HumanGroups: in.HumanGroups}, in.SignersUnread)
+	return delivery.DeclarationSigners(delivery.ClassPolicy{Signers: in.Signers, HumanGroups: in.HumanGroups}, in.Owners, in.OwnersFrom, in.SignersUnread)
 }
 
 // InstallationTrust is what the installation trusts, read as PublisherTrust
