@@ -80,7 +80,7 @@ func claimPrice(c Claim, currency, cutoff string) (producer.ClassPrice, string) 
 		return p, "the adapter prices no class " + c.Class
 	case p.Monthly > 0 && p.Currency != currency:
 		return p, fmt.Sprintf("priced in %s, the budget is in %s", p.Currency, currency)
-	case p.Monthly == 0 && p.Currency == "" && p.Allowance == nil:
+	case !p.Priced():
 		return p, "the adapter gives class " + c.Class + " no price"
 	case p.Checked != "" && p.Checked < cutoff:
 		return p, "the price was last checked on " + p.Checked + ", over a year ago, see " + p.Source

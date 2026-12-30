@@ -19,6 +19,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/prereq"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 )
@@ -926,10 +927,26 @@ func TestBlockGetNamesNeedsAndServes(t *testing.T) {
 	b := testBlock(t, "reg.io/acme/seen")
 	b.Params = schemax.Doc{"type": "object", "required": []any{"store"}, "properties": map[string]any{
 		"store": map[string]any{"type": "string", "x-pacto-dependency": "bucket"}, "size": map[string]any{"type": "integer"}}}
+	b.Files[block.ProducersFile] = []byte("cost: none\n")
 	q := fleet.NewQuery(&fleet.FleetSnapshot{Revisions: map[fleet.RevisionKey]*fleet.ContractRevision{"seen@x": {ResolvedRef: "oci://reg.io/acme/seen@sha256:d"}}})
-	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{b}}})})
+	k := block.NewKernel(block.Options{Registry: &testBlocks{blocks: []block.Block{b}}})
+	base := mapServer(t, Options{Fleet: fleetOf(q), Blocks: k})
 	var d BlockDetail
 	getJSON(t, base+"/api/block/get?ref="+url.QueryEscape(seenRef), http.StatusOK, &d)
+	// Every field of the shared summary reaches the answer as the kernel
+	// composed it, so the dashboard's copy of the fields cannot drift from
+	// the CLI's and MCP's (app.BlockView.WithSummary).
+	sum := reflect.ValueOf(k.Summary(t.Context(), b))
+	for i := range sum.NumField() {
+		name := sum.Type().Field(i).Name
+		got := reflect.ValueOf(d).FieldByName(name)
+		if !got.IsValid() || !reflect.DeepEqual(got.Interface(), sum.Field(i).Interface()) {
+			t.Errorf("summary field %s: answer %v, kernel %v", name, got, sum.Field(i))
+		}
+	}
+	if d.Cost[block.AnyEnvironment].Runs != producer.RunsInCluster {
+		t.Errorf("cost %+v", d.Cost)
+	}
 	if len(d.Needs) != 1 || d.Needs[0] != (block.Need{Path: "store", Offering: "bucket", Required: true}) || d.Serves != nil {
 		t.Fatalf("needs %+v serves %+v", d.Needs, d.Serves)
 	}

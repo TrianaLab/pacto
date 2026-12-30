@@ -26,6 +26,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
+	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -323,12 +324,17 @@ var (
 var adapterProvider = regexp.MustCompile(`^\s*-\s*provider: (xpkg\.upbound\.io/upbound/provider-[a-z0-9-]+|xpkg\.crossplane\.io/crossplane-contrib/provider-terraform)$`)
 
 // TestEveryStarterAdapterDeclaresCost: every adapter the tree lists states
-// what an instance costs. An adapter that composes through a cloud provider
-// package is billed by that provider, so it is never none; any adapter that
-// is not none prices every class it serves (or, a recipe, its bootstrap
-// targets alone), each price, empty price where the provider's page shows
-// none, and allowance citing the https page it was read on and the date.
-// A new adapter is covered with no edit here.
+// what an instance costs, and whether it says none follows from what it
+// composes (billedBy), never from what it declares. A billed adapter (a
+// cloud provider package, a secret store a provider serves, or the recipe
+// pacto bootstrap runs on a host it creates) is never none; any other runs
+// on the installation's own nodes and is none, or fits a free tier as
+// producer.Cost.Scalar says it (every class 0 from a dated allowance), so
+// it cannot carry a price. Any adapter that is not none prices every class
+// it serves (the recipe, its bootstrap targets alone), each price, empty
+// price where the provider's page shows none, and allowance citing the
+// https page it was read on and the date. A new adapter is covered with
+// no edit here.
 func TestEveryStarterAdapterDeclaresCost(t *testing.T) {
 	adapters := entries(source(t), catalogpack.KindAdapter)
 	if len(adapters) == 0 {
@@ -343,13 +349,17 @@ func TestEveryStarterAdapterDeclaresCost(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", e.Name, err)
 		}
-		c := doc.Cost
+		c, billed := doc.Cost, billedBy(t, e)
 		switch {
 		case c.IsZero():
 			t.Errorf("%s declares no cost: none when it runs on the installation's own nodes, else a price per class", e.Name)
 			continue
-		case c.None && pullsCloudProvider(t, e):
-			t.Errorf("%s composes through a cloud provider package and says cost none", e.Name)
+		case billed != "" && c.None:
+			t.Errorf("%s is billed by %s and says cost none", e.Name, billed)
+		case billed == "" && c.Scalar() != block.CostNone:
+			t.Errorf("%s composes nothing a provider bills, so it runs on the installation's own nodes: cost none, or every class 0 from a dated allowance, not %+v", e.Name, c)
+		case e.Name == app.StarterRecipe && len(c.Targets) == 0:
+			t.Errorf("%s is the recipe pacto bootstrap runs and prices no bootstrap target", e.Name)
 		case c.None:
 			continue
 		}
@@ -382,14 +392,68 @@ func cited(source, checked string) bool {
 	return strings.HasPrefix(source, "https://") && err == nil
 }
 
-// pullsCloudProvider is whether the adapter e's package declares a cloud
-// provider (adapterProvider).
-func pullsCloudProvider(t *testing.T, e catalogsrc.Entry) bool {
-	b, err := os.ReadFile(filepath.Join(tree, e.Path, "crossplane", "crossplane.yaml"))
+// inClusterStores are the External Secrets providers a store on the
+// installation's own nodes uses (OpenBao answers the vault API); every
+// other provider is a service someone bills.
+var inClusterStores = []string{"vault", "kubernetes"}
+
+// billedBy is who bills the adapter e's instances, "" when no one does:
+// the cloud provider package its package declares (adapterProvider), the
+// External Secrets provider any SecretStore it composes reads from when
+// that is no in-cluster store, or the host provider when e is the recipe
+// pacto bootstrap runs.
+func billedBy(t *testing.T, e catalogsrc.Entry) string {
+	if e.Name == app.StarterRecipe {
+		return "the host each bootstrap target creates"
+	}
+	dir := filepath.Join(tree, e.Path, "crossplane")
+	b, err := os.ReadFile(filepath.Join(dir, "crossplane.yaml"))
 	if err != nil {
 		t.Fatalf("%s: %v", e.Name, err)
 	}
-	return slices.ContainsFunc(strings.Split(string(b), "\n"), adapterProvider.MatchString)
+	if slices.ContainsFunc(strings.Split(string(b), "\n"), adapterProvider.MatchString) {
+		return "its cloud provider package"
+	}
+	files, err := filepath.Glob(filepath.Join(dir, "composition-*.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p := storeProvider(string(b)); p != "" && !slices.Contains(inClusterStores, p) {
+			return "the secret store provider " + p
+		}
+	}
+	return ""
+}
+
+var (
+	kindLine     = regexp.MustCompile(`^\s*kind:\s*(\S+)\s*$`)
+	providerLine = regexp.MustCompile(`^\s*provider:\s*$`)
+	keyLine      = regexp.MustCompile(`^\s*([A-Za-z0-9]+):`)
+)
+
+// storeProvider is the provider key under spec.provider of the first
+// External Secrets SecretStore or ClusterSecretStore composition holds,
+// "" when it composes none.
+func storeProvider(composition string) string {
+	lines := strings.Split(composition, "\n")
+	store := false
+	for i, l := range lines {
+		if m := kindLine.FindStringSubmatch(l); m != nil {
+			store = m[1] == "SecretStore" || m[1] == "ClusterSecretStore"
+		}
+		if !store || !providerLine.MatchString(l) || i+1 == len(lines) {
+			continue
+		}
+		if m := keyLine.FindStringSubmatch(lines[i+1]); m != nil {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 func TestCatalogHasNoCredentials(t *testing.T) {

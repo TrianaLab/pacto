@@ -248,7 +248,7 @@ type BlockView struct {
 	Rows []string `json:"rows,omitempty" doc:"What it needs and serves, in the words its card says"`
 	// Cost is, on a get's summary, what an instance costs per environment
 	// (block.Kernel.Summary).
-	Cost map[string]producer.CostSummary `json:"cost,omitempty" doc:"Per environment (* for every environment no override names), where an instance runs, whether it fits a free tier and each class's price"`
+	Cost map[string]producer.CostSummary `json:"cost,omitempty" doc:"Per environment (* = default): runs, free-tier fit, prices"`
 }
 
 // WithSummary is v with its block's summary (block.Kernel.Summary).

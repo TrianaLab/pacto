@@ -91,7 +91,10 @@ func TestCostHTTPSourceIsRefused(t *testing.T) {
 	refusedAt(t, strings.Replace(a1Cost, `"2026-12-20"`, `"last week"`, 1), "cost.classes.small.allowance.checked")
 }
 
-func TestCostScalarFreeOnlyWhenEveryClassIsZeroAndDated(t *testing.T) {
+// TestCostScalarFreeOnlyWhenEveryClassFits: Scalar is none exactly when
+// Summary says the cost fits a free tier, the one rule (ClassPrice.Fits):
+// a stated 0 fits, an undated allowance and a class with no price do not.
+func TestCostScalarFreeOnlyWhenEveryClassFits(t *testing.T) {
 	dated := &Allowance{Provider: "oracle", Metric: "m", Source: "https://x", Checked: "2026-12-20"}
 	for _, tc := range []struct {
 		cost Cost
@@ -102,11 +105,15 @@ func TestCostScalarFreeOnlyWhenEveryClassIsZeroAndDated(t *testing.T) {
 		{Cost{Classes: map[string]ClassPrice{}}, ""},
 		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}}}, "none"},
 		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: dated}, "large": {Monthly: 5, Currency: "USD"}}}, ""},
-		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD"}}}, ""},
+		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD"}}}, "none"},
+		{Cost{Classes: map[string]ClassPrice{"small": {Source: "https://x", Checked: "2026-12-20"}}}, ""},
 		{Cost{Classes: map[string]ClassPrice{"small": {Currency: "USD", Allowance: &Allowance{Source: "https://x"}}}}, ""},
 	} {
 		if got := tc.cost.Scalar(); got != tc.want {
 			t.Errorf("%+v: %q, want %q", tc.cost, got, tc.want)
+		}
+		if free := tc.cost.Summary().FreeTier == FitsYes; free != (tc.want == "none") {
+			t.Errorf("%+v: Summary fits %v, Scalar %q", tc.cost, free, tc.want)
 		}
 	}
 }
@@ -187,6 +194,8 @@ func TestCostSummary(t *testing.T) {
 				{Class: "small", Monthly: &seven, Currency: "USD", FreeTier: FitsNo, Link: "https://x.example/price"}}}},
 		{"undated allowance", Cost{Classes: map[string]ClassPrice{"default": {Currency: "USD", Allowance: &Allowance{Source: "https://x.example/free"}}}},
 			CostSummary{Runs: RunsProvider, FreeTier: FitsUnknown, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsUnknown, Link: "https://x.example/free"}}}},
+		{"stated zero, no allowance", Cost{Classes: map[string]ClassPrice{"default": {Currency: "USD"}}},
+			CostSummary{Runs: RunsProvider, FreeTier: FitsYes, Classes: []ClassCost{{Class: "default", Monthly: &zero, Currency: "USD", FreeTier: FitsYes}}}},
 		{"unset", Cost{}, CostSummary{FreeTier: FitsUnknown}},
 	} {
 		if got := c.cost.Summary(); !reflect.DeepEqual(got, c.want) {

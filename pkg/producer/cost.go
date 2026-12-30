@@ -60,21 +60,13 @@ type costMapping struct {
 // IsZero is whether c is unset, so omitempty leaves it out.
 func (c Cost) IsZero() bool { return !c.None && c.Classes == nil }
 
-// Scalar is "none" when c is none, or when every class it prices costs 0
-// a month and draws from a dated allowance; "" otherwise, which is a cost.
+// Scalar is "none" when c fits a free tier as Summary says it (none, or
+// every class it prices fits); "" otherwise, which is a cost.
 func (c Cost) Scalar() string {
-	if c.None {
+	if c.Summary().FreeTier == FitsYes {
 		return "none"
 	}
-	if len(c.Classes) == 0 {
-		return ""
-	}
-	for _, p := range c.Classes {
-		if p.Monthly != 0 || p.Allowance == nil || !dated(p.Allowance.Checked) {
-			return ""
-		}
-	}
-	return "none"
+	return ""
 }
 
 // UnmarshalYAML reads the scalar none or the mapping {classes: ...},
@@ -281,22 +273,31 @@ func worse(a, b string) string {
 	return FitsYes
 }
 
+// Priced is whether p states a price: a monthly amount, its currency or
+// an allowance. The one rule every reader of a class's price uses.
+func (p ClassPrice) Priced() bool { return p.Monthly != 0 || p.Currency != "" || p.Allowance != nil }
+
+// Fits is whether p fits a free tier: unknown with no price or an
+// allowance never dated, no when it costs more than 0, yes otherwise.
+func (p ClassPrice) Fits() string {
+	switch {
+	case !p.Priced() || p.Allowance != nil && !dated(p.Allowance.Checked):
+		return FitsUnknown
+	case p.Monthly > 0:
+		return FitsNo
+	}
+	return FitsYes
+}
+
 // classCost is p, the price of class, as a ClassCost.
 func classCost(class string, p ClassPrice) ClassCost {
-	cc := ClassCost{Class: class, Currency: p.Currency, Link: p.Source, FreeTier: FitsUnknown}
+	cc := ClassCost{Class: class, Currency: p.Currency, Link: p.Source, FreeTier: p.Fits()}
 	if cc.Link == "" && p.Allowance != nil {
 		cc.Link = p.Allowance.Source
 	}
-	if p.Currency == "" && p.Allowance == nil {
-		return cc // no price
-	}
-	monthly := p.Monthly
-	cc.Monthly = &monthly
-	switch {
-	case p.Monthly > 0:
-		cc.FreeTier = FitsNo
-	case p.Allowance == nil || dated(p.Allowance.Checked):
-		cc.FreeTier = FitsYes
+	if p.Priced() {
+		monthly := p.Monthly
+		cc.Monthly = &monthly
 	}
 	return cc
 }
