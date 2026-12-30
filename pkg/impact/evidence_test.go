@@ -376,7 +376,7 @@ func TestConsumerEvidenceEdges(t *testing.T) {
 	for i := range MaxConsumerEvidence {
 		observed = append(observed, resolvedObservedEdge{consumer: "web", provider: "api", lastSeen: ago(time.Duration(i) * time.Minute)})
 	}
-	ev, stale := consumerEvidence(snap, "web", "api", observed)
+	ev, stale := consumerEvidence(snap, groupEdges(snap), "web", "api", observed)
 	last := ev[len(ev)-1]
 	if !stale || len(ev) != MaxConsumerEvidence || !strings.HasSuffix(last.Message, "; 2 older entries not shown, 1 of them stale") {
 		t.Fatalf("evidence = %+v", ev)
@@ -386,7 +386,7 @@ func TestConsumerEvidenceEdges(t *testing.T) {
 	if !slices.ContainsFunc(ev, func(e Evidence) bool { return e.Kind == EvidenceTarget && e.Stale }) {
 		t.Fatalf("every stale entry was dropped: %+v", ev)
 	}
-	ev, _ = consumerEvidence(snap, "web", "api", nil)
+	ev, _ = consumerEvidence(snap, groupEdges(snap), "web", "api", nil)
 	if ev[0].Message != "evidence 1h0m0s old, window 24h; the source marks it stale" || !ev[0].Stale ||
 		ev[1].Message != "the target is not in the snapshot" || !ev[1].Stale {
 		t.Errorf("evidence = %+v", ev)

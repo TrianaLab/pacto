@@ -88,7 +88,7 @@ func (b *BreakState) Text(consumer string) string {
 // change its break state. Only a counted acceptance of exactly this break
 // (provider, version and announcement digest) or the consumer's own ranges
 // accept it; an expired or undated announcement never does.
-func (r *Result) applyBreaks(snap *fleet.FleetSnapshot, in *BreakInput, changed fleet.ServiceKey) {
+func (r *Result) applyBreaks(snap *fleet.FleetSnapshot, edges *analysisEdges, in *BreakInput, changed fleet.ServiceKey) {
 	if r.Classification != "BREAKING" {
 		return
 	}
@@ -98,12 +98,12 @@ func (r *Result) applyBreaks(snap *fleet.FleetSnapshot, in *BreakInput, changed 
 		if !ok || !c.Direct || c.Provenance == fleet.ProvenanceInferred || c.Uncontracted {
 			continue
 		}
-		c.Break = r.breakState(snap, in, changed, *c, ann)
+		c.Break = r.breakState(snap, edges, in, changed, *c, ann)
 	}
 }
 
 // breakState is the state of ann for consumer c.
-func (r *Result) breakState(snap *fleet.FleetSnapshot, in *BreakInput, changed fleet.ServiceKey, c AffectedConsumer, ann BreakAnnouncement) *BreakState {
+func (r *Result) breakState(snap *fleet.FleetSnapshot, edges *analysisEdges, in *BreakInput, changed fleet.ServiceKey, c AffectedConsumer, ann BreakAnnouncement) *BreakState {
 	st := &BreakState{State: BreakExpired, Expires: ann.Expires}
 	if st.Reason = ExpiredBreak(ann.Expires, r.AsOf); st.Reason != "" {
 		return st
@@ -137,7 +137,7 @@ func (r *Result) breakState(snap *fleet.FleetSnapshot, in *BreakInput, changed f
 	if !complete {
 		r.markAcceptancesTruncated(c.Service)
 	}
-	admits, why := rangeAdmits(snap, key, changed, r.NewVersion)
+	admits, why := rangeAdmits(snap, edges.between(key, changed), key, r.NewVersion)
 	if admits && len(c.Unmet) == 0 {
 		st.State, why = BreakAccepted, c.Service+"'s ranges admit "+r.NewVersion
 	}
@@ -184,15 +184,16 @@ func ExpiredBreak(expires string, asOf time.Time) string {
 	return ""
 }
 
-// rangeAdmits reports whether consumer's ranges admit version of changed:
+// rangeAdmits reports whether consumer's ranges, in rels (its relationships
+// to changed), admit version of changed:
 // its newest revision declares a range that admits it and every revision
 // running on a target admits it too. A consumer no target holds may run
 // where no source looks, so where it runs is unknown and never admits. When
 // only the newest does, why names the running revision that does not.
-func rangeAdmits(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, version string) (bool, string) {
+func rangeAdmits(snap *fleet.FleetSnapshot, rels []fleet.Relationship, consumer fleet.ServiceKey, version string) (bool, string) {
 	newest := fleet.NewestRevision(snap, snap.Services[consumer], nil)
 	_, name := fleet.ParseServiceKey(consumer)
-	if newest == nil || !revisionAdmits(snap, newest.Key, changed, version) {
+	if newest == nil || !revisionAdmits(rels, newest.Key, version) {
 		return false, ""
 	}
 	found := false
@@ -203,7 +204,7 @@ func rangeAdmits(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, 
 		}
 		found = true
 		rev := snap.Revisions[t.ContractRevision]
-		if rev == nil || !revisionAdmits(snap, rev.Key, changed, version) {
+		if rev == nil || !revisionAdmits(rels, rev.Key, version) {
 			running := "an unknown revision"
 			if rev != nil {
 				running = rev.Version
@@ -218,12 +219,12 @@ func rangeAdmits(snap *fleet.FleetSnapshot, consumer, changed fleet.ServiceKey, 
 	return true, ""
 }
 
-// revisionAdmits reports whether revision rev declares a dependency on
-// changed whose range admits version.
-func revisionAdmits(snap *fleet.FleetSnapshot, rev fleet.RevisionKey, changed fleet.ServiceKey, version string) bool {
+// revisionAdmits reports whether revision rev declares a dependency among
+// rels (its service's relationships to changed) whose range admits version.
+func revisionAdmits(rels []fleet.Relationship, rev fleet.RevisionKey, version string) bool {
 	found := false
-	for _, rel := range snap.Relationships {
-		if rel.FromRevision != rev || rel.ToService != changed || rel.Type != fleet.RelationshipDependency || rel.Provenance != fleet.ProvenanceDeclared {
+	for _, rel := range rels {
+		if rel.FromRevision != rev || rel.Type != fleet.RelationshipDependency || rel.Provenance != fleet.ProvenanceDeclared {
 			continue
 		}
 		if compatibilityVerdict(rel.Compatibility, version, true) != CompatibilityCompatible {

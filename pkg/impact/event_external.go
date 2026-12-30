@@ -70,8 +70,9 @@ func analyzeExternalEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 			"; consumers cannot be determined. Find its identity with pacto fleet search")
 	}
 	res.External.Class, res.Hidden = rec.Class, rec.HiddenConsumers
+	edges := groupEdges(snap)
 	for _, s := range sortedExternalSources(rec.Sources) {
-		row := externalConsumerRow(snap, key, s)
+		row := externalConsumerRow(snap, edges, key, s)
 		res.Consumers = mergeEventConsumer(res.Consumers, row)
 		if row.Confidence == ConfidenceUnknown { // a stale or caution-only call lowers the merged row too
 			i := slices.IndexFunc(res.Consumers, func(e AffectedConsumer) bool { return e.Service == row.Service && e.Domain == row.Domain })
@@ -80,7 +81,7 @@ func analyzeExternalEvent(snap *fleet.FleetSnapshot, q *fleet.Query, opts Option
 	}
 	required := externalRequired(rec.Sources)
 	for i := range res.Consumers {
-		finishExternalConsumer(snap, key, &res.Consumers[i], ev.Kind, required)
+		finishExternalConsumer(snap, edges, key, &res.Consumers[i], ev.Kind, required)
 	}
 	sort.SliceStable(res.Consumers, func(i, j int) bool {
 		return res.Consumers[i].Domain+"/"+res.Consumers[i].Service < res.Consumers[j].Domain+"/"+res.Consumers[j].Service
@@ -164,14 +165,14 @@ func externalRequired(sources []fleet.ExternalSource) map[fleet.ServiceKey]bool 
 // its consumer: where it was seen and the client the source's revision
 // names. Effect, provenance and confidence are set once the rows of the
 // consumer are merged (see [finishExternalConsumer]).
-func externalConsumerRow(snap *fleet.FleetSnapshot, key fleet.ExternalKey, s fleet.ExternalSource) AffectedConsumer {
+func externalConsumerRow(snap *fleet.FleetSnapshot, edges *analysisEdges, key fleet.ExternalKey, s fleet.ExternalSource) AffectedConsumer {
 	subject := fleet.ServiceKey(fleet.ExternalSubjectPrefix + string(key))
 	name := externalSourceName(s)
 	var observed []resolvedObservedEdge
 	if name == fleet.ExternalSourceObserved {
-		observed = externalObservedEdges(snap, key, s.Service, subject)
+		observed = externalObservedEdges(snap, edges.external[key][s.Service], s.Service, subject)
 	}
-	c, stale := consumerBase(snap, s.Service, subject, observed)
+	c, stale := consumerBase(snap, edges, s.Service, subject, observed)
 	c.Depth, c.Direct, c.CompatibilityVerdict = 1, true, CompatibilityUnknown
 	c.Sources, c.Via = []string{name}, []string{externalVia(name)}
 	c.Client = fleet.ExternalClientOf(snap, s.Revision, key)
@@ -182,13 +183,14 @@ func externalConsumerRow(snap *fleet.FleetSnapshot, key fleet.ExternalKey, s fle
 	return c
 }
 
-// externalObservedEdges are the observed calls from service to the external
-// key, as the edges the consumer's evidence reads: their last time, count,
-// staleness and whether only caution-only sources saw them.
-func externalObservedEdges(snap *fleet.FleetSnapshot, key fleet.ExternalKey, service, subject fleet.ServiceKey) []resolvedObservedEdge {
+// externalObservedEdges are the observed calls among rels (service's
+// relationships to the external system), as the edges the consumer's
+// evidence reads: their last time, count, staleness and whether only
+// caution-only sources saw them.
+func externalObservedEdges(snap *fleet.FleetSnapshot, rels []fleet.Relationship, service, subject fleet.ServiceKey) []resolvedObservedEdge {
 	var out []resolvedObservedEdge
-	for _, r := range snap.Relationships {
-		if r.Provenance == fleet.ProvenanceObserved && r.ToExternal == key && r.FromService == service {
+	for _, r := range rels {
+		if r.Provenance == fleet.ProvenanceObserved {
 			out = append(out, resolvedObservedEdge{consumer: service, provider: subject, source: observedSource(r),
 				count: r.ObservedCount, lastSeen: copyTime(r.LastSeen), stale: r.LastSeen != nil && staleAt(snap, r.LastSeen),
 				cautionOnly: snap.CautionOnly(r)})
@@ -225,10 +227,10 @@ func externalVia(name string) string {
 // finishExternalConsumer sets the facts of a merged row: required, the range
 // it declares, provenance and confidence from its sources, the client of its
 // newest revision when no source's revision names one, and its effect.
-func finishExternalConsumer(snap *fleet.FleetSnapshot, key fleet.ExternalKey, c *AffectedConsumer, kind string, required map[fleet.ServiceKey]bool) {
+func finishExternalConsumer(snap *fleet.FleetSnapshot, edges *analysisEdges, key fleet.ExternalKey, c *AffectedConsumer, kind string, required map[fleet.ServiceKey]bool) {
 	svc := fleet.NewServiceKeyDomain(c.Domain, c.Service)
 	declared, observed := slices.Contains(c.Sources, sourceDeclared), slices.Contains(c.Sources, fleet.ExternalSourceObserved)
-	c.Required, c.Compatibility = required[svc], externalRange(snap, key, svc)
+	c.Required, c.Compatibility = required[svc], externalRange(edges.external[key][svc])
 	c.Provenance = provenance(declared, observed)
 	if c.Confidence != ConfidenceUnknown {
 		c.Confidence = confidence(1, declared, contract.IsRange(c.Compatibility), observed)
@@ -248,11 +250,12 @@ func finishExternalConsumer(snap *fleet.FleetSnapshot, key fleet.ExternalKey, c 
 	c.Note = externalNote(c.Effect)
 }
 
-// externalRange is the compatibility range service declares on the external
-// key, through a dependency joined to its inferred contract; "" for none.
-func externalRange(snap *fleet.FleetSnapshot, key fleet.ExternalKey, service fleet.ServiceKey) string {
-	for _, rel := range snap.Relationships {
-		if rel.ToExternal == key && rel.FromService == service && rel.Compatibility != "" {
+// externalRange is the compatibility range a service declares on an external
+// system among rels (its relationships to it), through a dependency joined
+// to its inferred contract; "" for none.
+func externalRange(rels []fleet.Relationship) string {
+	for _, rel := range rels {
+		if rel.Compatibility != "" {
 			return rel.Compatibility
 		}
 	}

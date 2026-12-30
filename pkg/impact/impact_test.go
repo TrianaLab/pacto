@@ -381,7 +381,7 @@ func TestAnalyzeDependentsTruncated(t *testing.T) {
 func TestConsumerImpactServiceAbsent(t *testing.T) {
 	snap := &fleet.FleetSnapshot{Services: map[fleet.ServiceKey]*fleet.ServiceRecord{}}
 	node := consumerNode{key: fleet.NewServiceKey("ghost"), name: "ghost", depth: 2, path: []fleet.ServiceKey{"auth-service", "ghost"}}
-	got := consumerImpact(snap, fleet.NewServiceKey("auth-service"), node, mkBundle(svcContract("auth-service", "2.0.0", contract.Owner{})), nil)
+	got := consumerImpact(snap, groupEdges(snap), fleet.NewServiceKey("auth-service"), node, mkBundle(svcContract("auth-service", "2.0.0", contract.Owner{})), nil)
 	want := AffectedConsumer{
 		Service: "ghost", Depth: 2, Path: []string{"ghost", "auth-service"},
 		CompatibilityVerdict: CompatibilityUnknown, Provenance: fleet.ProvenanceInferred, Confidence: ConfidenceInferred,
@@ -403,16 +403,16 @@ func TestEdgeEvidence(t *testing.T) {
 	// edgeEvidence only through observedEdges, which the caller gates on
 	// IncludeObserved. Skipping it must still not let it be mistaken for the
 	// declared edge, so the declared claim below is what comes back.
-	rel, declared, observed, _, _ := edgeEvidence(snap, "a", "b", "1.2.0", nil)
+	rel, declared, observed, _, _ := edgeEvidence(groupEdges(snap).between("a", "b"), "a", "b", "1.2.0", nil)
 	if !declared || observed || !rel.Required || rel.Compatibility != "^1.0.0" {
 		t.Errorf("edgeEvidence = rel:%+v declared:%v observed:%v", rel, declared, observed)
 	}
 
 	// An observed edge supplied via telemetry (not in the graph) also counts.
 	relT, declaredT, observedT, _, _ := edgeEvidence(
-		&fleet.FleetSnapshot{Relationships: []fleet.Relationship{
+		[]fleet.Relationship{
 			{Type: fleet.RelationshipDependency, FromService: "a", ToService: "b", Provenance: fleet.ProvenanceDeclared, Resolved: true, Required: true},
-		}},
+		},
 		"a", "b", "1.2.0", []resolvedObservedEdge{{consumer: "a", provider: "b"}, {consumer: "other", provider: "b"}})
 	if !declaredT || !observedT || !relT.Required {
 		t.Errorf("telemetry edge not counted: rel:%+v declared:%v observed:%v", relT, declaredT, observedT)
@@ -429,12 +429,12 @@ func TestEdgeEvidenceWorstRevisionSpeaks(t *testing.T) {
 		{dep("^3.0.0"), dep("not a range"), dep("^2.0.0"), dep("^3.0.0")},
 		{dep("^2.0.0"), dep("^3.0.0"), dep("not a range")},
 	} {
-		if rel, _, _, _, _ := edgeEvidence(&fleet.FleetSnapshot{Relationships: rels}, "a", "b", "3.0.0", nil); rel.Compatibility != "^2.0.0" {
+		if rel, _, _, _, _ := edgeEvidence(rels, "a", "b", "3.0.0", nil); rel.Compatibility != "^2.0.0" {
 			t.Errorf("edges %v: the consumer speaks through %q, want ^2.0.0", rels, rel.Compatibility)
 		}
 	}
 	rels := []fleet.Relationship{dep("^3.0.0"), dep("not a range")}
-	if rel, _, _, _, _ := edgeEvidence(&fleet.FleetSnapshot{Relationships: rels}, "a", "b", "3.0.0", nil); rel.Compatibility != "not a range" {
+	if rel, _, _, _, _ := edgeEvidence(rels, "a", "b", "3.0.0", nil); rel.Compatibility != "not a range" {
 		t.Errorf("an unreadable range outranks one that accepts, got %q", rel.Compatibility)
 	}
 }

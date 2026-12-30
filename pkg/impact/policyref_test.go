@@ -204,7 +204,7 @@ func TestPolicyReferrerHiddenNotNamed(t *testing.T) {
 		edge("other", func(r *fleet.Relationship) { r.ToService = fleet.NewServiceKey("else") }),
 		edge("policy", nil),
 	}}
-	got := policyReferrers(snap, changed)
+	got := policyReferrers(groupEdges(snap), changed)
 	if len(got) != 1 || len(got[fleet.NewServiceKey("seen")]) != 1 {
 		t.Errorf("referrers = %+v", got)
 	}

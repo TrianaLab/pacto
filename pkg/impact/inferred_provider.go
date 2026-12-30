@@ -22,12 +22,13 @@ func inferredProviderConsumers(snap *fleet.FleetSnapshot, key fleet.ExternalKey)
 	out := []AffectedConsumer{}
 	seen := map[fleet.ServiceKey]bool{}
 	changed := fleet.ServiceKey(fleet.ExternalSubjectPrefix + string(key))
+	edges := groupEdges(snap)
 	for _, rel := range snap.Relationships {
 		if rel.ToExternal != key || rel.Provenance != fleet.ProvenanceDeclared || rel.Type != fleet.RelationshipDependency || seen[rel.FromService] {
 			continue
 		}
 		seen[rel.FromService] = true
-		c, stale := consumerBase(snap, rel.FromService, changed, nil)
+		c, stale := consumerBase(snap, edges, rel.FromService, changed, nil)
 		c.Depth, c.Direct, c.Required, c.Compatibility = 1, true, rel.Required, rel.Compatibility
 		c.Provenance, c.Confidence, c.Via = fleet.ProvenanceDeclared, ConfidenceDeclared, []string{fleet.RelationshipDependency}
 		if stale {
