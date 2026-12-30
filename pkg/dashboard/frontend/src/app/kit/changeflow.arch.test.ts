@@ -61,7 +61,7 @@ describe('P6: every publish opens ChangeFlow (RC50)', () => {
   // moment Publish is pressed, never from the page after it reads again (R5-04: an exception's result named the next service)
   it('ChangeFlow names its result from the planned change', () => {
     const cf = src('kit/ChangeFlow.svelte');
-    expect(cf).toMatch(/const press = \(\) => \{ at = \{ name: \(flow\.plans\[0\]\?\.c/);
+    expect(cf).toMatch(/const press = async \(\) => \{ if \(pressing \|\| flow\.published\.length\) return; at = \{ name: \(flow\.plans\[0\]\?\.c/);
     expect(cf).toMatch(/Open \{rName\}/);
     expect(cf).not.toMatch(/Open \{name\}/);
   });

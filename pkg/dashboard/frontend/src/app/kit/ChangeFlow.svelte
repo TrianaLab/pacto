@@ -113,7 +113,10 @@
   const served = $derived(plans.map((p) => p.after).find((a) => a?.code === 'review') ?? plans[0]?.after ?? null);
   const waits = $derived(served?.code === 'review' ? { code: served.code, text: served.text } : null);
   const delivered = $derived(served?.code === 'deliver' && served.service ? { code: served.code, text: served.text, href: `#/services/${encodeURIComponent(served.service)}`, act: `Open ${served.service}`, service: served.service, version: served.version ?? '' } : null);
-  const nextSteps = $derived<Step[]>(ready.next.length ? ready.next : waits ? [waits] : after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : delivered ? [delivered] : served ? [{ code: served.code, text: served.text }] : []);
+  // #706 B2: the plan's own next step (served after) is always listed, after the steps the host names (then)
+  // (a host's after, a decision it names, comes first; the plan's deliver step still says that publishing does not deliver)
+  const planNext = $derived<Step[]>(waits ? [waits] : [...(after ? [{ code: 'after', text: after.text, href: after.href, act: after.act }] : []), ...(delivered ? [delivered] : !after && served ? [{ code: served.code, text: served.text }] : [])]);
+  const nextSteps = $derived<Step[]>([...ready.next, ...planNext]);
   const stops = $derived(isBlocked(ready));
   let useFrom = $state(false);
   // two identical options are no choice (cold test 6, M11): the change as planned now publishes, and the preview keeps
@@ -157,7 +160,10 @@
   // #706 B2: the service a published change makes a new version of (the plan's deliver step, else its planned service), fixed
   // at the press as well, so the result offers Open service and Deliver it for it
   let at = $state<{ name: string; home: string; done: string; svc: string } | null>(null);
-  const press = () => { at = { name: (flow.plans[0]?.c as { name?: string } | undefined)?.name || name, home, done, svc: delivered?.service || ((flow.plans.find((p) => p.c.kind === 'service')?.c as { name?: string } | undefined)?.name ?? '') }; return useFrom && from ? from.publish() : flow.publish(); };
+  // #706: one press publishes once: while it runs (the fresh sign-in, then the write) Publish is off with its reason, and a
+  // press after the result or during the run does nothing, so Sign in again never leaves a second Publish to click
+  let pressing = $state(false);
+  const press = async () => { if (pressing || flow.published.length) return; at = { name: (flow.plans[0]?.c as { name?: string } | undefined)?.name || name, home, done, svc: delivered?.service || ((flow.plans.find((p) => p.c.kind === 'service')?.c as { name?: string } | undefined)?.name ?? '') }; pressing = true; try { return await (useFrom && from ? from.publish() : flow.publish()); } finally { pressing = false; } };
   $effect(() => { if (!flow.published.length && !flow.busy) at = null; });
   const rSvc = $derived(at?.svc || delivered?.service || ''), svcDone = $derived(!!rSvc && res?.state === 'Published'), rName = $derived(at?.name ?? name), rHome = $derived(at?.home ?? home), rDone = $derived(at ? at.done : done);
   // what the host says beside a publish about where it keeps the change: the browser demo has no server, so boot.js keeps
@@ -196,7 +202,7 @@
   {#if from?.same === true}<p class="more" data-cf-same>The temporary environment runs this same change: publishing publishes it, and the temporary environment keeps running until you discard it.</p>{:else if from}<fieldset class="fld" data-cf-from><legend>What to publish</legend><label class="chk"><input type="radio" name="cf-from" checked={!useFrom} onchange={() => (useFrom = false)} /> The change as it is planned now</label><label class="chk"><input type="radio" name="cf-from" checked={useFrom} onchange={() => (useFrom = true)} /> {from.label}</label>{#if from.same != null}<p class="more" data-cf-same>{from.same ? 'Both are the same change: the temporary environment runs what is planned now.' : 'They differ: the drawing changed after the temporary environment started.'}</p>{/if}{#if useFrom}<p class="more">{from.note}</p>{#if from.removes}<p class="callout warn" data-cf-gone>Publishing this removes the temporary environment {from.removes}.</p>{/if}{/if}</fieldset>{/if}
   <h4 class="h4">Who publishes</h4>
   <p data-cf-who>{proposal ? `Team ${proposal.team}: it waits in their Review, and they publish it.` : notMine ? pubWho : flow.whoSays || whoPublishes({ ...person, gateways })}</p>{#if !person.agent && !person.view && !proposal && !notMine}<p class="more" data-cf-signs>{verb.endsWith(" of") ? `${verb} ${rName}` : verb} asks you to sign in again: that sign-in signs the change.</p>{/if}{/if}{/if}
-  <div class="actions">{#if n && !commit}<Act action={publishWant} class={deletes ? 'btn danger' : 'btn primary'} data-cf-publish="1" busy={!stops && !(useFrom && from) && !flow.ready} why={offWhy([stops || (!flow.busy && (flow.errs.length > 0 || flow.hold?.hold === 'moved')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver: planVer || ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
+  <div class="actions">{#if n && !commit}<Act action={publishWant} class={deletes ? 'btn danger' : 'btn primary'} data-cf-publish="1" busy={!pressing && !stops && !(useFrom && from) && !flow.ready} why={offWhy([pressing, `Publishing ${rName}: finish the sign-in, then it shows its result here.`], [stops || (!flow.busy && (flow.errs.length > 0 || flow.hold?.hold === 'moved')), 'Fix the problems above first.'], [!flow.proposeTo && denied, denied], [notMine, pm.why], [flow.off, flow.off ?? ''], [useFrom && from && !from.ready, 'It waits until the preview is ready.'])} onclick={press}>{publishLabel(verb, { n, what, name, ver: planVer || ver, one: !steps })}</Act>{/if}{#if keep}<a class="btn" data-cf-keep="1" href={keep}>Keep editing</a>{:else}<button type="button" class="btn" data-cf-keep="1" onclick={() => flow.reset()}>Keep editing</button>{/if}</div>
 {/snippet}
 
 <!-- steps false: a flow that is one part of a larger form (the new environment form, U32) draws no stepper of its own;

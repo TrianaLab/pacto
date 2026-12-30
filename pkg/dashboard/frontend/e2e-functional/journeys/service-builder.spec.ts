@@ -494,7 +494,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[name="svc.name"]'), 'its Name and Owner form is open again').toBeVisible({ timeout: 20_000 });
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
-    await expect(d, 'it names where it runs: nowhere yet').toContainText('runs nowhere until you choose where', { timeout: 20_000 });
+    await expect(d, 'it names where it runs: nowhere yet').toContainText(/runs nowhere until (you|they) do/, { timeout: 20_000 });
     await expect(d, 'never every environment of a service that has none').not.toContainText('approval into each environment');
   });
 

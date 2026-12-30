@@ -365,7 +365,7 @@ func planInferred(c block.Change) (block.Plan, error) {
 	case !ok:
 		return block.Plan{}, refusal.New(refusal.OfferingSourceInvalid, "start.inferred", "The tab read no inferred offering "+from)
 	case c.Name != x.slug:
-		return refuse(refusal.OfferingMismatch, "the inferred offering offers "+x.slug+", not "+c.Name)
+		return block.Plan{}, block.OfferingNameMismatch(dashboard.RequestPath, "inferred offering", x.slug, c.Name)
 	case len(open) > 0:
 		return refuse(refusal.OfferingSchemaOpen, "the offering's parameters are not a closed space, open at provisioning: "+strings.Join(open, ", provisioning: ")+
 			": close each path in a folder (additionalProperties: false, a type, a class enum) and accept it with --dir")

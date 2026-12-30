@@ -72,7 +72,6 @@
   import PublicAddress from './PublicAddress.svelte';
   import LogView from '../../kit/LogView.svelte';
   import { attention, nextOf } from '../../data/attention.svelte.ts';
-  import { nextSteps, deliverOf } from './review.ts';
   import { prereqOf, askTeam, type Prereq } from '../../data/prereq.ts';
   import type { Act as Action, Said } from '../../data/served.ts';
   import type { Step } from '../../kit/readiness.ts';
@@ -90,7 +89,7 @@
   import { toastAct, mayNow, may, writeDoor, type Want, type Verb } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, noBackupField, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combineOf, keepCombined } from './canvas.ts';
+  import { gwCovered, coveredSchema, noBackupField, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, connectWarn, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combineOf, keepCombined } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -472,10 +471,6 @@
   // a block that names a shared gateway draws that gateway as a neighbour, its line ending there (cold test 3, C8)
   $effect(() => { for (const n of c.nodes) { const g = n.kind === 'offering' ? String(n.values?.gateway ?? '') : ''; if (g && !c.nodes.some((x) => x.kind === 'service' && x.name === g)) untrack(() => c.nodes.push({ id: `stage:${g}`, kind: 'service', name: g, start: { k: 'existing' }, pub: true, gateway: true })); } });
   function routeOffs() { return c.nodes.filter((n) => n.kind === 'offering' && (!n.pub || n.changed) && offs.find((o) => o.n === n.offering)?.fam === 'route'); }
-  // each route's public address in each environment (r5 B4); Who publishes says the gateway's sign-off, so these do not
-  const routeNotes = $derived([...routeOffs().map((n) => { const g = String(n.values?.gateway ?? ''); return routeWords(n.name, n.values ?? {}, gwFacts[g], { name: scope, envs: runsIn }, g ? addrOf(n, g) : hostOf(n), false); }),
-    ...c.edges.filter((e) => e.kind === 'route' && !e.pub).map((e) => { const g = node(c, e.to)?.name ?? '', hs = addrOf(e, g); return hs.some((x) => x.host) ? routeWords(`${possessive(scope)} ${e.port} interface`, { gateway: g }, undefined, undefined, hs) : ''; }).filter(Boolean)]);
-  const routeNote = (t: string) => { const g = / through ([^,\s]+)/.exec(t)?.[1] ?? '', n = gwFacts[g] ? gatewayNote({ name: g, ...gwFacts[g] }, { name: scope, envs: runsIn }, false) : ''; return t.startsWith('Route ') && n ? `${t}. ${n}` : t; };
   // the public address of a block or route connection in each environment: the one set on it, else from the gateway
   // (one address in every environment where the offering sets its host once in the contract: tunable, cold test 11 B2)
   // R15-hosts: an address is judged by the server's plan of this service's change, run as it is typed (PublicAddress's
@@ -496,7 +491,7 @@
   // a new block that names a gateway gets its public addresses as soon as Pacto reads the gateway's base domains, so its
   // host is never left empty nor guessed with no domain
   $effect(() => { for (const n of routeOffs()) { const g = String(n.values?.gateway ?? ''), hs = g && !n.hosts && !n.values?.host && gwWhere[g]?.addresses ? addrOf(n, g) : []; if (hs.some((h) => h.host)) untrack(() => { n.hosts = Object.fromEntries(hs.map((h) => [h.env, h.host])); n.values = { ...(n.values ?? {}), host: hs[0].host }; keep(); }); } });
-  const items = $derived<ChangeItem[]>([...mapPend.map((x) => ({ text: x.text })), ...changeItemsOf(c, runsIn, pubVals, pairs ?? undefined, offs).map((x) => ({ ...x, text: routeNote(x.text) }))]);
+  const items = $derived<ChangeItem[]>([...mapPend.map((x) => ({ text: x.text })), ...changeItemsOf(c, runsIn, pubVals, pairs ?? undefined, offs)]);
   // the version the publish makes, said once in a line of its own (cold test 2 C2)
   const nextV = $derived.by(() => { const p = flow.plans.find((x) => x.c.kind === 'service' && x.c.name === scope && x.plan?.declarations); return p ? versionOf(p.plan!.declarations!) : ''; });
   // and how it relates to what each environment runs (cold test 3, M8): every environment keeps its own version until it
@@ -537,12 +532,6 @@
   // the services that call it: the served set (RC10, ServiceModel callers), never one the builder joins itself
   const CALLERS = $derived(model ? fact(model.callers.key, { object: model.callers.object }) : null);
   const callerRows = $derived(callersOf(CALLERS));
-  // said before the Publish click (cold test 4, B1): publishing makes a version; delivering it is the next step
-  // a service not published yet runs nowhere until someone chooses where (cold test 11 C20); a model not read yet is unknown
-  // R13-14 (RC64): delivery is said from the Stage records alone (the environments a Stage delivers the service into, as
-  // its page says "No Stage delivers it"), never from where its targets run
-  const stageEnvs = $derived(byEnvOrder([...new Set([...(model?.stages ?? []), ...(model?.dlv?.rows ?? []).map((r) => r.env)].filter(Boolean))], envs.map((r) => r.name)));
-  const deliverNote = $derived(!model && observedIn.length ? `${scope} already runs in ${andList(observedIn)}: publishing describes it, and nothing there restarts.` : !model && adopting ? `${scope} already runs as ${adopting}: publishing describes it, and nothing restarts.` : deliverOf(scope, model ? stageEnvs : c.nodes.some(isNewN) ? [] : null, runsIn, Object.fromEntries((model?.dlv?.rows ?? []).map((r) => [r.env, r.takes ?? '']))));
   const sentences = $derived(items.map((x) => ({ text: x.text, of: x.node })));
   // R7-02 (RC12): the one figure of this change, which the bar, the heading, the leave guard and Review all say
   // how much the open draft changes is the person's own edit: listed under Your changes, never drawn as a figure
@@ -1353,7 +1342,7 @@
   };
   // and what only happens after publishing is the next step, never a finding (r5 C2): one this change resolves is said
   // as a step after it (cold test 15 C1), never a warning
-  const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })), ...nextSteps(c, offs, { ver: nextV, envs: runsIn, svc: scope, svcId: me?.id, runsAs: model ? '' : adopting }),
+  const steps = $derived<Step[]>([...resolved.map((p) => ({ code: 'resolved', text: `Resolved by this change: ${p.solved}.` })),
     ...(pv ? [{ code: 'preview-open', text: `The temporary environment ${pv.environment} keeps running until ${pv.expires ? localStamp(pv.expires) : 'its end'}: discard it with Discard in its row once you are done trying the change.` }] : [])]);
   // cold test 15 C11: when this browser started a temporary environment, so its logs leave out lines from before it
   const PV_START = 'pacto:pv-start:';
@@ -1398,7 +1387,7 @@
       try { localStorage.setItem(PV_START + pv.environment, new Date().toISOString()); } catch { /* private mode: its logs stay unfiltered */ }
       forget(); // a new temporary environment: Delivery's list reads it at once, never a cached answer from before it
       // cold test 12 C16: what it runs is said in the temporary environment's own name, never the service's environments
-      pvRuns = changeItemsOf(c, [pv.environment], pubVals).map((x) => routeNote(x.text));
+      pvRuns = changeItemsOf(c, [pv.environment], pubVals).map((x) => x.text);
       keepPv();
       put('preview', pv.environment);
       mode = 'preview';
@@ -1812,7 +1801,7 @@
         {#if pv}<!-- RC17 (V29a, R18-24/28): the temporary environment's row below owns its one entry (Open app with an
         address, else Open status and logs) and the Draft / Temporary environment switch: no second Open here that does
         nothing visible --><span class="visually-hidden" data-cb-preview-status={phase?.state ?? 'requested'}>Temporary environment {pv.environment} below</span>{:else}<Act action={pvWant('create', 'a temporary environment')} class="btn sm" data-cb-preview="1" busy={pvBusy} whyId="cf-why" whyShared={!actor().agent} why={offWhy([!nChanges, 'Add or change something first.'], [!!startHeld, startHeld], [!!planHeld, planHeld], [!tryable, 'Nothing to try yet: a temporary environment runs service changes, and a service started from a golden path runs once you publish it.'])} title={routed ? 'Pacto runs the change in a temporary environment you can open and try, before you publish it' : 'Pacto runs the change in a temporary environment you can check through its status and logs, before you publish it'} onclick={preview}>{pvBusy ? 'Starting it…' : TRY_WORD}</Act>{/if}</p>{/snippet}
-      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={[bump, scope ? deliverNote : ''].filter(Boolean).join('\n')} ver={nextV} from={fromPv} act={actOf} then={steps} notes={routeNotes} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={rc.result.why || startHeld || planHeld} />
+      {#if !actor().agent}<ChangeFlow {flow} kind="canvas" name={scope || env} home={scope ? svcHref(scope) : hereQ({ env })} {sentences} {what} {bases} version={bump} ver={nextV} from={fromPv} act={actOf} then={steps} after={nChanges || flow.published.length ? after : null} {gateways} drawer edit={bar} blocked={rc.result.why || startHeld || planHeld} />
       {:else}{@render bar()}{/if}
       <div class="cb-status" data-cb-status>
         <!-- Move to… and a drop on another surface: one confirm, its draft change in words; Esc or Cancel changes nothing -->

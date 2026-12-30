@@ -9,7 +9,7 @@ import ChangeFlow from './ChangeFlow.svelte';
 import { createBlockFlow } from '../data/blockFlow.svelte.ts';
 import { api } from '../../lib/api.ts';
 import { resetPending } from '../data/write.ts';
-import { planFiles, planWarnings, versionOf, type PlanNote } from '../data/changeFlow.ts';
+import { planFiles, type PlanNote } from '../data/changeFlow.ts';
 
 // a seeded generator (mulberry32), as the other property tests draw theirs
 const rng = (seed: number) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -25,6 +25,9 @@ describe('#706 B2: Review lists exactly what the plan warns of', () => {
     const r = rng(seed * 7919);
     const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)]!;
     const notes: PlanNote[] = Array.from({ length: Math.floor(r() * 6) }, (_, i) => ({ code: pick(CODES), path: `configurations.${pick(['db', 'gw', 'cache'])}`, message: `note ${i} of seed ${seed}`, warning: r() < 0.6 }));
+    // a repeated (code, field) in some seeds, so the once-each rule is drawn, never assumed
+    const warned = notes.find((n) => n.warning);
+    if (warned && r() < 0.5) notes.push({ ...warned, message: `${warned.message} again` });
     const name = 'n'.repeat(1 + Math.floor(r() * 200)).slice(0, 63);
     const version = `1.${Math.floor(r() * 50)}.0`;
     const plan = { kind: 'offering', name, declarations: `service:\n  name: ${name}\n  version: ${version}\n`, files: r() < 0.5 ? { 'producers.yaml': 'producers: []\n' } : undefined, intentDigest: 'sha256:o', notes };
@@ -35,11 +38,13 @@ describe('#706 B2: Review lists exactly what the plan warns of', () => {
     flushSync();
     d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
 
-    const want = planWarnings(notes);
+    // the oracle, written apart from the implementation: the warnings in plan order, the first of each (code, field)
+    const seen = new Set<string>(), want: PlanNote[] = [];
+    for (const n of notes) { const k = `${n.code}|${n.path}`; if (n.warning && !seen.has(k)) { seen.add(k); want.push(n); } }
     const listed = [...d.querySelectorAll('[aria-label="Before you publish"] [data-cf-check]')];
     expect(listed.map((x) => x.getAttribute('data-code')), 'the plan warnings, once each, in plan order').toEqual(want.map((n) => n.code));
     expect(/Ready to publish/.test(d.textContent ?? ''), 'Ready only when the plan warns of nothing').toBe(want.length === 0);
     expect([...d.querySelectorAll('pre.code')].map((p) => p.textContent), 'the contract the publish signs, once').toEqual([planFiles(plan)]);
-    expect(d.querySelector('[data-cf-publish]')?.textContent, 'the publish names the version the plan writes').toContain(versionOf(plan.declarations));
+    expect(d.querySelector('[data-cf-publish]')?.textContent, 'the publish names the version the plan writes').toContain(version);
   });
 });

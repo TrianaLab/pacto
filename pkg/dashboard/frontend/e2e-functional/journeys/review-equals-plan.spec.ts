@@ -2,8 +2,8 @@
 // with no certificate for the service's addresses is the plan's GatewayCertMissing warning, listed under Before you
 // publish with its code, never "found no problem"; the publish button names the version the plan writes; once signed, the
 // result reads "Published <name> <version>" with Open service and Deliver it, and the builder's draft is gone. Pinned
-// without a browser in kit/ChangeFlow.review.property.test.ts and internal/cli TestReviewEqualsPlanNotes.
-import { test, expect, open, view, publishes, LIVE, type Page } from './lib';
+// without a browser in kit/ChangeFlow.review.property.test.ts and internal/cli TestReviewEqualsPlan.
+import { test, expect, open, view, publishes, pickOwner, settled, LIVE, type Page } from './lib';
 
 const SVC = 'payments-webhooks';
 const ready = (page: Page) => expect(view(page).locator(`.cb-room .iso-n[data-name="${SVC}"]`).last()).toBeVisible({ timeout: 30_000 });
@@ -32,5 +32,28 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(res.locator('[data-cf-deliver]')).toHaveAttribute('href', `#/services/${SVC}?deliver=1`);
     await res.locator('[data-cf-open-service]').click();
     await expect(view(page).locator('[data-pd-local] li'), 'the draft is gone once it is published').toHaveCount(0, { timeout: 15_000 });
+  });
+
+  test('[UC-SERVICE-BUILD] happy: #706 B2 Review reads Ready to publish exactly when the plan warns of nothing, and the draft clears once published', async ({ page }) => {
+    test.setTimeout(300_000);
+    const name = 'e2e-706-ready';
+    await open(page, '#/build/service?env=test');
+    await view(page).locator('[data-cb-start="scratch"]').click();
+    await view(page).locator('[name="svc.name"]').fill(name); await view(page).locator('[name="svc.name"]').press('Tab');
+    await pickOwner(view(page));
+    await view(page).locator('[data-cf-review]').click();
+    const d = page.locator('[data-cf-drawer]');
+    const verdict = d.locator('[data-cf-verdict]');
+    await expect(verdict).toBeVisible({ timeout: 30_000 });
+    const warned = await d.locator('[aria-label="Before you publish"] [data-cf-check]').count();
+    expect(await verdict.getAttribute('data-cf-verdict') === 'ok', 'the verdict is ok exactly when the plan warns of nothing').toBe(warned === 0);
+    expect(/Ready to publish/.test(await d.innerText()), 'Ready only when clean').toBe(warned === 0);
+    await expect(d.locator('[data-cf-publish]')).toHaveText(`Publish ${name} 0.1.0`);
+    await publishes(page, d.locator('[data-cf-publish]'));
+    const res = view(page).locator('[data-cf-result="Published"]');
+    await expect(res.locator('.callout')).toContainText(`Published ${name} 0.1.0.`, { timeout: 30_000 });
+    await expect(res.locator('[data-cf-open-service]')).toHaveText('Open service');
+    await page.evaluate(() => { location.hash = '#/build/service?env=test'; }); await settled(page);
+    await expect(view(page).locator(`[data-cb-resume="${name}"]`), 'nothing left to continue: the draft cleared').toHaveCount(0);
   });
 });

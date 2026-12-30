@@ -40,7 +40,7 @@ func TestFieldCheckAcceptRename(t *testing.T) {
 	var renamed, kept FieldCheck
 	postJSON(t, base+"/api/field-check", map[string]any{"rule": "name", "what": "offering", "value": "pg", "path": "name", "accept": "rds-postgres"}, http.StatusOK, &renamed)
 	if len(renamed.Refusals) != 1 || renamed.Refusals[0].Code != "OfferingMismatch" || renamed.Refusals[0].Path != "name" ||
-		renamed.Refusals[0].Message != "The inferred offering offers rds-postgres, not pg." {
+		renamed.Refusals[0].Message != "The inferred offering offers rds-postgres, not pg: accept it as offering:rds-postgres." {
 		t.Fatalf("a renamed accept: %+v", renamed)
 	}
 	postJSON(t, base+"/api/field-check", map[string]any{"rule": "name", "what": "offering", "value": "rds-postgres", "path": "name", "accept": "rds-postgres"}, http.StatusOK, &kept)

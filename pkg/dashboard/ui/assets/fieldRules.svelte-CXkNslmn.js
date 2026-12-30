@@ -1,0 +1,1 @@
+import{$l as e,As as t,Ll as n,Qs as r,tu as i}from"./index-DrpOW2Gh.js";var a=i(null),o=null,s=()=>{if(!o){let t=r.fieldRules().then(n=>{o===t&&e(a,n,!0)},()=>{o===t&&(o=null)});o=t}return n(a)},c=(e,t)=>s()?.sourceFields?.[e]?.[t]?.title??t;t(t=>{t&&(e(a,null),o=null)});export{c as n,s as t};

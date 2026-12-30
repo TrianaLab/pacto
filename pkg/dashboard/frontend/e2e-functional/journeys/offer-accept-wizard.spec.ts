@@ -47,4 +47,18 @@ test.describe('UC-OFFER-ACCEPT', () => {
     await expect(page, 'Keep editing returns to Where and who, never an empty review').toHaveURL(/step=3/);
     await expect(view(page).locator('[data-cf-empty]')).toHaveCount(0);
   });
+
+  test('[UC-OFFER-ACCEPT] edge: #706 after Sign in again the publish ends on one result, and Publish is off while it runs', async ({ page }) => {
+    await open(page, '#/build/new?goal=offer&step=1&use=found%3As3-bucket', { as: 'pat' });
+    await expect(view(page).locator('.cf-card.on [data-cfpick="found|s3-bucket"]')).toBeVisible({ timeout: 15_000 });
+    for (const step of [1, 2, 3]) { await view(page).locator(`[data-cfnext="${step}"]`).click(); await settled(page); }
+    const pub = view(page).locator('[data-cf-publish]');
+    await expect(pub).toBeVisible({ timeout: 15_000 });
+    await pub.click();
+    await expect(page.locator('#pacto-signin')).toBeVisible({ timeout: 15_000 });
+    await expect(pub, 'no second Publish while the sign-in runs').toBeDisabled();
+    await page.locator('#pacto-signin').getByRole('button', { name: /^Sign in again/ }).click();
+    await expect(view(page).locator('.cf-result[role=status]'), 'one result').toHaveCount(1, { timeout: 15_000 });
+    await expect(view(page).locator('[data-cf-publish]'), 'the result replaces Publish').toHaveCount(0);
+  });
 });

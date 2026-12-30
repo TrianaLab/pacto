@@ -110,6 +110,26 @@ describe('ChangeFlow', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  // #706 (builder comprehension): a second press while the first runs (the fresh sign-in, then the write) publishes nothing:
+  // Publish is off with its reason until the result shows, so Sign in again never leaves a second Publish to click
+  it('one press publishes once, however often Publish is pressed while it runs', async () => {
+    vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
+    let land!: (v: unknown) => void;
+    const pub = vi.spyOn(api, 'blockPublish').mockReturnValue(new Promise((ok) => { land = ok; }) as never);
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'pay', ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab' }] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ service: { publishedRevision: { key: 'revision:pay@1.1.0', label: 'pay 1.1.0' } } } as never);
+    const { q, d } = put({ sentences: [{ text: 'Owner: team payments → team billing' }] });
+    q<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
+    q<HTMLButtonElement>('[data-cf-publish]')!.click(); await settle();
+    const again = q<HTMLButtonElement>('[data-cf-publish]')!;
+    expect(again.disabled || again.getAttribute('aria-disabled') === 'true', 'off while it runs').toBe(true);
+    again.click(); await settle(); again.click(); await settle();
+    land({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false }); await settle(); await settle();
+    expect(pub).toHaveBeenCalledTimes(1);
+    expect(d.querySelectorAll('[data-cf-result]').length).toBe(1);
+    expect(q('[data-cf-publish]'), 'the result replaces Publish').toBeNull();
+  });
+
   it('B1: in the browser demo the result says the change stays in this browser; a real installation says nothing of it (cold test 3)', async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', name: 'pay', declarations: 'x: 1\n', intentDigest: 'sha256:o' } as never);
     vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://demo.pacto.local/pay:1.1.0@sha256:ab', draft: false } as never);

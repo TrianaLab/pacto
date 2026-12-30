@@ -486,7 +486,11 @@ func collectErrors(result *ValidationResult, ve *jsonschema.ValidationError) {
 		result.AddError(path, "SCHEMA_VIOLATION", ve.Error()+enumSuggestion(ve.ErrorKind))
 		return
 	}
-	for _, cause := range ve.Causes {
+	// the causes in instance order, so every surface reports the same first finding (#706 B2: the schema library's
+	// order varies run to run, and a plan's refusal is its first finding)
+	causes := slices.Clone(ve.Causes)
+	slices.SortStableFunc(causes, func(a, b *jsonschema.ValidationError) int { return strings.Compare(instancePath(a), instancePath(b)) })
+	for _, cause := range causes {
 		collectErrors(result, cause)
 	}
 }

@@ -18,3 +18,11 @@ it('no ChangeFlow caller passes findings of its own', () => {
 it('a review on a page step of its own names where Keep editing goes', () => {
   expect(tags.filter(({ t }) => /\ssteps=\{false\}/.test(t) && !/\sdrawer[\s=>]/.test(t) && !/\skeep=/.test(t)).map(({ f }) => f)).toEqual([]);
 });
+
+// the builder's client copies of what the plan says (a route that serves no environment both run in, the step after publishing)
+// never reach a Review: a file that renders ChangeFlow imports none of them, and the plan's after is the next step
+it('no ChangeFlow host composes a plan finding or next step of its own', () => {
+  const hosts = [...new Set(tags.map(({ f }) => f))];
+  const copies = /\b(gatewayNote|routeWords|nextSteps|afterPublish|deliverOf)\b/;
+  expect(hosts.filter((f) => copies.test(readFileSync(join(APP, f), 'utf8').match(/<script[\s\S]*?<\/script>/)?.[0] ?? ''))).toEqual([]);
+});

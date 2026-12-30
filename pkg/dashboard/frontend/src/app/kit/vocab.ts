@@ -1,7 +1,8 @@
 // One signature vocabulary for every page (code-quality D5): only a verified signature is fine. Unsigned is unknown, a
 // signer nobody trusts is a warning, and a dangling referrer or a signature that does not match is an error.
 import GATES from '../../lib/generated/gates.json' with { type: 'json' };
-import NAMES from '../../lib/generated/names.json' with { type: 'json' };
+// named imports, so the first load carries only the glossary parts the pages read (banned is the copy checks' alone)
+import { aliases as NAME_ALIASES, synonyms as NAME_SYNONYMS, banned as NAME_BANNED } from '../../lib/generated/names.json';
 import { builderHref, DOOR_TITLE } from './doors.ts';
 import { markOf } from '../data/states.ts';
 export type Sig = [tone: string, word: string];
@@ -190,7 +191,7 @@ export const LEXICON = {
 // lexicon entry that replaced it. A glossary row's name and its retired words' search words come from the glossary's
 // names (pkg/glossary, mirrored in names.json); the rest are this lexicon's own words that name no glossary concept.
 export const ALIASES: Record<string, keyof typeof LEXICON> = {
-  ...(NAMES.aliases as Record<string, keyof typeof LEXICON>),
+  ...(NAME_ALIASES as Record<string, keyof typeof LEXICON>),
   environment: 'step', 'promotion order': 'ladder', path: 'ladder',
   blocked: 'waiting', attention: 'todo', approver: 'whoApproves',
   level: 'pactoMode', mode: 'pactoMode', inferred: 'foundRunning', unmanaged: 'foundRunning', consumer: 'usedBy', dependency: 'uses', caller: 'calledBy',
@@ -210,13 +211,14 @@ export const SCOPE_WORDS = { label: 'Showing', all: 'Everything' } as const;
 // The synonyms a person may search with but no screen says (W29, RC42): each is an alias of the one glossary term above,
 // and glossary-copy.test.ts fails a component whose copy uses one, so one setting or action never has two names.
 // The retired names among them come from the glossary's names (names.json synonyms).
-export const SYNONYMS: readonly string[] = [...NAMES.synonyms, 'autonomy gate', 'detach', 'disconnect', 'apiserver'];
+export const SYNONYMS: readonly string[] = [...NAME_SYNONYMS, 'autonomy gate', 'detach', 'disconnect', 'apiserver'];
 
 // The words the lexicon replaces (#600 M16 phase 2). platform-words.test.ts snapshots this list, so removing a ban shows
 // up in review, and e2e/lexicon.spec.ts fails a demo route that renders one. The retired names come first, from the
 // glossary's names (pkg/glossary, names.json banned: the words its copy checks hold); the rest are this lexicon's own.
-export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
-  ...NAMES.banned.map((b) => [b.rule, new RegExp(b.word, b.flags)] as const),
+// (a pure call: only the copy checks read it, so it never ships in the first load)
+export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = /* @__PURE__ */ ((): (readonly [string, RegExp])[] => [
+  ...NAME_BANNED.map((b) => [b.rule, new RegExp(b.word, b.flags)] as const),
   ['mock', /\bmock-?ups?\b/i],
   ['confirm-placement', /\bconfirm (?:placement|perf)\b/i],
   ['dri', /\bDRIs?\b/],
@@ -230,7 +232,7 @@ export const BANNED: readonly (readonly [rule: string, re: RegExp])[] = [
   ['to-decide', /(?<!To )\bDecide \d/],
   // R10-24 (RC42): the person's own requests are Your requests, the way every other surface addresses the reader
   ['your-requests', /\bMy requests\b/],
-];
+])();
 // A gate's id (pacto.errorbudget, pacto.provisionTarget): a machine string the copy names in words. pacto.yaml, pacto.lock,
 // pacto.json, pacto.run and hosts such as pacto.trianalab.io or demo.pacto.local are no gate.
 export const GATE_ID = /(?<![\w.\/-])pacto\.(?!(?:ya?ml|lock|json|run)\b)([a-z][a-zA-Z]*)\b(?!\.[a-z])/;

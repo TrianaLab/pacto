@@ -33,6 +33,36 @@ func TestNoteWarningIsServed(t *testing.T) {
 	}
 }
 
+// TestEveryNonInfoNoteWarns (#706 B2): a rendered note warns for every code
+// that is no info code (a write, a person or a code the catalog lacks), and
+// an info note only when the catalog marks it a warning: Review and pacto
+// block plan read this one flag, so a refusal-family note is never quiet.
+func TestEveryNonInfoNoteWarns(t *testing.T) {
+	codes := []refusal.Code{"NotInTheCatalog"}
+	for _, e := range refusal.Catalog() {
+		codes = append(codes, e.Code)
+	}
+	for _, c := range codes {
+		e, ok := refusal.Lookup(c)
+		want := !ok || e.Family != refusal.FamilyInfo || e.Warning
+		if got := Readable(Note{Code: c}).Warning; got != want {
+			t.Errorf("a note of %s warns %v, want %v", c, got, want)
+		}
+	}
+	if !Readable(Note{Code: refusal.OwnerRequired}).Warning {
+		t.Error("a missing owner is quiet")
+	}
+}
+
+// TestPlanNotesOnceEach (#706 B2): a plan lists each (code, field) once.
+func TestPlanNotesOnceEach(t *testing.T) {
+	got := uniqueNotes([]Note{{Code: refusal.NoBackup, Path: "a"}, {Code: refusal.NoBackup, Path: "a", Message: "again"}, {Code: refusal.NoBackup, Path: "b"},
+		{Message: "x"}, {Message: "y"}, {Message: "x"}})
+	if len(got) != 4 || got[1].Path != "b" || got[3].Message != "y" {
+		t.Fatalf("%+v", got)
+	}
+}
+
 // TestTouches: a change touches the paths it sets, above and below them;
 // one that sets none touches every path.
 func TestTouches(t *testing.T) {

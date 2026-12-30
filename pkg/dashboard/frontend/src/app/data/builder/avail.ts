@@ -15,3 +15,10 @@ export function availChanges(map: PlatformMap, avail: Record<string, string[]> |
   const md = availDraft(map, avail), G = edGraph(map, md);
   return mapChanges(G, md, () => [], mapYaml(G, md), origin) as BlockChangeBody[];
 }
+// renameAvail (#706): the availability edits with the offering they hold renamed from one name to another, so the picks
+// belong to the draft and follow its one name: a rename never leaves the old name in an environment list, and renaming
+// back never wipes the picks
+export function renameAvail(avail: Record<string, string[]> | undefined, from: string, to: string): Record<string, string[]> | undefined {
+  if (!avail || !from || !to || from === to) return avail;
+  return Object.fromEntries(Object.entries(avail).map(([env, offs]) => [env, [...new Set(offs.map((o) => (o === from ? to : o)))]]));
+}

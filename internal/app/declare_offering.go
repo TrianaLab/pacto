@@ -18,6 +18,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/trianalab/pacto/v5/internal/fleetsrc"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/envoffering"
@@ -120,9 +121,8 @@ func (pl *declarePlanner) contribution(ctx context.Context) (*contract.Bundle, e
 	if why := contract.ContributionRefusal(b, rec); err != nil || why != "" {
 		return nil, refusal.New(refusal.OfferingSourceInvalid, "--from", "The revision "+repo+"@"+digest+" is no contribution: "+cmp.Or(why, fmt.Sprint(err)))
 	}
-	if o := b.Contract.Service.Offering; o != pl.offer && pl.req.Adapter == nil {
-		return nil, refusal.New(refusal.OfferingMismatch, "--from", "The revision "+repo+"@"+digest+" offers "+cmp.Or(o, "nothing")+", not "+pl.offer+
-			": accept it as offering:"+cmp.Or(o, "<name>"))
+	if r := block.OfferingNameMismatch("--from", "revision "+repo+"@"+digest, b.Contract.Service.Offering, pl.offer); r != nil && pl.req.Adapter == nil {
+		return nil, r
 	}
 	pl.offeringFrom = contract.OfferingInferredFrom(producer, b.Contract.Service.Name, digest)
 	pl.clusterInferred = rec != nil && slices.ContainsFunc(rec.Fields, func(f contract.Inferred) bool { return f.Field == envoffering.InferredField })
@@ -282,8 +282,8 @@ func (pl *declarePlanner) offeringFolder() error {
 	if err != nil {
 		return err
 	}
-	if o := b.Contract.Service.Offering; o != pl.offer {
-		return refusal.New(refusal.OfferingMismatch, "--dir", "the folder offers "+cmp.Or(o, "nothing")+", not "+pl.offer)
+	if r := block.OfferingNameMismatch("--dir", "folder", b.Contract.Service.Offering, pl.offer); r != nil {
+		return r
 	}
 	raw := setServiceKeys(b.RawYAML, map[string]*yaml.Node{"name": {Kind: yaml.ScalarNode, Value: pl.offer}})
 	if pl.req.Owner != "" {

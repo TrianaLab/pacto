@@ -735,6 +735,7 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 	for i, n := range p.Notes {
 		p.Notes[i] = Readable(n) // every note, refused plan or not, reads the same on every surface
 	}
+	p.Notes = uniqueNotes(p.Notes)
 	if r, ok := refusal.As(err); ok && len(p.Refusals) == 0 {
 		p.Refusals = []refusal.Refusal{*r} // every refused plan carries its refusal, so every surface gates on one field (RC80)
 	}
@@ -746,6 +747,24 @@ func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
 		p.Change = p.Change.Redacted()
 	}
 	return p, err
+}
+
+// uniqueNotes is notes with each (code, field) once, the first kept: pacto
+// block plan prints and Review lists one plan's notes, so neither repeats a
+// finding (#706 B2). A note with no code is told apart by its words.
+func uniqueNotes(notes []Note) []Note {
+	seen := map[[3]string]bool{}
+	return slices.DeleteFunc(notes, func(n Note) bool {
+		k := [3]string{string(n.Code), n.Path}
+		if n.Code == "" {
+			k[2] = n.Message
+		}
+		if seen[k] {
+			return true
+		}
+		seen[k] = true
+		return false
+	})
 }
 
 // withPersonNotes is notes with one note for every code of needsPerson
@@ -1818,6 +1837,19 @@ func ociRef(v any) any {
 func ParseRef(s string) Ref {
 	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(s))
 	return Ref{Repo: repo, Version: tag, Digest: digest}
+}
+
+// OfferingNameMismatch is the one refusal of an offering accepted under a
+// name its source does not offer: the source (a found revision, a folder,
+// named in words after "The")
+// offers offers, and the offering accepting it is named name; nil when they
+// agree. The accept planners and the dashboard's name field ask it, so a
+// rename is refused with one code and one sentence everywhere (#706).
+func OfferingNameMismatch(path, source, offers, name string) *refusal.Refusal {
+	if offers == name {
+		return nil
+	}
+	return refusal.New(refusal.OfferingMismatch, path, "The "+source+" offers "+cmp.Or(offers, "nothing")+", not "+name+": accept it as offering:"+cmp.Or(offers, "<name>"))
 }
 
 // OwnerRequiredFirst is the one refusal of a block's first version that names no owner team, at the change's owner

@@ -55,11 +55,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     const add = view(page).locator('[data-cb-addbackup]');
     if (await add.count()) await add.click();
     const d = await review(page);
-    const next = d.locator('[data-cf-nextstep="after-publish"]');
-    // R13-14 (RC64): delivery is said once, in What changes; the next step says what follows once the version runs
-    await expect(next).toContainText(/Once \d+\.\d+\.\d+ runs, payments-webhooks uses postgresql/, { timeout: 20_000 });
-    await expect(d.locator('[data-cf-version]'), 'one delivery sentence').toContainText('Publishing does not deliver it');
-    if (await add.count()) await expect(next).toContainText('backups start, a restore can return to one of its backups');
+    // #706 B2: the next step is the plan's own (plan.after), which says once that publishing does not deliver
+    await expect(d.locator('[data-cf-nextstep]').first()).toBeVisible({ timeout: 20_000 });
+    await expect.poll(async () => ((await d.innerText()).match(/Publishing does not deliver/g) ?? []).length, { message: 'one delivery sentence' }).toBe(1);
     // R18-26a, R15-fields: the connection Secret the app must read is the plan's warning (ConnectionSecretUnread), never the
     // after-publish step again
     await expect(d.locator('[data-cf-check="ConnectionSecretUnread"]'), 'the step after publishing is no finding').not.toContainText('Once ');

@@ -22,7 +22,7 @@
   import { planFiles, unreadOf } from '../../data/changeFlow.ts';
   import { createBlockFlow } from '../../data/blockFlow.svelte.ts';
   import { planChange } from '../../data/flows/reads.ts';
-  import { availChanges } from '../../data/builder/avail.ts';
+  import { availChanges, renameAvail } from '../../data/builder/avail.ts';
   import { cfRepick, cfSteps, cfFoundWhere, writtenMapSaid } from '../../data/builder/reads.ts';
   import { proposalOf } from '../../kit/propose.ts';
   import { FieldCheck, ruleCheck } from '../../kit/fieldCheck.svelte.ts';
@@ -290,6 +290,9 @@
   const railAny = $derived(wv.reasons.some((r) => shows(r.field)) || !!planShown.length);
 
   const nm = $derived(d.name || '<name>');
+  // #706: the environment picks belong to the draft, so a rename carries them to the new name (data/builder/avail renameAvail)
+  let availName = '';
+  $effect(() => { const to = d.name ?? ''; if (to && availName && to !== availName) { const from = availName; untrack(() => { d.availEdits = renameAvail(d.availEdits, from, to); }); } if (to) availName = to; });
   const code = $derived<CodeSpec | null>(builds ? { title: `${k === "golden-path" ? "golden path" : kind} ${d.name || "draft"}`, ref: '', cmd: `pacto block plan ${kind}/${nm}`, mcp: 'pacto_block_plan',
     files: [{ name: `${d.name || 'draft'}.yaml`, kind: plan?.declarations ? 'declarations the plan publishes' : 'the change the plan sends', text: cfYaml(d, plan ? planFiles(plan) : undefined) }] } : null);
   const ownSpec = $derived(promptOf({ kind: 'offering (draft)', name: d.name || 'a new offering', goal: 'Help me offer something to teams in Pacto: find out whether it is already packaged and draft the offering', ev: ['I am not a platform engineer; explain each choice in plain words.'], cmd: 'pacto block plan -f draft.yaml', mcp: 'pacto_block_list, then pacto_block_plan',

@@ -6,6 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/dashboard/productview"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -62,10 +63,10 @@ func (s *Server) registerFieldCheck(api huma.API) {
 			held = known
 		}
 		refusals := append([]refusal.Refusal{}, validation.CheckField(b.Rule, path, b.What, b.Value, held...)...)
-		// an offering accepted from a found revision is named as the revision offers it: a rename is refused here as the
-		// accept plan refuses it, with the same code (#706)
-		if b.Rule == validation.RuleName && b.Accept != "" && b.Value != b.Accept && len(refusals) == 0 {
-			refusals = append(refusals, *refusal.New(refusal.OfferingMismatch, path, "the inferred offering offers "+b.Accept+", not "+b.Value))
+		// an offering accepted from a found revision is named as the revision offers it: a rename is refused here by the
+		// accept planners' one rule (block.OfferingNameMismatch), with the same code and words (#706)
+		if r := block.OfferingNameMismatch(path, "inferred offering", b.Accept, b.Value); b.Rule == validation.RuleName && b.Accept != "" && r != nil && len(refusals) == 0 {
+			refusals = append(refusals, *r)
 		}
 		return &fieldCheckOutput{Body: FieldCheck{Refusals: refusals}}, nil
 	})
