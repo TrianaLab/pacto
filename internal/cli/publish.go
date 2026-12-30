@@ -89,7 +89,7 @@ func newPublishCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorde
 				err = proposePublished(cmd, d, ns, stage, res, timeout, format)
 			}
 			if plan {
-				if werr := writePlanOut(cmd, res); werr != nil {
+				if werr := emitPlan(cmd, format, res, versionChange("version", res.Plan.Baseline, res.Plan.Version)); werr != nil {
 					return werr
 				}
 			}

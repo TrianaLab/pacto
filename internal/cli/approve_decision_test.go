@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -58,10 +59,19 @@ func TestEveryPrintedApproveSaysTheDecision(t *testing.T) {
 	}
 }
 
-// TestValidateNextRunsAsPrinted: each step app.NextAfterValid prints after
-// a valid contract is a command of the tree whose flags and arguments parse.
-func TestValidateNextRunsAsPrinted(t *testing.T) {
-	for _, next := range []string{app.NextAfterValid("svc", true), app.NextAfterValid("svc", false)} {
+// TestValidateNextFollowsState: the three states give the three next steps
+// app.NextAfterValid prints after a valid contract, and each is a command of
+// the tree whose flags and arguments parse.
+func TestValidateNextFollowsState(t *testing.T) {
+	steps := []string{
+		app.NextAfterValid("svc", app.NextState{TargetFlags: "--k8s", GitBase: "origin/main"}),
+		app.NextAfterValid("svc", app.NextState{GitBase: "origin/main"}),
+		app.NextAfterValid("svc", app.NextState{}),
+	}
+	if want := []string{"pacto impact --running svc --k8s", "pacto impact origin/main:svc svc --local .", "pacto ci init"}; !slices.Equal(steps, want) {
+		t.Fatalf("got %q, want %q", steps, want)
+	}
+	for _, next := range steps {
 		root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
 		cmd, rest, err := root.Find(strings.Fields(strings.TrimPrefix(next, "pacto ")))
 		if err == nil {

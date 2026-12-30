@@ -135,7 +135,8 @@ func TestDeliveryPlanMemberMode(t *testing.T) {
 	e.answer(t, us, delivery.RequestOutcome{Request: e.ask(t, us.uid), State: delivery.RequestConcluded, Outcome: delivery.Rejected,
 		Published: "pacto.published: no publisher signature for billing", Operation: &delivery.RequestedOperation{Namespace: "billing", Name: "billing-req-77"}})
 	out, _, err := e.delivery(t, memberArgs("plan", memberDigest)...)
-	want := "placement: eu-prod, us-prod (confirmed by " + alice + ")\n" +
+	want := "changes: us-prod.version: unknown -> " + memberDigest + "\n" +
+		"placement: eu-prod, us-prod (confirmed by " + alice + ")\n" +
 		"eu-prod (aaaa0000): applied sha256:5e1f00000000… billing/billing-prod-req-0123456789 (Succeeded) as of <t>\n" +
 		"us-prod (bbbb0000): refused sha256:5e1f00000000… billing/billing-req-77 (Rejected: pacto.published: no publisher signature for billing) as of <t>\n" +
 		"as of <t> (complete)\n" +

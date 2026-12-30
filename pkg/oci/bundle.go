@@ -390,6 +390,9 @@ func extractTar(r io.Reader) (fs.FS, error) {
 			return nil, fmt.Errorf("failed to read tar entry: %w", err)
 		}
 
+		if header.Typeflag == tar.TypeXGlobalHeader {
+			continue // metadata for the whole archive (git archive's commit id), no file
+		}
 		entries++
 		if entries > maxEntries {
 			return nil, fmt.Errorf("tar has too many entries (>%d)", maxEntries)

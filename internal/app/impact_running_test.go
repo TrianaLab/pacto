@@ -673,3 +673,18 @@ func TestImpactRunningGuessedLinkIsUnread(t *testing.T) {
 		t.Fatalf("refs %v excluded %v unread %v", refs, excluded, lines)
 	}
 }
+
+// TestImpactRunningNoSourceIsUnread (product review #706, W6b.7): with no
+// source of what runs configured, nothing was read, so the answer is
+// RUNNING_UNREAD and names the flags that add one, never a first version.
+func TestImpactRunningNoSourceIsUnread(t *testing.T) {
+	t.Parallel()
+	dir := writeTestBundle(t)
+	res, err := NewService(nil, nil).ImpactRunning(context.Background(), ImpactOptions{NewPath: dir, Fleet: FleetOptions{Index: IndexNone, LocalRoots: []string{dir}}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Gate != impact.GateUnverified || res.GateCode() != impact.GateCodeRunningUnread || !slices.Contains(res.Running.Unread, NoTargetSourceLine) {
+		t.Fatalf("gate %s %s %q running %+v", res.Gate, res.GateCode(), res.GateReason, res.Running)
+	}
+}

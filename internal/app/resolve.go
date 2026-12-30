@@ -135,6 +135,9 @@ func dirBase(dir string) string {
 
 // readLocalBundle reads and parses a local contract directory, uncompleted.
 func readLocalBundle(dir string) (*contract.Bundle, error) {
+	if rev, folder, ok := gitRevisionRef(dir); ok {
+		return readGitBundle(rev, folder)
+	}
 	filePath, bundleDir, err := resolveLocalPath(dir)
 	if err != nil {
 		return nil, err

@@ -38,18 +38,19 @@ func TestValidateStages_Pass(t *testing.T) {
 	if r.Stages[9].Reason != "not requested (--closure)" || r.Stages[1].Reason != "no pacto.lock" || r.Stages[7].Reason != "no dependency declares requires" {
 		t.Errorf("skip reasons = %q, %q, %q", r.Stages[9].Reason, r.Stages[1].Reason, r.Stages[7].Reason)
 	}
-	if r.File != filepath.Join(dir, "pacto.yaml") || r.Next != "pacto impact --running "+dir {
+	if r.File != filepath.Join(dir, "pacto.yaml") || r.Next != "pacto impact --running "+dir+" --k8s" {
 		t.Errorf("file = %q, next = %q", r.File, r.Next)
 	}
 }
 
 // TestValidateNextFollowsState (product review #706, C6): a valid
 // contract's next step follows what is configured: with a kube context,
-// judge it against what runs; with no source of what runs, add Pacto to CI.
+// judge it against what runs; in a git checkout, against the base revision
+// (TestGitRevisionRefReadsTheCommittedBundle); else add Pacto to CI.
 func TestValidateNextFollowsState(t *testing.T) {
 	dir := writeTestBundle(t)
 	t.Setenv(EvidenceSourceEnv, "")
-	for current, want := range map[string]string{"kind": "pacto impact --running " + dir, "": "pacto ci init"} {
+	for current, want := range map[string]string{"kind": "pacto impact --running " + dir + " --k8s", "": "pacto ci init"} {
 		svc := NewService(nil, nil)
 		svc.sys.kubeContext = func() string { return current }
 		if r, err := svc.Validate(context.Background(), ValidateOptions{Path: dir}); err != nil || r.Next != want {
@@ -59,7 +60,7 @@ func TestValidateNextFollowsState(t *testing.T) {
 	t.Setenv(EvidenceSourceEnv, "https://evidence.example")
 	svc := NewService(nil, nil)
 	svc.sys.kubeContext = func() string { return "" }
-	if r, _ := svc.Validate(context.Background(), ValidateOptions{Path: dir}); r.Next != "pacto impact --running "+dir {
+	if r, _ := svc.Validate(context.Background(), ValidateOptions{Path: dir}); r.Next != "pacto impact --running "+dir+" --evidence-url https://evidence.example" {
 		t.Errorf("an Evidence Server: next %q", r.Next)
 	}
 }

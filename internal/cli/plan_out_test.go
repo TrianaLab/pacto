@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,6 +12,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -53,21 +55,69 @@ func TestEveryPlanCommandSavesWithOut(t *testing.T) {
 	}
 }
 
-// TestPlanOutWritesTheJSONAnswer: --out holds the plan as --output-format
-// json prints it, and the command still prints its text view.
-func TestPlanOutWritesTheJSONAnswer(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "plan.json")
-	cmd := &cobra.Command{Use: "plan"}
-	addPlanOut(cmd)
-	var errOut strings.Builder
-	cmd.SetErr(&errOut)
-	if err := cmd.Flags().Set("out", file); err != nil {
-		t.Fatal(err)
+// planFixtures run every command addPlanOut covers over a fixture: its
+// deps and its arguments, the --out file added by the test.
+func planFixtures(t *testing.T) map[string]func() (deps, []string) {
+	var got app.PublishOptions
+	return map[string]func() (deps, []string){
+		"pacto ci": func() (deps, []string) { return defaultDeps(), []string{"ci", ciRepo(t), "--registry", "127.0.0.1:1/acme"} },
+		"pacto publish": func() (deps, []string) {
+			return publishDeps(&publish.Result{Plan: publishPlan(true)}, nil, &got), []string{"publish", "--plan", "--revision", "r", "-p", "svc"}
+		},
+		"pacto delivery plan": func() (deps, []string) {
+			return deliveryDeps("alice", nil), []string{"delivery", "plan", "-n", "prod", "--stage", "payments-prod", "--to", cliB}
+		},
+		"pacto delivery undo": func() (deps, []string) {
+			return deliveryDeps("alice", nil), []string{"delivery", "undo", "-n", "prod", "held"}
+		},
 	}
-	if err := writePlanOut(cmd, map[string]int{"rows": 2}); err != nil {
-		t.Fatal(err)
+}
+
+// TestEveryPlanPrintsChanges (product review #706, M1): every command that
+// saves a plan with --out, run over a fixture, prints a changes: line in
+// text and writes the plan it printed as JSON to the --out file.
+func TestEveryPlanPrintsChanges(t *testing.T) {
+	ciEnvOff(t)
+	statsOff(t)
+	fixtures := planFixtures(t)
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
+	var walk func(c *cobra.Command)
+	walk = func(c *cobra.Command) {
+		for _, sub := range c.Commands() {
+			walk(sub)
+		}
+		if f := c.Flags().Lookup("out"); f == nil || f.Usage != planOutUsage {
+			return
+		}
+		fixture, ok := fixtures[c.CommandPath()]
+		if !ok {
+			t.Errorf("%s saves a plan with --out and has no fixture in planFixtures", c.CommandPath())
+			return
+		}
+		delete(fixtures, c.CommandPath())
+		d, args := fixture()
+		file := filepath.Join(t.TempDir(), "plan.json")
+		out, _, _ := runRoot(t, d, nil, append(args, "--out", file)...)
+		if !strings.Contains(out, "changes: ") {
+			t.Errorf("%s prints no changes: line:\n%s", c.CommandPath(), out)
+		}
+		var saved map[string]any
+		if b, err := os.ReadFile(file); err != nil || json.Unmarshal(b, &saved) != nil || len(saved) == 0 {
+			t.Errorf("%s --out wrote no plan: %v %q", c.CommandPath(), err, b)
+		}
 	}
-	if b, _ := os.ReadFile(file); string(b) != "{\n  \"rows\": 2\n}\n" || errOut.String() != "wrote "+file+"\n" {
-		t.Errorf("wrote %q, said %q", b, errOut.String())
+	walk(root)
+	for path := range fixtures {
+		t.Errorf("planFixtures names %s, which takes no --out", path)
+	}
+}
+
+// TestPlanChangesSayNone: a plan that changes nothing says so.
+func TestPlanChangesSayNone(t *testing.T) {
+	var b strings.Builder
+	printPlanChanges(&b, versionChange("version", "1.0.0", "1.0.0"))
+	printPlanChanges(&b, versionChange("version", "", "1.0.0"))
+	if b.String() != "changes: none\nchanges: version: (not set) -> 1.0.0\n" {
+		t.Errorf("%q", b.String())
 	}
 }

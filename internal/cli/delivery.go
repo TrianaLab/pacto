@@ -392,7 +392,7 @@ func newDeliveryPlanCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 			if err != nil {
 				return err
 			}
-			if err := writePlanOut(cmd, plan); err != nil {
+			if err := emitPlan(cmd, v.GetString(outputFormatKey), plan, planChanges(&plan)); err != nil {
 				return err
 			}
 			return formatResult(cmd, v.GetString(outputFormatKey), plan, func() error {
@@ -463,6 +463,28 @@ func printVerdict(w io.Writer, indent string, v delivery.Verdict) {
 	if v.Cause != "" {
 		_, _ = fmt.Fprintf(w, "%s    cause: %s\n", indent, v.Cause)
 	}
+}
+
+// planChanges is what a delivery plan changes: the version its Stage runs,
+// or on a member plan the version of each member not yet running it (the
+// version a member runs before is unknown unless it applied one); none for
+// no plan.
+func planChanges(p *delivery.PlanAnswer) []block.FieldChange {
+	switch {
+	case p == nil:
+		return nil
+	case p.Members != nil:
+		var out []block.FieldChange
+		for _, m := range p.Members.Members {
+			was := "unknown"
+			if m.State == "applied" || m.State == "concluded" {
+				was = m.Digest
+			}
+			out = append(out, versionChange(m.Name+".version", was, p.Members.Digest)...)
+		}
+		return out
+	}
+	return versionChange("version", p.From, p.To)
 }
 
 func printPlan(w io.Writer, p delivery.PlanAnswer) {
@@ -1420,7 +1442,7 @@ func newDeliveryUndoCommand(v *viper.Viper, d deps) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := writePlanOut(cmd, u); err != nil {
+			if err := emitPlan(cmd, v.GetString(outputFormatKey), u, planChanges(u.Plan)); err != nil {
 				return err
 			}
 			return formatResult(cmd, v.GetString(outputFormatKey), u, func() error {

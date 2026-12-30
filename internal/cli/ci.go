@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/ci"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/impact"
@@ -124,7 +125,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 				q.Gate, q.Exit, q.Reason = gate, code, reason
 				printed = &q
 			}
-			if err := writePlanOut(cmd, printed); err != nil {
+			if err := emitPlan(cmd, v.GetString(outputFormatKey), printed, ciChanges(printed)); err != nil {
 				return err
 			}
 			if err := printCI(cmd, svc, v.GetString(outputFormatKey), printed, row, results[explain], root, bundles); err != nil {
@@ -310,6 +311,17 @@ func explainRow(p *ci.Plan, service string) (*ci.Row, error) {
 }
 
 // printCI writes the plan, or the one row --explain names, in format.
+// ciChanges is what a CI plan changes: the version of every changed service.
+func ciChanges(p *ci.Plan) []block.FieldChange {
+	var out []block.FieldChange
+	for _, r := range p.Rows {
+		if r.Changed == "yes" {
+			out = append(out, versionChange(r.Service+".version", r.Baseline, r.Next)...)
+		}
+	}
+	return out
+}
+
 func printCI(cmd *cobra.Command, svc *app.Service, format string, p *ci.Plan, row *ci.Row, res *impact.Result, root string, bundles map[string]*contract.Bundle) error {
 	w := cmd.OutOrStdout()
 	text := func() error { ci.Text(w, p); return nil }

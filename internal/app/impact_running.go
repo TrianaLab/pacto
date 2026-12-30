@@ -17,6 +17,11 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/override"
 )
 
+// NoTargetSourceLine is the unread line of an impact --running with no
+// source of what runs configured: its answer is RUNNING_UNREAD, never a
+// first version.
+const NoTargetSourceLine = "no source of what runs is configured: pass --k8s, --context, --target-state, --target-snapshot or --evidence-url"
+
 // MaxRunningRevisions bounds the running revisions one --running answer
 // judges. ponytail: each is a pull and an analysis; more are listed unread
 // (so the answer never clears) and never judged. Raise it when a service
@@ -47,6 +52,9 @@ func (s *Service) ImpactRunning(ctx context.Context, opts ImpactOptions, snap *f
 		opts.Fleet.indexSrc, _ = s.consumerIndex(opts, newBundle)
 	}
 	opts, look, derived := s.deriveTargetSnapshot(ctx, opts)
+	// No source of what runs, by flag or in code: nothing was read, which
+	// is not a first version (product review #706, W6b.7).
+	noTargets := snap == nil && !derived && !opts.Fleet.hasTargetInput() && len(opts.Fleet.extraSources) == 0
 	if snap == nil || derived {
 		if snap, err = s.Fleet(ctx, opts.Fleet); err != nil {
 			return nil, fmt.Errorf("build fleet snapshot: %w", err)
@@ -66,6 +74,9 @@ func (s *Service) ImpactRunning(ctx context.Context, opts ImpactOptions, snap *f
 		// Nothing can be excluded, so a running revision may be the new one
 		// judged against itself: the answer never clears.
 		unread = append(unread, "the registry did not say which digest "+opts.NewPath+" names, so a running revision may be the new one")
+	}
+	if noTargets {
+		unread = append(unread, NoTargetSourceLine)
 	}
 	opts.newRevisionRuns = len(excluded) > 0
 	// The analysis may rebuild the snapshot (an index, a missing service):

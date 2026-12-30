@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/discover"
 	"github.com/trianalab/pacto/v5/internal/pactify"
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/diff"
 	"github.com/trianalab/pacto/v5/pkg/doc"
@@ -947,8 +948,14 @@ func addPlanOut(cmd *cobra.Command) {
 	cmd.Flags().String("out", "", planOutUsage)
 }
 
-// writePlanOut writes plan to the --out file, when there is one.
-func writePlanOut(cmd *cobra.Command, plan any) error {
+// emitPlan is the one ending of every command addPlanOut covers: it
+// writes plan to the --out file, when there is one, and in text prints the
+// plan's field-level changes before its summary (product review #706, M1).
+// JSON and markdown (a PR comment) stay the document alone.
+func emitPlan(cmd *cobra.Command, format string, plan any, changes []block.FieldChange) error {
+	if format == "text" {
+		printPlanChanges(cmd.OutOrStdout(), changes)
+	}
 	file, _ := cmd.Flags().GetString("out")
 	if file == "" {
 		return nil
@@ -961,6 +968,26 @@ func writePlanOut(cmd *cobra.Command, plan any) error {
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "wrote %s\n", file)
 	}
 	return err
+}
+
+// printPlanChanges is the one printer of what a plan changes: a changes: line
+// per field (printFieldChange), "changes: none" when nothing does.
+func printPlanChanges(w io.Writer, changes []block.FieldChange) {
+	if len(changes) == 0 {
+		_, _ = fmt.Fprintln(w, "changes: none")
+	}
+	for _, f := range changes {
+		printFieldChange(w, f)
+	}
+}
+
+// versionChange is the change of one versioned thing from was to now, none
+// when they are the same.
+func versionChange(key, was, now string) []block.FieldChange {
+	if was == now {
+		return nil
+	}
+	return block.FieldChangesOf(map[string]any{key: was}, map[string]any{key: now})
 }
 
 func printJSON(cmd *cobra.Command, v any) error {
