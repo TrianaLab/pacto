@@ -10,6 +10,7 @@
   const tokenDocs = () => docsAt('integrations/kubernetes/access-and-security.md', 'token-sign-in');
   import { consumeSignInLink } from '../lib/signInLink.ts';
   import { form, formResult, required } from './kit/validation.ts';
+  import Act from './kit/Act.svelte';
 
   let hash = $state(location.hash);
   const s = $derived(session.data);
@@ -34,6 +35,8 @@
 
   async function signInWithToken(e: SubmitEvent) {
     e.preventDefault();
+    // the submit stays enabled while it signs in (kit/Act busy): a second press while busy sends nothing
+    if (busy) return;
     busy = true;
     error = '';
     linkExpired = false;
@@ -58,7 +61,7 @@
       <label for="signin-token">Kubernetes token</label>
       <input id="signin-token" data-field="token" type="password" autocomplete="off" spellcheck="false" bind:value={token} required aria-describedby="signin-token-hint" />
       <p id="signin-token-hint" class="more">For a ServiceAccount, run <code>kubectl create token &lt;service-account&gt; -n &lt;namespace&gt; --audience pacto-dashboard</code>. A ServiceAccount reads the fleet only. For yourself, use the token your cluster's provider gives kubectl. <a href={tokenDocs()} target="_blank" rel="noopener noreferrer">How to get a token</a></p>
-      <button type="submit" class="btn" data-form-busy={busy ? 'true' : undefined} disabled={busy || !token.trim()}>Sign in with a token</button>
+      <Act action="local" type="submit" class="btn" {busy}>Sign in with a token</Act>
       {#if linkExpired}<p class="signin-err" role="alert" data-testid="sign-in-link-expired">link expired, run the command again</p>{/if}
       {#if error}<p class="signin-err" role="alert">{error}</p>{/if}
     </form>

@@ -53,7 +53,7 @@ export function form(node: HTMLElement, v: Validation) {
     node.dataset.form = cur.ok ? 'ok' : 'refused';
     const uses = [...node.querySelectorAll<HTMLButtonElement | HTMLAnchorElement>('[data-form-uses], button[type=submit]')];
     for (const u of uses) {
-      if (u instanceof HTMLButtonElement) u.disabled = !cur.ok || u.dataset.formBusy === 'true';
+      if (u instanceof HTMLButtonElement) u.disabled = !cur.ok;
       // a check still running is a moment's wait: the control says it is busy (aria-busy) while it holds
       if (cur.why === CHECKING) { u.setAttribute('aria-busy', 'true'); u.dataset.formChecking = ''; } else if ('formChecking' in u.dataset) { delete u.dataset.formChecking; u.removeAttribute('aria-busy'); }
       else if (!cur.ok) u.setAttribute('aria-disabled', 'true'); else u.removeAttribute('aria-disabled');

@@ -39,7 +39,8 @@ describe('kit DelMenu', () => {
       const g = await show(gpDel('go-http', ['a', 'b'], GS2, '1.2.0'));
       expect(g.querySelector('[data-ask], [data-owner], [data-del-ask]'), 'no ask while it loads').toBeNull();
       const b = g.querySelector<HTMLButtonElement>('[data-del="retire-mgp:go-http"]')!;
-      expect([b.disabled, b.getAttribute('aria-busy')]).toEqual([true, 'true']);
+      // busy, never disabled (busy.notDisabled.arch.test.ts): a press while the answer loads is kept, not dropped
+      expect([b.disabled, b.getAttribute('aria-busy')]).toEqual([false, 'true']);
     } finally { g0.__pactoTestMay = was; session.data = sd; session.loaded = sl; }
   });
   it('retiring a golden path publishes the plan reviewed and the page reads again without waiting for the poll', async () => {
