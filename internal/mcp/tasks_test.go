@@ -50,7 +50,7 @@ func TestEveryBuilderTaskIsReachable(t *testing.T) {
 // taskSurfaceDefects lists how the surfaces fail to name builder task task.
 func taskSurfaceDefects(task tasks.Task, ctxText string) []string {
 	var out []string
-	if !tasks.IsTool(task.Tool) {
+	if !isTool(task.Tool) {
 		out = append(out, fmt.Sprintf("%s: %s is in no tool family", task.Name, task.Tool))
 	}
 	if !strings.Contains(task.MCP, task.Tool) {
@@ -75,7 +75,7 @@ func TestToolFamilyModesNameEveryFamily(t *testing.T) {
 			t.Errorf("ToolFamilyModes names no %s:\n%s", f.Name, text)
 		}
 	}
-	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + tasks.ClustersMode + "; pacto_fleet_audit: pacto mcp " + tasks.AuditMode + ")", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", tasks.RestartCommand("<registry>")} {
+	for _, want := range []string{"Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp " + tasks.ClustersMode + "; pacto_fleet_audit: pacto mcp " + tasks.AuditMode + "; pacto_impact: every pacto mcp over stdio)", "Delivery (pacto mcp --delivery)", "Registry writes (pacto mcp --publish)", tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ToolFamilyModes lacks %q:\n%s", want, text)
 		}
@@ -116,7 +116,11 @@ func TestEveryToolIsServedByItsDocumentedMode(t *testing.T) {
 			if !servedNames(context.Background(), srv)(tool) {
 				t.Errorf("%s: pacto mcp %s does not serve it", tool, mode)
 			}
-			if mode != tasks.FamilyMode(f.Name) && !strings.Contains(text, tool+": pacto mcp "+mode) {
+			where := tool + ": pacto mcp " + mode
+			if mode == "" {
+				where = tool + ": every pacto mcp over stdio"
+			}
+			if mode != tasks.FamilyMode(f.Name) && !strings.Contains(text, where) {
 				t.Errorf("pacto --help does not name the mode of %s:\n%s", tool, text)
 			}
 		}

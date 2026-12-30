@@ -273,7 +273,7 @@ steps:
         save: {var: WEB, regex: '"([^"]*obs-shop/Deployment/web)"'}
       - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_search, args: '{"declaration":"inferred","text":"obs-"}'}
         save: {var: BATCH, regex: '"([^"]*obs-ops/Deployment/batch)"'}
-      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}
+      - mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_attention, args: '{"summary":true}'}
         save: OV
       - run: [date, +%s]
         save: T1
@@ -332,11 +332,11 @@ steps:
           timeout: 30s
           check:
             all:
-              - step: {mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_overview}}
+              - step: {mcpCall: {url: "${MCP}", token: "${TOKEN}", tool: pacto_fleet_attention, args: '{"summary":true}'}}
                 save: {var: MCP_COUNTS, path: "${COUNTS}"}
               - http: {url: "${DASH}/api/fleet/overview", headers: {Cookie: "__Host-pacto-session=${SESSION}"}}
                 expect: {json: [{path: "${COUNTS}", equals: "${MCP_COUNTS}"}]}
-            because: GET /api/fleet/overview reads the same counts as pacto_fleet_overview
+            because: GET /api/fleet/overview reads the same counts as pacto_fleet_attention
       - pass: the dashboard's GET /api/fleet/overview reads the same counts as MCP
 
   - name: no_foreign_writes

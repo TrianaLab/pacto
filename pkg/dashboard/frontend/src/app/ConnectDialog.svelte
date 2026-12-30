@@ -20,5 +20,5 @@
     <p class="more cn-op"><b>Operate through Pacto; use the cluster directly only under emergency access.</b></p>
     <p class="callout info">The agent signs in with its own identity through the installation's sign-in. No token or secret is included, and Pacto records the agent as the actor.</p>
     <p class="more">The platform builder tools (<span class="mono">pacto_block_list</span>, <span class="mono">pacto_block_plan</span>, <span class="mono">pacto_block_publish</span>) need agent access that proposes changes; publishing a gate still needs a person to approve.</p>
-    <p class="more"><b>2. Test the connection:</b> ask your agent to call <span class="mono">pacto_fleet_status</span>. It should answer with the source count and an asOf time.</p>
+    <p class="more"><b>2. Test the connection:</b> ask your agent to call <span class="mono">pacto_fleet_attention</span>. It should answer with the source count and an asOf time.</p>
     <div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div></div></Dialog>

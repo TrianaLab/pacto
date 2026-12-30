@@ -120,7 +120,7 @@ usecases:
     sections: ['Delivery:', 'Delivery, redesigned', 'Delivery as a live map', 'Stage page']
     ops: [delivery-plan, delivery-propose, delivery-progress, delivery-steps, delivery-inflight, delivery-ladder-confirm]
     cli: [pacto delivery, pacto delivery plan, pacto delivery propose, pacto delivery ladder, pacto delivery ladder confirm, pacto delivery status, pacto delivery types, pacto delivery targets, pacto delivery targets publish]
-    mcp: [pacto_promote, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status, pacto_delivery_steps, pacto_delivery_candidates]
+    mcp: [pacto_promote, pacto_delivery_operation_plan, pacto_delivery_operation_propose, pacto_delivery_operation_types, pacto_delivery_status]
     stories: [466, 511-S1, 511-S5, 511-S6, 514-S6, 511-S4]
     docs: [Deliver a change]
   - id: UC-APPROVE
@@ -182,7 +182,7 @@ usecases:
     sections: ['The platform builder', 'Build: the platform map', 'Code view', 'Payoffs, wins and the platform builder']
     ops: [delivery-environments, delivery-lifecycle]
     cli: [pacto delivery status, pacto delivery history, pacto block preview]
-    mcp: [pacto_delivery_environments, pacto_delivery_lifecycle]
+    mcp: [pacto_delivery_status, pacto_delivery_history]
     stories: [467, 511-S5]
     docs: [Deliver a change]
   - id: UC-BUILD-WRITE
@@ -432,7 +432,7 @@ usecases:
     sections: ['Headline', 'Modes:', 'Interaction', 'Focus mode', 'Selection panel', 'App:', 'Linked selection', 'Figure kit', 'Overview:', 'Drill:', 'Focus diagram', 'Fleet map:', 'My work', 'Overview absorbs', 'One listbox for every filter', 'One range selector']
     ops: [fleet-overview, fleet-attention, fleet-map, fleet-map-focus, fleet-map-nodes, delivery-caller, get-facts]
     cli: [pacto delivery caller, pacto fleet, pacto fleet attention, pacto fleet map, pacto fleet facts]
-    mcp: [pacto_delivery_caller, pacto_fleet_overview, pacto_fleet_attention, pacto_fleet_status, pacto_fleet_map, pacto_fleet_facts, pacto_investigate]
+    mcp: [pacto_delivery_caller, pacto_fleet_attention, pacto_fleet_map, pacto_fleet_facts, pacto_investigate]
     stories: [457, 460, 509-S12]
     docs: [See who a change affects]
   - id: UC-MAP
@@ -442,7 +442,7 @@ usecases:
     actions: [Domain, Team, Environment]
     ops: [fleet-neighborhood, get-global-graph]
     cli: [pacto fleet map, pacto fleet get, pacto fleet snapshot]
-    mcp: [pacto_fleet_graph, pacto_fleet_neighborhood]
+    mcp: [pacto_fleet_map, pacto_fleet_get]
     stories: [509-S4, 509-S7]
     docs: [See who a change affects]
   - id: UC-FEED
@@ -452,7 +452,7 @@ usecases:
     actions: [Previous page, Next page]
     ops: [fleet-feed, fleet-history, delivery-history, delivery-blame, delivery-record]
     cli: [pacto delivery history]
-    mcp: [pacto_delivery_history, pacto_delivery_blame]
+    mcp: [pacto_delivery_history]
     stories: [459]
     docs: [Investigate a problem]
   - id: UC-SERVICE
@@ -463,7 +463,7 @@ usecases:
     sections: ['Services:', 'Service page', 'Detail pages']
     ops: [fleet-entity-detail, fleet-service-detail, get-service, list-services, get-service-dependents, get-service-refs, delivery-logs, fleet-prerequisites]
     cli: [pacto fleet get, pacto fleet explain]
-    mcp: [pacto_fleet_get, pacto_fleet_entity, pacto_fleet_explain, pacto_delivery_logs]
+    mcp: [pacto_fleet_get, pacto_fleet_explain, pacto_delivery_logs]
     stories: [458, 514-S7]
     docs: [See who a change affects]
   - id: UC-CONTRACT
@@ -540,6 +540,6 @@ usecases:
     title: The service list, sources and stats reads the offline export and older clients use still answer
     kind: read
     cli: [pacto fleet attention, pacto stats]
-    mcp: [pacto_fleet_status, pacto_stats]
+    mcp: [pacto_fleet_attention, pacto_stats]
     routes: [home]
     ops: [get-sources, list-services, get-service-sources]

@@ -26,7 +26,7 @@ type ConsumableOffering struct {
 // ConsumableProvider is one provider a caller may consume, judged at its
 // newest revision: who accepted it and how to reference it. Service and
 // Revision stay in Go for the CLI and the create path but are left off the
-// wire, to keep the list within its budget: pacto_fleet_entity names both.
+// wire, to keep the list within its budget: pacto_fleet_get {entity: true} names both.
 type ConsumableProvider struct {
 	Service    EntityRef `json:"-"`
 	Revision   EntityRef `json:"-"`
@@ -52,7 +52,7 @@ type ConsumableProvider struct {
 // ConsumableSnippet is a provider's [ConsumeSnippet] as a consumable row
 // carries it: Entries stays in Go for the create path but is left off the
 // wire, where YAML already renders it, to keep the list within its budget.
-// pacto_fleet_entity carries the full snippet.
+// pacto_fleet_get {entity: true} carries the full snippet.
 type ConsumableSnippet struct {
 	Ref           string             `json:"ref"`
 	Compatibility string             `json:"compatibility,omitempty"`

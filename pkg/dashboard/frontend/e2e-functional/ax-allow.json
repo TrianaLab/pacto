@@ -197,7 +197,6 @@
   "pacto_block_test",
   "pacto_check",
   "pacto_delivery_autonomy",
-  "pacto_delivery_environments",
   "pacto_delivery_explain",
   "pacto_delivery_get",
   "pacto_delivery_history",
@@ -214,10 +213,8 @@
   "pacto_fleet_clusters",
   "pacto_fleet_explain",
   "pacto_fleet_get",
-  "pacto_fleet_graph",
   "pacto_fleet_map",
   "pacto_fleet_search",
-  "pacto_fleet_status",
   "pacto_impact",
   "pacto_schema",
   "pacto_stats"

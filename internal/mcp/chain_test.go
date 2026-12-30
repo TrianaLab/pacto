@@ -276,7 +276,7 @@ func TestEditChainWithoutPublishOrDeliveryTools(t *testing.T) {
 		}
 		served := servedBy(Authoring{}, m)
 		for _, tool := range []string{"pacto_impact", "pacto_publish_plan", "pacto_publish", "pacto_delivery_operation_plan"} {
-			registered := slices.ContainsFunc(res.Tools, func(x *mcpsdk.Tool) bool { return x.Name == tool })
+			registered := slices.ContainsFunc(res.Tools, func(x *mcpsdk.Tool) bool { return x.Name == tool && !IsStub(x) })
 			if served(tool) != registered {
 				t.Errorf("%s: servedBy(%s) = %v, registered %v", name, tool, served(tool), registered)
 			}

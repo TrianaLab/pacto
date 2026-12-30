@@ -10,10 +10,10 @@ import (
 // serves every family. A ratchet: lower them as guidance moves into the
 // task record, never raise them.
 const (
-	// 2.7 KB with fleet and delivery since W0c rendered them from the task
-	// registry (tasks.Instructions, about 15 lines), from 21.8 KB; the
+	// 1.7 KB with fleet and delivery since W7a counted each family's tools
+	// (tools/list names them), from 2.7 KB in W0c and 21.8 KB before; the
 	// guidance per family is the agent context's.
-	maxInstructionsBytes = 3 << 10
+	maxInstructionsBytes = 7 << 8
 	maxToolsListBytes    = 210 << 10 // 208 KB for 54 tools, from 510 KB with the code enum on each
 )
 

@@ -156,7 +156,7 @@ func toolNamesOf(t *testing.T, s *mcpsdk.ClientSession) map[string]bool {
 	expect(t, err == nil, "tools: %v", err)
 	out := map[string]bool{}
 	for _, tl := range res.Tools {
-		out[tl.Name] = true
+		out[tl.Name] = !pactomcp.IsStub(tl) // a stub is another server's tool
 	}
 	return out
 }

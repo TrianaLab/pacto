@@ -677,7 +677,7 @@ steps:
           url: http://127.0.0.1:${LOCAL_DASH_PORT_AFTER}/mcp
           token: ${FED_TOKEN}
           method: tools/list
-          jq: '[.result.tools[]?.name] | index("pacto_fleet_status") != null and index("pacto_block_publish") == null'
+          jq: '[.result.tools[] | select(._meta["pacto/notServed"] == null) | .name] | index("pacto_fleet_attention") != null and index("pacto_block_publish") == null'
         expect: {equals: "true"}
         because: B's /mcp lists the fleet-read token the fleet tools and no write tool
       - platformJQ:

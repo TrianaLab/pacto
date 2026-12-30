@@ -34,7 +34,7 @@ func TestCIInitWritesGitHubCaller(t *testing.T) {
 	dir := ciInitRepo(t, map[string]string{".github/dependabot.yml": "version: 2\n"})
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", dir)
 	_, content := ci.Caller("github", ci.Build{})
-	if err != nil || out != "wrote .github/workflows/pacto.yml (15 lines):\n"+content+rekorNote+"\n"+(ci.Build{}).PinNote()+"\n" {
+	if err != nil || out != "wrote .github/workflows/pacto.yml (15 lines):\n"+content+ci.RekorNote+"\n"+(ci.Build{}).PinNote()+"\n" {
 		t.Fatalf("err %v, stdout:\n%s", err, out)
 	}
 	if got := readFile(t, filepath.Join(dir, ".github/workflows/pacto.yml")); got != content {
@@ -215,7 +215,7 @@ func TestCIInitGitHubJSONNotes(t *testing.T) {
 	out, _, err := runRoot(t, defaultDeps(), nil, "ci", "init", "--platform", "github", "--dry-run", t.TempDir(), "--output-format", "json")
 	doc := decode(t, out)
 	notes, _ := doc["notes"].([]any)
-	if err != nil || len(notes) != 2 || notes[0] != rekorNote || notes[1] != (ci.Build{}).PinNote() {
+	if err != nil || len(notes) != 2 || notes[0] != ci.RekorNote || notes[1] != (ci.Build{}).PinNote() {
 		t.Fatalf("err %v, doc %v", err, doc)
 	}
 }

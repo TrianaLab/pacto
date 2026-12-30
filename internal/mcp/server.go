@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/trianalab/pacto/v5/internal/ci"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -91,6 +92,8 @@ type Validator func(ctx context.Context, dir string) (validation.Report, error)
 type Authoring struct {
 	Validate Validator
 	Remote   bool
+	// Build is the CLI build pacto_ci_init pins the action of (ci.Build).
+	Build ci.Build
 }
 
 // newBareServer builds a server with no tools registered at all. A mode whose
@@ -104,7 +107,7 @@ type Authoring struct {
 func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
 	opts.Instructions = positioning.Text()
 	server := mcpsdk.NewServer(&mcpsdk.Implementation{Name: "pacto", Version: version}, &opts)
-	server.AddReceivingMiddleware(argumentRefusals)
+	server.AddReceivingMiddleware(argumentRefusals, mergedTools)
 	registerRefusals(server)
 	return server
 }
@@ -123,6 +126,7 @@ func registerTools(server *mcpsdk.Server, a Authoring, opts EditOptions) {
 	if !a.Remote {
 		addTool(server, editTool(), editHandler(a.Validate, opts))
 		addTool(server, checkTool(), checkHandler(a.Validate))
+		addTool(server, ciInitTool(), ciInitHandler(a.Build))
 	}
 	addTool(server, schemaTool(), budgeted("pacto_schema", schemaHandler(a.Remote), budgetSpec[schemaArgs]{}))
 }

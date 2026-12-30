@@ -18,8 +18,8 @@ if PLANS:
  AUD=open(PLANS+'2026-11-27-ax-parity-audit.md').read(); KIND=open(PLANS+'2026-11-27-kind-baseline-audit.md').read()
  E3=AUD[AUD.index('### (e) Tool count'):AUD.index('### (f)')]
  BAN={'pacto_platform_blocks','pacto_create','pacto_declare'}|{t for line in E3.split('\n') if line.startswith('| `pacto_') for t in re.findall(r'pacto_[a-z_]+',line.split('|')[1])}
- PLANNED=set('''pacto_fleet_search pacto_fleet_get pacto_fleet_graph pacto_fleet_status pacto_fleet_explain pacto_fleet_map pacto_fleet_attention pacto_fleet_clusters pacto_fleet_audit
- pacto_delivery_inbox pacto_delivery_environments pacto_delivery_status pacto_delivery_get pacto_delivery_operation_plan pacto_delivery_operation_propose pacto_delivery_history pacto_delivery_published pacto_delivery_explain pacto_delivery_autonomy
+ PLANNED=set('''pacto_fleet_search pacto_fleet_get pacto_fleet_map pacto_fleet_attention pacto_fleet_explain pacto_fleet_map pacto_fleet_attention pacto_fleet_clusters pacto_fleet_audit
+ pacto_delivery_inbox pacto_delivery_status pacto_delivery_status pacto_delivery_get pacto_delivery_operation_plan pacto_delivery_operation_propose pacto_delivery_history pacto_delivery_published pacto_delivery_explain pacto_delivery_autonomy
  pacto_block_list pacto_block_get pacto_block_plan pacto_block_publish pacto_block_test pacto_block_check pacto_impact pacto_stats pacto_check pacto_edit pacto_schema'''.split())
  ALLPLANS=''.join(open(f).read() for f in glob.glob(PLANS+'*.md'))
  stale=[t for t in PLANNED if t not in ALLPLANS]

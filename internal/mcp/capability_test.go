@@ -67,7 +67,9 @@ func toolNames(t *testing.T, session *mcpsdk.ClientSession) map[string]bool {
 	}
 	names := map[string]bool{}
 	for _, tl := range res.Tools {
-		names[tl.Name] = true
+		if !IsStub(tl) {
+			names[tl.Name] = true
+		}
 	}
 	return names
 }
@@ -269,8 +271,8 @@ func TestBundleMode_InstructionsReachClient(t *testing.T) {
 			t.Errorf("the agent context misses %q; got: %s", want, text)
 		}
 	}
-	if instr := session.InitializeResult().Instructions; !strings.Contains(instr, "pacto_bundle_notes") {
-		t.Errorf("the instructions name no pacto_bundle_notes: %s", instr)
+	if instr := session.InitializeResult().Instructions; !strings.Contains(instr, "This server (3 tools)") {
+		t.Errorf("the instructions do not count pacto_bundle_notes among what this server serves: %s", instr)
 	}
 	// capability tools + skill tool are registered too
 	if !toolNames(t, session)["ping"] {

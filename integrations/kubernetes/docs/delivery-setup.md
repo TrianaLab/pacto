@@ -3215,7 +3215,7 @@ from what Argo CD applies, their owners where a team label names one, and the
 first risks: calls no contract declares, dependencies outside their range and
 services with no owner. Each line names up to three real services, or reads
 unknown with the reason. `pacto fleet attention --summary` and the MCP tool
-`pacto_fleet_overview` answer the same. See
+`pacto_fleet_attention {summary: true}` answer the same. See
 [profile observe](installation.md#observe).
 
 ### Gate { #argo-cd-gate }

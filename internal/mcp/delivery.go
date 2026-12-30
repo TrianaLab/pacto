@@ -63,15 +63,15 @@ const provisionNote = " With type delivery.pacto.trianalab.io/provision it plans
 const deliveryInstructions = "Pacto delivery decides which version each environment (a Stage) runs. Use " +
 	"pacto_delivery_status to see where each Stage of a service stands and what you may ask for there, " +
 	"pacto_delivery_operation_types to learn what you may propose, among them the day-2 types restart, scale-override, rotate-secret, pause and resume (with a type, what it checks), " +
-	"pacto_delivery_candidates to list the versions a Stage may take with their digests, " +
+	"pacto_delivery_status {view: candidates} to list the versions a Stage may take with their digests, " +
 	"pacto_delivery_operation_plan to see what the promoter will do (verdicts, whether a person is needed, " +
 	"the one question they are asked and, in next, what proposing it leads to), then propose with the plan's intent digest " +
 	"and the same reason and on_behalf_of, and follow it with pacto_delivery_get. A promote's to takes a version (3.0.0), a tag " +
 	"or a digest; a version or tag must name exactly one version pacto publish published that the Stage may take. pacto_delivery_explain shows every verdict with the citation behind it and how to run it " +
 	"again, and pacto_delivery_history what happened on a Stage, read from its signed records when the recorder runs. " +
-	"pacto_delivery_blame says who put a version in place, pacto_delivery_undo_plan returns the plan that would undo an operation " +
+	"pacto_delivery_history {view: blame} says who put a version in place, pacto_delivery_undo_plan returns the plan that would undo an operation " +
 	"(it proposes nothing), pacto_delivery_record_get reads one record by the id a history line names and " +
-	"pacto_delivery_record_verify checks every record's signature and the chain. pacto_delivery_lifecycle follows one version of a " +
+	"pacto_delivery_record_verify checks every record's signature and the chain. pacto_delivery_history {view: lifecycle} follows one version of a " +
 	"service through every Stage: whether it was published and where it arrived, verified, was rolled back or left. Every history answer " +
 	"carries asOf and completeness: when it is partial, a change missing from it may still have happened. A plan's precedent " +
 	"says what the records attached to the version say happened to it on other Stages. Unknown is never Pass: an operation Pacto cannot " +
@@ -538,7 +538,7 @@ func requestSchema(extra ...string) map[string]any {
 		"type":    {Type: "string", Description: "Operation type, its id or short name such as provision (default delivery.pacto.trianalab.io/promote); delivery.pacto.trianalab.io/provision plans the resources the running revision asks of its offerings; delivery.pacto.trianalab.io/restore brings back a configuration's backup (restore_* fields); delivery.pacto.trianalab.io/backup takes one now (restore_configuration); delete-data deletes what a retire kept (delete_data_configuration)"},
 		"to": {Type: "string", Description: "The version to move to: a version (3.0.0), a tag or an artifact digest (sha256:...). " +
 			"A version or tag must name exactly one version pacto publish published that this Stage may take, or it is refused; " +
-			"pacto_delivery_candidates lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
+			"pacto_delivery_status {view: candidates} lists them. For an autonomy operation, the level; for a provision, a contract reference (<repository>@sha256:<digest>, defaults to the revision running on the Stage)"},
 		"from":         {Type: "string", Description: "Digest the Stage runs now (defaults to its pointer); for a provision, the contract reference the last provision handed off (its default)"},
 		"undoes":       {Type: "string", Description: "For a rollback: the name of the operation it undoes"},
 		"reason":       {Type: "string", Description: "Why, for the record"},
@@ -712,7 +712,7 @@ func registerHistoryReads(server *mcpsdk.Server, api DeliveryAPI, reads Delivery
 }
 
 // clusterDoc says how a read tool reads another cluster.
-const clusterDoc = " Pass cluster (a cluster id as pacto_delivery_inbox or pacto_delivery_environments names it) to read a Stage or change " +
+const clusterDoc = " Pass cluster (a cluster id as pacto_delivery_inbox or pacto_delivery_status {view: environments} names it) to read a Stage or change " +
 	"of another cluster this server reads: it is answered through the dashboard's route, reviewed for you in that cluster, and only read. " +
 	"A history walk (no stage) reads this server's own cluster only."
 

@@ -277,15 +277,16 @@ steps:
           http: {url: "${DASH}/.well-known/oauth-protected-resource/mcp"}
           expect: {json: [{path: "{.resource}", equals: "${MCP}"}]}
           because: the protected-resource metadata names ${MCP}
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", method: tools/list}
-        expect:
-          json:
-            - {path: "{.result.tools[*].name}", contains: [pacto_fleet_status]}
-            - {path: "{.result.tools[*].name}", where: ['approve|^pacto_delivery_'], count: 0}
-        because: the NOTES token's tools are the fleet reads without delivery or approve
-      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_status}
+      - mcpCall:
+          url: ${MCP}
+          token: ${PACTO_TOKEN}
+          method: tools/list
+          jq: '[.result.tools[] | select(._meta["pacto/notServed"] == null) | .name] | index("pacto_fleet_attention") != null and (map(select(test("approve|^pacto_delivery_"))) == [])'
+        expect: {equals: "true"}
+        because: the NOTES token is served the fleet reads without delivery or approve; another server's tools are listed as stubs it is not served
+      - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_fleet_attention}
         expect: {contains: ['"asOf"', '"completeness"']}
-        because: pacto_fleet_status has asOf and completeness
+        because: pacto_fleet_attention has asOf and completeness
       - mcpCall: {url: "${MCP}", token: "${PACTO_TOKEN}", tool: pacto_capabilities}
         expect:
           json:

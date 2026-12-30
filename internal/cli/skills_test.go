@@ -26,8 +26,9 @@ func TestSkillsCommandPrintsContext(t *testing.T) {
 	expect(t, err == nil && strings.Contains(out, "pacto_fleet_get") && strings.Contains(out, "pacto_delivery_status") && !strings.Contains(out, "pacto_publish,"),
 		"pacto skills --fleet --delivery: %v\n%s", err, out)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "http")
-	expect(t, err == nil && strings.Contains(out, "pacto_schema") && strings.Count(out, "pacto_edit") == strings.Count(out, "pacto_edit (not served here)"),
-		"pacto skills --for http names pacto_edit unmarked: %v\n%s", err, out)
+	http, _ := pactomcp.ServedOver("http", false, false)
+	expect(t, err == nil && strings.Contains(out, "pacto_schema") && out == pactomcp.AgentContext(http),
+		"pacto skills --for http is the HTTP server's agent context: %v\n%s", err, out)
 	_, _, err = runRoot(t, defaultDeps(), nil, "skills", "--for", "ws")
 	expect(t, err != nil && strings.Contains(err.Error(), "stdio or http"), "pacto skills --for ws: %v", err)
 	out, _, err = runRoot(t, defaultDeps(), nil, "skills", "--output-format", "json")

@@ -42,7 +42,7 @@ flowchart LR
 | Which services have no owner claim? | `pacto_fleet_entities` with `ownership=unknown` | `pacto fleet entities --ownership unknown` | Home, *services declare no owner* under the map |
 | Which infrastructure capabilities are available? | `pacto_fleet_entities` with `kind=offering` | `pacto fleet entities --kind offering` | Offerings |
 | What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Home, the to-do list (Decide, Fix and Review) |
-| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet attention --summary` | Home |
+| How healthy is the organization and how much do we know? | `pacto_fleet_attention {summary: true}` | `pacto fleet attention --summary` | Home |
 | Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge` | `pacto fleet attention --category knowledge` | Contract completeness on Metrics |
 | What can this server do? | `pacto_capabilities` | Not needed: the CLI runs every command as you | `GET /api/capabilities` |
 
@@ -150,7 +150,7 @@ pins one.
 ## A service's changes and history
 
 The version history on a service's contract page, `pacto fleet get --entity` and
-`pacto_fleet_entity` list each declared change between the revisions Pacto
+`pacto_fleet_get {entity: true}` list each declared change between the revisions Pacto
 holds, in version order: the owner, the domain, a dependency, the lifecycle,
 an environment or a validation finding. **Only breaking and unknown** keeps
 the changes that need a look, and **Compare** opens two revisions side by
@@ -174,7 +174,7 @@ pacto delivery history --all --service payments --at 24h --trust recorder.pub
 ```
 
 `--reached` reads the times with your cluster credentials, as `reached: true`
-does on a stdio `pacto_fleet_entity`. `at` in `pacto_delivery_history` follows
+does on a stdio `pacto_fleet_get {entity: true}`. `at` in `pacto_delivery_history` follows
 the rules of `--at` ([history](integrations/kubernetes/delivery-setup.md#history-blame-and-undo)).
 
 </section>

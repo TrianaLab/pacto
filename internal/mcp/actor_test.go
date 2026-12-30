@@ -17,7 +17,7 @@ func TestAuditLineCarriesActorKind(t *testing.T) {
 	ctx := jsonLogger(buf)
 	q := buildFleetQuery(t)
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q), Opts: FleetOptions{}}})
-	if _, err := loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_fleet_status", Arguments: map[string]any{}}); err != nil {
+	if _, err := loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_fleet_attention", Arguments: map[string]any{}}); err != nil {
 		t.Fatalf("CallTool: %v", err)
 	}
 	lines := auditLines(t, buf)
@@ -123,7 +123,7 @@ func TestActorKindNeverChangesAuthorization(t *testing.T) {
 		tool string
 		args map[string]any
 	}{
-		{"pacto_fleet_status", map[string]any{}},
+		{"pacto_fleet_attention", map[string]any{}},
 		{"pacto_fleet_get", map[string]any{"service": "orders"}},
 		{"pacto_fleet_get", map[string]any{"service": "no-such-service"}},
 		{"pacto_fleet_get", map[string]any{"kind": "service"}},

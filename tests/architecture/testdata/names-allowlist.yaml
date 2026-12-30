@@ -78,7 +78,7 @@
 - {rule: path-to-production/platform-map, path: pkg/facts/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/fleet/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/refusal/, count: 9, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
-- {rule: proposal/held-operation, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: proposal/held-operation, path: docs/, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: proposal/held-operation, path: integrations/kubernetes/docs/, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: proposal/held-operation, path: pkg/dashboard/, count: 2, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: proposal/held-operation, path: pkg/dashboard/frontend/, count: 1, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
@@ -93,13 +93,13 @@
 - {rule: provisioning-reporter/provider-adapter, path: internal/mcp/, count: 3, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: provisioning-reporter/provider-adapter, path: pkg/detect/, count: 1, owner: W13, why: "the D7 renames move it with a warning alias (section 10)"}
 - {rule: slo-source/mira, path: cmd/gendocs/, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: slo-source/mira, path: docs/, count: 20, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: slo-source/mira, path: docs/, count: 19, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/charts/, count: 6, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/cmd/, count: 1, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/docs/, count: 12, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: slo-source/mira, path: pkg/dashboard/, count: 4, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: step/rung, path: README.md, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: step/rung, path: docs/, count: 9, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: step/rung, path: docs/, count: 8, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/charts/, count: 10, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/cmd/, count: 7, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/docs/, count: 36, owner: W10, why: "the docs and README prose rename it (section 3)"}

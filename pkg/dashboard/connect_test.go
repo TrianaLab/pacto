@@ -42,17 +42,17 @@ func TestConnectRoute(t *testing.T) {
 }
 
 func TestConnectRecipe(t *testing.T) {
-	c, err := ConnectRecipe("", "")
+	c, err := ConnectRecipe("", "", "")
 	raw, _ := json.Marshal(c.Client)
 	if err != nil || string(raw) != `{"mcpServers":{"pacto":{"args":["mcp"],"command":"pacto"}}}` {
 		t.Errorf("stdio: %v %s", err, raw)
 	}
-	c, _ = ConnectRecipe("https://pacto.example/", "authoring")
+	c, _ = ConnectRecipe("https://pacto.example/", "authoring", "")
 	if raw, _ := json.Marshal(c.Client); string(raw) != `{"mcpServers":{"pacto":{"type":"http","url":"https://pacto.example/mcp?scope=authoring"}}}` {
 		t.Errorf("http: %s", raw)
 	}
 	for _, args := range [][2]string{{"", "read-only"}, {"https://x", "admin"}} {
-		if _, err := ConnectRecipe(args[0], args[1]); err == nil {
+		if _, err := ConnectRecipe(args[0], args[1], ""); err == nil {
 			t.Errorf("%v: no refusal", args)
 		} else if r, _ := refusal.As(err); r == nil || r.Code != refusal.ArgumentInvalid {
 			t.Errorf("%v: %v", args, err)

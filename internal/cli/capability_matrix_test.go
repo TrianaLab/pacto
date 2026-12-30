@@ -129,7 +129,7 @@ func mcpHole(task tasks.Task) string {
 	switch {
 	case task.Tool == "":
 		return "no MCP tool"
-	case !tasks.IsTool(task.Tool):
+	case !familyTool(task.Tool):
 		return task.Tool + " is no Pacto tool"
 	}
 	return ""
@@ -218,4 +218,10 @@ func TestRootHelpIsOneScreen(t *testing.T) {
 		}
 	}
 	checkGaps(t, []string{"cli-group"}, holes)
+}
+
+// familyTool reports whether name is a tool some Pacto server registers.
+func familyTool(name string) bool {
+	_, ok := tasks.FamilyOf(name)
+	return ok
 }

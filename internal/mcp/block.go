@@ -736,9 +736,9 @@ func touchedOverHTTP(environment string) *refusal.Refusal {
 	env := cmp.Or(environment, "<environment>")
 	return refusal.New(refusal.ExecuteNeedsStdio, "touched", "over HTTP the objects Pacto touches are not listed, since they are read with "+
 		"this server's cluster credentials. What Pacto manages through delivery is on the delivery board, read with yours: "+
-		"pacto_delivery_environments lists each Stage in "+env+" and what it runs, and pacto_delivery_status a service's Stages with the applier "+
+		"pacto_delivery_status {view: environments} lists each Stage in "+env+" and what it runs, and pacto_delivery_status a service's Stages with the applier "+
 		"that applies each; every object Pacto touches is listed by pacto mcp --transport stdio beside you, or pacto block list --touched on your machine").
-		WithMCP(`pacto_delivery_environments {"environment":"` + env + `"}`).
+		WithMCP(`pacto_delivery_status {"view":"environments","environment":"` + env + `"}`).
 		WithCLI("pacto delivery status --view environments --environment " + env)
 }
 

@@ -399,5 +399,5 @@ func authoringNames(a Authoring) []string {
 	if a.Remote {
 		return []string{"pacto_schema"}
 	}
-	return []string{"pacto_edit", "pacto_check", "pacto_schema"}
+	return []string{"pacto_edit", "pacto_check", "pacto_schema", "pacto_ci_init"}
 }

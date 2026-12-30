@@ -375,19 +375,16 @@ func TestFleetMode_WithQuery_RegistersFleetTools(t *testing.T) {
 			t.Errorf("expected fleet tool %s to be registered", ft)
 		}
 	}
-	// Where a tool this server lacks runs is marked in the text (markUnserved).
-	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(strings.ReplaceAll(readAgentContext(t, session), notServedHere, ""), first) {
+	if first, _, _ := strings.Cut(fleetInstructions, ". "); !strings.Contains(readAgentContext(t, session), first) {
 		t.Error("the fleet guidance should be in the agent context when a query is set")
 	}
 }
 
 // fleetToolNames enumerates the read-only fleet tools for the safety assertions.
 var fleetToolNames = []string{
-	"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_graph",
-	"pacto_fleet_status", "pacto_fleet_explain",
-	"pacto_fleet_entities", "pacto_fleet_entity", "pacto_fleet_attention",
-	"pacto_fleet_neighborhood", "pacto_fleet_versions", "pacto_fleet_revision_document",
-	"pacto_fleet_overview", "pacto_fleet_map",
+	"pacto_fleet_search", "pacto_fleet_get", "pacto_fleet_explain",
+	"pacto_fleet_entities", "pacto_fleet_attention",
+	"pacto_fleet_versions", "pacto_fleet_revision_document", "pacto_fleet_map",
 }
 
 // --- SAFETY ----------------------------------------------------------------

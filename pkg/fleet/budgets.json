@@ -27,14 +27,14 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_graph",
+      "read": "pacto_fleet_map traverse",
       "bytes": 8192,
       "ms3000": 100,
       "ms10000": 100
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_status",
+      "read": "pacto_fleet_attention by_category",
       "bytes": 8192,
       "ms3000": 150,
       "ms10000": 250
@@ -62,7 +62,7 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_entity",
+      "read": "pacto_fleet_get entity",
       "bytes": 8192,
       "ms3000": 200,
       "ms10000": 450
@@ -76,7 +76,7 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_neighborhood",
+      "read": "pacto_fleet_get depth",
       "bytes": 8192,
       "ms3000": 100,
       "ms10000": 100
@@ -98,7 +98,7 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_status installation=<child>",
+      "read": "pacto_fleet_attention by_category installation=<child>",
       "bytes": 8192,
       "ms3000": 150,
       "ms10000": 250,
@@ -122,7 +122,7 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_graph installation=<child>",
+      "read": "pacto_fleet_map traverse installation=<child>",
       "bytes": 8192,
       "ms3000": 150,
       "ms10000": 250,
@@ -154,7 +154,7 @@
     },
     {
       "surface": "mcp",
-      "read": "pacto_fleet_overview",
+      "read": "pacto_fleet_attention summary",
       "bytes": 8192,
       "ms3000": 300,
       "ms10000": 500

@@ -37,6 +37,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 var readRoutes = []string{"caller", "inbox", "environments", "autonomy", "published", "refusals", "trust"}
@@ -153,7 +154,8 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 	api := newDashDelivery(id, actFor(t, d), "")
 	h := dashboard.NewServer(dashboard.Options{Delivery: func(*http.Request) (dashboard.DeliveryAPI, error) { return api, nil }}).APIHandler()
 	for _, route := range readRoutes {
-		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		tool, args := readTool(route, map[string]any{})
+		text, isErr := callText(t, session, tool, args)
 		expect(t, !isErr, "%s: %s", route, text)
 		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
 	}
@@ -164,7 +166,7 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 		if args != "service" {
 			a = map[string]any{args: true}
 		}
-		text, isErr := callText(t, session, "pacto_delivery_steps", a)
+		text, isErr := callText(t, session, "pacto_delivery_status", withArg("view", "steps", a))
 		expect(t, !isErr, "%s: %s", route, text)
 		sameAnswer(t, route, text, routeBody(t, h, context.Background(), "/api/delivery/"+route), "asOf", "authTime")
 		if args == "service" {
@@ -172,7 +174,7 @@ func TestDeliveryReadToolsMatchRoutes(t *testing.T) {
 		}
 	}
 	// Arguments reach the route as its query.
-	text, _ := callText(t, session, "pacto_delivery_environments", map[string]any{"environment": "staging"})
+	text, _ := callText(t, session, "pacto_delivery_status", withArg("view", "environments", map[string]any{"environment": "staging"}))
 	sameAnswer(t, "environments?environment=staging", text, routeBody(t, h, context.Background(), "/api/delivery/environments?environment=staging"), "asOf")
 	// The filter narrows the Stages; the moving changes stay the whole fleet's.
 	var envs struct {
@@ -201,7 +203,8 @@ func listingOf(t *testing.T, text string) listing {
 func TestDeliveryReadsCarryListing(t *testing.T) {
 	session := mcpReadServer(t, readDeps(nil), nil)
 	for _, route := range []string{"inbox", "environments", "published"} {
-		text, _ := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		tool, args := readTool(route, map[string]any{})
+		text, _ := callText(t, session, tool, args)
 		l := listingOf(t, text)
 		// This cluster publishes no identity policy: the inbox, judged on the
 		// defaults, says so.
@@ -218,7 +221,8 @@ func TestDeliveryReadsCarryListing(t *testing.T) {
 	}
 	session = mcpReadServer(t, readDeps(forbidProd), map[string]string{"namespace": "prod"})
 	for _, route := range []string{"inbox", "environments", "published"} {
-		text, _ := callText(t, session, "pacto_delivery_"+route, map[string]any{})
+		tool, args := readTool(route, map[string]any{})
+		text, _ := callText(t, session, tool, args)
 		l := listingOf(t, text)
 		expect(t, l.Completeness == "partial" && slices.Equal(withoutPolicy(l.Unreadable), []string{"prod"}), "%s: %+v", route, l)
 	}
@@ -293,7 +297,7 @@ func TestRemoteDeliveryReadsUseCallerToken(t *testing.T) {
 	expect(t, cmd.Flags().Set("delivery", "true") == nil, "flag")
 	s := mcpServe{auth: &fakeMCPAuth{exchange: true}, issuer: "https://idp", resource: "https://mcp.example/mcp"}
 	expect(t, remoteCallerFor(cmd, app.NewService(nil, nil), "v", nil, d, &s) == nil, "remote delivery")
-	rec := post(t, mcpHandler(s), "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_environments","arguments":{}}}`)
+	rec := post(t, mcpHandler(s), "good", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_delivery_status","arguments":{"view":"environments"}}}`)
 	expect(t, rec.Code == http.StatusOK && strings.Contains(rec.Body.String(), "payments-prod"), "environments: %d %s", rec.Code, rec.Body)
 	expect(t, len(lists.tokens) > 0, "no Stage was listed")
 	for _, tok := range lists.tokens {
@@ -327,6 +331,9 @@ func TestDeliveryReadToolsMirrorRouteParams(t *testing.T) {
 		tools[tl.Name] = tl
 	}
 	for _, route := range readRoutes {
+		if name, _ := readTool(route, nil); name != "pacto_delivery_"+route {
+			continue // a merged read: its arguments are listed on its new tool (pactomcp.MergedArguments)
+		}
 		op := doc.Paths["/api/delivery/"+route]["get"]
 		tool := tools["pacto_delivery_"+route]
 		expect(t, tool != nil && strings.Contains(tool.Description, op.Description), "%s: description %q lacks %q", route, tool.Description, op.Description)
@@ -381,7 +388,7 @@ func TestMCPDeliveryReadsScopeFollowsNamespaceFlag(t *testing.T) {
 		srv := mcpReadServer(t, readDeps(nil), flags)
 		var out []string
 		for args := map[string]any{}; args != nil; {
-			text, _ := callText(t, srv, "pacto_delivery_environments", args)
+			text, _ := callText(t, srv, "pacto_delivery_status", withArg("view", "environments", args))
 			var b struct {
 				Environments []struct{ Namespace string } `json:"environments"`
 				Capped       *struct {
@@ -611,4 +618,26 @@ func TestRemoteFactsReadTheCallerAsShared(t *testing.T) {
 	expect(t, !may.Allowed, "a view-only remote person may publish for team-payments: %+v", may)
 	local := mcpFactsLive(id, nil, "", false, nil)(actFor(t, d), "")(t.Context(), q)
 	expect(t, local.Caller != nil && local.Caller.Mode == "local", "stdio reads as %+v", local.Caller)
+}
+
+// withArg is args with k set to v: the argument that selects a merged
+// tool's answer on its new tool (tasks.Merges, decision D10).
+func withArg(k string, v any, args map[string]any) map[string]any {
+	out := map[string]any{k: v}
+	for key, val := range args {
+		out[key] = val
+	}
+	return out
+}
+
+// readTool is the call that reads the delivery route over MCP: a merged
+// read is its new tool with the argument that selects it (tasks.Merges).
+func readTool(route string, args map[string]any) (string, map[string]any) {
+	tool := "pacto_delivery_" + route
+	for _, m := range tasks.Merges {
+		if m.MCPOld == tool {
+			return m.MCPNew, withArg(strings.TrimPrefix(m.Flags[0], "--"), m.Flags[1], args)
+		}
+	}
+	return tool, args
 }

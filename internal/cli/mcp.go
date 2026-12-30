@@ -21,6 +21,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/authn"
+	"github.com/trianalab/pacto/v5/internal/ci"
 	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/blockdraft"
@@ -45,10 +46,14 @@ import (
 
 func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "mcp [bundle-ref]",
-		Short: "Start an MCP server",
+		Annotations: map[string]string{buildVersionKey: version},
+		Use:         "mcp [bundle-ref]",
+		Short:       "Start an MCP server",
 		Long: "Starts a Model Context Protocol (MCP) server exposing Pacto tools for AI agents. " +
-			"Supports stdio (default) and HTTP transports.\n\n" +
+			"Supports stdio (default) and HTTP transports. With no flag, the stdio server also serves pacto_impact over the contracts in --local " +
+			"(default .), as pacto impact --local . reads them, so it answers who a change breaks with no registry; pacto mcp config --registry " +
+			"writes the server that serves a whole change. Every server lists every Pacto tool: one it does not serve answers ToolNotServed with the " +
+			"pacto mcp that serves it.\n\n" +
 			"When a bundle reference (local directory or oci:// ref) is given, the server also " +
 			"exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, " +
 			"plus a pacto_bundle_notes tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) " +
@@ -240,21 +245,30 @@ func MCPServer(ctx context.Context, svc *app.Service, args ...string) (*mcpsdk.S
 }
 
 func newMCPConfigCommand() *cobra.Command {
-	var url, scope string
+	var url, scope, registry string
 	cmd := &cobra.Command{
 		Use:   "config",
 		Short: "Print the MCP client configuration that connects an agent to Pacto",
 		Long: "Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, " +
-			"the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. " +
+			"the same the dashboard's GET /api/connect answers. With a registry (--registry, or the one pacto ci resolves from the CI environment) the stdio server " +
+			"serves a whole change: the fleet reads, delivery and local impact; with none it is bare pacto mcp, which answers who a change breaks from the contracts in its folder. " +
+			"It never holds a token: the agent signs in with its own identity. " +
 			"What the agent is told about acting goes to stderr; with --output-format json both come as one document.",
-		Example: `  # A stdio server on this machine
+		Example: `  # A stdio server on this machine that serves a whole change
+  pacto mcp config --registry ghcr.io/acme
+
+  # Bare pacto mcp: who a change breaks, from the contracts in its folder
   pacto mcp config
 
   # The dashboard's /mcp, narrowed to reads
   pacto mcp config --url https://pacto.example.com --scope read-only`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := dashboard.ConnectRecipe(url, scope)
+			if url == "" {
+				v, _ := ci.ResolveRegistry(registry, ci.Value{}, ci.Detect(os.Getenv), nil)
+				registry = v.Value
+			}
+			c, err := dashboard.ConnectRecipe(url, scope, registry)
 			if err != nil {
 				return err
 			}
@@ -267,6 +281,7 @@ func newMCPConfigCommand() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&url, "url", "", "the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp")
 	cmd.Flags().StringVar(&scope, "scope", "", "with --url, narrows the tools the agent's grant allows: read-only or authoring")
+	cmd.Flags().StringVar(&registry, "registry", "", "the registry the services publish to: the stdio server then serves the fleet reads and delivery too; empty reads the one pacto ci resolves from the CI environment")
 	return cmd
 }
 
@@ -318,6 +333,8 @@ func mcpModes(cmd *cobra.Command, svc *app.Service, version string, args []strin
 		if m.Fleet, err = buildFleetMode(cmd, svc, d); err != nil {
 			return m, err
 		}
+	} else if transport == "stdio" {
+		m.LocalImpact = localImpactMode(cmd, svc, d)
 	}
 	if len(args) > 0 {
 		m.Bundle, err = buildBundleMode(cmd, svc, version, args[0])
@@ -569,6 +586,21 @@ func buildFleetMode(cmd *cobra.Command, svc *app.Service, d deps) (*pactomcp.Fle
 		Clusters:           mcpClusters(svc, d, fopts.ClusterJoins, view != nil),
 		Export:             mcpExport(svc, d, transport, fopts.ClusterJoins),
 	}}, nil
+}
+
+// localImpactMode is what bare pacto mcp over stdio serves pacto_impact
+// over (decision D6): the snapshot of the --local folders (default .), the
+// one pacto impact --local . reads.
+func localImpactMode(cmd *cobra.Command, svc *app.Service, d deps) *pactomcp.FleetMode {
+	fopts := mcpFleetOptions(cmd)
+	src := func(ctx context.Context) (*fleet.Query, error) {
+		snap, err := svc.Fleet(ctx, fopts)
+		if err != nil {
+			return nil, err
+		}
+		return fleet.NewQuery(snap), nil
+	}
+	return &pactomcp.FleetMode{Src: src, Opts: pactomcp.FleetOptions{Impact: mcpImpactProvider(cmd, svc, d, true, true)}}
 }
 
 // liveFleet reports whether some source of fopts reads a system that changes
@@ -851,8 +883,16 @@ func mcpAuthoring(cmd *cobra.Command, svc *app.Service) pactomcp.Authoring {
 	if ref, _ := cmd.Flags().GetString("external-catalog"); ref != "" {
 		svc.ExternalCatalogRef = ref
 	}
-	return pactomcp.Authoring{Validate: svc.ValidationReport, Remote: transport != "stdio"}
+	return pactomcp.Authoring{Validate: svc.ValidationReport, Remote: transport != "stdio",
+		Build: ci.Build{Version: cmd.Annotations[buildVersionKey], Commit: cmd.Annotations[buildCommitKey]}}
 }
+
+// The build pacto mcp was built from, as its annotations carry it:
+// pacto_ci_init pins the action pacto ci init pins (ci.Build).
+const (
+	buildVersionKey = "pacto.build.version"
+	buildCommitKey  = "pacto.build.commit"
+)
 
 // mcpPublish adapts Service.Publish to the publish tools.
 func mcpPublish(svc *app.Service, d deps) pactomcp.PublishFunc {

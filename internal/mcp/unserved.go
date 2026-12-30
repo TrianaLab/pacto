@@ -1,11 +1,14 @@
 package mcp
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
-	"regexp"
+	"maps"
 	"slices"
 	"strings"
+	"sync"
+	"weak"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -13,69 +16,308 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
-// toolNameRE finds every tool name a text may name.
-var toolNameRE = regexp.MustCompile(`pacto_[a-z_]*[a-z]`)
+// notServedKey marks, in a listed tool's _meta, a stub for a tool this
+// server does not serve; its value is the pacto mcp flags that serve it.
+const notServedKey = "pacto/notServed"
 
-// notServedHere marks a tool a text names that its reader is not served.
-const notServedHere = " (not served here)"
-
-// markUnserved is text with the first mention of each Pacto tool s does
-// not serve marked notServedHere (cold test r3 C14): the one line that
-// names the flags adding the rest (restartLine) says where they run, so no
-// text repeats it.
-func markUnserved(text string, s served) string {
-	var seen []string
-	return toolNameRE.ReplaceAllStringFunc(text, func(n string) string {
-		if s(n) || !tasks.IsTool(n) || slices.Contains(seen, n) {
-			return n
-		}
-		seen = append(seen, n)
-		return n + unservedMark(n)
-	})
+// IsStub reports whether t is a stub registerUnserved listed: a tool
+// another server serves, listed so an agent knows it exists.
+func IsStub(t *mcpsdk.Tool) bool {
+	_, ok := t.Meta[notServedKey]
+	return ok
 }
 
-// unservedMark is how markUnserved marks tool n: notServedHere, with the
-// server that serves it when the restart line's command does not (unified
-// audit R5-38: pacto_fleet_clusters was promised with no reason).
-func unservedMark(n string) string {
-	switch m := tasks.ModeOf(n); m {
-	case "", "--fleet", "--delivery":
-		return notServedHere
-	default:
-		return " (not served here: pacto mcp " + m + " serves it)"
-	}
+// finishServer is the last step of every server: it lists every tool the
+// server does not serve (registerUnserved) and renders each session's
+// instructions from what it serves (sessionInstructions).
+func finishServer(server *mcpsdk.Server) {
+	registerUnserved(server)
+	server.AddReceivingMiddleware(sessionInstructions)
 }
 
-// restartLine is the agent context's restart line (tasks.RestartLine),
-// with what a tool marked notServedHere means.
-func restartLine(s served) string {
-	line := tasks.RestartLine(s)
-	if line == "" {
-		return ""
-	}
-	return line + " A tool marked" + notServedHere + " runs on another server."
-}
-
-// unservedHints marks in every tool description and refusal the tools the
-// caller is not served (markUnserved; cold test r3 C14): what a caller
-// lists is what it is served, after every narrowing (a grant included).
-// ponytail: the first page of tools/list only; a server lists far fewer
-// than a page (1000) of tools.
-func unservedHints(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
-	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
-		res, err := next(ctx, method, req)
-		switch r := res.(type) {
-		case *mcpsdk.ListToolsResult:
-			return hintedTools(r), err
-		case *mcpsdk.CallToolResult:
-			if r != nil && hasRefusal(r) {
-				if l, ok := sessionTools(ctx, next, req); ok {
-					markRefusal(r, l)
-				}
+// registerUnserved lists every tasks.Families tool server did not register
+// as a stub (product review #706, B3): one server lists every tool, so an
+// agent knows each exists, and a call answers ToolNotServed with the
+// server that serves it. The stub's description is its family's About. A
+// tool whose pacto mcp flags (tasks.ModeOf) the server already serves
+// another tool of is withheld from this caller, never served elsewhere
+// (a person's delivery writes, a provider the server was not given), so it
+// gets no stub: restarting with those flags would not serve it.
+func registerUnserved(server *mcpsdk.Server) {
+	reg := registeredOn(server)
+	servedModes := map[string]bool{}
+	for _, f := range tasks.Families {
+		for _, name := range f.Tools {
+			if reg(name) {
+				servedModes[tasks.ModeOf(name)] = true
 			}
 		}
-		return res, err
 	}
+	for _, f := range tasks.Families {
+		for _, name := range f.Tools {
+			if reg(name) || servedModes[tasks.ModeOf(name)] {
+				continue
+			}
+			server.AddTool(&mcpsdk.Tool{Name: name, Description: f.About + ". Not served here: a call answers which pacto mcp serves it.",
+				InputSchema: map[string]any{"type": "object"}, OutputSchema: toolOutputSchema(), Annotations: readOnly(false), Meta: mcpsdk.Meta{notServedKey: tasks.ModeOf(name)}},
+				func(context.Context, *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+					return refusalResult(notServed(name), nil), nil
+				})
+		}
+	}
+}
+
+// registeredOn reports whether server registered tool through addTool.
+func registeredOn(server *mcpsdk.Server) func(string) bool {
+	names, _ := servedTools.Load(weak.Make(server))
+	return func(tool string) bool {
+		if names == nil {
+			return false
+		}
+		_, ok := names.(*sync.Map).Load(tool)
+		return ok
+	}
+}
+
+// notServed is the refusal a stub answers: the pacto mcp that serves name,
+// which the person starts (an agent cannot restart its own server).
+func notServed(name string) *refusal.Refusal {
+	cmd := servingCommand(name)
+	return refusal.New(refusal.ToolNotServed, name, "The tool "+name+" is not served here: "+tasks.AskRestart+cmd+".").WithCLI(cmd)
+}
+
+// servingCommand is the pacto mcp that serves name: the one restart
+// command for the fleet and delivery, pacto mcp with the tool's own flags
+// otherwise.
+func servingCommand(name string) string {
+	switch m := tasks.ModeOf(name); m {
+	case "--fleet", "--delivery":
+		return tasks.RestartCommand("<registry>")
+	case "":
+		return "pacto mcp --transport stdio"
+	default:
+		return "pacto mcp " + m
+	}
+}
+
+// restartLine is the agent context's restart line (tasks.RestartLine).
+func restartLine(s served) string { return tasks.RestartLine(s) }
+
+// mergedArg is the argument of merge m's new tool that selects the old
+// tool's answer, and the value that selects it: true for a switch, the
+// flag's value otherwise.
+func mergedArg(m tasks.Merge) (string, any) {
+	name := strings.ReplaceAll(strings.TrimPrefix(m.Flags[0], "--"), "-", "_")
+	if len(m.Flags) == 1 {
+		return name, true
+	}
+	var v any = m.Flags[1]
+	_ = json.Unmarshal([]byte(m.Flags[1]), &v) // a number reads as one
+	return name, v
+}
+
+// mergedCall is the call that replaces merge m's old tool.
+func mergedCall(m tasks.Merge) string {
+	name, v := mergedArg(m)
+	args, _ := json.Marshal(map[string]any{name: v}) //nolint:errchkjson // a string, bool or number
+	return m.MCPNew + " " + string(args)
+}
+
+// mcpMerges are the tasks.Merges rows with an MCP twin.
+func mcpMerges() []tasks.Merge {
+	var out []tasks.Merge
+	for _, m := range tasks.Merges {
+		if m.MCPOld != "" {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// mergedTools folds every tasks.Merges MCP twin into its new tool (decision
+// D10): tools/list lists the new tool with the old tool's arguments and the
+// argument that selects its answer, never the old tool; a call of the new
+// tool with that argument runs the old tool's handler; a call of the old
+// name answers ToolMerged with the new call. The old handler stays
+// registered for the one release the old name lives.
+// ponytail: the first page of tools/list only; a server lists far fewer
+// than a page (1000) of tools.
+func mergedTools(next mcpsdk.MethodHandler) mcpsdk.MethodHandler {
+	return func(ctx context.Context, method string, req mcpsdk.Request) (mcpsdk.Result, error) {
+		switch r := req.(type) {
+		case *mcpsdk.CallToolRequest:
+			for _, m := range mcpMerges() {
+				if r.Params.Name == m.MCPOld {
+					return refusalResult(refusal.New(refusal.ToolMerged, m.MCPOld, "The tool "+m.MCPOld+" is now "+mergedCall(m)+"; the old name is removed in the next release.").
+						WithMCP(mergedCall(m)), nil), nil
+				}
+			}
+			if c, ok := routed(ctx, next, r); ok {
+				return next(ctx, method, c)
+			}
+		case *mcpsdk.ListToolsRequest:
+			res, err := next(ctx, method, req)
+			if l, ok := res.(*mcpsdk.ListToolsResult); ok && l != nil {
+				return mergedList(l), err
+			}
+			return res, err
+		}
+		return next(ctx, method, req)
+	}
+}
+
+// routed is call with every merge selector of its tool removed and, when
+// one is set, sent to that merge's old tool; false when call names no
+// merged tool's selector.
+func routed(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest) (*mcpsdk.CallToolRequest, bool) {
+	var args map[string]any
+	if json.Unmarshal(call.Params.Arguments, &args) != nil {
+		return nil, false
+	}
+	to, touched := "", false
+	own := map[string]bool{}
+	for _, m := range mcpMerges() {
+		name, want := mergedArg(m)
+		got, set := args[name]
+		if m.MCPNew != call.Params.Name || !set {
+			continue
+		}
+		touched, own[m.MCPOld] = true, takesArg(listedTool(ctx, next, call, m.MCPOld), name)
+		if to == "" && (own[m.MCPOld] || got == want) {
+			to = m.MCPOld
+		}
+	}
+	if !touched {
+		return nil, false
+	}
+	for _, m := range mcpMerges() {
+		if name, _ := mergedArg(m); m.MCPNew == call.Params.Name && (m.MCPOld != to || !own[to]) {
+			delete(args, name)
+		}
+	}
+	raw, _ := json.Marshal(args) //nolint:errchkjson // decoded from JSON
+	c := *call
+	p := *call.Params
+	p.Name, p.Arguments = cmp.Or(to, call.Params.Name), raw
+	c.Params = &p
+	return &c, true
+}
+
+// takesArg reports whether t's input schema declares name.
+func takesArg(t *mcpsdk.Tool, name string) bool {
+	if t == nil {
+		return false
+	}
+	_, ok := inputProps(t)[name]
+	return ok
+}
+
+// schemaOf is t's input schema as a fresh map.
+func inputSchemaOf(t *mcpsdk.Tool) map[string]any {
+	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a registered schema always marshals
+	var s map[string]any
+	_ = json.Unmarshal(raw, &s)
+	return s
+}
+
+// inputProps are the properties of t's input schema.
+func inputProps(t *mcpsdk.Tool) map[string]any {
+	p, _ := inputSchemaOf(t)["properties"].(map[string]any)
+	return p
+}
+
+// mergedKey lists, in a folded tool's _meta, the arguments each tool folded
+// into it answers, by tool name, the new tool's own included: a merged old
+// tool's arguments stay its own for the one release its name lives
+// (decision D10), as a merged command's flags do.
+const mergedKey = "pacto/merged"
+
+// mergedList is l with each merged old tool folded into its new tool.
+func mergedList(l *mcpsdk.ListToolsResult) *mcpsdk.ListToolsResult {
+	byName := map[string]*mcpsdk.Tool{}
+	for _, t := range l.Tools {
+		byName[t.Name] = t
+	}
+	folded := map[string]*mcpsdk.Tool{}
+	for _, m := range mcpMerges() {
+		old, nw := byName[m.MCPOld], byName[m.MCPNew]
+		if old == nil || nw == nil {
+			continue
+		}
+		f := folded[m.MCPNew]
+		if f == nil {
+			c := *nw
+			f, folded[m.MCPNew] = &c, &c
+			schema := inputSchemaOf(nw)
+			schema["properties"] = maps.Clone(inputProps(nw))
+			f.InputSchema = schema
+			f.Meta = maps.Clone(nw.Meta)
+			if f.Meta == nil {
+				f.Meta = mcpsdk.Meta{}
+			}
+			f.Meta[mergedKey] = map[string][]string{nw.Name: slices.Sorted(maps.Keys(inputProps(nw)))}
+		}
+		f.Meta[mergedKey].(map[string][]string)[old.Name] = slices.Sorted(maps.Keys(inputProps(old)))
+		props := f.InputSchema.(map[string]any)["properties"].(map[string]any)
+		name, v := mergedArg(m)
+		_, own := inputProps(old)[name]
+		with := name
+		if !own {
+			b, _ := json.Marshal(v) //nolint:errchkjson // a string, bool or number
+			with += " " + string(b)
+			p, _ := props[name].(map[string]any)
+			if p == nil {
+				first, _, _ := strings.Cut(old.Description, ". ")
+				p = map[string]any{"description": strings.TrimSuffix(first, ".")}
+				if v == true {
+					p["type"] = "boolean"
+				} else {
+					p["type"], p["enum"] = "string", []any{}
+				}
+				props[name] = p
+			}
+			if v != true {
+				p["enum"] = append(p["enum"].([]any), v)
+				p["description"] = "What to show instead of the default: " + enumWords(p["enum"].([]any))
+			}
+		}
+		if _, paged := inputProps(old)["cursor"]; paged && !strings.Contains(f.Description, "nextCursor") {
+			use := " " + toolUse[m.MCPNew]
+			f.Description = strings.TrimSuffix(f.Description, use) + " A paged answer carries nextCursor: pass it as cursor with the same arguments for the next page." + use
+		}
+		for k, pv := range inputProps(old) {
+			if _, ok := props[k]; !ok {
+				props[k] = pv
+			}
+		}
+		// the old tool's first sentence says what the argument answers; the
+		// new tool's when-and-instead stays last (toolUse)
+		first, _, _ := strings.Cut(old.Description, ". ")
+		use := " " + toolUse[m.MCPNew]
+		f.Description = strings.TrimSuffix(f.Description, use) + " With " + with + ": " + strings.TrimSuffix(first, ".") + "." + use
+	}
+	out := *l
+	out.Tools = nil
+	for _, t := range l.Tools {
+		if slices.ContainsFunc(mcpMerges(), func(m tasks.Merge) bool { return m.MCPOld == t.Name }) {
+			continue
+		}
+		if f := folded[t.Name]; f != nil {
+			t = f
+		}
+		out.Tools = append(out.Tools, t)
+	}
+	return &out
+}
+
+// enumWords is vs as words.
+func enumWords(vs []any) string {
+	s := make([]string, len(vs))
+	for i, v := range vs {
+		b, _ := json.Marshal(v) //nolint:errchkjson // a string
+		s[i] = string(b)
+	}
+	return strings.Join(s, ", ")
 }
 
 // sessionInstructions renders every session's instructions from what that
@@ -114,62 +356,10 @@ func sessionTools(ctx context.Context, next mcpsdk.MethodHandler, req mcpsdk.Req
 	return listed(lr.(*mcpsdk.ListToolsResult)), true
 }
 
-// markRefusal marks in a refusal's next step, structured and as text, the
-// tools s does not serve (cold test r12 C26): one rule for every refusal,
-// so a next step never sends an agent to a tool it cannot call unmarked.
-func markRefusal(res *mcpsdk.CallToolResult, s served) {
-	sc := res.StructuredContent.(map[string]any) // hasRefusal checked it
-	r, ok := sc["refusal"].(*refusal.Refusal)
-	if !ok {
-		return
-	}
-	marked := *r
-	marked.MCP = markUnserved(r.MCP, s)
-	if marked.MCP == r.MCP {
-		return
-	}
-	was := r.MCPText()
-	sc["refusal"] = &marked
-	for _, c := range res.Content {
-		if t, ok := c.(*mcpsdk.TextContent); ok && t.Text == was {
-			t.Text = marked.MCPText()
-		}
-	}
-}
-
-// listed is what r lists, as a served.
+// listed is what r lists and serves, as a served: a stub is listed, never
+// served.
 func listed(r *mcpsdk.ListToolsResult) served {
 	return func(name string) bool {
-		return slices.ContainsFunc(r.Tools, func(t *mcpsdk.Tool) bool { return t.Name == name })
+		return slices.ContainsFunc(r.Tools, func(t *mcpsdk.Tool) bool { return t.Name == name && !IsStub(t) })
 	}
-}
-
-// hintedTools is r with the first mention of each tool r does not list
-// marked in each description, and a description whose input schema alone
-// names one says so once; the server's own tools stay as they were
-// registered.
-func hintedTools(r *mcpsdk.ListToolsResult) *mcpsdk.ListToolsResult {
-	s := listed(r)
-	out := *r
-	out.Tools = make([]*mcpsdk.Tool, len(r.Tools))
-	for i, t := range r.Tools {
-		schema, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a registered schema always marshals
-		desc := markUnserved(t.Description, s)
-		var inSchema []string
-		for _, n := range toolNameRE.FindAllString(string(schema), -1) {
-			if !s(n) && tasks.IsTool(n) && !strings.Contains(t.Description, n) && !slices.Contains(inSchema, n) {
-				inSchema = append(inSchema, n)
-			}
-		}
-		if len(inSchema) > 0 {
-			desc += " Its arguments name " + strings.Join(inSchema, ", ") + notServedHere + "."
-		}
-		out.Tools[i] = t
-		if desc != t.Description {
-			c := *t
-			c.Description = desc
-			out.Tools[i] = &c
-		}
-	}
-	return &out
 }

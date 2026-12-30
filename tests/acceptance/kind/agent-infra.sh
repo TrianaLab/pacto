@@ -41,7 +41,7 @@
 #     raised (one create, offering digest pinned, deletionPolicy Orphan);
 #     PERSON_B approves; the agent follows it on pacto://changes/delivery; the
 #     XR reads Ready with the orphan annotation, nothing else in the Crossplane
-#     inventory changed, and pacto_fleet_entity reads it Ready and signed.
+#     inventory changed, and pacto_fleet_get {entity: true} reads it Ready and signed.
 #     This script then reads the dashboard's audit line of the agent's propose
 #     (actorKind agent, client pacto-e2e-agent) and, with the CLI over the
 #     Evidence Server, the signed ResourceProvisioned report.

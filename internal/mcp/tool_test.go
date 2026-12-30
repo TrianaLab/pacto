@@ -14,7 +14,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// listTools returns every tool a server lists, by name.
+// listTools is the tools server serves: tools/list without the stubs of
+// the tools another server serves (TestEveryFamilyToolIsListed).
 func listTools(t *testing.T, server *mcpsdk.Server) map[string]*mcpsdk.Tool {
 	t.Helper()
 	res, err := catalogSession(t, server).ListTools(context.Background(), nil)
@@ -23,7 +24,9 @@ func listTools(t *testing.T, server *mcpsdk.Server) map[string]*mcpsdk.Tool {
 	}
 	tools := map[string]*mcpsdk.Tool{}
 	for _, tl := range res.Tools {
-		tools[tl.Name] = tl
+		if !IsStub(tl) {
+			tools[tl.Name] = tl
+		}
 	}
 	return tools
 }

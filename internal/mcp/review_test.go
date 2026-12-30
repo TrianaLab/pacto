@@ -126,7 +126,7 @@ func TestToolReviewListsEveryTool(t *testing.T) {
 
 // toolNameRe is the naming pattern: an area, then an optional object and
 // verb, or a contract-file verb.
-var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback)(_[a-z]+)*|edit|check|schema|block_(list|get|check|plan|publish|test|drafts|withdraw))$`)
+var toolNameRe = regexp.MustCompile(`^pacto_((fleet|delivery|catalog|cluster|publish|stats|feedback|ci)(_[a-z]+)*|edit|check|schema|block_(list|get|check|plan|publish|test|drafts|withdraw))$`)
 
 // TestToolNamesFollowPattern: every registered name follows the pattern or
 // is one of the review's exceptions, and every exception is registered.
@@ -149,7 +149,7 @@ func TestToolNamesFollowPattern(t *testing.T) {
 }
 
 // whenInsteadRe is the end of every description.
-var whenInsteadRe = regexp.MustCompile(`(?s) Use it (when|before) .+?\. Use (pacto_[a-z_]+)(?: \(not served here\))? instead when [^\n]+\.$`)
+var whenInsteadRe = regexp.MustCompile(`(?s) Use it (when|before) .+?\. Use (pacto_[a-z_]+)(?: \{[^}]*\})? instead when [^\n]+\.$`)
 
 // TestToolDescriptionsSayWhenAndInstead: every description ends with when to
 // use the tool and the registered tool to use instead; an alias says only

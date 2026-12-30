@@ -57,7 +57,7 @@ func TestProviderOfferSameOnCLIAndMCP(t *testing.T) {
 		expect(t, printFleetProviders(cmd, q.Providers(), "json") == nil, "print")
 		server, err := pactomcp.New("v", pactomcp.Authoring{}, pactomcp.Modes{Fleet: &pactomcp.FleetMode{Src: src}})
 		expect(t, err == nil, "server: %v", err)
-		status, _ := callText(t, sessionOn(t, server), "pacto_fleet_status", map[string]any{})
+		status, _ := callText(t, sessionOn(t, server), "pacto_fleet_attention", map[string]any{"by_category": true})
 		offers := func(what, body string) string {
 			var v struct {
 				Providers []struct {

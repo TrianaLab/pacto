@@ -5,6 +5,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
+	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
 // AgentContextURI is the resource every server serves its agent context
@@ -34,18 +35,18 @@ func Instructions(s func(string) bool) string {
 	b.WriteString(positioning.Text() + "\n\n")
 	var fams []string
 	for _, f := range Families {
-		var tools []string
+		n := 0
 		for _, t := range f.Tools {
 			if s(t) {
-				tools = append(tools, t)
+				n++
 			}
 		}
-		if len(tools) > 0 {
-			fams = append(fams, f.Name+" ("+strings.Join(tools, ", ")+")")
+		if n > 0 {
+			fams = append(fams, f.Name+" ("+words.Count(n, "tool", "tools")+")")
 		}
 	}
 	if len(fams) > 0 {
-		b.WriteString("This server serves " + strings.Join(fams, "; ") + ".\n")
+		b.WriteString("This server serves " + strings.Join(fams, ", ") + "; tools/list lists each, and a tool another server serves answers where it runs.\n")
 	}
 	if line := RestartLine(s); line != "" {
 		b.WriteString(line + "\n")

@@ -90,7 +90,7 @@ describe('what the API did not answer stays unknown', () => {
 
 describe('agents and scope', () => {
   it('picks the area tools of a route', () => {
-    agentTools.overview = [['pacto_fleet_status', 'w', 'read-only']]; agentTools.delivery = [['pacto_delivery_inbox', 'w', 'read-only']];
+    agentTools.overview = [['pacto_fleet_attention', 'w', 'read-only']]; agentTools.delivery = [['pacto_delivery_inbox', 'w', 'read-only']];
     expect(agtFor(['stages', 'x'])).toBe(agentTools.delivery);
     expect(agtFor(['unknown-area'])).toBe(agentTools.overview);
   });

@@ -348,7 +348,7 @@ exits 1 with `service "ghost" not found in the fleet snapshot` on stderr. Read
 
 | `placement` | Detail |
 |---|---|
-| Read from | A service's detail: `pacto fleet get --entity service <key>`, `pacto_fleet_entity` and the dashboard's service page. Targets cover services delivered without Pacto delivery too |
+| Read from | A service's detail: `pacto fleet get --entity service <key>`, `pacto_fleet_get {entity: true}` and the dashboard's service page. Targets cover services delivered without Pacto delivery too |
 | Groups | The union of the environments the current revision (`currentRevision`) declares and the `delivery.pacto.trianalab.io/environment` labels the targets report; no label or conflicting labels form one unlabelled group |
 | Order | Alphabetical (natural order), unlabelled last; never a promotion order, which [delivery status](integrations/kubernetes/delivery-operations.md#status-and-why) gives |
 | Declaration | `declaration`: the current revision's entry with its values check, `lifetime` (`not-declared` when absent), `expires`, `owner` and `expired`, inferred against `asOf`. Absent for an environment only targets report |
@@ -622,7 +622,7 @@ environment when both ends run there; its observation stays per service.
 ### Resources a service consumes { #resources-a-service-consumes }
 
 The service page's **Resources** section, `pacto fleet get --entity service <key>`
-and `pacto_fleet_entity` list every resource a service consumes:
+and `pacto_fleet_get {entity: true}` list every resource a service consumes:
 
 | Field | Shows |
 |---|---|
@@ -640,7 +640,7 @@ A Failed resource leaves the service's compliance unchanged and raises
 #### Follow provisioning status { #follow-provisioning-status }
 
 The Offerings page, `pacto fleet get --entity offering postgresql` and
-`pacto_fleet_entity` show each consumer's provisioning status per environment,
+`pacto_fleet_get {entity: true}` show each consumer's provisioning status per environment,
 with its producer, source and report time. The status is Unknown when:
 
 - no provider has reported for that use;
@@ -1164,7 +1164,7 @@ was seen and each source that saw it.
 - When impact reads trace edges, an inferred caller of the changed service is
   never a consumer: the answer names it in an `OBSERVED_IDENTITY_UNRESOLVED`
   limitation and stays partial.
-- `pacto fleet map --traverse` and `pacto_fleet_graph` list these edges with their
+- `pacto fleet map --traverse` and `pacto_fleet_map {traverse: true}` list these edges with their
   sources, and the dashboard graph draws them in the inferred style. The
   neighborhood shows them in the default expected and observed views.
 - A restricted view drops an edge whose inferred end it hides and counts that
@@ -1305,7 +1305,7 @@ Pacto uses each one for and how sure it is.
 
 ### The rows
 
-`pacto fleet providers`, `GET /api/fleet/providers`, `pacto_fleet_status`
+`pacto fleet providers`, `GET /api/fleet/providers`, `pacto_fleet_attention {by_category: true}`
 (`providers`) and the Detected providers block on Data sources show the same
 rows. Each row carries `id`, `source`, `cluster`, `name`, `evidence`,
 `usedFor`, `status` and `limitations`, plus `objects` and `objectsTotal` when
@@ -3429,11 +3429,11 @@ kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dash
 
 ### Ask a child { #ask-a-child }
 
-`pacto_fleet_status` lists each child under `installations` with its `asOf`
+`pacto_fleet_attention {by_category: true}` lists each child under `installations` with its `asOf`
 and completeness; an unreadable child is listed with its error and makes
 the answer `partial`. With `installation`, it pages one child's services
 by domain, as `GET /api/fleet/installations` does. `pacto_fleet_search`,
-`pacto_fleet_get`, `pacto_fleet_graph`, `pacto_fleet_explain` and
+`pacto_fleet_get`, `pacto_fleet_map {traverse: true}`, `pacto_fleet_explain` and
 `--installation` on the matching `pacto fleet` commands take it too. Search
 matches a child service's name or domain. A graph or an explain of a child
 service is `partial`, because the parent reads only its status.
@@ -3540,7 +3540,7 @@ first, and for its newest revision. Each lists its packages, open
 vulnerabilities by severity, VEX statements, accepted exceptions and the last
 scan with its scanner. Its status is `scanned`, or `unknown` with the reason.
 Read it with
-`pacto fleet get --entity service <key>`, `pacto_fleet_entity` or the
+`pacto fleet get --entity service <key>`, `pacto_fleet_get {entity: true}` or the
 [service page](investigate-a-problem.md#vulnerability-state).
 
 ### The Stage gate { #the-stage-gate }

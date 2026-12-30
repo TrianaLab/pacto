@@ -393,7 +393,7 @@ export function serviceModel(d: ServiceEntityDetail, ref: ProductEntityRef | und
   // current revision's; with no revision read they are unknown and Edit owner leaves them as they are
   return {
     ...contactsOf(rv?.ownership?.contacts ?? s.ownership?.contacts),
-    kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.domain is the registry path, never a domain
+    kind: 'service', name, key, template: !!d.entity.template, team: s.ownership?.owner ?? '', // the business domain, the one the lists show; s.registry is the registry path, never a domain
     domain: d.entity.businessDomain || '', version: pageRevision(s)?.version ?? '', revKey: pageRevision(s)?.key, revisions: s.revisions?.total,
     // a version that runs is delivered, whatever revision key it carries (cold test 11 C14: one rule, from where versions run)
     undelivered: s.publishedRevision && s.currentRevision && s.publishedRevision.version !== s.currentRevision.version ? s.publishedRevision.version ?? '' : '',

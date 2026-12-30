@@ -58,8 +58,6 @@
   glossary: service
   dashboard: [Service, A service, Create a service]
   kinds: [service]
-  owed:
-    - {name: "service.domain", becomes: "a registry field apart from the business domain", owner: W7, why: "pacto_fleet_get puts the registry in service.domain (section 3)"}
 
 - id: contract
   concept: "The service's pacto.yaml"
@@ -74,7 +72,7 @@
   name: building block
   dashboard: [Build]
   cli: [block, block drafts, block get, block list, block plan, block preview, block publish, block starter, block test]
-  mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_drafts, pacto_block_withdraw]
+  mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_drafts, pacto_block_withdraw, pacto_offer_block]
   retired:
     - id: block-word
       word: '\bbuilding[- ]blocks?\b'
@@ -115,6 +113,9 @@
   retired:
     - id: create-infrastructure
       word: '\bpacto_create_infrastructure\b'
+      # a tool or prompt identifier: the name lint reads the dashboard's sources,
+      # where every agent call it renders is written, so its copy checks need not
+      surfaces: [go, docs, chart, crd, dashboard]
       catches: ["the pacto_create_infrastructure prompt"]
       spares: ["create infrastructure from an offering", "pacto_create"]
     - id: your-requests-label
@@ -185,6 +186,7 @@
   name: composed offering
   glossary: composed-offering
   dashboard: [Combine blocks into one offering]
+  mcp: [pacto_compose_stack]
   retired:
     - id: offering-of-offerings
       word: '\ban offering of offerings is not in this release yet\b'
@@ -232,6 +234,7 @@
   concept: "The page and block holding every ladder, environment and gate"
   name: path to production
   glossary: path-to-production
+  mcp: [pacto_set_up_path]
   kinds: [ladder]
   owed:
     - {name: "ladder", becomes: "path-to-production", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10)"}
@@ -273,7 +276,6 @@
   name: step
   glossary: step
   lexicon: step
-  mcp: [pacto_delivery_steps]
   retired:
     - id: rung
       word: '\brungs?\b'
@@ -496,6 +498,9 @@
   retired:
     - id: pacto-skill
       word: '\bpacto_skill\b'
+      # a tool or prompt identifier: the name lint reads the dashboard's sources,
+      # where every agent call it renders is written, so its copy checks need not
+      surfaces: [go, docs, chart, crd, dashboard]
       catches: ["call pacto_skill"]
       spares: ["pacto skills", "pacto_bundle_notes"]
 
@@ -516,6 +521,7 @@
   concept: "Pacto's step in a repository's CI"
   name: CI
   cli: [ci, ci comment, ci init, ci scan]
+  mcp: [pacto_ci_init]
 
 - id: member
   concept: "A cluster that joins the hub, where Stages run"
@@ -531,7 +537,6 @@
   name: environment
   glossary: environment
   dashboard: [Environment, New environment]
-  mcp: [pacto_delivery_environments]
   kinds: [environment-offering]
 
 - id: delivery
@@ -540,7 +545,7 @@
   glossary: delivery
   dashboard: [Delivery]
   cli: [delivery, delivery status, delivery describe, delivery get, delivery explain, delivery history, delivery caller, delivery cancel, delivery undo, delivery types, delivery published, delivery refusals, delivery trust, delivery record, delivery record get, delivery record verify]
-  mcp: [pacto_delivery_status, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_history, pacto_delivery_blame, pacto_delivery_lifecycle, pacto_delivery_logs, pacto_delivery_caller, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_operation_types, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust, pacto_delivery_record_get, pacto_delivery_record_verify]
+  mcp: [pacto_delivery_status, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_history, pacto_delivery_logs, pacto_delivery_caller, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_operation_types, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust, pacto_delivery_record_get, pacto_delivery_record_verify]
 
 - id: promote
   concept: Moving a Stage to another version
@@ -562,7 +567,7 @@
   glossary: version
   dashboard: [Version]
   cli: [fleet versions]
-  mcp: [pacto_delivery_candidates, pacto_fleet_versions]
+  mcp: [pacto_fleet_versions]
 
 - id: target
   concept: A running deployment
@@ -584,7 +589,7 @@
   glossary: fleet
   dashboard: [Fleet]
   cli: [fleet, fleet affected, fleet attention, fleet entities, fleet explain, fleet facts, fleet get, fleet map, fleet providers, fleet publish-inferred, fleet reconcile, fleet repositories, fleet search, fleet snapshot]
-  mcp: [pacto_fleet_entities, pacto_fleet_entity, pacto_fleet_explain, pacto_fleet_attention, pacto_fleet_search, pacto_fleet_get, pacto_fleet_status, pacto_fleet_facts, pacto_fleet_overview, pacto_fleet_map, pacto_fleet_neighborhood, pacto_fleet_graph, pacto_fleet_affected, pacto_fleet_revision_document, pacto_investigate]
+  mcp: [pacto_fleet_entities, pacto_fleet_explain, pacto_fleet_attention, pacto_fleet_search, pacto_fleet_get, pacto_fleet_facts, pacto_fleet_map, pacto_fleet_affected, pacto_fleet_revision_document, pacto_investigate]
 
 - id: finding
   concept: "Something Pacto found wrong about a service, with its next step"
@@ -621,6 +626,9 @@
   retired:
     - id: unprefixed-prompt
       word: '\b(fix_problem|fix_all_in_scope|prepare_decision)\b'
+      # a tool or prompt identifier: the name lint reads the dashboard's sources,
+      # where every agent call it renders is written, so its copy checks need not
+      surfaces: [go, docs, chart, crd, dashboard]
       catches: ["call the prepare_decision prompt"]
       spares: ["pacto_prepare_decision", "prepare a decision"]
 

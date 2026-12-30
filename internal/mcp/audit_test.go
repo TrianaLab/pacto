@@ -56,7 +56,7 @@ func TestAuditLineFields(t *testing.T) {
 	ctx := jsonLogger(buf)
 	q := buildFleetQuery(t)
 	server := mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q), Opts: FleetOptions{}}})
-	if _, err := loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_fleet_status", Arguments: map[string]any{}}); err != nil {
+	if _, err := loggedSession(t, ctx, server).CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_fleet_attention", Arguments: map[string]any{}}); err != nil {
 		t.Fatalf("CallTool: %v", err)
 	}
 	lines := auditLines(t, buf)
@@ -69,7 +69,7 @@ func TestAuditLineFields(t *testing.T) {
 			t.Errorf("audit line lacks %q: %v", k, l)
 		}
 	}
-	if l["tool"] != "pacto_fleet_status" || l["caller"] != "local" || l["level"] != "AUDIT" || l["callerSource"] != "local" || l["outcome"] != "ok" ||
+	if l["tool"] != "pacto_fleet_attention" || l["caller"] != "local" || l["level"] != "AUDIT" || l["callerSource"] != "local" || l["outcome"] != "ok" ||
 		l["readOnly"] != true || l["snapshotId"] != q.SnapshotID() {
 		t.Errorf("audit line: %v", l)
 	}

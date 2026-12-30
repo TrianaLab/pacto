@@ -22,9 +22,13 @@ import (
 // Any combination may be set; a nil mode registers nothing and its
 // instructions are left out.
 type Modes struct {
-	Fleet    *FleetMode
-	Delivery *DeliveryMode
-	Bundle   *BundleMode
+	Fleet *FleetMode
+	// LocalImpact, on a stdio server without Fleet, serves pacto_impact
+	// alone over the snapshot of the local folders, as pacto impact --local
+	// . reads it (decision D6): bare pacto mcp answers who a change breaks.
+	LocalImpact *FleetMode
+	Delivery    *DeliveryMode
+	Bundle      *BundleMode
 	// Blocks serves the building-block tools over the kernel.
 	Blocks *BlockMode
 	// Door, when set, reads the signed recipe blocks pacto bootstrap runs:
@@ -156,6 +160,8 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	registerTools(server, a, editOptions(a, m))
 	if m.Fleet != nil {
 		registerFleetTools(server, src, fleetOptions(m), servedBy(a, m))
+	} else if li := m.LocalImpact; li != nil {
+		registerImpactTool(server, li.Src, li.Opts)
 	}
 	if live {
 		topicResources(server, state.hub, src, m.Fleet.Opts.View, dw)
@@ -177,7 +183,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
-	server.AddReceivingMiddleware(unservedHints, sessionInstructions)
+	finishServer(server)
 	return server, nil
 }
 
@@ -269,7 +275,7 @@ func servedBy(a Authoring, m Modes) func(string) bool {
 		case "pacto_delivery_operation_plan":
 			return m.Delivery != nil
 		case "pacto_impact":
-			return m.Fleet != nil && m.Fleet.Opts.Impact != nil
+			return m.Fleet != nil && m.Fleet.Opts.Impact != nil || m.Fleet == nil && m.LocalImpact != nil && m.LocalImpact.Opts.Impact != nil
 		}
 		return slices.Contains(authoring, tool) || slices.Contains(blockToolNames(m.Blocks), tool)
 	}

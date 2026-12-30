@@ -41,7 +41,7 @@ func TestFleetFilterParity(t *testing.T) {
 	}
 	for _, name := range []string{"needs-attention", "non-compliant", "unknown", "invalid", "stale", "missing-readiness", "unresolved-deps",
 		"unsatisfied-ranges", "lifecycle", "unowned", "undeclared", "golden-path-deployed"} {
-		m, isErr := callText(t, plain, "pacto_fleet_status", full(map[string]any{strings.ReplaceAll(name, "-", "_"): true}))
+		m, isErr := callText(t, plain, "pacto_fleet_attention", withArg("by_category", true, full(map[string]any{strings.ReplaceAll(name, "-", "_"): true})))
 		expect(t, !isErr, "%s: %s", name, m)
 		sameOnSurfaces(t, "fleet status --"+name, map[string]string{"cli": cliJSON(t, flags, "fleet", "status", "--"+name), "mcp": m})
 	}

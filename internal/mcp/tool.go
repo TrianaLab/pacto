@@ -123,6 +123,7 @@ func toolOutputSchema() map[string]any {
 // agent reads back with before it retries a call that failed midway.
 var writeTools = map[string]string{
 	"pacto_edit":                       "pacto_check",
+	"pacto_ci_init":                    "pacto_ci_init with dry_run",
 	"pacto_publish":                    "pacto_publish_plan",
 	"pacto_block_publish":              "pacto_block_get",
 	"pacto_delivery_operation_propose": "pacto_delivery_get",
@@ -503,7 +504,7 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 }
 
 // listedTool is the tool name in this server's own tool list as the caller
-// would list it, nil when it is not there.
+// would list it, nil when it is not there or only a stub (registerUnserved).
 func listedTool(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.CallToolRequest, name string) *mcpsdk.Tool {
 	list := &mcpsdk.ListToolsRequest{Session: call.Session, Params: &mcpsdk.ListToolsParams{}}
 	res, _ := next(ctx, "tools/list", list)
@@ -512,7 +513,7 @@ func listedTool(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 		return nil
 	}
 	for _, t := range tools.Tools {
-		if t.Name == name {
+		if t.Name == name && !IsStub(t) {
 			return t
 		}
 	}

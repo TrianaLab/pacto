@@ -180,6 +180,37 @@ var flowPrompts = []flowPrompt{
 			{Name: "attention_code", Description: "The attention code to investigate, such as one pacto_fleet_attention lists"},
 		}}, nil, investigateSteps},
 	fixProblemPrompt, fixAllPrompt, prepareDecisionPrompt,
+	{&mcpsdk.Prompt{Name: "pacto_offer_block", Title: "Offer a block to teams",
+		Description: "Offer a block to other teams as an offering and set the values the platform owns, one planned draft a person publishes."}, nil,
+		taskSteps("Offer to teams", "Set an offering's platform values")},
+	{&mcpsdk.Prompt{Name: "pacto_compose_stack", Title: "Compose several offerings in one service",
+		Description: "Give one service several offerings in one change, one configuration reference each, one planned draft a person publishes."}, nil,
+		taskSteps("Compose several offerings in one service")},
+	{&mcpsdk.Prompt{Name: "pacto_set_up_path", Title: "Set up the path to production",
+		Description: "Set up the path a change takes to production: an environment from an offering, the offerings each environment makes available, the gates of a promotion step and the Stages, each a planned draft a person publishes."}, nil,
+		taskSteps("Add an environment from an offering", "Make an offering available in an environment", "Add a gate to a promotion step", "Change a Stage")},
+}
+
+// taskSteps is a flow of the tasks whose names start with names, in order:
+// each step is its task's MCP call and caveat from the one task registry
+// (tasks.Build), so no prompt types a call by hand.
+func taskSteps(names ...string) func(map[string]string, served) []flowStep {
+	return func(_ map[string]string, s served) []flowStep {
+		steps := []flowStep{say(block.RuleTwoPeople)}
+		for _, n := range names {
+			for _, t := range tasks.Build() {
+				if strings.HasPrefix(t.Name, n) {
+					text := t.Name + ": call " + t.MCP + "."
+					if c := t.CaveatFor(true); c != "" {
+						text += " Note: " + c + "."
+					}
+					steps = append(steps, s.do(text, t.Tool))
+					break
+				}
+			}
+		}
+		return steps
+	}
 }
 
 // registerPrompts adds the flow prompts. Each names only the tools server
@@ -191,7 +222,7 @@ func registerPrompts(server *mcpsdk.Server) {
 				return nil, err
 			}
 			s := servedNames(ctx, server)
-			text := markUnserved(promptText(p.prompt.Title, p.text(req.Params.Arguments, s)), s)
+			text := promptText(p.prompt.Title, p.text(req.Params.Arguments, s))
 			if line := restartLine(s); line != "" {
 				text += "\n\n" + line
 			}
@@ -213,8 +244,8 @@ func promptText(title string, steps []string) string {
 
 // step is text; when s does not serve the propose tool it names, followed
 // by the command the person runs instead (cold test r2 B8). Every other
-// unserved tool is marked once (markUnserved) and the prompt's restart
-// line says where it runs.
+// unserved tool is a listed stub that answers where it runs, and the
+// prompt's restart line says so once.
 func (s served) step(text string, names ...string) string {
 	for _, n := range names {
 		if !s(n) && n == "pacto_delivery_operation_propose" {
@@ -418,7 +449,7 @@ func promoteSteps(args map[string]string, s served) []flowStep {
 	return []flowStep{
 		s.do("Read readiness and what is related: call pacto_fleet_explain with kind service and subject "+svc+". Its readiness says whether a production promote would pass: READINESS_BELOW_MINIMUM refuses it and READINESS_UNKNOWN holds it for a person; act on its fix and missing claims before you propose. Its pending changes and attention say what else may block the promote.",
 			"pacto_fleet_explain"),
-		s.do("List the versions "+stage+" may take with pacto_delivery_candidates.", "pacto_delivery_candidates"),
+		s.do("List the versions "+stage+" may take with pacto_delivery_status {view: candidates}.", "pacto_delivery_status"),
 		s.do("Plan: call pacto_delivery_operation_plan with stage "+stage+" and to. Read predicted, verdicts and floor. "+heldOnUnknown+" When "+planRefused+", stop and act on the refusal code's next step.",
 			"pacto_delivery_operation_plan").stopsWhen(planRefused),
 		s.do("Impact: call pacto_impact from the running revision to the new one to name the consumers the change affects.", "pacto_impact"),

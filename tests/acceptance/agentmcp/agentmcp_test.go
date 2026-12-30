@@ -36,7 +36,7 @@ const infraPrompt = `Create infrastructure from an offering
 6. To tell the person which consumers the change affects, call pacto_impact.
 7. Confirm: show the person the plan.
 8. Propose with pacto_delivery_operation_propose: pass the plan's intent_digest and a correlation_id you keep.
-9. Follow the outcome: subscribe to pacto://changes/delivery. Then read the offering use's provisioning status on pacto_fleet_entity.
+9. Follow the outcome: subscribe to pacto://changes/delivery. Then read the offering use's provisioning status on pacto_fleet_get {entity: true}.
 10. Every write follows one pattern: plan, impact, confirm or sign, result and the outcome by subscription with the correlation id.`
 
 // investigatePrompt names tools in conditional sentences: a drill out
@@ -46,8 +46,8 @@ const investigatePrompt = `Investigate a problem
 1. Start at pacto_fleet_attention with service reports. Items come most severe first.
 2. Drill in: call pacto_fleet_explain on the item's entity.
 3. Drill out: the item's drill out lists the direct consumers and, where this server serves it, the exact pacto_impact call; run it.
-4. When the fix is an operation, plan it with pacto_delivery_operation_plan. This server does not serve pacto_fleet_graph: start pacto mcp --fleet.
-5. Read the graph with pacto_fleet_graph.`
+4. When the fix is an operation, plan it with pacto_delivery_operation_plan. This server does not serve pacto_fleet_map {traverse: true}: start pacto mcp --fleet.
+5. Read the graph with pacto_fleet_map {traverse: true}.`
 
 const changesURI = "pacto://changes/delivery"
 
@@ -151,7 +151,7 @@ func newFixture(t *testing.T) *fixture {
 			{"tool": "pacto_fleet_explain", "required": true}, {"tool": "pacto_delivery_refusals", "required": false, "when": "the plan refuses"},
 			{"tool": "pacto_delivery_operation_plan", "required": true, "stopWhen": "the plan is refused"},
 			{"tool": "pacto_delivery_operation_propose", "required": true}}},
-			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_candidates."}}}}, nil
+			Messages: []*mcpsdk.PromptMessage{{Role: "user", Content: &mcpsdk.TextContent{Text: "Plan with pacto_delivery_status {view: candidates}."}}}}, nil
 	})
 	s.AddResource(&mcpsdk.Resource{URI: changesURI, Name: "delivery changes"}, func(context.Context, *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{{URI: changesURI, Text: "{}"}}}, nil
@@ -329,7 +329,7 @@ func TestPromptListsToolsInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"pacto_fleet_entities", "pacto_block_plan", "pacto_check", "pacto_delivery_operation_plan", "pacto_delivery_refusals",
-		"pacto_impact", "pacto_delivery_operation_propose", "pacto_fleet_entity"}
+		"pacto_impact", "pacto_delivery_operation_propose", "pacto_fleet_get"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("got  %v\nwant %v", got, want)
 	}

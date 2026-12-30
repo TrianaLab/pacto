@@ -990,7 +990,7 @@ apiserver_wait() {
 
 # stale_target_sources — the ids of the target sources (the kinds that report
 # operational targets, pkg/fleet's targetSourceKinds) the agent's fleet
-# status reads stale, as pacto_fleet_status gives them to the agent; "unread"
+# status reads stale, as pacto_fleet_attention {by_category: true} gives them to the agent; "unread"
 # when the dashboard does not answer.
 stale_target_sources() {
   local out

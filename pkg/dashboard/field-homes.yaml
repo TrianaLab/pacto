@@ -401,7 +401,7 @@ api:
     "deployments.items": {today: "ServiceEntity / Operational targets", home: {page: service, section: where-it-runs}}
     "deployments.total": {today: "ServiceEntity / Operational targets", home: {page: service, section: where-it-runs}}
     "deployments.truncated": {today: "ServiceEntity / Operational targets", home: {page: service, section: where-it-runs}}
-    "domain": {today: "ServiceEntity", home: {page: service, section: header}}
+    "registry": {today: "ServiceEntity", home: {page: service, section: header}}
     "evidence": {container: its fields have their own entries}
     "evidence.count": {today: "ServiceEntity / Recent evidence", home: {page: service, section: evidence}}
     "evidence.items": {today: "ServiceEntity", home: {page: service, section: evidence}}

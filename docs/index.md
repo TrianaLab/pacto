@@ -161,7 +161,7 @@ For agents
 Before anything moves, the change is read against the operational graph: the service, its consumers and the places each runs.
 
 For agents
-:   `pacto_fleet_neighborhood`
+:   `pacto_fleet_get {depth}`
 
 </section>
 <section data-for="see-to-gate" data-kicker="Arrow" markdown>

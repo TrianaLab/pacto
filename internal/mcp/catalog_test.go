@@ -870,7 +870,7 @@ func TestCatalogInstructionsSeparateDiscoveryFromTheFleet(t *testing.T) {
 			t.Errorf("the agent context must mention %q, got:\n%s", want, ctx)
 		}
 	}
-	if !strings.Contains(got, "pacto_catalog_revision") || !strings.Contains(got, tasks.AgentContextURI) {
+	if !strings.Contains(got, "Catalog (1 tool)") || !strings.Contains(got, tasks.AgentContextURI) {
 		t.Errorf("the instructions name no catalog tool or agent context:\n%s", got)
 	}
 	// Instructions must not send a client at a tool this server does not have:

@@ -215,7 +215,7 @@ test-acceptance-kind-profiles:
 	$(SCENARIO_RUN) tests/acceptance/kind/scenarios/profiles.yaml
 
 # First value in under ten minutes, read-only: Argo CD and three workloads no
-# contract describes, then helm install --set profile=observe; pacto_fleet_overview
+# contract describes, then helm install --set profile=observe; pacto_fleet_attention {summary: true}
 # over /mcp names the inferred fleet, its owners and the first risks within
 # PACTO_OBSERVE_BUDGET seconds (600), and the API server's audit log holds no
 # write by a ServiceAccount of the release namespace outside it.

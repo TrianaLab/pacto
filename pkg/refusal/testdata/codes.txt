@@ -311,6 +311,8 @@ CursorExpired
 CursorInvalid
 FeedbackRateLimited
 ToolNotGranted
+ToolNotServed
+ToolMerged
 FederationCycle
 FederationDepthExceeded
 BlockUndecodable

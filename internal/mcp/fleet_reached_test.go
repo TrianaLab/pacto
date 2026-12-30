@@ -26,7 +26,8 @@ func entityChanges(t *testing.T, r ReachedReader, args map[string]any) fleet.Cha
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	args["detail"] = "full" // the whole change list, past the summary cap
-	res, err := s.CallTool(ctx, &mcpsdk.CallToolParams{Name: "pacto_fleet_entity", Arguments: args})
+	name, args := asMerged("pacto_fleet_entity", args)
+	res, err := s.CallTool(ctx, &mcpsdk.CallToolParams{Name: name, Arguments: args})
 	if err != nil || res.IsError {
 		t.Fatalf("call: %v %+v", err, res)
 	}

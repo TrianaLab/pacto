@@ -702,7 +702,7 @@ rows:
     after_apply: n/a
     # The kind federation scenario runs one parent and one child; a cycle
     # needs a child that reads its parent back, which
-    # TestStatusFederationRefusals pins over pacto_fleet_status.
+    # TestStatusFederationRefusals pins over pacto_fleet_attention {by_category: true}.
     kind: n/a
   - name: federation too deep
     kinds: [source]

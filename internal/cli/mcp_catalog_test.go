@@ -15,6 +15,7 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/trianalab/pacto/v5/internal/app"
+	pactomcp "github.com/trianalab/pacto/v5/internal/mcp"
 	"github.com/trianalab/pacto/v5/pkg/catalog"
 )
 
@@ -312,7 +313,7 @@ func toolSet(t *testing.T, server *mcpsdk.Server) map[string]bool {
 	}
 	names := map[string]bool{}
 	for _, tl := range res.Tools {
-		names[tl.Name] = true
+		names[tl.Name] = !pactomcp.IsStub(tl) // a stub is another server's tool
 	}
 	return names
 }

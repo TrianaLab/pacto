@@ -273,7 +273,7 @@ func (s *Server) registerFleetOperations(api huma.API) {
 		Method:      http.MethodGet,
 		Path:        "/api/fleet/installations",
 		Summary:     "Child installations",
-		Description: "The child installations this one reads, installation > domain > service, as pacto_fleet_status answers them: " +
+		Description: "The child installations this one reads, installation > domain > service, as pacto_fleet_attention {by_category: true} answers them: " +
 			"each with its asOf and completeness, an unread child listed with its error; one child's services paged. Read-only.",
 		Tags: []string{"Fleet"},
 	}, fleetGet(s, s.fleetInstallations))

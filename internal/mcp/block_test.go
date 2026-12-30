@@ -575,36 +575,18 @@ func TestBlockNotFoundNamesServedTools(t *testing.T) {
 			t.Fatalf("%s: %+v", call.tool, r)
 		}
 		tool := mcpTool.FindString(r.MCP)
-		if tool != "pacto_block_list" || !served[tool] || strings.Contains(r.MCP, notServedHere) {
+		if tool != "pacto_block_list" || !served[tool] {
 			t.Errorf("%s: next %q", call.tool, r.MCP)
 		}
 	}
 }
 
-// TestRefusalMarksUnservedTools (cold test r12 C26): one rule marks, in
-// every refusal's next step and its text, the tools the session is not
-// served.
-func TestRefusalMarksUnservedTools(t *testing.T) {
-	r := refusal.New(refusal.NotFound, "x", "gone")
-	res := refusalResult(r, nil)
-	markRefusal(res, func(n string) bool { return n == "pacto_block_list" })
-	got := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal)
-	if got.MCP != "pacto_delivery_status"+notServedHere || !strings.Contains(contentText(res), "Next: pacto_delivery_status"+notServedHere) {
-		t.Fatalf("%q\n%s", got.MCP, contentText(res))
-	}
-	if r.MCP != "pacto_delivery_status" {
-		t.Fatalf("the refusal built is changed in place: %q", r.MCP)
-	}
-	odd := &mcpsdk.CallToolResult{StructuredContent: map[string]any{"refusal": "not a refusal"}}
-	markRefusal(odd, func(string) bool { return false }) // left as it is
+// TestFailedToolListServesNothing: a session whose tools/list fails is
+// served nothing, so its instructions name no tool.
+func TestFailedToolListServesNothing(t *testing.T) {
 	failing := func(context.Context, string, mcpsdk.Request) (mcpsdk.Result, error) { return nil, errors.New("down") }
 	if _, ok := sessionTools(t.Context(), failing, &mcpsdk.CallToolRequest{}); ok {
 		t.Fatal("a failed tools/list read as served")
-	}
-	served := refusalResult(refusal.New(refusal.NotFound, "x", "gone"), nil)
-	markRefusal(served, func(string) bool { return true })
-	if strings.Contains(contentText(served), notServedHere) {
-		t.Fatal(contentText(served))
 	}
 }
 
@@ -874,13 +856,13 @@ func TestBlockListTouchedRefusals(t *testing.T) {
 	h := catalogSession(t, mustNew("test", Authoring{}, Modes{Transport: "http", Blocks: viewed,
 		Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}}))
 	if r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true})); r == nil || r.Code != refusal.ExecuteNeedsStdio ||
-		r.MCP != `pacto_delivery_environments {"environment":"<environment>"}` {
+		r.MCP != `pacto_delivery_status {"view":"environments","environment":"<environment>"}` {
 		t.Errorf("touched over HTTP: %+v", r)
 	}
 	// The managed-objects run: the refusal points at the delivery board for
 	// the environment named, never at a workload service plan.
 	r := structuredRefusal(t, blockCall(t, h, "pacto_block_list", map[string]any{"touched": true, "environment": "eu-prod", "relation": "managed"}))
-	if r == nil || r.MCP != `pacto_delivery_environments {"environment":"eu-prod"}` || r.CLI != "pacto delivery status --view environments --environment eu-prod" ||
+	if r == nil || r.MCP != `pacto_delivery_status {"view":"environments","environment":"eu-prod"}` || r.CLI != "pacto delivery status --view environments --environment eu-prod" ||
 		!strings.Contains(r.Message, "pacto_delivery_status") {
 		t.Errorf("touched in eu-prod over HTTP: %+v", r)
 	}
@@ -1098,7 +1080,7 @@ func TestDraftsPlanInTheCallersView(t *testing.T) {
 	}
 	tools, _ := s.ListTools(t.Context(), nil)
 	for _, tool := range tools.Tools {
-		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") || tool.Name == "pacto_block_publish" {
+		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") || tool.Name == "pacto_block_publish" && !IsStub(tool) {
 			t.Errorf("%s: %s", tool.Name, tool.Description)
 		}
 	}

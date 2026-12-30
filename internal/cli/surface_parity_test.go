@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	draftstore "github.com/trianalab/pacto/v5/pkg/blockdraft/registry"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,6 +27,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/dashboard"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // surfaceRow names one concept on the CLI (a command's flag, argument or the
@@ -107,6 +109,7 @@ const (
 	whyHistoryPage  = "covered by pacto_fleet_entity: the version history on the dashboard's entity page reads a long history in windows; the CLI (pacto fleet entity revision) and MCP (pacto_fleet_entity) read one revision at a time"
 	whyCompareRoute = "browser only: the dashboard's entity page compares two revisions it holds and names the revision behind each change; the CLI compares two contracts with pacto diff, which MCP has no tool for"
 	whyTeamRoute    = "covered by pacto_delivery_trust: team composition joins the owner policy and signed records the caller may read; agents read them with pacto_delivery_trust and pacto_delivery_history"
+	whyCIInitLocal  = "a file in the local repository: the dashboard writes no repository file"
 	whyMigrateLocal = "a repository-wide rewrite of pacto.yaml files is a local CLI step; pacto_edit raises the version of the contract it edits and the dashboard writes no contract files"
 )
 
@@ -289,6 +292,13 @@ func agentFlowRows() []surfaceRow {
 	return []surfaceRow{
 		{"", "prompt pacto_add_to_service", "", "a person follows the same flow on the offerings view and the declare panel"},
 		{"", "prompt pacto_promote", "", "a person follows the same flow on the delivery environments board"},
+		{"", "prompt pacto_offer_block", "", "a person offers a block on the dashboard's catalog door"},
+		{"", "prompt pacto_compose_stack", "", "a person composes offerings in the dashboard's service builder"},
+		{"", "prompt pacto_set_up_path", "", "a person sets the path to production up on the dashboard's platform door"},
+		{"ci init [dir]", "pacto_ci_init.path", "", whyCIInitLocal},
+		{"ci init --dry-run", "pacto_ci_init.dry_run", "", whyCIInitLocal},
+		{"ci init --platform", "pacto_ci_init.platform", "", whyCIInitLocal},
+		{"ci init --force", "", "", "an agent never replaces a person's CI caller: only a person passes --force"},
 		{"", "prompt pacto_investigate", "", "a person follows the same flow from the attention list to the service page"},
 		{"fleet attention", "resource pacto://flows/attention", "GET /api/fleet/attention", "the attention list up to the answer cap, where pacto_investigate starts"},
 		{"delivery environments", "resource pacto://flows/stages", "GET /api/delivery/environments", "the Stages up to the answer cap, where pacto_promote starts"},
@@ -301,6 +311,7 @@ func agentFlowRows() []surfaceRow {
 		{"mcp config", "", "GET /api/connect", "person only: a person adds it to the agent's client before the agent connects, so MCP serves no twin"},
 		{"mcp config --scope", "", "GET /api/connect?scope", "person only: the scope the person picks for the agent's client"},
 		{"mcp config --url", "", "", "the route answers for the origin the request reached"},
+		{"mcp config --registry", "", "", "a stdio connection names the registry its server reads; the dashboard's /mcp reads its own"},
 		{"validate --agent-prompt", "", "", "covered by prompt pacto_fix_problem: one per error and warning, with the run's next step"},
 		{"block check --agent-prompt", "", "", "covered by prompt pacto_fix_problem: block check runs validate"},
 		{"delivery refusals --agent-prompt", "", "", "covered by prompt pacto_fix_problem: one per coded refusal and refused provision code, with the view's next step"},
@@ -1112,7 +1123,6 @@ var excludedFromSurfaces = map[string]string{
 	"cluster approve":          "a person's signed decision; agents never approve (#452)",
 	"cluster remove":           "a person's signed decision; agents never approve (#452)",
 	"cluster map-groups":       "a person's signed decision; agents never approve (#452)",
-	"ci init":                  "writes a CI file into the local repository; an agent runs pacto ci init --dry-run and commits the result itself",
 	"ci scan":                  "a scheduled pipeline step that runs scanners on PATH and signs what it attaches with the CI identity; agents read the result through the fleet",
 	"ci comment":               "renders a pacto ci plan JSON as the pull request comment inside a CI run; an agent reads the same plan JSON pacto ci --output-format json writes",
 	"dashboard":                "starts the dashboard server, which is itself the surface the routes belong to",
@@ -1311,15 +1321,27 @@ func mcpNames(t *testing.T) map[string]bool {
 		out["prompt "+p.Name] = true
 	}
 	for _, tool := range res.Tools {
-		if strings.HasPrefix(tool.Description, "Deprecated alias of ") {
-			continue // the tool it aliases has the rows
+		if strings.HasPrefix(tool.Description, "Deprecated alias of ") || pactomcp.IsStub(tool) {
+			continue // the tool it aliases has the rows; a stub is another server's tool
 		}
-		props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
-		if len(props) == 0 {
-			out[tool.Name] = true
+		// a tool another folded into lists, by tool, the arguments each
+		// answers: a merged tool's arguments are mapped under its old name
+		// for the one release it lives (tasks.Merges), as a merged command's
+		// flags are (ownFlags)
+		var byTool map[string][]string
+		raw, _ := json.Marshal(tool.Meta["pacto/merged"]) // internal/mcp mergedKey
+		_ = json.Unmarshal(raw, &byTool)
+		if byTool == nil {
+			props, _ := tool.InputSchema.(map[string]any)["properties"].(map[string]any)
+			byTool = map[string][]string{tool.Name: slices.Collect(maps.Keys(props))}
 		}
-		for p := range props {
-			out[tool.Name+"."+p] = true
+		for name, props := range byTool {
+			if len(props) == 0 {
+				out[name] = true
+			}
+			for _, p := range props {
+				out[name+"."+p] = true
+			}
 		}
 	}
 	return out
@@ -1699,7 +1721,10 @@ func TestFleetToolsDocListsSurfaceRows(t *testing.T) {
 		route, _, _ := strings.Cut(r.HTTP, "?")
 		route, _, _ = strings.Cut(route, " body.")
 		for _, name := range []string{tool, route} {
-			if name != "" && !strings.Contains(table, "`"+name+"`") {
+			if m := mergedTool(name); m != "" {
+				name = m // a merged tool is named by its new call, such as `pacto_fleet_get {entity: true}`
+			}
+			if name != "" && !strings.Contains(table, "`"+name+"`") && (!strings.HasPrefix(name, "pacto_") || !strings.Contains(table, "`"+name+" {")) {
 				t.Errorf("the surfaces table in docs/mcp-reference.md does not name `%s`", name)
 			}
 		}
@@ -1751,6 +1776,7 @@ var jsonRuns = map[string][]string{
 	"block preview":           {"--discard", "oci://127.0.0.1:1/acme/x:1.0.0"},
 	"block test":              {"oci://127.0.0.1:1/acme/x:1.0.0"},
 	"ci":                      {"."},
+	"ci init":                 {"--dry-run", "--platform", "github", "/nonexistent/repository"},
 	"cluster list":            {"--registry", "127.0.0.1:1/acme/pacto-targets"},
 	"export helm":             {"--push", "oci://127.0.0.1:1/acme/charts"},
 	"cluster install":         {"--from", "argocd", "--registry", "127.0.0.1:1/acme/pacto-targets"},
@@ -1949,4 +1975,15 @@ func TestViewsNameExistingSurfaces(t *testing.T) {
 			expect(t, s.exists("MCP", e.MCP), "%s names %s, which is no MCP tool", e.ID, e.MCP)
 		}
 	}
+}
+
+// mergedTool is the new tool a tasks.Merges old tool folded into, "" for
+// any other name.
+func mergedTool(name string) string {
+	for _, m := range tasks.Merges {
+		if m.MCPOld != "" && m.MCPOld == name {
+			return m.MCPNew
+		}
+	}
+	return ""
 }

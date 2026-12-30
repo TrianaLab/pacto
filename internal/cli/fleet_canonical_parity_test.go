@@ -164,7 +164,7 @@ func TestCanonicalNeverServiceOnSurfaces(t *testing.T) {
 	expect(t, len(keys) == 3, "canonical keys %v", keys)
 	answers := map[string]string{
 		"cli search": cli("fleet", "search"), "mcp search": mcp("pacto_fleet_search", map[string]any{}), "dashboard search": dash("/api/fleet/services"),
-		"cli overview": cli("fleet", "overview"), "mcp overview": mcp("pacto_fleet_overview", map[string]any{}), "dashboard overview": dash("/api/fleet/overview"),
+		"cli overview": cli("fleet", "overview"), "mcp overview": mcp("pacto_fleet_attention", map[string]any{"summary": true}), "dashboard overview": dash("/api/fleet/overview"),
 		"cli attention": cli("fleet", "attention"), "mcp attention": mcp("pacto_fleet_attention", map[string]any{}), "dashboard attention": dash("/api/fleet/attention"),
 		"cli map": cli("fleet", "map"), "mcp map": mcp("pacto_fleet_map", map[string]any{}), "dashboard map": dash("/api/fleet/map"),
 		"cli entities": cli("fleet", "entities"), "mcp entities": mcp("pacto_fleet_entities", map[string]any{}), "dashboard entities": dash("/api/fleet/entities"),

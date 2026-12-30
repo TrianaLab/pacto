@@ -64,7 +64,7 @@ const (
 
 	// RuleReads is the one read tool for each object.
 	RuleReads = "Read a service, a target, an offering or a preview environment with pacto_fleet_get; any other entity (an owner, a business " +
-		"domain, a revision, a source or a declared environment) with pacto_fleet_entity; and a list with pacto_fleet_entities."
+		"domain, a revision, a source or a declared environment) with pacto_fleet_get {entity: true}; and a list with pacto_fleet_entities."
 
 	// StarterOfferings are the offerings Pacto's starter catalog
 	// publishes, the names to look for in an installation that imported it.

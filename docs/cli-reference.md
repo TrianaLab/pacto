@@ -521,40 +521,14 @@ JSON object. --set takes one field as &lt;path&gt;=&lt;value&gt;, the value read
 --set 'add_configuration_refs=[...]' is pacto_block_plan's edit
 {add_configuration_refs: [...]}.
 
-A backup attaches to the database it protects: add a configuration of the
-backup offering, {name: nightly, ref: &lt;backup&gt;, values: {schedule:
-"0 2 * * *", storageLocation: &lt;location&gt;}} (the schedule runs in UTC; ask
-the platform team for the storage location), and attach it to the database
-configuration db. pacto_block_plan attaches with edit.attach [{attachable:
-nightly, target: db}]; pacto_edit, which has no attach, sets what
-edit.attach sets, values {backup: nightly} on db. The postgresql offering's
-backupBucket and backupRetentionDays are no second backup: they keep the
-write-ahead log a point-in-time restore needs. Each attachable goes on the
-block it protects, named by target: a certificate on a route, edit.attach
-[{attachable: tls, target: web}], serves the route's host over TLS (it sets
-web's tls.certificate), also through a shared gateway, which gives the host
-a listener of its own; a certificate on the service itself, edit.attach
-[{attachable: tls, target: ""}], hands the app the certificate's Secret to
-serve TLS on its own; a backup on a database, edit.attach [{attachable:
-nightly, target: db}]. A target that does not take the attachable is refused
-AttachmentNotAccepted, naming the targets that do. A route's gateway value
-names the service that owns the shared gateway (edge-gateway), never a
-Gateway resource: the plan pins that service at its newest digest and lists
-it in impact, so routing through it declares no dependency (add_dependencies
-is for calling a service). A route's visibility is public or internal; there
-is no private. A public route through a shared gateway serves the gateway's
-certificate, so it needs none of its own: a gateway that serves none is
-refused PublicRouteWithoutTLS, and its owner attaches one to the gateway,
-not to the route; a public route with no gateway takes a certificate on the
-route, edit.attach [{attachable: tls, target: web}]; an internal route is
-reached inside the cluster only and takes no certificate. An installation
-that imported the starter catalog offers agent-sandbox, backup, bucket,
-cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm,
-model, observability, oidc-auth, pacto, postgresql, queue, secrets-store and
-vcluster. Read an offering's parameters, their enums and defaults with pacto
-block get &lt;ref&gt; --detail input_schema; a value with no default and no enum,
-such as a backup's storageLocation or a certificate's issuer, is the
-platform team's: ask the person for it.
+See pacto skills for the attachment, certificate and gateway rules. An
+installation that imported the starter catalog offers agent-sandbox, backup,
+bucket, cache, certificate, dns-record, gateway, grpc-route, http-route,
+lgtm, model, observability, oidc-auth, pacto, postgresql, queue,
+secrets-store and vcluster. Read an offering's parameters, their enums and
+defaults with pacto block get &lt;ref&gt; --detail input_schema; a value with no
+default and no enum, such as a backup's storageLocation or a certificate's
+issuer, is the platform team's: ask the person for it.
 
 Each level sets what it owns: an adapter field marked x-pacto-owner:
 platform is set by the offering in adapterValues, a default and limit for
@@ -566,12 +540,7 @@ The example below is the one pacto_block_plan shows. In the example, class
 and version (x-pacto-tier contract) are set once for every environment and
 schedule (x-pacto-tier tunable) may also differ per environment with
 set_environment_values; pacto_block_get detail input_schema (pacto block get
-&lt;ref&gt; --detail input_schema) shows each field's tier, enum and default. Only
-when the app serves TLS itself and the person says so, add
-{"name":"tls","ref":"&lt;certificate&gt;","values":{"host":"&lt;app-host&gt;","issuer":"&lt;issuer&gt;"}}
-and attach it to the service itself (edit.attach [{attachable: tls, target:
-""}], --attach tls= on the CLI); its host is the name clients reach the app
-on directly, never the route's host.
+&lt;ref&gt; --detail input_schema) shows each field's tier, enum and default.
 
 upgrade-origin:&lt;ref&gt; (or --upgrade-origin, the newest revision) moves the
 service in --dir to a newer revision of the golden path its service.origin
@@ -1999,7 +1968,7 @@ pacto delivery history [flags]
 
 ### `pacto delivery inbox`
 
-Held operations whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. When the promoter proposes rungs for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.
+Proposals whose decision by the caller the promoter would count: the caller may update the Stage's workload and, when owner teams narrow who may answer, is in a team the question names (emergency access also gets those that name no team), with the decision asked and the affected services; a change whose update rights could not be checked marks the answer partial. Also the frozen Stages of the caller's services (every frozen Stage they can read when owner teams do not narrow) and the Errored operations on them. When the promoter proposes steps for the installation ladder, also that proposal with its asOf and completeness, and the exact pacto delivery ladder confirm command a person runs to confirm it; canConfirm counts the caller's groups, while the promoter counts only a grant to the person's own user.
 
 It runs the dashboard's own inbox view with your kubeconfig identity, so the apiserver decides what you see. Without -n it reads the namespaces you may list Stages in and leaves out, without naming them, those outside your permissions; a namespace that refuses the list makes the answer partial and is named in unreadable. The answer is the dashboard's JSON in every output format.
 
@@ -3715,7 +3684,7 @@ pacto logout <registry> [flags]
 
 ## `pacto mcp`
 
-Starts a Model Context Protocol (MCP) server exposing Pacto tools for AI agents. Supports stdio (default) and HTTP transports.
+Starts a Model Context Protocol (MCP) server exposing Pacto tools for AI agents. Supports stdio (default) and HTTP transports. With no flag, the stdio server also serves pacto_impact over the contracts in --local (default .), as pacto impact --local . reads them, so it answers who a change breaks with no registry; pacto mcp config --registry writes the server that serves a whole change. Every server lists every Pacto tool: one it does not serve answers ToolNotServed with the pacto mcp that serves it.
 
 When a bundle reference (local directory or oci:// ref) is given, the server also exposes one executable tool per OpenAPI operation in the bundle's openapi interfaces, plus a pacto_bundle_notes tool for any skills/*.md domain knowledge. Read-only (GET/HEAD) operations are exposed by default; pass --allow-writes to expose mutating operations. A generated write calls the service with this server's credential (--auth), never the caller's identity, and is refused beyond loopback. Pacto's own bundle is refused: its API is served as curated tools (--fleet, --delivery), unless --allow-self-api.
 
@@ -3735,7 +3704,7 @@ Every block an agent writes goes through the building-block tools (pacto_block_l
 
 A bundle reference, --fleet and --delivery combine in one server; --root and --publish select servers of their own. Call pacto_capabilities to learn what a server serves.
 
-Agent tool families and the server that serves them: Contract files (every pacto mcp over stdio but --publish and --root), Registry writes (pacto mcp --publish), Building blocks (every pacto mcp over stdio but --publish and --root; pacto_block_drafts: pacto mcp --registry &lt;registry&gt;; pacto_block_withdraw: pacto mcp --registry &lt;registry&gt;), Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp --fleet --k8s --detected k8s:&lt;namespace&gt;/&lt;release&gt;; pacto_fleet_audit: pacto mcp --fleet --oci &lt;repository&gt;), Delivery (pacto mcp --delivery), Catalog (pacto mcp --root &lt;ref&gt;), This server (every pacto mcp over stdio but --publish and --root; pacto_bundle_notes: pacto mcp &lt;bundle-ref&gt;). pacto mcp --publish serves Registry writes, Contract files and pacto_capabilities; pacto mcp --root &lt;ref&gt; serves Catalog alone. --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;. There &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
+Agent tool families and the server that serves them: Contract files (every pacto mcp over stdio but --publish and --root), Registry writes (pacto mcp --publish), Building blocks (every pacto mcp over stdio but --publish and --root; pacto_block_drafts: pacto mcp --registry &lt;registry&gt;; pacto_block_withdraw: pacto mcp --registry &lt;registry&gt;), Fleet reads (pacto mcp --fleet; pacto_fleet_clusters: pacto mcp --fleet --k8s --detected k8s:&lt;namespace&gt;/&lt;release&gt;; pacto_fleet_audit: pacto mcp --fleet --oci &lt;repository&gt;; pacto_impact: every pacto mcp over stdio), Delivery (pacto mcp --delivery), Catalog (pacto mcp --root &lt;ref&gt;), This server (every pacto mcp over stdio but --publish and --root; pacto_bundle_notes: pacto mcp &lt;bundle-ref&gt;). pacto mcp --publish serves Registry writes, Contract files and pacto_capabilities; pacto mcp --root &lt;ref&gt; serves Catalog alone. --registry or any fleet source flag turns on --fleet, as pacto_capabilities fleetSource says. One server does a whole change: pacto mcp --fleet --delivery --index &lt;registry&gt;/pacto-index --registry &lt;registry&gt;. There &lt;registry&gt; is the registry your services are published to (host/path, such as ghcr.io/acme). An agent on a server without it reads the same command, with the registry filled in when the server knows it, as restartAs from pacto_capabilities.
 
 ```
 pacto mcp [bundle-ref] [flags]
@@ -3842,14 +3811,15 @@ A bundle reference, `--fleet` and `--delivery` add their tools to the default se
 <!-- pacto:tools -->
 | Family | Tools | Served by |
 |---|---|---|
-| Contract files | `pacto_edit`, `pacto_check`, `pacto_schema` | `pacto mcp` |
+| Contract files | `pacto_edit`, `pacto_check`, `pacto_schema`, `pacto_ci_init` | `pacto mcp` |
 | Registry writes | `pacto_publish_plan`, `pacto_publish` | `pacto mcp --publish` |
 | Building blocks | `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish`, `pacto_block_test` | `pacto mcp` |
 | Building blocks | `pacto_block_drafts`, `pacto_block_withdraw` | `pacto mcp --registry <registry>` |
-| Fleet reads | `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_explain`, `pacto_fleet_attention`, `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_status`, `pacto_fleet_facts`, `pacto_fleet_overview`, `pacto_fleet_map`, `pacto_fleet_neighborhood`, `pacto_fleet_graph`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_impact`, `pacto_stats`, `pacto_export` | `pacto mcp --fleet` |
+| Fleet reads | `pacto_fleet_entities`, `pacto_fleet_explain`, `pacto_fleet_attention`, `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_facts`, `pacto_fleet_map`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_stats`, `pacto_export` | `pacto mcp --fleet` |
 | Fleet reads | `pacto_fleet_clusters` | `pacto mcp --fleet --k8s --detected k8s:<namespace>/<release>` |
 | Fleet reads | `pacto_fleet_audit` | `pacto mcp --fleet --oci <repository>` |
-| Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
+| Fleet reads | `pacto_impact` | `pacto mcp` |
+| Delivery | `pacto_delivery_status`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_logs`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_trust` | `pacto mcp --delivery` |
 | Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
 | This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
 | This server | `pacto_bundle_notes` | `pacto mcp <bundle-ref>` |
@@ -3867,13 +3837,13 @@ The arguments each fleet query tool takes. Arguments are optional unless marked:
 |------|-----------|
 | `pacto_fleet_search` | `text`, `owner`, `business_domain`, `offering`, `status`, `compliance`, `workload`, `scope`, `source`, `ready`, `not_ready`, `has_capability`, `has_dependency`, `template` (`only` keeps golden paths, `exclude` leaves them out), `label` (target labels as `key=value`), `limit`, `offset` |
 | `pacto_fleet_get` | `service` (a logical service) **or** `target` (an operational target by key or name) |
-| `pacto_fleet_graph` | `service`, `revision` or `target` to root the traversal, then `direction`, `transitive` and `max_depth` (`0` = unlimited) |
-| `pacto_fleet_status` | `needs_attention` for every category, or any of `invalid`, `non_compliant`, `unknown`, `stale`, `unresolved_deps`, `unsatisfied_ranges`, `missing_readiness`, `unowned`, `undeclared`, `golden_path_deployed`; plus `limit`. No category, including empty input, reports every category |
+| `pacto_fleet_map {traverse: true}` | `service`, `revision` or `target` to root the traversal, then `direction`, `transitive` and `max_depth` (`0` = unlimited) |
+| `pacto_fleet_attention {by_category: true}` | `needs_attention` for every category, or any of `invalid`, `non_compliant`, `unknown`, `stale`, `unresolved_deps`, `unsatisfied_ranges`, `missing_readiness`, `unowned`, `undeclared`, `golden_path_deployed`; plus `limit`. No category, including empty input, reports every category |
 | `pacto_fleet_explain` | `subject` (**required**): a service name or a target key or name |
 | `pacto_fleet_entities` | `text`, `kind` (any entity kind; empty lists services, owners, domains and offerings, or the one kind a `readiness`, `scope`, `source_kind` or `source_health` filter applies to), `owner`, `owner_key`, `business_domain`, `offering`, `consumes` (services that depend on or reference a provider of this offering), `phase`, `environment`, `template` (`only` lists golden paths, `exclude` leaves them out), `created_from` (the services created from this golden path, by service key), `ownership`, `status`, `has_non_compliant`, `capability`, `domain`, `service`, `source`, `scope`, `readiness`, `source_kind`, `source_health`, `sort`, `limit`, `offset` |
-| `pacto_fleet_entity` | `kind` and `key` (**both required**): a service, revision, target, owner, source, business domain or offering |
+| `pacto_fleet_get {entity: true}` | `kind` and `key` (**both required**): a service, revision, target, owner, source, business domain or offering |
 | `pacto_fleet_attention` | `category`, `severity`, `owner`, `owner_key`, `business_domain`, `service`, `kind`, `key`, `source`, `status`, `stale_only`, `limit`, `offset` |
-| `pacto_fleet_neighborhood` | `service` (**required**): a service name or key, then `direction` (`dependencies`, `dependents` or `both`, the default), `depth`, `views` (comma-separated `expected`, `observed` and `differences`; empty means `expected,observed`), `max_nodes` and `max_edges` |
+| `pacto_fleet_get {depth}` | `service` (**required**): a service name or key, then `direction` (`dependencies`, `dependents` or `both`, the default), `depth`, `views` (comma-separated `expected`, `observed` and `differences`; empty means `expected,observed`), `max_nodes` and `max_edges` |
 | `pacto_fleet_map` | `group_by` (`domain`, the default, `team` or `environment`); or `group` (a group key the map names), then `environment` (outside the `environment` grouping), `offset` and `limit`; or `focus` (a service name or key), then `hops` (`1`, the default, or `2`) |
 | `pacto_fleet_cost` | `by` (`service`, the default, `owner`, `offering` or `environment`), `cursor` and `page_size`; each amount keeps its currency |
 | `pacto_fleet_versions` | `offering` (**required**), then `provider` (a key, or a name only one domain uses) and `range` (a semver range; each version then carries `rangeStatus` and each provider its `latestCompatible` version) |
@@ -3890,7 +3860,7 @@ See [MCP Integration](mcp-integration.md) for setup and the [MCP reference](mcp-
 
 ### `pacto mcp config`
 
-Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, the same the dashboard's GET /api/connect answers. It never holds a token: the agent signs in with its own identity. What the agent is told about acting goes to stderr; with --output-format json both come as one document.
+Prints the mcpServers entry an MCP client adds to reach Pacto: a stdio pacto mcp on this machine, or with --url the /mcp a dashboard serves, the same the dashboard's GET /api/connect answers. With a registry (--registry, or the one pacto ci resolves from the CI environment) the stdio server serves a whole change: the fleet reads, delivery and local impact; with none it is bare pacto mcp, which answers who a change breaks from the contracts in its folder. It never holds a token: the agent signs in with its own identity. What the agent is told about acting goes to stderr; with --output-format json both come as one document.
 
 ```
 pacto mcp config [flags]
@@ -3899,7 +3869,10 @@ pacto mcp config [flags]
 **Examples:**
 
 ```
-  # A stdio server on this machine
+  # A stdio server on this machine that serves a whole change
+  pacto mcp config --registry ghcr.io/acme
+
+  # Bare pacto mcp: who a change breaks, from the contracts in its folder
   pacto mcp config
 
   # The dashboard's /mcp, narrowed to reads
@@ -3910,6 +3883,7 @@ pacto mcp config [flags]
 
 ```
   -h, --help[=true|false]   help for config
+      --registry string     the registry the services publish to: the stdio server then serves the fleet reads and delivery too; empty reads the one pacto ci resolves from the CI environment
       --scope string        with --url, narrows the tools the agent's grant allows: read-only or authoring
       --url string          the dashboard's origin, such as https://pacto.example.com, whose /mcp the agent connects to; empty configures a stdio pacto mcp
 ```

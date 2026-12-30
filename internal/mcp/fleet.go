@@ -29,7 +29,7 @@ import (
 // fleetInstructions describe the read-only fleet query tools and how they differ
 // from the authoring and generated-service tool families.
 const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the operational graph: " +
-	"pacto_fleet_search, pacto_fleet_get, pacto_fleet_graph, pacto_fleet_status and " +
+	"pacto_fleet_search, pacto_fleet_get, pacto_fleet_map, pacto_fleet_attention and " +
 	"pacto_fleet_explain, plus pacto_impact, a read-only tool that projects a " +
 	"semantic contract diff (old→new revision) onto the graph to answer which consumers a " +
 	"change really affects. It reports the semantic classification, breaking changes, affected " +
@@ -55,7 +55,7 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"pacto_fleet_versions lists an offering's provider versions and which satisfy a range. " +
 	"pacto_fleet_affected lists the revisions a vulnerability or a package range affects, where each runs, its owner and its consumers; an unknown revision is never safe. " +
 	"pacto_fleet_revision_document reads one document a revision lists in docs, or its pacto.yaml; its contract, configuration and " +
-	"policy content are on pacto_fleet_entity kind=revision. " +
+	"policy content are on pacto_fleet_get {entity: true, kind: revision}. " +
 	"An offering use's provisioning status is observed evidence from a provider adapter; Unknown " +
 	"means no current report, never a failure or success. " +
 	"Every fleet answer carries 'meta' (pacto_impact carries the same fields at the top level): " +
@@ -70,17 +70,17 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"places: a transitive consumer in pacto_impact, a target linked to a revision by tag or " +
 	"version match, an external use read from configuration or a revision's inferred record (relationship and external source provenance), " +
 	"a service dependency only a revision's inferred record names (a direct consumer in pacto_impact, compatibility unknown) " +
-	"and a detected provider row in pacto_fleet_status providers. pacto_fleet_entities " +
+	"and a detected provider row in pacto_fleet_attention {by_category: true} providers. pacto_fleet_entities " +
 	"with template=only lists golden paths, the starting points of a block plan with start golden_path (pacto_block_plan, from pacto mcp --transport stdio); a " +
 	"golden path is never a consumer, so it is absent from impact and offering consumers. " +
 	"A service marked declaration: inferred is a workload no contract Pacto read describes (with workload.declarationUnverified, a contract Pacto could not read may describe it): " +
-	"it never satisfies a dependency or clears a gate, and pacto_fleet_graph and pacto_impact answer about it partial with SERVICE_INFERRED; " +
+	"it never satisfies a dependency or clears a gate, and pacto_fleet_map {traverse: true} and pacto_impact answer about it partial with SERVICE_INFERRED; " +
 	"workload.group says how the cluster groups it and from what. Use " +
-	"pacto_fleet_entities to list owners, business domains and offerings, pacto_fleet_entity " +
+	"pacto_fleet_entities to list owners, business domains and offerings, pacto_fleet_get {entity: true} " +
 	"for one of them and pacto_fleet_attention for what needs attention, most severe first. " +
 	"An attention item's nextAction names the operation, the CLI command and, when this server registers it, the tool that fixes it; " +
 	"Pacto infers it from the item's code, and it grants nothing. " +
-	"pacto_fleet_neighborhood lists the services around one service with their owners, for the " +
+	"pacto_fleet_get {depth} lists the services around one service with their owners, for the " +
 	"consumers a problem affects. Observed edges from a service-map source come from its sampled " +
 	"service map: an edge it did not see may still exist. For when a problem started and which " +
 	"signals degrade, ask the service-map source's own MCP tools (list_alerts, query_metric, service_map, correlate, " +
@@ -88,9 +88,9 @@ const fleetInstructions = "Pacto also exposes READ-ONLY fleet tools over the ope
 	"resource's utilization and cost too, unless a resource carries reported consumption. A service-map read " +
 	"with no spans is unknown, never healthy. " + overviewInstructions
 
-// overviewInstructions explain pacto_fleet_overview and the words its answer
+// overviewInstructions explain pacto_fleet_attention {summary: true} and the words its answer
 // uses for health and knowledge.
-const overviewInstructions = "Use pacto_fleet_overview first for organization-wide questions. Its summary.operationalHealth " +
+const overviewInstructions = "Use pacto_fleet_attention {summary: true} first for organization-wide questions. Its summary.operationalHealth " +
 	"partitions operational targets: available (healthy), unavailable (failing: its own health check reports it is not " +
 	"healthy, finding HEALTH_FAILING), unknown (Pacto cannot tell), notObserved (the revision declares no health " +
 	"capability, which is not missing evidence; see summary.evidence.withoutEvidence for that) and degraded (always 0 " +
@@ -293,7 +293,7 @@ func addFleetTool[A any](server *mcpsdk.Server, tool *mcpsdk.Tool, src FleetQuer
 	addTool(server, tool, budgeted(tool.Name, linkHrefs(tool.Name, hrefPrefix(opts), viewed(src, opts.View, h)), append(spec, budgetSpec[A]{})[0]))
 }
 
-// entitiesSpec pages pacto_fleet_entities; pacto_fleet_entity answers one
+// entitiesSpec pages pacto_fleet_entities; pacto_fleet_get {entity: true} answers one
 // of its rows whole, but a consumable row's providers, which it does not
 // carry: for those the rest is the same list with detail full.
 func entitiesSpec() budgetSpec[fleetEntitiesArgs] {
@@ -302,7 +302,7 @@ func entitiesSpec() budgetSpec[fleetEntitiesArgs] {
 		if _, consumable := item["consumable"]; consumable {
 			return nil
 		}
-		return &restCall{Tool: "pacto_fleet_entity", Arguments: map[string]any{"kind": item["kind"], "key": item["key"], "detail": detailFull}}
+		return &restCall{Tool: "pacto_fleet_get", Arguments: map[string]any{"entity": true, "kind": item["kind"], "key": item["key"], "detail": detailFull}}
 	}
 	return spec
 }
@@ -360,13 +360,7 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	addFleetTool(server, fleetRevisionDocumentTool(), src, opts, func(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetRevisionDocumentArgs, any] {
 		return fleetRevisionDocumentHandler(q, link)
 	})
-	if opts.Impact != nil {
-		// Impact analyses over the snapshot the other tools answer from (the
-		// caller's view of it when there is one), so one session's answers agree.
-		addTool(server, impactTool(), linkHrefs("pacto_impact", hrefPrefix(opts), viewed(src, opts.View, func(vq *fleet.Query) mcpsdk.ToolHandlerFor[impactArgs, any] {
-			return impactHandler(opts.Impact, vq.SnapshotForSerialization())
-		})))
-	}
+	registerImpactTool(server, src, opts)
 	if opts.Stats != nil {
 		addTool(server, statsTool(), statsHandler(src, opts.View, opts.Stats))
 	}
@@ -380,6 +374,18 @@ func registerFleetTools(server *mcpsdk.Server, src FleetQuerySource, opts FleetO
 	}
 	if opts.Export != nil {
 		addTool(server, exportTool(), exportHandler(opts.Export))
+	}
+}
+
+// registerImpactTool adds pacto_impact over src when opts carries an impact
+// provider: impact analyses over the snapshot the other tools answer from
+// (the caller's view of it when there is one), so one session's answers
+// agree.
+func registerImpactTool(server *mcpsdk.Server, src FleetQuerySource, opts FleetOptions) {
+	if opts.Impact != nil {
+		addTool(server, impactTool(), linkHrefs("pacto_impact", hrefPrefix(opts), viewed(src, opts.View, func(vq *fleet.Query) mcpsdk.ToolHandlerFor[impactArgs, any] {
+			return impactHandler(opts.Impact, vq.SnapshotForSerialization())
+		})))
 	}
 }
 
@@ -467,7 +473,7 @@ func fleetSearchHandler(q *fleet.Query) mcpsdk.ToolHandlerFor[fleetSearchArgs, a
 
 // fleetProvenanceNote says what a service's replacements and field
 // provenance carry, in pacto_fleet_get, pacto_fleet_explain and
-// pacto_fleet_entity alike.
+// pacto_fleet_get {entity: true} alike.
 const fleetProvenanceNote = "Each 'replaces' entry carries 'link' (pacto-target, or inferred-from when a person's signed " +
 	"declaration named the inferred service), 'by' (who signed that declaration), 'revision' and 'workload' (what the inferred " +
 	"service showed, inferred; absent when Pacto read no workload for it here); 'replacesHidden' counts replacements whose " +
@@ -667,7 +673,7 @@ func serviceWithBudgets(ctx context.Context, q *fleet.Query, a fleetGetArgs, bud
 // tools reads (A5): one child installation, answered installation > domain >
 // service with its asOf and completeness; an unread child answers its error
 // and partial, never an empty list.
-const installationArgNote = "One child installation this one reads (pacto_fleet_status lists them): the answer is that child's services by domain, with its asOf and completeness; an unread child answers its error and partial, never an empty list;"
+const installationArgNote = "One child installation this one reads (pacto_fleet_attention {by_category: true} lists them): the answer is that child's services by domain, with its asOf and completeness; an unread child answers its error and partial, never an empty list;"
 
 // installationAnswer reads one child installation through read
 // (Installations or InstallationDetail); a lookup that names no child is
@@ -1323,7 +1329,7 @@ func fleetRevisionDocumentTool() *mcpsdk.Tool {
 		Name: "pacto_fleet_revision_document",
 		Description: "Read one document a revision lists in its docs, or its pacto.yaml, exactly as published in that revision's bundle: its path, " +
 			"title, size and text. Only pacto.yaml or a path the revision's own docs list is served; a revision you cannot see is not found. " +
-			"A revision's contract, configuration and policy content are on pacto_fleet_entity kind=revision. Read-only.",
+			"A revision's contract, configuration and policy content are on pacto_fleet_get {entity: true, kind: revision}. Read-only.",
 		InputSchema: inputSchema(map[string]property{
 			"key":  {Type: "string", Description: "Canonical revision key the document belongs to"},
 			"path": {Type: "string", Description: "pacto.yaml, or an in-bundle document path exactly as published in the revision's docs list"},
@@ -1593,7 +1599,7 @@ func fleetOverviewTool() *mcpsdk.Tool {
 			"the revision declares no health capability, degraded = always 0 today), summary.knowledge (described, withGaps, " +
 			"unknown and knowledge.gaps per kind), summary.ownership (consistent, conflicting, unowned, unknown), evaluation " +
 			"coverage, evidence freshness, per-domain and per-scope tallies, facts, entry points and firstRisks (undeclaredCalls, " +
-			"outOfRange and unowned: a count with up to three items, each a kind, key and code that pacto_fleet_entity reads, or unknown with the reason, never 0). unavailable means the " +
+			"outOfRange and unowned: a count with up to three items, each a kind, key and code that pacto_fleet_get {entity: true} reads, or unknown with the reason, never 0). unavailable means the " +
 			"target's own health check reports it is not healthy (HEALTH_FAILING); unknown means Pacto cannot tell. Read-only.",
 		InputSchema: inputSchema(map[string]property{}, nil),
 	}

@@ -340,7 +340,7 @@ export function stageOf(svc: string, envName: string, env: Env, H: DeliveryHisto
     life: rows[0] ? lifeOf(more.life ?? null, rows[0].namespace, rows[0].stage) : '', progress: more.progress?.summary || '',
     tone: ev?.tone ?? 'unknown', from, targets, hist, status: more.status ?? null,
     values: rows[0]?.applier?.values ?? '', pointer: rows[0]?.pointer ?? '',
-    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_environments', files: rows.map((r) => stageFile(svc, r)) } : null,
+    code: rows.length ? { title: `${svc} → ${envName}`, ref: `stage/${svc}/${envName}`, digest: digestOf(rows[0].contractRef || rows[0].revision), cmd: `pacto delivery status --service ${svc}`, mcp: 'pacto_delivery_status', files: rows.map((r) => stageFile(svc, r)) } : null,
     headline: !found ? `Pacto sees no Stage of ${svc} in ${envName}: unknown, not absent.` : bad ? `${bad.label}: ${bad.sub}` : `Running ${running ?? 'a version Pacto cannot name'}, verified in every placed target`,
   };
 }

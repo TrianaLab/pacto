@@ -191,13 +191,20 @@ func fakeAgentMCP(t *testing.T) func(context.Context, string) (*agentmcp.Session
 	text := func(body string) *mcpsdk.CallToolResult {
 		return &mcpsdk.CallToolResult{Content: []mcpsdk.Content{&mcpsdk.TextContent{Text: body}}}
 	}
-	s.AddTool(&mcpsdk.Tool{Name: "pacto_delivery_environments", InputSchema: obj}, func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
+	s.AddTool(&mcpsdk.Tool{Name: "pacto_delivery_status", InputSchema: obj}, func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
 		var a struct {
-			Cursor string `json:"cursor"`
-			Detail string `json:"detail"`
+			View    string `json:"view"`
+			Cursor  string `json:"cursor"`
+			Detail  string `json:"detail"`
+			Service string `json:"service"`
 		}
 		_ = json.Unmarshal(req.Params.Arguments, &a)
 		switch {
+		case a.View != "environments" && a.Service != "orders":
+			return text(`{"service": "` + a.Service + `", "stages": []}`), nil
+		case a.View != "environments":
+			return text(`{"service": "orders", "stages": [{"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
+		  "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`), nil
 		case a.Detail != "full":
 			return text(`{"environments": [], "capped": {"omitted": {"environments": 3}}}`), nil
 		case a.Cursor == "":
@@ -205,15 +212,6 @@ func fakeAgentMCP(t *testing.T) func(context.Context, string) (*agentmcp.Session
 			  {"namespace": "team-a", "stage": "invoices-staging", "service": "invoices", "environment": "staging"}], "nextCursor": "c2"}`), nil
 		}
 		return text(`{"environments": [{"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
-		  "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`), nil
-	})
-	s.AddTool(&mcpsdk.Tool{Name: "pacto_delivery_status", InputSchema: obj}, func(_ context.Context, req *mcpsdk.CallToolRequest) (*mcpsdk.CallToolResult, error) {
-		var a struct{ Service string }
-		_ = json.Unmarshal(req.Params.Arguments, &a)
-		if a.Service != "orders" {
-			return text(`{"service": "` + a.Service + `", "stages": []}`), nil
-		}
-		return text(`{"service": "orders", "stages": [{"namespace": "team-a", "stage": "orders", "service": "orders", "environment": "staging",
 		  "unplannedChange": {"manager": "kubectl-edit", "workload": "Deployment orders", "at": "2026-12-07T10:00:00Z", "operation": "orders-unplanned-1"}}]}`), nil
 	})
 	return func(ctx context.Context, token string) (*agentmcp.Session, error) {

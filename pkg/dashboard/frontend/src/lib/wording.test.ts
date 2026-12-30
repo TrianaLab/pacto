@@ -12,7 +12,7 @@ const SENTENCE = /'([^'\n<>{}]{45,}\.)'|"([^"\n<>{}]{45,}\.)"|`([^`\n<>{}$]{45,}
 const ALLOWED: Record<string, string> = {
   'Stop before publishing: a person publishes the import with their own signature.': 'Build views on the open builder pull request (#671)',
   'Run pacto_block_plan with the draft and fix every refusal at its field.': 'Build views on the open builder pull request (#671)',
-  'Read the environments and ladders with pacto_delivery_environments.': 'Build views on the open builder pull request (#671)',
+  'Read the environments and ladders with pacto_delivery_status.': 'Build views on the open builder pull request (#671)',
   'Plan the change with pacto_block_plan and fix every refusal code.': 'Build views on the open builder pull request (#671)',
   'Pacto could not read the interfaces: unknown, not none.': 'Build views on the open builder pull request (#671)',
   'Stop before pacto_block_publish: a person reviews.': 'Build views on the open builder pull request (#671)',

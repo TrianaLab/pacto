@@ -231,7 +231,7 @@ distinct:
   "mcp pacto_fleet_attention.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "mcp pacto_fleet_cost.by": "the dimensions cost is grouped by (service, owner, offering, environment)"
   "mcp pacto_fleet_entities.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
-  "mcp pacto_fleet_entity.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
+  "mcp pacto_fleet_get.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
   "mcp pacto_fleet_explain.kind": "the operational graph's entity kinds (service, revision, target, owner, ...): what the fleet reads, not the block kinds a person plans"
 
 # fields: the model's field rules.
@@ -340,7 +340,7 @@ crud:
       journey: "e2e-functional/journeys/invariants.spec.ts: an offering walked to Publish ends published by digest"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/offerings/<name>", file: views/offerings/ViewOffering.svelte, marker: "data-request={name}"}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-OFFER-AUTHOR] edge: every offering card can be requested or reviewed"
@@ -370,7 +370,7 @@ crud:
       journey: "e2e-functional/journeys/offerings.spec.ts: offering a found template asks for a fresh sign-in before it signs, then ends signed"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/golden-paths/<name>", file: views/offerings/ViewGoldenPath.svelte, marker: "data-gp-start={name}"}
       journey: "e2e-functional/journeys/offerings.spec.ts: [UC-GP-ACCEPT] happy: Build > The catalog lists golden paths"
@@ -435,7 +435,7 @@ crud:
       journey: "e2e-functional/journeys/gaps.spec.ts: ['an environment', async"
     read:
       api: delivery-environments
-      mcp: pacto_delivery_environments
+      mcp: pacto_delivery_status
       cli: delivery environments
       dashboard: {route: "#/delivery", file: views/delivery/EnvPanel.svelte, marker: "Live state"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-PROMOTE] happy: the ladders draw their environments in order"
@@ -463,7 +463,7 @@ crud:
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a ladder', async"
     read:
       api: delivery-environments
-      mcp: pacto_delivery_environments
+      mcp: pacto_delivery_status
       cli: delivery environments
       dashboard: {route: "#/delivery", file: views/delivery/LmMap.svelte, marker: "promotes to {r.name}"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ENVIRONMENTS] happy: the Build map draws every ladder"
@@ -491,7 +491,7 @@ crud:
       journey: "e2e-functional/journeys/gaps.spec.ts: ['a gate', async"
     read:
       api: delivery-environments
-      mcp: pacto_delivery_environments
+      mcp: pacto_delivery_status
       cli: delivery environments
       dashboard: {route: "#/delivery", file: views/delivery/GateDialog.svelte, marker: "<Gico k={G.type} />"}
       journey: "e2e-functional/journeys/delivery.spec.ts: [UC-GITOPS-GATE] happy: a gate sits on its ladder step"
@@ -612,7 +612,7 @@ crud:
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
     read:
       api: get-sources
-      mcp: pacto_fleet_status
+      mcp: pacto_fleet_attention
       cli: fleet status
       dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceCode(s)"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-CONNECT-SOURCE] happy: connect a data source walks"
@@ -798,7 +798,7 @@ crud:
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/services/<inferred>?drafts=1", file: views/entity/ViewInferred.svelte, marker: Withdraw draft}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-DECLARE] happy: the declare panel lists saved drafts"
@@ -852,7 +852,7 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] happy: Import an interface plans the copy by digest from the catalog"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"interface\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] happy: the catalog labels and filters offerings by interface, an offering's How it is built lists its bindings"
@@ -883,7 +883,7 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-INTERFACES] edge: Import an adapter where an offering implements the interface plans the copy and names who signs it"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet get
       dashboard: {route: "#/build/offer/<name>", file: views/arrives/ImplEdit.svelte, marker: "<CanonEdit kind=\"adapter\""}
       journey: "e2e-functional/journeys/catalog.spec.ts: [UC-INTERFACES] edge: an unknown interface is said so; an adapter's old address offers the offerings that bind it"
@@ -1008,7 +1008,7 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-PROMOTE] happy: a progressive gate plans its waves, their sizes, the wait and the error budget it keeps"
     read:
       api: delivery-environments
-      mcp: pacto_delivery_environments
+      mcp: pacto_delivery_status
       cli: delivery environments
       # the waves gate on its step names the gate block the platform map sets it with (block), else the Stages that declare it
       dashboard: {route: "#/delivery/stages", file: views/delivery/GateDialog.svelte, marker: "the gate block ${G.block} on the ${MAP_WORDS.doc}"}
@@ -1100,7 +1100,7 @@ crud:
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-REPO-BADGE] happy: adding a service to Public badges plans the settings version and confirms before it publishes"
     read:
       api: fleet-entity-detail
-      mcp: pacto_fleet_entity
+      mcp: pacto_fleet_get
       cli: fleet repositories
       dashboard: {route: "#/repositories/<repo>", file: views/arrives/ViewRepo.svelte, marker: "<Fold id=\"r-badges\""}
       journey: "e2e-functional/journeys/entity.spec.ts: [UC-REPO-BADGE] happy: a repository shows what it publishes and its badges"

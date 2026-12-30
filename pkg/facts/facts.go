@@ -1000,7 +1000,7 @@ func set(xs []string) map[string]bool {
 var Summary = []string{"services", "services.declared", "services.inferred", "services.external", "services.error", "services.warning", "findings.open", "fleet.status"}
 
 // SummaryOf is the fleet summary over q: what the overview carries beside its
-// own tallies on every surface (`pacto fleet overview`, pacto_fleet_overview and
+// own tallies on every surface (`pacto fleet overview`, pacto_fleet_attention {summary: true} and
 // GET /api/fleet/overview), so its services, inferred services and outside
 // systems are these facts and never a count of the overview's. A key whose
 // fleet read fails answers unknown (known false), never 0.

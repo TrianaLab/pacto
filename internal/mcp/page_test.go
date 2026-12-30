@@ -20,10 +20,8 @@ import (
 // pageExempt are the tools that report a cut list and take no cursor, with
 // why. The tool review repeats them.
 var pageExempt = map[string]string{
-	"pacto_delivery_inbox":     "sectioned paging: one offset per section",
-	"pacto_fleet_graph":        "a traversal: its node cap keeps a deterministic breadth-first prefix; narrow it with max_depth or a revision root",
-	"pacto_fleet_neighborhood": "a bounded walk: its nodes and edges answer together; raise max_nodes and max_edges",
-	"pacto_fleet_versions":     "one offering's versions: bounded per provider, narrowed with provider and range",
+	"pacto_delivery_inbox": "sectioned paging: one offset per section",
+	"pacto_fleet_versions": "one offering's versions: bounded per provider, narrowed with provider and range",
 }
 
 // schemaProps are the input properties of a listed tool.

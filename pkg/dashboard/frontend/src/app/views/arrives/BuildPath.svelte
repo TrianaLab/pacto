@@ -78,7 +78,7 @@
   const insOf = (a: string) => { const s = a.slice(4); const i = s.lastIndexOf(':'); return { lid: s.slice(0, i), at: Number(s.slice(i + 1)) }; };
   const gateSeg = (g: string) => { const i = g.lastIndexOf(':'); const lid = g.slice(0, i); const [a, b] = g.slice(i + 1).split('>'); return { lid, a, b, r: M?.rungs.find((x) => x.id === b) }; };
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Change the path to production with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
-    steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
+    steps: ['Read the environments and ladders with pacto_delivery_status.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
   const X = $derived(M ? { rungs: M.rungs, ladders: M.ladders, gateHolds: M.gateHolds, toks: [], flat: false } : null);
   // the layered graph (LgMap) opens the same panels as the metro drawing: an environment, or a step's checks on the
   // first ladder that takes that step

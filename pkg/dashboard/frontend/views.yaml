@@ -25,7 +25,7 @@ entries:
     nav: home
     question: What needs attention across my platform, and what changed?
     cli: fleet overview
-    mcp: pacto_fleet_overview
+    mcp: pacto_fleet_attention
     aka: [home page]
   - id: route.changes
     kind: route
@@ -69,7 +69,7 @@ entries:
     nav: home
     question: What is this service, who owns it, what does it need and how is it doing?
     cli: fleet get
-    mcp: pacto_fleet_entity
+    mcp: pacto_fleet_get
     aka: [services page, service page, entity page, declare panel]
   - id: route.targets
     kind: route
@@ -78,7 +78,7 @@ entries:
     nav: home
     question: Where does this service run, and does what runs match its contract?
     cli: fleet get
-    mcp: pacto_fleet_entity
+    mcp: pacto_fleet_get
   - id: route.externals
     kind: route
     view: externals
@@ -94,7 +94,7 @@ entries:
     nav: home
     question: What does this team own, and what needs it?
     cli: fleet get
-    mcp: pacto_fleet_entity
+    mcp: pacto_fleet_get
   - id: route.people
     kind: route
     view: people
@@ -224,7 +224,7 @@ entries:
     nav: sources
     question: Where does Pacto read my platform from, and is each source current?
     cli: fleet status
-    mcp: pacto_fleet_status
+    mcp: pacto_fleet_attention
     aka: [sources page]
   - id: route.audit
     kind: route
@@ -240,7 +240,7 @@ entries:
     nav: home
     question: What needs attention across my platform?
     cli: fleet overview
-    mcp: pacto_fleet_overview
+    mcp: pacto_fleet_attention
   - id: nav.build
     kind: nav
     nav: build
@@ -270,7 +270,7 @@ entries:
     nav: sources
     question: Where does Pacto read from?
     cli: fleet status
-    mcp: pacto_fleet_status
+    mcp: pacto_fleet_attention
   - id: nav.audit
     kind: nav
     nav: audit

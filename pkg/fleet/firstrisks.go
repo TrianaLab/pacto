@@ -24,8 +24,8 @@ const (
 const RiskUnownedInferred = "UNOWNED_INFERRED"
 
 // RiskItem is one item of a first-risks line: the entity it names (what
-// pacto_fleet_entity reads) and the code of the attention item it comes
-// from. pacto_fleet_entity answers the rest.
+// pacto_fleet_get {entity: true} reads) and the code of the attention item it comes
+// from. pacto_fleet_get {entity: true} answers the rest.
 type RiskItem struct {
 	Kind EntityKind `json:"kind" enum:"service,revision,target,owner,source,domain,offering,external,repository,environment"`
 	Key  string     `json:"key"`

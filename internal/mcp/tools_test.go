@@ -41,8 +41,9 @@ func callToolOn(t *testing.T, server *mcpsdk.Server, toolName string, args map[s
 	}
 	t.Cleanup(func() { _ = session.Close() })
 
+	name, args := asMerged(toolName, args)
 	result, err := session.CallTool(ctx, &mcpsdk.CallToolParams{
-		Name:      toolName,
+		Name:      name,
 		Arguments: args,
 	})
 	if err != nil {

@@ -68,7 +68,7 @@ kinds:
   service:
     block_kind: service
     cli: [init, validate, publish, "block plan service/<name>", "fleet get [service]", "fleet entity <kind>"]
-    mcp: [pacto_check, pacto_edit, pacto_schema, pacto_block_plan, pacto_fleet_get, pacto_fleet_entity]
+    mcp: [pacto_check, pacto_edit, pacto_schema, pacto_block_plan, pacto_fleet_get, pacto_fleet_get]
     api: ["POST /api/block/plan", "GET /api/fleet/service", "GET /api/fleet/entities/{kind}", "POST /api/fleet/declare"]
     dashboard: ["#/fleet/services", "#/fleet/services/<key>"]
     docs: [docs/quickstart.md, docs/contract-reference/index.md, integrations/kubernetes/docs/delivery-setup.md]
@@ -76,7 +76,7 @@ kinds:
   environment:
     block_kind: ladder
     cli: ["fleet entity <kind>", "delivery environments", "block plan ladder/<name>"]
-    mcp: [pacto_fleet_entity, pacto_delivery_environments, pacto_block_plan]
+    mcp: [pacto_fleet_get, pacto_delivery_status, pacto_block_plan]
     api: ["GET /api/fleet/entities/{kind}", "GET /api/delivery/environments", "POST /api/block/plan"]
     dashboard: ["#/fleet/environments/<key>", "#/delivery/environments"]
     docs: [docs/contract-reference/index.md, integrations/kubernetes/docs/delivery-setup.md]
@@ -212,7 +212,7 @@ kinds:
   sbom:
     block_kind: "n/a: an SBOM is an evidence referrer of the image a publish writes, never planned"
     cli: [publish, ci]
-    mcp: [pacto_fleet_affected, pacto_fleet_entity]
+    mcp: [pacto_fleet_affected, pacto_fleet_get]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
     docs: [integrations/kubernetes/docs/delivery-setup.md, docs/operational-graph-reference.md]
@@ -220,7 +220,7 @@ kinds:
   scan:
     block_kind: "n/a: a scan result is an evidence referrer of the image CI writes, never planned"
     cli: ["ci scan [root]", "ci scan --max-scan-age", "fleet affected --max-scan-age"]
-    mcp: [pacto_fleet_affected.max_scan_age, pacto_fleet_entity]
+    mcp: [pacto_fleet_affected.max_scan_age, pacto_fleet_get]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
     docs: [docs/operational-graph-reference.md, docs/ci.md]
@@ -228,7 +228,7 @@ kinds:
   vex-statement:
     block_kind: "n/a: a VEX statement is an OpenVEX or CycloneDX VEX document in the contract directory's vex/ folder that pacto publish and pacto ci scan attach as an evidence referrer of the image, never planned as a block"
     cli: [publish, "ci scan [root]"]
-    mcp: [pacto_fleet_affected, pacto_fleet_entity]
+    mcp: [pacto_fleet_affected, pacto_fleet_get]
     api: ["GET /api/fleet/affected", "GET /api/fleet/entities/{kind}"]
     dashboard: "pending: #600"
     docs: [docs/operational-graph-reference.md, docs/contract-reference/index.md]

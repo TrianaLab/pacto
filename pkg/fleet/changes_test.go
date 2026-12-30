@@ -427,7 +427,7 @@ func diffChange(path string) diff.Change { return diff.Change{Path: path, Type: 
 // system a contract stands for (RC84), and parts and sendsHere (composable
 // blocks).
 func TestServiceDetailJSONKeys(t *testing.T) {
-	want := []string{"domain", "ownership", "inferredBusinessDomain", "ownerRevision", "lifecycle", "external", "capabilities", "sources", "unresolvedDependencies",
+	want := []string{"registry", "ownership", "inferredBusinessDomain", "ownerRevision", "lifecycle", "external", "capabilities", "sources", "unresolvedDependencies",
 		"consumedOfferings", "inferredOfferings", "currentRevision", "publishedRevision", "policies", "configurations", "inferredFields", "contractCompleteness", "contribution", "summary", "revisions",
 		"activeRevisions", "signatures", "deployments", "placement", "dependencies", "dependents", "changes",
 		"hiddenDependencies", "hiddenProviders", "hiddenDependents", "dependentsStatus", "referencedBy", "routesBehind", "parts", "sendsHere", "relationships",

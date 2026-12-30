@@ -41,9 +41,9 @@ func TestDashboardMCPServesCatalogSchemas(t *testing.T) {
 		IsError           bool
 		StructuredContent struct{ Refusal refusal.Refusal } `json:"structuredContent"`
 	}
-	rpcResult(t, h, "agent", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_fleet_graph","arguments":{"max_depth":"3"}}}`, &call)
+	rpcResult(t, h, "agent", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"pacto_fleet_map","arguments":{"traverse":true,"max_depth":"3"}}}`, &call)
 	r := call.StructuredContent.Refusal
-	expect(t, call.IsError && r.Code == refusal.ArgumentInvalid && r.Path == "pacto_fleet_graph", "%+v", call)
+	expect(t, call.IsError && r.Code == refusal.ArgumentInvalid && r.Path == "pacto_fleet_map", "%+v", call)
 	b, _ := json.Marshal(r)
 	expect(t, strings.Contains(string(b), `"cli"`), "%s", b)
 }

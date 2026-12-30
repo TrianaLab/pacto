@@ -352,7 +352,9 @@ func keysBounded[V any](m map[string]V, limit int) (keys []string, all bool) {
 // relationships, and findings, evidence and limitations aggregated across the
 // service's targets (each attributed to the affected target).
 type ServiceDetailData struct {
-	Domain    string         `json:"domain,omitempty"`
+	// Domain is the registry path the service key names, answered as
+	// registry: never the business domain (product review #706, section 3).
+	Domain    string         `json:"registry,omitempty" doc:"The registry path the service's key names, such as ghcr.io/acme; never its business domain"`
 	Ownership *OwnershipInfo `json:"ownership,omitempty"`
 	// InferredBusinessDomain is [ServiceRecord.InferredBusinessDomain], set
 	// only when the service declares no business domain: presentation only.

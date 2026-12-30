@@ -164,7 +164,7 @@ func TestInferredEnvNeverReachesCLIOrMCP(t *testing.T) {
 	session := sessionOn(t, server)
 	answers["pacto_fleet_get"], _ = callText(t, session, "pacto_fleet_get", map[string]any{"service": billingName})
 	answers["pacto_fleet_search"], _ = callText(t, session, "pacto_fleet_search", map[string]any{})
-	answers["pacto_fleet_entity"], _ = callText(t, session, "pacto_fleet_entity", map[string]any{"kind": "service", "key": string(fleet.NewServiceKey(billingName))})
+	answers["pacto_fleet_entity"], _ = callText(t, session, "pacto_fleet_get", withArg("entity", true, map[string]any{"kind": "service", "key": string(fleet.NewServiceKey(billingName))}))
 	for name, a := range answers {
 		expect(t, strings.Contains(a, "billing"), "%s does not name billing:\n%s", name, a)
 		for _, leak := range inferredLeakStrings {

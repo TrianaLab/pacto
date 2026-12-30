@@ -69,7 +69,7 @@ func TestTrimmedItem(t *testing.T) {
 // not carry: its rest is the same list with detail full.
 func TestEntitiesSpecDetail(t *testing.T) {
 	r := entitiesSpec().detail(map[string]any{"kind": "service", "key": "orders"})
-	if r.Tool != "pacto_fleet_entity" || r.Arguments["key"] != "orders" || r.Arguments["detail"] != detailFull {
+	if r.Tool != "pacto_fleet_get" || r.Arguments["entity"] != true || r.Arguments["key"] != "orders" || r.Arguments["detail"] != detailFull {
 		t.Fatalf("%+v", r)
 	}
 	if r := entitiesSpec().detail(map[string]any{"kind": "offering", "key": "postgresql", "consumable": map[string]any{}}); r != nil {

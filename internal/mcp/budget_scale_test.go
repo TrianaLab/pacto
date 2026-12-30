@@ -41,10 +41,11 @@ func TestAgentBudget(t *testing.T) {
 		q := genQuery(t, n)
 		session := catalogSession(t, mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(q)}}))
 		for _, c := range budgetCalls(t, q) {
-			row := budgetRow(t, "mcp", c.tool)
+			row := budgetRow(t, "mcp", readOf(c.tool))
 			var size int
 			took := fastestOf(func() {
-				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
+				name, args := asMerged(c.tool, c.args)
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, c.args, err, contentText(res))
 				}
@@ -208,7 +209,8 @@ func TestAgentBudgetBlocks(t *testing.T) {
 			row := budgetRow(t, "mcp", read)
 			var size int
 			took := fastestOf(func() {
-				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: c.args})
+				name, args := asMerged(c.tool, c.args)
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, c.args, err, contentText(res))
 				}
@@ -372,11 +374,12 @@ func TestAgentBudgetFederation(t *testing.T) {
 		{"pacto_fleet_graph", []map[string]any{{"installation": "child-2", "service": "service-1500"}}},
 		{"pacto_fleet_explain", []map[string]any{{"installation": "child-0", "subject": "service-0"}}},
 	} {
-		row := budgetRow(t, "mcp", c.tool+" installation=<child>")
+		row := budgetRow(t, "mcp", readOf(c.tool)+" installation=<child>")
 		for _, a := range c.args {
 			var size int
 			took := fastestOf(func() {
-				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: c.tool, Arguments: a})
+				name, args := asMerged(c.tool, a)
+				res, err := session.CallTool(context.Background(), &mcpsdk.CallToolParams{Name: name, Arguments: args})
 				if err != nil || res.IsError {
 					t.Fatalf("%s %v: %v %s", c.tool, a, err, contentText(res))
 				}

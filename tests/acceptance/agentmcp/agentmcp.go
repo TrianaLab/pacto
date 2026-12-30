@@ -140,7 +140,8 @@ func (s *Session) Tools(ctx context.Context) ([]string, error) {
 
 // ToolDefs lists the tools the server serves as tools/list returns them
 // (name, description, input schema), every page, and keeps which of them it
-// annotates read-only.
+// annotates read-only. A stub for a tool another server serves (its _meta
+// holds notServedKey, as internal/mcp registerUnserved lists it) is left out.
 func (s *Session) ToolDefs(ctx context.Context) ([]*mcpsdk.Tool, error) {
 	var defs []*mcpsdk.Tool
 	ro := map[string]bool{}
@@ -149,6 +150,9 @@ func (s *Session) ToolDefs(ctx context.Context) ([]*mcpsdk.Tool, error) {
 		for t, err := range cs.Tools(ctx, nil) {
 			if err != nil {
 				return struct{}{}, err
+			}
+			if _, stub := t.Meta[notServedKey]; stub {
+				continue
 			}
 			defs = append(defs, t)
 			ro[t.Name] = t.Annotations != nil && t.Annotations.ReadOnlyHint
@@ -161,6 +165,9 @@ func (s *Session) ToolDefs(ctx context.Context) ([]*mcpsdk.Tool, error) {
 	s.readOnly = ro
 	return defs, nil
 }
+
+// notServedKey marks a listed stub in a tool's _meta (internal/mcp).
+const notServedKey = "pacto/notServed"
 
 // Instructions is what the server told the client at initialize, the text
 // a real client shows its model.

@@ -244,7 +244,7 @@ func pageOf(res *mcpsdk.CallToolResult) (key string, items, perItem int) {
 	keys := slices.Sorted(maps.Keys(m))
 	if _, ok := m["items"]; ok && count < 0 {
 		// A list that says no count pages its items: a larger array beside
-		// them (pacto_fleet_status's providers) is no page.
+		// them (pacto_fleet_attention {by_category: true}'s providers) is no page.
 		keys = []string{"items"}
 	}
 	size := 0

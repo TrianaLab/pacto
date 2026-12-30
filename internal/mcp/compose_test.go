@@ -169,7 +169,7 @@ func sessionServed(t *testing.T, session *mcpsdk.ClientSession) served {
 		if err != nil {
 			t.Fatal(err)
 		}
-		names[tl.Name] = true
+		names[tl.Name] = !IsStub(tl)
 	}
 	for p, err := range session.Prompts(context.Background(), nil) {
 		if err == nil {
@@ -322,7 +322,7 @@ func TestCapabilitiesReportsModes(t *testing.T) {
 		}
 	}
 	authoring, _ := json.Marshal(got["authoring"])
-	if string(authoring) != `["pacto_edit","pacto_check","pacto_schema",`+
+	if string(authoring) != `["pacto_edit","pacto_check","pacto_schema","pacto_ci_init",`+
 		`"pacto_block_list","pacto_block_get","pacto_block_check","pacto_block_test","pacto_block_plan","pacto_block_publish"]` {
 		t.Errorf("stdio authoring = %s", authoring)
 	}
@@ -444,8 +444,8 @@ func TestNoLadderWriteTool(t *testing.T) {
 			}
 		}
 	}
-	if mentions < 2 {
-		t.Fatalf("the inbox and environments reads describe the installation ladder: %d tools do", mentions)
+	if mentions < 1 {
+		t.Fatalf("the inbox read describes the installation ladder: %d tools do", mentions)
 	}
 }
 

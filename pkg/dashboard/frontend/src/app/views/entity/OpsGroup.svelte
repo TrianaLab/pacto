@@ -246,7 +246,7 @@
   const spec = (o: Op) => promptOf({
     kind: 'operation', name: `${o[0]} ${svc} in ${env}`, goal: `${o[1]} ${svc} in ${env} through Pacto`, ev: [`delivery operation ${o[3]}`, policy(o)], codes: [],
     cmd: cmdOf(o), mcp: 'pacto_delivery_operation_plan',
-    steps: o[0] === 'rollback' ? ['Find the change to undo with pacto_delivery_environments.', 'Plan its rollback with pacto_delivery_operation_plan (undoes: the operation name) and read its verdicts.', 'Propose it with pacto_delivery_operation_propose; report the operation record.'] : ['Plan the operation with pacto_delivery_operation_plan and read its verdicts; never use kubectl.', 'Propose it with pacto_delivery_operation_propose; a person decides when the operation policy asks for one.', 'Report the operation record.'],
+    steps: o[0] === 'rollback' ? ['Find the change to undo with pacto_delivery_status.', 'Plan its rollback with pacto_delivery_operation_plan (undoes: the operation name) and read its verdicts.', 'Propose it with pacto_delivery_operation_propose; report the operation record.'] : ['Plan the operation with pacto_delivery_operation_plan and read its verdicts; never use kubectl.', 'Propose it with pacto_delivery_operation_propose; a person decides when the operation policy asks for one.', 'Report the operation record.'],
   });
 
   // the service's Stage in this environment, from the delivery read; none means the dashboard cannot plan here

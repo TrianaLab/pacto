@@ -18,7 +18,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
-var promptNames = []string{"pacto_add_to_service", "pacto_promote", "pacto_investigate", "pacto_fix_problem", "pacto_fix_all_in_scope", "pacto_prepare_decision"}
+var promptNames = []string{"pacto_add_to_service", "pacto_promote", "pacto_investigate", "pacto_fix_problem", "pacto_fix_all_in_scope", "pacto_prepare_decision",
+	"pacto_offer_block", "pacto_compose_stack", "pacto_set_up_path"}
 
 // pactoNames are the tool, prompt and change-topic names a text uses.
 var pactoNames = regexp.MustCompile(`pacto_[a-z_]+|pacto://changes/[a-z]+`)
@@ -45,13 +46,14 @@ func promptOn(t *testing.T, server *mcpsdk.Server, name string, args map[string]
 }
 
 // namesOnlyServed fails for a name in text, split at sep, that s does not
-// serve and text does not mark not served here (cold test r3 C14).
+// serve and no server lists: a tool another server serves is a listed stub
+// that answers where it runs (registerUnserved), never an unknown name.
 func namesOnlyServed(t *testing.T, what, text, sep string, s served) {
 	t.Helper()
 	for _, piece := range strings.Split(text, sep) {
 		for _, n := range pactoNames.FindAllString(piece, -1) {
-			if !s(n) && !strings.Contains(text, n+notServedHere) && !strings.HasPrefix(n, changesURI) {
-				t.Errorf("%s names %s, which the server does not serve, without saying where it runs: %q", what, n, piece)
+			if !s(n) && !isTool(n) && !strings.HasPrefix(n, changesURI) {
+				t.Errorf("%s names %s, which the server neither serves nor lists: %q", what, n, piece)
 			}
 		}
 	}
@@ -88,17 +90,17 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 		}
 	}
 	text := promptOn(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_add_to_service", nil)
-	if !strings.Contains(text, "pacto_delivery_operation_plan"+notServedHere) || !strings.Contains(text, tasks.RestartCommand("<registry>")) ||
+	if !strings.Contains(text, tasks.RestartCommand("<registry>")) ||
 		!strings.Contains(text, "--intent-digest <the plan's intentDigest> --on-behalf-of <their Kubernetes username>") {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
 	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_add_to_service", nil)
-	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, tasks.AskRestart + tasks.RestartCommand("<registry>")} {
+	for _, want := range []string{tasks.AskRestart + tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
 	}
-	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_add_to_service", nil), notServedHere) {
+	if strings.Contains(promptOn(t, mustNew("test", Authoring{}, liveDeliveryModes(t)), "pacto_add_to_service", nil), tasks.AskRestart) {
 		t.Error("a live delivery server's create prompt says a step is not served")
 	}
 }
@@ -247,7 +249,7 @@ func TestFlowStagesFitTheCap(t *testing.T) {
 		perItem, limit int
 	}{{10, 50}, {1000, 6}, {100000, 1}} {
 		a, raw := readFlow(t, mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: big(c.perItem)}}), flowStagesURI)
-		if a.Limit != c.limit || a.Rest.Tool != "pacto_delivery_environments" || !strings.Contains(string(raw), `"route":"environments"`) {
+		if a.Limit != c.limit || a.Rest.Tool != "pacto_delivery_status" || !strings.Contains(string(raw), `"route":"environments"`) {
 			t.Errorf("%d bytes per Stage: limit %d, rest %+v, want limit %d", c.perItem, a.Limit, a.Rest, c.limit)
 		}
 	}
@@ -304,8 +306,8 @@ func TestAgentContextResourceNamesOnlyServedTools(t *testing.T) {
 	text := res.Contents[0].Text
 	s := servedNames(ctx, server)
 	for _, n := range pactoNames.FindAllString(text, -1) {
-		if !s(n) && !strings.Contains(text, n+notServedHere) {
-			t.Errorf("the agent context of a remote fleet server names %s, which it does not serve", n)
+		if !s(n) && !isTool(n) {
+			t.Errorf("the agent context of a remote fleet server names %s, which it neither serves nor lists", n)
 		}
 	}
 	if !strings.Contains(text, "pacto_fleet_explain") || strings.Contains(text, "pacto://changes/") || strings.Contains(text, flowStagesURI) {
@@ -332,8 +334,8 @@ func TestServedOver(t *testing.T) {
 	if _, err := ServedOver("ws", false, false); err == nil || !strings.Contains(err.Error(), "stdio or http") {
 		t.Errorf("ws: %v", err)
 	}
-	if ctx := AgentContext(http); strings.Contains(strings.ReplaceAll(ctx, "pacto_edit"+notServedHere, ""), "pacto_edit (") || !strings.Contains(ctx, "pacto_edit"+notServedHere) {
-		t.Error("the http agent context names pacto_edit without marking it not served")
+	if ctx := AgentContext(http); strings.Contains(ctx, strings.TrimSpace(stdioInstructions)) {
+		t.Error("the http agent context guides pacto_edit, which it does not serve")
 	}
 }
 
@@ -427,7 +429,7 @@ func TestFlowPromptStepConditions(t *testing.T) {
 		t.Errorf("the investigate prompt does not say when pacto_impact is skipped:\n%s", text)
 	}
 	calls, _ = promptSteps(t, mustNew("test", Authoring{}, fleetOnlyModes(t)), "pacto_promote", map[string]string{"service": "payments", "stage": "prod"})
-	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_candidates" }); i < 0 || calls[i].Required ||
+	if i := slices.IndexFunc(calls, func(c stepCall) bool { return c.Tool == "pacto_delivery_status" }); i < 0 || calls[i].Required ||
 		!strings.Contains(calls[i].When, "does not serve") {
 		t.Errorf("promote on a fleet server: %+v", calls)
 	}

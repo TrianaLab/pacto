@@ -22,7 +22,7 @@ type served func(name string) bool
 
 // remoteOnlyAbsent are the tools a server over HTTP never registers: they
 // read and write this machine's folders or push with its credentials.
-var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_publish_plan", "pacto_publish", "pacto_block_publish"}
+var remoteOnlyAbsent = []string{"pacto_edit", "pacto_check", "pacto_ci_init", "pacto_publish_plan", "pacto_publish", "pacto_block_publish"}
 
 // separateServers are the tools only a server of their own serves: pacto
 // mcp --publish, --root or a bundle reference, and over stdio the drafts
@@ -49,6 +49,8 @@ func servedTool(name string, http, withFleet, withDelivery bool) bool {
 		return false
 	case name == "pacto_block_drafts" || name == "pacto_block_withdraw":
 		return http && withFleet
+	case name == "pacto_impact":
+		return !http || withFleet // bare stdio serves local impact (decision D6)
 	case name == "pacto_fleet_audit" || name == "pacto_fleet_clusters":
 		return false // --fleet alone serves neither: see tasks.ModeOf
 	case strings.HasPrefix(name, "pacto_delivery_") || name == flowStagesURI:
@@ -92,7 +94,7 @@ func agentContext(s func(string) bool, extra string) string {
 		b.WriteString("\n" + block.RuleImpact + "\n")
 	}
 	writeRefusals(&b)
-	return markUnserved(b.String(), s)
+	return b.String()
 }
 
 // writeRules states the rules every change an agent makes follows, from
@@ -167,6 +169,9 @@ func writeToolFamilies(b *strings.Builder, s func(string) bool) {
 	}
 }
 
+// otherServer marks a task whose tool another pacto mcp serves.
+const otherServer = " (another pacto mcp serves it)"
+
 // writeTasks lists every builder task with its tool call and its CLI
 // command, from the one task registry (cold test 9, B7).
 func writeTasks(b *strings.Builder, s func(string) bool) {
@@ -177,7 +182,7 @@ func writeTasks(b *strings.Builder, s func(string) bool) {
 		}
 		name := t.Name
 		if !s(t.Tool) {
-			name += notServedHere // as pacto_capabilities marks it servedHere false (unified audit R5-38)
+			name += otherServer // as pacto_capabilities marks it servedHere false (unified audit R5-38)
 		}
 		fmt.Fprintf(b, "- %s (%s): %s. CLI: %s\n", name, block.LevelName(t.Level), t.MCP, t.CLI)
 		if c := t.CaveatFor(true); c != "" {
@@ -284,7 +289,7 @@ func servedNames(ctx context.Context, server *mcpsdk.Server) served {
 		if cs, err := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "pacto-served", Version: "1"}, nil).Connect(ctx, ct, nil); err == nil {
 			defer cs.Close() //nolint:errcheck // an in-memory session
 			for t, err := range cs.Tools(ctx, nil) {
-				if err == nil {
+				if err == nil && !IsStub(t) {
 					names[t.Name] = true
 				}
 			}

@@ -190,7 +190,7 @@
     },
     {
       "code": "LoginRequired",
-      "cause": "This step needs you to sign in again.",
+      "cause": "This step asks you to sign in again.",
       "step": "Sign in again, then retry"
     }
   ]

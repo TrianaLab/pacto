@@ -613,7 +613,7 @@ func searchFilterFromCmd(cmd *cobra.Command, text string) (fleet.SearchFilter, e
 
 // bindFilterFlags sets each field of the filter f points to from the flag
 // its json name, dashed, names, when cmd has that flag: the filter's json
-// tags are the one table pacto_fleet_search and pacto_fleet_status decode
+// tags are the one table pacto_fleet_search and pacto_fleet_attention {by_category: true} decode
 // their arguments with and the CLI binds its flags from.
 func bindFilterFlags(cmd *cobra.Command, f any) {
 	v := reflect.ValueOf(f).Elem()

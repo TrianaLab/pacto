@@ -16,10 +16,6 @@
   surface: mcp
   owner: W3
   why: "a composed offering (decision D3) needs core planner support; pacto_block_plan refuses it today (block.ComposeCaveat)"
-- task: "Add Pacto to CI"
-  surface: mcp
-  owner: W7
-  why: "no tool writes the CI step yet; the agent context names pacto ci init for the person"
 - task: "Deprecate a service or remove a claim"
   surface: docs
   owner: W10

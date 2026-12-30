@@ -127,7 +127,7 @@ func TestRemoteAuthoringRegistersOnlySchema(t *testing.T) {
 func TestRemoteInstructionsNameNoFileTool(t *testing.T) {
 	for name, server := range authoringVariants(t, Authoring{Remote: true}) {
 		// the remote guidance is the agent context's; the instructions name only served tools (compose_test.go)
-		if got := agentContextOf(t, server); !strings.Contains(strings.ReplaceAll(got, notServedHere, ""), remoteInstructions) {
+		if got := agentContextOf(t, server); !strings.Contains(got, remoteInstructions) {
 			t.Errorf("%s: the agent context lacks the remote text", name)
 		}
 	}

@@ -54,13 +54,13 @@ func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
 	ctx := context.Background()
 	srv := mustNew("test", Authoring{}, m)
 	s := catalogSession(t, srv)
-	listed := map[string]bool{}
+	listed, present := map[string]bool{}, map[string]bool{}
 	var descs []string
 	for tool, err := range s.Tools(ctx, nil) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		listed[tool.Name] = true
+		listed[tool.Name], present[tool.Name] = !IsStub(tool), true
 		descs = append(descs, tool.Description)
 	}
 	var caps struct {
@@ -88,13 +88,15 @@ func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
 		if c.Tool == "" || !slices.ContainsFunc(tasks.Build(), func(b tasks.Task) bool { return b.Name == c.Task }) {
 			continue
 		}
-		if marked := strings.Contains(ac, "- "+c.Task+notServedHere+" ("); marked == c.Served {
+		if marked := strings.Contains(ac, "- "+c.Task+otherServer+" ("); marked == c.Served {
 			t.Errorf("%s: the agent context marks %q not served = %v, capabilities servedHere = %v", name, c.Task, marked, c.Served)
 		}
 	}
 	for surface, text := range map[string]string{"instructions": instr, "agent context": ac, "tools/list": strings.Join(descs, "\n")} {
-		if miss := unhinted(text, text, listed); len(miss) > 0 {
-			t.Errorf("%s: the %s name %v with no reason they are not listed", name, surface, miss)
+		for _, n := range pactoName.FindAllString(text, -1) {
+			if isTool(n) && !present[n] {
+				t.Errorf("%s: the %s name %s, which tools/list lacks", name, surface, n)
+			}
 		}
 		if d := doubled(text); d != "" {
 			t.Errorf("%s: the %s repeat a word: %q", name, surface, d)

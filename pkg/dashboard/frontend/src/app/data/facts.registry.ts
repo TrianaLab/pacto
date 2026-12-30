@@ -1,6 +1,6 @@
 // The count registry (unified audit round 10, S0, lane sources; RC12 RC13 RC23). Every figure the dashboard shows (a
 // heading, badge, chip, tab, tile, toast, row, drill, metric, the palette, a Home lens, a To do sum, a live region) and the
-// CLI and MCP fleet summaries (`pacto fleet`, pacto_fleet_status) maps to exactly ONE named fact here. A fact has:
+// CLI and MCP fleet summaries (`pacto fleet`, pacto_fleet_attention) maps to exactly ONE named fact here. A fact has:
 //   - one server source (read): the one data/api read it is computed from, keyed per snapshot and memoized per revision
 //     (data/core.ts cached); its aggregate is computed server-side and paged at the 10k-service scale;
 //   - one definition (what: the filter, window and scope it counts) and its scope; its unit is the server's alone (the
@@ -135,8 +135,8 @@ export const REGISTRY = {
   'metric.consumersUnchecked': { served: true, scope: 'view', read: 'facts', what: 'consumers of the blocked changes no impact run could check, one row per consumer' },
   'metric.clear': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is clear, in the window and scope' },
   'metric.unverified': { served: true, scope: 'view', read: 'facts', what: 'changes whose newest gate verdict is unverified, in the window and scope' },
-  // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_status) ──
-  'fleet.status': { served: true, scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet attention --by-category and pacto_fleet_status read it' },
+  // ── the CLI and MCP fleet summary (pacto fleet, pacto_fleet_attention) ──
+  'fleet.status': { served: true, scope: 'fleet', read: 'facts', what: 'the services each installation holds, from fleet.Query.Status: Home\'s Installations, pacto fleet attention --by-category and its MCP twin read it' },
   // ── round 12 (lane facts): the served facts of the RC10, RC06, RC02 and RC46 records (pkg/facts) ──
   'starter.groups': { served: true, scope: 'fleet', read: 'facts', what: 'groups of the starter catalog that hold an offering' },
   'stages.paused': { served: true, scope: 'view', read: 'facts', what: 'Stages whose promoter is paused' },

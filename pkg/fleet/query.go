@@ -1435,7 +1435,7 @@ func edgeInScope(rel Relationship, nodeSet map[ServiceKey]bool, rootSvc ServiceK
 }
 
 // StatusQuery selects which "needs attention" categories to report. Its json
-// names are the pacto_fleet_status arguments and, dashed, the pacto fleet
+// names are the pacto_fleet_attention {by_category: true} arguments and, dashed, the pacto fleet
 // status flags; the page offset is each surface's own.
 type StatusQuery struct {
 	NeedsAttention   bool `json:"needs_attention"` // shorthand: every category below

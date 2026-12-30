@@ -65,7 +65,7 @@ func registerFlows(server *mcpsdk.Server, src FleetQuerySource, view FleetView, 
 		})
 	}
 	if reads != nil {
-		addFlow(server, 1, flowCall{"pacto_delivery_environments", map[string]any{}}, func(ctx context.Context, _ *mcpsdk.ReadResourceRequest, limit int) (any, error) {
+		addFlow(server, 1, flowCall{"pacto_delivery_status", map[string]any{"view": "environments"}}, func(ctx context.Context, _ *mcpsdk.ReadResourceRequest, limit int) (any, error) {
 			return reads(ctx, "environments", url.Values{"limit": {strconv.Itoa(limit)}})
 		})
 	}

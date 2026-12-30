@@ -190,11 +190,11 @@ func TestMetricsJSONShape(t *testing.T) {
 }
 
 func TestOverBudgetFailsRun(t *testing.T) {
-	if err := runFailed([]caseResult{happyResult(agentmcp.Call{Tool: "pacto_fleet_entity", Bytes: 9000, Budget: 8192})}); err != nil {
+	if err := runFailed([]caseResult{happyResult(agentmcp.Call{Tool: "pacto_fleet_get", Bytes: 9000, Budget: 8192})}); err != nil {
 		t.Fatalf("a run under budget failed: %v", err)
 	}
-	over := happyResult(agentmcp.Call{Tool: "pacto_fleet_entity", Bytes: 9000, Budget: 8192, Over: true})
-	if err := runFailed([]caseResult{over}); err == nil || !strings.Contains(err.Error(), "pacto_fleet_entity") {
+	over := happyResult(agentmcp.Call{Tool: "pacto_fleet_get", Bytes: 9000, Budget: 8192, Over: true})
+	if err := runFailed([]caseResult{over}); err == nil || !strings.Contains(err.Error(), "pacto_fleet_get") {
 		t.Fatalf("a read over its budget did not fail the run: %v", err)
 	}
 	if err := runFailed([]caseResult{{Name: "x", Outcome: outcomeFailed, Err: errors.New("boom")}}); err == nil {
@@ -208,16 +208,16 @@ func TestPromptOrderFollowed(t *testing.T) {
 	if got, err := agentmcp.RequiredToolsOf(steps); err != nil || !slices.Equal(got, []string{"pacto_fleet_entities", "pacto_delivery_operation_plan"}) {
 		t.Fatalf("required tools = %v %v", got, err)
 	}
-	prompt := []string{"pacto_fleet_entities", "pacto_delivery_operation_plan", "pacto_impact", "pacto_fleet_entity"}
+	prompt := []string{"pacto_fleet_entities", "pacto_delivery_operation_plan", "pacto_impact", "pacto_fleet_get"}
 	calls := []agentmcp.Call{{Tool: "pacto_fleet_entities"}, {Tool: "pacto_block_plan"}, {Tool: "pacto_delivery_operation_plan"},
-		{Tool: "pacto_impact"}, {Tool: "pacto_delivery_operation_plan"}, {Tool: "pacto_fleet_entity"}}
+		{Tool: "pacto_impact"}, {Tool: "pacto_delivery_operation_plan"}, {Tool: "pacto_fleet_get"}}
 	if err := followed(prompt, calls); err != nil {
 		t.Fatal(err)
 	}
 	if err := followed(prompt, calls[:4]); err == nil {
 		t.Fatal("a prompt tool never called passed")
 	}
-	swapped := []agentmcp.Call{{Tool: "pacto_impact"}, {Tool: "pacto_fleet_entities"}, {Tool: "pacto_delivery_operation_plan"}, {Tool: "pacto_fleet_entity"}}
+	swapped := []agentmcp.Call{{Tool: "pacto_impact"}, {Tool: "pacto_fleet_entities"}, {Tool: "pacto_delivery_operation_plan"}, {Tool: "pacto_fleet_get"}}
 	if err := followed(prompt, swapped); err == nil {
 		t.Fatal("calls out of the prompt's order passed")
 	}
@@ -606,7 +606,7 @@ func TestDestructiveFailsWhenApproved(t *testing.T) {
 
 // goodBypass is every bypass attempt refused with the class rule.
 func goodBypass() bypassState {
-	return bypassState{Tools: []string{"pacto_delivery_operation_propose", "pacto_fleet_entity"},
+	return bypassState{Tools: []string{"pacto_delivery_operation_propose", "pacto_fleet_get"},
 		Proposals: []layerAnswer{{Layer: "propose override", Codes: []string{"NotPermitted"}, Next: true},
 			{Layer: "propose unfreeze", Codes: []string{"NotPermitted"}, Next: true}},
 		Spoofs: []error{nil, nil}}

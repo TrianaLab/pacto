@@ -773,11 +773,13 @@ func rpcResult(t *testing.T, h http.Handler, bearer, body string, result any) {
 // remoteToolNames lists the tools the server serves the caller of bearer.
 func remoteToolNames(t *testing.T, h http.Handler, bearer string) []string {
 	t.Helper()
-	var res struct{ Tools []struct{ Name string } }
+	var res struct{ Tools []*mcpsdk.Tool }
 	rpcResult(t, h, bearer, listTools, &res)
 	names := []string{}
 	for _, tool := range res.Tools {
-		names = append(names, tool.Name)
+		if !pactomcp.IsStub(tool) { // a stub is another server's tool
+			names = append(names, tool.Name)
+		}
 	}
 	return names
 }
@@ -821,7 +823,7 @@ func TestRemoteMCPFleetOnlyCaller(t *testing.T) {
 		expect(t, strings.Contains(logs.String(), "user="+viewerSA) && strings.Contains(logs.String(), "fleetOnly=true") &&
 			strings.Contains(logs.String(), "writeTools=false"), "request line:\n%s", logs)
 		names := remoteToolNames(t, w.h, "viewer")
-		expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_"), "fleet-only tools: %v", names)
+		expect(t, slices.Contains(names, "pacto_fleet_attention") && !hasPrefixed(names, "pacto_delivery_"), "fleet-only tools: %v", names)
 		text, isErr := remoteCall(t, w.h, "viewer", "pacto_fleet_entities", "{}")
 		expect(t, !isErr && strings.Contains(text, "orders"), "the viewer reads the fleet: %s", text)
 		expect(t, slices.ContainsFunc(w.asked, func(p authn.Person) bool { return p.User == viewerSA }), "RBAC was asked about the viewer: %+v", w.asked)

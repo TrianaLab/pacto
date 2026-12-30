@@ -209,7 +209,7 @@ func newDashMCP(t *testing.T) (*dashMCPWorld, http.Handler) {
 func TestDashboardMCPViewerTokenIsFleetOnly(t *testing.T) {
 	w, h := newDashMCP(t)
 	names := remoteToolNames(t, h, "viewer")
-	expect(t, slices.Contains(names, "pacto_fleet_status") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
+	expect(t, slices.Contains(names, "pacto_fleet_attention") && !hasPrefixed(names, "pacto_delivery_") && !slices.Contains(names, "pacto_block_publish"),
 		"viewer tools: %v", names)
 	caller := remoteCapabilitiesCaller(t, h, "viewer")
 	expect(t, caller["fleetOnly"] == true && caller["proposesDelivery"] == false && caller["writes"] == nil && caller["user"] == viewerSA, "viewer caller: %v", caller)
@@ -261,7 +261,7 @@ func TestDashboardMCPFleetAnswerCarriesProvenance(t *testing.T) {
 	w := newDashMCPWorld(t, nil)
 	w.readers["alice"] = false
 	h := w.mcp(t)
-	text, isErr := remoteCall(t, h, "person", "pacto_fleet_status", "{}")
+	text, isErr := remoteCall(t, h, "person", "pacto_fleet_attention", "{\"by_category\":true}")
 	expect(t, !isErr && strings.Contains(text, `"asOf"`) && strings.Contains(text, `"completeness"`), "status: %s", text)
 	text, _ = remoteCall(t, h, "person", "pacto_fleet_entities", "{}")
 	expect(t, !strings.Contains(text, `"web"`), "the view narrows to alice: %s", text)
@@ -279,7 +279,7 @@ func TestDashboardMCPInferredRowsKeepProvenance(t *testing.T) {
 	h := w.mcp(t)
 	text, isErr := remoteCall(t, h, "viewer", "pacto_fleet_entities", `{"declaration":"inferred"}`)
 	expect(t, !isErr && strings.Contains(text, billingName) && strings.Contains(text, `"declaration":"inferred"`), "viewer reads the inferred row: %s", text)
-	text, _ = remoteCall(t, h, "viewer", "pacto_fleet_graph", `{"service":"`+billingName+`"}`)
+	text, _ = remoteCall(t, h, "viewer", "pacto_fleet_map", `{"traverse":true,"service":"`+billingName+`"}`)
 	expect(t, strings.Contains(text, `"completeness":"partial"`) && strings.Contains(text, string(fleet.LimitationServiceInferred)), "an inferred graph is partial: %s", text)
 	text, _ = remoteCall(t, h, "person", "pacto_fleet_entities", `{"declaration":"inferred"}`)
 	expect(t, !strings.Contains(text, "billing"), "the view hides it from alice: %s", text)

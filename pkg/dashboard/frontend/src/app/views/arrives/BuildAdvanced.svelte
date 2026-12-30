@@ -61,7 +61,7 @@
   // R15-fields: with the map unread the page says Unknown above and plans nothing, never a refusal of its own
   const flow = createBlockFlow(() => (M ? [ladderChange(M, d, src)] : []));
   const spec = promptOf({ kind: 'platform', name: 'your platform', goal: 'Build the platform map with me: environments, ladders and their gates', cmd: 'pacto block plan ladder/platform-map', mcp: 'pacto_block_plan',
-    steps: ['Read the environments and ladders with pacto_delivery_environments.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
+    steps: ['Read the environments and ladders with pacto_delivery_status.', 'Plan the change with pacto_block_plan and fix every refusal code.', 'Preview the impact; a person publishes.'] });
 </script>
 
 <Crumb parts={[['Build', '#/build'], ['Advanced']]} />

@@ -108,7 +108,7 @@ func TestMCPFleetOverviewRestricted(t *testing.T) {
 // point at the overview and keep failing and unknown apart.
 func TestFleetInstructionsExplainFailingVersusUnknown(t *testing.T) {
 	for _, want := range []string{
-		"Use pacto_fleet_overview first for organization-wide questions",
+		"Use pacto_fleet_attention {summary: true} first for organization-wide questions",
 		"unavailable (failing: its own health check reports it is not healthy, finding HEALTH_FAILING)",
 		"unknown (Pacto cannot tell)",
 		"notObserved (the revision declares no health capability",

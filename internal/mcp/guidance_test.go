@@ -8,14 +8,16 @@ import (
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/positioning"
 	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // defaultModes is the server pacto mcp builds with no flag: the contract
-// tools and the block tools over stdio.
+// tools, the block tools and local impact over stdio (decision D6).
 func defaultModes() Modes {
-	return Modes{Transport: "stdio", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true}}
+	return Modes{Transport: "stdio", Blocks: &BlockMode{Kernel: block.NewKernel(block.Options{}), Writes: true},
+		LocalImpact: &FleetMode{Src: staticFleet(fleet.NewQuery(&fleet.FleetSnapshot{})), Opts: FleetOptions{Impact: stubImpact(nil, nil, nil)}}}
 }
 
 // TestBlockListTakesConsumable (cold test r3 C14): pacto_block_list takes
@@ -98,7 +100,7 @@ func TestUnservedToolsNamedOnceWithOneRestartLine(t *testing.T) {
 		t.Errorf("the instructions name the restart command %d times:\n%s", n, instr)
 	}
 	// cold test 6, B5: the restart comes right after the promise and what this server serves, before the rules
-	if !strings.HasPrefix(instr, positioning.Text()+"\n\nThis server serves ") || !strings.Contains(instr, ").\n"+tasks.RestartLine(servedNames(context.Background(), mustNew("test", Authoring{}, defaultModes())))+"\n\n- ") {
+	if !strings.HasPrefix(instr, positioning.Text()+"\n\nThis server serves ") || !strings.Contains(instr, ".\n"+tasks.RestartLine(servedNames(context.Background(), mustNew("test", Authoring{}, defaultModes())))+"\n\n- ") {
 		t.Errorf("the restart line does not follow the promise and the served families:\n%s", instr)
 	}
 }

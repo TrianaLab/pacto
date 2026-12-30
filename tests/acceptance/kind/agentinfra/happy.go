@@ -868,7 +868,7 @@ func (h *agentRun) onlyChanged(ctx context.Context, keys []string) error {
 	return nil
 }
 
-// reported reads invoices on pacto_fleet_entity until its database reads
+// reported reads invoices on pacto_fleet_get {entity: true} until its database reads
 // Ready in staging with a signed report naming its producer: the snapshot
 // the dashboard reads refreshes on an interval.
 func (h *agentRun) reported(ctx context.Context, offering string) error {
@@ -880,14 +880,14 @@ func (h *agentRun) reported(ctx context.Context, offering string) error {
 	// The service page outgrows even the full answer, which then leaves out
 	// its consumed offerings; the offering's page lists invoices' use of it
 	// with the same provisioning statuses.
-	pages := []map[string]any{{"kind": "service", "key": "invoices", "detail": "full"}}
+	pages := []map[string]any{{"entity": true, "kind": "service", "key": "invoices", "detail": "full"}}
 	if offering != "" {
-		pages = append(pages, map[string]any{"kind": "offering", "key": offering, "detail": "full"})
+		pages = append(pages, map[string]any{"entity": true, "kind": "offering", "key": offering, "detail": "full"})
 	}
 	err := waitFor(ctx, 5*time.Minute, 20*time.Second, func() (bool, error) {
 		last = last[:0]
 		for _, args := range pages {
-			a, err := h.s.Call(ctx, "pacto_fleet_entity", args)
+			a, err := h.s.Call(ctx, "pacto_fleet_get", args)
 			if err != nil {
 				return false, err
 			}
@@ -899,7 +899,7 @@ func (h *agentRun) reported(ctx context.Context, offering string) error {
 		return false, nil
 	})
 	if err != nil {
-		return fmt.Errorf("pacto_fleet_entity never read invoices' database Ready in staging with a signed report: %w (last: %.4000s)", err, strings.Join(last, "; "))
+		return fmt.Errorf("pacto_fleet_get {entity: true} never read invoices' database Ready in staging with a signed report: %w (last: %.4000s)", err, strings.Join(last, "; "))
 	}
 	return nil
 }

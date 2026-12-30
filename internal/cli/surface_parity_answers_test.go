@@ -121,26 +121,26 @@ func parityQueries(revision string) []parityQuery {
 		{"services", []string{"fleet", "entities", "--kind", "service"}, "pacto_fleet_entities", map[string]any{"kind": "service"}, "/api/fleet/entities?kinds=service"},
 		{"offerings", []string{"fleet", "entities", "--kind", "offering"}, "pacto_fleet_entities", map[string]any{"kind": "offering"}, "/api/fleet/entities?kinds=offering"},
 		{"owners", []string{"fleet", "entities", "--kind", "owner"}, "pacto_fleet_entities", map[string]any{"kind": "owner"}, "/api/fleet/entities?kinds=owner"},
-		{"service app", []string{"fleet", "entity", "service", "app"}, "pacto_fleet_entity", map[string]any{"kind": "service", "key": "app"}, "/api/fleet/entities/service?key=app"},
-		{"revision", []string{"fleet", "entity", "revision", revision}, "pacto_fleet_entity", map[string]any{"kind": "revision", "key": revision}, "/api/fleet/entities/revision?key=" + url.QueryEscape(revision)},
-		{"offering postgresql", []string{"fleet", "entity", "offering", "postgresql"}, "pacto_fleet_entity", map[string]any{"kind": "offering", "key": "postgresql"}, "/api/fleet/entities/offering?key=postgresql"},
+		{"service app", []string{"fleet", "entity", "service", "app"}, "pacto_fleet_get", map[string]any{"entity": true, "kind": "service", "key": "app"}, "/api/fleet/entities/service?key=app"},
+		{"revision", []string{"fleet", "entity", "revision", revision}, "pacto_fleet_get", map[string]any{"entity": true, "kind": "revision", "key": revision}, "/api/fleet/entities/revision?key=" + url.QueryEscape(revision)},
+		{"offering postgresql", []string{"fleet", "entity", "offering", "postgresql"}, "pacto_fleet_get", map[string]any{"entity": true, "kind": "offering", "key": "postgresql"}, "/api/fleet/entities/offering?key=postgresql"},
 		{"attention", []string{"fleet", "attention"}, "pacto_fleet_attention", map[string]any{}, "/api/fleet/attention"},
-		{"overview", []string{"fleet", "overview"}, "pacto_fleet_overview", map[string]any{}, "/api/fleet/overview"},
+		{"overview", []string{"fleet", "overview"}, "pacto_fleet_attention", map[string]any{"summary": true}, "/api/fleet/overview"},
 		// The dashboard route walks expected alone without views, while the CLI and
 		// MCP walk expected and observed: every surface names its views here.
-		{"neighborhood app", []string{"fleet", "neighborhood", "app", "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": "app", "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=app&views=expected,observed"},
+		{"neighborhood app", []string{"fleet", "neighborhood", "app", "--views", "expected,observed"}, "pacto_fleet_get", map[string]any{"depth": 1, "service": "app", "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=app&views=expected,observed"},
 		{"sources unavailable", []string{"fleet", "entities", "--source-health", "unavailable"}, "pacto_fleet_entities", map[string]any{"source_health": "unavailable"}, "/api/fleet/entities?kinds=source&sourceHealth=unavailable"},
 		{"sources incomplete", []string{"fleet", "entities", "--source-health", "incomplete"}, "pacto_fleet_entities", map[string]any{"source_health": "incomplete"}, "/api/fleet/entities?kinds=source&sourceHealth=incomplete"},
 		{"revisions of app", []string{"fleet", "entities", "--kind", "revision", "--service", "app"}, "pacto_fleet_entities", map[string]any{"kind": "revision", "service": "app"}, "/api/fleet/entities?kinds=revision&service=app"},
 		{"app with no kind", []string{"fleet", "entities", "--service", "app"}, "pacto_fleet_entities", map[string]any{"service": "app"}, "/api/fleet/entities?service=app"},
 		{"stale attention", []string{"fleet", "attention", "--stale-only"}, "pacto_fleet_attention", map[string]any{"stale_only": true}, "/api/fleet/attention?staleOnly=true"},
-		{"neighborhood bounded", []string{"fleet", "neighborhood", "app", "--max-edges", "1", "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": "app", "max_edges": 1, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=app&maxEdges=1&views=expected,observed"},
+		{"neighborhood bounded", []string{"fleet", "neighborhood", "app", "--max-edges", "1", "--views", "expected,observed"}, "pacto_fleet_get", map[string]any{"depth": 1, "service": "app", "max_edges": 1, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=app&maxEdges=1&views=expected,observed"},
 		{"offerings failed first", []string{"fleet", "entities", "--kind", "offering", "--sort", "failed"}, "pacto_fleet_entities", map[string]any{"kind": "offering", "sort": "failed"}, "/api/fleet/entities?kinds=offering&sort=failed"},
 		{"offerings with a failed request", []string{"fleet", "entities", "--kind", "offering", "--failed"}, "pacto_fleet_entities", map[string]any{"kind": "offering", "failed": true}, "/api/fleet/entities?kinds=offering&failed=true"},
 		{"deprecated offerings", []string{"fleet", "entities", "--kind", "offering", "--lifecycle", "deprecated"}, "pacto_fleet_entities", map[string]any{"kind": "offering", "lifecycle": "deprecated"}, "/api/fleet/entities?kinds=offering&lifecycle=deprecated"},
-		{"external stripe", []string{"fleet", "entity", "external", "stripe"}, "pacto_fleet_entity", map[string]any{"kind": "external", "key": "stripe"}, "/api/fleet/entities/external?key=stripe"},
-		{"neighborhood inferred worker", []string{"fleet", "neighborhood", parityWorker, "--views", "expected,observed"}, "pacto_fleet_neighborhood", map[string]any{"service": parityWorker, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(parityWorker) + "&views=expected,observed"},
-		{"replaced checkout", []string{"fleet", "entity", "service", parityCheckout}, "pacto_fleet_entity", map[string]any{"kind": "service", "key": parityCheckout}, "/api/fleet/entities/service?key=" + url.QueryEscape(parityCheckout)},
+		{"external stripe", []string{"fleet", "entity", "external", "stripe"}, "pacto_fleet_get", map[string]any{"entity": true, "kind": "external", "key": "stripe"}, "/api/fleet/entities/external?key=stripe"},
+		{"neighborhood inferred worker", []string{"fleet", "neighborhood", parityWorker, "--views", "expected,observed"}, "pacto_fleet_get", map[string]any{"depth": 1, "service": parityWorker, "views": "expected,observed"}, "/api/fleet/neighborhood?kind=service&key=" + url.QueryEscape(parityWorker) + "&views=expected,observed"},
+		{"replaced checkout", []string{"fleet", "entity", "service", parityCheckout}, "pacto_fleet_get", map[string]any{"entity": true, "kind": "service", "key": parityCheckout}, "/api/fleet/entities/service?key=" + url.QueryEscape(parityCheckout)},
 		{"versions postgresql", []string{"fleet", "versions", "postgresql"}, "pacto_fleet_versions", map[string]any{"offering": "postgresql"}, "/api/fleet/versions?offering=postgresql"},
 		// No fixture revision carries an SBOM: every one reads unknown (noSbom).
 		{"affected openssl", []string{"fleet", "affected", "openssl@<3.0.8"}, "pacto_fleet_affected", map[string]any{"query": "openssl@<3.0.8"}, "/api/fleet/affected?query=" + url.QueryEscape("openssl@<3.0.8")},
@@ -290,7 +290,7 @@ func full(args map[string]any) map[string]any {
 func TestSurfaceParityAnswers(t *testing.T) {
 	flags := parityFixture(t)
 	plain, linked, dash := paritySurfaces(t, flags)
-	text, _ := callText(t, plain, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": "app"}))
+	text, _ := callText(t, plain, "pacto_fleet_get", withArg("entity", true, full(map[string]any{"kind": "service", "key": "app"})))
 	revision := regexp.MustCompile(`app@sha256:[0-9a-f]{64}`).FindString(text)
 	expect(t, revision != "", "app has no revision: %s", text)
 	for _, q := range parityQueries(revision) {
@@ -402,7 +402,7 @@ func TestSurfaceParityRestrictedView(t *testing.T) {
 		return newDashDelivery(id, act, who), nil
 	}}).APIHandler()
 
-	text, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": "app"}))
+	text, _ := callText(t, session, "pacto_fleet_get", withArg("entity", true, full(map[string]any{"kind": "service", "key": "app"})))
 	for _, q := range parityQueries(regexp.MustCompile(`app@sha256:[0-9a-f]{64}`).FindString(text)) {
 		m, isErr := callText(t, session, q.tool, full(q.args))
 		expect(t, !isErr, "%s: %s", q.name, m)
@@ -423,16 +423,17 @@ func TestSurfaceParityRestrictedView(t *testing.T) {
 	expect(t, strings.Contains(services, fleet.LimitationHiddenByPermissions), "the view says it hid something: %s", services)
 	// ledger (in secret) is counted, never named, behind alice's worker; the
 	// replacement in prod stays.
-	worker, _ := callText(t, session, "pacto_fleet_neighborhood", full(map[string]any{"service": parityWorker, "views": "expected,observed"}))
+	worker, _ := callText(t, session, "pacto_fleet_get", withArg("depth", 1, full(map[string]any{"service": parityWorker, "views": "expected,observed"})))
 	expect(t, !strings.Contains(worker, "ledger") && strings.Contains(worker, `"hiddenDependencies":1`), "alice's worker: %s", worker)
-	checkout, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "service", "key": parityCheckout}))
+	checkout, _ := callText(t, session, "pacto_fleet_get", withArg("entity", true, full(map[string]any{"kind": "service", "key": parityCheckout})))
 	expect(t, strings.Contains(checkout, `"replacedFrom"`), "alice's checkout: %s", checkout)
 	// lonely's call to stripe is counted, never named, in alice's external answer.
-	stripe, _ := callText(t, session, "pacto_fleet_entity", full(map[string]any{"kind": "external", "key": "stripe"}))
+	stripe, _ := callText(t, session, "pacto_fleet_get", withArg("entity", true, full(map[string]any{"kind": "external", "key": "stripe"})))
 	expect(t, strings.Contains(stripe, `"hiddenConsumers":1`) && strings.Contains(stripe, `"observedSources"`), "alice's stripe: %s", stripe)
 
 	for _, route := range []string{"inbox", "environments"} {
-		m, isErr := callText(t, session, "pacto_delivery_"+route, full(map[string]any{}))
+		tool, args := readTool(route, full(map[string]any{}))
+		m, isErr := callText(t, session, tool, args)
 		expect(t, !isErr, "%s: %s", route, m)
 		sameOnSurfaces(t, route+" for alice", map[string]string{"mcp": m, "dashboard": routeBody(t, dash, context.Background(), "/api/delivery/"+route)})
 		l := listingOf(t, m)

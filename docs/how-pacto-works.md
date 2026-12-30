@@ -138,7 +138,7 @@ In the CLI
 :   `pacto fleet map --traverse payments-api --direction dependents`
 
 For agents
-:   `pacto_fleet_graph`
+:   `pacto_fleet_map {traverse: true}`
 
 </section>
 <section data-for="known" data-kicker="Every answer" markdown>
@@ -163,7 +163,7 @@ Three of these travel in every answer's `meta.completeness`: `complete`, `partia
 
 ## Agents
 
-Agents read the graph over MCP with read-only fleet tools such as `pacto_fleet_search`, `pacto_fleet_get` and `pacto_fleet_graph`, plus `pacto_impact`. Fleet tools never change a contract, deploy or call a service.
+Agents read the graph over MCP with read-only fleet tools such as `pacto_fleet_search`, `pacto_fleet_get` and `pacto_fleet_map {traverse: true}`, plus `pacto_impact`. Fleet tools never change a contract, deploy or call a service.
 
 For agents
 :   `pacto mcp --fleet`
@@ -180,7 +180,7 @@ The common way AI agents call tools. Fleet answers carry `asOf` and `completenes
 
 ## People { #organizational-health-and-knowledge }
 
-The dashboard overview, `pacto fleet attention --summary` and `pacto_fleet_overview` say how healthy the organization is and how much Pacto knows. Pacto computes no score: each count opens the list it counts. Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
+The dashboard overview, `pacto fleet attention --summary` and `pacto_fleet_attention {summary: true}` say how healthy the organization is and how much Pacto knows. Pacto computes no score: each count opens the list it counts. Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
 
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-light.png#only-light)
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)

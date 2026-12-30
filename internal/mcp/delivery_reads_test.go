@@ -40,7 +40,11 @@ func (s *stubReads) reads(_ context.Context, route string, q url.Values) (json.R
 func TestDeliveryReadToolsAnnotated(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Reads: (&stubReads{}).reads}}))
 	for _, route := range []string{"caller", "inbox", "environments", "autonomy", "published", "refusals", "trust"} {
-		tl := tools["pacto_delivery_"+route]
+		name, _ := asMerged("pacto_delivery_"+route, nil)
+		if name != "pacto_delivery_"+route {
+			continue // a merged read answers through its new tool (TestMergedToolAnswersItsSuccessor)
+		}
+		tl := tools[name]
 		if tl == nil {
 			t.Fatalf("pacto_delivery_%s is not registered", route)
 		}

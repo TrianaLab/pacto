@@ -320,7 +320,7 @@ func (d dashboardAPI) appliers(ctx context.Context, subject string) (factSet, er
 // namespace carry (pkg/refusal).
 const refusalApplierOverlap = refusal.ApplierOverlap
 
-// environmentRows is one page of pacto_delivery_environments, the delivery
+// environmentRows is one page of pacto_delivery_status {view: environments}, the delivery
 // board: its rows, the cursor of the next page and what a capped answer
 // left out.
 type environmentRows struct {
@@ -368,14 +368,14 @@ func (d dashboardAPI) stageRows(ctx context.Context) ([]delivery.StageRow, error
 	}
 	defer func() { _ = sess.Close() }()
 	var rows []delivery.StageRow
-	args := map[string]any{"detail": "full", "page_size": boardPage}
+	args := map[string]any{"view": "environments", "detail": "full", "page_size": boardPage}
 	for range maxBoardPages {
 		var l environmentRows
-		if err := d.agentTool(ctx, sess, "pacto_delivery_environments", args, &l); err != nil {
+		if err := d.agentTool(ctx, sess, "pacto_delivery_status", args, &l); err != nil {
 			return nil, err
 		}
 		if l.Capped != nil && len(l.Capped.Omitted) > 0 {
-			return nil, fmt.Errorf("pacto_delivery_environments left out %v", l.Capped.Omitted)
+			return nil, fmt.Errorf("pacto_delivery_status {view: environments} left out %v", l.Capped.Omitted)
 		}
 		rows = append(rows, l.Environments...)
 		if l.NextCursor == "" {
@@ -394,7 +394,7 @@ const (
 )
 
 // managed is what Pacto manages in environment subject, as the delivery
-// board lists it to the agent (pacto_delivery_environments): each Stage
+// board lists it to the agent (pacto_delivery_status {view: environments}): each Stage
 // there and the service it delivers. The touched listing, which reads the
 // cluster with the server's own credentials, is refused over HTTP
 // (ExecuteNeedsStdio), so the in-cluster agent answers from the Stages.

@@ -359,7 +359,8 @@ func TestMCPInboxFansOut(t *testing.T) {
 	session := mcpReadServer(t, twoClusterDeps(t), nil)
 	for _, route := range []string{"inbox", "environments"} {
 		// detail full: the environments answer carries its ladders and moving changes too, over the default cap.
-		text, isErr := callText(t, session, "pacto_delivery_"+route, map[string]any{"detail": "full"})
+		tool, args := readTool(route, map[string]any{"detail": "full"})
+		text, isErr := callText(t, session, tool, args)
 		expect(t, !isErr && strings.Contains(text, `"id":"uid-eu"`) && strings.Contains(text, `"cluster":"uid-eu"`),
 			"%s reads eu-prod as the kubeconfig user: %s", route, text)
 	}

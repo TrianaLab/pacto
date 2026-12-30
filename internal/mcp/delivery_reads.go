@@ -24,7 +24,7 @@ type DeliveryReads func(ctx context.Context, route string, q url.Values) (json.R
 
 // deliveryReadsInstructions joins deliveryInstructions when the read tools
 // are served.
-const deliveryReadsInstructions = "pacto_delivery_caller, pacto_delivery_inbox, pacto_delivery_environments, " +
+const deliveryReadsInstructions = "pacto_delivery_caller, pacto_delivery_inbox, pacto_delivery_status {view: environments}, " +
 	"pacto_delivery_autonomy, pacto_delivery_published, pacto_delivery_refusals and pacto_delivery_trust answer what the dashboard's " +
 	"delivery views show, with your own identity: who you are to delivery, what waits on you, every Stage, the path " +
 	"to autonomy, the versions the Stages know, the publishes and promotes Pacto refused and which publishers each service accepts. A list answer carries asOf and " +

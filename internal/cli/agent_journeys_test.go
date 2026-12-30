@@ -180,7 +180,7 @@ func agentJourneys() []agentJourney {
 		}},
 		{id: "promote", session: agentDelivery, end: proposedAndRead, steps: []agentStep{
 			{tool: "pacto_delivery_status", args: fixed(map[string]any{"service": "payments"})},
-			{tool: "pacto_delivery_candidates", args: fixed(map[string]any{"namespace": "prod", "stage": "payments-prod"})},
+			{tool: "pacto_delivery_status", args: fixed(map[string]any{"view": "candidates", "namespace": "prod", "stage": "payments-prod"})},
 			{tool: "pacto_delivery_operation_plan", args: fixed(promote)},
 			{tool: "pacto_delivery_operation_propose", args: proposeAfterPlan(promote)},
 			{tool: "pacto_delivery_get", args: getProposed},
@@ -239,11 +239,12 @@ func walkAgentJourney(t *testing.T, j agentJourney) {
 	session, writes := j.session(t)
 	tools, err := session.ListTools(t.Context(), nil)
 	expect(t, err == nil, "tools/list: %v", err)
-	served := map[string]bool{}
+	served, known := map[string]bool{}, map[string]bool{}
 	for _, tl := range tools.Tools {
-		served[tl.Name] = true
+		// the agent reads tools/list: what it lists is what it knows; a
+		// stub is another server's tool
+		served[tl.Name], known[tl.Name] = !pactomcp.IsStub(tl), true
 	}
-	known := map[string]bool{}
 	learn := func(text string) {
 		for _, n := range agentToolNameRe.FindAllString(text, -1) {
 			known[n] = true
@@ -299,7 +300,6 @@ func TestAgentJourneysOverDashboardMCP(t *testing.T) {
 		}
 		for _, s := range j.steps {
 			expect(t, slices.Contains(served, s.tool), "%s: the dashboard's /mcp serves the agent no %s", j.id, s.tool)
-			expect(t, strings.Contains(init.Instructions, s.tool), "%s: the dashboard's /mcp instructions name no %s", j.id, s.tool)
 		}
 	}
 	text, isErr := remoteCall(t, h, "agent", "pacto_block_plan", `{"kind":"offering","name":"pg","registry":"reg.io/acme"}`)

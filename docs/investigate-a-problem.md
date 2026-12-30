@@ -153,7 +153,7 @@ pacto delivery history --all --service payments --at 2026-11-05T09:00:00Z
 
 ## Who depends on it
 
-`pacto fleet get --depth 1 payments` and `pacto_fleet_neighborhood` with
+`pacto fleet get --depth 1 payments` and `pacto_fleet_get {depth}` with
 `direction=dependents` list the services the problem can reach. Callers with
 no contract show in `pacto_fleet_attention` with `category=undeclared`.
 

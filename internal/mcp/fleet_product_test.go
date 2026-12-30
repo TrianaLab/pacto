@@ -228,7 +228,7 @@ func TestFleetInstructionsGroundAnswers(t *testing.T) {
 	const appended = "pacto_fleet_attention for what needs attention, most severe first. " +
 		"An attention item's nextAction names the operation, the CLI command and, when this server registers it, the tool that fixes it; " +
 		"Pacto infers it from the item's code, and it grants nothing. " +
-		"pacto_fleet_neighborhood lists the services around one service with their owners, for the consumers a problem affects. " +
+		"pacto_fleet_get {depth} lists the services around one service with their owners, for the consumers a problem affects. " +
 		"Observed edges from a service-map source come from its sampled service map: an edge it did not see may still exist. " +
 		"For when a problem started and which signals degrade, ask the service-map source's own MCP tools (list_alerts, query_metric, service_map, " +
 		"correlate, get_trace and render_rca) with the service names Pacto reports, and cite them; ask query_metric about a " +

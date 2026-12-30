@@ -1846,7 +1846,7 @@ environments:
 | Add environments to a contract | `pacto_edit` with `add_environments`, such as `[{"name":"pr-482","lifetime":"temporary","expires":"2026-11-20T00:00:00Z"}]` |
 | Renew or expire a temporary environment | `pacto_edit` with `set_environment_expires`, such as `[{"name":"pr-482","expires":"2026-12-31T00:00:00Z"}]`. A later time renews it; the current time expires it. The dashboard's Temporary environments panel plans the same edit |
 | Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires. An environment built from an offering retires through a plan a person approves, which for a temporary one also deletes its namespace and volume claims ([what retires](../integrations/kubernetes/delivery-setup.md#what-retires-and-what-orphans)) |
-| List a service's environments | `pacto fleet get --entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
+| List a service's environments | `pacto fleet get --entity service <name>`, `pacto_fleet_get {entity: true}` or the [service page](../investigate-a-problem.md#environments) |
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
 
@@ -2628,7 +2628,7 @@ in an older contract, reports that version's code for each use instead: set
 - When raising a contract older than `"2.4"` that takes a configuration by
   `ref` adds no finding, the message says the operator then also accepts
   `ContractOverrides` values for those configurations.
-- The fleet revision detail (`pacto fleet get --entity`, `pacto_fleet_entity` and
+- The fleet revision detail (`pacto fleet get --entity`, `pacto_fleet_get {entity: true}` and
   the dashboard revision page) shows the declared `pactoVersion` as
   `2.3 (behind 2.6)`. In JSON, `pactoVersionCurrent` is the newest version the
   Pacto that answered knows, and `pactoVersionUnknown` marks a version it does
@@ -5696,7 +5696,7 @@ newest readable revision:
   policy or ships `policy/schema.json`, and neither entry above applies.
 
 The snippet carries the entries as YAML in `yaml` and, on the offering page
-and in `pacto_fleet_entity`, as structured entries in `entries`
+and in `pacto_fleet_get {entity: true}`, as structured entries in `entries`
 (`dependency`, `configurations` and `policy`), so an agent need not parse
 YAML. The dependency `ref` is the provider's registry repository
 without a tag or digest. A deprecated current revision adds a comment saying
@@ -5725,7 +5725,7 @@ providers in your view whose newest revision is accepted, with:
 - `snippet`: the [consume snippet](#consume-snippet) without `entries`, which
   `pacto validate` accepts as is once its commented fields have values.
 
-`pacto_fleet_entity` adds each provider's service and revision. Acceptance
+`pacto_fleet_get {entity: true}` adds each provider's service and revision. Acceptance
 covers the listed digest; run pacto lock to pin it.
 
 A provider is left out, first reason wins, when it is `observed-only`,
@@ -6155,7 +6155,7 @@ The lifecycle a consumer sees belongs to the newest provider revision its
 range reaches, or the one `pacto.lock` pins, so a successor released under the
 same service never hides the deprecation of the version a consumer still
 uses. `pacto fleet attention --by-category --lifecycle` and the `lifecycle` argument of
-`pacto_fleet_status` report the same items. A provider's own `lifecycle`,
+`pacto_fleet_attention {by_category: true}` report the same items. A provider's own `lifecycle`,
 `successor` and an offering row's `lifecycle` come from its current revision:
 the newest one a target runs, else the newest readable one, as on a service
 page. The demo's postgresql targets still run 16.1.0, so its row reads

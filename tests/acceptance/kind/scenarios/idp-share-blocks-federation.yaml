@@ -539,7 +539,7 @@ steps:
           url: ${CHILD_DASH}/mcp
           token: ${FED_TOKEN}
           method: tools/list
-          jq: '[.result.tools[]?.name] | index("pacto_fleet_status") != null and index("pacto_block_publish") == null'
+          jq: '[.result.tools[] | select(._meta["pacto/notServed"] == null) | .name] | index("pacto_fleet_attention") != null and index("pacto_block_publish") == null'
         expect: {equals: "true"}
         because: the child's /mcp lists the fleet-read token the fleet tools and no write tool
       - pass: "the fleet-read token: a POST to /api/fleet/federation is 405, /api/block/plan asks for a sign-in and /mcp lists it no write tool"

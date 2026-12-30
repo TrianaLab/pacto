@@ -911,7 +911,7 @@ func TestBlockKindParityOverHTTP(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tool := range tools.Tools {
-		if tool.Name == "pacto_block_publish" || strings.Contains(tool.Name, "approve") {
+		if (tool.Name == "pacto_block_publish" || strings.Contains(tool.Name, "approve")) && !pactomcp.IsStub(tool) {
 			t.Errorf("the HTTP server serves %s", tool.Name)
 		}
 		if tool.Name == "pacto_block_plan" && !strings.Contains(tool.Description, "waits for a person") {

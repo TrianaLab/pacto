@@ -145,7 +145,7 @@ func TestSchemaInvalidArgumentsAreArgumentInvalid(t *testing.T) {
 		args   map[string]any
 	}{
 		"authoring": {mustNew("test", Authoring{}, Modes{}), "pacto_check", map[string]any{"path": 1}},
-		"fleet":     {mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))}}), "pacto_fleet_graph", map[string]any{"max_depth": "3"}},
+		"fleet":     {mustNew("test", Authoring{}, Modes{Fleet: &FleetMode{Src: staticFleet(buildFleetQuery(t))}}), "pacto_fleet_map", map[string]any{"traverse": true, "max_depth": "3"}},
 		"delivery":  {mustNew("test", Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}}}), "pacto_delivery_get", map[string]any{"namespace": 1}},
 		"schema":    {mustNew("test", Authoring{}, Modes{}), "pacto_schema", map[string]any{"x": 1}},
 	}

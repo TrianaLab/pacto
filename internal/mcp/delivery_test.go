@@ -167,7 +167,7 @@ func deliveryToolNames(t *testing.T, server *mcpsdk.Server) []string {
 	}
 	var names []string
 	for _, tool := range res.Tools {
-		if strings.HasPrefix(tool.Name, "pacto_delivery_") {
+		if strings.HasPrefix(tool.Name, "pacto_delivery_") && !IsStub(tool) {
 			names = append(names, tool.Name)
 			if !strings.Contains(tool.Description, "There is no approve tool") {
 				t.Errorf("%s does not say there is no approve tool", tool.Name)
@@ -198,7 +198,7 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 	if in := contextOf(t, Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}}); !strings.Contains(in, deliveryWritesInstructions) || !strings.Contains(in, "pacto_delivery_cancel") {
 		t.Fatalf("an agent's agent context gives no propose or cancel guidance: %s", in)
 	}
-	for _, tool := range []string{"pacto_delivery_candidates", "pacto_delivery_explain", "pacto_delivery_history", "pacto_delivery_blame", "pacto_delivery_undo_plan", "pacto_delivery_record_verify", "pacto_delivery_record_get", "pacto_delivery_lifecycle", "pacto_delivery_status"} {
+	for _, tool := range []string{"pacto_delivery_explain", "pacto_delivery_history", "pacto_delivery_undo_plan", "pacto_delivery_record_verify", "pacto_delivery_record_get", "pacto_delivery_status"} {
 		if !strings.Contains(read, tool) {
 			t.Fatalf("%s is a read tool: %s", tool, read)
 		}
@@ -209,8 +209,8 @@ func TestDeliveryToolsWritesOnlyForAgents(t *testing.T) {
 			t.Fatalf("%s must not be registered: %s", gone, write)
 		}
 	}
-	if n := len(strings.Split(write, ",")); n != 15 {
-		t.Fatalf("want 13 read and 2 write delivery tools, got %d: %s", n, write)
+	if n := len(strings.Split(write, ",")); n != 12 {
+		t.Fatalf("want 10 read and 2 write delivery tools, got %d: %s", n, write)
 	}
 }
 
@@ -750,9 +750,6 @@ func TestDeliveryHistoryDescribesImpactAndRevisions(t *testing.T) {
 		if !strings.Contains(tools["pacto_delivery_history"].Description, want) {
 			t.Errorf("history description lacks %q", want)
 		}
-	}
-	if d := tools["pacto_delivery_blame"].Description; !strings.Contains(d, "revision is the digest's fleet revision key, derived") {
-		t.Errorf("blame description = %s", d)
 	}
 	var h delivery.HistoryAnswer
 	decode(t, callToolOn(t, server, "pacto_delivery_history", map[string]any{"namespace": "prod", "stage": "s"}), &h)

@@ -33,19 +33,19 @@ capabilities: {tool: pacto_capabilities}
 connect: {not-a-capability: "the client configuration a person adds before the agent connects: pacto mcp config prints the same"}
 delivery-adoptions: {tool: pacto_block_plan}
 delivery-autonomy: {tool: pacto_delivery_autonomy}
-delivery-blame: {tool: pacto_delivery_blame}
+delivery-blame: {tool: pacto_delivery_history}
 delivery-caller: {tool: pacto_delivery_caller}
 delivery-cancel: {tool: pacto_delivery_cancel}
 delivery-day2-facts: {tool: pacto_delivery_operation_plan} # the day-2 dialog's hint before planning; an agent plans the operation and reads its verdicts
 delivery-decide: {person-only: AgentsMayNotApprove}
-delivery-environments: {tool: pacto_delivery_environments}
+delivery-environments: {tool: pacto_delivery_status}
 delivery-history: {tool: pacto_delivery_history}
 delivery-logs: {tool: pacto_delivery_logs}
 delivery-inbox: {tool: pacto_delivery_inbox}
 delivery-breakglass: {tool: pacto_delivery_inbox} # Settings' Open grants: the inbox lists the held ones
-delivery-inflight: {tool: pacto_delivery_environments} # Home's Now strip counts what the environments and inbox list in full
+delivery-inflight: {tool: pacto_delivery_status} # Home's Now strip counts what the environments and inbox list in full
 delivery-ladder-confirm: {person-only: AgentsMayNotApprove}
-delivery-lifecycle: {tool: pacto_delivery_lifecycle}
+delivery-lifecycle: {tool: pacto_delivery_history}
 delivery-operation: {tool: pacto_delivery_get}
 delivery-plan: {tool: pacto_delivery_operation_plan}
 delivery-progress: {tool: pacto_delivery_status}
@@ -53,7 +53,7 @@ delivery-propose: {tool: pacto_delivery_operation_propose}
 delivery-published: {tool: pacto_delivery_published}
 delivery-record: {tool: pacto_delivery_record_get}
 delivery-refusals: {tool: pacto_delivery_refusals}
-delivery-steps: {tool: pacto_delivery_steps}
+delivery-steps: {tool: pacto_delivery_status}
 delivery-trust: {tool: pacto_delivery_trust}
 delivery-undo: {tool: pacto_delivery_undo_plan}
 door: {tool: pacto_capabilities} # its door, on a server that reaches no installation; an agent then only plans with pacto bootstrap <target> --plan
@@ -73,53 +73,53 @@ fleet-create-service-accept: {tool: pacto_block_publish}
 fleet-declare: {tool: pacto_block_plan}
 fleet-declare-accept: {tool: pacto_block_publish}
 fleet-entities: {tool: pacto_fleet_entities}
-fleet-entity-detail: {tool: pacto_fleet_entity}
+fleet-entity-detail: {tool: pacto_fleet_get}
 fleet-feed: {tool: pacto_delivery_history}
-fleet-graph: {tool: pacto_fleet_graph}
-fleet-history: {tool: pacto_fleet_entity} # one revision at a time
+fleet-graph: {tool: pacto_fleet_map}
+fleet-history: {tool: pacto_fleet_get} # one revision at a time
 fleet-impact: {tool: pacto_impact}
 fleet-impact-post: {tool: pacto_impact}
 fleet-map: {tool: pacto_fleet_map}
 fleet-map-focus: {tool: pacto_fleet_map}
 fleet-map-nodes: {tool: pacto_fleet_map}
-fleet-neighborhood: {tool: pacto_fleet_neighborhood}
-fleet-overview: {tool: pacto_fleet_overview}
+fleet-neighborhood: {tool: pacto_fleet_get}
+fleet-overview: {tool: pacto_fleet_attention}
 fleet-person: {tool: pacto_delivery_history}
 fleet-gateway-fit: {tool: pacto_block_plan} # the plan of a route through the gateway refuses an address its certificates do not cover (GatewayCertMissing)
 fleet-prerequisites: {tool: pacto_fleet_get} # with prerequisites: what the newest revision needs that Pacto does not make (the plan answers a draft's)
-fleet-providers: {tool: pacto_fleet_status}
+fleet-providers: {tool: pacto_fleet_attention}
 fleet-related: {tool: pacto_fleet_explain}
 fleet-revision-document: {tool: pacto_fleet_revision_document}
 fleet-search: {tool: pacto_fleet_search}
 fleet-service-detail: {tool: pacto_fleet_get}
 fleet-snapshot: {not-a-capability: "the whole snapshot, uncapped: agents page it through pacto_fleet_search and pacto_fleet_get"}
-fleet-status: {tool: pacto_fleet_status}
+fleet-status: {tool: pacto_fleet_attention}
 fleet-target-detail: {tool: pacto_fleet_get}
 fleet-team: {tool: pacto_delivery_trust}
 fleet-versions: {tool: pacto_fleet_versions}
 get-audit: {tool: pacto_fleet_audit}
 get-facts: {tool: pacto_fleet_facts}
 fleet-cost: {tool: pacto_fleet_cost}
-fleet-federation: {tool: pacto_fleet_status}
-fleet-installations: {tool: pacto_fleet_status}
+fleet-federation: {tool: pacto_fleet_attention}
+fleet-installations: {tool: pacto_fleet_attention}
 get-diff: {tool: pacto_impact}
 get-fleet-clusters: {tool: pacto_fleet_clusters}
 get-fleet-clusters-install: {person-only: MemberRequestNeedsPerson}
 fleet-cluster-approve: {person-only: MemberRequestNeedsPerson} # a person signs a member's join: pacto cluster approve <uid> --key sha256:<key>
-get-global-graph: {tool: pacto_fleet_graph}
+get-global-graph: {tool: pacto_fleet_map}
 get-service: {tool: pacto_fleet_get}
-get-service-dependents: {tool: pacto_fleet_graph}
+get-service-dependents: {tool: pacto_fleet_map}
 get-service-refs: {tool: pacto_fleet_get}
-get-service-sources: {tool: pacto_fleet_status}
+get-service-sources: {tool: pacto_fleet_attention}
 get-service-version: {tool: pacto_fleet_revision_document}
 get-service-versions: {tool: pacto_fleet_versions}
-get-sources: {tool: pacto_fleet_status}
+get-sources: {tool: pacto_fleet_attention}
 get-stats: {tool: pacto_stats}
 get-stats-records: {tool: pacto_stats} # metric and environment list the records behind one number, paged by cursor and page_size
 health: {not-a-capability: "a liveness probe"}
 list-services: {tool: pacto_fleet_search}
 me: {tool: pacto_delivery_caller}
-live-stream: {tool: pacto_fleet_status} # the UI transport that says when to reread; every fleet answer carries its asOf
+live-stream: {tool: pacto_fleet_attention} # the UI transport that says when to reread; every fleet answer carries its asOf
 metrics: {not-a-capability: "the server's Prometheus metrics"}
 refresh: {not-a-capability: "rebuilds the server's snapshot: a fleet answer always carries its asOf"}
 session: {not-a-capability: "the browser's own sign-in session"}

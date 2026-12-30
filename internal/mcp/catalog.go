@@ -64,6 +64,8 @@ func NewCatalogServer(version string, cat *catalog.Catalog) *mcpsdk.Server {
 	server := newBareServer(version, mcpsdk.ServerOptions{})
 	registerCatalogSurface(server, cat)
 	registerAgentContext(server, "")
+	// a server of its own that serves discovery and nothing else: it lists
+	// no stub (tasks.OwnServers, TestCatalogServerExposesTheWholeDiscoverySurfaceAndNothingElse)
 	server.AddReceivingMiddleware(sessionInstructions)
 	return server
 }

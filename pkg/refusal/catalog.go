@@ -470,6 +470,12 @@ const (
 	// ToolNotGranted: the agent-access grant that names the caller lists
 	// no such tool (WrittenOutsideBlock's sibling on the MCP side).
 	ToolNotGranted Code = "ToolNotGranted"
+	// ToolNotServed: the server lists the tool so an agent knows it exists,
+	// and another pacto mcp serves it (product review #706, B3).
+	ToolNotServed Code = "ToolNotServed"
+	// ToolMerged: the tool folded into another, whose argument selects the
+	// old answer (decision D10); the old name goes in the next release.
+	ToolMerged Code = "ToolMerged"
 	// A federated read whose path already holds the child installation, or
 	// that went through the most installations a read may.
 	FederationCycle         Code = "FederationCycle"
@@ -883,7 +889,7 @@ var catalog = []Entry{
 	{Code: AskedAgain, Family: FamilyDelivery, Meaning: "Pacto checked when the decision was given and the question was asked again after it", Next: "decide on the question as it stands now", MCP: explain},
 	{Code: TooLate, Family: FamilyDelivery, Meaning: "Pacto checked the operation and it already moved the pointer or concluded", Next: "pacto delivery get <operation>", MCP: readOnly},
 	{Code: UnknownType, Family: FamilyDelivery, Meaning: "Pacto checked the operation type and it is not one Pacto knows", Next: "pacto delivery types", MCP: "pacto_delivery_operation_types"},
-	{Code: UnknownVersion, Family: FamilyDelivery, Meaning: "Pacto checked the version named and it is not a version of the Stage", Next: "pacto delivery status --view candidates --stage <stage>", MCP: "pacto_delivery_candidates"},
+	{Code: UnknownVersion, Family: FamilyDelivery, Meaning: "Pacto checked the version named and it is not a version of the Stage", Next: "pacto delivery status --view candidates --stage <stage>", MCP: "pacto_delivery_status {view: candidates}"},
 	{Code: WrongFacet, Family: FamilyDelivery, Meaning: "Pacto checked the facet the operation changes and it is not the one its type changes", Next: nextPlan, MCP: opPlan},
 	{Code: NotPermitted, Family: FamilyDelivery, Meaning: "Pacto checked the actor class and it may not raise this operation type", Next: "ask a person to propose the change", MCP: explain},
 	{Code: NoStage, Family: FamilyDelivery, Meaning: "Pacto checked for the Stage named and found none", Next: "create the Stage or let its ladder place it, then plan again", MCP: status},
@@ -908,9 +914,9 @@ var catalog = []Entry{
 	{Code: Unplannable, Family: FamilyDelivery, Meaning: "Pacto checked the request and could not build a plan from it", Next: nextPlan, MCP: opPlan},
 	{Code: Refused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it", Next: nextExplain, MCP: explain},
 	{Code: ClusterRefused, Family: FamilyDelivery, Meaning: "Pacto checked the request with the cluster and the cluster refused it with the reason at the start of the message", Next: nextExplain, MCP: explain},
-	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
-	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
-	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_lifecycle"},
+	{Code: LifecycleInvalid, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle request and it does not validate", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_history {view: lifecycle}"},
+	{Code: LifecycleNotFound, Family: FamilyDelivery, Meaning: "Pacto checked for the lifecycle named and found none", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_history {view: lifecycle}"},
+	{Code: LifecycleUnresolved, Family: FamilyDelivery, Meaning: "Pacto checked the lifecycle and could not resolve it", Next: "pacto delivery history --view lifecycle --service <service>", MCP: "pacto_delivery_history {view: lifecycle}"},
 	{Code: DeliveryNotInstalled, Family: FamilyDelivery, Meaning: "Pacto checked the cluster for delivery and it is not installed", Next: "install pacto-operator with delivery.enabled=true", MCP: "pacto_capabilities"},
 	{Code: ClusterUnreachable, Family: FamilyDelivery, Meaning: "Pacto checked the cluster and could not reach it", Next: "retry once the cluster answers", MCP: status},
 	{Code: ClusterUnknown, Family: FamilyDelivery, Meaning: "Pacto checked the clusters this dashboard reads and the one named is not among them", Next: "pacto cluster list", MCP: "pacto_fleet_clusters"},
@@ -995,8 +1001,10 @@ var catalog = []Entry{
 	{Code: CursorInvalid, Family: FamilyCall, Meaning: "The cursor does not decode or was issued for other arguments", Next: "pass the nextCursor value unchanged with the same filters", MCP: "the same tool with the nextCursor value and the same arguments"},
 	{Code: FeedbackRateLimited, Family: FamilyCall, Meaning: "Pacto counted this caller's feedback reports in the last hour and the limit is reached", Next: "report again after the time the message names", MCP: "pacto_feedback after the time the message names"},
 	{Code: ToolNotGranted, Family: FamilyCall, Meaning: "Pacto checked the agent-access grant the operator applied from OCI and it names the caller without the tool", Next: "call a tool the grant lists, or a person widens its tools: pacto block plan agent-access, then publishes it", MCP: "pacto_block_plan with {\"kind\": \"agent-access\"}, published by a person"},
-	{Code: FederationCycle, Family: FamilyCall, Meaning: "Pacto checked the installations a federated read went through and this installation is already on its path", Next: "remove the pacto-installation source that points back up the federation", MCP: "pacto_fleet_status"},
-	{Code: FederationDepthExceeded, Family: FamilyCall, Meaning: "Pacto checked how many installations a federated read went through and it reached the most a read may", Next: "read the deeper installation from a parent closer to it", MCP: "pacto_fleet_status"},
+	{Code: ToolNotServed, Family: FamilyCall, Meaning: "Pacto checked what this server serves and the tool runs on a pacto mcp started with other flags", Next: "a person restarts pacto mcp with the flags the message names", MCP: "ask the person to restart this server as the step names; you cannot restart it yourself"},
+	{Code: ToolMerged, Family: FamilyCall, Meaning: "Pacto merged this tool into another one, whose argument selects the same answer; the old name is removed in the next release", Next: "call the tool the step names", MCP: "the tool and argument the step names"},
+	{Code: FederationCycle, Family: FamilyCall, Meaning: "Pacto checked the installations a federated read went through and this installation is already on its path", Next: "remove the pacto-installation source that points back up the federation", MCP: "pacto_fleet_attention {by_category: true}"},
+	{Code: FederationDepthExceeded, Family: FamilyCall, Meaning: "Pacto checked how many installations a federated read went through and it reached the most a read may", Next: "read the deeper installation from a parent closer to it", MCP: "pacto_fleet_attention {by_category: true}"},
 	{Code: BlockUndecodable, Family: FamilyCall, Meaning: "The registry answered with the artifact the reference names, and it does not decode as a block of the kind its repository holds", Next: "pacto block list --kind <kind> --registry " + RegistryPlaceholder + ", then read a row it answers", MCP: `pacto_block_list {"kind":"<kind>","registry":"` + RegistryPlaceholder + `"}`},
 	{Code: NoSource, Family: FamilyCall, Meaning: "Pacto checked where this command reads from and no source is configured, so an answer would only say it read nothing", Next: sameCommand + " with --local <dir> (a folder that holds a pacto.yaml), --k8s or --registry " + RegistryPlaceholder, MCP: sameTool + " on a server started with --local <dir>, --k8s or --registry " + RegistryPlaceholder},
 	// info
