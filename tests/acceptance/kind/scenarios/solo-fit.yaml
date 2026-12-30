@@ -45,6 +45,9 @@ vars:
   MEMORY: ${FIT_MEMORY:-4g}
   CPUS: ${FIT_CPUS:-2}
   CEILING: ${FIT_MAX:-3400Mi}
+  # The oracle recipe's default path (no domain) adds cert-manager for the
+  # dashboard's Let's Encrypt certificate, so the a1 leg measures it on.
+  CERT_MANAGER: ${FIT_CERT_MANAGER:-false}
   OUT: ${FIT_OUT:-/tmp/solo-fit/fit.json}
   OP_REPO: localhost:5001/pacto-operator/pacto-controller
   OP_IMG: ${OP_REPO}:${VER}
@@ -260,7 +263,7 @@ setup:
       - run: [helm, install, pacto-operator, "${PACTO_CHART}", -n, "${NS}", --create-namespace,
           -f, "${PACTO_CHART}/values-solo.yaml",
           --set, global.imageRegistry=, --set, "image.repository=${OP_REPO}", --set, "image.tag=${VER}", --set, image.pullPolicy=Never,
-          --set, fullnameOverride=pacto-operator,
+          --set, fullnameOverride=pacto-operator, --set, "platform.certManager.install=${CERT_MANAGER}",
           --set, "delivery.image.repository=${DL_REPO}", --set, "delivery.image.tag=${VER}", --set, delivery.image.pullPolicy=Never,
           --wait, --timeout, 600s]
         timeout: 12m

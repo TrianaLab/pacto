@@ -29,8 +29,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {leg: 4g, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi}
-          - {leg: a1, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi}
+          - {leg: 4g, runs-on: ubuntu-latest, memory: 4g, cpus: '2', max: 3400Mi, certManager: 'false'}
+          - {leg: a1, runs-on: ubuntu-24.04-arm, memory: 12g, cpus: '2', max: 10200Mi, certManager: 'true'}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -60,6 +60,7 @@ jobs:
           FIT_MEMORY: ${{ matrix.memory }}
           FIT_CPUS: ${{ matrix.cpus }}
           FIT_MAX: ${{ matrix.max }}
+          FIT_CERT_MANAGER: ${{ matrix.certManager }}
           KIND_SCENARIO_BUDGET: 62m
           KIND_LAST: 'true'
         run: FIT_OUT="$RUNNER_TEMP/fit/fit.json" bash scripts/ci/kind-scenario.sh solo-fit
