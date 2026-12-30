@@ -94,6 +94,10 @@ type Query struct {
 	// and Graph (a service's callers at scale 1000 spent most of their time
 	// there).
 	clusters func() clusterCut
+	// svcEdges memoizes dependencyEdges over every service but a golden
+	// path for teamCrossings, read only: a page per team (433 teams at scale
+	// 1000) folded every relationship again.
+	svcEdges func() []*mapEdge
 }
 
 // clusterCut is clusterSummaries' answer: the summaries and whether they
@@ -120,6 +124,9 @@ func NewQuery(s *FleetSnapshot) *Query {
 	q.contracts = sync.OnceValue(q.resourceContracts)
 	q.declaredDeps = sync.OnceValue(q.buildDeclaredDeps)
 	q.overview = sync.OnceValue(q.buildOverview)
+	q.svcEdges = sync.OnceValue(func() []*mapEdge {
+		return q.dependencyEdges(func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template })
+	})
 	q.clusters = sync.OnceValue(func() clusterCut { l, c := clusterSummaries(q.snap); return clusterCut{l, c} })
 	q.claimsBySvc = sync.OnceValue(q.buildOwnerClaims)
 	q.currentOwners = sync.OnceValue(q.buildCurrentOwners)

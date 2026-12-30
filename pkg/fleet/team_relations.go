@@ -49,10 +49,9 @@ func (q *Query) teamSideOf(s *ServiceRecord) teamSide {
 // TeamUnownedDependencies read this one pass, so a link's count and the
 // rows it counts are one answer.
 func (q *Query) teamCrossings(owner string) (callers, callees map[teamSide][]string, offerings map[string]map[ServiceKey]bool) {
-	in := func(k ServiceKey) bool { s := q.snap.Services[k]; return s != nil && !s.Template }
 	callers, callees, offerings = map[teamSide][]string{}, map[teamSide][]string{}, map[string]map[ServiceKey]bool{}
 	sideOf := func(k ServiceKey) teamSide { return q.teamSideOf(q.snap.Services[k]) }
-	for _, e := range q.dependencyEdges(in) {
+	for _, e := range q.svcEdges() { // built once per query: every team's page reads the same edges
 		from, to := sideOf(e.from), sideOf(e.to)
 		if from.owner == owner {
 			if o := q.snap.Services[e.to].Offering; o != "" {
