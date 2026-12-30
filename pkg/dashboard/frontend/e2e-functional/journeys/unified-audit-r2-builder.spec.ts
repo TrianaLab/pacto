@@ -49,12 +49,13 @@ test.describe('unified audit round 2: the builder', () => {
     await expect(named(page, 'postgresql-certificate')).toBeVisible();
   });
 
-  test('[UC-SERVICE-BUILD] edge: R18-32 R18-60 every Add-list entry says when to pick it, and the gateway entry is about a gateway of your own', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: R18-60 every Add-list entry is one line, and the gateway entry is about a gateway of your own', async ({ page }) => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('cache');
-    const facts = await view(page).locator('[data-cb-pal] [data-cb-fact]').allTextContents();
-    expect(facts.length).toBeGreaterThan(0);
-    for (const f of facts) expect(f).toMatch(/^(Pick it|attaches to|Creates a new)/);
+    // #706 W3: one line per entry, its one chip says what it is
+    const chips = await view(page).locator('[data-cb-pal]').evaluateAll((bs) => bs.map((b) => b.querySelectorAll('[data-cb-chip]').length));
+    expect(chips.length).toBeGreaterThan(0);
+    for (const n of chips) expect(n).toBeLessThanOrEqual(1);
     await view(page).locator('[data-cb-pq]').fill('gateway');
     await expect(view(page).locator('[data-cb-pal="off:gateway"]')).not.toContainText('One shared entry point');
   });

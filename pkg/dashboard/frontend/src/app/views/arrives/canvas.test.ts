@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, blockCodeOf, scopeState, flowOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -385,15 +385,6 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(groundRoute({ x: 0, y: 0 }, { x: 6, y: 0 }, []).every((p) => p[1] === 0)).toBe(true);
   });
 
-  it('cold test 5 M2: each Add list entry says what it is from catalog data, so cache and redis read apart', () => {
-    expect(factOf({ n: 'backup' }, PAIRS)).toMatch(/^attaches to /);
-    expect(factOf({ n: 'cache', iface: 'cache', owner: 'platform' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
-    // U41: beside shared gateways a gateway offering says it makes a new one, never the way to route through a shared one
-    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS, true)).toBe('Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways');
-    expect(factOf({ n: 'gateway', fam: 'gateway', iface: 'gateway' }, PAIRS)).toBe('Pick it when the service needs one of its own: the platform creates one for each service that uses it');
-    expect(factOf({ n: 'redis', owner: 'infra-data' }, PAIRS)).toBe('Pick it to share the one infra-data runs with every service that uses it');
-  });
-
   it('cold test 5 C3: every block stands by the way traffic flows: a shared gateway, routed to or named by a route, stands with what calls the service', () => {
     const c = empty();
     const a = svc(c, 'a', { ports: [{ name: 'web', port: 80, protocol: 'http' }] }), b = svc(c, 'b'), gw = svc(c, 'edge', { gateway: true }), gw2 = svc(c, 'edge2', { gateway: true });
@@ -495,8 +486,8 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(runWords({ pub: true, running: true, undelivered: '1.9.0' })).toBe('Published in 1.9.0, not delivered yet');
   });
 
-  it('C1/B6: Other services lists shared gateways first, and never a name an offering carries or a raw key', () => {
-    const l = otherServicesOf(['zeta', 'certificate', 'k8s:5b0c6c3e/cache-x', 'edge-gateway', 'alpha', 'me', 'placed'], OFFS, ['edge-gateway'], 'me', ['placed']);
+  it('C1/B6: Other services lists shared gateways first, never the one it edits or one placed (servicesOnly drops the rest)', () => {
+    const l = otherServicesOf(['zeta', 'edge-gateway', 'alpha', 'me', 'placed'], ['edge-gateway'], 'me', ['placed']);
     expect(l).toEqual([{ n: 'edge-gateway', gw: true }, { n: 'alpha', gw: false }, { n: 'zeta', gw: false }]);
   });
 
@@ -1026,7 +1017,6 @@ describe('the builder\'s Add list and backup mark (cold test 2 M1, backlog item 
   it('M1: the attaches tag says in plain words what attaching means and what it goes on', () => {
     expect(attachTip('certificate', PAIRS)).toMatch(/^It attaches: drag it onto .+, and the platform sets it up there\. No service calls it\.$/);
     expect(attachTip('postgresql', PAIRS), 'not attachable').toBe('');
-    expect(attachTag('certificate', PAIRS)).toMatch(/^attaches to .+/); expect(attachTag('postgresql', PAIRS)).toBe('');
   });
   it('item 9: the canvas has no restore and no back up now; its backup mark links to the box\'s own page', () => {
     const src = import.meta.glob('./ServiceBuilder.svelte', { eager: true, query: '?raw', import: 'default' }) as Record<string, string>;

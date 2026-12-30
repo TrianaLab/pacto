@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
@@ -140,5 +141,39 @@ func TestFieldCheckNamesTheServerHolds(t *testing.T) {
 	observed := NewServer(Options{Fleet: fleetOf(fleet.NewQuery(&fleet.FleetSnapshot{}))})
 	if got := observed.heldNames(ctx, "offering"); got != nil {
 		t.Errorf("no offering: %v", got)
+	}
+}
+
+// TestFieldCheckRefusesATakenServiceName (#706 W3 P2): a new service's name
+// the fleet holds is refused as taken, naming who owns it and the way out;
+// a free name, a name only a draft would hold and a host that reads no
+// fleet refuse nothing.
+func TestFieldCheckRefusesATakenServiceName(t *testing.T) {
+	base := startDeliveryWith(t, sampleCluster(), Options{Fleet: ownedFleet(t)}, true, nil)
+	check := func(base string, body map[string]any) []string {
+		var out FieldCheck
+		postJSON(t, base+"/api/field-check", body, http.StatusOK, &out)
+		var got []string
+		for _, r := range out.Refusals {
+			got = append(got, string(r.Code)+" "+r.Path+" "+r.Message)
+		}
+		return got
+	}
+	if got := check(base, map[string]any{"rule": "name", "what": "service", "value": "payments", "path": "name", "new": true}); !reflect.DeepEqual(got, []string{"NameTaken name The service payments already exists, owned by team-payments: open it or pick another name."}) {
+		t.Errorf("a taken service name: %v", got)
+	}
+	for _, body := range []map[string]any{
+		{"rule": "name", "what": "service", "value": "gift-cards", "path": "name", "new": true},
+		{"rule": "name", "what": "service", "value": "payments", "path": "name"},
+	} {
+		if got := check(base, body); len(got) != 0 {
+			t.Errorf("%v: %v", body, got)
+		}
+	}
+	if got := check(base, map[string]any{"rule": "name", "what": "service", "value": "orders", "path": "name", "new": true, "held": []string{"orders"}}); len(got) != 1 || !strings.HasPrefix(got[0], "NameTaken name Another service") {
+		t.Errorf("a name the draft holds: %v", got)
+	}
+	if got := check(mapServer(t, Options{}), map[string]any{"rule": "name", "what": "service", "value": "payments", "new": true}); len(got) != 0 {
+		t.Errorf("unread fleet: %v", got)
 	}
 }

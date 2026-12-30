@@ -198,3 +198,12 @@ it('R14-14: no control or command carries a second, hidden copy of its words, a 
   const bad = files.flatMap((f) => { const t = readFileSync(f, 'utf8'); return [...hiddenCopies(t), ...nestedControls(t), ...nameMismatch(t)].map((c) => `${rel(f)}: ${c}`); });
   expect(bad).toEqual([]);
 });
+
+// #706 W3 P2: an Add-list row is named by its entry's name alone (AddRow's aria-label), so a screen reader says
+// "postgresql", never the name run together with its chip; every row of the builder's Add list is one
+it('every Add-list row is named by its name', () => {
+  const row = readFileSync(join(process.cwd(), 'src/app/views/arrives/AddRow.svelte'), 'utf8');
+  expect(row).toMatch(/<button [^>]*aria-label=\{name\}/);
+  const sb = readFileSync(join(process.cwd(), 'src/app/views/arrives/ServiceBuilder.svelte'), 'utf8');
+  for (const m of sb.matchAll(/<AddRow ((?:[^>{]|\{[^}]*\})*)\/>/g)) expect(m[1], m[1].slice(0, 80)).toMatch(/^name=\{/);
+});

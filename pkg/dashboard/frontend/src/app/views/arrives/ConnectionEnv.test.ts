@@ -148,3 +148,17 @@ it('cold test 14 B3, R15-fields: the DNS sentence is the server\'s answer: a hos
   expect(document.querySelector('[data-cb-tls-dns]')?.textContent).toBe('The host is the name the certificate is valid for.');
   expect(document.querySelector('[data-cb-conn-tls]')?.textContent).not.toContain('its DNS record exists');
 });
+
+it('#706 W3: with no keys of its adapter here, it lists the keys the interface declares and never asks the owner', async () => {
+  vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: [], secret: '', none: 'its producers.yaml declares keys but no outputs.secret they land in', declared: ['host', 'port', 'user', 'password'] } as never);
+  const c = canvas();
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'postgresql', env: 'prod', onchange: vi.fn() } });
+  await tick(); await Promise.resolve(); flushSync();
+  expect([...document.querySelectorAll('[aria-label="Keys the interface declares"] code')].map((x) => x.textContent)).toEqual(['host', 'port', 'user', 'password']);
+  expect(document.body.textContent).not.toMatch(/ask (the|its) owner/i);
+  unmount(app); document.body.innerHTML = '';
+  vi.spyOn(api, 'blockConnection').mockResolvedValue({ keys: [], secret: '', none: 'its producers.yaml declares no outputs' } as never);
+  app = mount(ConnectionEnv, { target: document.body, props: { c, edge: c.edges[0], offering: 'redis', env: 'prod', onchange: vi.fn() } });
+  await tick(); await Promise.resolve(); flushSync();
+  expect(document.querySelector('[data-cb-conn-none]')?.textContent).toBe('redis passes nothing to the app: no address, user name or password arrives in its environment variables.');
+});

@@ -348,10 +348,15 @@ export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: numb
 // them states); R9-24 (RC37): a service the fleet only found running (no contract declares it) is no service that exists to
 // pick: it is listed apart, under the door that describes it (From a running workload), so this read asks the declared ones
 export type ServiceNames = { names: string[]; owners: Record<string, string>; more: boolean };
+// servicesOnly (#706 W3): the one rule of what a service picker lists, read from the served entity rows: a service,
+// never an offering, a service that provides an offering (the platform service behind it, a gateway's backing
+// offering), a golden path or a raw key (k8s:…/…, which reads as no name at all)
+export type ServiceRow = { kind: string; label: string; offering?: string; template?: boolean };
+export const servicesOnly = <R extends ServiceRow>(rows: readonly R[]): R[] => rows.filter((r) => r.kind === 'service' && !r.offering && !r.template && !/[:/]/.test(r.label));
 export async function serviceNames(): Promise<ServiceNames | null> {
   const r = await api.fleetEntities({ ...servicesQ('declared'), limit: 500 }).catch(() => null);
   if (!r) return null;
-  const ents = r.entities ?? [];
+  const ents = servicesOnly(r.entities ?? []);
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
     more: r.total > ents.length };
 }

@@ -186,7 +186,7 @@ test.describe('cold test round 5, lane C', () => {
     expect(cut, 'HTTP reads whole').toBe(false);
   });
 
-  test('r5 M2 / r4 C5 C6: the Add list opens at its top, reads whole and says what each entry is', async ({ page }) => {
+  test('r5 M2 / r4 C5 C6: the Add list opens at its top, reads whole and is one line per entry', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('gateway');
@@ -197,12 +197,11 @@ test.describe('cold test round 5, lane C', () => {
     expect(cut, 'the team reads whole').toEqual([]);
     await view(page).locator('[data-cb-pq]').fill('');
     await view(page).locator('details.cb-grp summary', { hasText: 'Data' }).click();
-    const sums = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('data-cb-pal'), (b.querySelector('[data-cb-fact]') ?? b.querySelector('[data-cb-sum]'))?.textContent ?? '']));
-    expect(sums.length).toBeGreaterThan(1);
-    // one description per entry (builder round 10 C15): its summary, else the derived fact
-    for (const [k, f] of sums) expect(f, `${k} says what it is`).not.toBe('');
-    const cache = sums.find(([k]) => k === 'off:cache')?.[1], redis = sums.find(([k]) => k === 'off:redis')?.[1];
-    expect(cache, 'cache and redis read different').not.toBe(redis);
+    // #706 W3: one line per entry: its name, which is its accessible name, and one chip that says what it is
+    const rows = await view(page).locator('details.cb-grp[open] [data-cb-pal]').evaluateAll((bs) => bs.map((b) => [b.getAttribute('aria-label') ?? '', b.querySelector('.cb-p1')?.textContent ?? '', b.querySelectorAll('[data-cb-chip]').length, Math.round(b.getBoundingClientRect().height)] as const));
+    expect(rows.length).toBeGreaterThan(1);
+    for (const [name, shown, chips] of rows) { expect(name).toBe(shown); expect(chips, `${name}: one chip at most`).toBeLessThanOrEqual(1); }
+    expect(new Set(rows.map((r) => r[3])).size, 'every row is one line high').toBe(1);
   });
 
   test('r5 M3 M16 / r4 M17: the environment picker says it only picks what is shown, the connections list reads evenly and the tooltip covers no other block', async ({ page }) => {

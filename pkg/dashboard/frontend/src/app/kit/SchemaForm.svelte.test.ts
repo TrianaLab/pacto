@@ -15,6 +15,8 @@ afterEach(() => { apps.forEach((a) => unmount(a)); apps = []; document.body.inne
 const show = (props: Record<string, unknown>) => { const target = document.body.appendChild(document.createElement('div')); apps.push(mount(SchemaForm, { target, props: props as never })); flushSync(); return target; };
 // the values a page holds as state, as a binding hands them in
 const held = (v: Record<string, string>) => { const s = $state(v); return s; };
+// a field's whole help: its one line and the rest behind its More (#706 W3)
+const helpAt = (el: Element, k: string) => [el.querySelector(`[data-sf-help="${k}"]`)?.textContent, el.querySelector(`[data-sf-helpmore="${k}"] small`)?.textContent].filter(Boolean).join(' ');
 const waitCheck = async () => { vi.advanceTimersByTime(CHECK_MS + 1); for (let i = 0; i < 4; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 
 describe('SchemaForm: a field that names a service by what it serves (#452 composable blocks)', () => {
@@ -59,9 +61,9 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals: held({ storage: '80Gi', tier: 'small' }), check: null, published: { storage: '50Gi', tier: 'small' } });
     const fld = (k: string) => el.querySelector(`[name="p.${k}"]`)!.closest('.fld')!;
     expect(fld('storage').hasAttribute('data-changed')).toBe(true);
-    expect(fld('storage').querySelector('[data-sf-help]')!.textContent).toMatch(/^Changed from 50Gi\. /);
+    expect(helpAt(el, 'storage')).toMatch(/^Changed from 50Gi\. /);
     expect(fld('tier').hasAttribute('data-changed')).toBe(false);
-    expect(fld('tier').querySelector('[data-sf-help]')!.textContent).not.toMatch(/^Changed/);
+    expect(helpAt(el, 'tier')).not.toMatch(/^Changed/);
   });
   // builder round 10 B6: every value type a schema declares maps to a control that sends a value the schema takes; an
   // array was one text box that refused a single ID, JSON and a comma list alike
@@ -243,7 +245,7 @@ describe('SchemaForm', () => {
     } };
     const el = show({ schema, vals: held({ host: 'Bad Host' }), check: null });
     const ph = (k: string) => el.querySelector<HTMLInputElement>(`[name="p.${k}"]`)!.placeholder;
-    const help = (k: string) => el.querySelector(`[data-sf-help="${k}"]`)!.textContent;
+    const help = (k: string) => helpAt(el, k);
     expect([ph('ttl'), ph('egressCIDRs'), ph('host')]).toEqual(['e.g. 15m', 'e.g. 10.0.0.0/16', 'e.g. shop.example.com']);
     expect(help('ttl')).toBe('How long the preview lives. Set once, the same in every environment.');
     expect(help('storageGi')).toBe('A number of GiB. Allows 10 to 500; default 20. Set once, the same in every environment.');
@@ -287,10 +289,10 @@ describe('SchemaForm', () => {
     const vals = held({});
     const el = show({ schema, vals, check: null });
     expect(el.querySelector('select[name="p.issuer"]'), 'the allowed issuers are a list').not.toBeNull();
-    expect(el.querySelector('[data-sf-help="host"]')!.textContent).toContain('Allowed domains: example.com and apps.example.org.');
+    expect(helpAt(el, 'host')).toContain('Allowed domains: example.com and apps.example.org.');
     // cold test 3 M4: a description that already names the allowed domains (the server's) says them once
     const twice = show({ schema: { type: 'object', properties: { host: { ...schema.properties!.host, description: 'The host the certificate names. The installation allows hosts under example.com, apps.example.org.' } } }, vals: held({}), check: null });
-    expect(twice.querySelector('[data-sf-help="host"]')!.textContent).not.toContain('Allowed domains:');
+    expect(helpAt(twice, 'host')).not.toContain('Allowed domains:');
     const host = el.querySelector<HTMLInputElement>('input[name="p.host"]')!;
     host.value = 'api.evil.com'; host.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
     expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
@@ -322,7 +324,7 @@ describe('SchemaForm', () => {
     const el = show({ schema, vals, check: null });
     vals.issuer = 'public-ca'; flushSync();
     expect(el.querySelector('[data-sf-live]'), 'R15-forms: the form says no verdict of its own: the check judges every value').toBeNull();
-    expect(el.querySelector('[data-sf-help="host"]')!.textContent, 'the shape in words, never the pattern').not.toContain('^[a-z');
+    expect(helpAt(el, 'host'), 'the shape in words, never the pattern').not.toContain('^[a-z');
   });
 
   it('finds a unit, a label and an example for any field name', () => {
@@ -424,7 +426,7 @@ describe('the starter catalog in the schema form', () => {
       for (const i of free) expect(i.placeholder, `${i.name} has an example`).not.toBe('');
       for (const l of leaves(schema)) {
         if (l.s.writeOnly) continue;
-        const help = el.querySelector(`[data-sf-help="${l.k}"]`)?.textContent?.trim() ?? '';
+        const help = helpAt(el, l.k).trim();
         expect(help, `${l.k} has help`).toBeTruthy();
         expect(help, `${l.k} help says more than its label`).not.toMatch(new RegExp(`^${labelOf(l.k)}(, in [^.]+)?\\.( Set once[^.]*\\.)?$`));
         expect(help, `${l.k} help shows no raw pattern`).not.toMatch(/\^|\$|\[[a-z0-9]|\{\d/i);
@@ -469,7 +471,7 @@ describe('flow audit B6: a field reads its schema title, never its raw key', () 
 
 describe('cold test 14 C6: one glossary phrase for backups', () => {
   it('the backup bucket field says the glossary, never "keeps no backup"', async () => {
-    const { helpOf } = await import('./SchemaForm.svelte');
+    const { helpOf: parts } = await import('./SchemaForm.svelte'); const helpOf = (...a: Parameters<typeof parts>) => Object.values(parts(...a)).join(' ');
     const { BACKUP_GLOSSARY } = await import('./vocab.ts');
     const s = { type: 'string', description: 'The name of another configuration that provisions a bucket. Without it the database keeps no backup.' } as JsonSchema;
     const h = helpOf({ k: 'backupBucket', s, required: false } as never, '', []);
@@ -484,7 +486,7 @@ describe('cold test 14 C6: one glossary phrase for backups', () => {
 
 describe('cold test 14 M11: a schedule says its example once', () => {
   it('a cron field whose description gives an example adds no second one', async () => {
-    const { helpOf } = await import('./SchemaForm.svelte');
+    const { helpOf: parts } = await import('./SchemaForm.svelte'); const helpOf = (...a: Parameters<typeof parts>) => Object.values(parts(...a)).join(' ');
     const s = { type: 'string', description: 'When a backup runs, as a five-field cron expression in UTC: 0 2 * * * runs every day at 02:00 UTC.', pattern: '^([0-9*/,-]+ ){4}[0-9*/,-]+$' } as JsonSchema;
     const h = helpOf({ k: 'schedule', s, required: false } as never, '', []);
     expect(h.match(/\* \* \*/g)?.length, 'one example').toBe(1);

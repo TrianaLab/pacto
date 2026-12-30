@@ -203,7 +203,9 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-showmuted]').check();
     const gw = view(page).locator('[data-cb-palsvc="edge-gateway"]');
     await expect(gw).toHaveAttribute('aria-disabled', 'true');
-    await expect(gw).toContainText(/not offered: (its certificate covers only bookings\.apps\.example\.io|the registry holds no)/, { timeout: 15_000 });
+    // #706 W3: one line, its chip the short state; the whole reason is the row's own (data-cb-gwwhy, the chip's title)
+    await expect(gw).toContainText('not offered');
+    await expect(gw).toHaveAttribute('data-cb-gwwhy', /not offered: (its certificate covers only bookings\.apps\.example\.io|the registry holds no)/, { timeout: 15_000 });
     await expect(view(page).locator('details.cb-grp', { hasText: 'Services to call' }).locator('[data-cb-palsvc="edge-gateway"]')).toHaveCount(0);
     await gw.click({ force: true });
     await expect(named(page, 'edge-gateway'), 'a muted entry takes no click').toHaveCount(0);
@@ -226,11 +228,15 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     // the route's login names an oidc-auth configuration the service does not have: the field offers to add one
     await expect(side.locator('[data-cb-nodep="oidc-auth"]')).toContainText(`${SVC} has no oidc-auth yet`);
+    // #706 W3: the panel asks only for required fields; the login is optional, so it sits under More settings
+    await side.locator('[data-sf-more] > summary').first().click();
     await side.locator('[data-cb-adddep="oidc-auth"]').click();
     await expect(view(page).locator('[data-cb-msg]')).toContainText('attached to http-route as its policy');
     await named(page, 'http-route').click();
     await expect(side.locator('select[name="p.auth.policy"]'), 'the field picks from the ones that exist').toHaveValue('oidc-auth');
     // picking the shared gateway draws it next to the route, the route's line ending there
+    const fold = side.locator('[data-sf-more]').first();
+    if (await fold.locator('select[name="p.gateway"]').count() && !(await fold.getAttribute('open') !== null)) await fold.locator('> summary').click();
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await expect(named(page, 'edge-gateway')).toBeVisible();
     await expect(room(page).locator('.iso-e[data-key^="via:"]')).toHaveCount(1);
@@ -243,6 +249,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await pal(page, 'http-route');
     await named(page, 'http-route').click();
     const side = view(page).locator('.cb-side');
+    const fold = side.locator('[data-sf-more]').first();
+    if (await fold.locator('select[name="p.gateway"]').count() && !(await fold.getAttribute('open') !== null)) await fold.locator('> summary').click();
     await side.locator('select[name="p.gateway"]').selectOption('edge-gateway', { force: true });
     await side.locator('select[name="p.visibility"]').selectOption('public', { force: true });
     // a route through a shared gateway takes its address under Public address (r5 B4), one per environment: host is tunable
@@ -716,7 +724,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await grp.locator('summary').click();
     const first = grp.locator('.cb-items > li').first().locator('button');
     await expect(first).toHaveAttribute('data-cb-palsvc', 'edge-gateway');
-    await expect(first).toContainText('shared gateway');
+    await expect(first, 'marked a shared gateway').toHaveAttribute('data-cb-gw', '1');
+    await expect(first).toHaveAttribute('title', /shared gateway/);
     await expect(view(page).locator('[data-cb-gwgrp]'), 'no second gateway group').toHaveCount(0);
   });
 
@@ -761,6 +770,22 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText('payments-notify');
     expect(await page.evaluate(() => document.activeElement?.hasAttribute('data-cb-remove')), 'Remove is later in the tab order').toBe(false);
     await expect(view(page).locator('[data-cb-name-err]')).toHaveCount(0);
+  });
+
+  test('[UC-SERVICE-BUILD] edge: #706 W3 a new service\'s name the fleet holds is refused inline, naming its owner, with Open it', async ({ page }) => {
+    await open(page, `#/build/service?env=${ENV}`);
+    await view(page).locator('[data-cb-start="golden-path"]').first().click();
+    const name = view(page).locator('[name="svc.name"]');
+    await expect(name).toBeFocused();
+    const was = await name.inputValue();
+    await name.fill('payments-webhooks'); await name.press('Tab');
+    const err = view(page).locator('[data-cb-name-err]');
+    await expect(err).toContainText(/The service payments-webhooks already exists, owned by \S+: open it or pick another name\./, { timeout: 15_000 });
+    await expect(err.locator('[data-cb-name-open]')).toHaveText('Open it');
+    await expect(err.locator('[data-cb-name-open]')).toHaveAttribute('href', /#\/services\/payments-webhooks$/);
+    await expect(view(page).locator('h1'), 'the draft keeps its name').toHaveText(`New service ${was}`);
+    await name.fill('gift-cards-e2e'); await name.press('Tab');
+    await expect(err).toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] happy: C3 M6 Back up this database puts a backup on it with its schedule and a storage location picked from the installation\'s list', async ({ page }) => {
@@ -825,12 +850,14 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(b.locator('[data-db-range]'), 'no range of another database').toHaveCount(0);
   });
 
-  test('[UC-SERVICE-BUILD] happy: M1 the Add list shows each offering with its summary and says what attaches means', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: M1 the Add list shows each offering on one line and says what attaches means', async ({ page }) => {
     await open(page, `#/services/${SVC}?edit=1`); await ready(page);
     const pg = view(page).locator('[data-cb-pal="off:postgresql"]');
     await pg.scrollIntoViewIfNeeded().catch(() => undefined);
     if (!(await pg.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Data' }).click();
-    await expect(pg.locator('[data-cb-sum]'), 'a one-line summary under its name').not.toBeEmpty();
+    // #706 W3: one line: its name, which is its accessible name, and one chip
+    await expect(pg).toHaveAccessibleName('postgresql');
+    await expect(pg.locator('[data-cb-chip]')).toHaveCount(1);
     // cold test 7 C6: the whole card is one button: its summary is part of the click target
     const tag = view(page).locator('[data-cb-attachtag]').first();
     if (!(await tag.isVisible())) await view(page).locator('.cb-grp summary', { hasText: 'Security' }).click();
@@ -985,8 +1012,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     await view(page).locator('[data-cb-pq]').fill('backup');
     const card = view(page).locator('[data-cb-pal="off:backup"]');
-    await expect(card.locator('[data-cb-sum]')).not.toHaveText(/Velero|CSI|snapshot/i);
-    const clip = await card.evaluate((b) => { const t = b.querySelector('[data-cb-attachtag]')!.getBoundingClientRect(), l = b.querySelector('.cb-pl')!.getBoundingClientRect(); return t.width > 0 && t.left >= l.left - 1 && t.right <= l.right + 1; });
+    await expect(card).not.toHaveText(/Velero|CSI|snapshot/i);
+    const clip = await card.evaluate((b) => { const t = b.querySelector('[data-cb-attachtag]')!.getBoundingClientRect(), l = b.getBoundingClientRect(); return t.width > 0 && t.left >= l.left - 1 && t.right <= l.right + 1; });
     expect(clip, 'the attaches tag shows whole inside the card').toBe(true);
     const mini = await card.locator('.iso-mini').evaluate((m) => getComputedStyle(m).getPropertyValue('--iso-sw').trim());
     expect(Number(mini), 'the model in the list is drawn with lines thick enough to see').toBeGreaterThanOrEqual(2);

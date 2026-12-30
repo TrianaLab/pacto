@@ -6788,7 +6788,7 @@ export interface components {
             accept?: string;
             /** @description For name and label: the names a draft the person edits holds already, refused as taken (NameTaken) */
             held?: string[] | null;
-            /** @description For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken) */
+            /** @description For name: the value names a new cluster, offering, golden-path or service, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths, the fleet's services) is refused as taken (NameTaken) */
             new?: boolean;
             /** @description The field the refusal names; value when empty */
             path?: string;
@@ -10026,6 +10026,8 @@ export interface components {
             unattributed: number;
         };
         "Fleet.OfferingConnection": {
+            /** @description For an offering of an interface: the keys the interface's outputs declare every adapter writes for the app, said even when the adapter's own outputs are unread or land elsewhere */
+            declared?: string[] | null;
             /** @description Each key the workload reads, in the order the offering's outputs list them */
             keys: components["schemas"]["Fleet.OfferingConnectionKey"][];
             /** @description Why the offering gives the workload no Secret, when it gives none */

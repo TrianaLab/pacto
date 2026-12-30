@@ -1274,14 +1274,8 @@ main:has(.bk-bar) .envcr { padding-block-end: var(--sp-8); }
 .cb-pn { font-weight: var(--weight-semibold); } /* a card's name outweighs what it attaches to (cold test 12 C1) */
 /* cold test 6, C3: a card is its title row (the one click target) with its description under it at the card's full width */
 .cb-pc > .cb-pi { border: 0; background: none; }
-.cb-pi .cb-ps { padding-block-start: var(--sp-1); overflow-wrap: normal; word-break: normal; hyphens: manual; }
-.cb-pl { min-inline-size: min-content; overflow-wrap: normal; word-break: normal; } /* a long name wraps at its dashes, never mid-word or cut (cold test 4 C6, 5 M2, 6 C3): it never shrinks below its longest part, the muted note beside it ellipsizes instead */
-.cb-ps { display: block; color: var(--c-text-3); font-size: var(--text-xs); white-space: normal; }
-.cb-ps.cb-dup { color: var(--c-warn); }
-.cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; } .cb-pi .cb-pl { flex: 1 1 auto; text-align: start; }
-.cb-pi .cb-pl .cb-tag { display: block; margin-inline-start: 0; white-space: normal; max-inline-size: none; overflow: visible; } /* the attaches tag rides on the name's line, never clipped (cold test 3 M1) */
+.cb-pi .more { flex: 0 1 auto; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); } .cb-pi .iso-mini { flex: none; }
 .cb-pi .iso-mini { --iso-edge: var(--c-text-2); --iso-sw: 2.4; } /* the Add list's models read on both themes (M3) */
-.cb-svcmore { margin: 0 0 var(--sp-1); }
 .cb-q { flex: 1 1 160px; min-inline-size: 136px; }
 .cb-count { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; }
 .cb-conn input { inline-size: 100%; }
@@ -1464,3 +1458,7 @@ body.fs #v-overview, body.fs #v-overview > .page { block-size: 100%; box-sizing:
 body.fs #map-fs { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: calc(var(--sp-4) + 46px); z-index: var(--z-float); }
 /* R12-23 (RC39): in full screen the zoom controls stand fixed beside Exit full screen, inside the viewport, never below the fold */
 body.fs .graph > .zoom { position: fixed; inset-block-end: var(--sp-4); inset-inline-end: var(--sp-4); z-index: var(--z-float); }
+/* #706 W3 P2: an Add-list row is one line, its name and one chip; a long name ends in an ellipsis, said whole by its
+   accessible name and title (AddRow.svelte) */
+.cb-pi .cb-p1 { flex: 1 1 auto; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.cb-pi .cb-chip { flex: none; max-inline-size: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-xs); }

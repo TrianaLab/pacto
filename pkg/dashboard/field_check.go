@@ -3,6 +3,7 @@ package dashboard
 import (
 	"context"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -23,7 +24,7 @@ type fieldCheckInput struct {
 		Value  string               `json:"value" maxLength:"4096" doc:"The value as typed"`
 		Path   string               `json:"path,omitempty" maxLength:"200" doc:"The field the refusal names; value when empty"`
 		Held   []string             `json:"held,omitempty" maxItems:"1000" doc:"For name and label: the names a draft the person edits holds already, refused as taken (NameTaken)"`
-		New    bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering or golden-path, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths) is refused as taken (NameTaken)"`
+		New    bool                 `json:"new,omitempty" doc:"For name: the value names a new cluster, offering, golden-path or service, so a name Pacto reads for that kind (the hub's members, the declared offerings, the golden paths, the fleet's services) is refused as taken (NameTaken)"`
 		Accept string               `json:"accept,omitempty" maxLength:"253" doc:"For name: the offering a found revision offers, which the offering accepting it must be named; any other name is refused as the plan refuses it (OfferingMismatch)"`
 	}
 }
@@ -63,6 +64,13 @@ func (s *Server) registerFieldCheck(api huma.API) {
 			held = known
 		}
 		refusals := append([]refusal.Refusal{}, validation.CheckField(b.Rule, path, b.What, b.Value, held...)...)
+		// a new service is never given a name the fleet holds: the refusal names who owns it, so the person opens it or
+		// picks another (#706 W3; the builder and the create page ask this one rule)
+		if b.Rule == validation.RuleName && b.New && b.What == "service" && len(refusals) == 0 {
+			if r := s.serviceTaken(ctx, path, b.Value); r != nil {
+				refusals = append(refusals, *r)
+			}
+		}
 		// an offering accepted from a found revision is named as the revision offers it: a rename is refused here by the
 		// accept planners' one rule (block.OfferingNameMismatch), with the same code and words (#706)
 		if r := block.OfferingNameMismatch(path, "inferred offering", b.Accept, b.Value); b.Rule == validation.RuleName && b.Accept != "" && r != nil && len(refusals) == 0 {
@@ -97,6 +105,23 @@ func (s *Server) heldNames(ctx context.Context, what string) []string {
 		}
 	}
 	return out
+}
+
+// serviceTaken refuses v as the name of a new service when the fleet holds
+// a service of that name (SameName), naming its owner; nil when it is free
+// or Pacto reads no fleet.
+func (s *Server) serviceTaken(ctx context.Context, path, v string) *refusal.Refusal {
+	l, _ := s.fleetLabels(ctx, fleetEntitiesInput{Kinds: []string{"service"}, Name: strings.ToLower(strings.TrimSpace(v)), Limit: 20})
+	for _, e := range l {
+		if validation.SameName(e.Label, v) {
+			who := ""
+			if e.Owner != "" {
+				who = ", owned by " + e.Owner
+			}
+			return refusal.New(refusal.NameTaken, path, "The service "+strings.TrimSpace(v)+" already exists"+who+": open it or pick another name.")
+		}
+	}
+	return nil
 }
 
 // entityFleetKind maps an entity field's kind to the fleet entity kind its list

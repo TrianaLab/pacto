@@ -23,7 +23,9 @@
   {#each lines as l (l.env)}
     {#if facts?.domains && !facts.domains[l.base] && !l.host}<p class="callout warn" data-cb-nodomain={l.env}>{gw} has no base domain in {l.env}: ask {ask} to set one.</p>
     {:else}<label class="cb-f" data-cb-addr={l.base}>In {l.env} <input value={l.host} placeholder={facts?.domains?.[l.base] ? `name.${facts.domains[l.base]}` : 'reading the base domain'} {disabled} aria-invalid={fc.invalid('host')} onchange={(e) => onset(l.base, e.currentTarget.value.trim())} /></label>
-      {#if l.host}<p class="more pa-url">Once it is delivered, people open <code class="mono" data-cb-addr-url>https://{l.host}/</code>{facts?.domains?.[l.base] ? `, under ${possessive(gw)} base domain ${facts.domains[l.base]}` : ''}{one && all.length > 1 ? ': the contract sets one address for every environment' : ''}.</p>{/if}{/if}
+      {#if l.host}<p class="more pa-url">Once it is delivered, people open <code class="mono" data-cb-addr-url>https://{l.host}/</code>{facts?.domains?.[l.base] ? `, under ${possessive(gw)} base domain ${facts.domains[l.base]}` : ''}{one && all.length > 1 ? ': the contract sets one address for every environment' : ''}.</p>
+        <!-- #706 W3: the address's gateway and the certificate it serves (a route through a shared gateway uses its certificate; the plan judges a missing one) -->
+        <p class="more" data-cb-addr-gw={l.base}>Through {gw}{facts?.certs?.length ? `, which serves it with ${andList([...facts.certs])}` : ''}.</p>{/if}{/if}
   {/each}
   {#if fc.of('host')}<p class="ferr" role="alert" data-cb-addr-err>{fc.of('host')}</p>{/if}
 </section>

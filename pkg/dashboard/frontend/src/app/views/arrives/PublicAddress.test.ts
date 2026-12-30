@@ -13,3 +13,9 @@ it('says where people open it once it is delivered, as text, never a link', () =
   expect(document.querySelector('[data-cb-addr-url]')?.textContent).toBe('https://pay.test.apps.example.io/');
   expect(document.querySelector('.pa-url')?.textContent).toContain('Once it is delivered');
 });
+
+it('#706 W3: each address names its gateway and the certificate the gateway serves', () => {
+  app = mount(PublicAddress, { target: document.body, props: { lines: [{ env: 'test', host: 'pay.test.apps.example.io' }, { env: 'prod', host: 'pay.apps.example.io' }], gw: 'edge-gateway', facts: { owner: 'platform', envs: ['test', 'prod'], certs: ['wildcard-cert'] }, onset: () => undefined } });
+  flushSync();
+  expect([...document.querySelectorAll('[data-cb-addr-gw]')].map((x) => x.textContent)).toEqual(['Through edge-gateway, which serves it with wildcard-cert.', 'Through edge-gateway, which serves it with wildcard-cert.']);
+});

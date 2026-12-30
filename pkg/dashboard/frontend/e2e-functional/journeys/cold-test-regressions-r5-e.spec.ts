@@ -263,6 +263,8 @@ test.describe('cold test round 5, lane F', () => {
     await expect(side.locator('[data-cb-owner]')).toContainText('Owned by team payments');
     await expect(side.locator('[data-cb-owner-home]')).toHaveAttribute('href', /#\/services\/payments-webhooks$/);
     const port = side.locator('[aria-label="Port"]').first();
+    // #706 W3: a service's interfaces are optional, so they sit under More settings
+    await side.locator('[data-sf-more] > summary').first().click();
     await expect(side.locator('[aria-label="Interface name"]').first()).toBeVisible();
     await port.fill('8081'); await port.press('Tab');
     await view(page).locator('[data-cb-back]').click();

@@ -15,7 +15,8 @@ import (
 // declares no Secret), else from a plain offering's own producers file; an
 // adapter not in view, an offering not in view or a producers file that
 // does not read is unread, and outputs that land outside the namespace say
-// so.
+// so. An offering of an interface says the keys its interface declares
+// (Declared), so the panel never asks the owner what it hands over.
 func TestOfferingConnection(t *testing.T) {
 	col := testutil.CanonicalCollection(t)
 	aws := col.Revisions[testutil.CanonicalAwsRdsRev].Bundle
@@ -33,17 +34,18 @@ func TestOfferingConnection(t *testing.T) {
 		return fleet.NewQuery(testutil.BuildCanonical(t, col))
 	}
 	plain := q(nil)
+	declared := []string{"host", "port", "user", "password"} // the interface's outputs.keys, said even where its adapter is unread
 	for _, tc := range []struct {
 		name, offering, env string
 		q                   *fleet.Query
 		want                fleet.OfferingConnection
 	}{
 		{"default adapter", "postgresql", "", plain, fleet.OfferingConnection{Secret: "{name}-conn", Keys: []fleet.OfferingConnectionKey{
-			{Key: "host", SecretKey: "host", Env: "host"}, {Key: "password", SecretKey: "pass", Env: "password"}}}},
+			{Key: "host", SecretKey: "host", Env: "host"}, {Key: "password", SecretKey: "pass", Env: "password"}}, Declared: declared}},
 		{"staging adapter", "postgresql", "staging", plain, fleet.OfferingConnection{Keys: []fleet.OfferingConnectionKey{},
-			None: "its producers.yaml declares keys but no outputs.secret they land in"}},
+			None: "its producers.yaml declares keys but no outputs.secret they land in", Declared: declared}},
 		{"adapter not in view", "postgresql", "dev", plain, fleet.OfferingConnection{Keys: []fleet.OfferingConnectionKey{},
-			Unread: "the adapter offering postgresql binds in dev is not in your view"}},
+			Unread: "the adapter offering postgresql binds in dev is not in your view", Declared: declared}},
 		{"no offering", "ghost", "", plain, fleet.OfferingConnection{Keys: []fleet.OfferingConnectionKey{}, Unread: "no offering named ghost is in your view"}},
 		{"plain, no file", "cache", "", plain, fleet.OfferingConnection{Keys: []fleet.OfferingConnectionKey{}, None: "its producers.yaml declares no outputs"}},
 		{"plain", "cache", "", q(map[string]string{"producers.yaml": "outputs: {keys: [uri], secret: '{name}-valkey'}\n"}),

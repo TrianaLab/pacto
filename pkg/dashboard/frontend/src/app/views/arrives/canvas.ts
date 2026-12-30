@@ -605,11 +605,9 @@ export function boxRunWords(o: { owner: string; where: readonly string[] | null;
   return !w ? `Published; where ${o.owner} runs is unknown` : w.length ? `Published; ${o.owner} runs in ${andList([...w])}, not in ${o.env}` : `Published; ${o.owner} runs in no environment yet`;
 }
 // The services the Add list offers beside the offerings: the shared gateways first, marked; never the one it edits or
-// one already placed, never a name an offering already carries (the platform service behind it) and never a raw key
-// (k8s:…/…), which reads as no name at all.
-export function otherServicesOf(names: readonly string[], offs: readonly Off[], gws: readonly string[], scope: string, placed: readonly string[]): { n: string; gw: boolean }[] {
-  const offered = new Set(offs.map((o) => o.n));
-  return names.filter((n) => n !== scope && !placed.includes(n) && !offered.has(n) && !/[:/]/.test(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
+// one already placed. names are the picker's services already (servicesOnly: no offering, no raw key).
+export function otherServicesOf(names: readonly string[], gws: readonly string[], scope: string, placed: readonly string[]): { n: string; gw: boolean }[] {
+  return names.filter((n) => n !== scope && !placed.includes(n)).map((n) => ({ n, gw: gws.includes(n) })).sort((a, b) => +b.gw - +a.gw || a.n.localeCompare(b.n));
 }
 // a route's gateway field picks from the fleet's shared gateways (a free text field let a person type one that is none)
 type Sch = { properties?: Record<string, Sch>; enum?: unknown[]; [k: string]: unknown };
@@ -778,22 +776,6 @@ export function paletteOf(offs: readonly Off[], gps: readonly Gp[], waiting: Rea
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   for (const { n, why } of pend) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
-}
-// the Add list's "attaches" tag in plain words: what attaching means and what the attachable goes on ('' when it does not)
-// the Add list's tag on an attachable, from the catalog's pairs (cold test 4, C5): what it attaches to, said on the item
-export function attachTag(offering: string | undefined, pairs: readonly AttachPair[]): string {
-  const to = attachesTo(offering, pairs);
-  return to ? `attaches to ${to}` : '';
-}
-// cold test 4 C5 / 5 M2: what an Add list entry is, in one line from catalog data: what an attachable goes on; else
-// whether the platform creates one for each service (an offering of a catalog interface) or one runs that every service
-// that uses it shares (a service that offers it, run by its team): cache and redis read apart
-// U41: one entry per goal: with shared gateways on the list, a gateway offering says it makes a new one of your own, so it
-// never reads as the way to route through a shared one (shared: how many shared gateways the list offers)
-export function factOf(o: Pick<Off, 'n' | 'iface' | 'owner'> & { fam?: string; cat?: string }, pairs: readonly AttachPair[], shared = false): string {
-  if (shared && offModel(o as Off, o.n) === 'offering-gateway') return 'Creates a new gateway of your own. To route through a shared one, pick it under Shared gateways';
-  // R18-32 (RC25): every entry says when to pick it, from the same record, so cache and redis read apart at a glance
-  return attachTag(o.n, pairs) || (o.iface ? 'Pick it when the service needs one of its own: the platform creates one for each service that uses it' : `Pick it to share the one ${o.owner ? `${o.owner} runs` : 'that runs'} with every service that uses it`);
 }
 export function attachTip(offering: string | undefined, pairs: readonly AttachPair[]): string {
   const to = attachesTo(offering, pairs);

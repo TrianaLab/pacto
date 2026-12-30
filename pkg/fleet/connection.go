@@ -17,7 +17,10 @@ type OfferingConnection struct {
 	Keys   []OfferingConnectionKey `json:"keys" nullable:"false" doc:"Each key the workload reads, in the order the offering's outputs list them"`
 	None   string                  `json:"none,omitempty" doc:"Why the offering gives the workload no Secret, when it gives none"`
 	Unread string                  `json:"unread,omitempty" doc:"Why Pacto cannot tell what the offering gives the workload; keys is empty then"`
-	TLS    []prereq.TLS            `json:"tls,omitempty" doc:"With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields)"`
+	// Declared is the interface's outputs.keys: what every adapter of the
+	// interface writes for the app, read even where the adapter is not.
+	Declared []string     `json:"declared,omitempty" doc:"For an offering of an interface: the keys the interface's outputs declare every adapter writes for the app, said even when the adapter's own outputs are unread or land elsewhere"`
+	TLS      []prereq.TLS `json:"tls,omitempty" doc:"With certificates: what each certificate on the claim changes in the workload, the variables the connection gains and where it mounts the CA (R15-fields)"`
 }
 
 // OfferingConnectionKey is one key a claim gives the workload: the key as
@@ -44,6 +47,9 @@ func (q *Query) OfferingConnection(offering, env string) OfferingConnection {
 	providers := q.offeringProviders(offering)
 	var b producer.Binding
 	if im := q.implementationOf(offering, providers); im != nil {
+		if im.iface != nil && im.iface.Contract.Interface != nil {
+			out.Declared = im.iface.Contract.Interface.Outputs.Keys
+		}
 		ref, _ := im.binding.AdapterFor(env, "")
 		ad, read := im.adapters.ByRef[ref]
 		if !read {

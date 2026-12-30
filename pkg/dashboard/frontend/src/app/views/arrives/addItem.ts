@@ -26,8 +26,6 @@ export function addSays(k: AddKind, scope: string, label: string): string {
   }
 }
 
-// the Add list's hint under the entries: one line for every kind, so the list never promises one thing and does another
-export const addHintOf = (scope: string) => `A click adds to ${scope} and connects it: an offering ${scope} uses, a service it calls. Something that goes on another block, such as a certificate or a backup, asks which one. Or drag it onto a block.`;
 
 // what kind of thing a drawing model is, in words (offering-cache: a cache); '' for a model that is no kind a service uses
 export const kindWordOf = (model: string): string => {

@@ -4,7 +4,7 @@
 import { it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ADD_KINDS, addKindOf, addSays, addHintOf, dupKindWarn, kindWordOf } from './addItem.ts';
+import { ADD_KINDS, addKindOf, addSays, dupKindWarn, kindWordOf } from './addItem.ts';
 
 it('says, for every Add list kind, that a click connects it (or starts a new service), never that it only places it', () => {
   for (const k of ADD_KINDS) {
@@ -12,7 +12,6 @@ it('says, for every Add list kind, that a click connects it (or starts a new ser
     expect(s, k).toMatch(k === 'start' ? /starts a new service/ : /connect|routes/);
     expect(s, k).not.toMatch(/^Placed|Drag .* onto it/);
   }
-  expect(addHintOf('payments-webhooks')).toMatch(/connects it: an offering payments-webhooks uses, a service it calls/);
 });
 
 it('files each entry under one kind', () => {
@@ -32,9 +31,8 @@ it('warns when the service already uses something of the same kind, and only the
   expect(kindWordOf('offering-bucket')).toBe('a bucket');
 });
 
-it('the builder reads every Add list title and the hint from addItem.ts', () => {
+it('the builder reads every Add list title from addItem.ts', () => {
   const src = readFileSync(join(__dirname, 'ServiceBuilder.svelte'), 'utf8');
-  expect(src).toContain('addHintOf(scope)');
   expect(src, 'call').toContain('data-cb-adds="call"');
   // R12-07: a shared gateway adds a route only when it is offered; one not offered adds nothing (muted with its reason)
   expect(src, 'route').toContain(`data-cb-adds={x.why ? undefined : 'route'}`);

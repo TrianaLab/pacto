@@ -70,8 +70,11 @@
 <h4 class="h4">What the app receives</h4>
 {#if why}<p class="more" data-cb-conn-unread>Pacto could not read what {offering} gives the app here: {why}</p>
 {:else if !conn}<p class="more">Reading what {offering} gives the app…</p>
+{:else if !conn.keys?.length && conn.declared?.length}<!-- #706 W3: what the interface declares every adapter writes, read even where this adapter's own outputs are not -->
+  <p data-cb-conn-declared title={conn.unread || conn.none || undefined}>Its interface declares these keys for the app:</p>
+  <ul class="rows cb-vars" aria-label="Keys the interface declares">{#each conn.declared as k (k)}<li><code class="mono">{k}</code></li>{/each}</ul>
 {:else if conn.unread}<p class="more" data-cb-conn-unread>{conn.unread}</p>
-{:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables. Its owner has not said what it hands over, so the app has to find it on its own; ask the owner of {offering} how to reach it.</p>
+{:else if !conn.keys?.length}<p class="more" data-cb-conn-none title={conn.none || undefined}>{offering} passes nothing to the app: no address, user name or password arrives in its environment variables.</p>
 {:else}
   <!-- cold test 15 C4: one count from the lists drawn below, split into what Pacto delivers and what the person changes -->
   <!-- the open draft's variables, a list only this page holds (the held key connection.variables): what Pacto delivers and what you add -->
