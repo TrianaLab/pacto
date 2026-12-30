@@ -1,6 +1,7 @@
 package fleet
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 )
@@ -79,6 +80,19 @@ func (q *Query) Memo(key string, compute func() any) any {
 	}
 	v, _ := q.facts.LoadOrStore(key, compute())
 	return v
+}
+
+// memoKey is the Memo key of what v holds: its JSON, pointers read through, so two values are one key exactly when they
+// hold the same thing. A key formatted with %v or %#v names a pointer field by its address: once the Audience a team's
+// read allocated was collected, the next team's Audience at the same address read the first team's population
+// (examples/demo TestStatsWindowTotalsAreFacts, a team's metric facts counting another team's services at random).
+// TestMemoKeysNeverFormatAValue fails a Memo key formatted from a value.
+func memoKey(prefix string, v any) string {
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic(fmt.Sprintf("memo key %s: %v", prefix, err)) // ponytail: only plain data is keyed; a func or chan in it is a bug
+	}
+	return prefix + ":" + string(b)
 }
 
 // RepositoryOf is the key of every repository each service is built from,
@@ -181,7 +195,7 @@ func (q *Query) entityKeyRows(f EntityFilter) ([]EntityRef, error) {
 	// one population per filter per query: facts that share a filter (offerings.requestable, .unavailable and .all each read
 	// the consumable offerings, ~130 ms native at x100) compute it once; f is valid, so its population never errors
 	pop := func(f EntityFilter) []EntityRef {
-		return q.Memo(fmt.Sprintf("fleet.entityPopulation:%#v", f), func() any { r, _, _, _ := q.entityPopulation(&f); return r }).([]EntityRef)
+		return q.Memo(memoKey("fleet.entityPopulation", f), func() any { r, _, _, _ := q.entityPopulation(&f); return r }).([]EntityRef)
 	}
 	if f.Consumes == "" || f.Phase != "" || f.Consumable {
 		return pop(f), nil
