@@ -2005,6 +2005,30 @@
             "null"
           ]
         },
+        "teamRepositories": {
+          "additionalProperties": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": "Per team, the registry repository patterns (path.Match over host/path) it owns; a person signer entry with no repositories covers an offering only at a repository its person's own team owns. Two teams claiming one repository are refused.",
+          "maxProperties": 256,
+          "propertyNames": {
+            "maxLength": 63,
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": [
+            "object",
+            "null"
+          ],
+          "x-pacto-tier": "sensitive-person"
+        },
         "teams": {
           "additionalProperties": {
             "items": {
@@ -3301,6 +3325,13 @@
                   "issuer": {
                     "minLength": 1,
                     "type": "string"
+                  },
+                  "repositories": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "type": "array"
                   },
                   "subjects": {
                     "minLength": 1,

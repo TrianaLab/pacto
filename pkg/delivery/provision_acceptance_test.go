@@ -129,7 +129,13 @@ func TestProvisionDeclarationRefusals(t *testing.T) {
 // TestProvisionDeclarationRefusals.)
 func listVerdict(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.MapFS, policy *fleet.DeclarationSignerPolicy) Result {
 	t.Helper()
-	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "postgresql", Version: "17.0.0", Offering: "postgresql", Owner: contract.Owner{Team: "t"}},
+	return listVerdictOwnedBy(t, prov, fsys, policy, "t")
+}
+
+// listVerdictOwnedBy is listVerdict of a bundle that names owner team team.
+func listVerdictOwnedBy(t *testing.T, prov *fleet.BundleProvenance, fsys fstest.MapFS, policy *fleet.DeclarationSignerPolicy, team string) Result {
+	t.Helper()
+	c := &contract.Contract{PactoVersion: "2.5", Service: contract.Service{Name: "postgresql", Version: "17.0.0", Offering: "postgresql", Owner: contract.Owner{Team: team}},
 		Workload: contract.WorkloadService} // the service the gate's offering names (offeringRef)
 	if fsys == nil {
 		fsys = fstest.MapFS{}
@@ -177,14 +183,15 @@ var oraclePeople = map[string][]string{
 	`.*`:                   {carolSubject, "bob@acme.com"}, // the workload URI matches, but names no person
 }
 
-// oracleScope is where the generated offering is read and who owns it.
-var oracleScope = struct{ repo, team string }{offeringsRepo, "t"}
+// oracleScope is where the generated offering is read. The bundle names
+// owner team t; who owns the repository is the policy's to say.
+var oracleScope = struct{ repo string }{offeringsRepo}
 
 // acceptanceOracle is the acceptance rule as its text states it, written
 // apart from the code under test (no fleet helper, no compiled pattern:
 // who a pattern admits is oraclePeople): the verdict on an offering bundle
 // whose signature check is p and whose record is rec, read at
-// oracleScope.repo and owned by oracleScope.team, under policy.
+// oracleScope.repo, under policy.
 //
 //   - A draft is never a version. No signature check or an unknown
 //     signature is unknown.
@@ -194,8 +201,9 @@ var oracleScope = struct{ repo, team string }{offeringsRepo, "t"}
 //     a person (its subjects admit them, no system: username prefix, no
 //     humanGroups) and covers the offering: an entry naming repositories
 //     covers the repository it was read at; one naming none covers only an
-//     offering whose owner team the asker belongs to under the owner
-//     policy's team rules.
+//     offering at a repository exactly one team's owner policy repositories
+//     claim, when the asker belongs to that team under its team rules (the
+//     bundle's owner.team never counts).
 //   - Whatever record it carries, a revision whose verified signer is a
 //     publisher (rule, pin, policy or release) is accepted.
 //   - Otherwise: an asker who did not sign is refused; an unread policy, or
@@ -250,7 +258,18 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 				teamsUnknown = true
 				continue
 			}
-			for _, m := range policy.Teams[oracleScope.team] {
+			var owners []string
+			for team, pats := range policy.TeamRepositories {
+				for _, pat := range pats {
+					if ok, _ := path.Match(pat, oracleScope.repo); ok && !slices.Contains(owners, team) {
+						owners = append(owners, team)
+					}
+				}
+			}
+			if len(owners) != 1 {
+				continue
+			}
+			for _, m := range policy.Teams[owners[0]] {
 				covered = covered || m.Issuer == d.Asker.Issuer && admits(m.Subject, d.Asker.Subject)
 			}
 		}
@@ -274,8 +293,10 @@ func acceptanceOracle(t *testing.T, p *fleet.BundleProvenance, rec *contract.Inf
 // the provisioning gate and the consumable list each reach the verdict
 // the rule's text gives (acceptanceOracle), and so agree. The policies
 // draw repository scopes in and out of the offering's repository and
-// domain, entries naming no repositories against the owner's team and
-// another, unread team rules and several entries of one issuer.
+// domain, entries naming no repositories against the repository owner's
+// team and another (the bundle naming the asker's team for a repository
+// another team owns included), a repository no team or two teams claim,
+// unread team rules and several entries of one issuer.
 func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	bob := contract.InferredSigner{Subject: "bob@acme.com", Issuer: dexIssuer, Class: contract.SignerClassHuman}
 	workload := contract.InferredSigner{Subject: "https://github.com/acme/pg/.github/workflows/p.yml@refs/heads/main", Issuer: dexIssuer, Class: contract.SignerClassHuman}
@@ -301,6 +322,7 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	inTeam := func(team string) map[string][]fleet.TeamMember {
 		return map[string][]fleet.TeamMember{team: {{Issuer: dexIssuer, Subject: `^[^@]+@example\.com$`}}}
 	}
+	tOwns := map[string][]string{"t": {"reg.example/offerings/*"}}
 	repos := func(patterns ...string) fleet.PersonSigner {
 		e := carolEntry
 		e.Repositories = patterns
@@ -308,16 +330,21 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	}
 	policies := map[string]*fleet.DeclarationSignerPolicy{
 		"none": nil, "unread": {Unread: "forbidden"}, "carol": carolPolicy(),
-		"acme":                        {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t")},
-		"anyone, own team":            {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t")},
+		"acme":                        {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns},
+		"anyone, own team":            {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns},
 		"carol for billing":           {Signers: []fleet.PersonSigner{repos("reg.example/billing/*")}},
 		"carol for another domain":    {Signers: []fleet.PersonSigner{repos("other.example/offerings/*")}},
-		"carol, her team owns it":     {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t")},
-		"carol, another team owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("payments")},
-		"carol, teams not read":       {Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden"},
-		"carol, second entry":         {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.example/*/*"}}, repos("reg.example/billing/*"), carolEntry}},
-		"carol, humanGroups":          {Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}},
-		"carol as system users":       {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}},
+		"carol, her team owns it":     {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"), TeamRepositories: tOwns},
+		"carol, another team owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("payments"), TeamRepositories: tOwns},
+		"carol, the bundle names her team, payments owns it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
+			TeamRepositories: map[string][]string{"payments": {"reg.example/offerings/*"}}},
+		"carol, no team claims it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t")},
+		"carol, two teams claim it": {Signers: []fleet.PersonSigner{unscoped}, Teams: inTeam("t"),
+			TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "ops": {"reg.example/*/postgresql"}}},
+		"carol, teams not read": {Signers: []fleet.PersonSigner{unscoped}, TeamsUnread: "forbidden"},
+		"carol, second entry":   {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`, Repositories: []string{"reg.example/*/*"}}, repos("reg.example/billing/*"), carolEntry}},
+		"carol, humanGroups":    {Signers: []fleet.PersonSigner{carolEntry}, HumanGroups: []string{"people"}},
+		"carol as system users": {Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}},
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
 	sources := []string{"rule", "pin", "none", fleet.SignatureSourceOperator}
@@ -385,17 +412,18 @@ func TestDeclarationSigners(t *testing.T) {
 	}
 	// The owner policy's team rules make the team members; with none read,
 	// who belongs to a team is unknown.
-	if why := p.Covers(carol, fleet.DeclarationScope{Team: "t"}); !strings.Contains(why, "no owner policy was read") {
+	if why := p.Covers(carol, fleet.DeclarationScope{Repository: offeringsRepo}); !strings.Contains(why, "no owner policy was read") {
 		t.Errorf("no owner policy = %q", why)
 	}
 	owners := &OwnerPolicy{Teams: map[string][]SignerRule{"t": {{Issuer: dexIssuer, Subject: `^carol@example\.com$`}}},
-		DefaultApprovers: []SignerRule{{Issuer: dexIssuer, Subject: `^.*$`}}}
+		DefaultApprovers: []SignerRule{{Issuer: dexIssuer, Subject: `^.*$`}},
+		TeamRepositories: map[string][]string{"t": {"reg.example/offerings/*"}, "payments": {"reg.example/payments/*"}}}
 	withTeams := DeclarationSigners(ClassPolicy{Signers: p.Signers}, owners, "", "")
-	if why := withTeams.Covers(carol, fleet.DeclarationScope{Team: "t"}); why != "" {
+	if why := withTeams.Covers(carol, fleet.DeclarationScope{Repository: offeringsRepo}); why != "" {
 		t.Errorf("carol in t: %s", why)
 	}
 	// A default approver is no team member, and nor is the owner's DRI.
-	if why := withTeams.Covers(carol, fleet.DeclarationScope{Team: "payments"}); !strings.Contains(why, "no member of team payments") {
+	if why := withTeams.Covers(carol, fleet.DeclarationScope{Repository: "reg.example/payments/db"}); !strings.Contains(why, "no member of team payments") {
 		t.Errorf("carol in payments = %q", why)
 	}
 }

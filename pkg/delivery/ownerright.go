@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -37,11 +38,16 @@ type OwnerPolicy struct {
 	DefaultApprovers []SignerRule            `json:"defaultApprovers,omitempty" doc:"Signers who may set any service owner"`
 	Teams            map[string][]SignerRule `json:"teams,omitempty" doc:"Per team, the signers who count as its members"`
 	EmailIssuers     []string                `json:"emailIssuers,omitempty" doc:"Issuers whose email subjects match an owner's DRI or email contacts"`
+	TeamRepositories map[string][]string     `json:"teamRepositories,omitempty" doc:"Per team, the registry repository patterns (path.Match over host/path) it owns: a person signer entry with no repositories covers an offering only at a repository its person's own team owns"`
 }
 
 // Check refuses a rule with no issuer or a subject pattern that is not pinned,
-// an empty email issuer and more than MaxOwnerPolicyRules rules.
+// an empty email issuer, more than MaxOwnerPolicyRules rules and team
+// repositories that are malformed or claimed by two teams.
 func (p OwnerPolicy) Check() error {
+	if err := checkTeamRepositories(p.TeamRepositories); err != nil {
+		return err
+	}
 	n := len(p.DefaultApprovers)
 	if err := checkSignerRules("default approver", p.DefaultApprovers); err != nil {
 		return err
@@ -62,6 +68,32 @@ func (p OwnerPolicy) Check() error {
 	}
 	if slices.Contains(p.EmailIssuers, "") {
 		return errors.New("emailIssuers holds an empty issuer")
+	}
+	return nil
+}
+
+// checkTeamRepositories refuses an empty or malformed repository pattern
+// and a repository two teams claim: the same pattern, or one pattern that
+// matches the other as written. Patterns that only overlap past that (for
+// example */api and payments/*) are not caught here; the signer policy then
+// finds two owners and covers nothing there.
+func checkTeamRepositories(repos map[string][]string) error {
+	teams := slices.Sorted(maps.Keys(repos))
+	for i, a := range teams {
+		for _, pa := range repos[a] {
+			if _, err := path.Match(pa, ""); pa == "" || err != nil {
+				return fmt.Errorf("teamRepositories of team %s: %q is no repository pattern", a, pa)
+			}
+			for _, b := range teams[i+1:] {
+				for _, pb := range repos[b] {
+					mab, _ := path.Match(pa, pb)
+					mba, _ := path.Match(pb, pa)
+					if !contract.SameTeam(a, b) && (mab || mba) {
+						return fmt.Errorf("teamRepositories: a repository is claimed by both team %s (%q) and team %s (%q)", a, pa, b, pb)
+					}
+				}
+			}
+		}
 	}
 	return nil
 }

@@ -316,7 +316,7 @@ func (pl bindingPlanner) newestAccepted(ctx context.Context, reg publish.Registr
 			}
 			rec, _ := contract.ReadInferredRecord(b.FS) // an unreadable record declares nothing a person accepted
 			how, _, _, why, _ := fleet.OfferingAcceptance(prov.Check(ctx, "oci", contract.OCIScheme+repo+"@"+digest, b.Contract),
-				rec, prov.DeclarationSigners(ctx), fleet.DeclarationScope{Repository: contract.OCIRepository(repo), Team: b.Contract.Service.Owner.Team})
+				rec, prov.DeclarationSigners(ctx), fleet.DeclarationScope{Repository: contract.OCIRepository(repo)})
 			if how != "" {
 				return ""
 			}

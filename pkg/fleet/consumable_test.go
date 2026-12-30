@@ -96,7 +96,7 @@ func csmDeclRev(t *testing.T, asker contract.InferredSigner, prov *BundleProvena
 		Workload: contract.WorkloadService}
 	fsys := fstest.MapFS{"deploy/app.yaml": {Data: []byte(recordManifest)}, contract.InferredRecordFile: {Data: declaredRecord(t, contract.DeclarationDeclared, asker)}}
 	r := ociRev(csmDomain, c, fsys)
-	r.Provenance = prov
+	r.Provenance, r.ResolvedRef = prov, "oci://"+csmDomain+"/pg@"+r.Digest // read where team t owns the repository
 	return r
 }
 

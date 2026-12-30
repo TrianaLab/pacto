@@ -1228,8 +1228,12 @@ reported it).
   The same rule accepts an offering revision a person declared, on the
   provision gate and the consumable list, scoped by the entry: its
   `repositories` patterns name the registry repositories its people may
-  declare offerings at, and an entry with none covers only the offerings
-  owned by a team the person belongs to under the owner policy.
+  declare offerings at, and an entry with none covers only the offerings at
+  a repository the owner policy's `teamRepositories` give to a team the
+  person belongs to. The owner comes from that cluster-held policy, never
+  from the team a bundle names. A repository no team claims is covered by no
+  such entry, two teams claiming one repository make the owner policy
+  unreadable, and an unread owner policy reads as unknown.
   Only a registry read checks signatures, so a hand-over never happens in a
   `--local` fleet or from the Kubernetes source alone. Otherwise the twin stays
   inferred and `INFERRED_LINK_IGNORED` says why and names the fix.

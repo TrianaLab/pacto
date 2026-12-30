@@ -450,7 +450,7 @@ func environmentOfferingNotes(env EnvironmentInput, owner EnvironmentDeclaration
 	}
 	var out []note
 	_, _, reason, why, fix := fleet.OfferingAcceptance(o.Signature, o.Record, o.Declarers,
-		fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref), Team: o.Contract.Service.Owner.Team})
+		fleet.DeclarationScope{Repository: contract.OCIRepository(owner.Offering.Ref)})
 	switch reason {
 	case fleet.ConsumableExcludedNotAccepted:
 		out = append(out, note{Fail, refusal.OfferingNotAccepted, "pacto block plan offering/" + slug + " --start inferred:<ref>", "offering " + slug + " is not accepted: " + why})

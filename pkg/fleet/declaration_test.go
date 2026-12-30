@@ -20,15 +20,17 @@ const (
 var ana = contract.InferredSigner{Subject: anaSubject, Issuer: anaIssuer, Class: contract.SignerClassHuman}
 
 // anaPolicy allows every acme.com person of anaIssuer, each a member of
-// team t under the owner policy, so the entry (no repositories) covers t's
-// offerings.
+// team t under the owner policy, which owns the repositories under
+// reg.acme.io/t and csmDomain, so the entry (no repositories) covers t's
+// offerings there.
 func anaPolicy() *DeclarationSignerPolicy {
 	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
-		Teams: map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}}}
+		Teams:            map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
+		TeamRepositories: map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}}}
 }
 
-// teamT is the scope of an offering team t owns, read nowhere in particular.
-var teamT = DeclarationScope{Team: "t"}
+// teamT is the scope of an offering at a repository team t owns.
+var teamT = DeclarationScope{Repository: "reg.acme.io/t/db"}
 
 // anaSigned is a provenance whose verified signers include ana, a person.
 func anaSigned() *BundleProvenance {

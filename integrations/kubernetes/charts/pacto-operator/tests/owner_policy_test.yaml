@@ -99,6 +99,21 @@ tests:
           path: data["policy.json"]
           value: '{"defaultApprovers":[],"emailIssuers":["https://idp.acme.com"],"teams":{"payments":[{"issuer":"https://github.com/login/oauth","name":"ana","subject":"^ana@acme\\.com$"}]}}'
 
+  - it: TestDeclareTeamRepositoriesRenderInThePolicy
+    template: templates/owner-policy.yaml
+    set:
+      declare.teams:
+        payments:
+          - name: ana
+            issuer: https://github.com/login/oauth
+            subject: ^ana@acme\.com$
+      declare.teamRepositories:
+        payments: [registry.acme.io/payments/*]
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"defaultApprovers":[],"emailIssuers":[],"teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teams":{"payments":[{"issuer":"https://github.com/login/oauth","name":"ana","subject":"^ana@acme\\.com$"}]}}'
+
   - it: TestDeclareFlagsInControllerArgs
     template: templates/deployment.yaml
     set:

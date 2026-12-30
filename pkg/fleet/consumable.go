@@ -238,9 +238,10 @@ func (s *FleetSnapshot) RevisionAcceptance(rev *ContractRevision) (how, publishe
 func (s *FleetSnapshot) DeclarationSigners() *DeclarationSignerPolicy { return s.declarationSigners }
 
 // RevisionScope is what rev is judged for as an offering revision: the
-// repository it was resolved and checked at and its owner team.
+// repository it was resolved and checked at, whose owner the owner policy
+// names (never rev's own owner.team).
 func RevisionScope(rev *ContractRevision) DeclarationScope {
-	return DeclarationScope{Repository: contract.OCIRepository(rev.ResolvedRef), Team: rev.Owner.Team}
+	return DeclarationScope{Repository: contract.OCIRepository(rev.ResolvedRef)}
 }
 
 // noSignatureCheck is why a revision no source checked signatures of is
@@ -266,7 +267,7 @@ func declarationAcceptance(p *BundleProvenance, rec *contract.InferredRecord, po
 		return AcceptanceDeclaration, signer.Subject, exclusion{}
 	case lim.Code == LimitationDeclarationSignerNotAllowed && (policy == nil || policy.Unread != ""):
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixSignerRule}
-	case lim.Code == LimitationDeclarationSignerNotAllowed && policy.teamsUnknown(rec.Declaration.Asker, scope):
+	case lim.Code == LimitationDeclarationSignerNotAllowed && policy.teamsUnknown(rec.Declaration.Asker):
 		return "", "", exclusion{ConsumableExcludedAcceptanceUnknown, lim.Message, fixOwnerPolicy}
 	}
 	return "", "", exclusion{reason: ConsumableExcludedNotAccepted, why: lim.Message}

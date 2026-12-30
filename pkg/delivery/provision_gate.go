@@ -266,7 +266,7 @@ func offeringAcceptance(in PlanInput, r validation.ResolvedConfigRef) (how, reas
 	// ponytail: an unreadable record was refused already (offeringNotes).
 	rec, _ := contract.ReadInferredRecord(r.OfferingFS)
 	how, _, reason, why, fix = fleet.OfferingAcceptance(o.Signature, rec, o.Declarers,
-		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef), Team: r.Offering.Service.Owner.Team})
+		fleet.DeclarationScope{Repository: contract.OCIRepository(r.OfferingRef)})
 	return how, reason, why, fix
 }
 

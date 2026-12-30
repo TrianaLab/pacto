@@ -17,18 +17,21 @@ import (
 // expression a person's whole subject must match and the registry
 // repositories it covers, and the deprecated humanGroups allowlist. Teams
 // is who belongs to each owner team, read from the installation's owner
-// policy (cluster-held, never from a bundle): an entry that names no
-// repositories covers only the offerings of its person's own teams. Unread
-// says why the policy could not be read, TeamsUnread why the teams could
-// not; then no declaration's cluster facts are shown. It is the one signer
-// policy type end to end: approvals (delivery.ApproverIdentity) and
-// declarations read the same fields.
+// policy (cluster-held, never from a bundle), and TeamRepositories the
+// registry repository patterns (path.Match over host/path) each team owns,
+// from the same policy: an entry that names no repositories covers only the
+// offerings at a repository its person's own team owns. Unread says why the
+// policy could not be read, TeamsUnread why the teams could not; then no
+// declaration's cluster facts are shown. It is the one signer policy type
+// end to end: approvals (delivery.ApproverIdentity) and declarations read
+// the same fields.
 type DeclarationSignerPolicy struct {
-	Signers     []PersonSigner
-	HumanGroups []string
-	Teams       map[string][]TeamMember
-	TeamsUnread string
-	Unread      string
+	Signers          []PersonSigner
+	HumanGroups      []string
+	Teams            map[string][]TeamMember
+	TeamRepositories map[string][]string
+	TeamsUnread      string
+	Unread           string
 }
 
 // TeamMember matches one member of an owner team by the OIDC issuer,
@@ -40,12 +43,13 @@ type TeamMember struct {
 }
 
 // DeclarationScope is what an offering revision a person declared is judged
-// for, every fact read by the reader and never taken from the bundle's
-// claims about itself: Repository the registry repository (host/path) its
-// signature was verified at, and Team its owner team.
+// for, read by the reader and never taken from the bundle's claims about
+// itself: Repository the registry repository (host/path) its signature was
+// verified at. Its owner team is the team whose owner policy repositories
+// claim Repository ([DeclarationSignerPolicy.Covers]), never the bundle's
+// owner.team.
 type DeclarationScope struct {
 	Repository string
-	Team       string
 }
 
 // PersonSigner is one issuer whose keyless certificates may sign an
@@ -66,8 +70,8 @@ type PersonSigner struct {
 	// host/path, for example registry.acme.io/payments/*) whose offering
 	// revisions this signer's people may declare: the repository the
 	// signature was verified at, which no bundle can claim. Empty covers
-	// only the offerings owned by a team the person belongs to under the
-	// installation's owner policy ([DeclarationSignerPolicy.Covers]).
+	// only the offerings at a repository the owner policy gives to a team
+	// the person belongs to ([DeclarationSignerPolicy.Covers]).
 	Repositories []string `json:"repositories,omitempty"`
 	// FulcioURL and TimestampURL are where a client gets its certificate
 	// and its signed timestamp.
@@ -131,8 +135,9 @@ func (p *DeclarationSignerPolicy) Allows(s contract.InferredSigner) string {
 // when it may: any entry of s's issuer whose person rule takes s and that
 // covers scope. An entry naming repositories covers a revision verified at
 // a repository one of them matches; an entry naming none covers only a
-// revision whose owner team s belongs to under p.Teams. An unknown
-// repository or team covers nothing.
+// revision at a repository whose owner team (the one team whose
+// p.TeamRepositories claim it) s belongs to under p.Teams. A repository no
+// team claims, or more than one, covers nothing; unread teams are unknown.
 func (p *DeclarationSignerPolicy) Covers(s contract.InferredSigner, scope DeclarationScope) string {
 	return p.judge(s, &scope)
 }
@@ -176,23 +181,32 @@ func (p *DeclarationSignerPolicy) covers(e PersonSigner, s contract.InferredSign
 		}
 		return "the installation signer policy's signers of " + s.Issuer + " cover no repository " + strconv.Quote(scope.Repository)
 	}
+	if p.Teams == nil {
+		return "which team owns repository " + strconv.Quote(scope.Repository) + " is unknown: the installation's owner policy was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")"
+	}
+	var owners []string // in contract.TeamName's one form: one team's two spellings are one owner
+	for t, pats := range p.TeamRepositories {
+		if slices.ContainsFunc(pats, func(pat string) bool { ok, _ := path.Match(pat, scope.Repository); return ok }) {
+			owners = append(owners, contract.TeamName(t))
+		}
+	}
+	slices.Sort(owners)
+	owners = slices.Compact(owners)
 	switch {
-	case scope.Team == "":
-		return "the offering names no owner team, and a signer entry with no repositories covers only its person's own teams"
-	case p.Teams == nil:
-		return "who belongs to team " + scope.Team + " is unknown: the installation's owner policy was not read (" + cmp.Or(p.TeamsUnread, "none was given to this reader") + ")"
-	case !p.member(s, scope.Team):
-		return "the signer is no member of team " + scope.Team + " under the installation's owner policy, and a signer entry with no repositories covers only its person's own teams"
+	case len(owners) != 1 || scope.Repository == "":
+		return "no team of the installation's owner policy claims repository " + strconv.Quote(scope.Repository) + " alone in its teamRepositories, so a signer entry with no repositories covers nothing there"
+	case !p.member(s, owners[0]):
+		return "the signer is no member of team " + owners[0] + ", which owns repository " + strconv.Quote(scope.Repository) + " under the installation's owner policy, and a signer entry with no repositories covers only its person's own teams"
 	}
 	return ""
 }
 
 // teamsUnknown reports whether only an unread owner policy keeps an entry
 // from covering scope for s: an entry of s's issuer takes s as a person and
-// names no repositories, scope names a team and the teams were not read.
-// Unknown is never positive, nor is it a refusal.
-func (p *DeclarationSignerPolicy) teamsUnknown(s contract.InferredSigner, scope DeclarationScope) bool {
-	return p != nil && p.Unread == "" && p.Teams == nil && scope.Team != "" &&
+// names no repositories, and the teams were not read. Unknown is never
+// positive, nor is it a refusal.
+func (p *DeclarationSignerPolicy) teamsUnknown(s contract.InferredSigner) bool {
+	return p != nil && p.Unread == "" && p.Teams == nil &&
 		slices.ContainsFunc(p.Signers, func(e PersonSigner) bool {
 			return e.Issuer == s.Issuer && len(e.Repositories) == 0 && e.Person(s.Subject, p.HumanGroups) == ""
 		})

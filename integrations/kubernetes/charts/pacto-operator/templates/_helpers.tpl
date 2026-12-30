@@ -112,7 +112,9 @@ upgraded with --reuse-values from 6.x has no declare key.
 {{- $approvers := dig "defaultApprovers" "bootstrap" list $d | default list }}
 {{- $teams := dig "teams" dict $d | default dict }}
 {{- if or $approvers $teams }}
-{{- dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) | toJson }}
+{{- $p := dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) }}
+{{- with dig "teamRepositories" dict $d }}{{ $_ := set $p "teamRepositories" . }}{{ end }}
+{{- $p | toJson }}
 {{- end }}
 {{- end }}
 

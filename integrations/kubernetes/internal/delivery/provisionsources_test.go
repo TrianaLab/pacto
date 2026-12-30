@@ -82,19 +82,20 @@ func TestPublishersOfferingsJudgeAPersonsDeclaration(t *testing.T) {
 	ref := "oci://" + w.host + "/payments@" + person
 	rec := &contract.InferredRecord{Format: contract.InferredRecordFormat, Declaration: &contract.InferredDeclaration{State: contract.DeclarationDeclared,
 		Asker: contract.InferredSigner{Subject: "dana@example.com", Issuer: "https://accounts.google.com", Class: contract.SignerClassHuman}}}
-	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Team: "payments"}
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments"}
 	o := w.p.Offerings(t.Context(), []string{ref})[0]
 	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); reason != fleet.ConsumableExcludedNotAccepted || !strings.Contains(why, "lists no issuer") {
 		t.Errorf("no person signers: %s %s", reason, why)
 	}
 	w.p.Identities = delivery.ClassPolicy{Signers: []delivery.PersonSigner{{Issuer: "https://accounts.google.com", Subjects: `[^@]+@example\.com`}}}
-	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"payments": {{Issuer: "https://accounts.google.com", Subject: `^dana@example\.com$`}}}}
+	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{"payments": {{Issuer: "https://accounts.google.com", Subject: `^dana@example\.com$`}}},
+		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}, "platform": {w.host + "/platform/*"}}}
 	o = w.p.Offerings(t.Context(), []string{ref})[0]
 	if how, who, reason, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope); how != fleet.AcceptanceDeclaration || who != "dana@example.com" {
 		t.Errorf("a covered person's declaration: %q %q %s %s", how, who, reason, why)
 	}
 	// An entry naming no repositories covers only her own team's offerings.
-	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: scope.Repository, Team: "platform"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
+	if how, _, reason, _, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, fleet.DeclarationScope{Repository: w.host + "/platform/db"}); how != "" || reason != fleet.ConsumableExcludedNotAccepted {
 		t.Errorf("another team's offering: %q %s", how, reason)
 	}
 }
@@ -117,9 +118,9 @@ func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
 		}
 	}
 	write(ids, `{"signers":[{"issuer":"https://accounts.google.com","subjects":"[^@]+@example\\.com"}]}`)
-	write(owners, `{"teams":{"payments":[{"issuer":"https://accounts.google.com","subject":"^dana@example\\.com$"}]}}`)
+	write(owners, `{"teams":{"payments":[{"issuer":"https://accounts.google.com","subject":"^dana@example\\.com$"}]},"teamRepositories":{"payments":["`+w.host+`/payments"]}}`)
 	w.p.IdentitiesFile, w.p.OwnerPolicyFile = ids, owners
-	scope := fleet.DeclarationScope{Repository: w.host + "/payments", Team: "payments"}
+	scope := fleet.DeclarationScope{Repository: w.host + "/payments"}
 	judge := func() (string, string) {
 		o := w.p.Offerings(t.Context(), []string{ref})[0]
 		how, _, _, why, _ := fleet.OfferingAcceptance(o.Signature, rec, o.Declarers, scope)
@@ -128,7 +129,7 @@ func TestPublishersOfferingsReadTheMountedPoliciesAgain(t *testing.T) {
 	if how, why := judge(); how != fleet.AcceptanceDeclaration {
 		t.Fatalf("dana in the mounted policies: %q %s", how, why)
 	}
-	write(owners, `{"teams":{"payments":[]}}`)
+	write(owners, `{"teams":{"payments":[]},"teamRepositories":{"payments":["`+w.host+`/payments"]}}`)
 	if how, why := judge(); how != "" || !strings.Contains(why, "no member of team payments") {
 		t.Fatalf("dana removed from her team: %q %s", how, why)
 	}

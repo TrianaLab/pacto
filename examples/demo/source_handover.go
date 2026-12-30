@@ -48,11 +48,12 @@ const handoverManifest = "kind: Deployment\nmetadata:\n  name: invoices\n"
 // every example.com person of the demo's simulated sign-in may claim an
 // external system in the tab.
 func demoHandoverSigners() *fleet.DeclarationSignerPolicy {
-	// dana belongs to team-storage under the owner policy, so the entry
-	// (no repositories) covers the objectstore offering her team owns.
+	// dana belongs to team-storage under the owner policy, which owns the
+	// objectstore repository, so the entry (no repositories) covers it.
 	return &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: handoverIssuer, Subjects: `[^@]+@acme\.example`},
 		{Issuer: demoSignIssuer, Subjects: `[^@]+@example\.com`}},
-		Teams: map[string][]fleet.TeamMember{"team-storage": {{Issuer: handoverIssuer, Subject: "^" + regexp.QuoteMeta(demoObjectstoreAsker) + "$"}}}}
+		Teams:            map[string][]fleet.TeamMember{"team-storage": {{Issuer: handoverIssuer, Subject: "^" + regexp.QuoteMeta(demoObjectstoreAsker) + "$"}}},
+		TeamRepositories: map[string][]string{"team-storage": {contract.OCIRepository(demoRegistry + "objectstore")}}}
 }
 
 // demoHandover is a person declaring a running workload: the invoices

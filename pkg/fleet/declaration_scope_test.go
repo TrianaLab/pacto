@@ -27,7 +27,7 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 		"other.io/billing/db":         false,
 		"":                            false,
 	} {
-		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo, Team: "billing"})
+		how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), scoped, DeclarationScope{Repository: repo})
 		if (how == AcceptanceDeclaration) != want || (!want && reason != ConsumableExcludedNotAccepted) {
 			t.Errorf("%q: %q %q %q", repo, how, reason, why)
 		}
@@ -41,21 +41,36 @@ func TestDeclarationScopedByRepository(t *testing.T) {
 }
 
 // TestDeclarationEmptyScopeCoversOwnTeamOnly: a signer entry naming no
-// repositories covers only the offerings whose owner team the person
-// belongs to under the installation's owner policy, never every service
-// (attack: any covered person declares another team's offering). An
-// offering naming no team is covered by no such entry, and an unread owner
-// policy is unknown, never accepted.
+// repositories covers only the offerings at a repository the owner policy
+// gives to a team the person belongs to, never every service (attack: any
+// covered person declares another team's offering) and never by the
+// bundle's own owner.team, which the scope does not carry. A repository no
+// team claims, or two teams claim, is covered by no such entry, and an
+// unread owner policy is unknown, never accepted.
 func TestDeclarationEmptyScopeCoversOwnTeamOnly(t *testing.T) {
 	p := anaPolicy()
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db", Team: "payments"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
+	p.TeamRepositories["payments"] = []string{"reg.acme.io/x/*"}
+	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: "reg.acme.io/x/payments-db"}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no member of team payments") {
 		t.Fatalf("another team's offering: %q %q %q", how, reason, why)
 	}
-	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Team: "t"}); how != AcceptanceDeclaration || who != anaSubject {
+	if how, who, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration || who != anaSubject {
 		t.Fatalf("her own team's offering: %q %q %q", how, who, why)
 	}
-	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names no owner team") {
-		t.Fatalf("an offering with no team: %q %q %q", how, reason, why)
+	for name, repo := range map[string]string{"no repository": "", "unclaimed": "reg.acme.io/ops/db"} {
+		if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, DeclarationScope{Repository: repo}); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "no team of the installation's owner policy claims") {
+			t.Fatalf("%s: %q %q %q", name, how, reason, why)
+		}
+	}
+	// One team under a second spelling is still one owner.
+	p.TeamRepositories["team-t"] = []string{"reg.acme.io/t/*"}
+	if how, _, _, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != AcceptanceDeclaration {
+		t.Fatalf("one team, two spellings: %q %q", how, why)
+	}
+	// Patterns that overlap past the owner policy's parse check name two
+	// owners: none is guessed.
+	p.TeamRepositories["ops"] = []string{"reg.acme.io/*/db"}
+	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), p, teamT); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "alone") {
+		t.Fatalf("two owners: %q %q %q", how, reason, why)
 	}
 	unread := &DeclarationSignerPolicy{Signers: p.Signers, TeamsUnread: "forbidden"}
 	if how, _, reason, why, fix := OfferingAcceptance(anaSigned(), anaDeclared(ana), unread, teamT); how != "" || reason != ConsumableExcludedAcceptanceUnknown || !strings.Contains(why, "forbidden") || fix != fixOwnerPolicy {
@@ -139,18 +154,17 @@ func TestDeclarationNeedsTheReadersPerson(t *testing.T) {
 }
 
 // TestRevisionScopeIsTheReadersFacts: a snapshot revision is judged for
-// the repository it was resolved at and its owner team, under the signer
+// the repository it was resolved at, under the signer
 // policy the snapshot was built with.
 func TestRevisionScopeIsTheReadersFacts(t *testing.T) {
 	p := anaPolicy()
 	rev := csmDeclRev(t, ana, anaSigned())
-	rev.ResolvedRef = "oci://" + csmDomain + "/pg@" + rev.Digest
 	q := csmFleet(t, p, rev)
 	if q.snap.DeclarationSigners() != p {
 		t.Fatal("the snapshot's signer policy")
 	}
 	for _, rev := range q.snap.Revisions {
-		if sc := RevisionScope(rev); sc.Team != "t" || sc.Repository != csmDomain+"/pg" {
+		if sc := RevisionScope(rev); sc.Repository != csmDomain+"/pg" {
 			t.Errorf("scope = %+v of %s", sc, rev.ResolvedRef)
 		}
 	}

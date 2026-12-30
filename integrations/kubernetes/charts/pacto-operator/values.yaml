@@ -1295,8 +1295,9 @@ delivery:
     # at both ends, for example `[^@]+@acme\.com`), `repositories` (registry repository patterns,
     # path.Match over host/path such as `registry.acme.io/payments/*`, whose offering revisions these
     # people may declare, matched against the repository the signature was verified at; with none, the
-    # entry covers only offerings owned by a team the person belongs to under the owner policy's team
-    # rules; every entry of an issuer counts), `fulcioURL`, `timestampURL` and `trustedRoot` (the Sigstore
+    # entry covers only offerings at a repository `declare.teamRepositories` gives to a team the person
+    # belongs to under the owner policy's team rules, never the team a bundle names, and nothing at a
+    # repository no team claims; every entry of an issuer counts), `fulcioURL`, `timestampURL` and `trustedRoot` (the Sigstore
     # trusted_root.json the certificate chains to). Empty, keyless approvals never count and the
     # CLI records Approvals in the cluster. With a registry, these signers also verify a published
     # settings declaration, agent-access grant or adoption step, with delivery off too. Privacy: public-good Fulcio logs every certificate,
@@ -1549,6 +1550,11 @@ declare:
   # -- Per team, the signers who count as its members, as `team: [{name, issuer, subject}]`. A signing
   # certificate carries no groups, so without a rule only the owner's DRI or email contacts count
   teams: {}
+  # -- Per team, the registry repository patterns it owns, as `team: [pattern]` (path.Match over
+  # host/path, for example `registry.acme.io/payments/*`). A person signer entry with no `repositories`
+  # covers an offering only at a repository its person's own team owns here; the team a bundle names
+  # never counts. Two teams claiming one repository are refused and the owner policy reads as unread
+  teamRepositories: {}
   # -- Issuers whose email subjects match an owner's DRI or email contacts. Empty uses
   # `https://accounts.google.com`, `https://github.com/login/oauth` and `https://login.microsoftonline.com`
   emailIssuers: []
