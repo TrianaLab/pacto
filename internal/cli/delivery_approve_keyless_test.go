@@ -124,7 +124,7 @@ func (e *keylessEnv) run(t *testing.T, args ...string) (string, string, error) {
 	out, errOut := &strings.Builder{}, &strings.Builder{}
 	cmd.SetOut(out)
 	cmd.SetErr(errOut)
-	cmd.SetArgs(append([]string{"approve", "-n", "prod", "held"}, args...))
+	cmd.SetArgs(append([]string{"approve", "--decision", "approve", "-n", "prod", "held"}, args...))
 	err := cmd.Execute()
 	return out.String(), errOut.String(), err
 }

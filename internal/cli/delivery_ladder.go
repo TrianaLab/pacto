@@ -36,8 +36,8 @@ func newDeliveryLadderCommand(v *viper.Viper, d deps) *cobra.Command {
 	confirm := &cobra.Command{
 		Use:   "confirm",
 		Short: "Confirm the installation ladder Pacto proposes, signed as you",
-		Long: "Confirm the installation ladder Pacto proposes: you sign it as yourself, and the promoter then creates Stages for the confirmed rungs. " +
-			"The ladder is the chart value delivery.environments.ladder plus the rungs Pacto proposes from namespaces and cluster names, " +
+		Long: "Confirm the installation ladder Pacto proposes: you sign it as yourself, and the promoter then creates Stages for the confirmed steps. " +
+			"The ladder is the chart value delivery.environments.ladder plus the steps Pacto proposes from namespaces and cluster names, " +
 			"each a leaf that takes its versions from the registry. pacto delivery inbox shows the proposal and its digest. " +
 			"The command signs keyless after a fresh login in your browser and records the confirmation in the approvals repository the promoter reads. " +
 			"You need approve on environmentladders.delivery.pacto.trianalab.io in the cluster, granted to your user (" + ladderGrant + "); " +
@@ -52,7 +52,7 @@ func newDeliveryLadderCommand(v *viper.Viper, d deps) *cobra.Command {
 		},
 	}
 	confirm.Flags().String("proposal", "", "the proposal digest pacto delivery inbox showed you; nothing is signed when the proposal changed since")
-	confirm.Flags().StringArray("drop", nil, "a proposed rung to leave out, repeatable; Pacto never proposes it again")
+	confirm.Flags().StringArray("drop", nil, "a proposed step to leave out, repeatable; Pacto never proposes it again")
 	confirm.Flags().String("issuer", "", "the approver signer's OIDC issuer, when the installation lists several")
 	confirm.Flags().Bool("create-namespaces", false, "also let Pacto create the namespaces it waits to place services in; you sign the list you can read")
 	cmd.AddCommand(confirm)

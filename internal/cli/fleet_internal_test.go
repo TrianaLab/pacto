@@ -159,7 +159,7 @@ func TestSharedFleetFlagTypesAreConsistent(t *testing.T) {
 	}
 }
 
-// TestMiraSourceFlagReachesFleetOptions pins --mira-source on every surface that
+// TestMiraSourceFlagReachesFleetOptions pins --service-map-source on every surface that
 // shares the fleet source flags: fleet, mcp and impact declare it, and
 // fleetOptions hands each value to the Mira source.
 func TestMiraSourceFlagReachesFleetOptions(t *testing.T) {
@@ -169,12 +169,12 @@ func TestMiraSourceFlagReachesFleetOptions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("find %v: %v", path, err)
 		}
-		if cmd.Flag("mira-source") == nil {
-			t.Errorf("pacto %v does not declare --mira-source", path)
+		if cmd.Flag("service-map-source") == nil {
+			t.Errorf("pacto %v does not declare --service-map-source", path)
 		}
 	}
 	search, _, _ := root.Find([]string{"fleet", "search"})
-	if err := search.ParseFlags([]string{"--mira-source", "http://a:4318", "--mira-source", "http://b:4318"}); err != nil {
+	if err := search.ParseFlags([]string{"--service-map-source", "http://a:4318", "--service-map-source", "http://b:4318"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := fleetOptions(search).MiraURLs; !slices.Equal(got, []string{"http://a:4318", "http://b:4318"}) {

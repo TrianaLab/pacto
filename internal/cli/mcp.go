@@ -62,7 +62,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 			"With --fleet, the server exposes the read-only operational-graph query tools " +
 			"over a fleet snapshot, rebuilt when a call arrives 30 seconds or more after the last rebuild attempt. " +
 			"With --dashboard-url their answers link each entity to its page on that dashboard. The shared fleet source flags (--local, --target-state, " +
-			"--evidence-url, --traces, --mira-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose " +
+			"--evidence-url, --traces, --service-map-source, --backstage-url, --oci, --cache, --k8s, --namespace and --freshness) compose " +
 			"that snapshot and are read in --fleet mode only, except --backstage-url: pacto_block_plan also reads it in any mode to accept a software template that catalog lists " +
 			"as a golden path (kind golden-path, start inferred <namespace>/<name>). Over stdio pacto_block_plan, pacto_block_publish and pacto_block_test also verify " +
 			"the signatures of block imports and catalogs with --trusted-root, as pacto block plan --trusted-root does, so a private Sigstore root gives the same digest on both. " +
@@ -644,7 +644,7 @@ var errReviewNeedsFleet = errors.New("--review needs --fleet: only the fleet too
 // before any source is built.
 // fleetSourceFlags are the flags that name where a fleet is read from: any of
 // them, or --registry, serves the fleet reads without --fleet.
-var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci", "cache", "k8s", "context", "detected", "target-snapshot", "discover", "index"}
+var fleetSourceFlags = []string{"target-state", "tf-state", "evidence-url", "service-map-source", "backstage-url", "opencost", "traces", "oci", "cache", "k8s", "context", "detected", "target-snapshot", "discover", "index"}
 
 // fleetTurnedOnBy is the annotation impliedFleet records the flag that
 // turned on --fleet under.

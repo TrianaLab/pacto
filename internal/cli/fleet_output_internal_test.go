@@ -424,7 +424,7 @@ func TestPrintResourcesHiddenProviders(t *testing.T) {
 
 func TestPrintResourcesConsumptionNotReported(t *testing.T) {
 	out := printedResources(resourcesFixture())
-	want := "    usage production: not reported by any provider; for live signals ask Mira (query_metric)\n"
+	want := "    usage production: not reported by any provider; for live signals ask the SLO or service-map source (query_metric)\n"
 	if strings.Count(out, want) != 2 {
 		t.Errorf("resources lack %q twice:\n%s", want, out)
 	}

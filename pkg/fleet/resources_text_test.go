@@ -65,7 +65,7 @@ func TestResourceLines(t *testing.T) {
 		"requested values may be missing: the configurations list was cut",
 		"production db  Unknown (reported Ready)  aws  unsigned  asOf 2026-11-01T10:00:00Z: stale",
 		"-  Ready  signed  expires 2026-11-01T10:00:00Z",
-		"usage: not reported by any provider; for live signals ask Mira (query_metric)",
+		"usage: not reported by any provider; for live signals ask the SLO or service-map source (query_metric)",
 		"usage production: unknown: the usage report is not signed (reported cost 1 USD/P1M, unsigned)",
 		"usage: unknown: disagree (a, b)",
 	}

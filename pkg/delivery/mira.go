@@ -34,7 +34,7 @@ const (
 )
 
 // errMiraCap is a count that reached the paging ceiling.
-var errMiraCap = fmt.Errorf("more than %s, more than the gate counts exactly through Mira's query API; narrow the filter", words.Count(miraPageSize*miraMaxPages, "span", "spans"))
+var errMiraCap = fmt.Errorf("more than %s, more than the gate counts exactly through the SLO source's query API; narrow the filter", words.Count(miraPageSize*miraMaxPages, "span", "spans"))
 
 // spanKinds are OpenTelemetry's span kinds as Mira stores them; any counts
 // every span.
@@ -130,7 +130,7 @@ func parseMiraParams(p map[string]string) (miraParams, error) {
 		"latencyThreshold": duration(&out.latencyThreshold),
 		"where": func(s string) error {
 			if err := json.Unmarshal([]byte(s), &out.where); err != nil {
-				return errors.New("must be a JSON list of Mira terms")
+				return errors.New("must be a JSON list of SLO source terms")
 			}
 			return nil
 		},
@@ -188,7 +188,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 		total, err = m.count(ctx, base)
 	}
 	if err != nil {
-		v.Message = "reading spans from Mira: " + refusal.Cause(ctx, err)
+		v.Message = "reading spans from the SLO source: " + refusal.Cause(ctx, err)
 		return v
 	}
 	c["spans"] = strconv.Itoa(total)
@@ -200,7 +200,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 	c["errorQuery"] = errQ.String()
 	errs, err := m.count(ctx, errQ)
 	if err != nil {
-		v.Message = "reading failed spans from Mira: " + refusal.Cause(ctx, err)
+		v.Message = "reading failed spans from the SLO source: " + refusal.Cause(ctx, err)
 		return v
 	}
 	c["errors"] = strconv.Itoa(errs)
@@ -212,7 +212,7 @@ func (m Mira) Check(ctx context.Context, in GateInput, params map[string]string)
 		c["maxLatencyRatio"] = strconv.FormatFloat(p.maxLatencyRatio, 'f', -1, 64)
 		slow, err := m.count(ctx, slowQ)
 		if err != nil {
-			v.Message = "reading slow spans from Mira: " + refusal.Cause(ctx, err)
+			v.Message = "reading slow spans from the SLO source: " + refusal.Cause(ctx, err)
 			return v
 		}
 		c["slow"] = strconv.Itoa(slow)

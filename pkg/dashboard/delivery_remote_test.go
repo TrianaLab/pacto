@@ -139,7 +139,7 @@ func TestInboxRemoteItemReadOnlyWithNext(t *testing.T) {
 	held := inbox["held"].([]any)
 	expect(t, strings.Join(clustersIn(held), ",") == ",,"+euID, "held %v", held)
 	last := held[2].(map[string]any)
-	expect(t, last["readOnly"] == true && last["next"] == "kubectl config use-context arn:eu && pacto delivery approve for-checkout -n prod" &&
+	expect(t, last["readOnly"] == true && last["next"] == "kubectl config use-context arn:eu && pacto delivery approve for-checkout -n prod --decision approve" &&
 		last["service"] == "payments", "a remote item only reads and says how to act there: %v", last)
 	for _, h := range held[:2] {
 		m := h.(map[string]any)
@@ -284,7 +284,7 @@ func TestRemoteWritesRefuse(t *testing.T) {
 	for _, c := range []struct{ method, path, next string }{
 		{http.MethodPost, "plan?cluster=" + euID, use + "pacto delivery plan --stage payments -n prod"},
 		{http.MethodPost, "operations?cluster=" + euID, use + "pacto delivery propose --stage payments -n prod"},
-		{http.MethodPost, "operations/prod/for-checkout/decision?cluster=" + euID, use + "pacto delivery approve for-checkout -n prod"},
+		{http.MethodPost, "operations/prod/for-checkout/decision?cluster=" + euID, use + "pacto delivery approve for-checkout -n prod --decision approve"},
 		{http.MethodDelete, "operations/prod/for-checkout?cluster=" + euID, use + "pacto delivery cancel for-checkout -n prod"},
 		{http.MethodDelete, "operations/prod/op?cluster=h-uid", "pacto delivery cancel op -n prod (in cluster h-uid)"},
 	} {

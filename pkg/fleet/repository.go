@@ -38,7 +38,7 @@ const pactoActionsPrefix = "https://github.com/trianalab/pacto-actions/"
 
 // CallerOldNextStep is what a repository on the retired pacto-actions does
 // next: move to the caller pacto ci init writes.
-const CallerOldNextStep = "move to trianalab/pacto@v5"
+const CallerOldNextStep = "run pacto ci init, which writes the trianalab/pacto caller"
 
 // The callers of a repository's CI (see [RepositoryFacts.Caller]).
 const (

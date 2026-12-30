@@ -178,12 +178,10 @@ func docAnchors(md string) []string {
 // TestRootHelpIsOneScreen (product review #706, section 4.4, finding C3):
 // root help opens with the promise, then lists the six Start commands
 // under "Start here", every visible top-level command sits in See, Gate or
-// Deliver (or the gaps file names it for W6), and its line count stays at
-// most rootHelpLines, a ratchet W6 lowers to 45 as the merges land.
+// Deliver (or Also, for the utilities), and its line count stays at most
+// rootHelpLines (W6).
 func TestRootHelpIsOneScreen(t *testing.T) {
-	// measured at W0c (74), plus pacto bootstrap and the no-installation
-	// line the C.1 merge (D11) added
-	const rootHelpLines = 77
+	const rootHelpLines = 45
 	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
 	var out strings.Builder
 	root.SetOut(&out)

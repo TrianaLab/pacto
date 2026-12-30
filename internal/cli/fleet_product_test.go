@@ -296,7 +296,7 @@ func TestFleetEntityServiceText(t *testing.T) {
 		t.Fatalf("entity service: %v", err)
 	}
 	if !strings.Contains(out, "Resources:\n  postgresql (offering postgresql) via dependency, range satisfied\n    owner infra-data, availability unknown\n    production  Ready  rds db-1  unsigned  asOf ") ||
-		!strings.Contains(out, "    usage: not reported by any provider; for live signals ask Mira (query_metric)\n") ||
+		!strings.Contains(out, "    usage: not reported by any provider; for live signals ask the SLO or service-map source (query_metric)\n") ||
 		!strings.Contains(out, "  "+fleet.ResourceActionsNote+"\n") ||
 		!strings.Contains(out, "Run with --output-format json for the full detail") {
 		t.Errorf("service text:\n%s", out)

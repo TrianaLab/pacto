@@ -56,7 +56,7 @@ func newImpactCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder
 			"$PACTO_RUNNING_REGISTRIES.\n\n" +
 			"With --unavailable, --removed or --regressed, impact answers what happens if that " +
 			"service becomes unavailable, is removed or a revision of it regressed. --unavailable and --removed " +
-			"also take offering:<name>, which asks the same of every service that provides the platform offering. Consumers are " +
+			"also take offering:<name>, which asks the same of every service that provides the offering. Consumers are " +
 			"graded breaks (every edge on their path is required), may degrade (an optional edge) " +
 			"or unknown. The gate is unverified (exit 2) when anything depends on the service and " +
 			"clear (exit 0) only when the complete snapshot shows nothing does. --regressed with an " +

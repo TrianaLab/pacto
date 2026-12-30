@@ -250,7 +250,8 @@ func TestDashDeliveryDescribeCache(t *testing.T) {
 // PACTO_DASHBOARD_* property is a bound flag (or one of the env-only settings),
 // and the delivery settings are in it.
 func TestDashboardConfigSchemaMatchesTheFlags(t *testing.T) {
-	cmd := newDashboardCommand(app.NewService(nil, nil), viper.New(), "test", defaultDeps())
+	// through the root, whose flag names keep the merged ones (tasks.FlagMerges)
+	cmd := mustFind(newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps()), "dashboard")
 	data, err := dashboard.ExportConfigSchema()
 	if err != nil {
 		t.Fatal(err)

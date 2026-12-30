@@ -163,18 +163,18 @@ func miraPartial(m miraMap, unattributed int) string {
 		clauses = append(clauses, fmt.Sprintf("the read stopped at %s", words.Count(miraMaxSpans, "span", "spans")))
 	}
 	if m.Map.Unresolved > 0 {
-		clauses = append(clauses, fmt.Sprintf("%s a parent Mira could not resolve", words.Count(m.Map.Unresolved, "span", "spans", "has", "have")))
+		clauses = append(clauses, fmt.Sprintf("%s a parent the service-map source could not resolve", words.Count(m.Map.Unresolved, "span", "spans", "has", "have")))
 	}
 	if unattributed > 0 {
 		clauses = append(clauses, fmt.Sprintf("%s not attributable to a named service", words.Count(unattributed, "call", "calls", "is", "are")))
 	}
 	if len(m.Map.Nodes) == 0 {
-		clauses = append(clauses, "Mira returned no spans in the last 15 minutes")
+		clauses = append(clauses, "the service-map source returned no spans in the last 15 minutes")
 	}
 	if len(clauses) == 0 {
 		return ""
 	}
-	return "Mira's service map is incomplete: " + strings.Join(clauses, "; ")
+	return "the service map is incomplete: " + strings.Join(clauses, "; ")
 }
 
 // CheckSourceURL accepts an http(s) URL with a host and no userinfo, query

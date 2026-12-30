@@ -103,8 +103,8 @@ func parseOpenCost(values []string) ([]fleetsrc.OpenCostSpec, error) {
 func newFleetCostCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "cost",
-		Short: "Show actual spend by service, owner, offering or environment",
-		Long: "Shows the actual spend the cost sources (--opencost) read over their window, attributed through the " +
+		Short: "Show cost by service, owner, offering or environment",
+		Long: "Shows the cost the cost sources (--opencost) read over their window, attributed through the " +
 			"pacto.trianalab.io service, block and environment labels, most expensive first. Each figure keeps the " +
 			"currency its source declares: amounts in two currencies are shown apart and never added or converted. " +
 			"Spend whose label names no service is unattributed, idle capacity is shown apart, and cloud-managed cost " +

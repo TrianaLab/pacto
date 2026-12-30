@@ -460,7 +460,7 @@ func TestDashboardMiraSourcesFromEnv(t *testing.T) {
 func TestDashboardRejectsBadMiraSource(t *testing.T) {
 	isolateHost(t)
 	_, err := runDashboard(t, app.NewService(nil, nil), viper.New(),
-		t.TempDir(), "--port", "0", "--mira-source", "ftp://x")
+		t.TempDir(), "--port", "0", "--service-map-source", "ftp://x")
 	if err == nil || !strings.Contains(err.Error(), `scheme "ftp" is not http or https`) {
 		t.Fatalf("err = %v, want the CheckSourceURL refusal", err)
 	}

@@ -87,7 +87,7 @@ func (s *Service) declaredEnvironment(ctx context.Context, e *CIEnvironment, hub
 	if hub != nil && slices.Contains(hub.Rungs, e.Name) {
 		return nil
 	}
-	why := "no bundle of this run, newest accepted revision in " + cmp.Or(registry, "no registry") + " or ladder rung declares environment " + e.Name
+	why := "no bundle of this run, newest accepted revision in " + cmp.Or(registry, "no registry") + " or ladder step declares environment " + e.Name
 	if registry != "" {
 		snap, err := s.environmentFleet(ctx, registry, "")
 		switch {
@@ -100,7 +100,7 @@ func (s *Service) declaredEnvironment(ctx context.Context, e *CIEnvironment, hub
 		}
 	}
 	if hub == nil {
-		why += " (no hub was read, so no ladder rung)"
+		why += " (no hub was read, so no ladder step)"
 	}
 	return refusal.New(refusal.EnvironmentNotDeclared, "--environment", why).WithCLI(ciEnvironmentNext)
 }

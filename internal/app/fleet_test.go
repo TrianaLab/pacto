@@ -691,7 +691,7 @@ func TestConsumerSourcesOrder(t *testing.T) {
 	}
 	want := []string{
 		"--root oci://r.example/acme/web:1.0.0", "--oci r.example/acme/api:1.0.0", "--cache", "--k8s (namespace a,b)",
-		"--evidence-url https://e.example/ (redacted)", "--mira-source https://m.example", "--target-state t.yaml", "--traces traces.json",
+		"--evidence-url https://e.example/ (redacted)", "--service-map-source https://m.example", "--target-state t.yaml", "--traces traces.json",
 	}
 	if got := all.ConsumerSources(); !slices.Equal(got, want) {
 		t.Fatalf("got %q\nwant %q", got, want)

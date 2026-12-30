@@ -1,10 +1,10 @@
 package ci
 
 import (
+	"encoding/json"
 	"maps"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -87,16 +87,40 @@ func TestCallerPinsTheReleaseCommit(t *testing.T) {
 	}
 }
 
-func TestCallerDevBuildPinsTheMajor(t *testing.T) {
+// TestActionPinIsPublished (product review #706, M1): a development build
+// pins the newest published release, release/release-manifest.json's
+// units.cli.tag (no major tag exists), says while that release lacks
+// action.yml, and apply-release-plan.mjs moves the pin with each release.
+func TestActionPinIsPublished(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("..", "..", "release", "release-manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m struct {
+		Units map[string]struct{ Tag string } `json:"units"`
+	}
+	if err := json.Unmarshal(raw, &m); err != nil || m.Units["cli"].Tag != PublishedTag {
+		t.Fatalf("PublishedTag %q, units.cli.tag %q (%v)", PublishedTag, m.Units["cli"].Tag, err)
+	}
 	for _, b := range []Build{
 		dev,
 		{Version: "v4.6.1-rc.1", Commit: release.Commit}, // a pre-release
 		{Version: "v4.6.1", Commit: "abc"},               // no full commit
 		{Version: "4.6.1", Commit: release.Commit},       // no v
 	} {
-		if got := b.ActionRef(); got != "trianalab/pacto@"+moduleMajor || !regexp.MustCompile(`^v[0-9]+$`).MatchString(moduleMajor) {
+		if got := b.ActionRef(); got != "trianalab/pacto@"+PublishedTag {
 			t.Errorf("%+v: %q", b, got)
 		}
+		if (b.PinNote() != "") == publishedTagHasAction {
+			t.Errorf("%+v: note %q while the release has action.yml %v", b, b.PinNote(), publishedTagHasAction)
+		}
+	}
+	if release.PinNote() != "" {
+		t.Errorf("a release build pins its own commit, which holds action.yml: %q", release.PinNote())
+	}
+	script, err := os.ReadFile(filepath.Join("..", "..", "release", "scripts", "apply-release-plan.mjs"))
+	if err != nil || !strings.Contains(string(script), "const rel = 'internal/ci/caller.go';") {
+		t.Errorf("apply-release-plan.mjs does not move PublishedTag (%v)", err)
 	}
 }
 
@@ -114,8 +138,8 @@ func TestCallerGitLabPinsLikeTheAction(t *testing.T) {
 	const raw = "https://raw.githubusercontent.com/trianalab/pacto/"
 	for b, want := range map[Build]string{
 		release: raw + release.Commit + "/integrations/gitlab/pacto.yml",
-		dev:     raw + moduleMajor + "/integrations/gitlab/pacto.yml",
-		{Version: "v4.6.1-rc.1", Commit: release.Commit}: raw + moduleMajor + "/integrations/gitlab/pacto.yml",
+		dev:     raw + PublishedTag + "/integrations/gitlab/pacto.yml",
+		{Version: "v4.6.1-rc.1", Commit: release.Commit}: raw + PublishedTag + "/integrations/gitlab/pacto.yml",
 	} {
 		_, content := Caller("gitlab", b)
 		if got := b.GitLabIncludeURL(); got != want || content != "include:\n  - remote: "+want+"\n" || strings.Contains(content, "pacto-actions") {

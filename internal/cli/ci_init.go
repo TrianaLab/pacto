@@ -107,6 +107,9 @@ func runCIInit(cmd *cobra.Command, dir string, b ci.Build) (*ciInitResult, error
 	if platform == "github" {
 		res.Notes = []string{rekorNote}
 	}
+	if n := b.PinNote(); n != "" {
+		res.Notes = append(res.Notes, n)
+	}
 	if dry, _ := cmd.Flags().GetBool("dry-run"); dry || exists && bytes.Equal(old, next) {
 		return res, nil
 	}

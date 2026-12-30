@@ -30,8 +30,8 @@ import (
 func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "entities [text]",
-		Short: "List services, owners, business domains, platform offerings or any other entity kind",
-		Long: "Lists services, owners, business domains and platform offerings one page at a time, or the one --kind you name. " +
+		Short: "List services, owners, business domains, offerings or any other entity kind",
+		Long: "Lists services, owners, business domains and offerings one page at a time, or the one --kind you name. " +
 			"A filter that applies to one kind only (--readiness, --scope, --source-kind, --source-health) lists that kind when --kind is empty. " +
 			"Use --kind owner to learn the owner keys (team:NAME, dri:NAME) that --owner-key takes.",
 		Args:              cobra.MaximumNArgs(1),
@@ -75,8 +75,8 @@ func newFleetEntitiesCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	f.String("owner", "", "free-text owner search over team, DRI and contacts")
 	f.String("owner-key", "", "exact owner key, such as team:platform or dri:alice")
 	f.String("business-domain", "", "exact business domain, "+fleet.NoBusinessDomain+" for none or "+fleet.UnknownBusinessDomain+" for unknown")
-	f.String("offering", "", "services that provide this platform offering, and the offering itself")
-	f.String("consumes", "", "services that depend on or reference a provider of this platform offering")
+	f.String("offering", "", "services that provide this offering, and the offering itself")
+	f.String("consumes", "", "services that depend on or reference a provider of this offering")
 	f.String("serves", "", "services whose newest revision has a configuration whose interface serves this name to the services that use it")
 	f.String("phase", "", "with --consumes: only the consumers with a provisioning status of that offering in this phase")
 	f.String("environment", "", "with --kind target, targets in this environment (the delivery.pacto.trianalab.io/environment label); with --consumes and --phase, only the consumers whose status in that phase is in this environment")
@@ -382,8 +382,8 @@ func stageErrorBudgets(d deps) pactomcp.ErrorBudgetReader {
 func newFleetVersionsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "versions <offering>",
-		Short: "List the versions of each provider of a platform offering",
-		Long: "Lists each provider's versions of a platform offering, newest first, with whether a target runs " +
+		Short: "List the versions of each provider of an offering",
+		Long: "Lists each provider's versions of an offering, newest first, with whether a target runs " +
 			"each one and the service lifecycle it declares. With --range, each version shows whether it " +
 			"satisfies the range and each provider names its latest compatible version. The list comes from " +
 			"the contract revisions the snapshot holds; the registry may publish others.",

@@ -111,7 +111,7 @@ func (a *blockArgs) register(f *pflag.FlagSet) {
 	f.BoolVar(&a.upgrade, "upgrade-origin", false, "move the service in --dir to the newest revision of the golden path its service.origin names: --start upgrade-origin: with no ref")
 	f.StringVar(&a.req.Version, "version", "", "the version a person publishes (MAJOR.MINOR.PATCH, above the newest)")
 	f.StringVar(&a.req.Owner, "owner", "", "the team that owns the block; required on an offering's first acceptance and on a claim")
-	f.StringVar(&a.req.Offering, "offering", "", "with external:, the platform offering the external system joins")
+	f.StringVar(&a.req.Offering, "offering", "", "with external:, the offering the external system joins")
 	f.StringVar(&a.req.Detected, "detected", "", "with inferred: on an offering, the detection whose installation key verifies the ref; with golden-path, the detection whose allowed lists the values are checked against; with environment-offering, the detection whose ProviderConfigs judge the targets; with settings, the detection whose operator Deployment tells whether a GitOps tool applies the release: k8s:<namespace>/<name> or a file")
 	f.BoolVar(&a.req.Orphan, "orphan", false, "with settings, confirm that lowering profile leaves what Pacto still manages, or could not list, to its GitOps tool unmanaged instead of handing it over first; the plan lists it and only a person publishes it")
 	f.StringVar(&a.req.ContributionTrust, "contribution-trust", "", "with inferred: on an offering, a contribution trust config whose grant to a third-party producer verifies the ref")
@@ -611,7 +611,7 @@ reaches: with no context reaching one it is refused ClusterUnreachable.
 
 environment-offering/<name> plans the environment a service's newest
 accepted revision declares on an offering that produces a cluster (or a
-ladder rung declares): one provision operation with no Stage, its gates and
+ladder step declares): one provision operation with no Stage, its gates and
 who approves it. Values that differ from the declaration (--values) are a
 what-if with no intent digest; declare them first. publish proposes the
 operation on the hub of your kubeconfig.
@@ -727,7 +727,7 @@ block get --detail schema --path does.
   # Plan creating invoices from a golden path, with its offering values
   pacto block plan golden-path/invoices --start golden-path:ghcr.io/acme/paths/http:1.0.0@sha256:... --registry ghcr.io/acme --values values.yaml
 
-  # Plan the preview environment pr-482 payments declares
+  # Plan the temporary environment pr-482 payments declares
   pacto block plan environment-offering/pr-482 --registry ghcr.io/acme
 
   # Plan a change to Pacto's own settings, the whole values document

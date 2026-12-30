@@ -14,7 +14,7 @@ import (
 
 func TestFleetFlagNamesIncludeBackstageURL(t *testing.T) {
 	names := fleetFlagNames()
-	if i := slices.Index(names, "backstage-url"); i < 0 || names[i-1] != "mira-source" {
+	if i := slices.Index(names, "backstage-url"); i < 0 || names[i-1] != "service-map-source" {
 		t.Fatalf("fleetFlagNames = %v, want backstage-url after mira-source", names)
 	}
 	t.Setenv(backstageTokenEnv, "reader-token-value")
@@ -34,7 +34,7 @@ func TestFleetFlagNamesIncludeBackstageURL(t *testing.T) {
 
 func TestMCPHelpListsBackstageURL(t *testing.T) {
 	cmd := newMCPCommand(app.NewService(nil, nil), "v", defaultDeps())
-	if !strings.Contains(cmd.Long, "--mira-source, --backstage-url, --oci") || cmd.Flag("backstage-url") == nil {
+	if !strings.Contains(cmd.Long, "--service-map-source, --backstage-url, --oci") || cmd.Flag("backstage-url") == nil {
 		t.Fatal(cmd.Long)
 	}
 	// pacto_block_plan reads it outside --fleet to accept a template.

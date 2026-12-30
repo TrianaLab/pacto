@@ -118,7 +118,7 @@ func (c ResourceConsumption) Text() string {
 		// A provider's own statement: "not reported by <producer>".
 		return "usage" + where + ": " + c.Reason
 	case c.State == consumptionNotReported:
-		return "usage" + where + ": not reported by any provider; for live signals ask Mira (query_metric)"
+		return "usage" + where + ": not reported by any provider; for live signals ask the SLO or service-map source (query_metric)"
 	case c.Figures != nil:
 		return "usage" + where + ": " + strings.Join(append([]string{figuresText(c.Figures)}, usageProvenance(c)...), "  ")
 	}

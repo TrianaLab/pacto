@@ -189,11 +189,11 @@ func (s *Service) unplacedNotes(ctx context.Context, registry string, d revision
 		return nil
 	}
 	bc := BlockCallerOf(ctx)
-	m, why := bc.Map, "no rung of the platform map places it"
+	m, why := bc.Map, "no step of the platform map places it"
 	if m == nil {
 		var err error
 		if m, _, err = s.InstalledMap(ctx, registry); err != nil {
-			why = "whether a rung of the platform map places it is unknown (" + err.Error() + ")"
+			why = "whether a step of the platform map places it is unknown (" + err.Error() + ")"
 		}
 	}
 	var notes []block.Note

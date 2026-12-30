@@ -24,8 +24,8 @@ import (
 func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "offerings",
-		Short: "List the platform offerings: declared, inferred (--inferred) or the ones you may consume (--consumable)",
-		Long: "Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose " +
+		Short: "List the offerings: declared, inferred (--inferred) or the ones you may consume (--consumable)",
+		Long: "Lists the declared offerings, with a drift line under an offering accepted from an inferred one whose " +
 			"source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists " +
 			"the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with " +
 			"its source object, producer, classes and the pacto block plan offering/<name> command a person runs to accept it. " +

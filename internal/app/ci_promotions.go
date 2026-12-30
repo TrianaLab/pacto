@@ -59,7 +59,7 @@ func ciPromotions(ctx context.Context, p *ci.Plan, contracts []*contract.Contrac
 	}
 	rungs := ladderOrder(append(slices.Clone(v.Declared), v.Confirmed...))
 	if len(rungs) == 0 {
-		p.PromotionsUnknown = "the installation ladder holds no rung"
+		p.PromotionsUnknown = "the installation ladder holds no step"
 		return
 	}
 	// The chart publishes production and the last rung as production.

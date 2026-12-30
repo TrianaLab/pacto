@@ -178,7 +178,7 @@ func installationSources(cmd *cobra.Command, dyn dynamic.Interface) func(context
 
 // evidenceSourceEnv names the Evidence Server a plan reads provisioning
 // reports from when no --evidence-url does: the one the operator wires.
-const evidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+const evidenceSourceEnv = app.EvidenceSourceEnv
 
 // provisionedReader reads the provisioning reports of every Evidence Server
 // --evidence-url names, as the promoter reads them, so a client plans the
@@ -841,8 +841,8 @@ var deliveryDecisions = []string{string(delivery.Approve), string(delivery.Rejec
 func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "approve [<operation>]",
-		Short: "Record your decision on a held operation (people only)",
-		Long: "Record your decision on a held operation, as the person your kubeconfig signs you in as. " +
+		Short: "Record your decision on a proposal (people only)",
+		Long: "Record your decision on a proposal, as the person your kubeconfig signs you in as. " +
 			"When the installation accepts signed approvals (delivery.identities.signers) and the Stage keeps an approvals " +
 			"repository, the command instead logs you in again in your browser, signs the decision keyless with that login " +
 			"alone and pushes the signed approval record to the registry; it never reads SIGSTORE_ID_TOKEN or a CI token. " +
@@ -854,6 +854,9 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 		Args: cobra.RangeArgs(0, 1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			decision, _ := cmd.Flags().GetString("decision")
+			if !cmd.Flags().Changed("decision") {
+				return errApproveDecision
+			}
 			if !slices.Contains(deliveryDecisions, decision) {
 				return fmt.Errorf("--decision must be one of %s", strings.Join(deliveryDecisions, ", "))
 			}
@@ -868,7 +871,7 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 			return approveInCluster(cmd, v, d, decision, args[0], note)
 		},
 	}
-	cmd.Flags().String("decision", string(delivery.Approve), "approve, reject or accept-unknown")
+	cmd.Flags().String("decision", "", "approve, reject or accept-unknown (required: a bare approve never signs)")
 	cmd.Flags().String("note", "", "why, for the record")
 	cmd.Flags().String("oidc-issuer-url", "", "OpenID Connect issuer the cluster trusts, to log in again with (also PACTO_DELIVERY_OIDC_ISSUER_URL)")
 	cmd.Flags().String("oidc-client-id", "pacto-approve", "OpenID Connect client used only for approvals, never by a kubeconfig "+
@@ -892,6 +895,11 @@ func newDeliveryApproveCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.
 	_ = cmd.RegisterFlagCompletionFunc("decision", staticCompletions(deliveryDecisions...))
 	return cmd
 }
+
+// errApproveDecision refuses an approve that does not say what the person
+// decides (APR-13): a bare pacto delivery approve never signs an approval.
+var errApproveDecision = refusal.New(refusal.ArgumentInvalid, "--decision", "Say what you decide: --decision approve, reject or accept-unknown.").
+	WithCLI("pacto delivery approve <operation> --decision approve|reject|accept-unknown")
 
 // approveInCluster decides operation op as the person the kubeconfig signs
 // in: signed keyless into the registry when the installation accepts that,

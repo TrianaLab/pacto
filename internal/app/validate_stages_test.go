@@ -26,7 +26,9 @@ func stageLine(r *ValidateResult) string {
 func TestValidateStages_Pass(t *testing.T) {
 	t.Parallel()
 	dir := writeTestBundle(t)
-	r, err := NewService(nil, nil).Validate(context.Background(), ValidateOptions{Path: dir, Readiness: true})
+	svc := NewService(nil, nil)
+	svc.sys.kubeContext = func() string { return "kind" }
+	r, err := svc.Validate(context.Background(), ValidateOptions{Path: dir, Readiness: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +40,27 @@ func TestValidateStages_Pass(t *testing.T) {
 	}
 	if r.File != filepath.Join(dir, "pacto.yaml") || r.Next != "pacto impact --running "+dir {
 		t.Errorf("file = %q, next = %q", r.File, r.Next)
+	}
+}
+
+// TestValidateNextFollowsState (product review #706, C6): a valid
+// contract's next step follows what is configured: with a kube context,
+// judge it against what runs; with no source of what runs, add Pacto to CI.
+func TestValidateNextFollowsState(t *testing.T) {
+	dir := writeTestBundle(t)
+	t.Setenv(EvidenceSourceEnv, "")
+	for current, want := range map[string]string{"kind": "pacto impact --running " + dir, "": "pacto ci init"} {
+		svc := NewService(nil, nil)
+		svc.sys.kubeContext = func() string { return current }
+		if r, err := svc.Validate(context.Background(), ValidateOptions{Path: dir}); err != nil || r.Next != want {
+			t.Errorf("kube context %q: next %q, want %q (%v)", current, r.Next, want, err)
+		}
+	}
+	t.Setenv(EvidenceSourceEnv, "https://evidence.example")
+	svc := NewService(nil, nil)
+	svc.sys.kubeContext = func() string { return "" }
+	if r, _ := svc.Validate(context.Background(), ValidateOptions{Path: dir}); r.Next != "pacto impact --running "+dir {
+		t.Errorf("an Evidence Server: next %q", r.Next)
 	}
 }
 

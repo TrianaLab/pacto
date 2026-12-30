@@ -54,7 +54,7 @@ func newDashboardCommand(svc *app.Service, v *viper.Viper, version string, d dep
 operational graph the CLI's ` + "`pacto fleet`" + ` commands query, served as a web UI.
 
 It shows the same contracts the CLI manages and the operator verifies: Home
-(what needs you and the fleet drawn by domain), Delivery, Offerings, Build,
+(To decide and the fleet drawn by domain), Delivery, Offerings, Build,
 Metrics, Data sources, the Audit log and Settings.
 
 Each positional argument is a contract source reference:
@@ -288,10 +288,10 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 		"(also PACTO_DASHBOARD_AUDIT_CHECKPOINT_KEY)")
 	cmd.Flags().StringArray("traces", nil, "OTLP/JSON trace file to fold observed dependencies from (repeatable; also PACTO_DASHBOARD_TRACES)")
 	cmd.Flags().StringArray("trace-source", nil, "named offline OTLP/JSON trace source as NAME=PATH, where NAME is its stable data-source identity (repeatable; also PACTO_DASHBOARD_TRACE_SOURCES)")
-	cmd.Flags().StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
+	cmd.Flags().StringArray("service-map-source", nil, "base URL of a service-map source whose map supplies observed calls between services (repeatable; also PACTO_DASHBOARD_MIRA_SOURCES)")
 	cmd.Flags().String("backstage-url", "", "base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from "+
 		backstageTokenEnv+" (also PACTO_DASHBOARD_BACKSTAGE_URL)")
-	cmd.Flags().StringArray("opencost", nil, "an OpenCost API whose actual spend the cost answers read, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+
+	cmd.Flags().StringArray("opencost", nil, "an OpenCost API whose cost the cost answers read, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+
 		openCostTokenEnv+"; the cost data sources published under --registry join without this flag (repeatable; also PACTO_DASHBOARD_OPENCOST)")
 	cmd.Flags().String("external-catalog", "", "organization external catalog to merge over the default, as oci://REPOSITORY@sha256:DIGEST; a tag is refused (also PACTO_DASHBOARD_EXTERNAL_CATALOG)")
 	cmd.Flags().String("owner-policy", "", "the mounted owner policy (the chart's declare block as policy.json) that decides who may set a service owner (also PACTO_DASHBOARD_OWNER_POLICY)")
@@ -326,7 +326,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	cmd.Flags().Bool("allow-anonymous", false, "serve beyond loopback without sign-in: everyone who reaches the address reads the whole fleet (also PACTO_DASHBOARD_ALLOW_ANONYMOUS)")
 	cmd.Flags().StringSlice("allowed-hosts", nil, "with --allow-anonymous, the names the dashboard is reached on beyond loopback, IP addresses and single-label or cluster-internal (.svc, .cluster.local) names; any other Host is refused, so a page that rebinds its name to the dashboard reads nothing (also PACTO_DASHBOARD_ALLOWED_HOSTS)")
 	cmd.Flags().String("review", reviewCluster, reviewUsage+" (also PACTO_DASHBOARD_REVIEW)")
-	cmd.Flags().String("mira-url", "", "Mira's address, to link health-check citations and open a service in Mira")
+	cmd.Flags().String("service-map-url", "", "the SLO or service-map source's address, to link health-check citations and open a service there")
 	// The operator-managed dashboard takes no portal yet: the operator renders
 	// the dashboard's env from its own flags, so a chart value needs an
 	// operator flag and a PACTO_DASHBOARD_PORTAL_* passthrough first.
@@ -353,7 +353,8 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.audit-checkpoints", cmd.Flags().Lookup("audit-checkpoints"))
 	_ = v.BindPFlag("dashboard.audit-checkpoint-key", cmd.Flags().Lookup("audit-checkpoint-key"))
 	_ = v.BindPFlag("dashboard.trace-sources", cmd.Flags().Lookup("trace-source"))
-	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("mira-source"))
+	_ = v.BindPFlag("dashboard.mira-sources", cmd.Flags().Lookup("service-map-source"))
+	_ = v.BindPFlag("dashboard.mira-url", cmd.Flags().Lookup("service-map-url"))
 	_ = v.BindPFlag("dashboard.backstage-url", cmd.Flags().Lookup("backstage-url"))
 	_ = v.BindPFlag("dashboard.opencost", cmd.Flags().Lookup("opencost"))
 	_ = v.BindPFlag("dashboard.external-catalog", cmd.Flags().Lookup("external-catalog"))
@@ -368,7 +369,7 @@ answer carries the as-of time and the completeness of the sources behind it.`,
 	_ = v.BindPFlag("dashboard.index", cmd.Flags().Lookup("index"))
 	for _, f := range []string{"oidc-issuer-url", "oidc-client-id", "oidc-redirect-url", "oidc-display-name", "oidc-extra-scopes", "oidc-ca-file", "oidc-internal-issuer-url",
 		"oidc-username-claim", "oidc-username-prefix", "oidc-groups-claim", "oidc-groups-prefix",
-		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "allowed-hosts", "review", "mira-url", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
+		"session-idle-timeout", "session-max-age", "token-login", "badges", "mcp", "mcp-url", "mcp-exchange-audience", "allow-anonymous", "allowed-hosts", "review", "portal-name", "portal-entity-url", "delivery-namespace", "delivery-trust", "members-host", "members-token-audience"} {
 		_ = v.BindPFlag("dashboard."+f, cmd.Flags().Lookup(f))
 	}
 	// A secret never goes on a command line, where any process can read it.

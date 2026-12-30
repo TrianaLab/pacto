@@ -107,7 +107,7 @@ func printRecordAt(w io.Writer, at *delivery.RecordAt) {
 		p := at.Intent.Predicate
 		_, _ = fmt.Fprintf(w, "intent %s on %s/%s asked by %s: %s\n", p.Intent.Name, p.Intent.Stage.Namespace, p.Intent.Stage.Name, p.Actor.User, at.Note)
 		if at.Verified && p.Approvals != "" {
-			_, _ = fmt.Fprintf(w, "approve it with: pacto delivery approve --intent %s --trust <recorder public key> --signers <identity policy>\n", at.Ref)
+			_, _ = fmt.Fprintf(w, "approve it with: pacto delivery approve --intent %s --trust <recorder public key> --signers <identity policy> --decision approve\n", at.Ref)
 		}
 		_, _ = fmt.Fprintf(w, "as of %s\n", at.AsOf)
 	default:

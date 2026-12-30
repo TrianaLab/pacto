@@ -199,6 +199,19 @@ assert(pathMajor >= 2 ? majorOf(pin.version) === pathMajor : majorOf(pin.version
   assert(after.includes(`PACTO_VERSION: "${core.version}"`), `${rel}: PACTO_VERSION != ${core.version}`);
 }
 
+// ---- 6d. pacto ci init pins the newest published release ----
+// A development build's caller names internal/ci PublishedTag; the release
+// that writes it holds action.yml, so the note it prints before then goes.
+{
+  const rel = 'internal/ci/caller.go';
+  const cli = core.artifacts.find((a) => a.unit === 'cli');
+  const tag = cli.release ?? cli.tag ?? `v${core.version}`;
+  const after = edit(rel, (s) => s
+    .replace(new RegExp(`(PublishedTag\\s*= )"v${SEMVER}"`), `$1"${tag}"`)
+    .replace(/(publishedTagHasAction\s*= )(true|false)/, '$1true'));
+  assert(after.includes(`"${tag}"`) && /publishedTagHasAction\s*= true/.test(after), `${rel}: PublishedTag != ${tag}`);
+}
+
 // ---- 7. release-manifest.json: every unit -> {version, coordinate, tag, artifactKind} ----
 {
   const unitsDir = R('release', 'units');

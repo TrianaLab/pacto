@@ -3,7 +3,6 @@ package ci
 import (
 	"errors"
 	"io/fs"
-	"reflect"
 	"regexp"
 	"strings"
 )
@@ -19,7 +18,7 @@ const (
 )
 
 // Build is the pacto that writes the caller: a release build pins the action
-// of its own release by commit, any other build the action's major tag.
+// of its own release by commit, any other build PublishedTag.
 type Build struct {
 	// Version is the CLI version, vX.Y.Z for a release.
 	Version string
@@ -30,25 +29,43 @@ type Build struct {
 var (
 	releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 	releaseCommit  = regexp.MustCompile(`^[0-9a-f]{40}$`)
-	// moduleMajor is the /vN of this module's path: the action major a
-	// development build points at.
-	moduleMajor = regexp.MustCompile(`/(v[0-9]+)/`).FindStringSubmatch(reflect.TypeFor[Build]().PkgPath())[1]
+)
+
+// PublishedTag is the newest published release of pacto: the pin a
+// development build's caller names, since no major tag exists.
+// publishedTagHasAction is whether that release holds action.yml.
+// release/scripts/apply-release-plan.mjs writes both from the plan's cli
+// release (units.cli.tag of release/release-manifest.json).
+const (
+	PublishedTag          = "v4.6.1"
+	publishedTagHasAction = false
 )
 
 // ActionRef is the uses: value of the action b's caller runs: the release
-// commit with its version as a comment, which Dependabot bumps, or vN.
+// commit with its version as a comment, which Dependabot bumps, or
+// PublishedTag.
 func (b Build) ActionRef() string {
 	if b.release() {
 		return ActionRepo + "@" + b.Commit + " # " + b.Version
 	}
-	return ActionRepo + "@" + moduleMajor
+	return ActionRepo + "@" + PublishedTag
 }
 
-// GitLabIncludeURL is the GitLab template of b's release commit, or of the
-// vN tag for any other build: the pin ActionRef uses. Dependabot reads no
-// GitLab file, so pacto ci init moves it.
+// PinNote says why b's pin does not run yet, "" when it does: a development
+// build pins PublishedTag, and the release that tag names may predate
+// action.yml.
+func (b Build) PinNote() string {
+	if b.release() || publishedTagHasAction {
+		return ""
+	}
+	return "the newest release, " + PublishedTag + ", has no action.yml yet; this pin works once the next release is published"
+}
+
+// GitLabIncludeURL is the GitLab template of b's release commit, or of
+// PublishedTag for any other build: the pin ActionRef uses. Dependabot reads
+// no GitLab file, so pacto ci init moves it.
 func (b Build) GitLabIncludeURL() string {
-	ref := moduleMajor
+	ref := PublishedTag
 	if b.release() {
 		ref = b.Commit
 	}

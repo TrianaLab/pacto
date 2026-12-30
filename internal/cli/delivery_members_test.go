@@ -333,31 +333,31 @@ func TestProposeMemberIssuerNotAccepted(t *testing.T) {
 // advertises, and the decision is signed with no kubeconfig of the member.
 func TestApproveIntentTrustFromRegistry(t *testing.T) {
 	r, eu, intent, forged := memberIntentEnv(t, true)
-	out, errOut, err := r.run(t, "text", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo)
+	out, errOut, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo)
 	if err != nil || !strings.HasPrefix(out, "approval signed by alice@acme.example (keyless) on prod/held") {
 		t.Fatalf("%v\n%s\n%s", err, out, errOut)
 	}
 	// An intent the advertised key did not sign does not verify.
-	if _, _, err := r.run(t, "text", "approve", "--intent", forged, "--signers", r.signers, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "does not verify") {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", forged, "--signers", r.signers, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "does not verify") {
 		t.Fatal(err)
 	}
 	// No hub to read the members from.
 	hubDyn := r.d.newDynamic
 	r.d.newDynamic = func() (dynamic.Interface, error) { return nil, errors.New("no kubeconfig") }
-	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "no kubeconfig") {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "no kubeconfig") {
 		t.Fatal(err)
 	}
 	r.d.newDynamic = hubDyn
 	// Without --signers the hub's approver signers sign, and they do not
 	// accept this login's subject.
-	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--registry", eu.repo); err == nil {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--registry", eu.repo); err == nil {
 		t.Fatal("signed under the hub's signers with another root")
 	}
 	eu.noPolicy = true
-	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "approver signers could not be read") {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--registry", eu.repo); err == nil || !strings.Contains(err.Error(), "approver signers could not be read") {
 		t.Fatal(err)
 	}
-	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--registry", ""); err == nil {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--registry", ""); err == nil {
 		t.Fatal("verified with no trust")
 	}
 }
@@ -367,11 +367,11 @@ func TestApproveIntentTrustFromRegistry(t *testing.T) {
 func TestApproveIntentMemberWithoutRecorderKey(t *testing.T) {
 	r, eu, intent, _ := memberIntentEnv(t, false)
 	logins := r.logins
-	if _, _, err := r.run(t, "text", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo); err == nil ||
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", intent, "--signers", r.signers, "--registry", eu.repo); err == nil ||
 		!strings.HasPrefix(err.Error(), string(refusal.MemberRecorderUnknown)+": eu-prod") || r.logins != logins {
 		t.Fatal(err)
 	}
-	if _, _, err := r.run(t, "text", "approve", "--intent", r.host+"/nothing@sha256:"+strings.Repeat("0", 64), "--signers", r.signers, "--registry", eu.repo); err == nil {
+	if _, _, err := r.run(t, "text", "approve", "--decision", "approve", "--intent", r.host+"/nothing@sha256:"+strings.Repeat("0", 64), "--signers", r.signers, "--registry", eu.repo); err == nil {
 		t.Fatal("approved an intent that is not there")
 	}
 }

@@ -323,7 +323,7 @@ func TestProgressOfApproveOnlyForOwner(t *testing.T) {
 			t.Errorf("not an owner, the asker or the person it is on behalf of: %+v", reasonOf(p, "Held"))
 		}
 	}
-	if p := ask("alice", "acme:team-payments"); reasonOf(p, "Held").Fix != "pacto delivery approve -n prod op-1" {
+	if p := ask("alice", "acme:team-payments"); reasonOf(p, "Held").Fix != "pacto delivery approve -n prod op-1 --decision approve" {
 		t.Errorf("an owner: %+v", reasonOf(p, "Held"))
 	}
 }
@@ -455,7 +455,7 @@ func TestProgressOfApproveNeedsUpdateRights(t *testing.T) {
 		access *WorkloadAccess
 		fix    string
 	}{
-		{&allowed, "pacto delivery approve -n prod op-1"},
+		{&allowed, "pacto delivery approve -n prod op-1 --decision approve"},
 		{&denied, "you cannot update deployments/payments in payments, and only someone who may decides it"},
 		{&failed, "Pacto could not check whether you may update deployments/payments in payments (timeout), and only someone who may decides it"},
 		{nil, "a person who may update deployments/payments in prod decides it"},

@@ -48,7 +48,7 @@ func hiddenProviderEdge(rel *Relationship, from ServiceKey) bool {
 }
 
 // consumptionNotReportedReason is why a resource's consumption is not-reported.
-const consumptionNotReportedReason = "no provider reports usage or cost for this resource to Pacto; ask Mira for live signals"
+const consumptionNotReportedReason = "no provider reports usage or cost for this resource to Pacto; ask the SLO or service-map source for live signals"
 
 // notReportedConsumption is the consumption of a resource no provider reports
 // usage or cost for, and why: an explicit state, never zero.

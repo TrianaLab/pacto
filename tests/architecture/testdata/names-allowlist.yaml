@@ -22,7 +22,6 @@
 - {rule: changes-tab/change-analysis, path: pkg/dashboard/, count: 2, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: changes-tab/change-analysis, path: pkg/dashboard/frontend/, count: 1, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: claim/data-box, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: claim/data-box, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: claim/data-box, path: internal/mcp/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: claim/data-box, path: pkg/dashboard/, count: 5, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: claim/data-box, path: pkg/dashboard/frontend/, count: 55, owner: W3, why: "the builder and Offerings rename it (section 3)"}
@@ -33,8 +32,7 @@
 - {rule: claim/create-infrastructure, path: internal/mcp/, count: 4, owner: W7, why: "the claim prompt takes the verb Add with the pacto_ prefix (section 3, 4.5)"}
 - {rule: composed-offering/offering-of-offerings, path: docs/, count: 1, owner: W3, why: "D3: composed offerings ship with the planner support they need"}
 - {rule: composed-offering/offering-of-offerings, path: pkg/block/, count: 1, owner: W3, why: "D3: composed offerings ship with the planner support they need"}
-- {rule: cost/actual-spend, path: docs/, count: 4, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: cost/actual-spend, path: internal/cli/, count: 4, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
+- {rule: cost/actual-spend, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: cost/actual-spend, path: internal/mcp/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: cost/actual-spend, path: pkg/dashboard/, count: 2, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: cost/actual-spend, path: pkg/dashboard/frontend/, count: 2, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
@@ -68,10 +66,9 @@
 - {rule: node-agent/pacto-agent, path: integrations/kubernetes/docs/, count: 25, owner: W13, why: "D14: pacto agent becomes pacto node-agent with a warning alias; every mention moves with it"}
 - {rule: node-agent/pacto-agent, path: internal/cli/, count: 5, owner: W13, why: "D14: pacto agent becomes pacto node-agent with a warning alias; every mention moves with it"}
 - {rule: node-agent/pacto-agent, path: internal/runtimewatch/, count: 1, owner: W13, why: "D14: pacto agent becomes pacto node-agent with a warning alias; every mention moves with it"}
-- {rule: offering/platform-offering, path: docs/, count: 16, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: offering/platform-offering, path: docs/, count: 12, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: offering/platform-offering, path: integrations/kubernetes/config/, count: 2, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: offering/platform-offering, path: integrations/kubernetes/docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: offering/platform-offering, path: internal/cli/, count: 11, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: offering/platform-offering, path: internal/mcp/, count: 16, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: offering/platform-offering, path: pkg/dashboard/, count: 10, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: offering/platform-offering, path: pkg/dashboard/frontend/, count: 4, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
@@ -95,9 +92,8 @@
 - {rule: path-to-production/platform-map, path: pkg/facts/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/fleet/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/refusal/, count: 9, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
-- {rule: proposal/held-operation, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: proposal/held-operation, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: proposal/held-operation, path: integrations/kubernetes/docs/, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: proposal/held-operation, path: internal/cli/, count: 2, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: proposal/held-operation, path: internal/mcp/, count: 2, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: proposal/held-operation, path: pkg/dashboard/, count: 3, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: proposal/held-operation, path: pkg/dashboard/frontend/, count: 1, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
@@ -116,25 +112,18 @@
 - {rule: skills/pacto-skill, path: internal/mcp/, count: 5, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; every mention moves with it"}
 - {rule: skills/pacto-skill, path: pkg/tasks/, count: 2, owner: W7, why: "pacto_skill becomes pacto_bundle_notes; the tool families moved from internal/mcp to the task registry in W0c"}
 - {rule: slo-source/mira, path: cmd/gendocs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: slo-source/mira, path: docs/, count: 27, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: slo-source/mira, path: docs/, count: 26, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/charts/, count: 6, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/cmd/, count: 1, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: slo-source/mira, path: integrations/kubernetes/docs/, count: 12, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: slo-source/mira, path: internal/app/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
-- {rule: slo-source/mira, path: internal/cli/, count: 5, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
-- {rule: slo-source/mira, path: internal/fleetsrc/, count: 3, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: slo-source/mira, path: internal/mcp/, count: 4, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: slo-source/mira, path: pkg/dashboard/, count: 4, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
-- {rule: slo-source/mira, path: pkg/delivery/, count: 5, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
-- {rule: slo-source/mira, path: pkg/fleet/, count: 2, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: slo-source/mira, path: pkg/refusal/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: step/rung, path: README.md, count: 1, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: step/rung, path: docs/, count: 12, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: step/rung, path: docs/, count: 9, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/charts/, count: 10, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/cmd/, count: 7, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: step/rung, path: integrations/kubernetes/docs/, count: 36, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: step/rung, path: internal/app/, count: 8, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
-- {rule: step/rung, path: internal/cli/, count: 5, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: step/rung, path: internal/mcp/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}
 - {rule: step/rung, path: pkg/block/, count: 1, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
 - {rule: step/rung, path: pkg/contract/, count: 4, owner: W9, why: "the delivery decision model renames it in the operator and pkg/delivery (section 3)"}
@@ -149,7 +138,6 @@
 - {rule: temporary-environment/preview-environment, path: catalog/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: examples/, count: 1, owner: W8, why: "the starter catalog and demo rename it (section 3)"}
-- {rule: temporary-environment/preview-environment, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: temporary-environment/preview-environment, path: pkg/block/, count: 2, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: pkg/dashboard/frontend/, count: 1, owner: W3, why: "the builder and Offerings rename it (section 3)"}
 - {rule: temporary-environment/preview-environment, path: pkg/fleet/, count: 1, owner: W3, why: "the builder and Offerings rename it (section 3)"}
@@ -157,8 +145,7 @@
 - {rule: to-decide/inbox, path: integrations/kubernetes/docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: to-decide/inbox, path: pkg/dashboard/, count: 1, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: to-decide/inbox, path: pkg/dashboard/frontend/, count: 16, owner: W2, why: "the dashboard flows rename it (section 3)"}
-- {rule: to-decide/needs-you-list, path: docs/, count: 3, owner: W10, why: "the docs and README prose rename it (section 3)"}
+- {rule: to-decide/needs-you-list, path: docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
 - {rule: to-decide/needs-you-list, path: integrations/kubernetes/docs/, count: 2, owner: W10, why: "the docs and README prose rename it (section 3)"}
-- {rule: to-decide/needs-you-list, path: internal/cli/, count: 1, owner: W6, why: "the CLI renames it (section 3, 4.4)"}
 - {rule: to-decide/needs-you-list, path: pkg/dashboard/frontend/, count: 23, owner: W2, why: "the dashboard flows rename it (section 3)"}
 - {rule: to-decide/needs-you-list, path: pkg/refusal/, count: 1, owner: W7, why: "the MCP server renames it (section 3, 4.5)"}

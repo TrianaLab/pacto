@@ -234,7 +234,7 @@ func (o FleetOptions) ConsumerSources() []string {
 		add("--context", c+" "+ns)
 	}
 	add("--evidence-url", o.EvidenceURLs...)
-	add("--mira-source", o.MiraURLs...)
+	add("--service-map-source", o.MiraURLs...)
 	add("--target-state", o.TargetStateFiles...)
 	add("--target-snapshot", o.TargetSnapshot...)
 	if o.Detected != "" {

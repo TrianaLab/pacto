@@ -124,7 +124,7 @@ func factsCommand(query func(*cobra.Command) (*fleet.Query, error), records func
 	cmd.Flags().String("cluster", "", "only the services observed running on this cluster")
 	cmd.Flags().String("object", "", "the one entity an object fact is about (service.callers, domain.calls), or a search of a services list (services, services.problem, services.inferred: part of a name)")
 	cmd.Flags().String("service", "", "one service's slice of a To do (todo.*)")
-	cmd.Flags().String("configuration", "", "with --service: one data box of it, a metric over that box's own runs")
+	cmd.Flags().String("configuration", "", "with --service: one claim of it, a metric over that claim's own runs")
 	cmd.Flags().String("window", "", "a metric's window: 7d, 30d or 90d (default 30d)")
 	cmd.Flags().Int("rows", 0, "rows each fact lists, -1 for every row")
 	return cmd

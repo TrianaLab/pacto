@@ -38,7 +38,7 @@ const maxImageDigests = 2
 
 // RungNote is why one rung of the repository ladder gave nothing.
 type RungNote struct {
-	Rung   string `json:"rung"`
+	Rung   string `json:"step"`
 	Reason string `json:"reason"`
 }
 

@@ -89,9 +89,9 @@ func addFleetSourceFlags(f *pflag.FlagSet) {
 	shared.StringArray("target-state", nil, "offline target-state fixture file(s) supplying targets, for demos and tests; production targets arrive as signed EvidenceSets (repeatable)")
 	shared.StringArray("tf-state", nil, "a local Terraform or OpenTofu state file to read managed resources from (type, id and region only; repeatable)")
 	shared.StringArray("evidence-url", nil, "base URL of an Evidence Server to consume its read-only operational-graph contribution over HTTP (repeatable)")
-	shared.StringArray("mira-source", nil, "base URL of a Mira node whose service map supplies observed calls between services (repeatable)")
+	shared.StringArray("service-map-source", nil, "base URL of a service-map source whose map supplies observed calls between services (repeatable)")
 	shared.String("backstage-url", "", "base URL of a Backstage catalog whose owners, systems and dependencies join the snapshot as inferred values and whose software templates are listed as inferred golden paths a person can accept; the reader token comes from "+backstageTokenEnv)
-	shared.Var(new(openCostFlag), "opencost", "an OpenCost API whose actual spend joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+openCostTokenEnv+" (repeatable)")
+	shared.Var(new(openCostFlag), "opencost", "an OpenCost API whose cost joins the snapshot, as name=<name>,url=<url>[,currency=<ISO 4217 code>]; the currency defaults to the one OpenCost reports and the reader token comes from "+openCostTokenEnv+" (repeatable)")
 	shared.StringArray("traces", nil, "OTLP/JSON trace file supplying runtime-observed dependency edges, folded into the snapshot as observed relationships (repeatable)")
 	shared.StringArray("oci", nil, "registry reference to include as a published-baseline revision (repeatable)")
 	shared.Bool("cache", false, "include every bundle in the local OCI cache as an offline baseline revision")
@@ -125,7 +125,7 @@ const backstageTokenEnv = app.BackstageTokenEnv
 // command copies from when it wants the same source surface.
 func fleetFlagNames() []string {
 	return []string{
-		"local", "root", "target-state", "tf-state", "evidence-url", "mira-source", "backstage-url", "opencost", "traces", "oci",
+		"local", "root", "target-state", "tf-state", "evidence-url", "service-map-source", "backstage-url", "opencost", "traces", "oci",
 		"cache", "k8s", "context", "namespace", "freshness", "adapter-silence", "external-catalog", "detected", "fingerprints",
 		"target-snapshot", "delivery-trust", "index", "discover", "trusted-root", "check-budget",
 	}
@@ -228,7 +228,7 @@ func fleetOptions(cmd *cobra.Command) app.FleetOptions {
 	targetState, _ := cmd.Flags().GetStringArray("target-state")
 	tfStates, _ := cmd.Flags().GetStringArray("tf-state")
 	evidenceURLs, _ := cmd.Flags().GetStringArray("evidence-url")
-	miraURLs, _ := cmd.Flags().GetStringArray("mira-source")
+	miraURLs, _ := cmd.Flags().GetStringArray("service-map-source")
 	backstageURL, _ := cmd.Flags().GetString("backstage-url")
 	traceFiles, _ := cmd.Flags().GetStringArray("traces")
 	ociRefs, _ := cmd.Flags().GetStringArray("oci")
@@ -484,7 +484,7 @@ func newFleetSearchCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	}
 	cmd.Flags().String("owner", "", "filter by owner (team, DRI or contact)")
 	cmd.Flags().String("business-domain", "", "filter by business domain, "+fleet.NoBusinessDomain+" for none or "+fleet.UnknownBusinessDomain+" for unknown")
-	cmd.Flags().String("offering", "", "filter by the platform offering a service provides (service.offering)")
+	cmd.Flags().String("offering", "", "filter by the offering a service provides (service.offering)")
 	// Same reason as the MCP enum: the vocabulary is read from the fleet, so the
 	// help text can never advertise fewer statuses than the filter accepts.
 	cmd.Flags().String("status", "", "filter by aggregate status ("+strings.Join(fleet.CanonicalStatuses(), ", ")+")")

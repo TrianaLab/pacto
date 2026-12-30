@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 	"github.com/spf13/viper"
 	"golang.org/x/term"
 	"k8s.io/client-go/dynamic"
@@ -332,6 +333,7 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 	root.AddCommand(newDashboardCommand(svc, v, info.Version, d))
 	root.AddCommand(newStatsCommand(svc, v, d))
 
+	mergeCommands(root)
 	groupCommands(root)
 	attachBanner(root, d)
 	wrapJSONExit(root, v)
@@ -349,15 +351,16 @@ func startHere() string {
 	return b.String()
 }
 
-// commandGroups are the steps of the promise root help groups commands by.
-var commandGroups = []*cobra.Group{{ID: "see", Title: "See:"}, {ID: "gate", Title: "Gate:"}, {ID: "deliver", Title: "Deliver:"}}
-
 // groupCommands puts each top-level command in the group of the first task
-// that runs it (tasks.Tasks); a command no task runs stays ungrouped, a
-// hole pkg/tasks/testdata/gaps.yaml names.
+// that runs it (tasks.Tasks), else in its tasks.CommandGroups group.
 func groupCommands(root *cobra.Command) {
-	root.AddGroup(commandGroups...)
+	for _, g := range tasks.Groups {
+		root.AddGroup(&cobra.Group{ID: g.ID, Title: g.Title})
+	}
+	root.SetHelpCommandGroupID("also")
+	root.SetCompletionCommandGroupID("also")
 	for _, c := range root.Commands() {
+		c.GroupID = tasks.CommandGroups[c.Name()]
 		for _, t := range tasks.Tasks() {
 			if first, _, _ := strings.Cut(t.Command, " "); first == c.Name() {
 				c.GroupID = t.Group
@@ -365,6 +368,51 @@ func groupCommands(root *cobra.Command) {
 			}
 		}
 	}
+}
+
+// rootHelp is pacto --help on one screen: the promise, Start here, one
+// line of command names per group, the global flags on one line and where
+// each command's own help is.
+func rootHelp(root *cobra.Command) string {
+	var b strings.Builder
+	b.WriteString(root.Long + "\n\n")
+	for _, g := range root.Groups() {
+		var names []string
+		for _, c := range root.Commands() {
+			if c.GroupID == g.ID && c.IsAvailableCommand() {
+				names = append(names, c.Name())
+			}
+		}
+		b.WriteString(wrapList(fmt.Sprintf("%-9s", g.Title), names, 80) + "\n")
+	}
+	var flags []string
+	root.PersistentFlags().VisitAll(func(f *pflag.Flag) {
+		if !f.Hidden {
+			flags = append(flags, "--"+f.Name)
+		}
+	})
+	b.WriteString("\n" + wrapList("Flags:   ", append(flags, "--help"), 80) + "\n")
+	b.WriteString("Run pacto <command> --help for its flags and examples.\n")
+	return b.String()
+}
+
+// wrapList is head then names comma-joined, wrapped at width under head.
+func wrapList(head string, names []string, width int) string {
+	line, out := head, ""
+	for i, n := range names {
+		if i < len(names)-1 {
+			n += ","
+		}
+		if len(line)+1+len(n) > width && line != head {
+			out += line + "\n"
+			line = strings.Repeat(" ", len(head))
+		}
+		if line[len(line)-1] != ' ' {
+			line += " "
+		}
+		line += n
+	}
+	return out + line
 }
 
 // sendUpdate posts an update-check result without ever blocking. The channel is
@@ -386,8 +434,12 @@ func attachBanner(root *cobra.Command, d deps) {
 		if !cmd.HasParent() && useColor(out) {
 			_, _ = fmt.Fprint(out, bannerStatic(true)) // static colored banner, no animation
 		}
-		def(cmd, args)
-		if !cmd.HasParent() && !d.installationFound() {
+		if cmd.HasParent() {
+			def(cmd, args)
+			return
+		}
+		_, _ = fmt.Fprint(out, rootHelp(cmd))
+		if !d.installationFound() {
 			_, _ = fmt.Fprintln(out, "\nNo installation found. Start from nothing: pacto bootstrap")
 		}
 	})

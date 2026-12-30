@@ -141,7 +141,7 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 	cmd.Flags().StringArray("image", nil, "with --publish: the image <service> deploys, pinned by digest, as <service>=<repo>@sha256:...; Pacto builds, signs and copies none. A bare <repo>@sha256:... needs exactly one changed service")
 	cmd.Flags().String("sign-key", "", "with --publish: sign the services whose contract declares no publish section with this cosign key file instead of keyless")
 	cmd.Flags().Bool("no-transparency-log", false, "with --publish and --sign-key: keep the signatures out of the transparency log")
-	cmd.Flags().String("environment", "", "with --publish: the declared environment to publish into, a temporary one an environment offering produces or a ladder rung; "+
+	cmd.Flags().String("environment", "", "with --publish: the declared environment to publish into, a temporary one an environment offering produces or a ladder step; "+
 		"an undeclared name is refused EnvironmentNotDeclared and nothing is published. Also the config key publish.environment")
 	cmd.Flags().Duration("wait", app.DefaultCIEnvironmentWait, "with --environment: how long to wait for the environment to be ready before exiting 1 with why it is held")
 	addFleetSourceFlags(cmd.Flags())

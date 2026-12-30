@@ -362,7 +362,6 @@ internal/app/delivery.go: the agent-access grant that names
 internal/app/delivery.go: to is required: name the version to move to, as a version (3
 internal/app/delivery.go: unknown operation type %q; see `pacto delivery types`
 internal/app/delivery_records.go: you may not list Stages in every namespace, nor the namespac
-internal/app/derive.go: no registry to publish to
 internal/app/export_helm.go: could not read 
 internal/app/export_helm.go: no context reaches cluster 
 internal/app/export_helm.go: your credentials may not list 

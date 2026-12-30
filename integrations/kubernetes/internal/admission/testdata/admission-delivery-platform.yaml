@@ -281,7 +281,7 @@ spec:
         variables.recorderView || !(request.userInfo.username.startsWith('system:') ||
         'system:unauthenticated' in request.userInfo.groups ||
         request.userInfo.groups.exists(g, g in ['pacto:agents']))
-      message: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation>"
+      message: "AgentsMayNotApprove: agents cannot approve: service accounts, system users and members of agentGroups are agents. Next: a person runs pacto delivery approve <operation> --decision approve"
       reason: Forbidden
     - expression: >-
         variables.recorderView || !has(object.spec.authTime) || ('delivery.pacto.trianalab.io/auth-time' in request.userInfo.extra &&

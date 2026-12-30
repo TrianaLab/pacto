@@ -3525,7 +3525,7 @@ A level change is an operation of type `delivery.pacto.trianalab.io/autonomy`:
 
 ```bash
 pacto delivery propose --type delivery.pacto.trianalab.io/autonomy --stage payments-prod --to advise
-pacto delivery approve <operation>
+pacto delivery approve <operation> --decision approve
 ```
 
 - One level at a time. A jump of two levels is Rejected.

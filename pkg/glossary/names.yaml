@@ -73,10 +73,8 @@
   concept: "Any published, signed, editable object"
   name: building block
   dashboard: [Build]
-  cli: [block, block check, block drafts, block get, block list, block plan, block preview, block publish, block starter, block test]
+  cli: [block, block drafts, block get, block list, block plan, block preview, block publish, block starter, block test]
   mcp: [pacto_block_list, pacto_block_get, pacto_block_check, pacto_block_plan, pacto_block_publish, pacto_block_test, pacto_block_drafts, pacto_block_withdraw]
-  owed:
-    - {name: "block check", becomes: "validate", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
   retired:
     - id: block-word
       word: '\bbuilding[- ]blocks?\b'
@@ -277,10 +275,7 @@
   name: step
   glossary: step
   lexicon: step
-  cli: [delivery steps]
   mcp: [pacto_delivery_steps]
-  owed:
-    - {name: "delivery steps", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
   retired:
     - id: rung
       word: '\brungs?\b'
@@ -512,11 +507,8 @@
   concept: "A contract with the files it points to, as a folder or a published artifact"
   name: bundle
   glossary: bundle
-  cli: [pack, push, pull, publish, export, export backstage, export helm]
+  cli: [pull, publish, export, export backstage, export helm]
   mcp: [pacto_publish_plan, pacto_publish, pacto_export]
-  owed:
-    - {name: "pack", becomes: "publish", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "push", becomes: "publish", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
 
 - id: impact
   concept: Which consumers a change breaks
@@ -543,22 +535,16 @@
   name: environment
   glossary: environment
   dashboard: [Environment, New environment]
-  cli: [delivery environments]
   mcp: [pacto_delivery_environments]
   kinds: [environment-offering]
-  owed:
-    - {name: "delivery environments", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
 
 - id: delivery
   concept: "Moving versions through environments, opt-in"
   name: delivery
   glossary: delivery
   dashboard: [Delivery]
-  cli: [delivery, delivery status, delivery describe, delivery get, delivery explain, delivery history, delivery blame, delivery lifecycle, delivery caller, delivery cancel, delivery undo, delivery types, delivery published, delivery refusals, delivery trust, delivery record, delivery record get, delivery record verify]
+  cli: [delivery, delivery status, delivery describe, delivery get, delivery explain, delivery history, delivery caller, delivery cancel, delivery undo, delivery types, delivery published, delivery refusals, delivery trust, delivery record, delivery record get, delivery record verify]
   mcp: [pacto_delivery_status, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_history, pacto_delivery_blame, pacto_delivery_lifecycle, pacto_delivery_logs, pacto_delivery_caller, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_operation_types, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust, pacto_delivery_record_get, pacto_delivery_record_verify]
-  owed:
-    - {name: "delivery lifecycle", becomes: "delivery history", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "delivery blame", becomes: "delivery history", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
 
 - id: promote
   concept: Moving a Stage to another version
@@ -579,10 +565,8 @@
   name: version
   glossary: version
   dashboard: [Version]
-  cli: [delivery candidates, fleet versions]
+  cli: [fleet versions]
   mcp: [pacto_delivery_candidates, pacto_fleet_versions]
-  owed:
-    - {name: "delivery candidates", becomes: "delivery status", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
 
 - id: target
   concept: A running deployment
@@ -596,24 +580,15 @@
   name: evidence
   glossary: evidence
   dashboard: [Evidence]
-  cli: [evidence, evidence keygen, evidence provisioned, evidence send, evidence serve, evidence sign, evidence usage, evidence verify]
-  owed:
-    - {name: "evidence keygen", becomes: "key", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
+  cli: [evidence, evidence provisioned, evidence send, evidence serve, evidence sign, evidence usage, evidence verify]
 
 - id: fleet
   concept: "Every service, version and target Pacto reads, as one graph"
   name: fleet
   glossary: fleet
   dashboard: [Fleet]
-  cli: [fleet, fleet affected, fleet attention, fleet entities, fleet entity, fleet explain, fleet facts, fleet get, fleet graph, fleet map, fleet neighborhood, fleet overview, fleet providers, fleet publish-inferred, fleet reconcile, fleet repositories, fleet search, fleet snapshot, fleet status, graph]
+  cli: [fleet, fleet affected, fleet attention, fleet entities, fleet explain, fleet facts, fleet get, fleet map, fleet providers, fleet publish-inferred, fleet reconcile, fleet repositories, fleet search, fleet snapshot]
   mcp: [pacto_fleet_entities, pacto_fleet_entity, pacto_fleet_explain, pacto_fleet_attention, pacto_fleet_search, pacto_fleet_get, pacto_fleet_status, pacto_fleet_facts, pacto_fleet_overview, pacto_fleet_map, pacto_fleet_neighborhood, pacto_fleet_graph, pacto_fleet_affected, pacto_fleet_revision_document, pacto_investigate]
-  owed:
-    - {name: "fleet entity", becomes: "fleet get", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "fleet neighborhood", becomes: "fleet get --depth", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "fleet graph", becomes: "fleet map", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "graph", becomes: "fleet map", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "fleet status", becomes: "fleet attention", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
-    - {name: "fleet overview", becomes: "fleet attention", owner: W6, why: "section 4.4 and D10: the old name stays a hidden alias for one release"}
 
 - id: finding
   concept: "Something Pacto found wrong about a service, with its next step"

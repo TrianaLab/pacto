@@ -486,7 +486,7 @@ func (mp *memberPlanning) outcomeState(st *delivery.MemberState, o delivery.Requ
 		if o.Operation.IntentRecord != "" {
 			st.State = delivery.MemberHeld
 			if shown.Operation != nil {
-				st.Next = "pacto delivery approve --intent " + o.Operation.IntentRecord + " --registry " + mp.opts.Repository
+				st.Next = "pacto delivery approve --intent " + o.Operation.IntentRecord + " --registry " + mp.opts.Repository + " --decision approve"
 			}
 		}
 	default:

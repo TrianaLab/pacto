@@ -139,7 +139,11 @@ func (s *Service) Validate(ctx context.Context, opts ValidateOptions) (*Validate
 	}
 	stages = s.withBehind(ctx, stages, bundle.Contract, asWritten, resolver, local)
 
-	return implied(newValidateResult(ref, opts, rawYAML, stages...), bundle), nil
+	res := implied(newValidateResult(ref, opts, rawYAML, stages...), bundle)
+	if res.Valid {
+		res.Next = NextAfterValid(ref, s.targetSourceConfigured())
+	}
+	return res, nil
 }
 
 // withBlockChecks judges the values of every configuration of c whose ref
@@ -575,12 +579,31 @@ func newValidateResult(ref string, opts ValidateOptions, raw []byte, stages ...v
 
 	r := validation.Merged(ordered)
 	res := &ValidateResult{Path: ref, File: file, Valid: r.IsValid(), Errors: r.Errors, Warnings: r.Warnings, Stages: ordered}
-	// --running judges ref against what runs: a command that runs as printed (flow audit M13)
-	res.Next = "pacto impact --running " + ref
 	if !res.Valid {
 		res.Next = nextFix(res, rerunCommand(ref, opts), !opts.Overrides.IsEmpty())
 	}
 	return res
+}
+
+// EvidenceSourceEnv is the Evidence Server a command reads targets from
+// when no flag names one.
+const EvidenceSourceEnv = "PACTO_EVIDENCE_SOURCE_URL"
+
+// targetSourceConfigured is whether a source of what runs is configured
+// without a flag: a kube context or an Evidence Server.
+func (s *Service) targetSourceConfigured() bool {
+	return s.env().kubeContext() != "" || os.Getenv(EvidenceSourceEnv) != ""
+}
+
+// NextAfterValid is the step after a valid contract at ref, by what is
+// configured: with a source of what runs, judge ref against it; without
+// one, an answer about what runs would only say it read nothing, so add
+// Pacto to CI, where every change is judged against its base.
+func NextAfterValid(ref string, targetSource bool) string {
+	if targetSource {
+		return "pacto impact --running " + ref
+	}
+	return "pacto ci init"
 }
 
 // inBundle names each error's own file by its path from the working

@@ -85,7 +85,7 @@ func (e *refEnv) run(t *testing.T, format string, args ...string) (string, strin
 // reference and id.
 func (e *refEnv) approve(t *testing.T) (string, string) {
 	t.Helper()
-	out, errOut, err := e.run(t, "text", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers, "--note", "ok")
+	out, errOut, err := e.run(t, "text", "approve", "--decision", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers, "--note", "ok")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, errOut)
 	}
@@ -208,19 +208,19 @@ func TestRecordGetNeedsStageOrRef(t *testing.T) {
 
 func TestApproveIntentRefusesUnverifiedIntent(t *testing.T) {
 	e := newRefEnv(t, "alice@acme.example")
-	if _, _, err := e.run(t, "text", "approve", "--intent", e.intent, "--signers", e.signers); err == nil || !strings.Contains(err.Error(), "does not verify") {
+	if _, _, err := e.run(t, "text", "approve", "--decision", "approve", "--intent", e.intent, "--signers", e.signers); err == nil || !strings.Contains(err.Error(), "does not verify") {
 		t.Fatal(err)
 	}
-	if _, _, err := e.run(t, "text", "approve", "--intent", e.intent, "--trust", e.trust); err == nil || !strings.Contains(err.Error(), "approving from an intent needs a signer") {
+	if _, _, err := e.run(t, "text", "approve", "--decision", "approve", "--intent", e.intent, "--trust", e.trust); err == nil || !strings.Contains(err.Error(), "approving from an intent needs a signer") {
 		t.Fatal(err)
 	}
 	// A workload's certificate never approves.
 	w := newRefEnv(t, "ci@robots.example")
-	if _, _, err := w.run(t, "text", "approve", "--intent", w.intent, "--trust", w.trust, "--signers", w.signers); err == nil || !strings.Contains(err.Error(), "AgentsMayNotApprove") {
+	if _, _, err := w.run(t, "text", "approve", "--decision", "approve", "--intent", w.intent, "--trust", w.trust, "--signers", w.signers); err == nil || !strings.Contains(err.Error(), "AgentsMayNotApprove") {
 		t.Fatal(err)
 	}
 	t.Setenv("SIGSTORE_ID_TOKEN", "ambient")
-	if _, _, err := e.run(t, "text", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers); err == nil || !strings.Contains(err.Error(), "unset SIGSTORE_ID_TOKEN") {
+	if _, _, err := e.run(t, "text", "approve", "--decision", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers); err == nil || !strings.Contains(err.Error(), "unset SIGSTORE_ID_TOKEN") {
 		t.Fatal(err)
 	}
 	if e.logins != 0 || e.approvals(t, refApprovals) != 0 {
@@ -230,7 +230,7 @@ func TestApproveIntentRefusesUnverifiedIntent(t *testing.T) {
 
 func TestApproveRefusesNameAndIntent(t *testing.T) {
 	e := newRefEnv(t, "alice@acme.example")
-	for _, args := range [][]string{{"approve", "-n", "prod", "held", "--intent", e.intent}, {"approve"}} {
+	for _, args := range [][]string{{"approve", "--decision", "approve", "-n", "prod", "held", "--intent", e.intent}, {"approve", "--decision", "approve"}} {
 		if _, _, err := e.run(t, "text", args...); err != errApproveOne {
 			t.Errorf("%v: %v", args, err)
 		}
@@ -239,7 +239,7 @@ func TestApproveRefusesNameAndIntent(t *testing.T) {
 
 func TestApproveIntentHonoursTheNamedIssuer(t *testing.T) {
 	e := newRefEnv(t, "alice@acme.example")
-	base := []string{"approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers}
+	base := []string{"approve", "--decision", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers}
 	if _, _, err := e.run(t, "text", append(base, "--oidc-issuer-url", "https://idp.other.example")...); err == nil ||
 		!strings.Contains(err.Error(), "names no signer for the issuer https://idp.other.example") {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestApproveIntentRefusesHumanGroupsBeforeLogin(t *testing.T) {
 	e.policy.HumanGroups = []string{"people"}
 	policy, _ := json.Marshal(e.policy)
 	_ = os.WriteFile(e.signers, policy, 0o600)
-	if _, _, err := e.run(t, "text", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers); err == nil ||
+	if _, _, err := e.run(t, "text", "approve", "--decision", "approve", "--intent", e.intent, "--trust", e.trust, "--signers", e.signers); err == nil ||
 		!strings.Contains(err.Error(), "humanGroups is set") || e.logins != 0 {
 		t.Fatalf("%v, %d logins", err, e.logins)
 	}
@@ -273,7 +273,7 @@ func TestRecordRefRefusesMixedFlags(t *testing.T) {
 		{[]string{"record", "get", e.intent, "--stage", "s"}, "pass a record reference or --stage, not both"},
 		{[]string{"record", "verify", e.intent, "--stage", "s"}, "pass a record reference or --stage, not both"},
 		{[]string{"record", "verify", e.intent, "--all"}, "pass a record reference or --all, not both"},
-		{[]string{"approve", "--intent", e.intent, "--keyless=false"}, "--intent always signs keyless"},
+		{[]string{"approve", "--decision", "approve", "--intent", e.intent, "--keyless=false"}, "--intent always signs keyless"},
 	} {
 		if _, _, err := e.run(t, "text", c.args...); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%v: %v", c.args, err)
