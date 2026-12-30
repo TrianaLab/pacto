@@ -36,7 +36,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await named(page, blocks[1]).click({ modifiers: ['Shift'] });
     await named(page, blocks[2]).focus(); await page.keyboard.press('Shift+Enter');
     const box = view(page).locator('[data-cb-combine-box]');
-    await expect(box, 'the action appears with what it does in one line').toContainText('3 blocks you selected one block teams can request');
+    await expect(box, 'the action appears with what it does in one line').toContainText('Combine makes the blocks you selected one block teams can request');
     await box.locator('[data-cb-combine]').click();
     await expect(page).toHaveURL(/goal=offer.*tab=combined/);
     const from = view(page).locator(`[data-cmb-from="${SVC}"]`);
@@ -74,7 +74,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await named(page, SVC).click({ modifiers: ['Shift'] });
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Combine takes the blocks a service uses');
     await page.keyboard.press('Escape');
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing selected to combine');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('The selection to combine is cleared');
   });
 
   // the combine hint makes the Add list taller: on a short window the header keeps its own height, so its line never
