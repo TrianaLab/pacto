@@ -144,7 +144,10 @@
   const changedKeys = $derived([...new Set(plans.flatMap((p) => p.changed ?? []))]);
   const diff = $derived(plans.some((p) => bases[p.name ?? '']) ? plans.filter((p) => p.declarations).map((p) => { const was = bases[p.name ?? '']; if (!was) return p.declarations; const d = lineDiff(was, p.declarations!) || '  (no change to the file)'; return `${p.name}: what changes against the published file\n${d}`; }).join('\n---\n') : '');
   let whole = $state(false);
-  const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length ? 1 : 0);
+  // a Review pressed always answers in the review: its plans, its refusals, or the hold that keeps it from planning yet (a
+  // read on its way says Checking, a draft another tab moved says so), never a press into nothing (r6 B4: Review pressed
+  // while the postgresql block's consume entries were still read opened no drawer)
+  const step = $derived(flow.published.length ? 2 : flow.plans.length || flow.busy || flow.errs.length || flow.hold ? 1 : 0);
   const res = $derived(flow.published[0] ? resultOf(flow.published[0], flow.unconfirmed.includes(flow.published[0].ref)) : null);
   const mk = $derived(resultMark(res ?? { state: 'Not confirmed' }));
   // R5-04 (RC50): the result is projected from the change as it was planned and published, never from the page after it:

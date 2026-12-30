@@ -28,7 +28,16 @@ export const releaseOf = (v: string) => (v.includes('-preview.') ? v.slice(0, v.
 
 const KEY = 'pacto-previews';
 const read = (): KeptPreview[] => { try { const v = JSON.parse(localStorage.getItem(KEY) || '{}'); return v && typeof v === 'object' && !Array.isArray(v) ? Object.values(v) : []; } catch { return []; } };
-const write = (v: KeptPreview[]) => { try { if (v.length) localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(v.map((p) => [p.service, p])))); else localStorage.removeItem(KEY); } catch { /* storage off: the preview lives for this page */ } };
+const write = (v: KeptPreview[]) => { const was = JSON.stringify(read()); try { if (v.length) localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(v.map((p) => [p.service, p])))); else localStorage.removeItem(KEY); } catch { /* storage off: the preview lives for this page */ } if (JSON.stringify(read()) !== was) dispatchEvent(new Event(CHANGED)); };
+// onPreviews runs fn whenever the kept previews change, here or in another tab: a page that lists them (the service page's
+// Try button, which a kept-alive view drew before the builder started one) reads them again, never a stale answer. It
+// answers the unsubscribe.
+const CHANGED = 'pacto-previews';
+export function onPreviews(fn: () => void): () => void {
+  const st = (e: StorageEvent) => { if (e.key === KEY || e.key === null) fn(); };
+  addEventListener(CHANGED, fn); addEventListener('storage', st);
+  return () => { removeEventListener(CHANGED, fn); removeEventListener('storage', st); };
+}
 const live = (p: KeptPreview, now: number) => !p.expires || +new Date(p.expires) > now;
 
 // keepPreview files p as its service's running preview, in place of an older one of the same environment or service

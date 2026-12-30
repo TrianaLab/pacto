@@ -48,6 +48,23 @@ describe('the change flow words', () => {
 });
 
 describe('ChangeFlow', () => {
+  // r6 B4: Review pressed while the page's changes hold (a read still on its way) opened nothing: the press answers in the
+  // review with the hold's line, and the review plans once the hold lifts
+  it('a Review pressed while the changes hold opens the review and says what it waits for', async () => {
+    let held = true;
+    const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ intentDigest: 'sha256:1', refusals: [] } as never);
+    const flow = createBlockFlow(() => (held ? { hold: 'reading', why: 'Pacto is reading what postgresql brings to the service' } : [{ kind: 'service', name: 'pay' }]));
+    const d = document.createElement('div'); document.body.append(d);
+    apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, sentences: [{ text: 'Add postgresql' }], drawer: true } }));
+    flushSync();
+    document.querySelector<HTMLElement>('[data-cf-review]')!.click(); await settle();
+    expect(document.querySelector('[data-cf-drawer]'), 'the press opened the review').not.toBeNull();
+    expect(document.querySelector('[data-cf-drawer] [data-cf-checking]')?.textContent).toContain('Pacto is reading what postgresql brings');
+    expect(plan).not.toHaveBeenCalled();
+    held = false; await flow.preview(); await settle();
+    expect(plan).toHaveBeenCalledOnce();
+    expect(document.querySelector('[data-cf-drawer] [data-cf-checking]'), 'planned once the hold lifts').toBeNull();
+  });
   it('says Nothing to publish when the draft holds no change', () => {
     const { q } = put({ sentences: [] });
     expect(q<HTMLButtonElement>('[data-cf-review]')!.disabled).toBe(true);

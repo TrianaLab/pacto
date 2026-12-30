@@ -79,7 +79,7 @@ import { sourceTone } from '../../data/facts.ts';
   import { fixLineOf } from '../../data/fix.ts';
   import { boxesOf, routesOf, attachmentsOf, gatewayFacts, readPrereqs, type ServedRoute, type GatewayFacts, type RouteFacts } from '../../data/shell/entity.ts';
   import { routeStatus, domainWords } from '../arrives/canvas.ts';
-  import { previewsOf } from '../../data/previews.ts';
+  import { previewsOf, onPreviews } from '../../data/previews.ts';
   import { untrack } from 'svelte';
   import { words } from '../../data/refusal.ts';
   let { m }: { m: ServiceModel } = $props();
@@ -264,7 +264,7 @@ import { sourceTone } from '../../data/facts.ts';
   const routeHref = (svc: string) => builderHref({ svc, through: m.name });
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
-  $effect(() => { const n = m.name; untrack(() => void previewsOf(n, Date.now(), m.version).then((x) => { if (n === m.name) pvs = x; })); });
+  $effect(() => { const n = m.name; const read = () => untrack(() => void previewsOf(n, Date.now(), m.version).then((x) => { if (n === m.name) pvs = x; })); read(); return onPreviews(read); });
   // V29b, R18-46 (RC17): Change publishes; its option Try a change first runs it in a temporary environment before you
   // publish, said apart so the two never read as one action. It sits beside Change; once a preview of it runs, the button is that preview's status (C10). Cold test 15
   // C10: its label says a change comes first, since the builder tries a change, never the service as it is

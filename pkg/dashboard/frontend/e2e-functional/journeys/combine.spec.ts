@@ -24,7 +24,8 @@ test.describe('UC-SERVICE-BUILD combine', () => {
   test.beforeEach(async ({ page }) => { await page.addInitScript(() => { localStorage.removeItem('pacto-canvas-draft'); sessionStorage.removeItem('pacto-combine'); }); });
 
   test('[UC-SERVICE-BUILD] happy: combine three blocks of a service into one offering and offer it to teams', async ({ page }) => {
-    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+    // offering a block to teams is the platform team's to publish (Combined: ChangeFlow owner PLATFORM): Pat combines
+    await open(page, `#/build/service/${SVC}?env=${ENV}`, { as: 'pat' });
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     // the rail says how before anything is selected, so the gesture is found without help
     await expect(view(page).locator('[data-cb-combine-hint]')).toContainText('Shift-click blocks to combine them');
@@ -36,7 +37,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await named(page, blocks[1]).click({ modifiers: ['Shift'] });
     await named(page, blocks[2]).focus(); await page.keyboard.press('Shift+Enter');
     const box = view(page).locator('[data-cb-combine-box]');
-    await expect(box, 'the action appears with what it does in one line').toContainText('3 blocks you selected one block teams can request');
+    await expect(box, 'the action appears with what it does in one line').toContainText('Combine makes the blocks you selected one block teams can request');
     await box.locator('[data-cb-combine]').click();
     await expect(page).toHaveURL(/goal=offer.*tab=combined/);
     const from = view(page).locator(`[data-cmb-from="${SVC}"]`);
@@ -45,6 +46,8 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect(from.locator('[data-cmb-defaults]')).toContainText('the defaults teams start from');
     await expect(from.locator('[data-cmb-open]')).toContainText('what teams fill');
     await from.locator('[data-cmb="name"]').fill('payments-stack');
+    // the platform team owns what it offers, so Pat publishes it here (owned by payments it would wait in their Review)
+    await from.locator('[data-cmb="owner"]').fill('platform');
     await view(page).locator('[data-cf-review]').click();
     // the Review stands in place of the form (no drawer): one change, said by its plan (plan.says), the new service, its
     // blocks and the golden path it offers
@@ -56,6 +59,25 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 60_000 });
     // teams find it: the new block is a golden path new services start from (a template in the fleet)
     await expect.poll(async () => (await api(page, 'GET', '/api/fleet/entities?name=payments-stack&limit=5')).body?.entities?.[0]?.template, { message: 'payments-stack is a golden path', timeout: 30_000 }).toBe(true);
+  });
+
+  // offering to teams is the platform's to publish (draftOwner): a person off team platform reads who publishes it and the
+  // served Next step names that team's Review, never "once published, the change is done" beside a Publish they may not press
+  test('[UC-SERVICE-BUILD] edge: a combined block offered to teams by a person off team platform names team platform as its next step', async ({ page }) => {
+    await open(page, `#/build/service/${SVC}?env=${ENV}`);
+    await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
+    const blocks: string[] = [];
+    for (const o of ['postgresql', 'cache']) blocks.push(await pal(page, o));
+    await named(page, blocks[0]).click({ modifiers: ['Shift'] });
+    await named(page, blocks[1]).click({ modifiers: ['Shift'] });
+    await view(page).locator('[data-cb-combine-box] [data-cb-combine]').click();
+    const from = view(page).locator(`[data-cmb-from="${SVC}"]`);
+    await from.locator('[data-cmb="name"]').fill('alice-stack');
+    await view(page).locator('[data-cf-review]').click();
+    const d = view(page).locator('.cf-sents').locator('xpath=..');
+    await expect(d.getByText('Team platform reviews it in their Review'), 'the served next step names who publishes it').toBeVisible({ timeout: 30_000 });
+    await expect(d.getByText('Pacto names no step after this one')).toHaveCount(0);
+    await expect(d.locator('[data-cf-publish]')).toBeDisabled();
   });
 
   test('[UC-SERVICE-BUILD] edge: combine opened with nothing selected says how to select and opens the builder; one block is not enough', async ({ page }) => {
@@ -74,7 +96,7 @@ test.describe('UC-SERVICE-BUILD combine', () => {
     await named(page, SVC).click({ modifiers: ['Shift'] });
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Combine takes the blocks a service uses');
     await page.keyboard.press('Escape');
-    await expect(view(page).locator('[data-cb-msg]')).toContainText('Nothing selected to combine');
+    await expect(view(page).locator('[data-cb-msg]')).toContainText('The selection to combine is cleared');
   });
 
   // the combine hint makes the Add list taller: on a short window the header keeps its own height, so its line never

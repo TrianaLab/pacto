@@ -35,7 +35,7 @@ test.describe('cold test round 6', () => {
     await expect(dlg).toContainText('Pacto asks');
     // r6 C1: a gate line counts no Stages of the fleet; the readiness score reads against this Stage's minimum
     await expect(dlg).not.toContainText(/on \d+ of \d+ Stages|whose contract declares no readiness/);
-    await expect(dlg).toContainText(/Readiness \d+, minimum \d+/);
+    await expect(dlg).toContainText(/readiness \d+ meets min score \d+/);
     await expect(dlg).not.toContainText(/Readiness minimum \d+ of/);
   });
 
@@ -105,8 +105,11 @@ test.describe('cold test round 6', () => {
     await expect(d.locator('[data-cf-publish]')).toBeEnabled();
     await d.getByRole('button', { name: 'Keep editing' }).click();
     // C4: Undo still works after the reload: the backup, then the database, each with its connection
+    await expect(view(page).locator('.cb-room .iso-n[data-name$="-backup"]'), 'the restored draft draws the backup').toHaveCount(1);
     await view(page).getByRole('button', { name: 'Undo' }).click();
-    await expect(bar).not.toHaveAttribute('data-cb-bar', n!);
+    // the backup rides on the database's change (one item), so the first Undo takes the backup off the drawing
+    await expect(view(page).locator('.cb-room .iso-n[data-name$="-backup"]'), 'the backup is undone first').toHaveCount(0);
+    await expect(view(page).locator('.cb-room .iso-n[data-name="postgresql"]').last(), 'the database stays').toBeVisible();
     await view(page).getByRole('button', { name: 'Undo' }).click();
     await expect(bar).toHaveAttribute('data-cb-bar', '0');
     await view(page).getByRole('button', { name: 'Undo' }).click().catch(() => undefined);

@@ -447,7 +447,7 @@
   // the gateways whose read has answered (with facts or none): the review waits for them, then plans again
   const gwRead = $state<Record<string, boolean>>({});
   const gwReading = $derived(routeGws.filter((g) => !gwRead[g] || !gwAddr[addrKey(g)]));
-  $effect(() => { if (reading.length || gwReading.length || refUnread.length) return; untrack(() => { if (flow.hold?.hold === 'reading') void flow.preview(); if (probe.hold?.hold === 'reading') queuePlan(); }); });
+  $effect(() => { if (reading.length || gwReading.length || refUnread.length || !acc) return; untrack(() => { if (flow.hold?.hold === 'reading') void flow.preview(); if (probe.hold?.hold === 'reading') queuePlan(); }); });
   function whereOf(name: string) {
     if (whereAsked.has(name)) return; whereAsked.add(name);
     const self = scope;
@@ -1973,6 +1973,8 @@
       <!-- audit r3 W33 (RC25): the panel opens on the intent that opened the builder; the published version's own next step
            shows once the draft holds nothing, never above a change it has nothing to do with -->
       {#if waits && !flow.published.length && !nChanges}<p class="more" data-cb-nextstep>{waits.text} <a class="btn sm" href={waits.href} data-cb-nextact data-next-role={waits.acts ? 'act' : 'look'}>{waits.act}</a></p>{/if}
+      <!-- R12-33 (RC90): with nothing selected the service's level still says how it is made: select a block to step down -->
+      {#if scope}<StepDown n={1} what={scope} />{/if}
       <h2 class="h4">Your changes</h2>
       {#if items.length}<p class="more" data-cb-author>{c.at ? `Started by ${actor().name || c.by || 'you'} at ${localStamp(c.at)}, kept in this browser.` : 'Found in this browser, started before Pacto recorded who starts a draft. Discard it if it is not yours.'}</p>{/if}
       {#if items.length}<ol class="rows" data-cb-changes>{#each items as s, i (i)}<li>{#if s.node && (node(c, s.node) || c.edges.some((e) => e.id === s.node))}<button type="button" class="linkb t1 cb-item" data-cb-item={s.node} title="Select it on the drawing" onclick={() => pickItem(s.node ?? '')}>{s.text}</button>{:else}<span class="t1">{s.text}</span>{/if}{#if can && s.act === 'attach'}{@const n = node(c, s.node ?? '')}{#if n}{' '}<button type="button" class="btn sm" data-cb-attachpick={n.name} onclick={() => { sel = n.id; attachPick(n); }}>Attach to…</button>{/if}{:else if can && s.act === 'find' && s.find}{' '}<button type="button" class="btn sm" data-cb-findfor={s.find} onclick={() => findFor(s.find ?? '')}>Find {s.find} to add</button>{:else if can && s.act === 'use' && me} <button type="button" class="btn sm" data-cb-useit={s.node} onclick={() => { from = me!.id; join(s.node ?? ''); }}>Use it in {scope}</button>{/if}</li>{/each}</ol>{#if items.length}<p class="actions"><button type="button" class="btn sm" data-cb-discard-draft="1" title="Take every unpublished change out of the drawing; Undo brings them back" onclick={discardDraft}>{W.discardDraft}</button></p>{/if}{:else}<p class="more">No changes yet. Add something from the list on the left, or select a block to change it.</p>{/if}

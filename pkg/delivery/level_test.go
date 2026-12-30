@@ -84,7 +84,7 @@ func TestLevelGatePromoteAutoNonBreaking(t *testing.T) {
 	ctx := context.Background()
 	// auto-nonbreaking floors a breaking-but-compatible change and an unclassified one.
 	p := PlanFor(ctx, breakingInput(t, LevelAutoNonBreaking, ClassController))
-	if p.Predicted != PredictHeld || !strings.Contains(p.Question, "only non-breaking") || !strings.Contains(p.Question, "BREAKING") {
+	if p.Predicted != PredictHeld || !strings.Contains(p.Question, "only non-breaking") || !strings.Contains(p.Question, "2.0.0 is breaking") {
 		t.Fatalf("breaking on auto-nonbreaking: %+v", p)
 	}
 	nb := breakingInput(t, LevelAutoNonBreaking, ClassController)

@@ -6,7 +6,7 @@ import { test, expect, open, settled, view, LIVE } from './lib';
 
 test.describe('unified audit round 12: the builder, Build pages and drawings', () => {
   test.skip(LIVE, 'the builder journeys publish into the browser demo\'s tab');
-  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:canvas:')).forEach((k) => localStorage.removeItem(k))); });
+  test.beforeEach(async ({ page }) => { await page.addInitScript(() => Object.keys(localStorage).filter((k) => k.startsWith('pacto.draft:') && /"kind":"canvas"/.test(localStorage.getItem(k) ?? '')).forEach((k) => localStorage.removeItem(k))); });
 
   test('[UC-SERVICE-BUILD] edge: R12-07 a shared gateway whose certificate does not cover the service is not offered, and the gateways sit in one group', async ({ page }) => {
     await open(page, '#/services/payments-webhooks?edit=1&env=test');
@@ -38,7 +38,7 @@ test.describe('unified audit round 12: the builder, Build pages and drawings', (
   test('[UC-SERVICE-BUILD] edge: R12-23 the builder at a phone\'s width never scrolls sideways', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, '#/services/payments-webhooks?edit=1&env=test');
-    await expect(view(page).locator('[data-cb-envsel]')).toBeVisible({ timeout: 30_000 });
+    await expect(view(page).getByRole('combobox', { name: 'Showing what runs in' })).toBeVisible({ timeout: 30_000 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   });
 
@@ -52,7 +52,8 @@ test.describe('unified audit round 12: the builder, Build pages and drawings', (
     await open(page, '#/');
     await settled(page);
     await page.locator('#ov-ext summary').first().click();
-    await expect(view(page).locator('.cdot .disc-u').first()).toHaveText(/^consumers?$/);
+    // one figure, one place (W1): the disc draws no number; its size is the consumer count, said with its unit in its title
+    await expect(view(page).locator('.cdot').first()).toHaveAttribute('title', /: \d+ consumers?, /);
   });
 
   test('[UC-OFFER-ACCEPT] edge: R12-30 what Pacto found is one list by kind, and a portal\'s template is saved as a golden path', async ({ page }) => {
