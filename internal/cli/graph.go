@@ -13,7 +13,7 @@ func newGraphCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Use:     "graph [dir | oci://ref]",
 		Short:   "Resolve and display the dependency graph",
 		Long:    "Resolves the dependency tree from a pacto.yaml in the given directory (or oci:// reference) and displays the graph, cycles and version conflicts.",
-		Example: "  pacto graph my-service\n  pacto graph --with-references\n  pacto graph --only-references",
+		Example: "  pacto fleet map --resolve my-service\n  pacto fleet map --resolve --with-references\n  pacto fleet map --resolve --only-references",
 		Args:    cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := optionalArg(args)

@@ -2,9 +2,14 @@ package ci
 
 import (
 	"encoding/json"
+	"go/parser"
+	"go/token"
 	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -119,8 +124,28 @@ func TestActionPinIsPublished(t *testing.T) {
 		t.Errorf("a release build pins its own commit, which holds action.yml: %q", release.PinNote())
 	}
 	script, err := os.ReadFile(filepath.Join("..", "..", "release", "scripts", "apply-release-plan.mjs"))
-	if err != nil || !strings.Contains(string(script), "const rel = 'internal/ci/caller.go';") {
+	if err != nil || !strings.Contains(string(script), "rewriteCallerPin(s, tag)") {
 		t.Errorf("apply-release-plan.mjs does not move PublishedTag (%v)", err)
+	}
+}
+
+// TestReleaseRewritesThePin runs the release script's rewrite
+// (release/scripts/caller-pin.mjs) over caller.go: the pin moves to the
+// release's tag and the note goes, in Go that still parses.
+func TestReleaseRewritesThePin(t *testing.T) {
+	if _, err := exec.LookPath("node"); err != nil {
+		t.Skip("node is not on PATH; CI always has it")
+	}
+	module, _ := filepath.Abs(filepath.Join("..", "..", "release", "scripts", "caller-pin.mjs"))
+	cmd := exec.Command("node", "--input-type=module", "-e",
+		"import {rewriteCallerPin} from "+strconv.Quote("file://"+module)+"; import {readFileSync} from 'node:fs'; process.stdout.write(rewriteCallerPin(readFileSync('caller.go', 'utf8'), 'v9.8.7'))")
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, perr := parser.ParseFile(token.NewFileSet(), "caller.go", out, 0); perr != nil ||
+		!regexp.MustCompile(`PublishedTag\s*= "v9\.8\.7"`).Match(out) || !regexp.MustCompile(`publishedTagHasAction\s*= true`).Match(out) {
+		t.Errorf("the release rewrite of caller.go: %v\n%s", perr, out)
 	}
 }
 

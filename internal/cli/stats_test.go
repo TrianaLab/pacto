@@ -14,6 +14,7 @@ import (
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/runrecord"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/registry"
 	"github.com/trianalab/pacto/v5/pkg/runrecord/stats"
@@ -95,7 +96,7 @@ var allFixtures = []string{"impact-blocked.json", "publish-refused.json", "opera
 func TestStatsCommandNeedsRegistry(t *testing.T) {
 	statsRegistry(t)
 	_, _, err := statsCmd(t)
-	if err == nil || err.Error() != "no stats registry: pass --registry or set PACTO_STATS_REGISTRY" {
+	if refusalCode(err) != refusal.NoSource {
 		t.Fatalf("err = %v", err)
 	}
 }

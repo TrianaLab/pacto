@@ -65,7 +65,7 @@ func newExportBackstageCommand(svc *app.Service) *cobra.Command {
 	addFleetSourceFlags(cmd.Flags())
 	cmd.Flags().StringP("output", "o", "", "write the entities to this file instead of standard output")
 	cmd.Flags().Bool("allow-partial", false, "write the file even when the fleet is partial or empty")
-	return cmd
+	return readsSource(cmd, sourceFleet)
 }
 
 // runExportBackstage builds the snapshot, refuses a partial or empty one unless

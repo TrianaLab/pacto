@@ -582,7 +582,7 @@ func printDoc(w io.Writer, name string, doc map[string]any) {
 	}
 }
 
-// newBlockCheckCommand is pacto block check: every block is described by a
+// newBlockCheckCommand is pacto validate --block: every block is described by a
 // contract, so checking one runs the checks pacto validate runs, offering
 // values through block.Check.
 func newBlockCheckCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
@@ -590,10 +590,10 @@ func newBlockCheckCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.Use = "check [dir | oci://ref]"
 	cmd.Short = "Check a block's document and the values it sets, as pacto validate does"
 	cmd.Example = `  # Check the block in the current folder
-  pacto block check
+  pacto validate --block
 
   # Check a published block
-  pacto block check oci://ghcr.io/acme/offerings/postgresql:1.0.0`
+  pacto validate --block oci://ghcr.io/acme/offerings/postgresql:1.0.0`
 	return cmd
 }
 
@@ -729,7 +729,7 @@ expires.`,
 	f.BoolVar(&attach, "attach", false, "sign the report with your signer and attach it to the block's digest, for consumers to show beside their own verdict")
 	f.BoolVar(&live, "live", false, "run a published adapter's live leg on the cluster your kubeconfig reaches; with --attach, attach its signed conformance proof")
 	f.StringVar(&binding, "binding", "", "with --live, the binding <offering>@<environment> whose platform values the live leg provisions with (an offering name reads under --registry)")
-	return cmd
+	return readsSourceWhen(cmd, sourceCluster, "stage") // a sandbox on a Stage reads its cluster
 }
 
 // testSetPlan tests a change named with --set as the plan pacto block plan

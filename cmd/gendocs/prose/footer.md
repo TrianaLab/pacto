@@ -18,7 +18,7 @@ reads as *on*.
 | `PACTO_REGISTRY_USERNAME` | Registry username for authentication |
 | `PACTO_REGISTRY_PASSWORD` | Registry password for authentication |
 | `PACTO_REGISTRY_TOKEN` | Registry token for authentication |
-| `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto push`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
+| `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto publish --ref`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
 | `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](how-pacto-works.md#three-identities) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
 | `XDG_CONFIG_HOME` | Override config directory (default: `~/.config`). Affects `pacto login` credentials and update check cache |
 | `XDG_CACHE_HOME` | Override cache directory (default: `~/.cache`). Affects OCI bundle cache location |
@@ -35,7 +35,7 @@ The following variables configure the dashboard when set (see also [Dashboard Co
 | `PACTO_DASHBOARD_NAMESPACE` | `--namespace` | Kubernetes namespaces to read, comma-separated (empty = all) |
 | `PACTO_DASHBOARD_CORS_ORIGIN` | `--cors-origin` | One explicit origin allowed to call the API. Unset means same-origin only. |
 | `PACTO_DASHBOARD_TRACES` | `--traces` | OTLP/JSON trace files to fold observed dependencies from |
-| `PACTO_DASHBOARD_MIRA_SOURCES` | `--mira-source` | Space-separated Mira base URLs whose service map supplies observed calls |
+| `PACTO_DASHBOARD_MIRA_SOURCES` | `--service-map-source` | Space-separated Mira base URLs whose service map supplies observed calls |
 | `PACTO_DASHBOARD_TRACE_SOURCES` | `--trace-source` | Named offline trace sources as `NAME=PATH`, where `NAME` is the source's identity (what the fleet, the API and the dashboard's Data Source list call it) and `PATH` is the trace file location. Identity and location are separate, so reordering the configuration or moving the file keeps the source's name. Two sources whose files share a basename stay two sources. A name must be unique across every Data Source the dashboard assembles. |
 | `PACTO_DASHBOARD_OTLP_RECEIVER` | `--otlp-receiver` | Address Collectors in the cluster export OTLP/HTTP JSON traces to, as `http://HOST:PORT`. Pacto maps spans to observed calls, keeps no span and serves nothing else there. Empty turns it off. |
 

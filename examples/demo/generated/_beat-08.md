@@ -37,6 +37,6 @@ Affected consumers (5):
     path: pacto-demo > frontend > api-gateway > payments-service  provenance: inferred  via: -
 By outcome: 2 incompatible, 3 unknown, 0 compatible
 Most affected owners: platform-foundations 2 (1 incompatible), commerce-team 1 (1 incompatible), frontend-team 1, platform-foundations-security 1
-Release gate: unverified
-unverified: the change is BREAKING and 5 consumers depend on payments-service, but none is shown to be both incompatible and running. Review each consumer, and add a source that knows where services run (for example --target-state) to tell deployed impact apart
+Release gate: blocked
+the change is BREAKING and api-gateway (platform-foundations) declares ^1.0.0, which excludes 2.0.1; not seen running; orders-service (commerce-team) declares ^1.0.0, which excludes 2.0.1; not seen running
 ```

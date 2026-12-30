@@ -28,8 +28,8 @@ func RepositoryKey(url string) string {
 // PactoActionsWorkflow is the shared reusable workflow of the archived
 // TrianaLab/pacto-actions, which pacto ci init called before the
 // trianalab/pacto action: a certificate names it, at the caller's pin, as its
-// subject. Only a GitHub caller signs as it, so trianalab/pacto@v5 is its
-// next step; GitLab callers of the old template sign as their own pipeline.
+// subject. Only a GitHub caller signs as it, so the trianalab/pacto caller
+// pacto ci init writes (CallerOldNextStep) is its next step; GitLab callers of the old template sign as their own pipeline.
 const PactoActionsWorkflow = "TrianaLab/pacto-actions/.github/workflows/ci.yml"
 
 // pactoActionsPrefix is every certificate subject of the retired
@@ -43,8 +43,8 @@ const CallerOldNextStep = "run pacto ci init, which writes the trianalab/pacto c
 // The callers of a repository's CI (see [RepositoryFacts.Caller]).
 const (
 	// CallerOld is the retired TrianaLab/pacto-actions repository, any of its
-	// workflows at any ref (v1 and v2 alike): the next step is moving to
-	// trianalab/pacto@v5.
+	// workflows at any ref (v1 and v2 alike): the next step is
+	// CallerOldNextStep.
 	CallerOld = "old"
 	// CallerWorkflow is a GitHub workflow of the repository itself: the v5
 	// trianalab/pacto action is composite, so its certificate names the
@@ -94,7 +94,7 @@ type CIPlan struct {
 // RepositoryFacts is what a repository row knows: who calls its CI, its last
 // plan, its services and owners and where Pacto knows it from.
 type RepositoryFacts struct {
-	Caller       string       `json:"caller" enum:"old,workflow,none,unknown" doc:"What calls Pacto in its CI: old the retired pacto-actions (next step: move to trianalab/pacto@v5), workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell"`
+	Caller       string       `json:"caller" enum:"old,workflow,none,unknown" doc:"What calls Pacto in its CI: old the retired pacto-actions (next step in callerReason: run pacto ci init), workflow a workflow of the repository itself, none a checked absence, unknown when Pacto cannot tell"`
 	CallerReason string       `json:"callerReason" doc:"Why the caller reads as it does, in words"`
 	Plan         CIPlan       `json:"plan"`
 	Services     []ServiceKey `json:"services" doc:"The visible services it publishes or is named for, at most 5"`

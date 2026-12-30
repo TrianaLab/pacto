@@ -111,7 +111,7 @@ const yamlOf = (o: object) => Object.entries(o).filter(([, v]) => v != null && v
 // The Code view of a source: its SourceState as the server answered it, read-only. JSON values are valid YAML scalars.
 export function sourceCode(s: SourceState) {
   const text = yamlOf(s);
-  return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet status --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
+  return { title: `source ${s.id}`, ref: `read-only fleet source ${s.id}`, cmd: 'pacto fleet attention --by-category --output-format json', mcp: 'pacto_fleet_status', files: [{ name: `${s.id}.yaml`, kind: 'fleet source, read-only', text }] };
 }
 
 // The Code view of a Connect form: the source block the form describes, as

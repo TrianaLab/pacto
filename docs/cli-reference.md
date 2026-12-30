@@ -114,7 +114,7 @@ Resolution ignores non-semver tags such as `latest` and `main`. Digest-pinned re
 
 !!! note "Constraints apply to the CLI's dependency graph"
     The CLI applies `compatibility` constraints when it resolves a contract's
-    **declared dependencies**, for example in `pacto graph`. The **dashboard's**
+    **declared dependencies**, for example in `pacto fleet map --resolve`. The **dashboard's**
     version discovery selects the highest semver tag and ignores per-dependency
     `compatibility` constraints. Root-contract pulls (a tagless top-level `oci://`
     ref) also select the highest semver tag with no constraint.
@@ -3048,19 +3048,19 @@ pacto fleet get [service] [flags]
 **Flags:**
 
 ```
-      --depth int                   how many hops to walk (0 = 1, at most 6) (with --depth 0)
-      --direction string            which side to walk (dependencies, dependents, both) (with --depth 0) (default "both")
+      --depth int                   read the services around it, this many hops out (at most 6) (default 1)
+      --direction string            which side to walk (dependencies, dependents, both) (with --depth) (default "both")
       --entity[=true|false]         inspect one service, revision, target, owner, source, business domain, offering, external system, repository or environment
       --environment string          inspect a preview's environment, preview-<id>: its owner, expires, whether it is ready and each box's state, as pacto_fleet_get environment answers it
       --error-budget[=true|false]   also read, with your cluster credentials, the error budget the delivery promoter last read on each Stage of the service
   -h, --help[=true|false]           help for get
       --installation string         read one child installation this one reads (fleet status lists them): its services by domain, with its asOf and completeness; the service is the child service's name or domain/name
-      --max-edges int               maximum edges (0 = 120, at most 1000) (with --depth 0)
-      --max-nodes int               maximum services (0 = 60, at most 500) (with --depth 0)
+      --max-edges int               maximum edges (0 = 120, at most 1000) (with --depth)
+      --max-nodes int               maximum services (0 = 60, at most 500) (with --depth)
       --reached[=true|false]        read when each change reached a Stage from signed delivery records, with your cluster credentials (with --entity)
       --target string               inspect an operational target by key or name
       --trust string                with --reached: the trust config delivery records are verified with (default $PACTO_DELIVERY_TRUST) (with --entity)
-      --views string                comma-separated knowledge views (expected, observed, differences) (with --depth 0) (default "expected,observed")
+      --views string                comma-separated knowledge views (expected, observed, differences) (with --depth) (default "expected,observed")
 ```
 
 ### `pacto fleet map`
@@ -3685,7 +3685,7 @@ To push container images or packages, your token needs the `write:packages` scop
 gh auth refresh --scopes write:packages
 ```
 
-After this, `pacto push oci://ghcr.io/...` will work without any additional login step.
+After this, `pacto publish --ref oci://ghcr.io/...` will work without any additional login step.
 
 If `gh` is missing or unauthenticated, pacto moves on to the next credential source in the chain.
 
@@ -4374,7 +4374,7 @@ reads as *on*.
 | `PACTO_REGISTRY_USERNAME` | Registry username for authentication |
 | `PACTO_REGISTRY_PASSWORD` | Registry password for authentication |
 | `PACTO_REGISTRY_TOKEN` | Registry token for authentication |
-| `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto push`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
+| `PACTO_INSECURE_REGISTRIES` | Comma-separated registry **hosts** that Pacto reaches over plain HTTP. It applies to every registry access: `pacto publish --ref`, `pacto pull`, dependency and policy resolution and the Evidence Server. Scoped per host, so HTTPS registries are unaffected. Loopback hosts use plain HTTP without being listed. Use it only for a controlled in-cluster registry: it disables transport encryption, so credentials and payloads travel in the clear. |
 | `PACTO_EVIDENCE_SOURCE_URL` | Base URL of an Evidence Server whose read-only [operational-graph](how-pacto-works.md#three-identities) contribution `pacto dashboard` should consume. The operator sets it when it wires a managed Evidence Server. Unset means *no evidence source configured*, which the dashboard reports separately from an unavailable source. |
 | `XDG_CONFIG_HOME` | Override config directory (default: `~/.config`). Affects `pacto login` credentials and update check cache |
 | `XDG_CACHE_HOME` | Override cache directory (default: `~/.cache`). Affects OCI bundle cache location |
@@ -4391,7 +4391,7 @@ The following variables configure the dashboard when set (see also [Dashboard Co
 | `PACTO_DASHBOARD_NAMESPACE` | `--namespace` | Kubernetes namespaces to read, comma-separated (empty = all) |
 | `PACTO_DASHBOARD_CORS_ORIGIN` | `--cors-origin` | One explicit origin allowed to call the API. Unset means same-origin only. |
 | `PACTO_DASHBOARD_TRACES` | `--traces` | OTLP/JSON trace files to fold observed dependencies from |
-| `PACTO_DASHBOARD_MIRA_SOURCES` | `--mira-source` | Space-separated Mira base URLs whose service map supplies observed calls |
+| `PACTO_DASHBOARD_MIRA_SOURCES` | `--service-map-source` | Space-separated Mira base URLs whose service map supplies observed calls |
 | `PACTO_DASHBOARD_TRACE_SOURCES` | `--trace-source` | Named offline trace sources as `NAME=PATH`, where `NAME` is the source's identity (what the fleet, the API and the dashboard's Data Source list call it) and `PATH` is the trace file location. Identity and location are separate, so reordering the configuration or moving the file keeps the source's name. Two sources whose files share a basename stay two sources. A name must be unique across every Data Source the dashboard assembles. |
 | `PACTO_DASHBOARD_OTLP_RECEIVER` | `--otlp-receiver` | Address Collectors in the cluster export OTLP/HTTP JSON traces to, as `http://HOST:PORT`. Pacto maps spans to observed calls, keeps no span and serves nothing else there. Empty turns it off. |
 

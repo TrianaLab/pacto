@@ -20,6 +20,6 @@ To push container images or packages, your token needs the `write:packages` scop
 gh auth refresh --scopes write:packages
 ```
 
-After this, `pacto push oci://ghcr.io/...` will work without any additional login step.
+After this, `pacto publish --ref oci://ghcr.io/...` will work without any additional login step.
 
 If `gh` is missing or unauthenticated, pacto moves on to the next credential source in the chain.

@@ -108,7 +108,7 @@ The [CLI reference](cli-reference.md#pacto-agent) lists every flag.
 ### Sending evidence {#sending-evidence}
 
 Create a signing key on the host with
-`pacto evidence keygen --producer host-eu-1 --key-id host-eu-1-2026`, give the
+`pacto key generate --purpose evidence --producer host-eu-1 --key-id host-eu-1-2026`, give the
 public half to whoever runs the Evidence Server and start the agent with
 `--sink evidence`. Every contract must be pinned by digest.
 

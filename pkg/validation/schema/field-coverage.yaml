@@ -2782,7 +2782,7 @@ fields:
     evidence: 'none: checked against the provider contract'
     rule: 'pacto validate reads the provider bundle of the dependency and checks each requirement against the named interface guarantees; pactoVersion 2.2 only'
     outcomes: 'GUARANTEE_UNMET, an error on a required dependency and a warning on an optional one; GUARANTEE_UNVERIFIED, a warning, when the provider bundle cannot be read; NEEDS_PACTO_2_2 under 2.0 and 2.1'
-    limitations: 'only direct dependencies are checked; pacto graph and pacto impact report the rest'
+    limitations: 'only direct dependencies are checked; pacto fleet map --resolve and pacto impact report the rest'
     tests:
       unit:
       - internal/app/validate_guarantee_test.go:TestValidate_Guarantees

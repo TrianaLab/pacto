@@ -18,7 +18,7 @@
   import PagedList from '../../kit/PagedList.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { detailHref, q, asOfText, complianceTone, toneGlyph } from '../../kit/kit.ts';
-  import { callerWord, planWord, repoRows, badgeLine, CALLER_NEXT, type RepositoryEntityDetail } from '../../data/flows/reads.ts';
+  import { callerWord, planWord, repoRows, badgeLine, type RepositoryEntityDetail } from '../../data/flows/reads.ts';
   import { runStripSaid } from '../../data/builder/reads.ts';
   import { CI_STEP, CI_STEP_SAID } from '../../kit/vocab.ts';
   let { path, repo }: { path: string; repo: RepositoryEntityDetail | null } = $props();
@@ -38,7 +38,7 @@
     left: (r.owners ?? []).map((o) => ({ label: o.label, sub: 'team', tone: 'none', ent: teamOwnerKey(o.label), href: detailHref('team', o.label), edge: { label: 'owns' } })),
     right: (r.services ?? []).map((s) => ({ label: s.label, sub: s.version ? `contract ${s.version}` : 'service', tone: complianceTone(s.status), ent: 'svc:' + s.label, href: detailHref('svc', s.key), edge: { label: 'publishes' } })),
   } : null);
-  const ap = $derived(promptOf({ kind: 'repository', name: key, goal: f?.caller === 'old' ? `Move the Pacto CI step in ${key} to trianalab/pacto@v5` : f?.caller === 'workflow' ? `Find the services whose contract comes from ${key}` : `Add the Pacto CI step to ${key}`,
+  const ap = $derived(promptOf({ kind: 'repository', name: key, goal: f?.caller === 'old' ? `Move the Pacto CI step in ${key} to the caller pacto ci init writes` : f?.caller === 'workflow' ? `Find the services whose contract comes from ${key}` : `Add the Pacto CI step to ${key}`,
     ev: f ? [`${key}: ${callerWord(f.caller)}`] : [], codes: [], cmd: 'pacto ci init', mcp: 'pacto_fleet_search, pacto_check', scope: 'read-only',
     steps: f?.caller === 'workflow' ? ['Search the fleet for services whose contract names this repository.', 'List them with their owners; change nothing.'] : [`Open a pull request that does this: ${CI_STEP}.`, 'Verify with pacto_check that the contract validates before the first run.', 'Merging is for the repository owners.'] }));
 </script>
@@ -49,7 +49,7 @@
   <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
   <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Identifier full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance} tip={provTip} /> {wordOf('repository.provenanceLine', f.provenance)}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
-  {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
+  {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> {f.callerReason.charAt(0).toUpperCase() + f.callerReason.slice(1)}. The steps are under CI connection below.</div>{/if}
   <Fig question="What does it publish, and for whom?" answer="The teams that own it on the left and the services it publishes on the right; {callerWord(f.caller).toLowerCase()}, last plan {pw}{f.plan.ref ? ' on ' + f.plan.ref : ''}{f.plan.at ? ', ' + asOfText(f.plan.at) : ''}."><Focus spec={spec!} /></Fig>
   <div class="folds">
     <Fold id="r-runs" title="Publish and CI runs" summary={rows.length ? 'oldest to newest' : 'none read'} open>
@@ -69,7 +69,7 @@
     </Fold>
     <Fold id="r-ci" title="CI connection" summary={callerWord(f.caller)} open={f.caller !== 'workflow'}>
       <p class="more">{callerWord(f.caller)}{f.callerReason ? `: ${f.callerReason}` : ''}.</p>
-      <p class="more">{f.caller === 'old' ? `${CALLER_NEXT}: ${CI_STEP_SAID}.` : `To connect it, ${CI_STEP_SAID}.`}</p>
+      <p class="more">{f.caller === 'old' ? `To move it, ${CI_STEP_SAID}.` : `To connect it, ${CI_STEP_SAID}.`}</p>
       <Cli s="pacto ci init" />
       <p class="more">Pacto trusts what CI publishes through the CI publisher identity you connect in Data sources. <a href="#/sources/connect?kind=ci&step=2">Connect CI publisher trust</a></p>
     </Fold>

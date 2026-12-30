@@ -765,7 +765,7 @@ them to `delivery.recorder.cdeventsSink` as CDEvents.
 | `pacto-delivery-environments` | The declared and confirmed rungs, the open proposal and its digest, the count of unplaced environments, `asOf` and completeness. It names no service | Every authenticated user |
 | `pacto-delivery-placements` | Each service's environments with their source, placement and Stage, the private state and the namespaces waiting to be created | Only the promoter and whoever the platform binds |
 
-`pacto delivery environments` and the dashboard's Environments view show the
+`pacto delivery status --view environments` and the dashboard's Environments view show the
 rows a reader may see and count the rest.
 
 ### The placement policy
@@ -1591,7 +1591,7 @@ rollback, a freeze or a step-down, need none either.
 The person an agent names may not approve that change, and neither may the
 agent. The name is asserted, never verified: Pacto records it in the Operation
 and its signed record (`for:       dana@example.com (asserted)` in
-`pacto delivery blame` and `for dana@example.com (asserted)` in
+`pacto delivery history --view blame` and `for dana@example.com (asserted)` in
 `pacto delivery record get`), so a reviewer reads who the agent says it acts for.
 A person who controls an agent's credentials can still name someone else and
 then approve the change as themselves. Where that matters, run every agent
@@ -1887,7 +1887,7 @@ to write it, rotate the recorder's key and revoke a leaked one is in
 pacto delivery history -n prod --stage payments --trust recorder.pub
 pacto delivery history --all --trust recorder.pub
 pacto delivery history --all --correlation-id inc-4211 --since 24h
-pacto delivery blame -n prod --stage payments
+pacto delivery history --view blame -n prod --stage payments
 pacto delivery undo -n prod <operation>
 ```
 
@@ -2179,8 +2179,8 @@ a recent sign-in, `humanGroups` is set or owner teams narrow who may answer.
 With no kubeconfig, approve the operation an intent record names:
 
 ```bash
-pacto delivery approve --intent registry.example/pacto/streams@sha256:... \
-  --trust recorder.pub --signers identities.yaml --decision approve
+pacto delivery approve --intent registry.example/pacto/streams@sha256:... --decision approve \
+  --trust recorder.pub --signers identities.yaml
 ```
 
 Public-good Fulcio logs every certificate, the approver's email included, to
@@ -2202,7 +2202,7 @@ For an approval it says `decision recorded (signature verified)`, then
 no record of the operation yet. `--signers` takes a file holding the
 `pacto-delivery-identities` ConfigMap's `policy.json`, which verifies an
 approval a person signed. For an intent it prints the
-`pacto delivery approve --intent` command that approves it. A reference that finds no records is unknown, never
+`pacto delivery approve --intent <record> --decision approve` command that approves it. A reference that finds no records is unknown, never
 an empty stream.
 
 ### Upgrade: approval records
@@ -3214,7 +3214,7 @@ Within minutes the dashboard's My work shows the services Pacto inferred
 from what Argo CD applies, their owners where a team label names one, and the
 first risks: calls no contract declares, dependencies outside their range and
 services with no owner. Each line names up to three real services, or reads
-unknown with the reason. `pacto fleet overview` and the MCP tool
+unknown with the reason. `pacto fleet attention --summary` and the MCP tool
 `pacto_fleet_overview` answer the same. See
 [profile observe](installation.md#observe).
 
@@ -3789,7 +3789,7 @@ actor, approver, note, message, citation or correlation id.
 
 #### Coverage records
 
-`pacto fleet status` writes a `coverage` record of the fleet snapshot it read:
+`pacto fleet attention --by-category` writes a `coverage` record of the fleet snapshot it read:
 
 - only when `--stats-registry` or `--stats-file` is on its command line; it
   ignores `PACTO_STATS_REGISTRY` and `PACTO_STATS_FILE`;
@@ -4128,7 +4128,7 @@ checks fails:
   A name Pacto inferred from the folder is never published. An undeclared
   `service.version` is derived from the newest verified version in the
   registry ([the rule](#the-derived-version)), while
-  `pacto pack` and `pacto push` refuse it (`PUBLISH_NEEDS_SERVICE_VERSION`);
+  `pacto publish` refuse it (`PUBLISH_NEEDS_SERVICE_VERSION`);
 - a provider does not meet what a required dependency `requires`
   (`GUARANTEE_UNMET`). Pacto fetches each provider that a dependency declares
   `requires` for, as `pacto validate` does, and `--plan` shows the unmet
@@ -4137,7 +4137,7 @@ checks fails:
   warnings: the `validation` check passes and names them;
 - a configuration reference that a check depends on cannot be fetched
   (`CONFIG_REF_UNRESOLVED`), as with an unreachable policy reference, or the
-  values fail the referenced schema. `pacto push` refuses the same way. A
+  values fail the referenced schema. `pacto publish --ref` refuses the same way. A
   `"2.0"` to `"2.3"` reference with no values anywhere only warns; see
   [Resolution and versions](../../contract-reference/index.md#resolution-and-versions);
 - the signing key file would end up inside the bundle, or the signer does
@@ -4242,7 +4242,7 @@ manifests build can pin the image it deploys by digest. Pacto then:
    the published contract with no `Pacto` resource.
 
 The bundled `pacto.yaml` always declares `pactoVersion`. When the contract
-leaves it out, `pacto pack`, `pacto push` and `pacto publish` write the newest
+leaves it out, `pacto publish` write the newest
 version the CLI supports into it. `pacto ci` also raises an older
 `pactoVersion` in the bundle when that keeps the contract's meaning (see
 [Older contracts](../../ci.md#older-contracts)).
@@ -4260,7 +4260,7 @@ shell, and assembles the deploy artifact itself; see
 [How the image is built](#how-the-image-is-built).
 `publish.artifacts[].build` is deprecated in `pactoVersion: "2.5"`.
 Registry credentials and plain-HTTP registries come from the same settings as
-`pacto push`.
+`pacto publish --ref`.
 
 #### Bundle type
 
@@ -4316,7 +4316,7 @@ still succeeds; publishing the current version again writes a missing entry.
 
 - `--index` names another `<registry>/pacto-index`, with no tag or digest, and
   `--index none` writes none.
-- `pacto push` under a tag other than the version writes none.
+- `pacto publish --ref` under a tag other than the version writes none.
 
 ### Fields declared in the registry
 
@@ -4868,14 +4868,14 @@ the mode it found.
 
 ### Create the trust store
 
-`pacto evidence keygen` mints an Ed25519 pair (or an ML-DSA one with
+`pacto key generate --purpose evidence` mints an Ed25519 pair (or an ML-DSA one with
 `--algorithm mlDsa65`) and
 names the public key after the trust binding the server reads:
 `<producerId>__<keyId>.pub`, or a bare `<keyId>.pub` when there is a single
 producer:
 
 ```bash
-pacto evidence keygen --out ./keys --producer acme-ci --key-id release-2026
+pacto key generate --purpose evidence --out ./keys --producer acme-ci --key-id release-2026
 ```
 
 ```text
@@ -4901,7 +4901,7 @@ multi-producer trust.
 ### Choose the subjects
 
 A subject is one immutable contract revision, and
-`pacto push` prints the digest of the revision it just published:
+`pacto publish --ref` prints the digest of the revision it just published:
 
 ```text
 Pushed payments-api@2.1.0 -> registry.example.com/your-org/your-service-pacto:2.1.0
@@ -5213,7 +5213,7 @@ registry, so an unsigned body costs no registry request.
 
 | Command | Side | Purpose |
 |---------|------|---------|
-| `pacto evidence keygen` | producer | Mint an Ed25519 signing keypair. Writes `<keyId>.key` (secret, `0600`) and the public key. `--producer` is optional: with it the public key is `<producer>__<keyId>.pub`, binding the key to that producer; without it, a bare `<keyId>.pub` binds it to a producer named after the key id. |
+| `pacto key generate --purpose evidence` | producer | Mint an Ed25519 signing keypair. Writes `<keyId>.key` (secret, `0600`) and the public key. `--producer` is optional: with it the public key is `<producer>__<keyId>.pub`, binding the key to that producer; without it, a bare `<keyId>.pub` binds it to a producer named after the key id. |
 | `pacto evidence sign` | producer | Wrap an `EvidenceSet` in a signed envelope. Reads the EvidenceSet JSON, validates it, wraps it and signs with `--key`, `--key-id`, `--producer`, `--sequence`. Default `--ttl 24h`; `--ttl 0` disables expiry. |
 | `pacto evidence send` | producer | Report a signed envelope outbound to an ingestion endpoint. POSTs to `POST /api/evidence/v1/envelopes`. |
 | `pacto evidence verify` | either | Verify a signed envelope against a trust store. Checks signature, freshness, producer authorization and trust. Exits non-zero on failure. |

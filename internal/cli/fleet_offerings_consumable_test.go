@@ -117,7 +117,7 @@ func TestFleetOfferingsConsumableJSON(t *testing.T) {
 }
 
 func TestFleetOfferingsConsumableRefusesInferred(t *testing.T) {
-	_, _, err := runRoot(t, defaultDeps(), nil, "fleet", "offerings", "--consumable", "--inferred", "--local", t.TempDir())
+	_, _, err := runRoot(t, defaultDeps(), nil, append([]string{"fleet", "offerings", "--consumable", "--inferred"}, emptyFleetSource(t)...)...)
 	if err == nil || !strings.Contains(err.Error(), "consumable") {
 		t.Fatalf("err = %v, want the flags refused together", err)
 	}

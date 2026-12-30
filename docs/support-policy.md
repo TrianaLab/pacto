@@ -262,7 +262,7 @@ policy key verifies the policy.
 #### Evidence envelopes and the installation key
 
 Evidence envelopes take an ML-DSA key too. Create one with
-`pacto evidence keygen --algorithm mlDsa65`: the private key is a PKCS#8
+`pacto key generate --purpose evidence --algorithm mlDsa65`: the private key is a PKCS#8
 PEM and the public key the base64 of its PKIX encoding, and both drop into
 the same trust store as an Ed25519 key. The trusted key fixes the algorithm:
 an envelope signed with another algorithm than its key's is refused.

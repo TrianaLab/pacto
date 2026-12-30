@@ -22,7 +22,7 @@ var Merges = []Merge{
 	{Old: "block check", New: "validate", Flags: []string{"--block"}, Why: "checking a block runs the checks validate runs"},
 	{Old: "evidence keygen", New: "key generate", Flags: []string{"--purpose", "evidence"}, Why: "an evidence key is one purpose of a signing key"},
 	{Old: "fleet entity", New: "fleet get", Flags: []string{"--entity"}, MCPOld: "pacto_fleet_entity", MCPNew: "pacto_fleet_get", Why: "one command inspects one thing"},
-	{Old: "fleet neighborhood", New: "fleet get", Flags: []string{"--depth", "0"}, MCPOld: "pacto_fleet_neighborhood", MCPNew: "pacto_fleet_get", Why: "a neighborhood is a service read to a depth"},
+	{Old: "fleet neighborhood", New: "fleet get", Flags: []string{"--depth", "1"}, MCPOld: "pacto_fleet_neighborhood", MCPNew: "pacto_fleet_get", Why: "a neighborhood is a service read to a depth"},
 	{Old: "fleet graph", New: "fleet map", Flags: []string{"--traverse"}, MCPOld: "pacto_fleet_graph", MCPNew: "pacto_fleet_map", Why: "one command draws the fleet"},
 	{Old: "graph", New: "fleet map", Flags: []string{"--resolve"}, Why: "one command draws the fleet"},
 	{Old: "fleet status", New: "fleet attention", Flags: []string{"--by-category"}, MCPOld: "pacto_fleet_status", MCPNew: "pacto_fleet_attention", Why: "one command lists what needs attention"},

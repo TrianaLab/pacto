@@ -60,7 +60,9 @@ func TestEveryPlanCommandSavesWithOut(t *testing.T) {
 func planFixtures(t *testing.T) map[string]func() (deps, []string) {
 	var got app.PublishOptions
 	return map[string]func() (deps, []string){
-		"pacto ci": func() (deps, []string) { return defaultDeps(), []string{"ci", ciRepo(t), "--registry", "127.0.0.1:1/acme"} },
+		"pacto ci": func() (deps, []string) {
+			return defaultDeps(), []string{"ci", ciRepo(t), "--registry", "127.0.0.1:1/acme"}
+		},
 		"pacto publish": func() (deps, []string) {
 			return publishDeps(&publish.Result{Plan: publishPlan(true)}, nil, &got), []string{"publish", "--plan", "--revision", "r", "-p", "svc"}
 		},

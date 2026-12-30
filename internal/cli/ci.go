@@ -125,7 +125,11 @@ func newCICommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder, b 
 				q.Gate, q.Exit, q.Reason = gate, code, reason
 				printed = &q
 			}
-			if err := emitPlan(cmd, v.GetString(outputFormatKey), printed, ciChanges(printed)); err != nil {
+			save := func() error { return emitPlan(cmd, v.GetString(outputFormatKey), printed, ciChanges(printed)) }
+			if publishing, _ := cmd.Flags().GetBool("publish"); publishing {
+				save = func() error { return savePlan(cmd, printed) } // a publish run is no plan: its rows say what it published
+			}
+			if err := save(); err != nil {
 				return err
 			}
 			if err := printCI(cmd, svc, v.GetString(outputFormatKey), printed, row, results[explain], root, bundles); err != nil {

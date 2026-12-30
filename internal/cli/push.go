@@ -17,16 +17,16 @@ func newPushCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 		Long: "Validates the contract (including remote policy and config refs), builds an OCI artifact and pushes it to the specified registry reference. " +
 			"Pushing the same content again succeeds without writing anything; different content under an existing reference is refused unless --force.",
 		Example: `  # Push with auto-tag (uses contract version)
-  pacto push oci://ghcr.io/acme/my-service-pacto -p my-service
+  pacto publish --ref oci://ghcr.io/acme/my-service-pacto -p my-service
 
   # Push with explicit tag
-  pacto push oci://ghcr.io/acme/my-service-pacto:latest -p my-service
+  pacto publish --ref oci://ghcr.io/acme/my-service-pacto:latest -p my-service
 
   # Force overwrite an existing artifact
-  pacto push oci://ghcr.io/acme/my-service-pacto -p my-service --force
+  pacto publish --ref oci://ghcr.io/acme/my-service-pacto -p my-service --force
 
   # Contribute an inferred record, signed with the producer's evidence key
-  pacto push oci://ghcr.io/acme/pacto-inferred/my-idp/services -p checkout --sign-key ~/.pacto/keys/my-idp.key`,
+  pacto publish --ref oci://ghcr.io/acme/pacto-inferred/my-idp/services -p checkout --sign-key ~/.pacto/keys/my-idp.key`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ref := args[0]
@@ -55,7 +55,7 @@ func newPushCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 	cmd.Flags().StringP("path", "p", "", "path to contract directory (default: current directory)")
 	cmd.Flags().BoolP("force", "f", false, "overwrite existing artifact in registry")
 	cmd.Flags().Var(new(indexFlag), "index", indexFlagUsage)
-	cmd.Flags().String("sign-key", "", "sign the pushed digest with the `file` key, kept outside the pushed directory: a PEM private key or a seed pacto evidence keygen wrote")
+	cmd.Flags().String("sign-key", "", "sign the pushed digest with the `file` key, kept outside the pushed directory: a PEM private key or a seed pacto key generate --purpose evidence wrote")
 
 	addOverrideFlagsNoShorthand(cmd)
 

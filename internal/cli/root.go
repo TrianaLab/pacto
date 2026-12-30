@@ -260,6 +260,10 @@ func newRootCommand(svc *app.Service, info VersionInfo, d deps) *cobra.Command {
 		// or config file), so pacto mcp reads the same list.
 		cmd.SetContext(context.WithValue(cmd.Context(), runningRegistriesKey{}, v.GetString("running-registries")))
 		markAgentRun(cmd)
+		// Last, so a malformed flag the steps above check is said first.
+		if err := requireSource(cmd, d); err != nil {
+			return err
+		}
 
 		// Start async update check
 		if info.Version != "dev" && !envFlag("PACTO_NO_UPDATE_CHECK") {

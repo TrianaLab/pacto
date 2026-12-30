@@ -91,6 +91,7 @@ func wrapJSONExit(root *cobra.Command, v *viper.Viper) {
 	if run == nil {
 		return
 	}
+	keepRunSite(root)
 	root.RunE = func(cmd *cobra.Command, args []string) error {
 		if v.GetString(outputFormatKey) != "json" {
 			return run(cmd, args)

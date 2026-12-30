@@ -42,5 +42,5 @@ By outcome: 2 incompatible, 3 unknown, 0 compatible
 Most affected owners: platform-foundations 2 (1 incompatible), commerce-team 1 (1 incompatible), frontend-team 1, platform-foundations-security 1
 Active targets (4): [production-eu/kubernetes-workload/commerce%2Forders-service production-eu/kubernetes-workload/payments%2Fpayments-service production-eu/kubernetes-workload/platform%2Faudit-log test-eu/kubernetes-workload/commerce-staging%2Forders-service]
 Release gate: blocked
-breaking changes affect consumers that do not accept payments-service 2.0.1: orders-service was last seen on a target more than 24h before asOf
+breaking changes affect consumers that do not accept payments-service 2.0.1: orders-service was last seen on a target more than 24h before asOf; the change is BREAKING and api-gateway (platform-foundations) declares ^1.0.0, which excludes 2.0.1; not seen running
 ```

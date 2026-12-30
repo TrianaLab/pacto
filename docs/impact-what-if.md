@@ -42,7 +42,7 @@ flowchart LR
 | Which services have no owner claim? | `pacto_fleet_entities` with `ownership=unknown` | `pacto fleet entities --ownership unknown` | Home, *services declare no owner* under the map |
 | Which infrastructure capabilities are available? | `pacto_fleet_entities` with `kind=offering` | `pacto fleet entities --kind offering` | Offerings |
 | What is unhealthy right now? | `pacto_fleet_attention` with `severity=error` | `pacto fleet attention --severity error` | Home, the to-do list (Decide, Fix and Review) |
-| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet overview` | Home |
+| How healthy is the organization and how much do we know? | `pacto_fleet_overview` | `pacto fleet attention --summary` | Home |
 | Where do our contracts leave knowledge out? | `pacto_fleet_attention` with `category=knowledge` | `pacto fleet attention --category knowledge` | Contract completeness on Metrics |
 | What can this server do? | `pacto_capabilities` | Not needed: the CLI runs every command as you | `GET /api/capabilities` |
 
@@ -52,7 +52,7 @@ flowchart LR
 ## Who calls whom
 
 ```console
-$ pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+$ pacto fleet map --traverse payments-service --direction dependents --local examples/demo/bundles
 dependents of payments-service (aggregated across revisions) (2 node(s)):
     api-gateway (depth 1, declared)
     orders-service (depth 1, declared)
@@ -149,7 +149,7 @@ pins one.
 
 ## A service's changes and history
 
-The version history on a service's contract page, `pacto fleet entity` and
+The version history on a service's contract page, `pacto fleet get --entity` and
 `pacto_fleet_entity` list each declared change between the revisions Pacto
 holds, in version order: the owner, the domain, a dependency, the lifecycle,
 an environment or a validation finding. **Only breaking and unknown** keeps
@@ -169,7 +169,7 @@ differ from the record. Pacto never rebuilds a past graph.
 ### From the CLI and MCP { #from-the-cli-and-mcp }
 
 ```bash
-pacto fleet entity service payments-service --reached
+pacto fleet get --entity service payments-service --reached
 pacto delivery history --all --service payments --at 24h --trust recorder.pub
 ```
 

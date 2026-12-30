@@ -31,6 +31,6 @@ Affected consumers (7):
     path: warehouse-scanner > inventory-service  provenance: declared  via: dependency
 By outcome: 5 incompatible, 2 unknown, 0 compatible
 Most affected owners: catalog-team 2 (2 incompatible), logistics-team 2 (2 incompatible), frontend-team 1 (1 incompatible), support-team 2
-Release gate: unverified
-unverified: the change is BREAKING and 7 consumers depend on inventory-service, but none is shown to be both incompatible and running. inventory-service 3.0.0 does not meet a guarantee required by fulfillment-service, pricing-service. Review each consumer, and add a source that knows where services run (for example --target-state) to tell deployed impact apart
+Release gate: blocked
+the change is BREAKING and fulfillment-service (logistics-team) declares ^2.0.0, which excludes 3.0.0; fulfillment-service requires stock-events dedupeWindow >= 5m from inventory-service, which offers nothing; not seen running; pricing-service (catalog-team) declares ^2.1.0, which excludes 3.0.0; pricing-service requires stock-v2 timeout <= 2s from inventory-service, which offers 5s; not seen running; search-indexer (catalog-team) declares ^2.0.0, which excludes 3.0.0; not seen running; storefront-web (frontend-team) declares ^2.0.0, which excludes 3.0.0; not seen running; warehouse-scanner (logistics-team) declares ^2.0.0, which excludes 3.0.0; not seen running
 ```

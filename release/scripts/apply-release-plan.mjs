@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { stable } from '../orchestrator/canonical.mjs';
+import { rewriteCallerPin } from './caller-pin.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const R = (...p) => join(root, ...p);
@@ -206,9 +207,7 @@ assert(pathMajor >= 2 ? majorOf(pin.version) === pathMajor : majorOf(pin.version
   const rel = 'internal/ci/caller.go';
   const cli = core.artifacts.find((a) => a.unit === 'cli');
   const tag = cli.release ?? cli.tag ?? `v${core.version}`;
-  const after = edit(rel, (s) => s
-    .replace(new RegExp(`(PublishedTag\\s*= )"v${SEMVER}"`), `$1"${tag}"`)
-    .replace(/(publishedTagHasAction\s*= )(true|false)/, '$1true'));
+  const after = edit(rel, (s) => rewriteCallerPin(s, tag));
   assert(after.includes(`"${tag}"`) && /publishedTagHasAction\s*= true/.test(after), `${rel}: PublishedTag != ${tag}`);
 }
 

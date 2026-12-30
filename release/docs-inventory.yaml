@@ -183,7 +183,7 @@
   to: docs/examples/dashboard-demo.md#docker-compose
   canonical_for: []
   pinned_by:
-  - release/scripts/apply-release-plan.mjs:166
+  - release/scripts/apply-release-plan.mjs:167
   - tests/acceptance/scenario/compose.go:97
   - tests/architecture/stats_mention_test.go:65,66
   - tests/release/compose_native_test.go:157,379,419,589,601,606

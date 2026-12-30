@@ -36,6 +36,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/ocireferrer/capabilities"
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 	sigtest "github.com/trianalab/pacto/v5/pkg/signing/testutil"
 )
@@ -555,11 +556,10 @@ func detectedFile(t *testing.T, targets string) string {
 
 func TestClusterNeedsRegistry(t *testing.T) {
 	e := newClusterEnv(t, capabilities.ReferrersNative)
-	if _, _, err := runRoot(t, e.d, nil, "cluster", "approve", euProd, "--key", "sha256:"+strings.Repeat("a", 64)); err == nil || err.Error() != needsRegistry {
-		t.Fatal(err)
-	}
-	if _, _, err := runRoot(t, e.d, nil, "cluster", "list"); err == nil || err.Error() != needsRegistry {
-		t.Fatal(err)
+	for _, args := range [][]string{{"cluster", "approve", euProd, "--key", "sha256:" + strings.Repeat("a", 64)}, {"cluster", "list"}} {
+		if _, _, err := runRoot(t, e.d, nil, args...); refusalCode(err) != refusal.NoSource {
+			t.Fatalf("%v: %v", args, err)
+		}
 	}
 	if _, _, err := runRoot(t, e.d, nil, "cluster", "list", "--detected", detectedFile(t, "")); err == nil || err.Error() != needsRegistry {
 		t.Fatal(err)

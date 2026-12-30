@@ -146,7 +146,7 @@
         },
         {
           "path": ".github/workflows/pacto.yml",
-          "note": "15-line CI caller: trianalab/pacto@v5"
+          "note": "15-line CI caller: trianalab/pacto"
         },
         {
           "path": "README.md"

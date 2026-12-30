@@ -60,6 +60,8 @@ func newDeliveryCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 			"asks for approval on every promote.\n\n" +
 			"There is no approve tool for agents. `approve` is for people.",
 	}
+	// A member request reads the hub's registry in place of a cluster.
+	readsSource(cmd, sourceCluster, "registry")
 	cmd.PersistentFlags().StringP("namespace", "n", "default", "namespace of the Stage and its Operations")
 	cmd.PersistentFlags().String("trusted-root", "", "Sigstore trusted root JSON offering signatures are verified with, the installation's delivery.publishers.trustedRoot (default: public-good Sigstore)")
 	cmd.PersistentFlags().String("delivery-namespace", delivery.PolicyNamespace, "namespace Pacto delivery runs in, whose published identity policy (agent, emergency access and human groups, team prefix) says who is an agent and who may answer")
@@ -212,7 +214,7 @@ func promoteJoins(cmd *cobra.Command, dyn dynamic.Interface, policyNS string) *a
 }
 
 func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	return readsSource(&cobra.Command{
 		Use:   "types",
 		Short: "List the operation types you may propose",
 		Args:  cobra.NoArgs,
@@ -227,7 +229,7 @@ func newDeliveryTypesCommand(v *viper.Viper) *cobra.Command {
 				return w.Flush()
 			}, nil)
 		},
-	}
+	}, sourceNone)
 }
 
 func joinClasses(cs []delivery.ActorClass) string {
@@ -239,7 +241,7 @@ func joinClasses(cs []delivery.ActorClass) string {
 }
 
 func newDeliveryDescribeCommand(v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	return readsSource(&cobra.Command{
 		Use:   "describe <type>",
 		Short: "Show what an operation type checks, when a person is needed and how it is undone",
 		Args:  cobra.ExactArgs(1),
@@ -262,7 +264,7 @@ func newDeliveryDescribeCommand(v *viper.Viper) *cobra.Command {
 				return nil
 			}, nil)
 		},
-	}
+	}, sourceNone)
 }
 
 func orNone(s []string) string {

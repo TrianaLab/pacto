@@ -486,7 +486,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(v).not.toContain('data-arrives');
     const repo = draw('#/repositories/github.com/o/r', { repo: { entity: { kind: 'repository', key: 'github.com/o/r', label: 'github.com/o/r' }, meta, repository: { facts: { caller: 'old', callerReason: '<b>x</b>', provenance: 'attested', plan: { state: 'blocked' }, services: [], servicesTotal: 1 }, services: [{ kind: 'service', key: 's', label: 'pay', status: 'NonCompliant' }], servicesTotal: 1, owners: [{ key: 'o', label: 'payments' }], publishes: [], publishesTotal: 0, runs: [], badges: [] } } });
     expect(repo).toContain('What does it publish, and for whom?');
-    expect(repo).toContain('Move to trianalab/pacto@v5');
+    expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;. The steps are under CI connection below.'); // the served next step, never a copied pin
     // badges: who may show one is dashboard.badges, linked, never a toggle of the address (#600 M15l P11)
     expect(repo).not.toContain('Turn badges');
     expect(repo).toContain('href="#/settings?q=dashboard.badges"');

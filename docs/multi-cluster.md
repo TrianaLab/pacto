@@ -39,7 +39,7 @@ Name each cluster by its kubeconfig context:
 
 ```sh
 pacto dashboard --context eu-prod --context us-prod
-pacto fleet status --context eu-prod --context us-prod
+pacto fleet attention --by-category --context eu-prod --context us-prod
 pacto mcp --fleet --context eu-prod --context us-prod
 ```
 
@@ -153,7 +153,7 @@ person's own approval or removal wins.
 
 A hub sets `delivery.enabled=true` and `delivery.identities.signers` on its
 operator. Every fleet answer lists each cluster in `meta.clusters`, and
-`pacto fleet status` prints a `Clusters:` line. Filter one cluster with
+`pacto fleet attention --by-category` prints a `Clusters:` line. Filter one cluster with
 `pacto fleet entities --kind target --cluster <uid>` or the dashboard's Cluster
 filter. Delivery rows of another cluster are read-only: acting on one is
 refused with [`RemoteClusterReadOnly`](refusal-reference.md#delivery); run
@@ -282,7 +282,7 @@ moved (`PointerMoved`) and the person may create Operations there
 The member's own gates and approvals decide. Each outcome is a record the
 hub reads: `waiting`, `refused`, `raised`, `held`, `applied`, `failed` or
 `concluded`. Approve a `held` member from the hub with
-`pacto delivery approve --intent <record> --registry ghcr.io/acme`.
+`pacto delivery approve --intent <record> --registry ghcr.io/acme --decision approve`.
 
 A member's recorder hands each change of a `control-plane` offering to the
 hub on its own stream, `provisions/<hub uid>/<member uid>`. The hub's
@@ -361,7 +361,7 @@ Pacto could not read.
 Read two clusters at once and see each one's status on the `Clusters:` line:
 
 ```sh
-pacto fleet status --context eu-prod --context us-prod
+pacto fleet attention --by-category --context eu-prod --context us-prod
 ```
 
 ## Next

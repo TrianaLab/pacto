@@ -226,7 +226,7 @@ func newImpactCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder
 	addDiffOverrideFlags(cmd)
 	addPolicyFlag(cmd)
 
-	return cmd
+	return readsSourceWhen(cmd, sourceCluster) // --regressed reads delivery evidence when a cluster is configured
 }
 
 // impactEventFlagHelp is the help of each event flag.

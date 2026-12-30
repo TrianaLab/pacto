@@ -8,7 +8,7 @@ Resolution ignores non-semver tags such as `latest` and `main`. Digest-pinned re
 
 !!! note "Constraints apply to the CLI's dependency graph"
     The CLI applies `compatibility` constraints when it resolves a contract's
-    **declared dependencies**, for example in `pacto graph`. The **dashboard's**
+    **declared dependencies**, for example in `pacto fleet map --resolve`. The **dashboard's**
     version discovery selects the highest semver tag and ignores per-dependency
     `compatibility` constraints. Root-contract pulls (a tagless top-level `oci://`
     ref) also select the highest semver tag with no constraint.

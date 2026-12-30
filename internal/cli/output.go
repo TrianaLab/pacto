@@ -956,6 +956,11 @@ func emitPlan(cmd *cobra.Command, format string, plan any, changes []block.Field
 	if format == "text" {
 		printPlanChanges(cmd.OutOrStdout(), changes)
 	}
+	return savePlan(cmd, plan)
+}
+
+// savePlan writes plan to the --out file, when there is one.
+func savePlan(cmd *cobra.Command, plan any) error {
 	file, _ := cmd.Flags().GetString("out")
 	if file == "" {
 		return nil

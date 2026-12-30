@@ -135,7 +135,7 @@ One read-only view of services, owners, calls and the places each revision runs.
 `pacto otel observe <traces.json>` reads an exported OTLP/JSON trace file. `pacto fleet reconcile --traces <file>` labels each dependency **matched**, **declared-not-observed** or **observed-not-declared**, and answers `insufficient` with no trace data.
 
 In the CLI
-:   `pacto fleet graph payments-api --direction dependents`
+:   `pacto fleet map --traverse payments-api --direction dependents`
 
 For agents
 :   `pacto_fleet_graph`
@@ -180,7 +180,7 @@ The common way AI agents call tools. Fleet answers carry `asOf` and `completenes
 
 ## People { #organizational-health-and-knowledge }
 
-The dashboard overview, `pacto fleet overview` and `pacto_fleet_overview` say how healthy the organization is and how much Pacto knows. Pacto computes no score: each count opens the list it counts. Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
+The dashboard overview, `pacto fleet attention --summary` and `pacto_fleet_overview` say how healthy the organization is and how much Pacto knows. Pacto computes no score: each count opens the list it counts. Each target answers three questions apart: does it obey its contract, is its health check passing and how recently Pacto looked.
 
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-light.png#only-light)
 ![The Fleet map: the installations it reads, then the dependency map grouped by domain, each domain with its error and warning counts](assets/screenshots/dashboard-graph-dark.png#only-dark)
@@ -460,7 +460,7 @@ Where services run and under which rules: environments, ladders, gates, data sou
 Ask which services depend on `payments-service` in the demo fleet, from a clone of the repository:
 
 ```bash
-pacto fleet graph payments-service --direction dependents --local examples/demo/bundles
+pacto fleet map --traverse payments-service --direction dependents --local examples/demo/bundles
 ```
 
 ## Next

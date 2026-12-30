@@ -28,13 +28,19 @@ func TestApproveNeedsDecision(t *testing.T) {
 var runnableApprove = regexp.MustCompile(`pacto delivery approve( -| <|" \+|"\+| %s)`)
 
 // TestEveryPrintedApproveSaysTheDecision: every pacto delivery approve line
-// Pacto prints (help, hints, refusals, the dashboard's copied commands)
-// carries --decision on the same statement, so copying it never fails on a
-// missing flag (APR-13).
+// Pacto prints or documents (help, hints, refusals, the dashboard's copied
+// commands, the docs and the docs prose) carries --decision on the same
+// statement, so copying it never fails on a missing flag (APR-13).
 func TestEveryPrintedApproveSaysTheDecision(t *testing.T) {
-	for _, dir := range []string{"../../internal", "../../pkg"} {
+	read := func(path string) bool {
+		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".test.ts") || strings.Contains(path, "node_modules") || strings.Contains(path, "/generated/") {
+			return false
+		}
+		return slices.ContainsFunc([]string{".go", ".md", ".ts", ".svelte"}, func(s string) bool { return strings.HasSuffix(path, s) })
+	}
+	for _, dir := range []string{"../../internal", "../../pkg", "../../docs", "../../cmd/gendocs", "../../integrations/kubernetes/docs"} {
 		_ = filepath.WalkDir(dir, func(path string, e os.DirEntry, err error) error {
-			if err != nil || e.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			if err != nil || e.IsDir() || !read(path) {
 				return err
 			}
 			raw, err := os.ReadFile(path)

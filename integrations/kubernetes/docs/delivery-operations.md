@@ -76,7 +76,7 @@ cannot read the registry (`DeliveryPaused`), every other field may be stale.
 ## Candidates
 
 ```bash
-pacto delivery candidates -n prod --stage payments
+pacto delivery status --view candidates -n prod --stage payments
 pacto delivery plan -n prod --stage payments --to 3.0.0
 pacto delivery propose -n prod --stage payments --to 3.0.0 --intent-digest sha256:...
 pacto delivery approve -n prod <operation> --decision approve
@@ -202,7 +202,7 @@ that tool applies it. Follow one version through every Stage, or read the
 signed record of one change:
 
 ```bash
-pacto delivery lifecycle --service payments --version 3.0.0
+pacto delivery history --view lifecycle --service payments --version 3.0.0
 pacto delivery record get -n prod --stage payments sha256:...
 ```
 
@@ -220,7 +220,7 @@ says the caller is an agent.
 ## Roll back by hand
 
 ```bash
-pacto delivery blame -n prod --stage payments   # the "change:" line is the change to undo
+pacto delivery history --view blame -n prod --stage payments   # the "change:" line is the change to undo
 pacto delivery undo -n prod <change>            # prints the exact rollback command; changes nothing
 ```
 
@@ -418,7 +418,7 @@ Check the first step in the tool you run:
 === "Pacto delivery"
 
     ```bash
-    pacto delivery candidates -n prod --stage payments
+    pacto delivery status --view candidates -n prod --stage payments
     ```
 
 === "Argo CD"

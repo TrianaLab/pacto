@@ -61,7 +61,7 @@ A Pacto bundle is a self-contained directory (or OCI artifact) with the followin
 
 Only `pacto.yaml` is required. All other directories are optional. Include a directory when your contract references files in it. Validation checks that every file referenced by `pacto.yaml` exists within the bundle.
 
-When you run `pacto push`, Pacto packages the bundle as a versioned, content-addressed OCI artifact. You can store it in any OCI registry and pull it from any team, service or environment.
+When you run `pacto publish --ref`, Pacto packages the bundle as a versioned, content-addressed OCI artifact. You can store it in any OCI registry and pull it from any team, service or environment.
 
 ### `docs/`: optional documentation
 
@@ -127,7 +127,7 @@ an inferred name never joins another service. In `pacto ci`, a folder whose
 inferred name is the one its own published baseline declares is that service,
 so it joins it without a collision.
 
-`pacto pack`, `pacto push` and `pacto publish` need a declared `service.name`
+`pacto publish` need a declared `service.name`
 (`PUBLISH_NEEDS_SERVICE_NAME`) and `service.version`
 (`PUBLISH_NEEDS_SERVICE_VERSION`), and write `pactoVersion` into the bundled
 `pacto.yaml`. Every published contract declares all three. Every other section
@@ -223,7 +223,7 @@ contract.
     `INVALID_SEMVER`.
 
     Later steps keep the coerced string as written, so that string is what gets
-    published. `pacto push` tags the artifact with the literal string, and two
+    published. `pacto publish --ref` tags the artifact with the literal string, and two
     contracts written `1` and `1.0.0` become two different tags of the same
     version. Write the full `MAJOR.MINOR.PATCH` and skip the `v`.
 
@@ -652,7 +652,7 @@ Required configuration keys are derived from the JSON Schema's `required` array.
 The optional `values` field provides default configuration values validated against the schema. Beside a `ref`, `values` need pactoVersion 2.4 (`NEEDS_PACTO_2_4` otherwise). Values document expected defaults or provide environment-specific overrides through the `--set` and `--values` flags (see [Contract overrides](#overrides)). To check the values each environment uses against the schema, list them in [`environments`](#environments).
 
 !!! tip
-    `pacto push` packages every file the contract references, the configuration schema included, into a self-contained OCI artifact.
+    `pacto publish --ref` packages every file the contract references, the configuration schema included, into a self-contained OCI artifact.
 
 #### External configuration schema reference
 
@@ -711,16 +711,16 @@ provider's version on a `dependencies[]` entry for the same repository. When
 that dependency's range excludes the version the reference resolves,
 validation reports `CONFIG_REF_VERSION_OUTSIDE_RANGE`.
 
-A reference that cannot be fetched fails `pacto validate` and `pacto push`
+A reference that cannot be fetched fails `pacto validate` and `pacto publish --ref`
 when a check depends on it, like a policy reference. The [configuration-refs
 stage](#configuration-references-stage) lists every code and
 caller.
 
 !!! tip
-    Configuration references create **reference edges** in the dependency graph, separate from `dependencies[].ref` edges. `pacto graph --with-references` shows them alongside dependencies, `--only-references` shows them alone and the dashboard graph draws them dashed. `pacto graph` traverses only `dependencies[].ref`. The [operational graph](../operational-graph-reference.md#configuration-reference-consumers) counts a resolved configuration reference as a consumer, so traversal, dependents and `pacto impact` include services coupled only through a referenced schema. [`pacto.lock`](#lockfile) resolves and pins the transitive reference closure.
+    Configuration references create **reference edges** in the dependency graph, separate from `dependencies[].ref` edges. `pacto fleet map --resolve --with-references` shows them alongside dependencies, `--only-references` shows them alone and the dashboard graph draws them dashed. `pacto fleet map --resolve` traverses only `dependencies[].ref`. The [operational graph](../operational-graph-reference.md#configuration-reference-consumers) counts a resolved configuration reference as a consumer, so traversal, dependents and `pacto impact` include services coupled only through a referenced schema. [`pacto.lock`](#lockfile) resolves and pins the transitive reference closure.
 
 !!! warning
-    `pacto push` rejects local configuration references (`file://` and bare paths). Use them for development and switch every ref to `oci://` before you publish.
+    `pacto publish --ref` rejects local configuration references (`file://` and bare paths). Use them for development and switch every ref to `oci://` before you publish.
 
 #### Secret references
 
@@ -864,13 +864,13 @@ The `ref` row above lists the schemas a referenced contract contributes. [Layer 
 The policies apply to the contract that references them. `pacto validate --closure` also checks every contract in its dependency closure against them; see [Dependency closure](#dependency-closure).
 
 !!! tip
-    Like `configurations[].ref`, policy references create **reference edges** in the dependency graph (`pacto graph --with-references`) and are pinned in [`pacto.lock`](#lockfile) alongside dependencies.
+    Like `configurations[].ref`, policy references create **reference edges** in the dependency graph (`pacto fleet map --resolve --with-references`) and are pinned in [`pacto.lock`](#lockfile) alongside dependencies.
 
 !!! warning
-    `pacto push` rejects local `policies[].ref` values (`file://` and bare paths). Use them for development and switch every ref to `oci://` before you publish.
+    `pacto publish --ref` rejects local `policies[].ref` values (`file://` and bare paths). Use them for development and switch every ref to `oci://` before you publish.
 
 !!! info
-    `pacto push` resolves every remote `policies[].ref` before publishing and rejects the push if the contract violates one of those schemas.
+    `pacto publish --ref` resolves every remote `policies[].ref` before publishing and rejects the push if the contract violates one of those schemas.
 
 A policy author's own bundle carries the schema at `policy/schema.json`, the
 fixed path a `policies[].ref` resolves against; see
@@ -941,7 +941,7 @@ dependencies:
   whether a change breaks this service. `pacto ci` proposes a range, which the
   owner accepts with
   [`pacto block publish service/<ref>`](../ci.md#accept-proposed-ranges).
-- `pacto graph` shows the dependency as resolved by name, and a catalog
+- `pacto fleet map --resolve` shows the dependency as resolved by name, and a catalog
   closure that meets it reads `partial` (`DEPENDENCY_BY_NAME`).
 - `pacto lock` and `pacto validate --closure` cannot follow it: they fail
   naming the dependency (`LOCK_UNRESOLVED`,
@@ -993,9 +993,9 @@ dependencies:
 - When Pacto cannot read the provider contract, validation warns with
   `GUARANTEE_UNVERIFIED` and reports the `guarantees` stage as `SKIP`, naming
   the dependency.
-- `pacto publish` and `pacto push` run the same check and refuse an unmet
-  guarantee of a required dependency. `pacto pack` works offline and fetches
-  no providers. `pacto graph` marks each refused edge.
+- `pacto publish` and `pacto publish --ref` run the same check and refuse an unmet
+  guarantee of a required dependency. `pacto publish --archive` works offline and fetches
+  no providers. `pacto fleet map --resolve` marks each refused edge.
 - [`pacto impact`](../how-pacto-works.md#check-a-change-before-it-ships) lists the consumers whose requirement a
   change breaks and blocks the release when one of them runs.
 - [Delivery](../how-pacto-works.md#stages-and-records) holds a promote that
@@ -1105,7 +1105,7 @@ instead, compatibility stays Unknown for good.
 
 | Scheme | Example | Description |
 |--------|---------|-------------|
-| `oci://` | `oci://ghcr.io/acme/auth-pacto:1.0.0` | OCI registry reference (required for `pacto push`) |
+| `oci://` | `oci://ghcr.io/acme/auth-pacto:1.0.0` | OCI registry reference (required for `pacto publish --ref`) |
 | `oci://` (no tag) | `oci://ghcr.io/acme/auth-pacto` | Resolved to the highest semver tag satisfying `compatibility` |
 | `file://` | `file://../shared-db` | Local filesystem path |
 | *(bare path)* | `../shared-db` | Local filesystem path (shorthand for `file://`) |
@@ -1150,7 +1150,7 @@ Pacto uses [Masterminds/semver](https://github.com/Masterminds/semver#checking-v
 | `*` | Any version | Always resolve to the absolute latest |
 
 !!! warning
-    Use local dependency references (`file://` and bare paths) during development. `pacto push` rejects contracts with local dependencies, so switch every ref to `oci://` before you publish.
+    Use local dependency references (`file://` and bare paths) during development. `pacto publish --ref` rejects contracts with local dependencies, so switch every ref to `oci://` before you publish.
 
 Practices:
 
@@ -1738,7 +1738,7 @@ chart:
 
 `-f`/`--values` and `--set` change the contract, never an environment's file.
 
-The file is part of the bundle, so `pacto pack` and `pacto push` ship it with
+The file is part of the bundle, so `pacto publish` ship it with
 the contract. A [`.pactoignore`](#pactoignore) entry that hides it makes
 validation report `FILE_NOT_FOUND`.
 
@@ -1846,7 +1846,7 @@ environments:
 | Add environments to a contract | `pacto_edit` with `add_environments`, such as `[{"name":"pr-482","lifetime":"temporary","expires":"2026-11-20T00:00:00Z"}]` |
 | Renew or expire a temporary environment | `pacto_edit` with `set_environment_expires`, such as `[{"name":"pr-482","expires":"2026-12-31T00:00:00Z"}]`. A later time renews it; the current time expires it. The dashboard's Temporary environments panel plans the same edit |
 | Retire an environment | `pacto_edit` with `remove_environments`, such as `["pr-482"]`. A file no other environment names is deleted. Once that version is published, a Stage Pacto created for it retires. An environment built from an offering retires through a plan a person approves, which for a temporary one also deletes its namespace and volume claims ([what retires](../integrations/kubernetes/delivery-setup.md#what-retires-and-what-orphans)) |
-| List a service's environments | `pacto fleet entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
+| List a service's environments | `pacto fleet get --entity service <name>`, `pacto_fleet_entity` or the [service page](../investigate-a-problem.md#environments) |
 | Compare two environments | `pacto explain <bundle> --environments production,pr-482` or `pacto_check` with `environments` |
 | See the Stages that deliver it | `pacto delivery status --service <name>` |
 
@@ -2628,7 +2628,7 @@ in an older contract, reports that version's code for each use instead: set
 - When raising a contract older than `"2.4"` that takes a configuration by
   `ref` adds no finding, the message says the operator then also accepts
   `ContractOverrides` values for those configurations.
-- The fleet revision detail (`pacto fleet entity`, `pacto_fleet_entity` and
+- The fleet revision detail (`pacto fleet get --entity`, `pacto_fleet_entity` and
   the dashboard revision page) shows the declared `pactoVersion` as
   `2.3 (behind 2.6)`. In JSON, `pactoVersionCurrent` is the newest version the
   Pacto that answered knows, and `pactoVersionUnknown` marks a version it does
@@ -2745,9 +2745,9 @@ Resolves every declared policy and checks the contract against it. Policies appl
 
 **When ref-based policies are resolved.** Recursive resolution of
 `policies[].ref` happens only when a resolver is configured. `pacto validate` and
-`pacto push` both supply one, since they can reach OCI/file refs. A `ref` policy
+`pacto publish --ref` both supply one, since they can reach OCI/file refs. A `ref` policy
 that cannot be fetched then fails closed with `POLICY_REF_UNRESOLVED`, which is
-how `pacto push` checks remote policies before publishing. `pacto pack` and the **operator** pass no resolver. They check only the
+how `pacto publish --ref` checks remote policies before publishing. `pacto publish --archive` and the **operator** pass no resolver. They check only the
 locally compiled `schema`-based policies and skip `ref` policies, so they never
 report the unresolved error. Cycle detection is per chain: a `ref` is a
 cycle only when it reappears in its own resolution chain (`A → B → A`); two
@@ -2758,7 +2758,7 @@ sibling policies pointing at the same `ref` resolve independently.
 By default Layer 3 checks the root contract only. `pacto validate --closure`
 also checks every contract in the dependency closure against the policies the
 root resolves. Each dependency's own `policies[]` is left to its owner's
-validation. The closure resolves the same way `pacto graph` does, with one fetch
+validation. The closure resolves the same way `pacto fleet map --resolve` does, with one fetch
 per dependency. External dependencies carry no contract and are skipped.
 
 | Condition | Code |
@@ -2812,7 +2812,7 @@ In a `"2.0"` to `"2.3"` contract, `CONFIG_REF_AMBIGUOUS` and
 `CONFIG_REF_UNKNOWN_CONFIGURATION` are warnings, because an older contract can
 carry no selector, and values for that configuration stay unchecked.
 
-**Who resolves refs.** `pacto validate`, `pacto push`, `pacto publish` and
+**Who resolves refs.** `pacto validate`, `pacto publish --ref`, `pacto publish` and
 `pacto_check` fail closed: a ref reports `CONFIG_REF_UNRESOLVED` when its
 resolution protects a check. That is the case when the contract is 2.4, when an
 environment gives values for the configuration or when the contract also
@@ -2821,7 +2821,7 @@ with nothing to check reports `CONFIG_REF_UNVERIFIED` and the stage reports
 `SKIP could not verify:`. The fleet, the delivery gate and `pacto doc` report
 every unresolved ref as `CONFIG_REF_UNVERIFIED` and skip the stage, so a
 missing provider never makes a contract invalid there and never passes its
-values. `pacto pack` resolves nothing and warns `CONFIG_REF_NOT_ENFORCED` for
+values. `pacto publish --archive` resolves nothing and warns `CONFIG_REF_NOT_ENFORCED` for
 each ref with values to check. The [operator](../integrations/kubernetes/troubleshooting.md#configurations-that-take-their-schema-by-ref)
 pulls referenced contracts itself.
 
@@ -2883,7 +2883,7 @@ Overrides are available on all commands that take a contract reference: `validat
 | `--set <key=value>` | | Set an individual value using dot-notation |
 
 !!! note
-    On `pacto push`, `-f` is the shorthand for `--force`, so spell out `--values`.
+    On `pacto publish --ref`, `-f` is the shorthand for `--force`, so spell out `--values`.
 
 ### Precedence
 
@@ -3801,7 +3801,7 @@ example.
   folder again. It keeps a record already there.
 - `pacto validate`, `pacto diff`, `pacto explain`, `pacto impact` and
   `pacto fleet --local` compute the record in memory for a local folder.
-- `pacto pack`, `pacto push` and `pacto publish` put a fresh record into the
+- `pacto publish` put a fresh record into the
   bundle and replace any copy in the folder. With nothing inferred, the bundle
   holds no record.
 - [Validation](#layer-1-structural-json-schema) refuses a record beside an older
@@ -3872,7 +3872,7 @@ bundle, each value with its source.
 | `kustomization.yaml` | `publish.deploy` in the inferred record: the deploy artifact keeps the folder layout |
 
 These fill in the contract. For a new contract, init lists what the folder
-shows beyond the `pacto.yaml` it writes; `pacto pack` publishes that record only
+shows beyond the `pacto.yaml` it writes; `pacto publish --archive` publishes that record only
 once `pacto.yaml` declares `pactoVersion: "2.5"` or later, and init says so under
 **Next** when it writes an older version. Init also reads Helm charts, Kustomize, Compose,
 CODEOWNERS, `catalog-info.yaml` and environment files into the inferred record
@@ -4010,7 +4010,7 @@ init reads from `compose.yaml` goes into the inferred record.
 
 ### What Pacto reads from your folder
 
-`pacto init`, `pacto explain` and `pacto pack` read these files at any depth of
+`pacto init`, `pacto explain` and `pacto publish --archive` read these files at any depth of
 the service folder. Each value goes into the
 [inferred record](#inferred-record) with its `path:line`,
 never into `pacto.yaml`.
@@ -4048,7 +4048,7 @@ never into `pacto.yaml`.
 
 ### External dependencies { #pactify-external-dependencies }
 
-`pacto init`, `pacto explain` and `pacto pack` record the systems a folder
+`pacto init`, `pacto explain` and `pacto publish --archive` record the systems a folder
 names outside the cluster, and a `--cluster` draft lists them the same way:
 
 - Each vendor API, managed cloud service or legacy host becomes a
@@ -4128,7 +4128,7 @@ External dependencies: 2 (sqs:newsletter-signups, stripe), inferred
 - `init` classifies with the default catalog, plus an organization catalog
   pinned by digest with `--external-catalog oci://REPOSITORY@sha256:DIGEST` or
   `PACTO_EXTERNAL_CATALOG`. A tag is refused.
-- `pacto pack`, `pacto push` and `pacto explain` read `PACTO_EXTERNAL_CATALOG`
+- `pacto publish` and `pacto explain` read `PACTO_EXTERNAL_CATALOG`
   too, so they classify alike.
 - The record lists each catalog digest under `inputs.catalog`, so a new
   catalog changes the record and nothing else.
@@ -4269,7 +4269,7 @@ workload without a repository, signed by you
 
 It records a digest (a content hash) for every dependency and every configuration or policy reference, including the ones your dependencies pull in. When the lock is present, Pacto checks each one against its pinned digest. Any mismatch is an error: you cannot validate, graph, diff or push a bundle whose lock no longer matches.
 
-The lock is optional. Without a `pacto.lock` next to `pacto.yaml`, Pacto resolves dependencies fresh each time. With one, `pacto pack` and `pacto push` include it in the bundle, so the dashboard can show pinned digests and drift for services read from a registry or a cluster too. To keep the lock out of a pushed bundle, list it in [`.pactoignore`](#pactoignore).
+The lock is optional. Without a `pacto.lock` next to `pacto.yaml`, Pacto resolves dependencies fresh each time. With one, `pacto publish` include it in the bundle, so the dashboard can show pinned digests and drift for services read from a registry or a cluster too. To keep the lock out of a pushed bundle, list it in [`.pactoignore`](#pactoignore).
 
 ---
 
@@ -4331,9 +4331,9 @@ pacto lock --check
 When a `pacto.lock` file exists in a contract directory, the following commands verify the lock before proceeding:
 
 - `pacto validate`
-- `pacto graph`
+- `pacto fleet map --resolve`
 - `pacto diff`
-- `pacto push`
+- `pacto publish --ref`
 - `pacto publish`
 
 If any resolved dependency or reference produces a digest that does not match the pin in the lock, the command fails with one of these error codes:
@@ -4422,7 +4422,7 @@ The `references[]` section records config and policy refs with their `kind`, `so
 
 ## Packaging ignore { #pactoignore }
 
-Keep files out of the contract you publish. Put a `.pactoignore` file next to `pacto.yaml`, write patterns the way you would in `.gitignore`, and `pacto pack` and `pacto push` leave the matching files out. Use it for build output, editor files and anything secret, such as the sample config you inferred a schema from.
+Keep files out of the contract you publish. Put a `.pactoignore` file next to `pacto.yaml`, write patterns the way you would in `.gitignore`, and `pacto publish` leave the matching files out. Use it for build output, editor files and anything secret, such as the sample config you inferred a schema from.
 
 ### Example `.pactoignore`
 
@@ -4493,7 +4493,7 @@ These patterns are always applied, even when no `.pactoignore` file exists:
 
 ### Referenced file validation
 
-Ignoring a file that is referenced by the contract makes `pacto validate`, `pacto pack` and `pacto push` fail. You cannot ship a bundle missing a file it declares.
+Ignoring a file that is referenced by the contract makes `pacto validate` and `pacto publish` fail. You cannot ship a bundle missing a file it declares.
 
 For example, if your contract references `interfaces/openapi.yaml` and your `.pactoignore` contains:
 
@@ -4501,7 +4501,7 @@ For example, if your contract references `interfaces/openapi.yaml` and your `.pa
 interfaces/openapi.yaml
 ```
 
-Then `pacto pack` and `pacto push` exit with `contract validation failed with 1 error(s):` followed by each error, here the `FILE_NOT_FOUND` error (`interface spec file "interfaces/openapi.yaml" not found in bundle`). `pacto validate` prints the same error. Neither command reports which ignore pattern excluded it.
+Then `pacto publish` exit with `contract validation failed with 1 error(s):` followed by each error, here the `FILE_NOT_FOUND` error (`interface spec file "interfaces/openapi.yaml" not found in bundle`). `pacto validate` prints the same error. Neither command reports which ignore pattern excluded it.
 
 The same rule applies to `configurations[].schema`, `policies[].schema` and any other file path declared in `pacto.yaml`.
 
@@ -4534,12 +4534,12 @@ commands with an error.
 
 `.pactoignore` is applied by:
 
-- **`pacto pack`**: files matching ignore patterns are excluded from the tar.gz archive
-- **`pacto push`**: files matching ignore patterns are excluded from the OCI artifact
+- **`pacto publish --archive`**: files matching ignore patterns are excluded from the tar.gz archive
+- **`pacto publish --ref`**: files matching ignore patterns are excluded from the OCI artifact
 - **`pacto init`**: files matching ignore patterns are not read when it drafts a contract from the folder, so none of them lands in the `manifests` artifact's build command
 - **`pacto ci`** and **`pacto fleet --local`**: folders matching a directory pattern of the root `.pactoignore` are not searched for services
 
-Every command that loads a local bundle reads through the ignore filter, so ignored files are invisible to all of them. The commands that validate the bundle (`validate`, `pack`, `push`) hard-fail on a missing referenced file, while `graph`, `diff`, `doc` and `explain` do not see the file and produce incomplete output. Only `pacto pack` and `pacto push` additionally package the filtered file set into the shipped artifact.
+Every command that loads a local bundle reads through the ignore filter, so ignored files are invisible to all of them. The commands that validate the bundle (`validate`, `publish`) hard-fail on a missing referenced file, while `graph`, `diff`, `doc` and `explain` do not see the file and produce incomplete output. Only `pacto publish` additionally package the filtered file set into the shipped artifact.
 
 ---
 
@@ -5137,10 +5137,10 @@ pacto explain oci://ghcr.io/trianalab/pacto/dashboard-contract
 
 See the [contract reference](#dependencies) for the full dependency schema.
 
-Then run `pacto graph` from the bundle directory to see the resolved tree:
+Then run `pacto fleet map --resolve` from the bundle directory to see the resolved tree:
 
 ```bash
-pacto graph .
+pacto fleet map --resolve .
 ```
 
 It prints the service and one line per dependency. A ref it cannot resolve, such as the placeholders above, becomes an error node in the tree, and the command still exits 0.
@@ -6154,7 +6154,7 @@ the Overview tile Services using a deprecated provider opens them:
 The lifecycle a consumer sees belongs to the newest provider revision its
 range reaches, or the one `pacto.lock` pins, so a successor released under the
 same service never hides the deprecation of the version a consumer still
-uses. `pacto fleet status --lifecycle` and the `lifecycle` argument of
+uses. `pacto fleet attention --by-category --lifecycle` and the `lifecycle` argument of
 `pacto_fleet_status` report the same items. A provider's own `lifecycle`,
 `successor` and an offering row's `lifecycle` come from its current revision:
 the newest one a target runs, else the newest readable one, as on a service
@@ -6362,7 +6362,7 @@ provisioning. A step is
 `done` only when Pacto established it. Publishing, the fleet and deployment
 stay `unknown` at creation, since no source has observed the new service yet.
 
-Once a fleet source reads the service, `pacto fleet entity service gift-cards`
+Once a fleet source reads the service, `pacto fleet get --entity service gift-cards`
 and the dashboard show its declared origin, the golden path revision whose
 content digest matches and the same steps as a checklist derived from what the
 fleet observes. `pacto fleet entities --created-from http-service` and
@@ -6917,7 +6917,7 @@ work on the same plan:
 |---|---|---|
 | Find a block | `pacto block list` | `pacto_block_list` |
 | Read a block, its fields or its setup steps | `pacto block get` | `pacto_block_get` |
-| Check a document and its values | `pacto block check` | `pacto_block_check` |
+| Check a document and its values | `pacto validate --block` | `pacto_block_check` |
 | Plan a change from a start or an edit | `pacto block plan` | `pacto_block_plan` |
 | Publish the plan a person reviewed | `pacto block publish` | `pacto_block_publish` |
 | Run the conformance suite | `pacto block test` | `pacto_block_test` |
@@ -7433,7 +7433,7 @@ operator reads anything at the source. Push the block signed, then test it
 and attach the signed verdict to its digest:
 
 ```bash
-pacto push oci://ghcr.io/platform-a/offerings/team-cache:1.0.0 -p ./team-cache --sign-key a.key
+pacto publish --ref oci://ghcr.io/platform-a/offerings/team-cache:1.0.0 -p ./team-cache --sign-key a.key
 pacto block test oci://ghcr.io/platform-a/offerings/team-cache:1.0.0@sha256:... --attach --sign-key a.key
 ```
 
@@ -7490,7 +7490,7 @@ for a person. The chart renders both lists into the ConfigMap
 field. Without a cluster, `--trust-file <file>` reads the same shape. Only the lists Pacto reads from the cluster
 (`--detected k8s:<namespace>/<name>`) make a key they list the
 organization's publishing identity, as does the release identity of a
-`pacto push` or `pacto publish`. A key that only a file on your machine
+`pacto publish --ref` or `pacto publish`. A key that only a file on your machine
 lists drafts its publish for a person.
 
 A catalog is a list, never an authority. Pacto verifies each catalog against

@@ -280,7 +280,7 @@ where it runs.
 Three more hand your agent one problem (`fix_problem`), every problem in an
 owner, domain or service (`fix_all_in_scope`) or a decision only a person
 takes (`prepare_decision`). They carry the task alone, never a server or a
-token. `--agent-prompt` on `pacto fleet status` and `pacto fleet explain` and
+token. `--agent-prompt` on `pacto fleet attention --by-category` and `pacto fleet explain` and
 the dashboard's `/api/agent-prompt` give the same text, so you can paste an
 ask into any agent.
 

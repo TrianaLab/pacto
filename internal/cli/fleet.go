@@ -43,6 +43,7 @@ func newFleetCommand(svc *app.Service, v *viper.Viper, d deps, rec *runRecorder)
 			"then search, inspect, traverse and explain it. Every answer reports its " +
 			"as-of time and completeness.",
 	}
+	readsSource(cmd, sourceFleet)
 	// Source flags are shared by every subcommand.
 	addFleetSourceFlags(cmd.PersistentFlags())
 	// --registry reads <registry>/pacto-index, as pacto mcp --registry does
@@ -391,21 +392,29 @@ var buildQuery = func(cmd *cobra.Command, svc *app.Service) (*fleet.Query, error
 // fleetSnapshot is the snapshot every fleet read builds from the source
 // flags, refused at once when they name no source (requireFleetSource).
 func fleetSnapshot(cmd *cobra.Command, svc *app.Service) (*fleet.FleetSnapshot, error) {
-	opts := fleetOptions(cmd)
-	// a malformed flag is the caller's error, said before a missing source
-	if err := app.CheckExternalCatalogRef(opts.ExternalCatalogRef); err != nil {
-		return nil, err
-	}
 	if err := requireFleetSource(cmd); err != nil {
 		return nil, err
 	}
-	return svc.Fleet(cmd.Context(), opts)
+	return svc.Fleet(cmd.Context(), fleetOptions(cmd))
 }
 
-// fleetSources are the shared fleet flags that each name a source; --local
-// counts only when a folder it names holds a pacto.yaml.
-var fleetSources = []string{"root", "target-state", "tf-state", "evidence-url", "service-map-source", "backstage-url", "opencost", "traces", "oci",
-	"cache", "k8s", "context", "detected", "target-snapshot", "index", "discover", "registry"}
+// fleetModifiers are the shared fleet flags that shape how the sources are
+// read and name none; --local counts only when a folder it names holds a
+// pacto.yaml.
+var fleetModifiers = []string{"local", "namespace", "freshness", "adapter-silence", "external-catalog", "fingerprints", "delivery-trust", "trusted-root", "check-budget"}
+
+// fleetSources are the flags that each name a fleet source: every shared
+// fleet flag that is no modifier, so a new source flag counts as one, and
+// --registry, which reads <registry>/pacto-index.
+func fleetSources() []string {
+	out := []string{"registry"}
+	for _, n := range fleetFlagNames() {
+		if !slices.Contains(fleetModifiers, n) {
+			out = append(out, n)
+		}
+	}
+	return out
+}
 
 // requireFleetSource refuses NoSource when cmd's flags and environment name
 // no source of a fleet (product review #706, C6): an answer read from none
@@ -413,7 +422,13 @@ var fleetSources = []string{"root", "target-state", "tf-state", "evidence-url", 
 // empty fleet.
 func requireFleetSource(cmd *cobra.Command) error {
 	f := cmd.Flags()
-	for _, n := range fleetSources {
+	// a malformed flag is the caller's error, said before a missing source
+	if ec := f.Lookup("external-catalog"); ec != nil {
+		if err := app.CheckExternalCatalogRef(ec.Value.String()); err != nil {
+			return err
+		}
+	}
+	for _, n := range fleetSources() {
 		if fl := f.Lookup(n); fl != nil && fl.Changed {
 			return nil
 		}

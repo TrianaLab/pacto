@@ -43,6 +43,7 @@ func newStatsCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command {
 	f.String("service", "", "total only the run records of this service: the contract's service.name")
 	f.StringArray("kind", nil, "total only run records of this kind: "+strings.Join(statsKinds, ", ")+" (repeatable)")
 	addFleetSourceFlags(f)
+	readsSource(cmd, sourceRegistry, "$PACTO_STATS_REGISTRY")
 	_ = cmd.RegisterFlagCompletionFunc("by", staticCompletions(stats.GroupBy...))
 	_ = cmd.RegisterFlagCompletionFunc("kind", staticCompletions(statsKinds...))
 	cmd.AddCommand(newStatsPublishCommand(d))

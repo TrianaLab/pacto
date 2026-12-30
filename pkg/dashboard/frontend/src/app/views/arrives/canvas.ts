@@ -870,7 +870,7 @@ const makesLine = (c: BlockChangeBody, i: number) => (objectOf(c).origin ? `# pl
 export function codeOf(name: string, cs: readonly BlockChangeBody[], made: readonly { name: string; kind: string; text: string }[] = []): { title: string; ref: string; cmd: string; mcp: string; files: { name: string; kind: string; text: string }[] } {
   // audit r3 W18: what a golden path generates comes first, and its change is named as the service it creates
   const files = [...made, ...cs.map((c, i) => ({ name: fileOf(c, i), kind: objectOf(c).origin ? `creates ${objectOf(c).said}` : `${c.kind} change`, text: toYaml(c) }))];
-  const plans = cs.map((c, i) => `${makesLine(c, i)}pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} -o json > plan-${i + 1}.json`);
+  const plans = cs.map((c, i) => `${makesLine(c, i)}pacto block plan ${c.kind}/${c.name}${c.start ? ` --start '${JSON.stringify(c.start)}'` : ''}${c.edit ? ` --set '${JSON.stringify(c.edit)}'` : ''} --out plan-${i + 1}.json`);
   const cmd = cs.length ? [...plans, `pacto block publish ${cs.map((_, i) => `--plan plan-${i + 1}.json`).join(' ')} --change-set <id>`].join('\n') : 'pacto block plan <kind>/<name>';
   // cold test 8 C22: the agent call is the same object as the YAML, laid out to read, never one line cut off
   const mcp = cs.length ? `${cs.map((c, i) => `${makesLine(c, i)}pacto_block_plan ${JSON.stringify(c, null, 2)}`).join('\n')}\npacto_block_publish {"intent_digests": [...], "change_set": "<id>"}` : 'pacto_block_plan';

@@ -44,6 +44,9 @@ func newClusterCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command 
 			"This cluster, the hub, reads them: a cluster stays pending until a person approves its key, and only an approved member's " +
 			"services, targets and workloads join the hub's fleet. The hub is the current kubeconfig context or --context.",
 	}
+	// Every hub command reads the members from the registry, or from the
+	// one the hub's operator detection advertises.
+	readsSource(cmd, sourceRegistry, "detected")
 	cmd.AddCommand(newClusterListCommand(svc, v, d), newClusterDecisionCommand(svc, v, d, delivery.JoinApprove), newClusterDecisionCommand(svc, v, d, delivery.JoinRemove),
 		newClusterMapGroupsCommand(svc, v, d), newClusterInstallCommand(svc, v, d))
 	return cmd

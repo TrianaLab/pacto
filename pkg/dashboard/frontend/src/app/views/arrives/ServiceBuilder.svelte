@@ -1504,7 +1504,7 @@
   // C11: a preview has an address only through a route of the service; every preview is read through its status and
   // logs, in the namespace its target reports (the preview's state, never a name made up here)
   const routed = $derived(!!me && (c.edges.some((e) => e.kind === 'route' && e.from === me.id) || c.nodes.some((n) => n.kind === 'offering' && ownerOf(c, n.id) === me.id && offs.find((o) => o.n === n.offering)?.fam === 'route')));
-  const pvCli = $derived(pv ? [`pacto fleet entity environment ${pv.environment}`, ...(pvStatus?.logs ?? [])].join(' && ') : '');
+  const pvCli = $derived(pv ? [`pacto fleet get --entity environment ${pv.environment}`, ...(pvStatus?.logs ?? [])].join(' && ') : '');
   // M6: the bottom bar's hint follows the state it speaks of (no change yet, a change ready to try, starting, ready),
   // shown on the Try door and while a preview runs; a message of an action said since comes first
   let tryDoor = $state(false);

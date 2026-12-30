@@ -73,7 +73,7 @@ interfaces:
 ```
 
 !!! warning "Delete the config file the plugin read"
-    A service folder is published whole: `pacto pack` and `pacto push` upload
+    A service folder is published whole: `pacto publish` upload
     every file in it, so `pacto pull` hands your config values, secrets
     included, to anyone who can read the artifact. Delete `config.yaml` once
     the schema exists, or list it in [`.pactoignore`](contract-reference/index.md#pactoignore).
@@ -107,7 +107,7 @@ configurations:
 - An environment file may change only the fields the offering marks `tunable` ([offering parameters](contract-reference/index.md#offering-parameters)).
 - `pacto validate` (`pacto_check` for an agent) checks the values and fails with `CONFIG_REF_UNRESOLVED` when it cannot fetch the offering; `pacto lock` pins it.
 - The published revision is the request. An agent follows the MCP prompt `pacto_create_infrastructure` and never approves.
-- The service page's **Resources** section, `pacto fleet entity service <key>` and `pacto_fleet_entity` show each [resource it consumes](operational-graph-reference.md#resources-a-service-consumes) per environment.
+- The service page's **Resources** section, `pacto fleet get --entity service <key>` and `pacto_fleet_entity` show each [resource it consumes](operational-graph-reference.md#resources-a-service-consumes) per environment.
 - The workload reads the [connection Secret](contract-reference/index.md#connection-secrets) the adapter writes.
 - `set_environment_values` changes a request and `remove_configuration_refs` retires it; a retire keeps a stateful resource's data ([delete it](integrations/kubernetes/delivery-setup.md#delete-kept-data)).
 

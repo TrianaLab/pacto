@@ -156,7 +156,7 @@ func newFleetNeighborhoodCommand(svc *app.Service, v *viper.Viper) *cobra.Comman
 	}
 	f := cmd.Flags()
 	f.String("direction", string(fleet.DirectionBoth), "which side to walk (dependencies, dependents, both)")
-	f.Int("depth", 0, fmt.Sprintf("how many hops to walk (0 = %d, at most %d)", fleet.DefaultNeighborhoodDepth, fleet.MaxNeighborhoodDepth))
+	f.Int("depth", fleet.DefaultNeighborhoodDepth, fmt.Sprintf("read the services around it, this many hops out (at most %d)", fleet.MaxNeighborhoodDepth))
 	f.String("views", "expected,observed", "comma-separated knowledge views (expected, observed, differences)")
 	f.Int("max-nodes", 0, fmt.Sprintf("maximum services (0 = %d, at most %d)", fleet.DefaultMaxNodes, fleet.MaxNeighborhoodNodes))
 	f.Int("max-edges", 0, fmt.Sprintf("maximum edges (0 = %d, at most %d)", fleet.DefaultMaxEdges, fleet.MaxNeighborhoodEdges))

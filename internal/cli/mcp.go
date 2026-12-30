@@ -195,7 +195,7 @@ func newMCPCommand(svc *app.Service, version string, d deps) *cobra.Command {
 	addFleetSourceFlags(cmd.Flags())
 	cmd.AddCommand(newMCPConfigCommand())
 
-	return cmd
+	return readsSourceWhen(cmd, sourceCluster) // --delivery serves delivery when a cluster is configured, else says why not
 }
 
 // newMCPConfigCommand is pacto mcp config: the MCP client configuration for

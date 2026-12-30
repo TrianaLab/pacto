@@ -265,7 +265,7 @@ func TestClusterInstallRefusals(t *testing.T) {
 		args []string
 		want string
 	}{
-		"no registry": {e.d, []string{"--from", "argocd"}, "name the registry"},
+		"no registry": {e.d, []string{"--from", "argocd"}, "No source is configured: this command reads a registry"},
 		"no from":     {e.d, []string{"--registry", e.repo}, `"from" not set`},
 		"bad engine":  {e.d, []string{"--from", "kustomize", "--registry", e.repo, "--chart-version", "1.0.0"}, "argocd, flux or helm"},
 		"stale":       {e.d, []string{"--from", "argocd", "--registry", e.repo, "--detected", filepath.Join(staleDir, detect.ConfigMapKey)}, "names no chart version"},

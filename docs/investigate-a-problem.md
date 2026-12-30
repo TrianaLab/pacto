@@ -37,15 +37,15 @@ Run one Pacto server for fleet and delivery questions beside Mira's own, and
 give your agent both:
 
 ```bash
-pacto mcp --fleet --k8s --mira-source http://mira:4318 \
+pacto mcp --fleet --k8s --service-map-source http://mira:4318 \
   --dashboard-url https://pacto.example.com --delivery
 # Mira serves its own tools at http://mira:4318/mcp
 ```
 
 Fleet answers show only what the caller may read, and delivery reads run as
 the caller. Mira has no authentication, so Pacto reads only Mira's service
-map, and only from the URL you pass with `--mira-source`. For the dashboard,
-set `PACTO_DASHBOARD_MIRA_SOURCES` to add Mira's service map and `--mira-url`
+map, and only from the URL you pass with `--service-map-source`. For the dashboard,
+set `PACTO_DASHBOARD_MIRA_SOURCES` to add Mira's service map and `--service-map-url`
 to link a service page to Mira.
 
 </section>
@@ -153,7 +153,7 @@ pacto delivery history --all --service payments --at 2026-11-05T09:00:00Z
 
 ## Who depends on it
 
-`pacto fleet neighborhood payments` and `pacto_fleet_neighborhood` with
+`pacto fleet get --depth 1 payments` and `pacto_fleet_neighborhood` with
 `direction=dependents` list the services the problem can reach. Callers with
 no contract show in `pacto_fleet_attention` with `category=undeclared`.
 
@@ -331,7 +331,7 @@ Recording is off until you name a repository: `PACTO_STATS_REGISTRY` or
 coverage snapshot is written only from the command's own flag:
 
 ```shell
-pacto fleet status --stats-registry ghcr.io/acme/pacto-stats
+pacto fleet attention --by-category --stats-registry ghcr.io/acme/pacto-stats
 ```
 
 The [run record reference](integrations/kubernetes/delivery-setup.md#run-record-reference) lists every field and
@@ -365,7 +365,7 @@ fleet. These restricted readers see no coverage history.
 
 The 12-week match and completeness trends come from the
 [coverage records](integrations/kubernetes/delivery-setup.md#coverage-records) that
-`pacto fleet status` writes.
+`pacto fleet attention --by-category` writes.
 
 </section>
 </div>

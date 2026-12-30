@@ -67,7 +67,7 @@ func newDeliveryTargetsCommand(v *viper.Viper, d deps) *cobra.Command {
 	publish.Flags().String("key", "", "the signing key: a PEM private key or a seed that pacto key generate --purpose evidence wrote")
 	_ = publish.MarkFlagRequired("registry")
 	_ = publish.MarkFlagRequired("key")
-	cmd.AddCommand(publish)
+	cmd.AddCommand(readsSource(publish, sourceRegistry))
 	return cmd
 }
 

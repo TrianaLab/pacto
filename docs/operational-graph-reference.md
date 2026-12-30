@@ -117,7 +117,7 @@ compliance evidence that a source carries.
   `corroborated`. It turns off while the service graph or Jaeger proved
   complete coverage in the last minute. Nothing listens on 4317 and protobuf
   requests are refused.
-- **Mira** (`--mira-source <url>`, or `PACTO_DASHBOARD_MIRA_SOURCES` for `pacto
+- **Mira** (`--service-map-source <url>`, or `PACTO_DASHBOARD_MIRA_SOURCES` for `pacto
   dashboard`): the calls between services that a
   [Mira](investigate-a-problem.md) node saw in its last 15 minutes of traces,
   read from its service map as `observed` edges of source kind `mira`. Like
@@ -157,7 +157,7 @@ Snapshot sources carry:
 | `TARGET_SNAPSHOT_BOUND` | More than 32 cluster tags, a snapshot over 8 MiB or the 20 second read timeout; `partial` or `unavailable` |
 | `TARGET_SNAPSHOT_SCOPED` | The publishing operator watches only the namespaces the message names (`controller.watchNamespaces`), so any other namespace is unknown; `partial` |
 | `ladder` | The installation ladder's declared and confirmed rungs, which the operator reads in the delivery namespace. `pacto ci` states what merging triggers from it when a key scoped to the cluster verified a fresh snapshot; clusters whose ladders differ leave it unknown, and no such snapshot falls back to the current cluster |
-| Text line | `pacto fleet status` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
+| Text line | `pacto fleet attention --by-category` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
 
 ### Observed calls under a restricted view
 
@@ -348,7 +348,7 @@ exits 1 with `service "ghost" not found in the fleet snapshot` on stderr. Read
 
 | `placement` | Detail |
 |---|---|
-| Read from | A service's detail: `pacto fleet entity service <key>`, `pacto_fleet_entity` and the dashboard's service page. Targets cover services delivered without Pacto delivery too |
+| Read from | A service's detail: `pacto fleet get --entity service <key>`, `pacto_fleet_entity` and the dashboard's service page. Targets cover services delivered without Pacto delivery too |
 | Groups | The union of the environments the current revision (`currentRevision`) declares and the `delivery.pacto.trianalab.io/environment` labels the targets report; no label or conflicting labels form one unlabelled group |
 | Order | Alphabetical (natural order), unlabelled last; never a promotion order, which [delivery status](integrations/kubernetes/delivery-operations.md#status-and-why) gives |
 | Declaration | `declaration`: the current revision's entry with its values check, `lifetime` (`not-declared` when absent), `expires`, `owner` and `expired`, inferred against `asOf`. Absent for an environment only targets report |
@@ -621,7 +621,7 @@ environment when both ends run there; its observation stays per service.
 
 ### Resources a service consumes { #resources-a-service-consumes }
 
-The service page's **Resources** section, `pacto fleet entity service <key>`
+The service page's **Resources** section, `pacto fleet get --entity service <key>`
 and `pacto_fleet_entity` list every resource a service consumes:
 
 | Field | Shows |
@@ -639,7 +639,7 @@ A Failed resource leaves the service's compliance unchanged and raises
 
 #### Follow provisioning status { #follow-provisioning-status }
 
-The Offerings page, `pacto fleet entity offering postgresql` and
+The Offerings page, `pacto fleet get --entity offering postgresql` and
 `pacto_fleet_entity` show each consumer's provisioning status per environment,
 with its producer, source and report time. The status is Unknown when:
 
@@ -990,7 +990,7 @@ limitation per source counts those workloads.
 | `INFERRED_LINK_IGNORED` | A declaration names the workload but hands nothing over: no accepted person signed it or the source checks no signatures, a Pacto target runs as the workload, the workload is in a namespace where the service has no target, its cluster contradicts the fleet's, or a newer revision ships an inferred record Pacto cannot read. The workload stays an inferred service; see [When a declaration replaces an inferred service](#when-a-declaration-replaces-an-inferred-service) |
 | `LINK_VERSION_AMBIGUOUS` | Several release versions of a service record the images a linked workload runs, or its pods run the images of different versions. The newest is linked and `pacto impact` reads the workload as an unverified consumer. A `pacto` older than this release reads a target snapshot's linked workload as a consumer at the newest version; see [When a running image links a contract](#when-a-running-image-links-a-contract) |
 | `SUBJECT_REPLACED` | `pacto impact --event` was asked about the key of an inferred service a declared service replaced, and answers for the declared service |
-| `SERVICE_INFERRED` | The answer is about an inferred service. `pacto fleet graph` and `pacto impact --event` answer partial, since no contract can depend on it; `pacto fleet explain` lists it as a reason |
+| `SERVICE_INFERRED` | The answer is about an inferred service. `pacto fleet map --traverse` and `pacto impact --event` answer partial, since no contract can depend on it; `pacto fleet explain` lists it as a reason |
 | `SERVICE_GROUP_AMBIGUOUS` | Two groups of one rule claim the workload, so it stays ungrouped; see [Groups and repositories](#groups-and-repositories) |
 
 The check is conservative. A Kubernetes source that reads every namespace
@@ -1084,7 +1084,7 @@ The group carries `rule`, `namespace`, `name`, `from` (what Pacto read),
 `label` and `key`, `rule/namespace/name`, with the cluster first in a snapshot
 of several clusters. `pacto fleet entities --group`, `group` on
 `pacto_fleet_entities` and `GET /api/fleet/entities?group` take the key, which
-`pacto fleet entity` prints on its `group key` line. The
+`pacto fleet get --entity` prints on its `group key` line. The
 dashboard shows the group and repository in the Workload section of the
 inferred service page.
 
@@ -1164,7 +1164,7 @@ was seen and each source that saw it.
 - When impact reads trace edges, an inferred caller of the changed service is
   never a consumer: the answer names it in an `OBSERVED_IDENTITY_UNRESOLVED`
   limitation and stays partial.
-- `pacto fleet graph` and `pacto_fleet_graph` list these edges with their
+- `pacto fleet map --traverse` and `pacto_fleet_graph` list these edges with their
   sources, and the dashboard graph draws them in the inferred style. The
   neighborhood shows them in the default expected and observed views.
 - A restricted view drops an edge whose inferred end it hides and counts that
@@ -1191,7 +1191,7 @@ Pacto deleted and created again records a fresh replacement.
 - The service answer and page list `replaces`, the newest first. For 24 hours after `at`, an
   `INFERRED_REPLACED` attention item in the `knowledge` category names the
   replacement, and the Overview knowledge tile counts it.
-- `pacto fleet get`, `pacto fleet graph`, their MCP tools and the dashboard
+- `pacto fleet get`, `pacto fleet map --traverse`, their MCP tools and the dashboard
   entity page answer an old inferred key with the declared service and
   `replacedFrom`. `pacto impact --event` and `pacto_impact` answer for the
   declared service and add `SUBJECT_REPLACED`. Other queries, the dashboard's
@@ -1203,7 +1203,7 @@ Pacto deleted and created again records a fresh replacement.
 - A restricted view shows a replacement only when it shows both services.
 
 ```text
-$ pacto fleet graph k8s:shop/Deployment/cart --k8s
+$ pacto fleet map --traverse k8s:shop/Deployment/cart --k8s
 k8s:shop/Deployment/cart was replaced by shop/cart 3m ago (linked by Pacto shop/cart target)
 dependencies of shop/cart (1 node(s)):
     k8s:shop/StatefulSet/ledger (depth 1, inferred)
@@ -2059,7 +2059,7 @@ dependency. With traces they appear as direct consumers at `observed` confidence
 
 ### Consumers from the organization index
 
-Every `pacto publish`, `pacto push` and `pacto ci --publish` writes one entry
+Every `pacto publish`, `pacto publish --ref` and `pacto ci --publish` writes one entry
 per published version to `<registry>/pacto-index`. `<registry>` comes from the
 provider reference as for the [target snapshot](ci.md#where-consumers-come-from):
 `ghcr.io/acme/contracts/ledger` tries `ghcr.io/acme/pacto-index`, then
@@ -2506,7 +2506,7 @@ pacto fleet publish-inferred --registry ghcr.io/acme --key installation.key \
   --oci oci://ghcr.io/acme/checkout
 ```
 
-`--key` takes a PEM private key or a `pacto evidence keygen` seed, whose
+`--key` takes a PEM private key or a `pacto key generate --purpose evidence` seed, whose
 signature readers take for the operator's only when their `--detected`
 advertisement names its public key. Never run it where an operator already writes. No MCP tool publishes inferred
 contracts: agents never sign as the installation.
@@ -3103,7 +3103,7 @@ Give it by digest:
 | Surface | Setting |
 |---|---|
 | `pacto fleet`, `pacto impact`, `pacto mcp`, `pacto stats` | `--external-catalog oci://REPOSITORY@sha256:DIGEST` |
-| `pacto init` | `--external-catalog` or `PACTO_EXTERNAL_CATALOG`, which `pacto pack`, `pacto push` and `pacto explain` also read |
+| `pacto init` | `--external-catalog` or `PACTO_EXTERNAL_CATALOG`, which `pacto publish` and `pacto explain` also read |
 | `pacto dashboard` | `--external-catalog` or `PACTO_DASHBOARD_EXTERNAL_CATALOG` |
 | The operator-managed dashboard | Chart value `dashboard.externalCatalog` |
 
@@ -3200,7 +3200,7 @@ The rows show under Data sources in the dashboard, in `helm upgrade` notes
 and in the CLI:
 
 ```bash
-pacto fleet status --k8s --detected k8s:pacto-operator-system/pacto-operator-detected
+pacto fleet attention --by-category --k8s --detected k8s:pacto-operator-system/pacto-operator-detected
 ```
 
 A registry or exposure row prints a command to review only when one
@@ -3540,7 +3540,7 @@ first, and for its newest revision. Each lists its packages, open
 vulnerabilities by severity, VEX statements, accepted exceptions and the last
 scan with its scanner. Its status is `scanned`, or `unknown` with the reason.
 Read it with
-`pacto fleet entity service <key>`, `pacto_fleet_entity` or the
+`pacto fleet get --entity service <key>`, `pacto_fleet_entity` or the
 [service page](investigate-a-problem.md#vulnerability-state).
 
 ### The Stage gate { #the-stage-gate }

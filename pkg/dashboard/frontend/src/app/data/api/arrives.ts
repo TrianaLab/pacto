@@ -933,7 +933,6 @@ export function installSettingsActs() {
 // (pkg/facts States repo.caller and ciPlan.state, RC06): unknown is never checked
 export const callerWord = (c?: string) => wordOf('repo.caller', c);
 export const planWord = (s?: string) => wordOf('ciPlan.state', s);
-export const CALLER_NEXT = 'Move to trianalab/pacto@v5';
 type RepoDetail = RepositoryEntityDetail['repository'];
 // R9-31 (RC40): the run strip's caption, from the marks it draws (the newest 60, oldest first): how many of each word, so a
 // row of bare marks always reads (6 runs, oldest to newest: 5 checked, 1 blocked)

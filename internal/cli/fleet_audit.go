@@ -216,7 +216,7 @@ func printAuditPage(cmd *cobra.Command, p auditlog.Page) {
 }
 
 func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
-	return &cobra.Command{
+	return readsSource(&cobra.Command{
 		Use:   "verify <file>",
 		Short: "Re-check an Audit log export against the registries",
 		Long: "Reads an export pacto fleet audit --format or the dashboard wrote (NDJSON or CSV) and re-reads every row from its " +
@@ -251,7 +251,7 @@ func newFleetAuditVerifyCommand(v *viper.Viper) *cobra.Command {
 			}
 			return nil
 		},
-	}
+	}, sourceNone)
 }
 
 // dashboardAudit is the dashboard's Audit log over the repositories it reads

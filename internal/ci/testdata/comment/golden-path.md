@@ -51,7 +51,7 @@ Sampled with a three-way merge (recorded revision → 1.3.0 → each repository)
 pacto.yaml                   contract with postgresql small and observability
 Dockerfile                   distroless, non-root, Go 1.24
 cmd/server/main.go           HTTP server with health and readiness
-.github/workflows/pacto.yml  15-line CI caller: trianalab/pacto@v5
+.github/workflows/pacto.yml  15-line CI caller: trianalab/pacto
 README.md
 ```
 

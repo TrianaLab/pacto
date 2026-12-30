@@ -54,7 +54,9 @@ func sampleArgv(t *testing.T, old *cobra.Command) []string {
 // records what it got instead of running, and returns that and stderr.
 func runMergeRecorded(t *testing.T, m tasks.Merge, argv []string) (mergeRun, string) {
 	t.Helper()
-	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
+	// a source of each kind, so requireSource lets the recorder run
+	t.Setenv("PACTO_REGISTRY", "127.0.0.1:1/acme")
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, deliveryDeps("alice", nil))
 	old := mustFind(root, m.Old)
 	var got mergeRun
 	old.RunE = func(cmd *cobra.Command, args []string) error {

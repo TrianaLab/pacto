@@ -89,7 +89,7 @@ and `CONTRACT_REF` from the environment and runs as is with
 # CI) and CONTRACT_REF, the contract revision the reported workload runs.
 KEYS="$HOME/.pacto/keys" # never inside a bundle directory
 KEY="$KEYS/my-platform-2026.key"
-[ -f "$KEY" ] || pacto evidence keygen --out "$KEYS" --producer my-platform --key-id my-platform-2026
+[ -f "$KEY" ] || pacto key generate --purpose evidence --out "$KEYS" --producer my-platform --key-id my-platform-2026
 
 # Records: one bundle per service, read from your tool's export.
 bundle=$(mktemp -d)
@@ -106,7 +106,7 @@ inputs:
 fields:
   - {field: "dependencies[ledger]", value: ledger, source: "export.json:1", confidence: likely}
 EOF
-pacto push "oci://$REGISTRY/pacto-inferred/my-platform/services" -p "$bundle" --sign-key "$KEY"
+pacto publish --ref "oci://$REGISTRY/pacto-inferred/my-platform/services" -p "$bundle" --sign-key "$KEY"
 
 # Targets: one signed EvidenceSet per running workload.
 now=$(date -u +%Y-%m-%dT%H:%M:%SZ)

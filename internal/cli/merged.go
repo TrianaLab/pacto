@@ -112,6 +112,9 @@ func absorb(nw, old *cobra.Command, m tasks.Merge, choices map[*pflag.Flag][]str
 		active = func() bool { v, _ := nw.Flags().GetString(name); return v == value }
 	}
 	when := "with " + strings.Join(m.Flags, " ")
+	if own { // old's own flag selects it at any value: the value in Flags is only the alias's
+		when = "with " + m.Flags[0]
+	}
 	old.LocalFlags().VisitAll(func(f *pflag.Flag) {
 		if f.Name == "help" || nw.Flags().Lookup(f.Name) != nil {
 			return
@@ -122,10 +125,13 @@ func absorb(nw, old *cobra.Command, m tasks.Merge, choices map[*pflag.Flag][]str
 		if c.Shorthand != "" && nw.Flags().ShorthandLookup(c.Shorthand) != nil {
 			c.Shorthand = ""
 		}
-		c.Usage = f.Usage + " (" + when + ")"
+		if c.Name != name {
+			c.Usage = f.Usage + " (" + when + ")"
+		}
 		nw.Flags().AddFlag(&c)
 	})
 	args, run := nw.Args, nw.RunE
+	keepRunSite(nw)
 	required := requiredFlags(nw)
 	nw.Args = func(cmd *cobra.Command, a []string) error {
 		// nw's required flags hold only on nw's own behaviour; old's are

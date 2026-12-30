@@ -296,7 +296,7 @@ pins and the newest verdicts.
 
 A CI identity no rule, pin or policy covers is a `new-signer`. The delivery
 inbox asks whether it may publish the service; **Confirm identity** or
-`pacto delivery approve -n <namespace> <operation>` answers. An agent never
+`pacto delivery approve -n <namespace> <operation> --decision approve` answers. An agent never
 decides, and confirming a signer marks no digest verified.
 
 ### The signed delivery policy {#the-signed-delivery-policy}

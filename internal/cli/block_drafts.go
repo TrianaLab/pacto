@@ -93,7 +93,7 @@ records, and withdraw only your own drafts, as pacto_block_withdraw does.`,
 	f.StringVar(&registry, "registry", "", "the registry the drafts are stored under, as host/path")
 	f.StringVar(&withdraw, "withdraw", "", "withdraw this pending draft, so no person publishes it")
 	f.StringVarP(&output, "output", "o", "", "output format: json")
-	return cmd
+	return readsSourceWhen(cmd, sourceCluster) // who withdraws: the cluster says it when there is one
 }
 
 // withdrawDraft withdraws draft id as the caller the apiserver names: a

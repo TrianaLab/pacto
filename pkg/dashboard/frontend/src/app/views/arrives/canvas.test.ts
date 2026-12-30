@@ -354,7 +354,7 @@ describe('the canvas model (#452 Lane M)', () => {
     expect(toYaml(['a', 1])).toBe('- a\n- 1');
     const k = codeOf('dev', [{ kind: 'service', name: 'svc', start: { scratch: {} } }, { kind: 'service', name: 'svc', edit: { attach: [] } }] as never);
     expect(k.files.map((f) => f.name)).toEqual(['01-service-svc.yaml', '02-service-svc.yaml']);
-    expect(k.cmd).toContain("pacto block plan service/svc --start '{\"scratch\":{}}' -o json > plan-1.json");
+    expect(k.cmd).toContain("pacto block plan service/svc --start '{\"scratch\":{}}' --out plan-1.json");
     expect(k.cmd).toContain('pacto block publish --plan plan-1.json --plan plan-2.json --change-set <id>');
     expect(k.mcp).toContain('pacto_block_publish');
     expect(codeOf('shop', []).files[0].name).toBe('changes.yaml');

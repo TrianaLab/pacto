@@ -43,7 +43,7 @@ beat_args() {
         echo "diff examples/demo/bundles/shipping-rates/v1.1.0 examples/demo/bundles/shipping-rates/v2.0.0" ;;
     15) echo "impact examples/demo/bundles/inventory-service/v2.1.0 examples/demo/bundles/inventory-service/v3.0.0 --local examples/demo/bundles" ;;
     16) echo "init gift-cards --from examples/demo/bundles/http-service/v1.0.0 --owner checkout --domain commerce --plan" ;;
-    17) echo "fleet entity service http-service --local examples/demo/bundles" ;;
+    17) echo "fleet get --entity service http-service --local examples/demo/bundles" ;;
     *)  echo "beats.sh: no such beat: $1" >&2; exit 1 ;;
   esac
 }

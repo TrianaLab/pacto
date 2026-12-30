@@ -2017,7 +2017,7 @@ A runtime check never turns "could not look" into a violation. A check with no u
 | Evidence | none: checked against the provider contract |
 | Rule | pacto validate reads the provider bundle of the dependency and checks each requirement against the named interface guarantees; pactoVersion 2.2 only |
 | Outcomes | GUARANTEE_UNMET, an error on a required dependency and a warning on an optional one; GUARANTEE_UNVERIFIED, a warning, when the provider bundle cannot be read; NEEDS_PACTO_2_2 under 2.0 and 2.1 |
-| Limitations | only direct dependencies are checked; pacto graph and pacto impact report the rest |
+| Limitations | only direct dependencies are checked; pacto fleet map --resolve and pacto impact report the rest |
 | Tests | unit: `internal/app/validate_guarantee_test.go:TestValidate_Guarantees`, `pkg/contract/guarantee_test.go:TestUnmet`, `pkg/validation/structural_test.go:TestNeeds22`; integration: `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].requires/valid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].requires/invalid`, `tests/integration/field_coverage_test.go:TestFieldCoverage/dependencies[].requires/invalid-2.1` |
 
 ### `dependencies[].requires[]`
