@@ -11,7 +11,7 @@
   import WhoCan from './WhoCan.svelte';
   import Act from './Act.svelte';
   import { refusalOf } from '../data/errors.ts';
-  import { AGENTS_PROPOSE } from './agentGuard.ts';
+  import { AGENTS_PROPOSE } from './words.ts';
   import { claimHead, deciderSaid, isTeamClaim, orList } from './kit.ts';
   import MenuButton from './MenuButton.svelte';
   import { teamKey, teamHref } from '../data/shell/identity.ts';

@@ -1,5 +1,9 @@
 // One word per concept (#600 M15l, the product DRY audit): every page names the same action or list with the words here,
 // so a person never wonders whether two labels mean two things. dry.test.ts fails a page that brings back a retired word.
+/** What a person reads beside a control an agent may not use (kit/agentGuard.ts). It lives here so the first load
+ *  never carries the guard: only an agent's session loads it (Frame.svelte). */
+export const AGENTS_PROPOSE = 'Agents propose; a person publishes';
+
 export const W = {
   // who owns a contract: the one dialog for every kind that has service.owner
   changeOwner: 'Change owner',
