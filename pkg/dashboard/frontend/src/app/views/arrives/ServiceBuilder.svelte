@@ -165,6 +165,8 @@
   // a new service drawn here (not published yet) is never the published service of its name: a golden path's draft carries
   // its template service's name until renamed, and read as that service it took the template's base, callers and team and
   // reset the name being typed (own-work journey). It reads as absent, like any new name, until it is published
+  // the draft this builder edits (declared before what reads it)
+  let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   const newScope = $derived(!!scope && c.nodes.some((n) => isNewN(n) && n.name === scope));
   // pubScope: the published service every read of the published contract here reads ('' for a new one)
   const pubScope = $derived(newScope ? '' : scope);
@@ -177,8 +179,6 @@
   $effect(() => { const m = model; bases = {}; if (m?.revKey) untrack(() => void ask('fleetRevisionDocument', m.revKey!, 'pacto.yaml').then((d) => { if (model === m) bases = { [m.name]: d.document.content }; }, () => undefined)); });
   // every environment the service runs in: what it claims reaches each of them (its configurations are set once)
   // (the platform's environments its Stages deliver, else those its targets report), in the platform's one order
-  // the draft this builder edits (declared before what reads it)
-  let c = $state<Canvas>({ env: '', nodes: [], edges: [] });
   // audit r3 W17 (RC09): a declared workload already runs where Pacto saw it (its start's observed environments, read once)
   const observedIn = $derived(((st) => (st?.k === 'workload' ? st.observed ?? [] : []))(c.nodes.find((n) => n.kind === 'service' && n.name === scope && !n.pub)?.start));
   // the workload a declare start adopts: it runs already, wherever Pacto saw it, so nothing says it runs nowhere
