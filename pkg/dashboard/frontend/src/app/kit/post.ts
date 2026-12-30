@@ -145,12 +145,17 @@ export function markProblems(root: ParentNode = document) {
   // a model's state badge draws a few pixels wide at the drawing's scale: under a finger it is no touch target (24 px), so
   // on a coarse pointer the model itself and the list beside the drawing open the cause instead (#600 M15r)
   const finger = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
-  for (const el of root.querySelectorAll<HTMLElement>(finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg')) {
+  // a mark an earlier pass drew is read again even when its component redrew it out of these selectors (its glyph turned
+  // ok, its data-drill gone), so a mark that no longer opens a cause loses its role and label
+  const drawn = ', .pmark, [aria-label$="explain cause"]';
+  for (const el of root.querySelectorAll<HTMLElement>((finger ? '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown' : '[data-drill], .fn-gp, .pill, .g-err, .g-warn, .g-unknown, .iso-n .bdg') + drawn)) {
     if (el.closest('.drill-head, .howto, .keys, .legend2, #gloss-tip')) continue; if (el.closest('a, button, summary')) { el.classList.add('pmark-in'); continue; }
-    if (!el.dataset.drill && !el.classList.contains('fn-gp') && !el.classList.contains('pill') && !el.closest('[data-ent]') && !isoProblem(el)) continue;
     // a glyph with no cause to open stays a plain glyph: a mark that opens nothing is a dead control. A mark that is its own
-    // button (a drill's finding, which zooms to its cause) opens something.
-    if (!problemFor(el) && !el.hasAttribute('data-zoom')) { if (el.classList.contains('pmark')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
+    // button (a drill's finding, which zooms to its cause) opens something. A mark drawn on an earlier pass is known by
+    // the label it wrote, never by its pmark class alone: a component that redraws its class (a card whose state turned
+    // ok) drops pmark and leaves the role and label, a dead "explain cause" button (UC-EXPLAIN-CAUSE owner)
+    const candidate = !!el.dataset.drill || el.classList.contains('fn-gp') || el.classList.contains('pill') || !!el.closest('[data-ent]') || !!isoProblem(el);
+    if (!candidate || (!problemFor(el) && !el.hasAttribute('data-zoom'))) { if (el.classList.contains('pmark') || /(^| )explain cause$/.test(el.getAttribute('aria-label') ?? '')) { el.classList.remove('pmark'); el.removeAttribute('role'); el.removeAttribute('tabindex'); el.removeAttribute('aria-label'); } continue; }
     el.removeAttribute('aria-hidden'); if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '0'); el.setAttribute('role', 'button'); el.classList.add('pmark');
     const vis = (el.textContent || '').trim(); const why = el.dataset.reason || (el.closest<HTMLElement>('[data-ent]')?.dataset.ent || isoEnt(el) || '').split(':').slice(1).join(':');
     el.setAttribute('aria-label', `${vis} ${why ? why + ': ' : ''}explain cause`.trim());
@@ -215,7 +220,9 @@ export function installPost() {
   // a select is themed in the mutation's own microtask, so no reader (a person's click, an agent's script) ever meets the
   // native one that is about to hide; the rest waits for the next frame
   const mo = new MutationObserver(() => { enhanceSelects(); if (!queued) queued = requestAnimationFrame(run); });
-  mo.observe(document.body, { childList: true, subtree: true });
+  // a mark's cause is its data-drill or the entity it sits on: a component that redraws either in place (a card whose
+  // state turned ok drops its data-drill) moves no node, so the observer reads those attributes too
+  mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-drill', 'data-ent'] });
   // a text a component rewrote in place reads in words too (its own write changes nothing the second time)
   const mt = new MutationObserver((rs) => { for (const r of rs) humanizeText(r.target); });
   mt.observe(document.body, { characterData: true, subtree: true });
