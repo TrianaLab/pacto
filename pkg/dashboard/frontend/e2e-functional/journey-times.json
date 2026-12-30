@@ -11,19 +11,19 @@
     },
     "backups.spec.ts": {
       "tests": 7,
-      "seconds": 198
+      "seconds": 174
     },
     "builder-drafts.spec.ts": {
       "tests": 2,
-      "seconds": 61
+      "seconds": 49
     },
     "catalog.spec.ts": {
       "tests": 8,
-      "seconds": 229
+      "seconds": 266
     },
     "cold-test-regressions-r10-adapters.spec.ts": {
       "tests": 4,
-      "seconds": 75
+      "seconds": 59
     },
     "cold-test-regressions-r11-decide.spec.ts": {
       "tests": 4,
@@ -35,7 +35,7 @@
     },
     "cold-test-regressions-r13-data.spec.ts": {
       "tests": 3,
-      "seconds": 59
+      "seconds": 94
     },
     "cold-test-regressions-r13-decide.spec.ts": {
       "tests": 1,
@@ -47,11 +47,11 @@
     },
     "cold-test-regressions-r15-data.spec.ts": {
       "tests": 5,
-      "seconds": 134
+      "seconds": 161
     },
     "cold-test-regressions-r16-builder.spec.ts": {
       "tests": 5,
-      "seconds": 103
+      "seconds": 81
     },
     "cold-test-regressions-r16-data.spec.ts": {
       "tests": 2,
@@ -67,7 +67,7 @@
     },
     "cold-test-regressions-r17-data.spec.ts": {
       "tests": 3,
-      "seconds": 112
+      "seconds": 85
     },
     "cold-test-regressions-r17-decide.spec.ts": {
       "tests": 2,
@@ -91,7 +91,7 @@
     },
     "cold-test-regressions-r6.spec.ts": {
       "tests": 6,
-      "seconds": 135
+      "seconds": 294
     },
     "cold-test-regressions-r7.spec.ts": {
       "tests": 4,
@@ -111,19 +111,19 @@
     },
     "cold-test-regressions-r9-wizards.spec.ts": {
       "tests": 4,
-      "seconds": 90
+      "seconds": 99
     },
     "cold-test-regressions.spec.ts": {
       "tests": 9,
-      "seconds": 202
+      "seconds": 306
     },
     "combine.spec.ts": {
       "tests": 3,
-      "seconds": 67
+      "seconds": 120
     },
     "composed.spec.ts": {
       "tests": 6,
-      "seconds": 135
+      "seconds": 154
     },
     "crud.spec.ts": {
       "tests": 82,
@@ -143,7 +143,7 @@
     },
     "gaps.spec.ts": {
       "tests": 77,
-      "seconds": 1730
+      "seconds": 1716
     },
     "home.spec.ts": {
       "tests": 52,
@@ -163,7 +163,7 @@
     },
     "offerings.spec.ts": {
       "tests": 23,
-      "seconds": 844
+      "seconds": 560
     },
     "own-work.spec.ts": {
       "tests": 5,
@@ -171,7 +171,7 @@
     },
     "parity.spec.ts": {
       "tests": 104,
-      "seconds": 80
+      "seconds": 60
     },
     "platform.spec.ts": {
       "tests": 37,
@@ -183,7 +183,7 @@
     },
     "service-builder.spec.ts": {
       "tests": 49,
-      "seconds": 1101
+      "seconds": 1435
     },
     "shell-lens.spec.ts": {
       "tests": 3,
@@ -199,11 +199,11 @@
     },
     "shell-route.spec.ts": {
       "tests": 4,
-      "seconds": 90
+      "seconds": 88
     },
     "shell.spec.ts": {
       "tests": 23,
-      "seconds": 517
+      "seconds": 1926
     },
     "surface-adapts.spec.ts": {
       "tests": 2,
@@ -223,7 +223,7 @@
     },
     "unified-audit-r1-views.spec.ts": {
       "tests": 7,
-      "seconds": 157
+      "seconds": 196
     },
     "unified-audit-r10-builder.spec.ts": {
       "tests": 7,
@@ -247,7 +247,7 @@
     },
     "unified-audit-r12-builder.spec.ts": {
       "tests": 6,
-      "seconds": 135
+      "seconds": 229
     },
     "unified-audit-r12-facts.spec.ts": {
       "tests": 3,
@@ -279,7 +279,7 @@
     },
     "unified-audit-r2-builder.spec.ts": {
       "tests": 5,
-      "seconds": 112
+      "seconds": 104
     },
     "unified-audit-r2-lane-v.spec.ts": {
       "tests": 7,
@@ -307,7 +307,7 @@
     },
     "unified-audit-r4-facts.spec.ts": {
       "tests": 8,
-      "seconds": 180
+      "seconds": 199
     },
     "unified-audit-r5-builder.spec.ts": {
       "tests": 5,
@@ -323,7 +323,7 @@
     },
     "unified-audit-r7-builder.spec.ts": {
       "tests": 3,
-      "seconds": 67
+      "seconds": 64
     },
     "unified-audit-r9-shell.spec.ts": {
       "tests": 6,
