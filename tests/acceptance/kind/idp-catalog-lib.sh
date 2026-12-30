@@ -188,12 +188,14 @@ entry_version() {
 # its version.
 catalog_entries() {
   local n k p v
-  sed -n 's/^  - {name: \([^,]*\), kind: \([a-z]*\), path: \([^,]*\), version: \([0-9.]*\).*/\1 \2 \3 \4/p' "$_PACTO_ROOT/catalog/starter/catalog.yaml" |
+  sed -n 's/^  - {name: \([^,]*\), kind: \([a-z-]*\), path: \([^,]*\), version: \([0-9.]*\).*/\1 \2 \3 \4/p' "$_PACTO_ROOT/catalog/starter/catalog.yaml" |
     while read -r n k p v; do
       case "$k" in
         package) echo "crossplane/$n $v" ;;
         interface) echo "interfaces/$n $v" ;;
         adapter) echo "$p $v" ;;
+        gate) echo "gates/$n $v" ;;
+        ladder) echo "ladders/$n $v" ;;
         *) echo "$n $v" ;;
       esac
     done
@@ -781,7 +783,7 @@ canonical_refs() {
 ref() {
   local v
   v="$(entry_version offering "$1")"
-  [ -n "$v" ] || v="$(entry_version template "$1")"
+  [ -n "$v" ] || v="$(entry_version golden-path "$1")"
   echo "oci://$REG_HOST/acme/$1:$v@$(digest_at "acme/$1" "$v")"
 }
 # bundle DIR REPO:TAG — pacto push DIR to $REG_HOST/acme/REPO:TAG; prints the digest.

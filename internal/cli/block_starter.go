@@ -22,6 +22,7 @@ func newBlockStarterCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Com
 	var run app.RunTrust
 	var catalog, output string
 	var noCluster bool
+	var seedLadder []string
 	cmd := &cobra.Command{
 		Use:   "starter",
 		Short: "Import the starter catalog into the installation registry, once",
@@ -50,9 +51,16 @@ the catalog's own registry: an interface is the identity consumers
 reference, and the platform map resolves it to the offering each
 environment runs from your registry.
 
+The catalog's gates and its ladder are published as the installation's own
+gates and path to production, signed with the installation key: a gate
+only when none of its name exists, the ladder only when no path to
+production exists and, with --seed-ladder, only when it names the same
+environments in the same order.
+
 Once a version was imported, a newer one is stored as a pending draft a
 person reviews and publishes (pacto block drafts); it is never published
-by itself. Running it again for the same version does nothing.`,
+by itself. A gate or the path to production the import published and
+nobody changed since takes the newer catalog's values in that draft. Running it again for the same version does nothing.`,
 		Example: `  # Import the starter catalog of this Pacto version, signed with the installation key
   pacto block starter --registry ghcr.io/acme --sign-key installation.pem
 
@@ -69,6 +77,7 @@ by itself. Running it again for the same version does nothing.`,
 			} else {
 				bc, err = blockCallerFor(cmd.Context(), svc, req, c, run, cmd.ErrOrStderr())
 			}
+			bc.SeedLadder = seedLadder
 			var res app.StarterResult
 			if err == nil {
 				res, err = svc.ImportStarter(app.WithBlockCaller(cmd.Context(), bc), d.blockKernel(svc), c)
@@ -105,6 +114,7 @@ by itself. Running it again for the same version does nothing.`,
 	f.StringVar(&run.Publisher, "trust-publisher", "", "a keyless identity the catalog is signed by (default the Pacto release workflow)")
 	f.StringVar(&run.Issuer, "trust-issuer", "", "the OIDC issuer of --trust-publisher (default GitHub Actions)")
 	f.BoolVar(&noCluster, "no-cluster", false, "skip reading the fleet through the current kubeconfig context")
+	f.StringSliceVar(&seedLadder, "seed-ladder", nil, "the installation's seed ladder, in promotion order (the chart's delivery.environments.ladder): the catalog's ladder is published only when it names these environments")
 	f.StringVarP(&output, "output", "o", "text", "output: text or json")
 	return cmd
 }

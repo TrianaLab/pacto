@@ -178,9 +178,20 @@ func TestDeclarationEntries(t *testing.T) {
 	if err != nil || got.Entries[3].Path() != "gates/approval" || got.Entries[4].Path() != "ladders/default" {
 		t.Fatal(got.Entries, err)
 	}
+	// ponytail: hard-coded on purpose, so a kind added to kinds must be
+	// placed here as a bundle, a package or a declaration.
+	want := map[string]bool{KindOffering: false, KindGoldenPath: false, KindPackage: false, KindInterface: false, KindAdapter: false,
+		KindGate: true, KindLadder: true}
 	for _, k := range kinds {
-		if Declaration(k) != (k == KindGate || k == KindLadder) {
-			t.Errorf("Declaration(%s) = %v", k, Declaration(k))
+		w, ok := want[k]
+		if !ok {
+			t.Errorf("kind %s is neither a bundle, a package nor a declaration here", k)
 		}
+		if Declaration(k) != w {
+			t.Errorf("Declaration(%s) = %v, want %v", k, Declaration(k), w)
+		}
+	}
+	if len(want) != len(kinds) {
+		t.Errorf("want places %d kinds, kinds lists %d", len(want), len(kinds))
 	}
 }

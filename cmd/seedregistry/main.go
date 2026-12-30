@@ -45,6 +45,7 @@ import (
 	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"oras.land/oras-go/v2/registry/remote"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
@@ -365,16 +366,32 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 }
 
 // Platform documents a help example plans against (unified audit V22): the
-// path to production with its ladder and the approval gate on its production
-// step, which the starter import publishes from the catalog's ladder and
-// gate entries, and the Stage that promotes payments-webhooks to
-// production and the placement of staging, which the seed declares.
+// Stage that promotes payments-webhooks to production and the placement of
+// staging, which the seed declares, and the path to production with its
+// ladder and the approval gate on its production step (SeedLadder,
+// SeedGate), which the starter import publishes from the catalog.
 const (
-	SeedLadder    = "default"
-	SeedGate      = "approval"
 	SeedStage     = "payments-webhooks-production"
 	SeedPlacement = "staging"
 )
+
+// SeedLadder is the starter catalog's ladder entry and SeedGate its
+// approval gate entry: the help quotes the names the catalog ships.
+var (
+	SeedLadder = starterEntry(catalogpack.KindLadder, "")
+	SeedGate   = starterEntry(catalogpack.KindGate, "approval")
+)
+
+// starterEntry is the name of the starter catalog's first entry of kind
+// (named name, when set); a catalog with none is a broken build.
+func starterEntry(kind, name string) string {
+	for _, e := range starter.Entries() {
+		if e.Kind == kind && (name == "" || e.Name == name) {
+			return e.Name
+		}
+	}
+	panic("the starter catalog lists no " + kind + " " + name)
+}
 
 // seedDocs are the documents the seed declares beside the catalog, by kind
 // and name.

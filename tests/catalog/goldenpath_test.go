@@ -31,11 +31,13 @@ import (
 )
 
 // goldenPathGoldens is where the services started from each golden path
-// are compared: one file per golden path and skeleton.
+// are compared: one file per golden path and skeleton (per golden path
+// alone for one with no skeleton).
 const goldenPathGoldens = "testdata/goldenpath"
 
 // TestStarterGoldenPathsStart (Lane J a1 for golden paths): a service
-// starts from every starter golden path with every skeleton it offers and
+// starts from every starter golden path with every skeleton it offers (with
+// none for a golden path that offers none) and
 // with the boundary values of every template variable (minimum, maximum,
 // default and each enum value). Each start writes the skeleton's files and
 // a contract whose configurations, in every environment, the offering they
@@ -57,9 +59,18 @@ func TestStarterGoldenPathsStart(t *testing.T) {
 				variants[v][p.Path] = val
 			}
 		}
-		for _, sk := range c.Service.Template.Skeletons {
+		// a golden path with no skeleton (observability-stack, shared-gateway)
+		// starts once with none, so its variables render too
+		skeletons := []string{""}
+		if len(c.Service.Template.Skeletons) > 0 {
+			skeletons = nil
+			for _, sk := range c.Service.Template.Skeletons {
+				skeletons = append(skeletons, sk.ID)
+			}
+		}
+		for _, sk := range skeletons {
 			for _, v := range slices.Sorted(maps.Keys(variants)) {
-				t.Run(e.Name+"/"+sk.ID+"/"+v, func(t *testing.T) {
+				t.Run(strings.TrimSuffix(e.Name+"/"+sk, "/")+"/"+v, func(t *testing.T) {
 					t.Parallel()
 					dir := filepath.Join(t.TempDir(), "orders")
 					// From the published coordinate, as a team starts: the
@@ -68,11 +79,11 @@ func TestStarterGoldenPathsStart(t *testing.T) {
 					ref := contract.OCIScheme + catalogsrc.Repo(catalogsrc.SourceBase, e) + ":" + e.Version
 					_, err := (&app.Service{BundleStore: treeStore{source(t)}}).InitFrom(t.Context(), app.InitOptions{Dir: dir, Owner: "checkout"},
 						// A person approves the CI workflow agent-service writes.
-						app.InitFrom{From: ref, Skeleton: sk.ID, Variables: variants[v], ConfirmSensitive: func([]string) bool { return true }})
+						app.InitFrom{From: ref, Skeleton: sk, Variables: variants[v], ConfirmSensitive: func([]string) bool { return true }})
 					if err != nil {
 						t.Fatal(err)
 					}
-					skel, _ := filepath.Glob(filepath.Join(from, "skeletons", sk.ID, "*"))
+					skel, _ := filepath.Glob(filepath.Join(from, "skeletons", sk, "*"))
 					for _, f := range skel {
 						if _, err := os.Stat(filepath.Join(dir, filepath.Base(f))); err != nil {
 							t.Errorf("the skeleton's %s is not written: %v", filepath.Base(f), err)
@@ -87,7 +98,7 @@ func TestStarterGoldenPathsStart(t *testing.T) {
 						}
 					}
 					if v == "default" {
-						goldenPathGolden(t, filepath.Join(goldenPathGoldens, e.Name+"-"+sk.ID+".golden"), dir)
+						goldenPathGolden(t, filepath.Join(goldenPathGoldens, strings.TrimSuffix(e.Name+"-"+sk, "-")+".golden"), dir)
 					}
 				})
 			}

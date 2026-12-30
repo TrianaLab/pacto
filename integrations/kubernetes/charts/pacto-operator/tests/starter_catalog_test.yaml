@@ -63,6 +63,29 @@ tests:
           path: spec.template.spec.containers[0].args
           content: "--starter-catalog-import"
 
+  - it: gives the import the seed ladder delivery follows, so a seed of your own is never replaced
+    template: templates/deployment.yaml
+    set:
+      registry: ghcr.io/acme
+      delivery: {enabled: true, environments: {ladder: [dev, prod]}}
+    capabilities:
+      majorVersion: 1
+      minorVersion: 30
+      apiVersions:
+        - admissionregistration.k8s.io/v1/ValidatingAdmissionPolicy
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-seed-ladder=dev,prod"
+
+  - it: gives no seed ladder without delivery
+    template: templates/deployment.yaml
+    set: {registry: ghcr.io/acme}
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].args
+          content: "--starter-catalog-seed-ladder=staging,production"
+
   - it: reads a mirror signed by its own key
     set:
       registry: ghcr.io/acme

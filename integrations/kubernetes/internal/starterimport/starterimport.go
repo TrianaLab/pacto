@@ -73,6 +73,11 @@ type Config struct {
 	// TrustConfigMap holds TrustKey, the key a mirror at Ref is signed with;
 	// empty verifies the Pacto release workflow.
 	TrustConfigMap string
+	// SeedLadder is the installation's seed ladder (the chart's
+	// delivery.environments.ladder), in promotion order: the catalog's
+	// ladder is published only when it names these environments. Empty:
+	// no seed.
+	SeedLadder []string
 	// RegistrySecret is a Docker config Secret the Job pushes with.
 	RegistrySecret string
 	// Insecure is the plain-HTTP registries, as the operator reads them.
@@ -86,7 +91,7 @@ type Config struct {
 // same ones the Job applied before.
 func JobName(cfg Config) string {
 	sum := sha256.Sum256([]byte(strings.Join([]string{cfg.Image, cfg.Ref, cfg.Registry, cfg.TrustConfigMap, cfg.RegistrySecret, cfg.Insecure,
-		cfg.ServiceAccount, strings.Join(cfg.PullSecrets, ",")}, "\n")))
+		cfg.ServiceAccount, strings.Join(cfg.PullSecrets, ","), strings.Join(cfg.SeedLadder, ",")}, "\n")))
 	return cfg.Deployment + "-starter-" + hex.EncodeToString(sum[:])[:10]
 }
 
@@ -95,6 +100,9 @@ func Job(cfg Config) *batchv1ac.JobApplyConfiguration {
 	args := []string{"block", "starter", "--registry=" + cfg.Registry, "--sign-key=" + keyDir + "/" + installkey.KeyName}
 	if cfg.Ref != "" {
 		args = append(args, "--catalog="+cfg.Ref)
+	}
+	if len(cfg.SeedLadder) > 0 {
+		args = append(args, "--seed-ladder="+strings.Join(cfg.SeedLadder, ","))
 	}
 	env, mounts, vols := component.RegistryAccess(cfg.Insecure, cfg.RegistrySecret)
 	mounts = append(mounts,

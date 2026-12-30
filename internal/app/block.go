@@ -330,6 +330,11 @@ type BlockCaller struct {
 	// whose repository holds any version, so what the platform published
 	// under a name always wins over the catalog's.
 	StarterImport bool
+	// SeedLadder, on a starter import, is the installation's seed ladder
+	// (the chart's delivery.environments.ladder), in promotion order: the
+	// import publishes the catalog's ladder only when it names these
+	// environments, so a seed of your own is never replaced. Empty: no seed.
+	SeedLadder []string
 }
 
 // BlockSeen is what the engines behind a kernel call planned and did, as

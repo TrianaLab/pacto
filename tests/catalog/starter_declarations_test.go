@@ -47,7 +47,8 @@ func TestStarterGatesAreTheBuiltInTypes(t *testing.T) {
 // TestStarterLadderOffersWhatGoldenPathsUse: every interface a starter
 // golden path's configurations reference resolves, in every environment
 // of each starter ladder, to an offering the catalog ships that binds an
-// adapter there for the class the configuration chooses; and the ladder a golden path names is one the map holds.
+// adapter there for the class the configuration chooses; the ladder a golden path names is one the map holds; and
+// every gate a step names is a gate entry the catalog ships.
 // A golden path or an interface added later is covered with no edit.
 func TestStarterLadderOffersWhatGoldenPathsUse(t *testing.T) {
 	s := source(t)
@@ -76,6 +77,19 @@ func TestStarterLadderOffersWhatGoldenPathsUse(t *testing.T) {
 		m, err := block.ParsePlatformMap(values)
 		if err != nil {
 			t.Fatalf("ladder %s: %v", l.Name, err)
+		}
+		gates := map[string]bool{}
+		for _, g := range entries(s, catalogpack.KindGate) {
+			gates[g.Name] = true
+		}
+		for _, ld := range m.Ladders {
+			for step, names := range ld.Gates {
+				for _, g := range names {
+					if !gates[g] {
+						t.Errorf("ladder %s: the step %s of %s names the gate %s, which the catalog does not ship", l.Name, step, ld.Name, g)
+					}
+				}
+			}
 		}
 		for _, gp := range entries(s, catalogpack.KindGoldenPath) {
 			b, err := s.Bundle(t.Context(), gp)

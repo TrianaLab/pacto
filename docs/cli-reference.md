@@ -1129,9 +1129,16 @@ the catalog's own registry: an interface is the identity consumers
 reference, and the platform map resolves it to the offering each
 environment runs from your registry.
 
+The catalog's gates and its ladder are published as the installation's own
+gates and path to production, signed with the installation key: a gate
+only when none of its name exists, the ladder only when no path to
+production exists and, with --seed-ladder, only when it names the same
+environments in the same order.
+
 Once a version was imported, a newer one is stored as a pending draft a
 person reviews and publishes (pacto block drafts); it is never published
-by itself. Running it again for the same version does nothing.
+by itself. A gate or the path to production the import published and
+nobody changed since takes the newer catalog's values in that draft. Running it again for the same version does nothing.
 
 ```
 pacto block starter [flags]
@@ -1157,6 +1164,7 @@ pacto block starter [flags]
   -o, --output string             output: text or json (default "text")
       --registry string           the installation registry the catalog is copied into, as host/path
       --rekor-url string          a Rekor transparency log the key signatures are recorded in (default: none)
+      --seed-ladder strings       the installation's seed ladder, in promotion order (the chart's delivery.environments.ladder): the catalog's ladder is published only when it names these environments
       --sign-key string           the installation key file the import and what it rewrites are signed with
       --trust-issuer string       the OIDC issuer of --trust-publisher (default GitHub Actions)
       --trust-key string          a PEM public key or trust config the catalog is signed with, in place of the Pacto release workflow

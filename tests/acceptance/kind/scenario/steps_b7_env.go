@@ -13,6 +13,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 )
 
 // envRequestStep is a service's environment requested, end to end: payments
@@ -390,7 +392,7 @@ func (e *eoCtx) offeringRefs(offerings []string) ([]string, error) {
 	for _, o := range offerings {
 		for _, en := range entries {
 			canonical := en.repo() == "interfaces/"+o || strings.HasPrefix(en.repo(), "adapters/"+o+"/")
-			if (en.Kind != "offering" || en.Name != o) && !canonical {
+			if (en.Kind != catalogpack.KindOffering || en.Name != o) && !canonical {
 				continue
 			}
 			d, _ := e.r.digestOf(e.ctx, e.s, org+"/"+en.repo()+":"+en.Version)

@@ -25,7 +25,8 @@ units_dir="${1:?usage: verify-public.sh <units-dir>}"
 # entry_repos <coordinate>: the starter catalog's entries are separate GHCR
 # packages under <coordinate's parent>/catalog/ (a package under
 # catalog/crossplane/, an interface under catalog/interfaces/, an adapter under
-# catalog/adapters/<interface>/), each created private like any other: list them from the
+# catalog/adapters/<interface>/, a gate under catalog/gates/, a ladder under
+# catalog/ladders/; catalogpack.Entry.Path), each created private like any other: list them from the
 # pack's source, catalog/starter/catalog.yaml, the file the pack is built from.
 # The upstream charts it mirrors (release/mirror/<chart>) live under
 # <coordinate's parent>/mirror/ and are pulled anonymously by Flux too; the
@@ -40,6 +41,8 @@ entry_repos() {
         interface) echo "$base/interfaces/$name" ;;
         # An adapter lands at adapters/<interface>/<kebab adapter key> (catalogpack.Kebab).
         adapter) echo "$base/adapters/$iface/$(printf '%s' "$adapter" | awk '{o=""; for(i=1;i<=length($0);i++){c=substr($0,i,1); o=o (c ~ /[A-Z]/ ? "-" tolower(c) : c)} print o}')" ;;
+        gate) echo "$base/gates/$name" ;;
+        ladder) echo "$base/ladders/$name" ;;
         *) echo "$base/$name" ;;
       esac
     done

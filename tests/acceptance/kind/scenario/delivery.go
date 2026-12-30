@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 )
 
 // The delivery steps: what idp-catalog-lib.sh, delivery-lib.sh and
@@ -158,10 +160,12 @@ func sortedKeys[V any](m map[string]V) []string {
 
 // catalogEntry is one entry of catalog/starter/catalog.yaml.
 type catalogEntry struct {
-	Name    string `yaml:"name"`
-	Kind    string `yaml:"kind"`
-	Path    string `yaml:"path"`
-	Version string `yaml:"version"`
+	Name      string `yaml:"name"`
+	Kind      string `yaml:"kind"`
+	Path      string `yaml:"path"`
+	Version   string `yaml:"version"`
+	Interface string `yaml:"interface"`
+	Adapter   string `yaml:"adapter"`
 }
 
 func (r *Runner) catalog() ([]catalogEntry, error) {
@@ -175,20 +179,16 @@ func (r *Runner) catalog() ([]catalogEntry, error) {
 	if err := yaml.Unmarshal(raw, &c); err != nil {
 		return nil, err
 	}
+	for i := range c.Entries { // the kind as the pack names it now (template is golden-path)
+		c.Entries[i].Kind, _ = catalogpack.Kind(c.Entries[i].Kind)
+	}
 	return c.Entries, nil
 }
 
-// repo is where a copied entry lands under the organization's registry.
+// repo is where a copied entry lands under the organization's registry
+// (catalogpack.Entry.Path).
 func (e catalogEntry) repo() string {
-	switch e.Kind {
-	case "package":
-		return "crossplane/" + e.Name
-	case "interface":
-		return "interfaces/" + e.Name
-	case "adapter":
-		return e.Path
-	}
-	return e.Name
+	return catalogpack.Entry{Name: e.Name, Kind: e.Kind, Interface: e.Interface, Adapter: e.Adapter}.Path()
 }
 
 func (r *Runner) entryVersion(kind, name string) (string, error) {
@@ -221,9 +221,9 @@ func (r *Runner) resolveFn(fn, arg string) (string, error) {
 }
 
 func (r *Runner) refOf(name string) (string, error) {
-	v, err := r.entryVersion("offering", name)
+	v, err := r.entryVersion(catalogpack.KindOffering, name)
 	if err == nil && v == "" {
-		v, err = r.entryVersion("template", name)
+		v, err = r.entryVersion(catalogpack.KindGoldenPath, name)
 	}
 	if err != nil || v == "" {
 		return "", fmt.Errorf("the starter catalog lists no offering or golden path %s (%v)", name, err)
@@ -280,7 +280,7 @@ func (r *Runner) sign(ctx context.Context, s *scope, sg *Sign) error {
 	for _, o := range sg.Offerings {
 		for _, e := range entries {
 			canonical := e.repo() == "interfaces/"+o || strings.HasPrefix(e.repo(), "adapters/"+o+"/")
-			if e.Kind == "offering" && e.Name == o || canonical {
+			if e.Kind == catalogpack.KindOffering && e.Name == o || canonical {
 				if err := at(e.repo(), e.Version); err != nil {
 					return err
 				}

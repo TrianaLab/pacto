@@ -423,6 +423,14 @@
     "",
     "File holding the PEM CAs the hub's certificate may chain to, beside the system pool."
   ],
+  "hub-evidence-trust-secret": [
+    "",
+    "With --crossplane-adapter-auto: the name of the Secret the organization provisions next to each produced cluster holding the hub provider adapter's trust (trust.yaml and the key it names, as \u003crelease\u003e-evidence-managed-trust holds them)."
+  ],
+  "hub-evidence-url": [
+    "",
+    "With --crossplane-adapter-auto: the URL a cluster an environment offering produces reads this hub's Evidence Server at; its promoter fills a part's needs from the hub's signed provisioning reports there, each verified under --hub-evidence-trust-secret. Needs that flag too."
+  ],
   "hub-member-evidence-trust-secret": [
     "",
     "With --crossplane-adapter-auto: the name of the Secret of trusted producer public keys the organization provisions next to each produced cluster for its member Evidence Server."
@@ -670,6 +678,10 @@
   "starter-catalog-ref": [
     "",
     "The catalog pack the import copies, as \u003crepository\u003e:\u003cversion\u003e, such as a mirror. Empty: the Pacto starter catalog of the bundled version"
+  ],
+  "starter-catalog-seed-ladder": [
+    "",
+    "The installation's seed ladder, comma separated in promotion order (the chart's delivery.environments.ladder): the import publishes the catalog's ladder only when it names these environments. Empty: no seed"
   ],
   "starter-catalog-trust-configmap": [
     "",

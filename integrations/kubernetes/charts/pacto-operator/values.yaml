@@ -373,6 +373,12 @@ starterCatalog:
   # Job that copies them by digest, signed with the installation key, keeps
   # every offering your platform already published under the same name and
   # records "Pacto imported the starter catalog <version>" in the Audit log.
+  # It also publishes the catalog's gates (impact, readiness, approval and
+  # vulnerability), each unless a gate of its name exists, and its ladder
+  # `default` as the path to production, unless one exists or, with delivery
+  # on, `delivery.environments.ladder` names other environments than its
+  # staging and production: the step into production then waits for the
+  # impact, readiness and approval gates, the approval from team:platform.
   # After an upgrade the newer catalog waits as a pending change a person
   # publishes; it is never applied by itself. Needs `registry`; the Job pushes
   # with `dashboard.declare.registryCredentials` when set. Off under profile
@@ -1126,8 +1132,11 @@ delivery:
     # ConfigMap `pacto-delivery-environments`, which every authenticated user may read
     enabled: true
     # -- A seed of the platform map, in promotion order: each rung takes what the one before verified.
-    # Until a person publishes a platform map the promoter follows it and offers it, in the `seed` of
+    # Until a platform map is published the promoter follows it and offers it, in the `seed` of
     # `pacto-delivery-environments`, as the first map to sign with `pacto block plan ladder --values`.
+    # The starter import (`starterCatalog.import`) publishes the starter catalog's map, staging then
+    # production with an approval from team:platform into production, only when this seed names the
+    # same environments: change it, or turn the import off, to keep a seed of your own.
     # Once a map is published, the promoter, the readiness gate and production read only the map
     ladder:
       - staging

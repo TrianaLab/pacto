@@ -122,6 +122,15 @@ func bindStarterFlags(fs *flag.FlagSet, o *options) {
 	fs.StringVar(&o.starter.ref, "starter-catalog-ref", "",
 		"The catalog pack the import copies, as <repository>:<version>, such as a mirror. "+
 			"Empty: the Pacto starter catalog of the bundled version")
+	fs.Func("starter-catalog-seed-ladder", "The installation's seed ladder, comma separated in promotion order (the chart's "+
+		"delivery.environments.ladder): the import publishes the catalog's ladder only when it names these environments. Empty: no seed",
+		func(v string) error {
+			o.starter.seedLadder = nil
+			if v != "" {
+				o.starter.seedLadder = strings.Split(v, ",")
+			}
+			return nil
+		})
 	fs.StringVar(&o.starter.trustConfigMap, "starter-catalog-trust-configmap", "",
 		"ConfigMap in the operator namespace whose "+starterimport.TrustKey+" is the PEM public key "+
 			"the catalog at --starter-catalog-ref is signed with. Empty: the Pacto release workflow's signature")
@@ -143,7 +152,7 @@ func (w *wiring) addStarterImport() error {
 	return w.mgr.Add(&starterimport.Importer{Client: w.mgr.GetClient(), Config: starterimport.Config{
 		Namespace: w.namespace, Deployment: deploy, ServiceAccount: os.Getenv("OPERATOR_SERVICE_ACCOUNT"),
 		Image:    dashboardImage,
-		Registry: o.registry, Ref: o.starter.ref, TrustConfigMap: o.starter.trustConfigMap,
+		Registry: o.registry, Ref: o.starter.ref, TrustConfigMap: o.starter.trustConfigMap, SeedLadder: o.starter.seedLadder,
 		RegistrySecret: o.dashboardDeclare.DeclareRegistrySecret, Insecure: w.insecureRegistries,
 		PullSecrets: o.imagePullSecrets, OwnerRef: w.ownerRef}})
 }

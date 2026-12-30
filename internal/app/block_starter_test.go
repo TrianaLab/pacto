@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/oci"
 	"github.com/trianalab/pacto/v5/pkg/ociindex"
 	"github.com/trianalab/pacto/v5/pkg/publish"
@@ -265,5 +267,175 @@ func TestStarterPublishesTheCatalogsGatesAndLadder(t *testing.T) {
 	}
 	if again := e.starter(t, ref); again.Outcome != StarterCurrent {
 		t.Fatalf("%+v", again)
+	}
+}
+
+// starterWithDeclaration is a pack of e's offering and one gate or ladder
+// entry: values pushed as artifactType under the catalog, signed by kp
+// (none when nil).
+func (e *catEnv) starterWithDeclaration(t *testing.T, kind, artifactType string, kp *signing.Keypair) block.Ref {
+	t.Helper()
+	src := e.host + "/vendor/catalog/"
+	path, name, values := "gates/approval", "approval", "type: approval\napprovers: [\"team:platform\"]\n"
+	if kind == catalogpack.KindLadder {
+		path, name, values = "ladders/default", "default", "environments:\n  - name: staging\n    offerings: [postgresql]\nladders:\n  - name: default\n    path: [staging]\n"
+	}
+	d := e.pushArtifact(t, src+path, "1.0.0", artifactType, []byte(values), kp)
+	return e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.4.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: name, Kind: kind, Ref: src + path + "@" + d, Version: "1.0.0"},
+	}}, e.vendor)
+}
+
+// noDeclarations fails t when e's registry holds a gate or a path to
+// production.
+func (e *catEnv) noDeclarations(t *testing.T) {
+	t.Helper()
+	if gates, err := e.svc.InstalledGates(t.Context(), e.registry); err != nil || len(gates) != 0 {
+		t.Errorf("a gate was published: %v %v", gates, err)
+	}
+	if m, _, err := e.svc.InstalledMap(t.Context(), e.registry); err != nil || m != nil {
+		t.Errorf("a path to production was published: %v %v", m, err)
+	}
+}
+
+// TestStarterRefusesAnUntrustedGateOrLadder: the import publishes a gate or
+// ladder entry as the installation's own, signed with its key, so an entry
+// the catalog's trusted publisher never signed (signed by another key, or
+// by none) refuses the whole import and publishes nothing.
+func TestStarterRefusesAnUntrustedGateOrLadder(t *testing.T) {
+	for _, kind := range []string{catalogpack.KindGate, catalogpack.KindLadder} {
+		for signer, kp := range map[string]*signing.Keypair{"another key": newKeypair(t), "none": nil} {
+			e := newCatEnv(t, false)
+			c := e.change()
+			ref := e.starterWithDeclaration(t, kind, catalogpack.DeclarationType, kp)
+			c.Start = &block.Start{Catalog: &ref}
+			_, err := e.svc.ImportStarter(e.ctx(t), e.svc.BlockKernel(), c)
+			if r, ok := refusal.As(err); !ok || !strings.Contains(r.Message, "is not imported") {
+				t.Errorf("%s signed by %s: %v", kind, signer, err)
+			}
+			e.noDeclarations(t)
+		}
+	}
+}
+
+// TestStarterRefusesAGateOrLadderThatIsNoDeclaration: a gate or ladder
+// entry the trusted publisher signed but whose artifact is not a
+// declaration (a package, a bundle) is never read as the installation's
+// gate or path to production.
+func TestStarterRefusesAGateOrLadderThatIsNoDeclaration(t *testing.T) {
+	for _, kind := range []string{catalogpack.KindGate, catalogpack.KindLadder} {
+		e := newCatEnv(t, false)
+		c := e.change()
+		ref := e.starterWithDeclaration(t, kind, "application/vnd.test.package", e.vendor)
+		c.Start = &block.Start{Catalog: &ref}
+		_, err := e.svc.ImportStarter(e.ctx(t), e.svc.BlockKernel(), c)
+		if r, ok := refusal.As(err); !ok || r.Code != refusal.RegistryUnreadable || !strings.Contains(r.Message, catalogpack.DeclarationType) {
+			t.Errorf("%s: %v", kind, err)
+		}
+		e.noDeclarations(t)
+	}
+}
+
+// TestCatalogPlanNotesTheTemplateKind: a pack that still names a golden
+// path kind template plans as golden-path, and the plan says it read the
+// old name.
+func TestCatalogPlanNotesTheTemplateKind(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.5.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "go-http", Kind: "template", Ref: src + "go-http@" + e.gp, Version: "1.0.0", References: []string{"postgresql"}},
+	}}, e.vendor)
+	p := e.plan(t)
+	if !slices.ContainsFunc(p.Notes, func(n block.Note) bool {
+		return strings.Contains(n.Message, "catalog kind template is now golden-path")
+	}) {
+		t.Fatalf("no note of the old kind: %+v", p.Notes)
+	}
+	if !strings.Contains(string(p.Declarations), "kind: golden-path") {
+		t.Errorf("the golden path is not planned as golden-path:\n%s", p.Declarations)
+	}
+	if p := newCatEnv(t, false).plan(t); slices.ContainsFunc(p.Notes, func(n block.Note) bool { return strings.Contains(n.Message, "template") }) {
+		t.Errorf("a pack with no old kind notes one: %+v", p.Notes)
+	}
+}
+
+// ladderPack is a starter pack of e's offering and the ladder values,
+// at version.
+func (e *catEnv) ladderPack(t *testing.T, version, values string) block.Ref {
+	t.Helper()
+	src := e.host + "/vendor/catalog/"
+	d := e.pushArtifact(t, src+"ladders/default", version, catalogpack.DeclarationType, []byte(values), e.vendor)
+	return e.pushPack(t, catalogpack.Pack{Name: "starter", Version: version, Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "default", Kind: catalogpack.KindLadder, Ref: src + "ladders/default@" + d, Version: version},
+	}}, e.vendor)
+}
+
+const stagingLadder = "environments:\n  - name: staging\n    offerings: [postgresql]\nladders:\n  - name: default\n    path: [staging]\n"
+
+// TestStarterKeepsASeedLadderOfItsOwn: with a seed ladder (the chart's
+// delivery.environments.ladder) that names other environments, the import
+// leaves the catalog's ladder out, so the promoter keeps following the
+// seed; a seed of the same environments takes it.
+func TestStarterKeepsASeedLadderOfItsOwn(t *testing.T) {
+	for seed, want := range map[string]string{"dev,prod": catalogSkip, "staging": catalogCopy} {
+		e := newCatEnv(t, false)
+		ref := e.ladderPack(t, "1.4.0", stagingLadder)
+		c := e.change()
+		c.Start = &block.Start{Catalog: &ref}
+		ctx := e.ctx(t)
+		caller := BlockCallerOf(ctx)
+		caller.SeedLadder = strings.Split(seed, ",")
+		res, err := e.svc.ImportStarter(WithBlockCaller(ctx, caller), e.svc.BlockKernel(), c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		for _, c := range res.Entries {
+			if c.Name == "default" {
+				got = c.Action
+			}
+		}
+		m, _, err := e.svc.InstalledMap(t.Context(), e.registry)
+		if got != want || err != nil || (m != nil) != (want == catalogCopy) {
+			t.Errorf("seed %s: the ladder is %q (want %q), map %v %v", seed, got, want, m, err)
+		}
+	}
+}
+
+// TestStarterUpgradeProposesTheChangedLadder: after an upgrade, the
+// pending draft of the newer catalog publishes its changed ladder as the
+// next version of the path to production the import published, while
+// nobody changed it; a path to production a person changed is kept.
+func TestStarterUpgradeProposesTheChangedLadder(t *testing.T) {
+	e := newCatEnv(t, false)
+	e.starter(t, e.ladderPack(t, "1.4.0", stagingLadder))
+	next := e.ladderPack(t, "1.5.0", stagingLadder+"maxLifetime: 14d\n")
+	res := e.starter(t, next)
+	if res.Outcome != StarterProposed || !strings.Contains(string(res.Plan.Declarations), "untouched since: this catalog version publishes its new values") {
+		t.Fatalf("%+v\n%s", res, res.Plan.Declarations)
+	}
+	if _, err := e.svc.BlockKernel().Publish(e.ctx(t), *res.Plan, block.Approval{}); err != nil {
+		t.Fatal(err)
+	}
+	if m, _, err := e.svc.InstalledMap(t.Context(), e.registry); err != nil || m == nil || m.MaxLifetime != "14d" {
+		t.Fatalf("the draft did not publish the newer ladder: %+v %v", m, err)
+	}
+
+	mine := newCatEnv(t, false)
+	mine.starter(t, mine.ladderPack(t, "1.4.0", stagingLadder))
+	_, at, err := mine.svc.readDeclaration(t.Context(), ladderStore(mine.registry), "")
+	if err == nil {
+		_, _, err = mine.svc.writeDeclaration(t.Context(), signing.Keyed(newKeypair(t), ""), ladderStore(mine.registry), at,
+			delivery.SettingsDeclaration{Values: stagingLadder + "maxLifetime: 7d\n"})
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	res = mine.starter(t, mine.ladderPack(t, "1.5.0", stagingLadder+"maxLifetime: 14d\n"))
+	if !strings.Contains(string(res.Plan.Declarations), "exists (yours): never overwritten") {
+		t.Fatalf("a path to production a person changed is not kept:\n%s", res.Plan.Declarations)
 	}
 }

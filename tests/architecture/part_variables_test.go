@@ -10,7 +10,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/trianalab/pacto/v5/catalog/starter"
 	"github.com/trianalab/pacto/v5/pkg/block"
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -24,9 +26,9 @@ import (
 func TestNoReaderOfPartVariables(t *testing.T) {
 	root := repoRoot(t)
 	starter := filepath.Join(root, "catalog", "starter")
-	templates, err := filepath.Glob(filepath.Join(starter, "templates", "*", "pacto.yaml"))
-	if err != nil || len(templates) == 0 {
-		t.Fatalf("no starter golden paths: %v", err)
+	var templates []string
+	for _, e := range starterGoldenPaths(t) {
+		templates = append(templates, filepath.Join(starter, e.Path, "pacto.yaml"))
 	}
 	needles := map[string]string{} // variable -> golden path/part
 	for _, tpl := range templates {
@@ -67,6 +69,22 @@ func TestNoReaderOfPartVariables(t *testing.T) {
 // environments, each with the keys its interface's outputs declare. Each
 // configuration resolves to the starter offering of the interface it
 // references.
+// starterGoldenPaths are the starter catalog's golden path entries, read
+// through the one reader of its kinds (starter.Entries).
+func starterGoldenPaths(t *testing.T) []starter.Entry {
+	t.Helper()
+	var out []starter.Entry
+	for _, e := range starter.Entries() {
+		if e.Kind == catalogpack.KindGoldenPath {
+			out = append(out, e)
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("the starter catalog lists no golden path")
+	}
+	return out
+}
+
 func goldenPathParts(t *testing.T, starter, tpl string) map[string][]string {
 	t.Helper()
 	c := parseContract(t, tpl)

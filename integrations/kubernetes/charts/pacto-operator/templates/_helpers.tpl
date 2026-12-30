@@ -218,6 +218,9 @@ Controller arguments derived from values
 {{- if .Values.starterCatalog.trustKey }}
 - --starter-catalog-trust-configmap={{ include "pacto-operator.fullname" . }}-starter-catalog
 {{- end }}
+{{- if and (include "pacto-operator.deliveryEnabled" .) (include "pacto-operator.delivery.environments" .) }}
+- --starter-catalog-seed-ladder={{ join "," .Values.delivery.environments.ladder }}
+{{- end }}
 {{- end }}
 {{- with .Values.installationKeyAlgorithm }}{{ if ne . "ed25519" }}
 - --installation-key-algorithm={{ . }}

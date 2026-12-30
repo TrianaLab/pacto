@@ -1,0 +1,63 @@
+== AGENTS.md
+== docs/overview.md
+== pacto.yaml
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 0.1.0
+  owner:
+    team: checkout
+  origin:
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/shared-gateway:1.2.0
+configurations:
+  - configuration: provisioning
+    name: gateway
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/gateway:1.1.0
+    required: true
+    values:
+      class: public
+      listeners:
+        - hostname: edge.apps.example.io
+          port: 443
+          protocol: https
+      tls:
+        certificate: gateway-tls
+  - configuration: provisioning
+    name: gateway-tls
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
+    required: true
+    values:
+      host: edge.apps.example.io
+      issuer: public-ca
+readiness:
+  claims:
+    - category: security
+      description: The gateway's certificate is Ready and not expiring
+      evidence: required by golden path shared-gateway 1.2.0; add evidence
+      id: tls-certificate
+      status: not-done
+      type: other
+      weight: 40
+    - category: observability
+      description: A dashboard of the gateway's request rate, errors and latency per route
+      evidence: required by golden path shared-gateway 1.2.0; add evidence
+      id: dashboard
+      status: not-done
+      type: url
+      weight: 30
+    - category: documentation
+      description: An on-call runbook for the gateway
+      evidence: required by golden path shared-gateway 1.2.0; add evidence
+      id: runbook
+      status: not-done
+      type: document
+      weight: 30
+  expires: <dated by the run>
+  minScore: 80
+state:
+  dataCriticality: medium
+  persistence:
+    durability: ephemeral
+    scope: local
+  type: stateless

@@ -1,0 +1,171 @@
+== AGENTS.md
+== docs/overview.md
+== environments/production.yaml
+ui-route: {host: grafana.obs.example.io}
+ui-cert: {host: grafana.obs.example.io}
+ui-dns: {name: grafana.obs.example.io}
+ingest-route: {host: otlp.obs.example.io}
+ingest-cert: {host: otlp.obs.example.io}
+ingest-dns: {name: otlp.obs.example.io}
+lgtm:
+  size: medium
+  retentionDays: {traces: 14, logs: 30, metrics: 90}
+== environments/staging.yaml
+ui-route: {host: grafana.obs.staging.example.io}
+ui-cert: {host: grafana.obs.staging.example.io}
+ui-dns: {name: grafana.obs.staging.example.io}
+ingest-route: {host: otlp.obs.staging.example.io}
+ingest-cert: {host: otlp.obs.staging.example.io}
+ingest-dns: {name: otlp.obs.staging.example.io}
+== pacto.yaml
+pactoVersion: "2.6"
+service:
+  name: orders
+  version: 0.1.0
+  owner:
+    team: checkout
+  origin:
+    digest: <the path's bundle digest>
+    ref: oci://ghcr.io/trianalab/pacto/catalog/observability-stack:1.1.0
+configurations:
+  - configuration: provisioning
+    name: lgtm
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/lgtm:1.0.0
+    required: true
+    values:
+      database: grafana-db
+      ingest:
+        allow: []
+        hostname: ingest-dns
+        route: ingest-route
+        tls: ingest-cert
+      storage: telemetry
+      ui:
+        expose: true
+        hostname: ui-dns
+        login: ui-login
+        route: ui-route
+        tls: ui-cert
+  - configuration: provisioning
+    name: grafana-db
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/postgresql:1.1.0
+    required: true
+    values:
+      backupBucket: backups
+      backupRetentionDays: 14
+      class: small
+      version: "17"
+  - configuration: provisioning
+    name: backups
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    required: true
+  - configuration: provisioning
+    name: telemetry
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/bucket:1.0.0
+    required: true
+  - configuration: provisioning
+    name: ui-route
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/http-route:1.2.0
+    required: true
+    values:
+      auth:
+        policy: ui-login
+      gateway: shared-gateway
+      host: grafana.obs.example.io
+      tls:
+        certificate: ui-cert
+      visibility: public
+  - configuration: provisioning
+    name: ingest-route
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/grpc-route:1.1.0
+    required: true
+    values:
+      gateway: shared-gateway
+      host: otlp.obs.example.io
+      tls:
+        certificate: ingest-cert
+      visibility: public
+  - configuration: provisioning
+    name: ui-cert
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
+    required: true
+    values:
+      host: grafana.obs.example.io
+      issuer: platform-ca
+  - configuration: provisioning
+    name: ingest-cert
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/certificate:1.2.0
+    required: true
+    values:
+      host: otlp.obs.example.io
+      issuer: platform-ca
+  - configuration: provisioning
+    name: ui-dns
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.2.0
+    required: true
+    values:
+      gateway: shared-gateway
+      name: grafana.obs.example.io
+      type: A
+  - configuration: provisioning
+    name: ingest-dns
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/dns-record:1.2.0
+    required: true
+    values:
+      gateway: shared-gateway
+      name: otlp.obs.example.io
+      type: A
+  - configuration: provisioning
+    name: ui-login
+    ref: oci://ghcr.io/trianalab/pacto/catalog/interfaces/oidc-auth:1.1.0
+    required: true
+    values:
+      claims:
+        - name: groups
+          values:
+            - observability
+      identityProvider: corp
+      route: ui-route
+environments:
+  - file: environments/staging.yaml
+    name: staging
+  - file: environments/production.yaml
+    name: production
+readiness:
+  claims:
+    - category: security
+      description: The ingest and Grafana certificates are Ready and not expiring
+      evidence: required by golden path observability-stack 1.1.0; add evidence
+      id: tls-certificate
+      status: not-done
+      type: other
+      weight: 30
+    - category: backup-recovery
+      description: A restore of the Grafana database was rehearsed
+      evidence: required by golden path observability-stack 1.1.0; add evidence
+      id: backup-restore-test
+      status: not-done
+      type: report
+      weight: 30
+    - category: observability
+      description: A dashboard of the ingest rate and rejected tokens per tenant
+      evidence: required by golden path observability-stack 1.1.0; add evidence
+      id: dashboard
+      status: not-done
+      type: url
+      weight: 20
+    - category: documentation
+      description: An on-call runbook for the stack
+      evidence: required by golden path observability-stack 1.1.0; add evidence
+      id: runbook
+      status: not-done
+      type: document
+      weight: 20
+  expires: <dated by the run>
+  minScore: 80
+state:
+  dataCriticality: medium
+  persistence:
+    durability: persistent
+    scope: local
+  type: stateful

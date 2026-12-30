@@ -67,6 +67,20 @@ func TestJobReadsAMirrorWithItsKey(t *testing.T) {
 	}
 }
 
+// TestJobPassesTheSeedLadder: the chart's seed ladder reaches the command,
+// so the import never replaces a seed of the installation's own with the
+// catalog's ladder, and a new seed is a new Job.
+func TestJobPassesTheSeedLadder(t *testing.T) {
+	c := cfg()
+	c.SeedLadder = []string{"dev", "prod"}
+	if args := Job(c).Spec.Template.Spec.Containers[0].Args; !slices.Contains(args, "--seed-ladder=dev,prod") {
+		t.Fatal(args)
+	}
+	if JobName(c) == JobName(cfg()) {
+		t.Fatal("a new seed ladder is the same Job")
+	}
+}
+
 // TestJobNameFollowsWhatItRuns: a new Pacto version or catalog is a new
 // Job, the same one the same Job: a Job's pod template never changes.
 func TestJobNameFollowsWhatItRuns(t *testing.T) {

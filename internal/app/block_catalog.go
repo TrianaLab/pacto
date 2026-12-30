@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -365,54 +366,145 @@ func declarationStore(registry string, e catalogpack.Entry) declStore {
 	return gateStore(registry, e.Name)
 }
 
-// planDeclaration decides a gate or ladder entry: kept when registry has
-// a gate of its name, or a path to production (the platform's own wins, as
-// an offering's does), else published as the installation's own on its
-// starter import. A person's own copy skips it: a gate and the platform
-// map are a person's to publish, in a plan of their own. An unreadable
-// declaration is refused, never read as none.
+// planDeclaration decides a gate or ladder entry. When registry has a gate
+// of its name, or a path to production, it is kept (the platform's own
+// wins, as an offering's does), unless it is still the one an earlier
+// starter import published from this catalog and the pack's values
+// changed: a newer catalog then plans its values as the next version, in
+// the pending draft a person publishes. Else the starter import publishes
+// it as the installation's own, a ladder only when it names the
+// environments of the installation's seed ladder (SeedLadder, the chart's
+// delivery.environments.ladder), which the promoter follows until a map is
+// published. A person's own copy skips it: a gate and the platform map are
+// a person's to publish, in a plan of their own. An unreadable declaration
+// is refused, never read as none.
 func (pl catalogPlanner) planDeclaration(ctx context.Context, e catalogpack.Entry, registry string) (catalogRow, error) {
 	st := declarationStore(registry, e)
 	what := map[string]string{catalogpack.KindGate: "gate", catalogpack.KindLadder: "path to production"}[e.Kind]
 	row := catalogRow{Name: e.Name, Kind: e.Kind, Source: e.Ref, Target: st.repo, Action: catalogCopy, Origin: block.OriginCatalog,
 		Reason: "published as your own " + what + ", signed by the installation"}
-	values, _, err := pl.s.readDeclaration(ctx, st, "")
-	switch {
-	case err != nil:
+	values, at, err := pl.s.readDeclaration(ctx, st, "")
+	if err != nil {
 		return row, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the "+st.what()+" in "+st.repo+": "+err.Error())
-	case len(values) > 0:
+	}
+	caller := BlockCallerOf(ctx)
+	if len(values) > 0 {
 		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
-	case !BlockCallerOf(ctx).StarterImport:
+		starters, err := pl.s.starterPublished(ctx, registry, e.Name)
+		if err != nil || !slices.Contains(starters, at) {
+			return row, err
+		}
+		next, err := pl.declarationValues(ctx, e)
+		if err != nil {
+			return row, err
+		}
+		if !reflect.DeepEqual(values, next) {
+			row.Action, row.Reason = catalogCopy, "the "+what+" the starter import published, untouched since: this catalog version publishes its new values as the next version"
+		}
+		return row, nil
+	}
+	if !caller.StarterImport {
 		row.Action, row.Reason = catalogSkip, "not copied: a person publishes the "+what+" in a plan of its own (pacto block plan "+string(declarationKinds[e.Kind])+"/"+e.Name+")"
+		return row, nil
+	}
+	if e.Kind == catalogpack.KindLadder && len(caller.SeedLadder) > 0 {
+		next, err := pl.declarationValues(ctx, e)
+		if err != nil {
+			return row, err
+		}
+		if envs := mapEnvironments(next); !slices.Equal(envs, caller.SeedLadder) {
+			row.Action, row.Reason = catalogSkip, "not copied: it names the environments "+strings.Join(envs, ", ")+" and the installation's seed ladder (delivery.environments.ladder) names "+
+				strings.Join(caller.SeedLadder, ", ")+", which the promoter follows until a person publishes a path to production (pacto block plan ladder/"+e.Name+")"
+		}
 	}
 	return row, nil
 }
 
-// publishDeclaration publishes the values of the gate or ladder entry e,
-// read from the pack at its digest, as the first declaration of its store
-// under d's registry, signed with the installation key of its starter
-// import (the only plan that copies one).
-func (pl catalogPlanner) publishDeclaration(ctx context.Context, d catalogDraft, e catalogpack.Entry, a block.Approval) (CatalogPublished, error) {
-	st := declarationStore(d.registry, e)
-	done := CatalogPublished{Name: e.Name, Action: catalogCopy, Target: st.repo}
+// mapEnvironments are the environment names of a path to production's
+// values, in order; none when they do not parse.
+func mapEnvironments(values map[string]any) []string {
+	m, err := block.ParsePlatformMap(values)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, env := range m.Environments {
+		out = append(out, env.Name)
+	}
+	return out
+}
+
+// starterPublished are the digests of the declarations the newest starter
+// import recorded in registry under the entry name: what the installation
+// published from the catalog and nobody changed since, when still current.
+func (s *Service) starterPublished(ctx context.Context, registry, name string) ([]string, error) {
+	repo := oci.InstallationRepository(registry, oci.StarterRepository)
+	reg := s.env().publishRegistry()
+	tags, err := reg.Tags(ctx, repo)
+	if err != nil {
+		return nil, refusal.New(refusal.RegistryUnreadable, repo, "listing the starter catalog imports in "+repo+": "+err.Error())
+	}
+	newest := semver.Newest(tags)
+	if newest == "" {
+		return nil, nil
+	}
+	head, err := reg.Head(ctx, repo+":"+newest)
+	var raw []byte
+	if err == nil && head != nil {
+		raw, _, err = reg.Layer(ctx, repo, head.Digest)
+	}
+	var rec starterRecord
+	if err == nil {
+		err = json.Unmarshal(raw, &rec)
+	}
+	if err != nil {
+		return nil, refusal.New(refusal.RegistryUnreadable, repo, "reading the starter catalog import "+repo+":"+newest+": "+err.Error())
+	}
+	var out []string
+	for _, c := range rec.Entries {
+		if _, d, ok := strings.Cut(c.Target, "@"); ok && c.Name == name {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// declarationValues are the values of the gate or ladder entry e, read
+// from the pack at its digest: an artifact that is no declaration, or
+// values that are no YAML object, are refused.
+func (pl catalogPlanner) declarationValues(ctx context.Context, e catalogpack.Entry) (map[string]any, error) {
 	reg := pl.s.env().publishRegistry()
 	head, err := reg.Head(ctx, e.Ref)
 	var raw []byte
 	if err == nil && head == nil {
 		err = errors.New("not found")
 	}
-	if err == nil {
-		raw, _, err = reg.Layer(ctx, e.Repo(), e.Digest())
-	}
 	if err == nil && head.ArtifactType != catalogpack.DeclarationType {
 		err = errors.New("its artifact type is " + cmp.Or(head.ArtifactType, "none") + ", not " + catalogpack.DeclarationType)
+	}
+	if err == nil {
+		raw, _, err = reg.Layer(ctx, e.Repo(), e.Digest())
 	}
 	var values map[string]any
 	if err == nil {
 		err = yaml.Unmarshal(raw, &values)
 	}
 	if err != nil {
-		return done, refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the "+e.Kind+" "+e.Ref+": "+err.Error())
+		return nil, refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the "+e.Kind+" "+e.Ref+": "+err.Error())
+	}
+	return values, nil
+}
+
+// publishDeclaration publishes the values of the gate or ladder entry e,
+// read from the pack at its digest, as the next declaration of its store
+// under d's registry: the first on a starter import, signed with the
+// installation key, or the next of the one an earlier import published.
+func (pl catalogPlanner) publishDeclaration(ctx context.Context, d catalogDraft, e catalogpack.Entry, a block.Approval) (CatalogPublished, error) {
+	st := declarationStore(d.registry, e)
+	done := CatalogPublished{Name: e.Name, Action: catalogCopy, Target: st.repo}
+	values, err := pl.declarationValues(ctx, e)
+	if err != nil {
+		return done, err
 	}
 	plan := DocumentPlan{}
 	if _, plan.Base, err = pl.s.readDeclaration(ctx, st, ""); err != nil {

@@ -167,6 +167,12 @@ func TestVerifyPublicSelectsEveryGHCRRepository(t *testing.T) {
 		"starter-catalog trianalab/pacto/catalog/adapters/postgresql/azure-flexible-server",
 		"starter-catalog trianalab/pacto/catalog/crossplane/cache-upstash",
 		"starter-catalog trianalab/pacto/catalog/adapters/cache/upstash",
+		// The gates and the ladder: each one signed declaration artifact.
+		"starter-catalog trianalab/pacto/catalog/gates/impact",
+		"starter-catalog trianalab/pacto/catalog/gates/readiness",
+		"starter-catalog trianalab/pacto/catalog/gates/approval",
+		"starter-catalog trianalab/pacto/catalog/gates/vulnerability",
+		"starter-catalog trianalab/pacto/catalog/ladders/default",
 		// The upstream charts the release mirrors (release/mirror).
 		"starter-catalog trianalab/pacto/mirror/vcluster-chart",
 		// The upstream OCI charts the release copies (catalog/starter/charts.yaml).

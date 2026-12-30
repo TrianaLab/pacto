@@ -1464,7 +1464,7 @@ path_push() {
 golden_path_seed() {
   local v major minor patch ver next name
   PATH_SIGN=()
-  v="$(entry_version template http-postgres)"
+  v="$(entry_version golden-path http-postgres)"
   [ -n "$v" ] || fail "the starter catalog lists no golden path http-postgres"
   IFS=. read -r major minor _ <<<"$v"
   NEXT_PATH="$major.$((minor + 1)).0"
@@ -1477,7 +1477,7 @@ golden_path_seed() {
   printf '\n// Health checks answer on /healthz (golden path %s).\n' "$NEXT_PATH" >> "$next/skeletons/go/main.go"
   path_push http-postgres "$NEXT_PATH" "$next"
   for name in "${SEED_PATHS[@]}"; do
-    v="$(entry_version template "$name")"
+    v="$(entry_version golden-path "$name")"
     [ -n "$v" ] || fail "the starter catalog lists no golden path $name"
     IFS=. read -r major minor patch <<<"$v"
     ver="$major.$minor.$((patch + 1))"

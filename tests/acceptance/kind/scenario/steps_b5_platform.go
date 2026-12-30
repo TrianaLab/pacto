@@ -14,6 +14,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/trianalab/pacto/v5/pkg/catalogpack"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
@@ -336,7 +337,12 @@ func (c *catalogShareStep) copied(ctx context.Context, r *Runner, s *scope) erro
 	if err != nil {
 		return err
 	}
+	n := 0
 	for _, e := range entries {
+		if catalogpack.Declaration(e.Kind) { // a gate or ladder: a person publishes it in a plan of its own, never copied
+			continue
+		}
+		n++
 		got, err := r.tags(ctx, s, org+"/"+e.repo())
 		if err != nil {
 			return err
@@ -345,7 +351,7 @@ func (c *catalogShareStep) copied(ctx context.Context, r *Runner, s *scope) erro
 			return fail("the copy leaves %s/%s with the tags %s", got.Stdout, org, e.repo(), want)
 		}
 	}
-	r.printf("  PASS: every row of the starter catalog is copied into %s: %s\n", org, words.Count(len(entries), "entry", "entries"))
+	r.printf("  PASS: every row of the starter catalog but its gates and ladders is copied into %s: %s\n", org, words.Count(n, "entry", "entries"))
 	return nil
 }
 

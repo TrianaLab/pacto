@@ -206,7 +206,7 @@ func TestCatalogShareCopied(t *testing.T) {
 		"acme/worker": `["2.0.0"]`, "acme/crossplane/queue": `["2.0.0"]`}
 	tr := b5Runner(t, "      - catalogShare: {copied: acme}\n", &fake{}, b5TagsRegistry(all))
 	b5Passes(t, tr)
-	if !strings.Contains(tr.out.String(), "every row of the starter catalog is copied into acme: 5 entries") {
+	if !strings.Contains(tr.out.String(), "every row of the starter catalog but its gates and ladders is copied into acme: 5 entries") {
 		t.Errorf("out %s", tr.out.String())
 	}
 	all["acme/queue"] = `["1.1.0","1.2.0"]`

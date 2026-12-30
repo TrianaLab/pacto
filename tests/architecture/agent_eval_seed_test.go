@@ -176,13 +176,8 @@ func TestAgentEvalSeedGoldenPathLadders(t *testing.T) {
 		t.Fatal("agent-eval.sh defines no golden_path_seed")
 	}
 	body := src[start : start+strings.Index(src[start:], "\n}\n")]
-	templates := regexp.MustCompile(`(?m)^  - \{name: ([^,]+), kind: template, path: ([^,]+),`).
-		FindAllStringSubmatch(readRepoFile(t, "catalog", "starter", "catalog.yaml"), -1)
-	if len(templates) == 0 {
-		t.Fatal("the starter catalog lists no golden path")
-	}
-	for _, e := range templates {
-		name, dir := e[1], e[2]
+	for _, e := range starterGoldenPaths(t) {
+		name, dir := e.Name, e.Path
 		if !slices.Contains(strings.Fields(seeded[1]), name) && !strings.Contains(body, "path_copy "+name+" ") {
 			t.Errorf("golden_path_seed publishes the golden path %s the catalog copies with the ladder it names, never again naming PATH_LADDER", name)
 			continue

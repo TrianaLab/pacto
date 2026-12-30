@@ -10,16 +10,19 @@ import (
 //go:embed catalog.yaml
 var source string
 
-// Entry is one entry of the starter catalog.
-type Entry struct{ Name, Kind, Version string }
+// Entry is one entry of the starter catalog, with the directory under
+// catalog/starter that holds it. Its kind is as written: this tree names
+// no kind by an older name (TestNoReaderOfARetiredCatalogKind), and this
+// package stays free of the registry client catalogpack brings.
+type Entry struct{ Name, Kind, Path, Version string }
 
-var entryLine = regexp.MustCompile(`\{name: ([a-z0-9-]+), kind: ([a-z-]+), path: [^,}]+, version: ([0-9.]+)`)
+var entryLine = regexp.MustCompile(`\{name: ([a-z0-9-]+), kind: ([a-z-]+), path: ([^,}]+), version: ([0-9.]+)`)
 
 // Entries is every entry, in the catalog's order.
 func Entries() []Entry {
 	var out []Entry
 	for _, m := range entryLine.FindAllStringSubmatch(source, -1) {
-		out = append(out, Entry{Name: m[1], Kind: m[2], Version: m[3]})
+		out = append(out, Entry{Name: m[1], Kind: m[2], Path: m[3], Version: m[4]})
 	}
 	return out
 }

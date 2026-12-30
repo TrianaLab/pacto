@@ -7748,6 +7748,16 @@ below, signed with the installation key:
 - An offering your platform already published under the same name is kept,
   whatever its version, and so is every other entry whose repository holds a
   version. Your own offering of an interface always wins by name.
+- The catalog's gates `impact`, `readiness`, `approval` and `vulnerability`
+  become the installation's own gates, each unless a gate of its name
+  exists.
+- The catalog's ladder `default` becomes the installation's path to
+  production: staging, then production, with every starter offering and the
+  `impact`, `readiness` and `approval` gates on the step into production, so
+  a promote to production waits for an approval from `team:platform`. It is
+  not published when a path to production exists, or when delivery is on
+  and `delivery.environments.ladder` names other environments than staging
+  and production: the promoter then keeps following that seed.
 - The import is recorded in `<registry>/pacto-starter-catalog`, signed with
   the installation key, and the Audit log reads it as
   "Pacto imported the starter catalog `<version>`".
@@ -7763,7 +7773,9 @@ pacto block drafts --registry ghcr.io/acme/pacto
 pacto block publish --pending <id> --registry ghcr.io/acme/pacto
 ```
 
-The upgrade never applies the newer catalog by itself.
+The upgrade never applies the newer catalog by itself. A gate or the path
+to production the import published and nobody changed since takes the newer
+catalog's values in that draft; one you changed is kept.
 
 The chart values that control the import:
 

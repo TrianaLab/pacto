@@ -34,6 +34,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -54,6 +55,9 @@ const usage = "usage: gencatalogpack validate|build|check|push [--dir d] [--base
 // exitUnread is the exit code of a check that could not read the registry:
 // confirm in CI, never a pass.
 const exitUnread = 75
+
+// stderr is where run prints what the catalog read under an older name.
+var stderr io.Writer = os.Stderr
 
 // errUnread marks a check that could not read the registry.
 var errUnread = errors.New("unread")
@@ -94,7 +98,7 @@ func run(ctx context.Context, args []string) error {
 		return err
 	}
 	for _, w := range src.Warnings {
-		fmt.Fprintln(os.Stderr, "warning:", w)
+		_, _ = fmt.Fprintln(stderr, "warning:", w)
 	}
 	switch args[0] {
 	case "validate":

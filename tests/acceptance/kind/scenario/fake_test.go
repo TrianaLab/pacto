@@ -158,10 +158,11 @@ func harnessFixture(t *testing.T) string {
 	write("catalog/starter/catalog.yaml", `name: starter-catalog
 entries:
   - {name: queue, kind: interface, path: interfaces/queue, version: 1.0.0}
-  - {name: queue-nats, kind: adapter, path: adapters/queue/nats, version: 1.0.0}
+  - {name: queue-nats, kind: adapter, path: adapters/queue/nats, version: 1.0.0, interface: queue, adapter: nats}
   - {name: queue, kind: offering, path: offerings/queue, version: 1.2.0}
-  - {name: worker, kind: template, path: templates/worker, version: 2.0.0}
+  - {name: worker, kind: golden-path, path: golden-paths/worker, version: 2.0.0}
   - {name: queue, kind: package, path: crossplane/queue, version: 2.0.0}
+  - {name: approval, kind: gate, path: gates/approval, version: 1.0.0}
 `)
 	write("tests/acceptance/kind/budgets.tsv", "# comment\nqueue\thub\t60\nbroken\thub\tx\n")
 	return root

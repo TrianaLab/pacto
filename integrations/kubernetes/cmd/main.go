@@ -199,6 +199,7 @@ type options struct {
 	starter struct {
 		enabled             bool
 		ref, trustConfigMap string
+		seedLadder          []string
 	}
 	profile string
 	scope   string

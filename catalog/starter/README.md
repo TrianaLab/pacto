@@ -50,7 +50,7 @@ A team requests an offering in a contract configuration.
 
 ## Interfaces
 
-A canonical interface is what a configuration references; the platform map names the offering that serves it in each environment.
+A canonical interface is what a configuration references; the path to production names the offering that serves it in each environment.
 
 | Name | Kind | Version | In this tree | Documentation |
 |---|---|---|---|---|
