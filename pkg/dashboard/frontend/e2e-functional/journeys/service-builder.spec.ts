@@ -335,18 +335,19 @@ test.describe('UC-SERVICE-BUILD', () => {
 
   test('[UC-SERVICE-BUILD] happy: cold test 4 B5 a block dragged by its body onto the service connects them and goes back; the service stays under the pointer', async ({ page }) => {
     await open(page, BUILD); await ready(page);
-    await pal(page, 'redis');
-    await view(page).locator(`[data-cb-conn="${SVC} uses redis"]`).click();
+    // cache: an offering team payments may add (redis is infra-data's to grant, so it is not in Alice's Add list)
+    await pal(page, 'cache');
+    await view(page).locator(`[data-cb-conn="${SVC} uses cache"]`).click();
     await view(page).getByRole('button', { name: 'Remove connection' }).click();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`)).toHaveCount(0);
-    const r0 = (await named(page, 'redis').locator('use').boundingBox())!;
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`)).toHaveCount(0);
+    const r0 = (await named(page, 'cache').locator('use').boundingBox())!;
     await page.mouse.move(r0.x + r0.width / 2, r0.y + r0.height / 2); await page.mouse.down();
     // aim at the service where it is drawn at each step, as a person does: it must not move out of the way
     for (let i = 0; i < 4; i++) { const s = (await named(page, SVC).locator('use').boundingBox())!; await page.mouse.move(s.x + s.width / 2, s.y + s.height / 2, { steps: 5 }); }
     await page.mouse.up();
-    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses redis`);
+    await expect(view(page).locator('[data-cb-msg]')).toContainText(`${SVC} uses cache`);
     await view(page).locator('.cb-side').getByText('Your changes').click();
-    await expect(view(page).locator(`[data-cb-conn="${SVC} uses redis"]`), 'connected by the drop').toHaveCount(1);
+    await expect(view(page).locator(`[data-cb-conn="${SVC} uses cache"]`), 'connected by the drop').toHaveCount(1);
     expect(await geometry(page), 'the dropped block went back off the service: a clean drawing').toEqual([]);
   });
 

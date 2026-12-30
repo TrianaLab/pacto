@@ -76,7 +76,9 @@ test.describe('UC-SERVICE-BUILD ask for access', () => {
     await side.getByRole('combobox', { name: 'Backend' }).click({ timeout: 30_000 });
     await page.getByRole('option', { name: new RegExp(`^${STACK}\\b`) }).first().click();
     const ask = side.locator(`[data-ask-access="${STACK}"]`).first();
-    await expect(ask, 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`${STACK} has not allowed ${SVC} yet`, { timeout: 30_000 });
+    // the panel draws the refusal (kit/AskAccess: the host says it, the box keeps the ask beside it)
+    await expect(side.locator('[data-code="UseNotAllowed"]').first(), 'the plan is refused UseNotAllowed and says who has not allowed whom').toContainText(`The service ${STACK} does not allow payments/${SVC}`, { timeout: 30_000 });
+    await expect(ask.locator('[data-ask-btn]')).toBeVisible();
     // an action's toast stands over the panel for its window: the ask waits it out, as a person would
     await expect(page.locator('#toast:not([hidden])')).toHaveCount(0, { timeout: 20_000 });
     await ask.locator('[data-ask-btn]').click();
