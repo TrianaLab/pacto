@@ -1,0 +1,1 @@
+import{t}from"./EntityPage-BIUIv4Su.js";import{ni as e}from"./index-CXejLlQQ.js";import{o as n}from"./entity-BxditVB7.js";var r=[e({match:()=>!0,load:n,view:t})];export{r as pages};
