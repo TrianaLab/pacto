@@ -121,8 +121,13 @@ func clientAddr(r *http.Request) string {
 		return host
 	}
 	// ponytail: any private peer counts as the proxy, so a pod inside the
-	// cluster could name another client; add a trusted-proxies value if that
-	// matters.
+	// cluster could name another client or spread its guesses; the chart has
+	// no trustedProxies value, and RemoteAddr alone would be Traefik's pod for
+	// every caller. Add a trusted-proxies value if in-cluster callers matter.
+	// The client's own address reaches Traefik only because the Oracle recipe
+	// sets its Service to externalTrafficPolicy: Local
+	// (TestOracleTraefikSeesTheCaller); behind the Cluster policy ServiceLB
+	// masquerades every caller as one svclb address.
 	if hops := r.Header.Values("X-Forwarded-For"); len(hops) > 0 && (addr.IsPrivate() || addr.IsLoopback()) {
 		last := hops[len(hops)-1]
 		if hop, err := netip.ParseAddr(strings.TrimSpace(last[strings.LastIndex(last, ",")+1:])); err == nil {

@@ -426,6 +426,9 @@ func (s *Server) ServeOnListener(ctx context.Context, ln net.Listener) error {
 	// Holding sits inside the identity layer: a held write runs later as the caller it was signed in as
 	handler := holding(withRequest(mux), s.holdCaller, s.reauth())
 	if a := s.opts.Auth; a != nil {
+		if a.Static != nil {
+			a.Static(UIFile(s.opts.UI))
+		}
 		mux.Handle("/auth/", a.Routes)
 		handler = a.Middleware(handler)
 	}

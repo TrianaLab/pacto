@@ -95,7 +95,7 @@ func newDashboardIdentity(v *viper.Viper, host string, cluster *rest.Config, ent
 	}
 	switch {
 	case o != nil || t != nil:
-		id.auth = authn.NewShared(o, t).AcceptBearer(review).WithSigner(id.signing.login()).WithStatic(dashboard.UIFile(dashboard.EmbeddedUI()))
+		id.auth = authn.NewShared(o, t).AcceptBearer(review).WithSigner(id.signing.login())
 		home := newHomeCluster(cluster, d)
 		id.viewer, id.homeUID = clusterViewer(entries, home, d, mode, namespaces, members), home.UID
 	case netguard.IsLoopback(host):
@@ -140,7 +140,7 @@ func baseDashboardIdentity(cluster *rest.Config, d deps, trust *delivery.TrustCo
 // options are the dashboard options this identity fills in.
 func (id *dashboardIdentity) options(o *dashboard.Options) {
 	o.Auth = &dashboard.Auth{Local: id.auth.Local(), Login: id.auth.Login(), LoginName: id.loginName, TokenLogin: id.auth.TokenLogin(),
-		Routes: id.auth.Routes(), Middleware: id.auth.Middleware,
+		Routes: id.auth.Routes(), Middleware: id.auth.Middleware, Static: func(f func(string) bool) { id.auth.WithStatic(f) },
 		State: func(r *http.Request) dashboard.AuthState {
 			st := id.state(r.Context())
 			if st.SignedIn && id.auth.Local() {

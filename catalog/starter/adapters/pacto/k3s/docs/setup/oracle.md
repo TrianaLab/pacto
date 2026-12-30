@@ -228,8 +228,11 @@ Commands read on 2026-12-30 from:
    KUBECONFIG="$S/kubeconfig" kubectl wait --for=condition=Ready node --all --timeout=300s
    ```
 
-10. Make Traefik send plain HTTP to HTTPS and keep its dashboard, ping and
-   metrics off the public entry points.
+10. Make Traefik send plain HTTP to HTTPS, keep its dashboard, ping and
+   metrics off the public entry points and see each caller's own address.
+   Its Service keeps traffic on the node (`externalTrafficPolicy: Local`), so
+   ServiceLB hands Traefik the client's IP and not its own: the dashboard
+   counts refused sign-ins per caller, and one scanner cannot lock you out.
 
    ```bash when=!domain
    S="$HOME/.pacto/bootstrap/oracle-${region}"
@@ -249,6 +252,9 @@ Commands read on 2026-12-30 from:
    metadata: {name: traefik, namespace: kube-system}
    spec:
      valuesContent: |-
+       service:
+         spec:
+           externalTrafficPolicy: Local
        ingressRoute:
          dashboard:
            enabled: false

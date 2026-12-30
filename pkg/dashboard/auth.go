@@ -29,6 +29,10 @@ type Auth struct {
 	Middleware func(http.Handler) http.Handler
 	// State reads the caller the middleware resolved.
 	State func(*http.Request) AuthState
+	// Static, when set, is told which paths are files of the UI this server
+	// serves (UIFile over Options.UI), the files the middleware may answer
+	// without a session. Unset: no UI file is public.
+	Static func(isFile func(path string) bool)
 }
 
 // AuthState is one request's caller as the identity layer sees it.

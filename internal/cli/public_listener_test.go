@@ -9,6 +9,7 @@ import (
 	"maps"
 	"net/http"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -27,9 +28,11 @@ import (
 const publicHost = "1-2-3-4.sslip.io"
 
 // rawRoutes are the paths served beside the OpenAPI document: the raw mux
-// routes (RegisterRawRoutes), huma's own document and schema routes, /metrics
-// and paths no route serves.
-var rawRoutes = []string{"/api/services", "/api/services/x", "/api/block/x", "/api/backstage/entities", "/badge/web/match.svg",
+// routes (TestRawRoutesAreWalked holds this list to pkg/dashboard's mux
+// registrations), huma's own document and schema routes, /metrics and paths
+// no route serves. Path parameters name the fleet's one service, web, so a
+// public data route answers it and never hides behind a 404.
+var rawRoutes = []string{"/api/services", "/api/services/web", "/api/block/web", "/api/backstage/entities", "/badge/web/match.svg",
 	"/openapi.json", "/openapi.yaml", "/docs", "/schemas/Health.json", "/metrics", "/assets/", "/licenses/", "/no-such-page", "/index.html/.."}
 
 // publicWorld serves the dashboard as the chart runs it in solo (shared mode,
@@ -110,7 +113,7 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 	param := regexp.MustCompile(`\{[^}]+\}`)
 	for p, ops := range doc.Paths {
 		for m := range ops {
-			routes = append(routes, route{strings.ToUpper(m), param.ReplaceAllString(p, "x")})
+			routes = append(routes, route{strings.ToUpper(m), param.ReplaceAllString(p, "web")})
 		}
 	}
 	expect(t, len(routes) > 100, "the document lists %d operations; the walk no longer reaches them", len(routes))
@@ -127,6 +130,16 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 			continue
 		}
 		t.Errorf("%s %s answers a caller with no credential on %s: %d %.120q", r.method, r.path, publicHost, code, body)
+	}
+
+	// The UI's own files are what a signed-out browser loads first: the server
+	// hands the guard the files it serves, so one answers with no credential.
+	for p := range public {
+		if strings.HasPrefix(p, "/assets/") {
+			code, _, _ := publicGet(t, base, http.MethodGet, p, "")
+			expect(t, code == http.StatusOK, "GET %s, a file of the UI, answers a signed-out caller %d", p, code)
+			break
+		}
 	}
 
 	var bearers int
@@ -187,4 +200,38 @@ func TestChartPublicExposureFixtureIsTheRecipes(t *testing.T) {
 	expect(t, yaml.Unmarshal([]byte(strings.ReplaceAll(heredoc, "$HOST", publicHost)), &want) == nil, "recipe public.yaml: %s", heredoc)
 	expect(t, yaml.Unmarshal(fixture, &got) == nil, "fixture yaml")
 	expect(t, reflect.DeepEqual(want, got), "the chart fixture differs from the recipe's public.yaml:\nrecipe %v\nfixture %v", want, got)
+}
+
+// TestRawRoutesAreWalked: every pattern pkg/dashboard registers on its raw
+// mux is a path the public-listener walk sends (rawRoutes), so a new raw
+// route joins the walk or fails here. / and /auth/ are the public paths.
+func TestRawRoutesAreWalked(t *testing.T) {
+	files, err := filepath.Glob("../../pkg/dashboard/*.go")
+	expect(t, err == nil && len(files) > 0, "pkg/dashboard sources: %v", err)
+	pattern := regexp.MustCompile(`\.Handle(?:Func)?\("(?:[A-Z]+ )?([^"]+)"`)
+	quotedParam := regexp.MustCompile(`\\\{[^}]+\\\}`) // a {param} after regexp.QuoteMeta
+	var seen int
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		src, err := os.ReadFile(f)
+		expect(t, err == nil, "%s: %v", f, err)
+		for _, m := range pattern.FindAllStringSubmatch(string(src), -1) {
+			seen++
+			if m[1] == "/" || m[1] == "/auth/" {
+				continue
+			}
+			// A {param} matches one segment and a trailing / any rest, as the mux does.
+			expr := `^` + quotedParam.ReplaceAllString(regexp.QuoteMeta(m[1]), `[^/]+`)
+			if !strings.HasSuffix(m[1], "/") {
+				expr += `$`
+			}
+			re := regexp.MustCompile(expr)
+			if !slices.ContainsFunc(rawRoutes, re.MatchString) {
+				t.Errorf("%s registers %q, which the public-listener walk (rawRoutes) never sends", f, m[1])
+			}
+		}
+	}
+	expect(t, seen > 5, "found %d raw routes in pkg/dashboard; the pattern no longer reads them", seen)
 }

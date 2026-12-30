@@ -476,6 +476,22 @@ func TestOracleRecipeNeedsNoDomain(t *testing.T) {
 	}
 }
 
+// TestOracleTraefikSeesTheCaller: the default path's Traefik Service keeps
+// traffic on the node, so ServiceLB does not masquerade the caller and the
+// dashboard's sign-in limit counts each internet client apart (behind the
+// Cluster policy every caller shares the svclb pod's address, and one
+// scanner locks the owner out). k3s documents node-external-ip as breaking
+// the Local policy behind NAT, so no step sets it.
+func TestOracleTraefikSeesTheCaller(t *testing.T) {
+	p := oraclePlan(t, nil)
+	if !planHas(p, "kind: HelmChartConfig", "name: traefik", "externalTrafficPolicy: Local") {
+		t.Fatal("the default path's Traefik Service does not keep the client address (externalTrafficPolicy: Local)")
+	}
+	if planHas(p, "node-external-ip") {
+		t.Fatal("a step sets k3s node-external-ip, which breaks externalTrafficPolicy: Local behind NAT")
+	}
+}
+
 // TestOracleRecipeWithDomainKeepsTunnel: with a domain the host opens no
 // public port and serves the dashboard through Cloudflare Tunnel.
 func TestOracleRecipeWithDomainKeepsTunnel(t *testing.T) {
