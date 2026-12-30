@@ -1604,7 +1604,7 @@
   $effect(() => { if (!read || reopened) return; reopened = true; untrack(() => { const nw = c.nodes.find(isNewN); if (nw && !sel) { sel = nw.id; tab = 'settings'; } }); });
   const selEdge = $derived(c.edges.find((e) => e.id === sel));
   const selE = () => { tab = 'settings'; };
-  // selectEdge: the one way a connection is selected, from the drawing, Your changes, Connections or the connect that drew
+  // selectEdge: the one way a connection is selected, from the drawing, the changes list, Connections or the connect that drew
   // it: a block's line to the shared gateway it names (via:) is its value, drawn, so it selects the block (cold test 3, C8);
   // the Connections list set the drawn line's id itself and selected nothing (path-graph 34, ui-route through edge-gateway)
   const selectEdge = (eid: string) => { if (eid.startsWith('via:')) sel = eid.slice(4); else { sel = eid; selE(); } };
