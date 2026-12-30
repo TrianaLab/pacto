@@ -13,10 +13,10 @@
   import { humanText } from './kit/human.ts';
   // R14-33: the platform's command key (⌘ K on Apple devices, Ctrl K elsewhere)
   import { modKey, isApple } from './kit/words.ts';
-  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
+  import { ui, nav, prompts, palette, copyText, openSearch, closeSearch, closeDialog, openDialog, navKey, NAV, pathOf, toast, toastLive, clearToast, nextAction, themeOf, THEME_KEY, type AgentTool, type PromptSpec, type SignInReq } from './ui.svelte.ts';
   import Dialog from './Dialog.svelte';
-  import { leaveAsk } from './router.ts';
-  import { builderHref, builderNavPath, isBuilderHash } from './kit/doors.ts';
+  import { leaveAsk, hrefFor } from './router.ts';
+  import { builderNavPath, isBuilderHash } from './kit/doors.ts';
   // the palette loads when it opens (Ctrl K, the search box): it stays out of the first load's budget
   const Palette = () => import('./Palette.svelte');
   // the dialogs load when they open, each through the one chunk read (kit/Chunk.svelte), so a file that does not arrive says so
@@ -26,13 +26,12 @@
   import type { FactKnown } from './data/fact.svelte.ts';
   import PromptDialog from './PromptDialog.svelte';
   import ToastAct from './kit/ToastAct.svelte';
-  import Act from './kit/Act.svelte';
   import UpdBar from './UpdBar.svelte';
   import { typingIn } from '../lib/live.svelte.ts';
   import { signOut as endSession } from './data/shell/session.ts';
   import { session, hostSignsIn, signIn, actor } from '../lib/session.svelte.ts';
   import { AGENTS_PROPOSE } from './kit/words.ts';
-  import { confirmWant, may, canAct, ownWant, MINE, viewOnlyFor } from './kit/acting.ts';
+  import { confirmWant, may, viewOnlyFor } from './kit/acting.ts';
   import { doorHref } from './kit/scope.ts';
   import { live } from '../lib/live.svelte.ts';
 
@@ -46,14 +45,13 @@
     attLabel?: string;
     // what the count's last change added and removed, in words (cold test 16 C14), on the badge's title and its label
     attChange?: string;
-    sources?: { current: number; total: number; down?: number } | null;
     overview?: boolean;
     agents?: () => { tools: AgentTool[]; page?: PromptSpec };
     home?: Snippet;
     children?: Snippet;
   };
   let {
-    version = '', user, level = '', attention = null, attLabel = '', attChange = '', sources = null, overview = false,
+    version = '', user, level = '', attention = null, attLabel = '', attChange = '', overview = false,
     agents = () => (P ? { tools: P.agtFor(pathOf().split('/').filter(Boolean)), page: P.promptOf(P.pageSpec()) } : { tools: [] }), home, children,
   }: Props = $props();
   // the agent prompts load after the first paint (the first-load budget, TestFirstLoadBudget), before anyone can ask for one
@@ -72,15 +70,14 @@
   // the guard loads with an agent's session only (the first-load budget, server_test.go): a person's never carries it,
   // and the server refuses an agent's person-only writes on its own while it loads
   $effect(() => { if (!agent) return; let off: (() => void) | undefined, gone = false; void import('./kit/agentGuard.ts').then((m) => { if (!gone) off = m.installAgentGuard(document.body); }); return () => { gone = true; off?.(); }; });
-  // R18-34: the new-service builder is the New service door's page, not Build's: its sidebar item is the one marked
-  // audit r3 W33 (RC25): a door that names its origin (from=offerings) keeps that section marked, so the builder opened from
-  // Offerings never marks New service
-  const current = $derived(!path.split('/').filter(Boolean).length ? 'home' : (/^\/?build\/(service|new)\/?$/.test(path) || isBuilderHash(location.hash)) ? (void path, ((o) => (o ? navKey(o) : 'new-service'))(builderNavPath(location.hash))) : navKey(path));
+  // #706 4.1: the new-service builder sits under Build (the sidebar has no New service); audit r3 W33 (RC25): a door that
+  // names its origin (from=offerings) keeps that section marked
+  const current = $derived(!path.split('/').filter(Boolean).length ? 'home' : (/^\/?build\/(service|new)\/?$/.test(path) || isBuilderHash(location.hash)) ? (void path, ((o) => (o ? navKey(o) : 'build'))(builderNavPath(location.hash))) : navKey(path));
   // the sidebar marks the section a page sits in (cold test 2, M8): page on the section's own page, true on a page inside
   // it (a service under Home, a Stage under Delivery), drawn apart so Home never reads as the page you are on
-  const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current) || current === 'new-service'; })());
-  // R10-14 (RC02): the New service door's one permission result (a create on the reader's own team's objects)
-  const newSvc = $derived((void session.data, void session.loaded, canAct(MINE, 'fleetCreateServiceAccept', 'a new service')));
+  const atRoot = $derived((() => { const g = path.split('/').filter(Boolean); return !g.length || (g.length === 1 && g[0] === current); })());
+  // the sidebar's groups, in NAV's order
+  const NAV_GROUPS = NAV.reduce<[string, (typeof NAV)[number][]][]>((gs, n) => { if (gs.at(-1)?.[0] !== n.group) gs.push([n.group, []]); gs.at(-1)![1].push(n); return gs; }, []);
   const cur = (k: string) => (current !== k ? undefined : atRoot ? 'page' : 'true');
 
   // Theme (ui.svelte.ts themeOf, flow audit M1): the person's choice, else the system's setting, followed live until
@@ -171,8 +168,6 @@
     return () => { for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) removeEventListener(e, again); };
   });
   const people = () => (void hostRead, void menuOpen, hostPeople());
-  // the Data sources item names how many data sources did not answer, in its own label and its dot's title
-  const srcDown = $derived(sources?.down ? `${sources.down === 1 ? 'one data source' : `${sources.down} data sources`} did not answer` : '');
   const actingAs = () => (void hostRead, void menuOpen, (window as unknown as { __pactoAs?: string }).__pactoAs ?? '');
   function setPerson(id: string) {
     menuOpen = false;
@@ -387,26 +382,19 @@
 <div class="shell">
   <nav class="side" id="side" aria-label="Dashboard">
     <button type="button" class="side-col side-top" id="nav-col" aria-controls="side" aria-expanded={!navC} title="{navC ? 'Expand' : 'Collapse'} the sidebar ( [ )" data-tip={navC ? 'Expand the sidebar' : ''} onclick={() => setNavC(!navC)}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 10l-2 2 2 2"/></svg><span class="nl">{navC ? 'Expand the sidebar' : 'Collapse'}</span></button>
-    <div role="group" aria-labelledby="nav-g-work"><p class="side-h" id="nav-g-work">Your work</p>
-    <a data-tip="Home" href="#/" data-route="home" aria-label={attention ? `Home, ${attention.total} ${attention.total === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={attention && attChange ? `${attention.total} to do. Last change: ${attChange}` : undefined} aria-current={cur('home')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg><span class="nl">Home</span>{#if attention}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention.state === 'known' ? attention.total : undefined}><FactFig f={attention} bare /></span>{/if}</a>
-    <a data-tip="Delivery" href="#/delivery" data-route="delivery" aria-current={cur('delivery')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg><span class="nl">Delivery</span></a>
-    <a data-tip="Offerings" href="#/offerings" data-route="offerings" aria-current={cur('offerings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg><span class="nl">Offerings</span></a>
-    <!-- cold test 17 C13: a person starts a service from Your work, never only from Build under Platform; the same builder Build's New service opens -->
-    <!-- R10-14 (RC02): the door reads the one permission result: a view-only person, who can create nothing, is not sent to a
-         page that offers only to change what runs; the view-only pill above says who makes changes -->
-    <!-- R14-01 (RC85): a permission Pacto could not read (the engine failed or still starts) never refuses here: kit/Act lets
-         a door open its page, whose own Review and publish reads the answer -->
-    {#if !viewOnlyFor(newSvc)}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
-    </div>
-    <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
-    <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
-    <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={cur('metrics')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
-    </div>
-    <div role="group" aria-labelledby="nav-g-admin"><p class="side-h" id="nav-g-admin">Admin</p>
-    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={cur('sources')} aria-label={srcDown ? `Data sources: ${srcDown}` : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if srcDown}<span class="dot" id="nav-src-down" title={srcDown[0].toUpperCase() + srcDown.slice(1)}></span>{/if}</a>
-    <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={cur('audit')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
-    <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={cur('settings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
-    </div>
+    <!-- #706 4.1: the seven entries of ui.svelte.ts NAV, under the step of See, Gate and Deliver each serves; no other list -->
+    {#snippet icon(r: string)}
+    {#if r === 'home'}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9H3z"/></svg>
+    {:else if r === 'delivery'}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18V4h-4v5h-5v5H7v4H3z"/></svg>
+    {:else if r === 'offerings'}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg>
+    {:else if r === 'build'}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg>
+    {:else if r === 'metrics'}<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+    {:else if r === 'audit'}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg>
+    {:else if r === 'settings'}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>{/if}
+    {/snippet}
+    {#each NAV_GROUPS as [g, rows], gi (g)}<div role="group" aria-labelledby="nav-g-{gi}"><p class="side-h" id="nav-g-{gi}">{g}</p>
+    {#each rows as n (n.route)}<a data-tip={n.label} href={hrefFor(n.route === 'home' ? '/' : `/${n.route}`)} data-route={n.route} aria-current={cur(n.route)} aria-label={n.route === 'home' && attention ? `Home, ${attention.total} ${attention.total === 1 ? 'thing' : 'things'} to do${attLabel ? ` for ${attLabel}` : ''}${attChange ? `. Last change: ${attChange}` : ''}` : undefined} title={n.route === 'home' && attention && attChange ? `${attention.total} to do. Last change: ${attChange}` : undefined}>{@render icon(n.route)}<span class="nl">{n.label}</span>{#if n.route === 'home' && attention}{' '}<span class="count" id="nav-att" aria-hidden="true" data-fig="todo.own" data-fig-scope="person" data-fig-value={attention.state === 'known' ? attention.total : undefined}><FactFig f={attention} bare /></span>{/if}</a>{/each}
+    </div>{/each}
   </nav>
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="scrim" id="scrim" hidden={!navOpen} onclick={() => (navOpen = false)}></div>

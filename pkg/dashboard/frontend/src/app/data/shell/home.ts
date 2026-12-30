@@ -3,9 +3,28 @@
 // revision (data/core.ts cached). A shell view reads a Home fact here and never from the raw client (facts.arch.test.ts).
 export { SETI, setWords } from '../api/settings.ts';
 export { entPk, drillKey, rangeKey, parseDrill, dimOf, svcOf, keyName, familyOf, CATEGORIES, FAMILY_TITLE, type Family, itemPk, findingName, findingKey, readinessScore } from '../api/findings.ts';
-export { drillEntAttention, scopeQuery, homeScope, attFactScope, factScopeOf, EVERY_TEAM, ownFactScope, problemsOf, type DrillFinding, type HomeExtra, homeExtra, readAttention, attentionTally, teamRows, unownedOf, listPage, type ListPage, type ListRow, type TeamRow, drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages, readBlocks, type Blocks } from '../api/home.ts';
+export { drillEntAttention, scopeQuery, homeScope, attFactScope, factScopeOf, EVERY_TEAM, ownFactScope, problemsOf, type DrillFinding, type HomeExtra, homeExtra, readAttention, attentionTally, teamRows, unownedOf, listPage, type ListPage, type ListRow, type TeamRow, drillItems, drillNeighborhood, drillAttention, drillFindings, drillDomains, drillStages } from '../api/home.ts';
 export { fleetStore, fleetMapRead, groupByOf, groupOf } from '../api/map.ts';
 export { readStats } from '../api/ops.ts';
+export { FIRST_RUN, readBudget, readDoors, type DoorAnswer, type FirstRunStep } from '../api/door.ts';
+
+// Home's watch strip (#706 4.1, D12): the facts a persona watches, one selector. A member of team platform watches the
+// catalog's health (offerings teams cannot add), the drafts waiting for review and the data sources that did not answer;
+// anyone else their services with an error or a warning, and the data sources too. Each is drawn as the identical FactFig
+// where Home is its home, else as a link to its home with no number (one figure, one place).
+export type Persona = 'platform' | 'team';
+export const WATCH: Readonly<Record<Persona, readonly string[]>> = {
+  platform: ['offerings.notAvailable', 'drafts.review', 'sources.down'],
+  team: ['services.error', 'services.warning', 'sources.down'],
+};
+export const homeWatch = (p: Persona): readonly string[] => WATCH[p];
+// what each watched fact is called: a figure's words after its number, a link's whole label
+export const WATCH_SAID: Readonly<Record<string, string>> = {
+  'offerings.notAvailable': 'Offerings teams cannot add', 'drafts.review': 'Drafts to review', 'sources.down': 'Some data sources did not answer',
+  'services.error': 'with an error', 'services.warning': 'with a warning',
+};
+// firstRun (spec 5.2): an empty or small fleet, at most two services with a contract; unknown while the count is unread
+export const firstRun = (declared: { state: string; total?: number }): boolean | null => (declared.state === 'known' ? (declared.total ?? 0) <= 2 : null);
 export { FleetMapStore, type MapScope, type GroupBy } from '../api/map.ts';
 
 // fleetTablePage: one page of the fleet drawing's Table view (fleet-entities, sorted by name), memoized per query

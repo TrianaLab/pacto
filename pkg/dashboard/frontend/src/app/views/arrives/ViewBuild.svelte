@@ -8,10 +8,9 @@
   // lists every block and the code. Sidebar Build always opens here (cold test 3, C13). Each card ends on an Open button,
   // so it reads as something to click (cold test 11 C15).
   import { W } from '../../kit/words.ts';
-  import { ownWant } from '../../kit/acting.ts';
-  import Act from '../../kit/Act.svelte';
   import PageHeader from '../../PageHeader.svelte';
-  import { builderHref, NEW_SERVICE_DOOR } from './arrives.ts';
+  import Act from '../../kit/Act.svelte';
+  import { builderHref } from './arrives.ts';
   import PendingDrafts from '../../kit/PendingDrafts.svelte';
   import MapReview from './MapReview.svelte';
   import Metrics from '../../kit/Metrics.svelte';
@@ -21,7 +20,7 @@
   import { readPending, mineOf, draftHref, draftTitle, isFiled } from '../../data/builder/drafts.ts';
   import { fact } from '../../data/facts.registry.ts';
   import { latest } from '../../kit/resource.svelte.ts';
-  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, COMBINE, doorOf } from '../../kit/vocab.ts';
+  import { BUILD_DOORS, BUILD_GOALS, BUILD_LEVELS, COMBINE } from '../../kit/vocab.ts';
   import { DOOR_LINE } from '../../kit/doorLines.ts';
   import type { PlatformMap } from '../../data/builder/reads.ts';
   import { myServices } from '../../data/builder/reads.ts';
@@ -55,7 +54,7 @@
   const QUICK: Record<string, [t: string, h: string, ex?: string][]> = {
     // R7-18 (RC25): every quick start builds something at its door's level; letting an agent act is The platform's agent
     // permissions, never a service start
-    // R9-13 (RC25): New service has one door here, the header's, under its one label (the sidebar's): no second start
+    // R9-13 (RC25): a new service has one door here, A service: no second start
     service: [['Add a database to a service', builderHref({ find: 'database' }, 'build')], ['Add a cache to a service', builderHref({ find: 'cache' }, 'build')]],
     platform: [[W.newEnvironment, G('environment')], ['Put a gate before prod', G('gate')], ['Connect a data source', G('source')]],
     catalog: [['Offer something to teams', G('offer')], [COMBINE.t, G('combine'), COMBINE.ex], ['Save a template as a golden path', G('golden-path')], ['Import an adapter', G('adapter')]],
@@ -71,10 +70,10 @@
   const hide = () => { hidden = true; try { localStorage.setItem('pacto-build-start', 'hide'); } catch { /* storage off: hidden for this page */ } };
 </script>
 
-<!-- cold test 16 C15: New service first; how Build is organised (its levels) one click away, never the lead -->
-{#snippet primary()}<Act action={ownWant('create', 'a new service')} class="btn primary" href={doorOf('service').h} data-bk-new="service">{NEW_SERVICE_DOOR}</Act>{/snippet}
-<PageHeader title="Build" {primary} />
-<p class="purpose">Start a new service or open a builder below. Nothing changes until you publish.</p>
+<!-- #706 4.1: the A service door is the one start of a new service (Offerings' Start a new service opens the same page);
+     how Build is organised (its levels) is one click away, never the lead -->
+<PageHeader title="Build" />
+<p class="purpose">Open a builder below. Nothing changes until you publish.</p>
 <!-- one permission sentence (flow audit C1), said after the page's purpose and before any edit: what a person outside team platform changes here is a request -->
 {#if !actor().agent && when(canAct(PLATFORM_REF, 'blockPublish'), { loading: false, allowed: false, refused: true })}<p class="more" data-build-asks>Team platform reviews what you change in offerings and golden paths. You build and publish your team's services yourself.</p>{/if}
 <details class="more bk-howorg" data-bk-howorg><summary class="linkb">How Build is organised</summary><p data-bk-levels-intro>Building is choosing how deep to go. You start at a service and what it uses; each step down, Open the next level on any block (or H), changes how what it uses is made, down to {BUILD_LEVELS.at(-1)![1]}. Stop at the highest step that does what you need.</p><!-- text diet (2026-12-29): each level's words live here, never repeated on the doors --><ul class="bk-lvs" data-bk-lvs>{#each BUILD_LEVELS as [n, ch] (n)}<li><b>The {n}:</b> {ch}</li>{/each}</ul></details>

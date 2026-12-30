@@ -63,6 +63,12 @@ type Task struct {
 	// catalog or platform; Goal is its Build goal there (BUILD_GOALS).
 	Door string `json:"door,omitempty"`
 	Goal string `json:"goal,omitempty"`
+	// Home is "first-run" for a step the dashboard's Home lists while
+	// the fleet is empty or small (product review #706, section 4.1 and
+	// 5.2), in registry order; Page is the dashboard address that does
+	// the step.
+	Home string `json:"home,omitempty"`
+	Page string `json:"page,omitempty"`
 	// Docs is the docs page that does the task, relative to docs/, with
 	// its #anchor.
 	Docs string `json:"docs,omitempty"`
@@ -85,7 +91,7 @@ func PreviewTask() Task { return previewTask.filled() }
 // createService starts a service: pacto init is the one way from the CLI
 // (product review #706, section 4.4, C3), so the builder index and Start
 // here name the same task.
-var createService = Task{Name: "Create a service", Level: 1, Group: "see", Start: true, Door: "service", Goal: "service",
+var createService = Task{Name: "Create a service", Level: 1, Group: "see", Start: true, Door: "service", Goal: "service", Home: FirstRun, Page: "#/build/service",
 	Docs: "quickstart.md#step-2-of-5-write-a-contract",
 	CLI:  "pacto init <name>", MCP: "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}", Tool: "pacto_block_plan"}
 
@@ -101,13 +107,34 @@ var productTasks = []Task{
 		CLI: "pacto diff <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
 	{Name: "See which services a change breaks", Group: "gate", Start: true, Docs: "quickstart.md#step-5-of-5-find-the-affected-consumers",
 		CLI: "pacto impact <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
-	{Name: "Add Pacto to CI", Group: "gate", Start: true, Docs: "ci.md#add-pacto-to-your-pipeline", CLI: "pacto ci init"},
+	{Name: "Add Pacto to CI", Group: "gate", Start: true, Docs: "ci.md#add-pacto-to-your-pipeline", CLI: "pacto ci init", Home: FirstRun},
+	{Name: "Invite a teammate", Group: "deliver", Home: FirstRun, Page: "#/settings", Docs: "run-alone-or-small-team.md",
+		CLI: "pacto block plan settings --values settings.yaml", MCP: "pacto_block_plan {kind: settings, values: {declare: {defaultApprovers: {bootstrap: [{name, issuer, subject}]}}}}", Tool: "pacto_block_plan",
+		Caveat: "send the dashboard's sign-in link, then add them as an approver in the settings"},
+	{Name: "Set a spending budget", Group: "gate", Home: FirstRun, Page: "#/settings?q=budget", Docs: "run-alone-or-small-team.md",
+		CLI: "pacto block plan settings --values settings.yaml", MCP: "pacto_block_plan {kind: settings, values: {budget: {monthly: 20}}}", Tool: "pacto_block_plan",
+		Caveat: "budget.monthly in the settings values; an agent is refused above it and a person confirms"},
 	{Name: "Connect an agent", Group: "deliver", Start: true, Docs: "mcp-integration.md#connect-your-agent",
 		CLI: "pacto mcp config", MCP: "pacto_capabilities {}", Tool: "pacto_capabilities"},
 	{Name: "See what runs", Group: "see", Docs: "investigate-a-problem.md",
 		CLI: "pacto fleet attention", MCP: "pacto_fleet_attention {}", Tool: "pacto_fleet_attention"},
 	{Name: "Approve or reject a decision", Group: "deliver",
 		CLI: "pacto delivery approve <operation> --decision approve"},
+}
+
+// FirstRun marks the steps Home lists for an empty or small fleet.
+const FirstRun = "first-run"
+
+// FirstRunSteps is the steps Home lists while the fleet is empty or
+// small, in registry order.
+func FirstRunSteps() []Task {
+	var out []Task
+	for _, t := range Tasks() {
+		if t.Home == FirstRun {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // combineTask is the dashboard's one composed-offering flow (decision D3),

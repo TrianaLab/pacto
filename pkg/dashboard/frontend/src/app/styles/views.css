@@ -420,7 +420,9 @@ a.mst { text-decoration: none; color: var(--c-text); } a.mst:hover { border-colo
 .story { max-inline-size: 78ch; display: flex; flex-direction: column; gap: var(--sp-3); }
 .inl { display: block; inline-size: min(300px, 100%); margin-top: 6px; }
 /* My work d: the map, calm */
-body.me-mode .legend, body.me-mode #below, body.me-mode #answer { } body.me-mode .legend:not(#\#):not(#\#):not(#\#), body.me-mode #below:not(#\#):not(#\#):not(#\#), body.me-mode #answer:not(#\#):not(#\#):not(#\#) { display: none; }
+body.me-mode .legend { } body.me-mode .legend:not(#\#):not(#\#):not(#\#) { display: none; }
+.home-watch { list-style: none; margin: var(--sp-2) 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); }
+.first-run ol, .first-run ul { margin: 0; }
 body.me-mode .mapwrap { grid-template-columns: minmax(0, 1fr); }
 /* the map's own key stays: it sits in its Legend fold, which a person opens to read it */
 body.me-mode #map-leg[open] > .legend:not(#\#):not(#\#):not(#\#):not(#\#) { display: flex; }
@@ -495,11 +497,6 @@ body.me-mode #v-overview .ph h1 { font-size: var(--text-lg); }
 .wins.compact { padding: var(--sp-2) var(--sp-3); } .wins.compact .more { font-size: var(--text-xs); }
 .peak { padding: var(--sp-4); border: 1px solid var(--c-ok-border); border-radius: var(--radius-sm); background: var(--c-ok-bg); display: flex; flex-direction: column; gap: var(--sp-2); }
 .mq-done li { display: flex; gap: var(--sp-2); align-items: baseline; }
-.ovlead { margin: var(--sp-2) 0; } body.me-mode #ov-lead, body.fs #ov-lead { } body.me-mode #ov-lead:not(#\#):not(#\#):not(#\#), body.fs #ov-lead:not(#\#):not(#\#):not(#\#) { display: none; }
-.ovgrid { display: grid; gap: var(--sp-3); grid-template-columns: repeat(auto-fit, minmax(min(36ch, 100%), 1fr)); align-items: start; }
-.ovgrid .card > h2, .ovgrid .wins h2 { font: italic 600 var(--text-md)/1.3 var(--font-display); margin: 0 0 6px; }
-.minib { list-style: none; margin: 0 0 6px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(14ch, 1fr)); gap: var(--sp-2); }
-.minib a { display: flex; flex-direction: column; padding: 6px 10px; border: 1px solid var(--c-border-strong); border-radius: var(--radius-sm); text-decoration: none; color: var(--c-text); min-block-size: 44px; font-size: var(--text-sm); } .minib a:hover { border-color: var(--c-accent); }
 .builtby { margin: 0; font-size: var(--text-sm); color: var(--c-text-2); }
 .agentline { margin: 0; font-size: var(--text-xs); color: var(--c-text-3); } .agentline .cli-why { font: 400 var(--text-xs) var(--font-sans); font-variant-caps: normal; letter-spacing: 0; text-transform: none; } .agentline .k { font-size: var(--text-sm); margin-right: 4px; } .agentline .mono { color: var(--c-text-2); }
 .canvas { display: flex; flex-direction: column; gap: var(--sp-3); padding: var(--sp-3); border: 1px solid var(--c-border); border-radius: var(--radius-sm); background-image: linear-gradient(30deg, var(--iso-grid) 1px, transparent 1px), linear-gradient(150deg, var(--iso-grid) 1px, transparent 1px); background-size: 28px 16px; }
@@ -1156,7 +1153,6 @@ body.fs .shell, body.fs.nav-c .shell { grid-template-columns: minmax(0, 1fr); ba
 .iso-leg .edges svg { flex: none; } .iso-leg .side li { grid-template-columns: auto 1fr; justify-items: start; text-align: start; column-gap: var(--sp-2); }
 .iso-svg.lod-far :is(.pl, .lb, .bdg) { display: none; }
 .iso-lv button[aria-current="step"] { background: var(--c-accent); color: var(--c-on-accent); }
-.side .dot { margin-left: auto; flex: none; inline-size: 8px; block-size: 8px; border-radius: var(--radius-round); background: var(--c-err); }
 .gloss .on { outline: 2px solid var(--c-accent); outline-offset: -2px; border-radius: var(--radius-xs); }
 /* the change flow's shared parts (#600 M16 phase 5): before and after, the checklist */
 .deltas .weakens { display: block; color: var(--c-warn); font-weight: var(--weight-semibold); } .deltas del { color: var(--c-text-3); } .deltas ins { text-decoration: none; font-weight: var(--weight-semibold); } .deltas li { overflow-wrap: anywhere; }

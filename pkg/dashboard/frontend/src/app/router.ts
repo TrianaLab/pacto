@@ -202,7 +202,7 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
-// The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
+// The moves that read the address's query: #/changes names its service (?svc= or ?service=), else opens its picker unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
   // #/build/new walks only the goals with four steps; every other goal starts where its kind is edited now, and no goal
@@ -243,8 +243,8 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   if (/^\/build\/?$/.test(path) && q.get('focus')) return '#/build/path?' + new URLSearchParams({ focus: q.get('focus')! });
   if (/^\/changes\/?$/.test(path) && !q.get('offering')) {
     const s = q.get('svc') || q.get('service');
+    if (!s) return null; // #706 4.1: the changes area's service picker, whose pick lands on the Changes tab
     q.delete('svc'); q.delete('service');
-    if (!s) return '#/';
     return '#/services/' + encodeURIComponent(s) + '/changes' + (q.size ? '?' + q : '');
   }
   const d = path.match(/^\/(?:services\/([^/]+)\/)?diff\/?$/);

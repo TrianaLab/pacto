@@ -45,7 +45,7 @@
 
 {#snippet movedNote()}{#if moved}<p class="callout info" role="note" data-moved-from={moved.from}>The address <span class="mono">{moved.from}</span> is an old one, so Pacto opened the page that answers it now. <button type="button" class="linkb" onclick={() => (moved = null)}>Got it</button></p>{/if}{/snippet}
 {#if gated}<Chunk load={SIGN_IN}>{#snippet children(S)}<S.default />{/snippet}</Chunk>{:else}
-<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || ownTodo?.state !== 'known' || badge()?.viewOnly ? null : ownTodo} attLabel={badge()?.label ?? ''} attChange={att.change} sources={frame.sources} {overview}>
+<Frame version={frame.version} user={frame.user} level={frame.level} attention={frame.unreachable || ownTodo?.state !== 'known' || badge()?.viewOnly ? null : ownTodo} attLabel={badge()?.label ?? ''} attChange={att.change} {overview}>
   {#snippet home()}{#if overview}{@render movedNote()}<RenderView {res} />{/if}{/snippet}
   {#snippet children()}{#if !overview}{@render movedNote()}<RenderView {res} />{#if drill}<Chunk load={DRILL}>{#snippet children(D)}<D.default />{/snippet}</Chunk>{/if}{/if}{/snippet}
 </Frame>

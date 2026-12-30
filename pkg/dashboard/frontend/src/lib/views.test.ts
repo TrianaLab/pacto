@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import { AREAS } from '../app/router.ts';
-import { navKey } from '../app/ui.svelte.ts';
+import { navKey, NAV } from '../app/ui.svelte.ts';
 
 /**
  * The view inventory (views.yaml, #600): one entry per router area and sidebar item, saying what it answers, which
@@ -18,8 +18,8 @@ const ROOT = process.cwd(); // vitest runs from the frontend package root
 const entries = (load(readFileSync(join(ROOT, 'views.yaml'), 'utf8')) as { entries: Entry[] }).entries;
 const of = (kind: string) => entries.filter((e) => e.kind === kind);
 const areaOf = (view: string) => (view === 'home' ? '' : view);
-/** The sidebar items of the frame, by their data-route. */
-const sidebar = [...readFileSync(join(ROOT, 'src/app/Frame.svelte'), 'utf8').matchAll(/<a [^>]*href="#\/[^"]*" data-route="([a-z-]+)"/g)].map((m) => m[1]);
+/** The sidebar items of the frame: ui.svelte.ts NAV, the one list Frame draws (nav.arch.test.ts). */
+const sidebar = NAV.map((n) => n.route);
 
 describe('views.yaml', () => {
   it('every router area has an entry, and every route entry an area', () => {
@@ -29,7 +29,7 @@ describe('views.yaml', () => {
   });
 
   it('every sidebar item has an entry, and every nav entry a sidebar item', () => {
-    expect(sidebar.length).toBe(8);
+    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'audit', 'settings']);
     const listed = of('nav').map((e) => e.nav);
     expect(sidebar.filter((k) => !listed.includes(k)), 'sidebar items with no entry').toEqual([]);
     expect(listed.filter((k) => !sidebar.includes(k)), 'nav entries naming no sidebar item').toEqual([]);

@@ -48,18 +48,25 @@ func TestPositioningMirror(t *testing.T) {
 // that start behind one (pkg/tasks) change and the dashboard's copy does
 // not: Build's door titles (doors.json, which every page reads), their
 // lines (door-lines.json, which only Build and its Create menu load) and
-// the tasks app/kit/tasks.test.ts holds every Build goal to (tasks.json,
-// read by tests only), so the first load carries the titles alone.
+// the tasks app/kit/tasks.test.ts holds every Build goal to and Home's
+// first-run steps (tasks.json, read by tests and by Home's first-run state).
 func TestTasksMirror(t *testing.T) {
 	type task struct {
 		Name string `json:"name"`
 		Door string `json:"door,omitempty"`
 		Goal string `json:"goal,omitempty"`
+		Home string `json:"home,omitempty"`
+		Page string `json:"page,omitempty"`
+		CLI  string `json:"cli,omitempty"`
 	}
 	var out []task
 	for _, tk := range tasks.Tasks() {
-		if tk.Door != "" || tk.Goal != "" {
-			out = append(out, task{tk.Name, tk.Door, tk.Goal})
+		if tk.Door != "" || tk.Goal != "" || tk.Home != "" {
+			cli := ""
+			if tk.Home != "" {
+				cli = tk.CLI // Home's first-run step shows its command beside its page
+			}
+			out = append(out, task{tk.Name, tk.Door, tk.Goal, tk.Home, tk.Page, cli})
 		}
 	}
 	titles, lines := map[string]string{}, map[string]string{}

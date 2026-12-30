@@ -77,8 +77,9 @@ it('cold test 14 M16 and M14: says what a level is before any card names one, an
   const intro = document.querySelector('[data-bk-levels-intro]')!;
   expect(intro.textContent).toContain('Building is choosing how deep to go. You start at a service');
   expect(intro.textContent).not.toMatch(/Level \d/);
-  // cold test 16 C15: New service leads, and the levels sit behind How Build is organised
-  expect(document.querySelector('[data-bk-new="service"]')?.getAttribute('href')).toBe(BUILD_GOALS.service[1]);
+  // #706 4.1: no New service button in the header; the A service door opens the builder, the levels behind How Build is organised
+  expect(document.querySelector('[data-bk-new]')).toBeNull();
+  expect(document.querySelector('[data-bk-door="service"]')?.getAttribute('href')).toBe(BUILD_GOALS.service[1]);
   expect(intro.closest('details[data-bk-howorg]')?.querySelector('summary')?.textContent).toBe('How Build is organised');
   // text diet (2026-12-29): the levels are listed once, under How Build is organised, never repeated on the doors
   expect(intro.compareDocumentPosition(document.querySelector('[data-bk-lvs]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

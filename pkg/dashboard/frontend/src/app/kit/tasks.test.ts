@@ -43,9 +43,19 @@ it('names a Build door in copy only through DOOR_TITLE', () => {
   expect(hits).toEqual([]);
 });
 
+// #706 4.1: Home's first-run steps are the registry's rows marked home: first-run, each with a page a route answers
+it("lists Home's first-run steps from the registry, each opening a page", () => {
+  const steps = (TASKS as { name: string; home?: string; page?: string; cli?: string }[]).filter((t) => t.home === 'first-run');
+  expect(steps.map((t) => t.name)).toEqual(['Create a service', 'Add Pacto to CI', 'Invite a teammate', 'Set a spending budget']);
+  for (const t of steps) {
+    expect(t.page || t.cli, `${t.name}: no page and no command`).toBeTruthy();
+    if (t.page) expect(route(t.page).kind, `${t.name}: ${t.page} is no page`).not.toBe('missing');
+  }
+});
+
 it('every task behind a door has a Build goal there, every goal names a task and its label is the task name, or a gap names the hole', () => {
   const holes = new Map<string, string>();
-  for (const t of TASKS) {
+  for (const t of TASKS.filter((x) => 'door' in x || 'goal' in x)) {
     const g = BUILD_GOALS[t.goal ?? ''];
     expect(g, `${t.name}: goal ${t.goal}`).toBeDefined();
     expect(g![0], `${t.name}: its goal ${t.goal} sits behind the ${g![0]} door, the registry says ${t.door}`).toBe(t.door);

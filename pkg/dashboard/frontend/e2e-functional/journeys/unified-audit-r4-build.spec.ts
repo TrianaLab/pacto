@@ -11,8 +11,8 @@ test.describe('unified audit round 3: builder, levels and drawings', () => {
     await view(page).locator('[data-gp-start]').first().click();
     await expect(page).toHaveURL(/#\/build\/service\?gp=[^&]+&from=offerings/);
     await expect(view(page).locator('.crumb a').first(), 'the trail starts at the origin').toHaveText('Offerings');
-    await expect(page.locator('[data-route="offerings"]'), 'the sidebar marks Offerings, never New service').toHaveAttribute('aria-current', /page|true/);
-    await expect(page.locator('[data-nav-new="service"]')).not.toHaveAttribute('aria-current', /.+/);
+    await expect(page.locator('[data-route="offerings"]'), 'the sidebar marks Offerings, never Build').toHaveAttribute('aria-current', /page|true/);
+    await expect(page.locator('a[data-route="build"]')).not.toHaveAttribute('aria-current', /.+/);
     await expect(view(page).locator('[data-bk-level]')).toHaveText('Here: the service');
   });
 

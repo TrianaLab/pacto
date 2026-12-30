@@ -226,6 +226,9 @@ export const COLLECT = () => {
     /\breadiness reaches \d+(?: \(now \d+ of \d+\))?/g, /\b(?:readiness|minimum|min score|scores?)\s*:?\s+(?:(?:of|from|is|to)\s+)?\d+(?:\s*[–-]\s*\d+|\s+to\s+\d+|\s+of\s+\d+(?=\s*(?:%|points?\b)))?/gi, /\bfrom \d+ to \d+(?=:?\s*(?:replicas?\b|ResourceQuota\b))/gi,
     // a version series ("1.x"), a line of a file, a workload's replicas, a document's own version number, a range of scores ("80–100") and an
     // observed error budget are values of one object, never a count of a population
+    // a monthly estimate in a currency (a starting point's, pkg/door: "0 USD/month") is what one object costs, never a spend
+    // or a count of a population
+    /\b\d+(?:[.,]\d+)?\s?[A-Z]{3}\/month\b/g,
     /\b\d+\.x\b/g, /\bline \d+\b/gi, /\b\d+(?:\s+to\s+\d+)?\s+replicas?(?:,\s*\d+\s+now)?\b|\breplicas\s+\d+\b|\b\d+\s+more\s+pods?\b|\bResourceQuota\s+\S+/gi, /\b\d{7,}\b/g, /\b[Vv]ersion \d+\b/g, /\berror budget \d+%/gi,
     // a spend is the cost lens's figure (Cost's home is Metrics, 2026-12-29): an amount in a currency is a value there, and
     // a number with no fact anywhere else. A currency is one the lens can emit (kit money: Intl, currencyDisplay code): a

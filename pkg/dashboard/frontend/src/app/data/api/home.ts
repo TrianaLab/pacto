@@ -77,15 +77,10 @@ export function attentionTally(): Promise<ProductAttentionList> {
   const sq = scopeQuery();
   return cached(`attention1:${sq.scope ?? ''}:${sq.teams ?? ''}`, () => api.fleetAttention({ ...sq, limit: 1 }));
 }
-const decisionOf = (d: NonNullable<Awaited<ReturnType<typeof api.deliveryInflight>>['decisions']>[number]): Decision =>
-  ({ name: d.name, title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), service: d.service ?? '', mayDecide: d.mayDecide });
-export type Decision = { name: string; title: string; service: string; mayDecide: boolean };
 // k: which total it is; n: its count
 export type HomeExtra = {
-  inflight: { decisions: Decision[] } | null;
   externals: { rows: { key: string; label: string; href: string; consumers: number; owner: string; unclaimed: boolean }[] } | null;
   teams: string[];
-  clusters: { hub: string; pending: string } | null;
   // what the signed-in person did today, from the Audit log by actor; no person, no list
   done?: { t: string; at: string }[] | null;
   // the child installations this one reads (fleet-status), each with its domains; null when the read fails
@@ -97,36 +92,6 @@ export type HomeExtra = {
   sec?: Omit<NonNullable<ProductOverview['security']>, 'advisories' | 'exceptions' | 'carriers'> | null;
 };
 
-// readBlocks names the kinds Build draws (RenderOvLead reads it after the page draws, so Home never waits on it):
-// environments, ladders and gates from Build's served facts, offerings and golden paths from the server's totals (limit=1
-// reads); found marks a kind with one Pacto inferred and nobody declared yet. How many of each is Build's (one figure, one
-// place). A read that fails leaves its kinds out.
-export type Blocks = { t: string; found: boolean }[] | null;
-export async function readBlocks(): Promise<Blocks> {
-  const { readMap } = await import('./arrives.ts');
-  const [m, off, inf, gp] = await Promise.all([
-    readMap(),
-    soft(cached('home:offerings', () => api.fleetEntities({ kinds: ['offering'], limit: 1 }))),
-    // an inferred offering a person accepted is the declared one: the server counts them over the whole list
-    soft(cached('home:offerings-inferred', () => api.fleetEntities({ kinds: ['offering'], declaration: 'inferred', limit: 1 }))),
-    soft(cached('home:golden', () => api.fleetEntities({ kinds: ['service'], template: 'only', limit: 1 }))),
-  ]);
-  if (!m && !off && !gp) return null;
-  const B: { t: string; found: boolean }[] = [];
-  // R17-01 (RC12): the platform's environments, ladders and gates are the served facts Build counts (pkg/facts
-  // platform.environments, ladders, platform.gates), never the map read's own lists (7 built here beside Build's 5); the
-  // environments the map draws beyond the declared ones are found ones, said as found
-  if (m) {
-    const [E, L, G] = await Promise.all([factNow('platform.environments', {}), factNow('ladders', EVERY_TEAM), factNow('platform.gates', {})]);
-    // a fact Pacto cannot tell is left out of the strip, never drawn as none built
-    if (E.state === 'known') B.push({ t: 'Environments', found: m.rungs.length > E.total });
-    if (L.state === 'known') B.push({ t: 'Ladders', found: false });
-    if (G.state === 'known') B.push({ t: 'Gates', found: false });
-  }
-  if (off) B.push({ t: 'Offerings', found: !!inf && (inf.total ?? 0) > (inf.aggregate?.acceptedOfferings ?? 0) });
-  if (gp) B.push({ t: 'Golden paths', found: (gp.inferredTemplates?.total ?? 0) > 0 });
-  return B;
-}
 
 // The held operation's type is the delivery API's full type name; its `outcome` is how a concluded change ended, never
 // the action a person takes, so the button reads the per-type verb in plain words: a promote asks to promote.
@@ -146,21 +111,18 @@ export async function homeExtra(asOf: string, full = false): Promise<HomeExtra> 
   const fleetWide = SCOPE.get() === 'fleet';
   // Now and what is in flight move without a new fleet snapshot (a promoter steps on its own), so every read asks again.
   const infP = soft(api.deliveryInflight(sq));
-  const [inf, ext, owners, cl, aud, st, ov] = await Promise.all([
+  const [inf, ext, owners, aud, st, ov] = await Promise.all([
     infP,
     full ? Promise.resolve(null) : soft(cached('home:externals', () => api.fleetEntities({ kinds: ['external'], sort: 'consumers', limit: 60 }))),
     readTeams(),
-    soft(readClusters()),
     who && !full ? soft(api.audit({ actor: [who], since: day, limit: 20 })) : Promise.resolve(null),
     fleetWide ? soft(cached('home:status', () => api.fleetStatus())) : Promise.resolve(null),
     soft(cached('home:overview', () => api.fleetOverview())),
   ]);
   if (inf) palDecisions((inf.decisions ?? []).map((d) => ({ title: d.question ? questionWords(d.question, d.toVersion ?? '') : promoteTitle(d), outcome: decisionAction(d.type), mayDecide: d.mayDecide, act: `approve:${d.namespace}/${d.name}` })));
   return {
-    inflight: inf && { decisions: (inf.decisions ?? []).map(decisionOf) },
     externals: ext && { rows: (ext.entities ?? []).map((e) => ({ key: e.key, label: e.label, href: appHref(e.href), consumers: e.consumers ?? 0, owner: e.owner ?? '', unclaimed: !!e.unclaimed })) },
     teams: owners ?? [],
-    clusters: cl ? { hub: cl.hub?.name ?? '', pending: cl.canApprove ? (cl.clusters ?? []).filter(clusterPending).map((c) => c.name || c.uid)[0] ?? '' : '' } : null,
     // the newest 20 of the day, and the day's true total the fold states (a busy day has more than it lists)
     done: aud && Object.assign((aud.events ?? []).map((e) => ({ t: [e.action || e.kind, e.object].filter(Boolean).join(' '), at: e.time })), { total: aud.total ?? null }),
     sec: ov?.security ?? null,

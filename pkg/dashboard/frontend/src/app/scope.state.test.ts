@@ -101,3 +101,28 @@ describe('R8-17: every door lands on the state it names', () => {
     expect(readFileSync(join(APP, 'map/FleetMap.svelte'), 'utf8')).toMatch(/LENS_LEVEL\[l\][^]*ladder\(want\)/);
   });
 });
+
+// D12 (#706 4.1): the persona sets the default scope, never the layout. With no ?show=, a member of team platform reads the
+// whole fleet and anyone else their own team; a ?show= the person picked wins for both.
+describe('D12: a platform-team member reads the whole fleet by default', () => {
+  const at = async (teams: string[], show: string) => {
+    const { scope: st } = await import('./kit/scopeState.svelte.ts');
+    st.mine = teams.map((t) => ({ label: t, key: t }));
+    location.hash = show ? `#/?show=${show}` : '#/';
+    const { SCOPE, showTeams, scopeLabel } = await import('./kit/scope.ts');
+    return [SCOPE.get(), showTeams(), scopeLabel()] as const;
+  };
+  it.each([
+    [['platform'], '', 'fleet', [], 'Showing everything'],
+    [['payments', 'platform'], '', 'fleet', [], 'Showing everything'],
+    [['payments'], '', 'me', ['payments'], 'Showing payments'],
+    [[], '', 'fleet', [], 'Showing everything'],
+    [['platform'], 'payments', 'team', ['payments'], 'Showing payments'],
+    [['platform'], 'platform', 'me', ['platform'], 'Showing platform'],
+    [['payments'], 'all', 'fleet', [], 'Showing everything'],
+    [['payments'], 'orders', 'team', ['orders'], 'Showing orders'],
+  ])('teams %j with ?show=%s reads %s', async (teams, show, want, shown, label) => {
+    expect(await at(teams, show)).toEqual([want, shown, label]);
+    location.hash = '';
+  });
+});

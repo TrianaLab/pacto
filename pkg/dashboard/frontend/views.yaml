@@ -2,7 +2,7 @@
 # saying what it answers, which sidebar item it lights and its CLI and MCP equivalent.
 #
 # Read by src/lib/views.test.ts (every AREAS key of src/app/router.ts and every sidebar item of
-# src/app/Frame.svelte has an entry, a route lights the item navKey in src/app/ui.svelte.ts
+# src/app/ui.svelte.ts NAV (the sidebar Frame.svelte draws) has an entry, a route lights the item navKey in src/app/ui.svelte.ts
 # names, and every entry names its CLI and MCP equivalent or a reason), by
 # internal/cli/surface_parity_test.go (the commands and tools named here exist; every parity
 # reason that cites a page names an `aka` of an entry) and by pkg/dashboard/audit_test.go.
@@ -116,7 +116,7 @@ entries:
     view: clusters
     url: '#/clusters/production'
     aka: [cluster page]
-    nav: sources
+    nav: build
     question: What runs on this cluster, and which data source reads it?
     cli: cluster list
     mcp: pacto_fleet_clusters
@@ -124,7 +124,7 @@ entries:
     kind: route
     view: repositories
     url: '#/repositories/github.com/acme/payments'
-    nav: sources
+    nav: build
     question: Which repositories publish contracts, and what did their runs publish?
     cli: fleet entities
     mcp: pacto_fleet_entities
@@ -221,7 +221,7 @@ entries:
     kind: route
     view: sources
     url: '#/sources'
-    nav: sources
+    nav: build
     question: Where does Pacto read my platform from, and is each source current?
     cli: fleet status
     mcp: pacto_fleet_status
@@ -265,12 +265,6 @@ entries:
     question: How is delivery doing?
     cli: stats
     mcp: pacto_stats
-  - id: nav.sources
-    kind: nav
-    nav: sources
-    question: Where does Pacto read from?
-    cli: fleet status
-    mcp: pacto_fleet_status
   - id: nav.audit
     kind: nav
     nav: audit

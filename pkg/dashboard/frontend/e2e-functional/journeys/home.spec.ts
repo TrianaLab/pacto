@@ -399,14 +399,19 @@ test.describe('UC-CHECK-CHANGE', () => {
     const r = await api(page, 'POST', '/api/fleet/impact', { serviceKey: 'service:payments-service' });
     expect(r.status, JSON.stringify(r.body).slice(0, 200)).toBeLessThan(500);
   });
-  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and the old Check impact address lands on Home', async ({ page }) => {
+  test('[UC-CHECK-CHANGE] edge: the impact of an unknown revision is refused and the old Changes address opens a service picker that lands on the Changes tab', async ({ page }) => {
     await open(page, '#/');
     const r = await api(page, 'POST', '/api/fleet/impact', { fromRevisionKey: 'rev:no-such', toRevisionKey: 'rev:no-such-2' });
     expect(r.status >= 400 || /not found|unknown|refus/i.test(JSON.stringify(r.body)), JSON.stringify(r.body).slice(0, 200)).toBe(true);
     await open(page, '#/changes?svc=payments-service');
     await expect(page, 'a service named lands on its Changes').toHaveURL(/#\/services\/payments-service\/changes/);
+    // #706 4.1: no service named opens the picker, never Home; a pick lands on that service's Changes tab
     await open(page, '#/changes');
-    await expect(page, 'no service named lands on Home').toHaveURL(/#\/(\?|$)/);
+    await expect(page).toHaveURL(/#\/changes$/);
+    await expect(view(page).locator('h1')).toHaveText('Changes');
+    await view(page).locator('#chg-q').fill('payments-service');
+    await view(page).locator('#chg-o0[data-chgv="payments-service"]').click();
+    await expect(page, 'a pick lands on its Changes tab').toHaveURL(/#\/services\/payments-service\/changes/);
   });
 });
 
@@ -675,4 +680,43 @@ test.describe('the view a page keeps', () => {
       await expect.poll(() => cam(page), { message: 'another entity does not inherit it' }).toBe(FRAMED);
     });
   }
+});
+
+// #706 4.1, D12 and spec 5.2: Home by persona. The persona sets the default scope (team platform reads the whole fleet,
+// anyone else their own team) and the facts the watch strip reads; an empty or small fleet draws the first-run steps and
+// the starting points; the sidebar is seven entries with no New service.
+test.describe('UC-WELCOME', () => {
+  test.skip(LIVE, 'the demo plays the empty fleet and its personas');
+
+  test('[UC-WELCOME] happy: an empty fleet shows the first-run steps and the starting points, with one primary next action', async ({ page }) => {
+    await page.goto('?live=0&empty=1#/');
+    await settled(page);
+    const fr = page.locator('[data-home-block="first-run"]');
+    await expect(fr.locator('[data-fr-step]')).toHaveText([/Create a service/, /Add Pacto to CI/, /Invite a teammate/, /Set a spending budget/]);
+    // the starting points answer with their estimates, or say they are unknown: never an empty list
+    await expect(fr.locator('[data-fr-door], [data-fr-doors-unknown]').first()).toBeVisible();
+    await expect(fr.locator('[data-fr-step="Set a spending budget"] [data-fr-budget]')).toBeVisible();
+    await expect(fr.locator('.btn.primary')).toHaveCount(1);
+    await fr.locator('[data-fr-step="Set a spending budget"] a').click();
+    await expect(page).toHaveURL(/#\/settings\?q=budget/);
+  });
+
+  test('[UC-WELCOME] edge: a platform member lands in platform scope with the platform watch strip; an app-team member in team scope', async ({ page }) => {
+    await page.goto('?live=0&as=pat#/');
+    await settled(page);
+    await expect(page.locator('.show-btn').first()).toContainText(/Everything/);
+    await expect(page.locator('[data-home-block="watch"] [data-watch="services.error"]')).toHaveCount(0);
+    await page.goto('?live=0&as=alice#/');
+    await settled(page);
+    await expect(page.locator('.show-btn').first()).toContainText(/payments/);
+    await expect(page.locator('[data-home-block="watch"] [data-watch="services.error"]')).toBeVisible();
+  });
+
+  test('[UC-WELCOME] edge: the sidebar is seven entries, Build has no New service button and the A service door opens the builder', async ({ page }) => {
+    await open(page, '#/build');
+    await expect(page.locator('.side a[data-route]')).toHaveCount(7);
+    await expect(page.locator('[data-nav-new], [data-bk-new]')).toHaveCount(0);
+    await view(page).locator('[data-bk-door="service"]').click();
+    await expect(page).toHaveURL(/#\/build\/service/);
+  });
 });

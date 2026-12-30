@@ -6,14 +6,15 @@
   import Lbx from '../../kit/Lbx.svelte';
   import LbxChips from '../../kit/LbxChips.svelte';
   import { lbxSel, withQ, pathOf } from '../../kit/kit.ts';
-  import { scope, showCur, LENS_SHOW, homeHref } from '../../kit/scope.ts';
+  import { scope, showCur, LENS_SHOW, homeHref, platformMember } from '../../kit/scope.ts';
   import { nav } from '../../ui.svelte.ts';
   import { teamKey } from '../../data/facts.ts';
   // row: on its own row (Home); false in a page header row, as showMount puts it on Delivery and Metrics
   let { teams, row = true }: { teams: string[]; row?: boolean } = $props();
   const sh = $derived((nav.hash, lbxSel('show').filter((v) => !LENS_SHOW.has(v))));
   const mine = $derived(scope.teams);
-  const cur = $derived(sh.length ? sh : mine.slice(0, 1));
+  // D12: a member of team platform reads everything by default, so Everything is what the filter shows picked
+  const cur = $derived(sh.length ? sh : platformMember() ? ['all'] : mine.slice(0, 1));
   // R4-20, R8-17 (RC32): the one exit back to your own scope changes only the scope through the one page state (homeHref on
   // Home): the lens stays, unless it is a fleet lens whose objects belong to no team; your own team alone is no place to go back from
   // the exit's address, re-read on every change of the address, so it never holds the state it was drawn on
@@ -32,6 +33,6 @@
 
 {#snippet chip()}<Lbx id="show" key="show" label="Showing" multi allV="all" sel={cur} {groups} cls="show-f" btnCls="show-btn" popCls="show-pop" qCls="show-q" ph="Find a team">
   {#snippet sum()}Showing: <b>{(nav.hash, showCur())}</b>{/snippet}
-  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={exitHref} onclick={refocus} data-scope-exit>back to your team</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
+  {#snippet after()}{#if away}<span class="more" aria-hidden="true">{' · '}</span><a class="show-clear" href={exitHref} onclick={refocus} data-scope-exit>{platformMember() ? 'back to everything' : 'back to your team'}</a>{/if}{#if sh.length > 1}<LbxChips items={[['show', 'showing', (v: string) => v.replace(/^inst:/, '')]]} />{/if}{/snippet}
 </Lbx>{/snippet}
 {#if row}<div class="show-row" id="show-row">{@render chip()}</div>{:else}{@render chip()}{/if}

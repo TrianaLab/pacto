@@ -124,6 +124,8 @@ const CASES = [
   [8, 'a readiness minimum and the score now', [{ route: '#/stages/a/prod', html: '<p>Moves on when readiness reaches 80 (now 72 of 80)</p>' }], {}, false],
   // a currency is one the cost lens formats; a quoted span exempt is one token (an address, a field value)
   [8, 'three capitals beside a count on Metrics', [{ route: '#/metrics', html: '<p>12 SLO breached</p>' }], {}, true],
+  [8, 'a starting point\'s monthly estimate', [{ route: '#/', html: '<ul><li><b>Laptop</b> <span class="chip">0 USD/month</span></li></ul>' }], {}, false],
+  [8, 'a spend in a currency away from Metrics', [{ route: '#/', html: '<p>USD 1,200 last 30d</p>' }], {}, true],
   [8, 'a spend in a currency on Metrics', [{ route: '#/metrics', html: '<p>EUR 1,200 last 30d</p>' }], {}, false],
   [8, 'a count inside quotes', [{ route: '#/', html: '<p>Asked "4 services"</p>' }], {}, true],
   [8, 'an address inside quotes', [{ route: '#/build/path', html: '<p>Opened "ins:test>prod:1"</p>' }], {}, false],

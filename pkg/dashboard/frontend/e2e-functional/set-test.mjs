@@ -8,7 +8,7 @@ const p = await open(1440, 900, 'light', 'pat');
 
 await p.go('#/services');
 await p.keyboard.press('Control+k'); await p.fill('#sq', 'settings'); await p.waitForTimeout(300);
-ok(/Open settings/.test(await p.locator('#sres [role=option]').first().textContent()), 'Ctrl K "settings" lists Open settings first');
+ok(/Go to Settings/.test(await p.locator('#sres [role=option]').first().textContent()), 'Ctrl K "settings" lists Go to Settings first');
 await p.keyboard.press('Enter'); await p.settle();
 ok((await p.hash()) === '#/settings' && (await p.locator('.side a[data-route="settings"][aria-current="page"]').count()) === 1, 'Ctrl K opens #/settings, marked current in the nav');
 

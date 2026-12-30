@@ -28,7 +28,7 @@ function booted() {
   return canonAll(f);
 }
 
-const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: { state: 'known' as const, key: 'todo.own', total: 0, more: false, rows: [], unit: 'to-do', scope: {}, asOf: '' }, sources: { current: 11, total: 12, down: 1 }, overview: true };
+const props = { version: '5.0.0', user: { email: 'alice@acme.io', name: 'alice' }, level: 'platform', attention: { state: 'known' as const, key: 'todo.own', total: 0, more: false, rows: [], unit: 'to-do', scope: {}, asOf: '' }, overview: true };
 
 describe('Frame', () => {
   let app: ReturnType<typeof mount> | undefined;
@@ -54,7 +54,7 @@ describe('Frame', () => {
   it('leaves out a figure it cannot answer instead of inventing one', () => {
     app = mount(Frame, { target: document.body, props: {} });
     flushSync();
-    for (const s of ['#nav-att', '#nav-src-down', '#user-menu', '.ver']) expect(document.querySelector(s), s).toBeNull();
+    for (const s of ['#nav-att', '#user-menu', '.ver']) expect(document.querySelector(s), s).toBeNull();
   });
 
   it('collapses the sidebar with its toggle and remembers it', () => {
@@ -99,16 +99,29 @@ describe('Frame', () => {
     expect(hover, 'hover changes the text only').not.toMatch(/background/);
   });
 
-  it('R18-34 V44: New service stays marked and unfolded on the page it opens, never Build', async () => {
+  it('#706 4.1: the new-service builder sits under Build, the sidebar holding no New service', async () => {
     localStorage.setItem('pacto-nav', 'e');
     location.hash = '#/build/service';
     app = mount(Frame, { target: document.body, props: { ...props, overview: false } });
     flushSync();
-    expect(document.querySelector('[data-nav-new="service"]')!.getAttribute('aria-current')).toBe('page');
-    expect(document.querySelector('a[data-route="build"]')!.getAttribute('aria-current')).toBeNull();
+    expect(document.querySelector('[data-nav-new]'), 'no New service entry').toBeNull();
+    expect(document.querySelector('a[data-route="build"]')!.getAttribute('aria-current')).toBe('true');
     expect(document.body.classList.contains('nav-c'), 'the sidebar stays as the person left it').toBe(false);
     unmount(app); app = undefined as never;
     location.hash = ''; localStorage.removeItem('pacto-nav');
+  });
+
+  it('#706 4.1: the sidebar is NAV, seven entries under See, Gate and Deliver, each label a glossary label', async () => {
+    const { NAV } = await import('./ui.svelte.ts');
+    const NAMES = (await import('../lib/generated/names.json')).default as { labels: string[] };
+    app = mount(Frame, { target: document.body, props });
+    flushSync();
+    const rows = [...document.querySelectorAll<HTMLAnchorElement>('.side a[data-route]')];
+    expect(rows.map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'audit', 'settings']);
+    expect(rows.map((a) => [a.getAttribute('data-route'), a.querySelector('.nl')?.textContent])).toEqual(NAV.map((n) => [n.route, n.label]));
+    expect(NAV.map((n) => n.label).filter((l) => !NAMES.labels.includes(l)), 'labels no glossary row holds').toEqual([]);
+    expect([...document.querySelectorAll('.side [role=group] > .side-h')].map((x) => x.textContent)).toEqual([...new Set(NAV.map((n) => n.group))]);
+    expect(document.querySelector('[data-nav-new]')).toBeNull();
   });
 
   it('holds who you are in the User menu: profile, theme, Pacto mode and Connect an agent; Help sits in the top bar (#600 M16 phase 3, flow audit C12)', async () => {
@@ -117,11 +130,6 @@ describe('Frame', () => {
     expect(document.querySelector('a[data-route="home"]')!.getAttribute('aria-label')).toBe('Home, 21 things to do for the payments team');
     // the words on screen are words of that name, in order (WCAG 2.5.3 label in name): the count is its own word
     expect(document.querySelector('a[data-route="home"]')!.textContent!.trim()).toBe('Home 21');
-    expect([...document.querySelectorAll('.side [role=group] > .side-h')].map((x) => x.textContent)).toEqual(['Your work', 'Platform', 'Admin']);
-    expect([...document.querySelectorAll('.side a[data-route]')].map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
-    // cold test 17 C13: New service sits in Your work, opening the one builder Build's New service opens
-    const ns = document.querySelector<HTMLAnchorElement>('[data-nav-new="service"]')!;
-    expect([ns.closest('[role=group]')?.querySelector('.side-h')?.textContent, ns.getAttribute('href'), ns.textContent?.trim()]).toEqual(['Your work', '#/build/service', 'New service']);
     expect(document.querySelectorAll('.side .count').length, 'one badge, on Home').toBe(1);
     for (const gone of ['#live-toggle', '#connect-btn', '.side-foot', '#hint']) expect(document.querySelector(gone), gone).toBeNull();
     (document.querySelector('#user-btn') as HTMLButtonElement).click();
@@ -400,8 +408,6 @@ describe('Frame', () => {
       flushSync();
       expect(document.querySelectorAll('[data-who-loading]').length).toBe(1);
       expect(document.body.textContent).not.toMatch(/cannot tell who may act|nothing is offered/);
-      const door = document.querySelector('[data-nav-new="service"]')!;
-      expect(door.getAttribute('aria-disabled')).toBeNull();
       // Pacto stopped answering and this tab never read a person: the plain Menu, never a skeleton for ever
       frame.unreachable = true;
       flushSync();

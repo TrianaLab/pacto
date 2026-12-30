@@ -2,7 +2,7 @@
 import { drillKey } from './data/shell/home.ts';
 import { inTeamForm, sameTeam } from '../lib/team.ts';
 import { W } from './kit/words.ts';
-import type { PaletteItem } from './ui.svelte.ts';
+import { NAV, type PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, COMBINE, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref, DOOR_TITLE } from './kit/doors.ts';
@@ -27,10 +27,16 @@ export const opSaid = (id: string, label: string, x: string): string => OP_SAID[
 // the other words people use for a Stage operation
 const OP_WORDS: Record<string, string> = { promote: 'deliver release ship', restart: 'rollout redeploy bounce reboot', 'scale-override': 'replicas scale up scale down', 'rotate-secret': 'rotate secret credential password', pause: 'freeze hold stop deliveries pause promotions', resume: 'unfreeze resume', rollback: 'rollback undo revert previous version', 'break-glass': 'break glass breakglass emergency elevated access' };
 export const A = (t: string, h: string, s = '', pin = 0): PaletteItem => ({ k: 'Action', t, h, ...(s ? { s } : {}), ...(pin ? { pin } : {}) });
+const NAV_WORDS: Record<string, [words: string, pin?: number]> = {
+  home: ['home my work overview start page', 1], delivery: ['inbox approve decisions waiting confirm promote stage'], offerings: ['catalog what teams can add'],
+  build: ['new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1], metrics: ['stats verdicts cost run records dora mttr'],
+  audit: ['registry artifacts signatures history'], settings: ['installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'],
+};
 export const PAL_ACTIONS: PaletteItem[] = [
   // Build's three doors (maintainer, 2026-12-17): every older Build word below lands on one of them (BUILD_GOALS); a
   // door already a goal's start (a service, the platform) is that entry, so no address is listed twice
-  A('Go to Build', hrefFor('/build'), 'new block, environment, offering, golden path, gate, agent access, integration, interface, adapter, producer or catalog', 1),
+  // the sidebar's seven entries (ui.svelte.ts NAV, #706 4.1), each with the words people search it by
+  ...NAV.map((n) => A(`Go to ${n.label}`, hrefFor(n.route === 'home' ? '/' : `/${n.route}`), NAV_WORDS[n.route][0], NAV_WORDS[n.route][1])),
   A(`Build: ${DOOR_TITLE.catalog}`, doorOf('catalog').h, 'offer something to teams offerings golden paths templates add from a reference'),
   A(COMBINE.t, G.combine[1], `combine group bundle stack blocks ${COMBINE.ex}`),
   A('Start a new service', G.service[1], 'new service build a service create a service golden path template start data route certificate agent'), A('Create an offering', G.offer[1]), A('Create a golden path', G['golden-path'][1]), A('Add a gate on a step', G.gate[1], 'the platform path to production ladders gates release check release checks data sources agent permissions'),
@@ -71,12 +77,10 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database data box postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', hrefFor('/', { group: 'domain' }), 'services domains map list', 1), A('Home grouped by team', hrefFor('/', { group: 'team' }), 'owners teams who owns what', 1), A('Home grouped by environment', hrefFor('/', { group: 'env' }), 'environments clusters hub members', 1),
-  A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
   A('Home: everything', hrefFor('/', { show: 'all' }), 'overview fleet map platform'),
-  A('Go to Delivery', hrefFor('/delivery'), 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', hrefFor('/metrics'), 'stats verdicts cost run records dora mttr'),
   // R6-21 (RC15): a metric's name opens that metric's own records, never only the Metrics page
   A('Deploy frequency: the promotions', hrefFor('/metrics/runs', { metric: 'promotions' }), 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', hrefFor('/metrics/runs', { metric: 'leadTime' }), 'lead time dora'), A('Change failure rate: the changes that failed', hrefFor('/metrics/runs', { metric: 'changeFailures' }), 'change failure rate failed changes dora'),
-  A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
+  A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),

@@ -457,10 +457,8 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await expect(view(page).locator('[data-src-gap]'), 'the page says what you cannot see').toHaveText(/\S/);
     expect(pacto, 'plural subject, plural verb').not.toMatch(/\binstallations is\b/);
     expect(cloud, 'no chart value path in a sentence').not.toMatch(/\bcontroller\.[a-z]\w*/);
-    // the sidebar counts nothing: its dot shows only when a source the page names did not answer (#600 M16)
-    const down = /did not answer/.test((await view(page).locator('[data-src-gap]').textContent()) ?? '');
-    await expect(page.locator('#nav-src-down'), 'the dot shows only when a source the page names did not answer').toHaveCount(down ? 1 : 0);
-    await expect(page.locator('#side a[data-route="sources"]'), 'no count beside Data sources').not.toContainText(/\d+ of \d+/);
+    // #706 4.1: Data sources left the sidebar for Build > The platform, so the sidebar says nothing of them
+    await expect(page.locator('#side a[data-route="sources"], #nav-src-down')).toHaveCount(0);
   });
 });
 

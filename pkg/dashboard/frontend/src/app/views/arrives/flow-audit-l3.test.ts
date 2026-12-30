@@ -2,7 +2,6 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import ViewBuild from './ViewBuild.svelte';
-import CreateMenu from './CreateMenu.svelte';
 import ShareCatalog from './ShareCatalog.svelte';
 import Frame from '../../Frame.svelte';
 import ViewAddCluster from '../ops/ViewAddCluster.svelte';
@@ -38,18 +37,6 @@ describe('Build home', () => {
     expect(document.querySelector('[data-build-asks]')).toBeNull();
     expect(document.querySelector('.folds, details, [id^="audm-"]'), 'the Audit log section is drawn').not.toBeNull();
     expect(document.querySelector('[data-bk-share]')!.getAttribute('href')).toBe('#/build/registry?share=1');
-  });
-});
-
-describe('the Create menu (C2)', () => {
-  it('lists only what Build builds, under the names Build uses, and nothing that leaves Build', async () => {
-    apps.push(mount(CreateMenu, { target: document.body })); flushSync();
-    document.querySelector<HTMLButtonElement>('[data-createm]')!.click();
-    await settle();
-    const items = [...document.querySelectorAll('[role=menuitem] b')].map((b) => b.textContent);
-    expect(items, 'the three doors, under the names Build uses').toEqual([DOOR_TITLE.service, DOOR_TITLE.platform, DOOR_TITLE.catalog]);
-    for (const away of ['Connect a data source', 'Install a producer', 'Let agents act', 'Change settings', 'Create a service']) expect(items, away).not.toContain(away);
-    for (const a of document.querySelectorAll<HTMLAnchorElement>('[role=menuitem]')) expect(a.getAttribute('href'), a.textContent!).toMatch(/^#\/build/);
   });
 });
 

@@ -41,11 +41,12 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(page.getByText(/Pacto does not edit your workload: until the workload of payments-webhooks mounts .* reads POSTGRESQL_SSLROOTCERT and POSTGRESQL_TLS_URI/), 'an open to-do, never found no problem').toBeVisible({ timeout: 30_000 });
   });
 
-  test('[UC-SERVICE-BUILD] edge: r16 C15 Build leads with New service and an empty builder shows the starts in the main area', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] edge: #706 4.1 Build has no New service button, the A service door opens the builder and an empty builder shows the starts in the main area', async ({ page }) => {
     await open(page, '#/build');
-    await expect(view(page).locator('[data-bk-new="service"]')).toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-bk-door="service"]')).toBeVisible({ timeout: 30_000 });
+    await expect(view(page).locator('[data-bk-new]')).toHaveCount(0);
     await expect(view(page).locator('[data-bk-howorg] [data-bk-levels-intro]')).toBeHidden();
-    await view(page).locator('[data-bk-new="service"]').click(); await settled(page);
+    await view(page).locator('[data-bk-door="service"]').click(); await settled(page);
     await expect(view(page).locator('.cb-app.cb-picking .cb-side')).toContainText(/Which service\?|Start a new service/, { timeout: 30_000 }); // round 9: a builder with no service yet leads with the start
     await expect(view(page).locator('[data-cb-envsel]'), 'no environment to show before a service is picked').toHaveCount(0);
   });

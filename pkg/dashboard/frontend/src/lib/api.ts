@@ -603,6 +603,7 @@ client.use({
 export const api = {
   health: (): Promise<GetResponse<'/health'>> => unwrap(client.GET('/health')),
   capabilities: (): Promise<GetResponse<'/api/capabilities'>> => unwrap(client.GET('/api/capabilities')),
+  door: (query: { where?: string; budget?: number }): Promise<GetResponse<'/api/door'>> => unwrap(client.GET('/api/door', { params: { query } })),
   agentTools: (): Promise<GetResponse<'/api/agent-tools'>> => unwrap(client.GET('/api/agent-tools')),
   sources: (): Promise<GetResponse<'/api/sources'>> => unwrap(client.GET('/api/sources')),
   services: (): Promise<GetResponse<'/api/services'>> => unwrap(client.GET('/api/services')),

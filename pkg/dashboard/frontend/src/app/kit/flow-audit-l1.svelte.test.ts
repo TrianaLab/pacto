@@ -53,8 +53,11 @@ describe('the scope store (B2)', () => {
     expect(showCur()).toBe('orders');
     resetScope();
     expect(location.hash).toBe('#/?group=team');
+    // D12 (#706 4.1): a member of team platform reads everything by default
     scope.mine = [{ label: 'platform', key: 'team:platform' }];
-    expect(showCur()).toBe('platform (your team)');
+    expect(showCur()).toBe('Everything');
+    scope.mine = [{ label: 'orders', key: 'team:orders' }];
+    expect(showCur()).toBe('orders (your team)');
     at('#/?show=observed');
     resetScope();
     expect(location.hash, 'a map lens is no scope').toBe('#/?show=observed');

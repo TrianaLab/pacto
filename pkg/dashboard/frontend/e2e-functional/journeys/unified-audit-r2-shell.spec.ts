@@ -62,12 +62,14 @@ test.describe('UC-HOME', () => {
     await expect(page.locator('#home-lead')).toBeVisible();
   });
 
-  test('[UC-HOME] edge: R18-34 New service stays marked in the sidebar on the page it opens', async ({ page }) => {
+  test('[UC-HOME] edge: #706 4.1 the sidebar has seven entries and no New service; the new-service builder sits under Build', async ({ page }) => {
     await page.goto('?live=0#/');
     await settled(page);
-    await page.locator('[data-nav-new="service"]').click();
-    await expect(page.locator('[data-nav-new="service"]')).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('a[data-route="build"]')).not.toHaveAttribute('aria-current', /.+/);
+    await expect(page.locator('.side a[data-route]')).toHaveCount(7);
+    await expect(page.locator('[data-nav-new]')).toHaveCount(0);
+    await page.goto('?live=0#/build/service');
+    await settled(page);
+    await expect(page.locator('a[data-route="build"]')).toHaveAttribute('aria-current', 'true');
   });
 });
 

@@ -174,7 +174,7 @@ describe('unified audit round 1, U16: the palette answers every word a tester tr
     ['switch person', 'Switch person'], ['change failure rate', 'Change failure rate: the changes that failed'], ['deploy frequency', 'Deploy frequency: the promotions'], ['release check', 'Add a gate on a step'], ['undeclared', 'Services found running with no contract'],
     ['break glass', 'Emergency access'], ['restart orders', 'Restart orders in prod'], ['orders runtime', 'Runtime of orders'], ['add cache orders', 'Add a cache to orders'],
     // W20: a hyphen joins words either way, a kind word finds that kind, and a bare cache word leads with adding one
-    ['break-glass', 'Open settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
+    ['break-glass', 'Go to Settings'], ['payments team', 'payments'], ['cache', 'Add a cache to a service'],
   ])('%s finds %s', (q, want) => {
     const items = [...PAL_ACTIONS, ...PAL_SETTINGS, ...svcCommands('orders', true, { stage: true, frozen: false, env: 'prod' }), { k: 'Team', t: 'payments', h: '#/teams/payments' }];
     const { groups } = paletteGroups(q, items, [], () => []);

@@ -1,1 +1,0 @@
-var e={catalog:`What teams can use, as deep as you need:`,platform:`Where services run and under which rules.`,service:`Start a new service or change one.`};export{e as t};

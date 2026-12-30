@@ -2,7 +2,27 @@
   {
     "name": "Create a service",
     "door": "service",
-    "goal": "service"
+    "goal": "service",
+    "home": "first-run",
+    "page": "#/build/service",
+    "cli": "pacto init \u003cname\u003e"
+  },
+  {
+    "name": "Add Pacto to CI",
+    "home": "first-run",
+    "cli": "pacto ci init"
+  },
+  {
+    "name": "Invite a teammate",
+    "home": "first-run",
+    "page": "#/settings",
+    "cli": "pacto block plan settings --values settings.yaml"
+  },
+  {
+    "name": "Set a spending budget",
+    "home": "first-run",
+    "page": "#/settings?q=budget",
+    "cli": "pacto block plan settings --values settings.yaml"
   },
   {
     "name": "Offer to teams",

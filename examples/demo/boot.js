@@ -413,9 +413,10 @@
   // ?delay= ms (15000 by default, past the page's load bound) and ?state=error fails every read as a dropped connection.
   // A narrower ?statepath= (a regular expression over the API path) plays the state on the reads it matches only.
   // ?state=empty answers every read as an organization with nothing in it yet: each list in the answer empty and each
-  // count zero, so every route draws its empty state; who is looking, the session and the engine's health stay as they are.
+  // count zero, so every route draws its empty state; who is looking, the session and the engine's health stay as they are,
+  // and so do the starting points (GET /api/door), which an organization with nothing in it yet starts from (#706 5.2).
   var playState = ["empty", "loading", "error", "partial"].indexOf(DEMO_STATE) >= 0 ? DEMO_STATE : "";
-  var statePath = new RegExp(bootParam("statepath") || (playState === "empty" ? "^/api/(?!me$|session|auth|capabilities|health)" : "^/api/"));
+  var statePath = new RegExp(bootParam("statepath") || (playState === "empty" ? "^/api/(?!me$|session|auth|capabilities|health|door)" : "^/api/"));
   function emptied(v) {
     if (Array.isArray(v)) { return []; }
     if (typeof v === "number") { return 0; }

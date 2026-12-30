@@ -12,7 +12,12 @@ import { teamRef } from './acting.ts';
 import { isOwnerKey, sameTeam } from '../../lib/team.ts';
 import { EVERY_TEAM, type PageScope, type ViewScope } from '../data/fact.svelte.ts';
 import { saysOf } from '../data/facts.says.ts';
+import { PLATFORM } from '../../lib/session.svelte.ts';
 export { scope };
+// D12 (#706 4.1): the persona sets the default scope, never the layout. With no ?show=, a member of team platform reads
+// the whole fleet; anyone else reads their own team, and a reader with no team the whole fleet. A ?show= always wins.
+export const platformMember = () => scope.teams.some((t) => sameTeam(t, PLATFORM));
+const fleetByDefault = () => !scope.teams.length || platformMember();
 // ownerKey is the owner key a team label in ?show= names: one of the reader's own is the key /api/me paired it with (a
 // DRI's dri: included), a label that is already a key stays as it is, and any other team is named through the one team
 // normaliser (teamRef). RC38: the server matches a team key in every spelling (contract.SameOwnerKey), so team:commerce
@@ -40,16 +45,17 @@ export const SCOPE = {
     // R16 (rule 6): a fleet lens (its objects belong to no team) looks across everything, as its banner says (lensScope), so
     // the page's figures are the fleet's whatever ?show= still names
     if (pageOf(hereHash()) === '' && FLEET_LENSES.has(lensOf(new URLSearchParams(hereHash().split('?')[1] || '')))) return 'fleet';
-    const sh = showParam(); if (sh === 'all' || sh.split(',').every((v) => v.startsWith('inst:'))) return 'fleet'; if (sh && !sameTeam(sh, scope.teams[0])) return 'team'; /* R5-18: ?show=<your team> is the default scope */
-    return scope.teams.length ? 'me' : 'fleet';
+    const sh = showParam(); if (sh === 'all' || (sh && sh.split(',').every((v) => v.startsWith('inst:')))) return 'fleet';
+    if (sh) return sameTeam(sh, scope.teams[0]) ? 'me' : 'team'; /* R5-18: ?show=<your team> reads as your team */
+    return fleetByDefault() ? 'fleet' : 'me';
   },
 };
 const meTeams = () => scope.teams.slice(0, 1);
 export function inScope(v: { team?: string }) { const s = SCOPE.get(); if (s === 'fleet') return true; const ts = s === 'me' ? meTeams() : showParam() ? showParam().split(',').filter((x) => !x.startsWith('inst:')) : scope.teams; return ts.some((t) => sameTeam(t, v.team)); }
 // R5-18: ?show=<your team> reads as the default does, "payments (your team)"
-export function showCur() { const sh = showParam(); const mine = scope.teams; const L = sh.split(',').filter(Boolean).map((v) => v.replace(/^inst:/, '')).map((v) => (sameTeam(v, mine[0]) ? `${v} (your team)` : v)); return sh === 'all' || (!sh && !mine.length) ? 'Everything' : L.length ? (L.length <= 2 ? L.join(', ') : `${L.slice(0, 2).join(', ')} and more`) : `${mine[0]} (your team)`; }
+export function showCur() { const sh = showParam(); const mine = scope.teams; const L = sh.split(',').filter(Boolean).map((v) => v.replace(/^inst:/, '')).map((v) => (sameTeam(v, mine[0]) ? `${v} (your team)` : v)); return sh === 'all' || (!sh && fleetByDefault()) ? 'Everything' : L.length ? (L.length <= 2 ? L.join(', ') : `${L.slice(0, 2).join(', ')} and more`) : `${mine[0]} (your team)`; }
 // the teams Showing names, as its label says: the teams picked, else your team, else none (everything)
-export const showTeams = () => { const sh = showParam(); return sh === 'all' ? [] : sh ? sh.split(',').filter((v) => v && !v.startsWith('inst:')) : scope.teams.slice(0, 1); };
+export const showTeams = () => { const sh = showParam(); return sh === 'all' ? [] : sh ? sh.split(',').filter((v) => v && !v.startsWith('inst:')) : fleetByDefault() ? [] : scope.teams.slice(0, 1); };
 export const scopeLabel = () => { const s = SCOPE.get(); return s === 'fleet' ? 'Showing everything' : s === 'me' ? `Showing ${meTeams()[0] || 'your team'}` : `Showing ${showCur()}`; };
 
 // The scope a read asks for, always as owner keys: the reader's team (the "me" is the first of their teams, not

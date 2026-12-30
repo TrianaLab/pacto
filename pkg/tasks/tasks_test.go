@@ -399,3 +399,24 @@ func TestFamilyModesNameEveryServer(t *testing.T) {
 		}
 	}
 }
+
+// TestFirstRunSteps (#706 4.1, 5.2): Home's first-run state lists the steps
+// of an empty or small fleet, each a registry row with a CLI command or a
+// docs page, so CLI help, MCP and docs say the same words; and the four the
+// spec names are there, in order.
+func TestFirstRunSteps(t *testing.T) {
+	var names []string
+	for _, s := range FirstRunSteps() {
+		names = append(names, s.Name)
+		if s.CLI == "" && s.Docs == "" {
+			t.Errorf("first-run step %q names neither a CLI command nor a docs page", s.Name)
+		}
+		if s.Page == "" && s.CLI == "" {
+			t.Errorf("first-run step %q has no dashboard page and no command to show", s.Name)
+		}
+	}
+	want := []string{"Create a service", "Add Pacto to CI", "Invite a teammate", "Set a spending budget"}
+	if strings.Join(names, ",") != strings.Join(want, ",") {
+		t.Errorf("first-run steps %v, want %v", names, want)
+	}
+}

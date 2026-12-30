@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { guardLeave, leaveAsk, route, pageKey, samePage, viewKey, appHref, AREAS, REDIRECTS, type Area } from './router.ts';
-import { navKey } from './ui.svelte.ts';
+import { navKey, NAV } from './ui.svelte.ts';
 
 const PORTED = { ...AREAS };
 
@@ -51,7 +51,7 @@ describe('the port router', () => {
 
   it('lands every old #/fleet address on the page that serves it now', () => {
     for (const [from, to] of [['#/fleet/targets/t1', '#/targets/t1'], ['#/fleet/people/alice', '#/people/alice'], ['#/fleet/clusters/eu', '#/clusters/eu'],
-      ['#/fleet/repositories/r', '#/repositories/r'], ['#/fleet/feed', '#/audit'], ['#/fleet/owners/payments', '#/teams/payments'], ['#/fleet/impact?old=a', '#/'], ['#/fleet/impact?svc=pay&old=a', '#/services/pay/changes?old=a'], ['#/fleet/revisions/x', '#/'], ['#/fleet/environments/e', '#/']])
+      ['#/fleet/repositories/r', '#/repositories/r'], ['#/fleet/feed', '#/audit'], ['#/fleet/owners/payments', '#/teams/payments'], ['#/fleet/impact?old=a', '#/changes?old=a'], ['#/fleet/impact?svc=pay&old=a', '#/services/pay/changes?old=a'], ['#/fleet/revisions/x', '#/'], ['#/fleet/environments/e', '#/']])
       expect(route(from), from).toEqual({ kind: 'redirect', to });
   });
 
@@ -124,7 +124,7 @@ describe('the port router', () => {
 // The route inventory (#600 M16 phase 3): every page sits under a visible nav item, every link the code writes lands on
 // a page, and every deleted address lands on the live page that answers it now.
 const ROOT = join(process.cwd(), 'src/app');
-const sidebar = [...readFileSync(join(ROOT, 'Frame.svelte'), 'utf8').matchAll(/<a [^>]*href="#\/[^"]*" data-route="([a-z-]+)"/g)].map((m) => m[1]);
+const sidebar = NAV.map((n) => n.route);
 // where an address finally lands: a page of an area, or 'missing'
 const land = (h: string): string => {
   let r = route(h);
@@ -135,7 +135,7 @@ const land = (h: string): string => {
 // The deleted addresses and the live page each lands on now.
 const DELETED: [from: string, to: string][] = [
   ['#/graph', '#/'], ['#/graph?group=team', '#/?group=team'], ['#/feed', '#/audit'], ['#/welcome', '#/'], ['#/me', '#/'], ['#/glossary', '#/?glossary=1'],
-  ['#/changes', '#/'], ['#/changes?svc=payments', '#/services/payments/changes'], ['#/changes?service=payments', '#/services/payments/changes'],
+  ['#/changes?svc=payments', '#/services/payments/changes'], ['#/changes?service=payments', '#/services/payments/changes'],
   ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'],
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
@@ -178,9 +178,18 @@ function written(): [file: string, href: string][] {
 }
 
 describe('the route inventory (#600 M16 phase 3)', () => {
-  it('puts every area under a visible nav item: the sidebar has three groups and eight items', () => {
-    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
+  it('puts every area under a visible nav item: the sidebar has seven items (#706 4.1)', () => {
+    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'audit', 'settings']);
     for (const k of Object.keys(AREAS)) expect(sidebar, `#/${k} lights a nav item`).toContain(navKey('/' + k.replace(/\*/g, 'x') + (k ? '/x' : '')));
+  });
+
+  // #706 4.1: #/changes with no service opens the changes area's service picker, never Home; a pick lands on the Changes tab
+  it('opens #/changes on the service picker of the changes area', async () => {
+    const r = route('#/changes');
+    expect(r.kind).toBe('area');
+    const { pages } = await import('./views/changes/area.ts');
+    const at = r as Extract<typeof r, { kind: 'area' }>;
+    expect(pages.find((p) => p.match(at.route))?.view).toBe((await import('./views/changes/SvcChanges.svelte')).default);
   });
 
   it('lands every deleted address on the live page that answers it, in one step', () => {
@@ -212,13 +221,13 @@ describe('the route inventory (#600 M16 phase 3)', () => {
 describe('the section of a page', () => {
   it('is the same in the sidebar and the breadcrumb', async () => {
     const { navKey } = await import('./ui.svelte.ts');
-    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'sources']);
+    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'build']);
     const { mount, unmount, flushSync } = await import('svelte');
     const { default: Crumb } = await import('./kit/Crumb.svelte');
     location.hash = '#/clusters/c1';
     const app = mount(Crumb, { target: document.body, props: { parts: [['c1']] } });
     flushSync();
-    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Data sources', 'c1']);
+    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Build', 'c1']);
     unmount(app); document.body.innerHTML = '';
   });
 });

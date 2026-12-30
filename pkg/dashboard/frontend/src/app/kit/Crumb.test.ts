@@ -37,10 +37,11 @@ it('every registered route: the kept query round-trips, and a page is never its 
   }
 });
 
-it('a not-found object under Data sources goes back to Data sources, never Home', () => {
+// #706 4.1, D13: Data sources sit under Build (The platform), as the sidebar marks them
+it('a not-found object under Data sources goes back to Build, never Home', () => {
   go('#/clusters/nope');
   app = mount(NotFound, { target: document.body, props: { kind: 'Cluster', name: 'nope' } });
   flushSync();
   const back = [...document.querySelectorAll('[data-notfound] a')].find((a) => /^Back to/.test(a.textContent ?? ''));
-  expect(back?.textContent).toBe('Back to Data sources');
+  expect(back?.textContent).toBe('Back to Build');
 });

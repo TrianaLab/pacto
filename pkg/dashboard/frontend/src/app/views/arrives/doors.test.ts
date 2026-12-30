@@ -10,7 +10,6 @@ import { CF_GOALS, CF_FLOWS, cfGoalHref } from '../../data/api/arrives.ts';
 import { PAL_ACTIONS } from '../../palette.ts';
 import { route } from '../../router.ts';
 import ViewBuild from './ViewBuild.svelte';
-import CreateMenu from './CreateMenu.svelte';
 import BuildCatalog from './BuildCatalog.svelte';
 
 let app: ReturnType<typeof mount> | undefined;
@@ -105,17 +104,6 @@ it('draws the three doors on Build, the levels once under How Build is organised
   expect([...document.querySelectorAll('.bk-job > .more')].map((x) => x.textContent).join(' ')).not.toMatch(/down to producer|Levels 2 to 5/);
   expect(document.querySelectorAll('[data-bk-count]')).toHaveLength(0); // one figure, one place: the catalog counts them
   expect(document.querySelector('[data-createm]')).toBeNull();
-});
-
-it('opens a Create menu of the three doors, and nothing that leaves Build (flow audit C2)', async () => {
-  app = mount(CreateMenu, { target: document.body });
-  flushSync();
-  (document.querySelector('[data-createm]') as HTMLButtonElement).click();
-  flushSync(); await tick();
-  expect([...document.querySelectorAll('[role=menuitem]')].map((x) => x.getAttribute('href'))).toEqual([BUILD_DOORS[0].h, '#/build/path', '#/build/catalog']);
-  // V30: no door's line ends on a bare colon: one that says "Go as deep as you need:" names the levels it opens
-  for (const x of document.querySelectorAll('[role=menuitem] .more')) expect(x.textContent?.trim(), x.textContent ?? '').not.toMatch(/:$/);
-  expect(document.querySelector('[data-create-door="catalog"]')?.textContent).toContain(BUILD_LEVELS.slice(1).map(([n]) => n).join(', '));
 });
 
 // the palette keys its rows by address: a door that is also a goal's start is one entry, so no group lists an address twice

@@ -23,6 +23,8 @@ export const TEXT_KINDS: Record<TextKind, string> = {
 // why included). Each is the route's measured words (2026-12-30) with a tenth of headroom, so a page that grows past its
 // diet fails under every fixture, never only under the busiest one; a route or fixture not named here holds to
 // ROUTE_WORDS. Lower a budget when a page loses words; raise one only with the words it adds justified.
+// Home's empty budgets carry the first-run state (#706 4.1, 5.2, W2 P1): the four first-run steps and the three starting
+// points with their estimates, about 35 words, less the pillars, the platform blocks strip and the zero figures it removed.
 export const ROUTE_WORDS = 400;
 export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'audit': { default: 490, scale1000: 490, empty: 100, long: 490 },
@@ -52,12 +54,12 @@ export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'golden-path': { default: 300, scale1000: 300, empty: 40, long: 300 },
   'golden-paths': { default: 200, scale1000: 200, empty: 120, long: 200 },
   'graph': { default: 120, scale1000: 120, empty: 50, long: 120 },
-  'home': { default: 210, scale1000: 210, empty: 140, long: 210 },
+  'home': { default: 210, scale1000: 210, empty: 155, long: 210 },
   'home-drill': { default: 10, scale1000: 10, empty: 10, long: 10 },
-  'home-env': { default: 210, scale1000: 210, empty: 130, long: 210 },
-  'home-externals': { default: 230, scale1000: 230, empty: 160, long: 230 },
+  'home-env': { default: 210, scale1000: 210, empty: 150, long: 210 },
+  'home-externals': { default: 230, scale1000: 230, empty: 175, long: 230 },
   'home-security': { default: 620, scale1000: 600, empty: 350, long: 620 },
-  'home-team': { default: 200, scale1000: 200, empty: 120, long: 200 },
+  'home-team': { default: 200, scale1000: 200, empty: 135, long: 200 },
   'metrics': { default: 390, scale1000: 390, empty: 540, long: 390 },
   'metrics-runs': { default: 510, scale1000: 510, empty: 110, long: 510 },
   'offering': { default: 260, scale1000: 220, empty: 30, long: 220 },
@@ -105,8 +107,8 @@ export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'x-gp-step3': { default: 120, scale1000: 120, empty: 130, long: 120 },
   'x-gp-step4': { default: 120, scale1000: 120, empty: 130, long: 120 },
   'x-home-inferred': { default: 500, scale1000: 480, empty: 270, long: 500 },
-  'x-home-scope': { default: 210, scale1000: 210, empty: 140, long: 210 },
-  'x-home-scope-team': { default: 200, scale1000: 200, empty: 120, long: 200 },
+  'x-home-scope': { default: 210, scale1000: 210, empty: 155, long: 210 },
+  'x-home-scope-team': { default: 200, scale1000: 200, empty: 135, long: 200 },
   'x-metrics-cost': { default: 170, scale1000: 170, empty: 80, long: 170 },
   'x-metrics-runs': { default: 310, scale1000: 310, empty: 90, long: 310 },
   'x-my-requests': { default: 270, scale1000: 270, empty: 40, long: 270 },

@@ -4,7 +4,7 @@ import { api, type FeedAnswer } from '../../../lib/api.ts';
 import { resetCore } from '../core.ts';
 import { appHref as hrefOf } from '../../router.ts';
 import { readTeams } from './fleet.ts';
-import { scopeQuery, homeExtra, readBlocks, decisionAction, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
+import { scopeQuery, homeExtra, decisionAction, problemsOf, drillItems, installPalette, stageItems, advisoryItems, acceptPlan, acceptConfirm, teamRows, unownedOf, listPage, drillNeighborhood, drillEntAttention, itemPk, paletteItem } from './home.ts';
 import { palette } from '../../ui.svelte.ts';
 import { dimOf } from './findings.ts';
 import { scope } from '../../kit/scope.ts';
@@ -48,7 +48,7 @@ describe('home data: sections', () => {
 
   it('answers null for every section a host does not serve, never zero', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ inflight: null, externals: null, teams: [], clusters: null, done: null, installations: null, sec: null });
+    expect(await homeExtra('2026-11-22T09:40:00Z')).toEqual({ externals: null, teams: [], done: null, installations: null, sec: null });
   });
   it('reads an as-of time that does not parse as now, never throwing', async () => {
     for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetEntities', 'fleetClusters', 'fleetOverview'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
@@ -74,22 +74,6 @@ describe('home data: sections', () => {
     expect(ex).toMatchObject({ done: null, externals: null });
   });
 
-  it('counts Build\'s offerings and golden paths from the server\'s totals, with no offering detail read', async () => {
-    location.hash = '#/?show=all';
-    const detail = vi.spyOn(api, 'fleetEntityDetail').mockRejectedValue(new Error('not asked'));
-    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => {
-      const r = q as { kinds?: string[]; declaration?: string; template?: string };
-      if (r.template === 'only') return { entities: [{}], total: 200, inferredTemplates: { items: [], total: 7, completeness: 'complete' } } as never;
-      // 150 inferred, 40 of them accepted: past one page of 100, the server's tally is the count
-      if (r.kinds?.[0] === 'offering' && r.declaration === 'inferred') return { entities: [{ inferredOffering: {} }], total: 150, aggregate: { acceptedOfferings: 40 } } as never;
-      if (r.kinds?.[0] === 'offering') return { entities: [{}], total: 300 } as never;
-      return { entities: [], total: 0 } as never;
-    });
-    for (const k of ['deliveryInflight', 'stats', 'fleetFeed', 'fleetClusters', 'fleetOverview', 'fleetStatus', 'deliveryEnvironments'] as const) vi.spyOn(api, k).mockRejectedValue(new Error('404'));
-    const blocks = await readBlocks();
-    expect(detail).not.toHaveBeenCalled();
-    expect(blocks?.filter((b) => b.t === 'Offerings' || b.t === 'Golden paths')).toEqual([{ t: 'Offerings', found: true }, { t: 'Golden paths', found: true }]);
-  });
 
   it('labels a decision by its operation type, never by how a change ended', () => {
     expect(decisionAction('delivery.pacto.trianalab.io/promote'), 'plain words, never confirm placement (cold test 2, M14)').toBe('Promote');

@@ -209,17 +209,30 @@ export function titleFromPage() {
   if (h) document.title = tabTitle(h.innerText ?? h.textContent);
 }
 
+// The sidebar (#706 4.1): seven entries, mapped to See, Gate and Deliver, in the one order every surface lists them. Frame,
+// the shortcuts dialog, views.yaml and the palette read NAV; each label is a glossary dashboard label (kit/names.test.ts).
+export type NavGroup = 'See' | 'Gate and deliver' | 'Add and build' | 'Admin';
+export const NAV: readonly { route: string; label: string; group: NavGroup }[] = [
+  { route: 'home', label: 'Home', group: 'See' },
+  { route: 'delivery', label: 'Delivery', group: 'Gate and deliver' },
+  { route: 'offerings', label: 'Offerings', group: 'Add and build' },
+  { route: 'build', label: 'Build', group: 'Add and build' },
+  { route: 'metrics', label: 'Metrics', group: 'Admin' },
+  { route: 'audit', label: 'Audit log', group: 'Admin' },
+  { route: 'settings', label: 'Settings', group: 'Admin' },
+];
 // Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
-// Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).
-const NAV: Record<string, string> = {
+// Stage under Delivery, a golden path under Offerings; the platform's objects, data sources, clusters and repositories
+// included, under Build, whose The platform door links them).
+const SECTION_OF: Record<string, string> = {
   services: 'home', teams: 'home', owners: 'home', domains: 'home', externals: 'home', people: 'home', targets: 'home', changes: 'home', vulnerabilities: 'home',
-  'golden-paths': 'offerings', interfaces: 'build', adapters: 'build', stages: 'delivery', clusters: 'sources', repositories: 'sources',
+  'golden-paths': 'offerings', interfaces: 'build', adapters: 'build', stages: 'delivery', sources: 'build', clusters: 'build', repositories: 'build',
 };
 // the sidebar's sections by their key, as the breadcrumb names them: both derive a page's section from navKey
-export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: 'Delivery', offerings: 'Offerings', build: 'Build', metrics: 'Metrics', sources: 'Data sources', audit: 'Audit log', settings: 'Settings' };
+export const SECTION_LABEL: Record<string, string> = Object.fromEntries(NAV.map((n) => [n.route, n.label]));
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
-  return s ? (NAV[s] ?? s) : 'home';
+  return s ? (SECTION_OF[s] ?? s) : 'home';
 }
 // routeTitle (R11-35, RC74): a page's title and trail (a part's link is a path: RenderView builds it with hrefFor) from its route record alone, the same in every state (a failed read
 // keeps "Decision payments-1-8-0" under Delivery, never "Delivery" over "Delivery"): the object the address names, by the

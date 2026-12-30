@@ -20,18 +20,20 @@ import { serveFacts, settle } from '../../data/facts.testkit.ts';
 // the queue beside the map draws the attention model; here the store holds what the test's answers say, and nothing
 // reads it again behind the test's back
 vi.mock('../../data/attention.svelte.ts', async (orig) => ({ ...(await orig<typeof import('../../data/attention.svelte.ts')>()), refreshAttention: vi.fn(async () => {}) }));
-const seed = (a: ProductAttentionList, x: HomeExtra) => {
+// the decisions the attention model's Decide part is seeded with, beside Home's own extra reads
+type Extra = HomeExtra & { inflight?: { decisions: { name: string; title: string; service: string; mayDecide: boolean }[] } | null };
+const seed = (a: ProductAttentionList, x: Extra) => {
   att.acted = [];
   att.input = servedAll({ agent: false, label: 'the payments team', findings: a.items ?? [], waits: [], drafts: [], ciGap: null,
-    decisions: decisionsOf(x.inflight && { decisions: x.inflight.decisions.map((d) => ({ namespace: 'pacto-delivery', name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: 'staging verified' })) as never }, null),
+    decisions: decisionsOf(x.inflight ? { decisions: x.inflight.decisions.map((d) => ({ namespace: 'pacto-delivery', name: d.name, service: d.service, stage: 'production', type: 'delivery.pacto.trianalab.io/promote', mayDecide: d.mayDecide, question: 'staging verified' })) as never } : null, null),
     known: { decide: !!x.inflight, fix: true } });
 };
 
-const none: HomeExtra = { inflight: null, externals: null, teams: [], clusters: null };
-const full: HomeExtra = {
+const none: Extra = { inflight: null, externals: null, teams: [] };
+const full: Extra = {
   inflight: { decisions: [{ name: 'payments-promote-2', title: 'Promote payments 2.0.0 to production', service: 'payments', mayDecide: true }] },
   externals: { rows: [{ key: 'external:stripe', label: 'stripe', href: '#/externals/stripe', consumers: 4, owner: '', unclaimed: true }] },
-  teams: ['payments'], clusters: null,
+  teams: ['payments'],
 };
 
 const meta = (completeness: string) => ({ schemaVersion: 'v1', snapshotId: 's1', asOf: '2026-11-22T09:40:00Z', completeness }) as never;
@@ -61,11 +63,13 @@ describe('Home', () => {
   };
 
   // one figure, one place (2026-12-29): the header links to Data sources, the home of how many did not answer, with no number
-  it('says data sources did not answer, linked to Data sources, so the sidebar dot has its words (cold test 3, M21)', async () => {
+  it('says data sources did not answer in the watch strip, linked to Data sources with no number (cold test 3, M21)', async () => {
     const { frame } = await import('../../data/frame.svelte.ts');
     frame.sources = { current: 10, total: 12, down: 2 };
     try {
+      serveFacts({ 'sources.down': { total: 2, known: true, rows: ['a', 'b'], unit: 'data source' } });
       show(mapAnswer('s1', {} as never), attention());
+      await settle();
       const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
       expect(a.textContent).toBe('Some data sources did not answer');
       expect(a.getAttribute('href')).toBe('#/sources');
@@ -86,13 +90,11 @@ describe('Home', () => {
     expect(document.querySelector('.purpose')).toBeNull();
   });
 
-  it('keeps the full-screen header to the tally alone, so the map is the screen tall', async () => {
-    const { frame } = await import('../../data/frame.svelte.ts');
-    frame.sources = { current: 10, total: 12, down: 2, affects: ['workloads'] } as never;
-    try {
-      show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
-      expect(document.querySelector('[data-src-tally]')!.textContent).toBe('Some data sources did not answer');
-    } finally { frame.sources = null; }
+  it('keeps the full-screen map to the map alone: no watch strip and no first-run state', async () => {
+    serveFacts({ 'sources.down': { total: 2, known: true, rows: ['a', 'b'], unit: 'data source' }, 'services.declared': { total: 0, known: true, rows: [], unit: 'service' } });
+    show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
+    await settle();
+    expect(document.querySelector('[data-home-block="watch"], [data-home-block="first-run"]')).toBeNull();
   });
 
   it('r4 M1: paints before the lead, folds and closing line read, then fills them in', async () => {
@@ -112,7 +114,7 @@ describe('Home', () => {
   it('fills the tiles, the answer and the rail from the server', async () => {
     const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
     // services is the declared and inferred services in scope (RC12), the outside systems their own figure
-    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), 'services.error': svc(1), 'services.warning': svc(2), match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
+    serveFacts({ services: svc(12), 'services.declared': svc(10), 'services.inferred': svc(2), 'services.external': svc(3), 'services.error': svc(1), 'services.warning': svc(2), 'sources.down': { total: 0, known: true, rows: [], unit: 'data source' }, match: { total: 0, known: true, rows: [], unit: 'percent', value: 87 }, complete: { total: 0, known: true, rows: [], unit: 'percent', value: 40 } });
     const items = [{ fixKey: 'checks:orders:runtime', severity: 'error', category: 'non-compliant', summary: 'runtime check fails', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
     show(mapAnswer('s1', { match: { percent: 87, coverage: 60, completeness: 'complete', services: { matched: 8, expectedOnly: 1, observedOnly: 0, insufficient: 1 } } as never, totals: { services: 12, inferred: 2, externals: 3, groups: 2, folded: 0, ribbons: 0, targets: 0 }, knowledge: { contractCompleteness: { judged: 10, fullyDescribed: 4, unknown: 0, mostMissing: [{ section: 'configuration', count: 3 }, { section: 'readiness', count: 2 }] } } as never }), attention({ items, severities: { errors: 1, warnings: 2, infos: 0, unknown: 0 }, categories: [{ category: 'non-compliant', count: 3 }] }));
     await settle();
@@ -122,7 +124,8 @@ describe('Home', () => {
     expect([svcs.get('from'), svcs.get('fl')]).toEqual(['#/', 'Home']);
     expect(document.querySelector('#tiles [data-kf-metrics]')?.textContent).not.toMatch(/\d/);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
-    expect(document.querySelector('#answer')?.textContent).toMatch(/^1 service has an error and 2 services a warning/);
+    // the team's watch strip draws Home's own figures as FactFigs (one figure, one place)
+    expect([...document.querySelectorAll('[data-home-block="watch"] [data-watch]')].map((x) => x.textContent?.trim())).toEqual(['1 service with an error', '2 services with a warning']);
     // the problems beside the drawing
     expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
   });
@@ -144,8 +147,8 @@ describe('Home', () => {
     serveFacts({ match: pct, complete: pct });
     show(mapAnswer('s1', { match: undefined }), attention({ meta: meta('partial') }));
     await settle();
-    expect(document.querySelector('#answer')?.textContent).not.toMatch(/All clear/);
-    expect(document.querySelector('#answer')?.textContent).toMatch(/unknown/);
+    expect(document.querySelector('[data-home-block="watch"]')?.textContent).not.toMatch(/All clear/);
+    expect(document.querySelector('[data-watch="services.error"]')?.textContent).toMatch(/unknown/);
   });
 
   it('draws the full-screen map on #/?full=1 with its title and exit button', async () => {
@@ -155,14 +158,14 @@ describe('Home', () => {
     expect(document.body.classList.contains('fs')).toBe(true);
   });
 
-  it('leads with the headline, the to do list and the key figures above the drawing and the installations, and closes on one line', async () => {
+  it('leads with the headline, the to do list and the key figures above the drawing, and closes on one line', async () => {
     // the headline is the served todo.view of the scope (pkg/facts: Decide + Fix + Review), as GET /api/facts answers it
     // the External systems fold lists a page of the served services.external rows, dressed by the externals read
     serveFacts({ 'metric.breaking': { total: 2, known: true, rows: ['a', 'b'], unit: 'breaking change' }, 'todo.view': { total: 1, known: true, rows: ['pacto-delivery/payments-promote-2'], unit: 'to-do' }, 'services.external': { total: 1, known: true, rows: ['external:stripe'], unit: 'outside system' } });
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
-    // the platform blocks are read after the page draws: unknown once their reads fail, never zero
-    await vi.waitFor(() => expect(h2().slice(0, 3)).toEqual(['Installations', 'Your platform blocks unknown', 'To do']));
+    // #706 4.1: Home is the promise, the map, To decide and one next action; no platform blocks strip or pillars
+    await vi.waitFor(() => expect(h2()[0]).toEqual('To do'));
     // one total on the page: the headline; no Now strip, no second count, no stats strip
     await settle();
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
@@ -367,16 +370,9 @@ describe('Home', () => {
     expect(location.hash).toBe('#/?group=domain&domain=commerce');
     vi.restoreAllMocks();
   });
-  it('ends the whole fleet on the pillars with their links and More details, and Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
+  it('Both stays pressed under ?show=all, whose click keeps the scope (R7-01)', () => {
     const items = [{ fixKey: 'range:orders', severity: 'warning', category: 'out-of-range', summary: 'calls ledger outside its range', service: 'orders', entity: { key: 'service:orders', kind: 'service', label: 'orders', href: '/fleet/services/orders' } }] as never;
-    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', { ...full, clusters: { hub: 'hub', pending: 'ap-dev' } });
-    const links = Object.fromEntries([...document.querySelectorAll('#below a')].map((a) => [a.textContent, a.getAttribute('href')]));
-    expect(links['Compare revisions']).toBe('#/services/orders/changes');
-    expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
-    expect(links['Decide in Delivery']).toBe('#/delivery');
-    expect(links['Review']).toBe('#/build/catalog?open=bring-in');
-    expect(links['Approve']).toBe('#/sources/add-cluster?cl=ap-dev');
-    expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
+    show(mapAnswer(), attention({ items }), '#/?show=all&lens=security', full);
     // the security lens lists only the services whose running revision carries an open advisory: none read is none
     expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);
     const both = document.querySelector('#seg-lens [data-v="both"]') as HTMLButtonElement;
@@ -428,5 +424,78 @@ describe('Home', () => {
       show(mapAnswer(), attention(), '#/', { ...full, done: [{ t: 'requested payments', at: '2026-11-22T08:10:00Z' }] });
       expect(document.querySelector('#me-queue .mq-done > summary')?.textContent).toBe('Done today');
     } finally { scope.mine = []; }
+  });
+
+  // D12 (#706 4.1): the persona sets the default scope and the watched facts, never the layout: Home draws the same blocks
+  // for any reader's teams, with or without ?show= (a property over generated team sets)
+  it('draws the same blocks for every persona and scope', async () => {
+    const blocks = () => [...document.querySelectorAll('[data-home-block]')].map((x) => x.getAttribute('data-home-block'));
+    const svc = (total: number) => ({ total, known: true, rows: [], unit: 'service' });
+    const POOL = ['platform', 'payments', 'orders', 'a'.repeat(200)];
+    let seen: string | null = null;
+    for (let i = 0; i < 24; i++) {
+      const teams = POOL.filter((_, j) => (i >> j) & 1);
+      for (const hash of ['#/', '#/?show=all', '#/?show=orders']) {
+        serveFacts({ 'services.declared': svc(40) });
+        scope.mine = teams.map((t) => ({ label: t, key: t }));
+        show(mapAnswer(), attention(), hash, full);
+        await settle();
+        const b = JSON.stringify(blocks());
+        expect(b, `${teams.join(',')} ${hash}`).toBe(seen ?? b);
+        seen = b;
+        unmount(app!); app = undefined; document.body.innerHTML = '';
+      }
+    }
+    scope.mine = [];
+    expect(JSON.parse(seen!)).toEqual(['watch', 'map']);
+  });
+
+  it('watches the platform facts for a member of team platform, as links to their homes with no number', async () => {
+    serveFacts({ 'sources.down': { total: 0, known: true, rows: [], unit: 'data source' }, 'drafts.review': { total: 3, known: true, rows: ['a', 'b', 'c'], unit: 'draft' }, 'offerings.notAvailable': { total: 0, known: true, rows: [], unit: 'offering' }, 'services.declared': { total: 40, known: true, rows: [], unit: 'service' } });
+    scope.mine = [{ label: 'platform', key: 'team:platform' }];
+    try {
+      show(mapAnswer(), attention(), '#/', full);
+      await settle();
+      const w = [...document.querySelectorAll<HTMLAnchorElement>('[data-home-block="watch"] a')].map((a) => [a.textContent, a.getAttribute('href')]);
+      expect(w).toEqual([['Drafts to review', '#/build']]);
+      expect(document.querySelector('[data-home-block="watch"]')?.textContent).not.toMatch(/\d/);
+    } finally { scope.mine = []; }
+  });
+
+  // spec 5.2: an empty or small fleet draws the first-run state: the registry's steps and the three starting points, each with
+  // its estimate and its one command, under the spending budget; its first step is the one primary while nothing waits
+  it('draws the first-run steps and the starting points for an empty fleet, with one primary next action', async () => {
+    resetCore();
+    serveFacts({ 'services.declared': { total: 0, known: true, rows: [], unit: 'service' } });
+    vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ kind: 'settings', name: 'pacto', values: { budget: { monthly: 20 } } }] } as never);
+    const est = (monthly: number, unknown?: string[]) => ({ currency: 'USD', monthly, ...(unknown ? { unknown } : {}) });
+    vi.spyOn(api, 'door').mockResolvedValue([
+      { where: 'laptop', budget: 20, currency: 'USD', doors: [{ start: 'laptop', estimate: est(0), primary: 'pacto init my-service --from http-postgres --owner my-team' }] },
+      { where: 'free-cloud', budget: 20, currency: 'USD', doors: [{ start: 'free-cloud', target: 'oracle', estimate: est(0), primary: 'pacto bootstrap oracle --plan plan.json' }] },
+      { where: 'credits', budget: 20, currency: 'USD', doors: [{ start: 'credits', estimate: est(0, ['the managed cluster']), primary: 'pacto export helm -o pacto-installation' }] },
+    ] as never);
+    show(mapAnswer(), attention(), '#/', none);
+    await settle(); await settle();
+    const fr = document.querySelector('[data-home-block="first-run"]')!;
+    expect(fr.querySelector('[data-fr-step="Set a spending budget"] [data-fr-budget]')).not.toBeNull();
+    expect([...fr.querySelectorAll('[data-fr-step]')].map((x) => x.getAttribute('data-fr-step'))).toEqual(['Create a service', 'Add Pacto to CI', 'Invite a teammate', 'Set a spending budget']);
+    expect([...fr.querySelectorAll('[data-fr-door]')].map((x) => x.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      'Laptop pacto init my-service --from http-postgres --owner my-team 0 USD/month', 'Free cloud pacto bootstrap oracle --plan plan.json 0 USD/month', 'Credits pacto export helm -o pacto-installation cost unknown']);
+    expect(fr.querySelector('[data-fr-budget]')?.textContent).toBe('20 USD/month');
+    expect(document.querySelectorAll('#v-overview .btn.primary, body > .page .btn.primary, [data-home-block] .btn.primary').length, 'one primary next action').toBe(1);
+    expect(fr.querySelector('.btn.primary')?.getAttribute('href')).toBe('#/build/service');
+    vi.restoreAllMocks();
+  });
+
+  it('reads the starting points as unknown when the door read fails, never as none', async () => {
+    resetCore();
+    serveFacts({ 'services.declared': { total: 1, known: true, rows: [], unit: 'service' } });
+    vi.spyOn(api, 'blockList').mockRejectedValue(new Error('500'));
+    vi.spyOn(api, 'door').mockRejectedValue(new Error('404'));
+    show(mapAnswer(), attention(), '#/', none);
+    await settle(); await settle();
+    expect(document.querySelector('[data-fr-doors-unknown]')).not.toBeNull();
+    expect(document.querySelector('[data-fr-budget]')?.textContent).toBe('not set');
+    vi.restoreAllMocks();
   });
 });

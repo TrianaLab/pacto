@@ -466,6 +466,7 @@
 - id: changes-tab
   concept: "What a change breaks, on a service"
   name: Changes tab
+  dashboard: [Changes]
   retired:
     - id: change-analysis
       word: '\bChange analysis\b'
@@ -761,6 +762,7 @@
   concept: "The money limit a small installation sets, reserved before it ships"
   name: spending budget
   glossary: spending-budget
+  dashboard: [Set a spending budget]
 
 - id: bootstrap
   concept: "From nothing to a Pacto installation, from a signed recipe"
@@ -772,6 +774,12 @@
   concept: "Where a person begins with Pacto: laptop, free cloud or credits"
   name: starting point
   glossary: starting-point
+  dashboard: [Laptop, Free cloud, Credits]
+
+- id: invite
+  concept: "Asking a person to sign in and decide with you"
+  name: invite
+  dashboard: [Invite a teammate]
 
 - id: profile
   concept: "What Pacto may write: observe, govern or platform"
