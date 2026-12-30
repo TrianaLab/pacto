@@ -35,6 +35,15 @@ it('the first load imports statically no module the app loads with import(), and
   expect(bad, 'load it through import() (kit/Chunk for a part that draws) everywhere, or nowhere').toEqual([]);
 });
 
+// what the entry module loads beside the first load holds the page's one busy signal until it lands (data/core loading):
+// a reader that waits for the page to settle (the facts walk, the crawl) never reads it before its post-processors run
+export const unheld = (src: string) => [...src.matchAll(/(?<!loading\()\bimport\(\s*['"][^'"]+['"]\s*\)/g)].map((m) => m[0]);
+it('every module the entry loads beside the first load holds the busy signal while it loads', () => {
+  const entry = join(ROOT, (readFileSync(join(ROOT, 'index.html'), 'utf8').match(/<script[^>]*type="module"[^>]*src="\/([^"]+)"/) ?? [])[1] ?? '');
+  expect(unheld(readFileSync(entry, 'utf8')), 'wrap it in loading() from data/core').toEqual([]);
+  expect(unheld("void loading(import('./a').then(f));\nvoid import('./b').then(g);"), 'the scan finds a bare one').toEqual(["import('./b')"]);
+});
+
 it('the scan finds a lazily loaded module and a view in the static closure, and passes one only loaded lazily', () => {
   const SHELL = 'frame' + '.svelte'; // a component, named by its kind (built so no path literal stands in this test)
   const src: Record<string, string> = {

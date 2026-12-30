@@ -10,8 +10,10 @@
   import { frame, sharedMode } from './data/frame.svelte.ts';
   // the attention model loads beside the first load (TestFirstLoadBudget): the badge waits for it, as it waits for its read
   let A = $state<typeof import('./data/attention.svelte.ts')>();
-  void import('./data/attention.svelte.ts').then((m) => (A = m));
+  // its first read is part of the load: the busy signal holds until the badge's model has answered once
+  void loading(import('./data/attention.svelte.ts').then((m) => { A = m; return gated ? undefined : m.refreshAttention(); }));
   import { fact } from './data/fact.svelte.ts';
+  import { loading } from './data/core.ts';
   import { live } from '../lib/live.svelte.ts';
   // the sign-in screen draws only on a shared dashboard before sign-in: its chunk stays out of the first load's budget
   const SIGN_IN = () => import('./SignIn.svelte');

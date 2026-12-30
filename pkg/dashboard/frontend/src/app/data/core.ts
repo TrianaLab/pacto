@@ -20,6 +20,9 @@ const asking = new Set<Promise<unknown>>();
 { const g = globalThis as { __pactoFactsHooks?: Set<{ busy: () => boolean; answers: () => unknown[]; said: () => unknown[] }>; __pactoFactsBusy?: () => boolean };
   (g.__pactoFactsHooks ??= new Set()).add({ busy: () => asking.size > 0, answers: () => [], said: () => [] });
   g.__pactoFactsBusy ??= () => [...g.__pactoFactsHooks!].some((h) => h.busy()); }
+// loading: a module the first load leaves out (kit/post, the attention model; dialogs.lazy.arch.test.ts) holds the same
+// busy signal until it lands, so no reader takes the page as settled before its post-processors or its badge have run
+export const loading = <T>(p: Promise<T>): Promise<T> => { asking.add(p); const done = () => { asking.delete(p); }; p.then(done, done); return p; };
 const clear = (hard = false, moved = false) => {
   if (moved) { for (const [k, p] of cache) if (!asking.has(p)) cache.delete(k); } else cache.clear();
   for (const f of cleared) f(hard, moved);
