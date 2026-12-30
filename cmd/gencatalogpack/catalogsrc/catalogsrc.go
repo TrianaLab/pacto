@@ -39,6 +39,8 @@ type Source struct {
 	Dir     string  `yaml:"-"`
 	Name    string  `yaml:"name"`
 	Entries []Entry `yaml:"entries"`
+	// Warnings are what Load read under an older name, once each.
+	Warnings []string `yaml:"-"`
 }
 
 // Entry is one entry of the tree: its name and kind as in the pack, the
@@ -54,7 +56,8 @@ type Entry struct {
 	Adapter   string `yaml:"adapter,omitempty"`
 }
 
-// Load reads dir/catalog.yaml strictly.
+// Load reads dir/catalog.yaml strictly; an entry kind under an older name
+// reads as its kind now (catalogpack.Kind), each warning once in Warnings.
 func Load(dir string) (*Source, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "catalog.yaml"))
 	if err != nil {
@@ -65,6 +68,12 @@ func Load(dir string) (*Source, error) {
 	s := &Source{Dir: dir}
 	if err := dec.Decode(s); err != nil {
 		return nil, fmt.Errorf("reading %s/catalog.yaml: %w", dir, err)
+	}
+	for i := range s.Entries {
+		var w string
+		if s.Entries[i].Kind, w = catalogpack.Kind(s.Entries[i].Kind); w != "" && !slices.Contains(s.Warnings, w) {
+			s.Warnings = append(s.Warnings, w)
+		}
 	}
 	return s, nil
 }
@@ -87,7 +96,39 @@ func Repo(base string, e Entry) string {
 // order: an entry is built after every entry it may reference (an adapter
 // its interface, an offering its interface and adapters, a golden path its
 // offerings and interfaces).
-var bundleKinds = []string{catalogpack.KindInterface, catalogpack.KindAdapter, catalogpack.KindOffering, catalogpack.KindTemplate}
+var bundleKinds = []string{catalogpack.KindInterface, catalogpack.KindAdapter, catalogpack.KindOffering, catalogpack.KindGoldenPath}
+
+// Declarations are the gate and ladder entries: each one document's values,
+// which an installation publishes as its own gate or path to production.
+func (s *Source) Declarations() []Entry {
+	var out []Entry
+	for _, e := range s.Entries {
+		if catalogpack.Declaration(e.Kind) {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Declaration is the values file of the gate or ladder entry e
+// (<path>/gate.yaml or <path>/ladder.yaml), checked against the document
+// of the block kind it is published as.
+func (s *Source) Declaration(ctx context.Context, e Entry) ([]byte, error) {
+	raw, err := os.ReadFile(filepath.Join(s.dir(e), e.Kind+".yaml"))
+	if err != nil {
+		return nil, err
+	}
+	var values map[string]any
+	if err := yaml.Unmarshal(raw, &values); err != nil {
+		return nil, fmt.Errorf("%s %s: %w", e.Kind, e.Name, err)
+	}
+	kind, _ := app.CatalogBlockKind(e.Kind)
+	var errs []error
+	for _, r := range block.CheckDocument(ctx, block.DocumentOf(kind), values) {
+		errs = append(errs, fmt.Errorf("%s %s: %s [%s] %s", e.Kind, e.Name, r.Path, r.Code, r.Message))
+	}
+	return raw, errors.Join(errs...)
+}
 
 // Bundles are the entries that hold a Pacto bundle, in build order.
 func (s *Source) Bundles() []Entry {
@@ -145,6 +186,11 @@ func (s *Source) Validate(ctx context.Context) error {
 			errs = append(errs, fmt.Errorf("%s: %s [%s] %s", e.Name, v.Path, v.Code, v.Message))
 		}
 	}
+	for _, e := range s.Declarations() {
+		if _, err := s.Declaration(ctx, e); err != nil {
+			errs = append(errs, err)
+		}
+	}
 	return errors.Join(append(errs, s.Layout(ctx))...)
 }
 
@@ -167,7 +213,7 @@ type store struct{ s *Source }
 
 func (st store) Pull(ctx context.Context, ref string) (*contract.Bundle, error) {
 	e, tag, digest, ok := st.s.entryAt(ref)
-	if !ok || e.Kind == catalogpack.KindPackage || (tag != "" && tag != e.Version) {
+	if !ok || e.Kind == catalogpack.KindPackage || catalogpack.Declaration(e.Kind) || (tag != "" && tag != e.Version) {
 		return nil, &oci.ArtifactNotFoundError{Ref: ref}
 	}
 	b, err := st.s.Bundle(ctx, e)
@@ -189,7 +235,7 @@ func (st store) Resolve(ctx context.Context, ref string) (string, error) {
 }
 
 func (st store) ListTags(_ context.Context, repo string) ([]string, error) {
-	if e, _, _, ok := st.s.entryAt(repo); ok && e.Kind != catalogpack.KindPackage {
+	if e, _, _, ok := st.s.entryAt(repo); ok && e.Kind != catalogpack.KindPackage && !catalogpack.Declaration(e.Kind) {
 		return []string{e.Version}, nil
 	}
 	return nil, &oci.ArtifactNotFoundError{Ref: repo}
@@ -200,12 +246,14 @@ func (store) Push(context.Context, string, *contract.Bundle) (string, error) {
 }
 
 // Built is a pack built for base: the pack itself, each bundle as it is
-// pushed (golden paths with their references pinned) and each package's
-// built xpkg file, keyed by the entry's pack path.
+// pushed (golden paths with their references pinned), each package's
+// built xpkg file and each gate's and ladder's values, keyed by the
+// entry's pack path.
 type Built struct {
-	Pack     catalogpack.Pack
-	Bundles  map[string]*contract.Bundle
-	Packages map[string]string
+	Pack         catalogpack.Pack
+	Bundles      map[string]*contract.Bundle
+	Packages     map[string]string
+	Declarations map[string][]byte
 }
 
 // XpkgBuilder builds the Crossplane package in dir into the file out.
@@ -232,7 +280,7 @@ func (s *Source) Build(ctx context.Context, base, version, out string, xpkg Xpkg
 	if err := s.Validate(ctx); err != nil {
 		return nil, err
 	}
-	b := &Built{Pack: catalogpack.Pack{Name: s.Name, Version: version}, Bundles: map[string]*contract.Bundle{}, Packages: map[string]string{}}
+	b := &Built{Pack: catalogpack.Pack{Name: s.Name, Version: version}, Bundles: map[string]*contract.Bundle{}, Packages: map[string]string{}, Declarations: map[string][]byte{}}
 	digests := map[string]string{} // by pack path
 	pkgs, err := s.packageOrder()
 	if err != nil {
@@ -260,6 +308,16 @@ func (s *Source) Build(ctx context.Context, base, version, out string, xpkg Xpkg
 		b.Bundles[e.PackPath()] = bundle
 		pe := e.packEntry()
 		pe.Ref, pe.References = Repo(base, e)+"@"+d, refs
+		b.Pack.Entries = append(b.Pack.Entries, pe)
+	}
+	for _, e := range s.Declarations() {
+		values, err := s.Declaration(ctx, e)
+		if err != nil {
+			return nil, err
+		}
+		b.Declarations[e.PackPath()] = values
+		pe := e.packEntry()
+		pe.Ref = Repo(base, e) + "@" + catalogpack.DeclarationArtifact(values).ManifestDesc.Digest.String()
 		b.Pack.Entries = append(b.Pack.Entries, pe)
 	}
 	return b, b.Pack.Validate()
@@ -349,7 +407,7 @@ func (b *Built) Test(ctx context.Context, render block.RenderFunc) ([]block.Repo
 	var reports []block.Report
 	var errs []error
 	for _, e := range b.Pack.Entries {
-		if e.Kind == catalogpack.KindPackage {
+		if e.Kind == catalogpack.KindPackage || catalogpack.Declaration(e.Kind) {
 			continue
 		}
 		rep := k.Test(ctx, block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}, block.TestOptions{})
@@ -373,7 +431,7 @@ type builtStore struct{ b *Built }
 func (st builtStore) entry(ref string) (catalogpack.Entry, bool) {
 	repo, tag, digest := contract.SplitOCIRef(contract.TrimOCIScheme(ref))
 	for _, e := range st.b.Pack.Entries {
-		if e.Kind != catalogpack.KindPackage && e.Repo() == repo && (tag == "" || tag == e.Version) && (digest == "" || digest == e.Digest()) {
+		if e.Kind != catalogpack.KindPackage && !catalogpack.Declaration(e.Kind) && e.Repo() == repo && (tag == "" || tag == e.Version) && (digest == "" || digest == e.Digest()) {
 			return e, true
 		}
 	}

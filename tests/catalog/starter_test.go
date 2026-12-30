@@ -381,7 +381,7 @@ func TestCatalogHasNoCredentials(t *testing.T) {
 // (KB-S8-1), which the block suite renders at each variable's bounds.
 func TestGoldenPathsDeclareReadiness(t *testing.T) {
 	s := source(t)
-	paths := entries(s, catalogpack.KindTemplate)
+	paths := entries(s, catalogpack.KindGoldenPath)
 	if len(paths) == 0 {
 		t.Fatal("the tree holds no golden path")
 	}
@@ -419,7 +419,7 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 		listed[e.Path] = true
 	}
 	var dirs []string
-	for _, glob := range []string{"offerings/*", "templates/*", "crossplane/*", "interfaces/*", "adapters/*/*", "adapters/*/*/crossplane"} {
+	for _, glob := range []string{"offerings/*", "golden-paths/*", "crossplane/*", "interfaces/*", "adapters/*/*", "adapters/*/*/crossplane", "gates/*", "ladders/*"} {
 		found, _ := filepath.Glob(filepath.Join(tree, glob))
 		for _, d := range found {
 			rel, _ := filepath.Rel(tree, d)
@@ -455,8 +455,8 @@ func TestCatalogManifestListsEveryEntry(t *testing.T) {
 			t.Errorf("%s: published at %s", e.Name, e.Ref)
 		}
 	}
-	if kinds[catalogpack.KindOffering] != 18 || kinds[catalogpack.KindTemplate] != 5 || kinds[catalogpack.KindPackage] != 47 ||
-		kinds[catalogpack.KindInterface] != 18 || kinds[catalogpack.KindAdapter] != 29 || p.Name != "starter-catalog" {
+	if kinds[catalogpack.KindOffering] != 18 || kinds[catalogpack.KindGoldenPath] != 5 || kinds[catalogpack.KindPackage] != 47 ||
+		kinds[catalogpack.KindInterface] != 18 || kinds[catalogpack.KindAdapter] != 29 || kinds[catalogpack.KindGate] != 4 || kinds[catalogpack.KindLadder] != 1 || p.Name != "starter-catalog" {
 		t.Fatalf("pack %s lists %v", p.Name, kinds)
 	}
 	// A golden path names each canonical interface it consumes (MQ1) at
@@ -480,7 +480,7 @@ func TestGoldenPathsValidateAgainstPack(t *testing.T) {
 	if err := s.Validate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	for _, e := range entries(s, catalogpack.KindTemplate) {
+	for _, e := range entries(s, catalogpack.KindGoldenPath) {
 		r, err := s.Check(t.Context(), e, true)
 		if err != nil || !r.Valid {
 			t.Fatalf("%s: %v %v", e.Name, err, r.Errors)

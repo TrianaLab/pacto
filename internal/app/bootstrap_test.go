@@ -111,7 +111,7 @@ func TestLaptopPrimaryIsAWorkingInitFrom(t *testing.T) {
 	e.svc.sys.publishRegistry = func() publish.Registry { return starterHome{e.reg, e.host + "/vendor/starter-catalog"} }
 	src := e.host + "/vendor/catalog/" + from + "@" + e.pg
 	e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "5.0.0", Entries: []catalogpack.Entry{
-		{Name: from, Kind: catalogpack.KindTemplate, Ref: src, Version: "1.2.0"}}}, e.vendor)
+		{Name: from, Kind: catalogpack.KindGoldenPath, Ref: src, Version: "1.2.0"}}}, e.vendor)
 	got, err := e.svc.starterTemplate(e.ctx(t), from)
 	if want := "oci://" + e.host + "/vendor/catalog/" + from + ":1.2.0@" + e.pg; err != nil || got != want {
 		t.Fatalf("--from %s: %q %v, want %q", from, got, err, want)
@@ -136,7 +136,7 @@ func TestStarterEntryDevBuildHintPerFlag(t *testing.T) {
 		"--from":   "--from oci://<repository>:<version>@sha256:...",
 		"--recipe": "--recipe <repository>:<version>@sha256:...",
 	} {
-		_, err := NewService(nil, nil).starterEntry(t.Context(), catalogpack.KindTemplate, "x", flag)
+		_, err := NewService(nil, nil).starterEntry(t.Context(), catalogpack.KindGoldenPath, "x", flag)
 		var r *refusal.Refusal
 		if !errors.As(err, &r) || r.Code != refusal.ArgumentInvalid || !strings.HasSuffix(r.Message, want) {
 			t.Fatalf("%s: %v, want suffix %q", flag, err, want)

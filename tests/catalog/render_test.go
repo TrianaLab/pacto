@@ -60,7 +60,7 @@ func TestGencatalogpackRunsRender(t *testing.T) {
 		switch kind := entryKind(src, repo); {
 		case kind == catalogpack.KindAdapter:
 			continue // the kit's render leg, through the real renderer
-		case kind == catalogpack.KindTemplate || kind == catalogpack.KindInterface:
+		case kind == catalogpack.KindGoldenPath || kind == catalogpack.KindInterface:
 			want = block.VerdictNotApplicable // no adapter renders it
 		case implementing(t, dir, src, repo):
 			want = block.VerdictNotRun

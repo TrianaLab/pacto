@@ -364,11 +364,11 @@ func pushServices(ctx context.Context, registry, installKey, dir string) error {
 	return nil
 }
 
-// Platform documents the seed declares beside the catalog, so every kind a
-// help example plans has a block to plan against (unified audit V22): the
-// platform map with its ladder, the approval gate on its production step,
-// the Stage that promotes payments-webhooks to production and the
-// placement of staging.
+// Platform documents a help example plans against (unified audit V22): the
+// path to production with its ladder and the approval gate on its production
+// step, which the starter import publishes from the catalog's ladder and
+// gate entries, and the Stage that promotes payments-webhooks to
+// production and the placement of staging, which the seed declares.
 const (
 	SeedLadder    = "default"
 	SeedGate      = "approval"
@@ -376,27 +376,12 @@ const (
 	SeedPlacement = "staging"
 )
 
-// seedDocs are the seeded documents by kind and name.
+// seedDocs are the documents the seed declares beside the catalog, by kind
+// and name.
 var seedDocs = []struct {
 	kind         block.Kind
 	name, values string
 }{
-	{block.KindPolicy, SeedGate, "type: approval\napprovers: [\"team:platform\"]\n"},
-	{block.KindLadder, SeedLadder, `environments:
-  - name: staging
-    offerings: [postgresql, cache, bucket, queue, http-route, certificate, backup, gateway]
-  - name: production
-    upstreams: [staging]
-    offerings: [postgresql, cache, bucket, queue, http-route, certificate, backup, gateway]
-ladders:
-  - name: default
-    path: [staging, production]
-    gates:
-      staging>production: [approval]
-assignments:
-  - ladder: default
-    default: true
-`},
 	{block.KindStage, SeedStage, `namespace: payments
 spec:
   service: {name: payments-webhooks}
@@ -559,7 +544,7 @@ func pushStarter(ctx context.Context, host, dir, out, vendorKey string) (string,
 	reg := publish.NewClient(kc, host)
 	c := oci.NewClient(kc, oci.WithInsecureRegistries(host))
 	for _, e := range b.Pack.Entries {
-		err = errors.Join(err, pushEntry(ctx, c, reg, b, e), publish.SignDigest(ctx, reg, signer, e.Repo(), e.Digest()))
+		err = errors.Join(err, b.PushEntry(ctx, c, reg, e), publish.SignDigest(ctx, reg, signer, e.Repo(), e.Digest()))
 		if p, ok := proofs[e.Name]; ok && e.Kind == catalogpack.KindAdapter {
 			err = errors.Join(err, publish.AttachConformance(ctx, reg, signer, e.Repo(), e.Digest(), p))
 		}
@@ -573,20 +558,4 @@ func pushStarter(ctx context.Context, host, dir, out, vendorKey string) (string,
 	digest := art.ManifestDesc.Digest.String()
 	return at, errors.Join(err, ocireferrer.Push(ctx, r, art), reg.Tag(ctx, packRepo, digest, b.Pack.Version),
 		publish.SignDigest(ctx, reg, signer, packRepo, digest))
-}
-
-// pushEntry pushes the built entry e by digest and tags its version.
-func pushEntry(ctx context.Context, c *oci.Client, reg publish.Registry, b *catalogsrc.Built, e catalogpack.Entry) error {
-	if e.Kind != catalogpack.KindPackage {
-		_, err := c.Push(ctx, e.Repo()+":"+e.Version, b.Bundles[e.Path()])
-		return err
-	}
-	img, err := tarball.ImageFromPath(b.Packages[e.Path()], nil)
-	if err == nil {
-		_, err = reg.Write(ctx, e.Repo(), img)
-	}
-	if err == nil {
-		err = reg.Tag(ctx, e.Repo(), e.Digest(), e.Version)
-	}
-	return err
 }

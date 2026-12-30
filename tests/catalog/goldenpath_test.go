@@ -44,7 +44,7 @@ const goldenPathGoldens = "testdata/goldenpath"
 // under testdata/goldenpath (UPDATE_GOLDEN=1 rewrites them).
 func TestStarterGoldenPathsStart(t *testing.T) {
 	s := source(t)
-	for _, e := range entries(s, catalogpack.KindTemplate) {
+	for _, e := range entries(s, catalogpack.KindGoldenPath) {
 		from := filepath.Join(tree, e.Path)
 		c := bundleDir(t, from)
 		vars := jsonDoc(t, filepath.Join(from, block.VariablesFile))
@@ -102,7 +102,7 @@ func TestStarterGoldenPathsStart(t *testing.T) {
 // (ParameterOutOfRange).
 func TestStarterGoldenPathVariableRefusals(t *testing.T) {
 	s := source(t)
-	for _, e := range entries(s, catalogpack.KindTemplate) {
+	for _, e := range entries(s, catalogpack.KindGoldenPath) {
 		from := filepath.Join(tree, e.Path)
 		vars := jsonDoc(t, filepath.Join(from, block.VariablesFile))
 		skeleton := "" // a path with no skeletons (shared-gateway) starts without one
@@ -308,7 +308,7 @@ func (ts treeStore) ResolveBundle(ctx context.Context, ref string) (*contract.Bu
 }
 
 // stackDir is the observability-stack golden path's folder.
-var stackDir = filepath.Join(tree, "templates", "observability-stack")
+var stackDir = filepath.Join(tree, "golden-paths", "observability-stack")
 
 // stackPlan is the provision plan of the observability-stack golden path's
 // contract in env, each configuration served by the starter offering of

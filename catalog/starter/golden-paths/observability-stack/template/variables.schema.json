@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "observability-stack variables",
+  "description": "The values a stack service created from the observability-stack golden path chooses.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "size": {
+      "type": "string",
+      "description": "How much the stack holds in production.",
+      "enum": ["small", "medium", "large"],
+      "default": "medium",
+      "x-pacto-tier": "tunable",
+      "x-pacto-renders": ["environments/production.yaml#/lgtm/size"]
+    },
+    "gateway": {
+      "type": "string",
+      "description": "The gateway service whose listeners carry the stack's routes and whose address its DNS records point at: a gateway created from the shared-gateway golden path, or one of your own.",
+      "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$",
+      "maxLength": 63,
+      "default": "shared-gateway",
+      "x-pacto-tier": "contract",
+      "x-pacto-renders": ["pacto.yaml#/configurations/4/values/gateway", "pacto.yaml#/configurations/5/values/gateway", "pacto.yaml#/configurations/8/values/gateway", "pacto.yaml#/configurations/9/values/gateway"]
+    }
+  }
+}

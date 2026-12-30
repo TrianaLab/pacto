@@ -139,7 +139,7 @@ func (s *Service) starterTemplate(ctx context.Context, from string) (string, err
 	if _, err := os.Stat(abs); !errors.Is(err, fs.ErrNotExist) {
 		return from, nil
 	}
-	r, err := s.starterEntry(ctx, catalogpack.KindTemplate, from, "--from")
+	r, err := s.starterEntry(ctx, catalogpack.KindGoldenPath, from, "--from")
 	if err != nil {
 		return "", err
 	}

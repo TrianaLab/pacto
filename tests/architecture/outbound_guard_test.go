@@ -24,7 +24,7 @@ import (
 // plan's listed registry exception and builds no request of its own beyond the
 // probes listed below.
 var outboundFetches = map[string]string{
-	"catalog/starter/templates/agent-service/skeletons/go/main.go": "golden-path skeleton copied into the person's own service; it is that service's code, never run by Pacto",
+	"catalog/starter/golden-paths/agent-service/skeletons/go/main.go": "golden-path skeleton copied into the person's own service; it is that service's code, never run by Pacto",
 
 	"integrations/kubernetes/internal/crossplaneadapter/runner.go": "posts evidence to the adapter's --evidence-url the installer sets; 30 s client timeout, error body capped at 512 B",
 	"integrations/kubernetes/internal/delivery/cdevents.go":        "posts a CDEvent to the --cdevents-sink the installer sets; eventPostDeadline bounds every post",
@@ -70,8 +70,8 @@ var outboundFetches = map[string]string{
 // one process-wide client with no timeout that follows any redirect, so every
 // other fetch uses a client of its own.
 var defaultClientAllowed = map[string]string{
-	"catalog/starter/templates/agent-service/skeletons/go/main.go": "golden-path skeleton copied into the person's own service, never run by Pacto",
-	"pkg/ocireferrer/probe.go":                                     "mirrors the ORAS auth.Client fallback for a nil Client, so the /v2/ probe sends what the registry client sends (registry exception)",
+	"catalog/starter/golden-paths/agent-service/skeletons/go/main.go": "golden-path skeleton copied into the person's own service, never run by Pacto",
+	"pkg/ocireferrer/probe.go":                                        "mirrors the ORAS auth.Client fallback for a nil Client, so the /v2/ probe sends what the registry client sends (registry exception)",
 }
 
 // outboundUses parses one Go file and reports whether it builds an outbound

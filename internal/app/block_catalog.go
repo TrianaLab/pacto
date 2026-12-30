@@ -161,7 +161,11 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	for _, cfg := range configs {
 		_ = enc.Encode(cfg)
 	}
-	return block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes()), Notes: notes}, d, nil
+	out := block.Plan{Name: pack.Name, Declarations: buf.Bytes(), IntentDigest: digest.Of(buf.Bytes()), Notes: notes}
+	for _, w := range pack.Warnings {
+		out.Notes = append(out.Notes, block.Note{Path: "start.catalog", Message: "the catalog " + doc.Catalog + " is read as written before the rename: " + w})
+	}
+	return out, d, nil
 }
 
 // importEntries judges every entry of pack as an import does: its signer
@@ -184,6 +188,12 @@ func (pl catalogPlanner) importEntries(ctx context.Context, pack catalogpack.Pac
 	ctx = WithBlockCaller(ctx, caller)
 	for _, e := range pack.Entries {
 		ref := block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}
+		if kind, ok := declarationKinds[e.Kind]; ok { // values, no bundle: its signer alone is judged
+			if _, _, r := pl.s.importSigner(ctx, ref, kind); r != nil {
+				return []refusal.Refusal{*r}
+			}
+			continue
+		}
 		kind, ok := catalogKinds[e.Kind]
 		if !ok { // a package: Decode admits no other kind
 			kind = block.KindProducer
@@ -325,6 +335,9 @@ func catalogPublishers(src RunTrust) []block.Publisher {
 // so a newer pack lands its new versions beside the ones you hold, rewritten
 // when a bundle (an offering, an adapter or a golden path) references other entries, else copied.
 func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, registry string, rewrite bool) (catalogRow, error) {
+	if catalogpack.Declaration(e.Kind) {
+		return pl.planDeclaration(ctx, e, registry)
+	}
 	target := targetRepo(registry, e)
 	row := catalogRow{Name: e.Name, Kind: e.Kind, Source: e.Ref, Target: target + ":" + e.Version, Action: catalogCopy, Origin: block.OriginCatalog}
 	tags, err := pl.s.env().publishRegistry().Tags(ctx, target)
@@ -341,6 +354,75 @@ func (pl catalogPlanner) planEntry(ctx context.Context, e catalogpack.Entry, reg
 		row.Reason = "keeps the publisher signature"
 	}
 	return row, nil
+}
+
+// declarationStore is where the gate or ladder entry e is published under
+// registry: the gate of its name, or the path to production.
+func declarationStore(registry string, e catalogpack.Entry) declStore {
+	if e.Kind == catalogpack.KindLadder {
+		return ladderStore(registry)
+	}
+	return gateStore(registry, e.Name)
+}
+
+// planDeclaration decides a gate or ladder entry: kept when registry has
+// a gate of its name, or a path to production (the platform's own wins, as
+// an offering's does), else published as the installation's own on its
+// starter import. A person's own copy skips it: a gate and the platform
+// map are a person's to publish, in a plan of their own. An unreadable
+// declaration is refused, never read as none.
+func (pl catalogPlanner) planDeclaration(ctx context.Context, e catalogpack.Entry, registry string) (catalogRow, error) {
+	st := declarationStore(registry, e)
+	what := map[string]string{catalogpack.KindGate: "gate", catalogpack.KindLadder: "path to production"}[e.Kind]
+	row := catalogRow{Name: e.Name, Kind: e.Kind, Source: e.Ref, Target: st.repo, Action: catalogCopy, Origin: block.OriginCatalog,
+		Reason: "published as your own " + what + ", signed by the installation"}
+	values, _, err := pl.s.readDeclaration(ctx, st, "")
+	switch {
+	case err != nil:
+		return row, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the "+st.what()+" in "+st.repo+": "+err.Error())
+	case len(values) > 0:
+		row.Action, row.Reason = catalogKeep, "exists (yours): never overwritten"
+	case !BlockCallerOf(ctx).StarterImport:
+		row.Action, row.Reason = catalogSkip, "not copied: a person publishes the "+what+" in a plan of its own (pacto block plan "+string(declarationKinds[e.Kind])+"/"+e.Name+")"
+	}
+	return row, nil
+}
+
+// publishDeclaration publishes the values of the gate or ladder entry e,
+// read from the pack at its digest, as the first declaration of its store
+// under d's registry, signed with the installation key of its starter
+// import (the only plan that copies one).
+func (pl catalogPlanner) publishDeclaration(ctx context.Context, d catalogDraft, e catalogpack.Entry, a block.Approval) (CatalogPublished, error) {
+	st := declarationStore(d.registry, e)
+	done := CatalogPublished{Name: e.Name, Action: catalogCopy, Target: st.repo}
+	reg := pl.s.env().publishRegistry()
+	head, err := reg.Head(ctx, e.Ref)
+	var raw []byte
+	if err == nil && head == nil {
+		err = errors.New("not found")
+	}
+	if err == nil {
+		raw, _, err = reg.Layer(ctx, e.Repo(), e.Digest())
+	}
+	if err == nil && head.ArtifactType != catalogpack.DeclarationType {
+		err = errors.New("its artifact type is " + cmp.Or(head.ArtifactType, "none") + ", not " + catalogpack.DeclarationType)
+	}
+	var values map[string]any
+	if err == nil {
+		err = yaml.Unmarshal(raw, &values)
+	}
+	if err != nil {
+		return done, refusal.New(refusal.RegistryUnreadable, e.Ref, "reading the "+e.Kind+" "+e.Ref+": "+err.Error())
+	}
+	plan := DocumentPlan{}
+	if _, plan.Base, err = pl.s.readDeclaration(ctx, st, ""); err != nil {
+		return done, refusal.New(refusal.RegistryUnreadable, st.repo, "reading the "+st.what()+" in "+st.repo+": "+err.Error())
+	}
+	ref, err := pl.s.publishDeclaration(ctx, st, values, plan, a)
+	if err == nil {
+		done.Target = ref.Repo + ":" + ref.Version + "@" + ref.Digest
+	}
+	return done, err
 }
 
 // skipUnpinnable turns into skip every bundle that would be rewritten
@@ -511,6 +593,16 @@ func (pl catalogPlanner) Publish(ctx context.Context, p block.Plan, a block.Appr
 	d.landed = map[string]string{}
 	for _, i := range referencedFirst(d.pack) {
 		e := d.pack.Entries[i]
+		if catalogpack.Declaration(e.Kind) {
+			done := CatalogPublished{Name: e.Name, Action: d.rows[i].Action, Target: d.rows[i].Target}
+			if d.rows[i].Action == catalogCopy {
+				if done, err = pl.publishDeclaration(ctx, d, e, a); err != nil {
+					return block.Ref{}, err
+				}
+			}
+			got.Catalog = append(got.Catalog, done)
+			continue
+		}
 		done, err := pl.publishEntry(ctx, d, e, d.rows[i].Action, signer)
 		if err == nil && d.rows[i].Action == catalogCopy {
 			err = pl.recordUnsigned(ctx, d, e, a)
@@ -745,7 +837,7 @@ func packTarget(d catalogDraft, from catalogpack.Entry, ref string) string {
 // stays the canonical interface a consumer references (MQ1) and the
 // platform map resolves to the offering of each environment.
 func pinsCopy(from, to catalogpack.Entry) bool {
-	return from.Kind != catalogpack.KindTemplate || to.Kind != catalogpack.KindInterface
+	return from.Kind != catalogpack.KindGoldenPath || to.Kind != catalogpack.KindInterface
 }
 
 // pinsCopies says e references an entry of pack it pins to its copy.

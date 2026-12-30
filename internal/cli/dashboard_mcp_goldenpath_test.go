@@ -58,7 +58,7 @@ func renderDashboardTrust(t *testing.T, dir string, vars map[string]string) stri
 func writeAgentServicePath(t *testing.T) string {
 	t.Helper()
 	dir := filepath.Join(t.TempDir(), "agent-service")
-	starter := "../../catalog/starter/templates/agent-service/skeletons/go/"
+	starter := "../../catalog/starter/golden-paths/agent-service/skeletons/go/"
 	files := map[string]string{
 		"pacto.yaml": "pactoVersion: \"2.6\"\nservice:\n  name: agent-service\n  version: 2.0.1\n  owner: {team: platform}\n" +
 			"  template:\n    ladder: web\n    skeletons:\n      - {id: go, name: Go, ref: skeletons/go}\n",

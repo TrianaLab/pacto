@@ -58,7 +58,7 @@ var envToken = regexp.MustCompile(`\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b`)
 // wires, fails here before it fails in a cluster.
 func TestSkeletonsReadTheWiredOutputs(t *testing.T) {
 	for _, path := range []string{"http-postgres", "worker-queue"} {
-		dir := filepath.Join(tree, "templates", path)
+		dir := filepath.Join(tree, "golden-paths", path)
 		wired := wiredEnv(t, dir)
 		if len(wired) == 0 {
 			t.Fatalf("%s: no configuration gives the workload keys", path)
@@ -122,7 +122,7 @@ func TestSkeletonSmoke(t *testing.T) {
 		t.Fatalf("the skeleton smoke needs a Docker daemon: docker info: %v\n%s", err, out)
 	}
 	for _, path := range []string{"http-postgres", "worker-queue"} {
-		dir := filepath.Join(tree, "templates", path)
+		dir := filepath.Join(tree, "golden-paths", path)
 		wired := wiredEnv(t, dir)
 		for _, sk := range bundleDir(t, dir).Service.Template.Skeletons {
 			t.Run(path+"/"+sk.ID, func(t *testing.T) {

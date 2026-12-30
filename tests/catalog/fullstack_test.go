@@ -45,7 +45,7 @@ func TestFullStackServiceFromHTTPPostgres(t *testing.T) {
 		conf("telemetry", "observability", map[string]any{"endpoint": "https://otlp.apps.e2e.test", "samplingRatio": 1}),
 		conf("snapshots", "backup", map[string]any{"method": "databaseNative", "storageLocation": "default", "retentionDays": 1}),
 	}}
-	from := filepath.Join(tree, "templates", "http-postgres")
+	from := filepath.Join(tree, "golden-paths", "http-postgres")
 	if _, err := s.Service().InitFrom(t.Context(), app.InitOptions{Dir: dir, Name: "orders", Owner: "team-a"},
 		// A person approves the skeleton's Dockerfile.
 		app.InitFrom{From: from, Skeleton: "go", Overrides: override.Overrides{Values: []map[string]any{values}}, ConfirmSensitive: func([]string) bool { return true }}); err != nil {

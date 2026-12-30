@@ -23,7 +23,7 @@ const dg = "sha256:0000000000000000000000000000000000000000000000000000000000000
 func valid() Pack {
 	return Pack{Name: "starter", Version: "1.2.0", Entries: []Entry{
 		{Name: "postgresql", Kind: KindOffering, Ref: "ghcr.io/x/catalog/postgresql@" + dg, Version: "1.0.0"},
-		{Name: "go-http", Kind: KindTemplate, Ref: "ghcr.io/x/catalog/go-http@" + dg, Version: "1.0.0", References: []string{"postgresql"}},
+		{Name: "go-http", Kind: KindGoldenPath, Ref: "ghcr.io/x/catalog/go-http@" + dg, Version: "1.0.0", References: []string{"postgresql"}},
 		{Name: "postgresql", Kind: KindPackage, Ref: "localhost:5000/x/pg@" + dg, Version: "1.0.0"},
 	}}
 }
@@ -142,6 +142,45 @@ func TestBundleRefsOncePerAdapter(t *testing.T) {
 	for _, producers := range [][]byte{nil, []byte("price: none\n")} {
 		if got := BundleRefs(c, producers); !slices.Equal(got, []string{"oci://x.test/iface:1.0.0"}) {
 			t.Errorf("BundleRefs(%q) = %v, want the implements ref alone", producers, got)
+		}
+	}
+}
+
+// TestTemplateKindReadsAsGoldenPath: a pack written before the rename
+// still decodes, its template entries as golden paths, with one warning.
+func TestTemplateKindReadsAsGoldenPath(t *testing.T) {
+	b, _ := encode(valid())
+	old := strings.Replace(string(b), `"kind":"golden-path"`, `"kind":"template"`, 1)
+	if old == string(b) {
+		t.Fatal("no golden path entry to rewrite")
+	}
+	p, err := Decode([]byte(old))
+	if err != nil || p.Entries[1].Kind != KindGoldenPath || !slices.Equal(p.Warnings, []string{"catalog kind template is now golden-path"}) {
+		t.Fatal(p.Entries, p.Warnings, err)
+	}
+	if p, _ := Decode(b); p.Warnings != nil {
+		t.Errorf("a pack with no old kind warns %v", p.Warnings)
+	}
+}
+
+// TestDeclarationEntries: a gate lands under gates/<name>, a ladder under
+// ladders/<name>, both are declarations and nothing else is.
+func TestDeclarationEntries(t *testing.T) {
+	p := valid()
+	p.Entries = append(p.Entries,
+		Entry{Name: "approval", Kind: KindGate, Ref: "ghcr.io/x/catalog/gates/approval@" + dg, Version: "1.0.0"},
+		Entry{Name: "default", Kind: KindLadder, Ref: "ghcr.io/x/catalog/ladders/default@" + dg, Version: "1.0.0"})
+	b, err := encode(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(b)
+	if err != nil || got.Entries[3].Path() != "gates/approval" || got.Entries[4].Path() != "ladders/default" {
+		t.Fatal(got.Entries, err)
+	}
+	for _, k := range kinds {
+		if Declaration(k) != (k == KindGate || k == KindLadder) {
+			t.Errorf("Declaration(%s) = %v", k, Declaration(k))
 		}
 	}
 }

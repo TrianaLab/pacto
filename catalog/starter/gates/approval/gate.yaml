@@ -1,0 +1,4 @@
+# The approval gate: a promote waits for a person of the platform team, who
+# is never the author of the change.
+type: approval
+approvers: ["team:platform"]

@@ -34,7 +34,7 @@ func (s revsSource) Collect(context.Context) (*fleet.Collection, error) {
 // reads its revision valid. A template added to the catalog is covered with
 // no edit here.
 func TestStarterGoldenPathsCreateValidServices(t *testing.T) {
-	for _, e := range entries(source(t), catalogpack.KindTemplate) {
+	for _, e := range entries(source(t), catalogpack.KindGoldenPath) {
 		t.Run(e.Name, func(t *testing.T) {
 			dir := filepath.Join(tree, e.Path)
 			raw, err := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
@@ -83,7 +83,7 @@ func TestStarterGoldenPathsCreateValidServices(t *testing.T) {
 // public route through it is accepted, never refused PublicRouteWithoutTLS
 // (the kernel reads tls.certificate; cold test r11 C28).
 func TestSharedGatewayServesTLS(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join(tree, "templates", "shared-gateway", "pacto.yaml"))
+	raw, err := os.ReadFile(filepath.Join(tree, "golden-paths", "shared-gateway", "pacto.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

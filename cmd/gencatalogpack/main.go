@@ -39,12 +39,6 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/google/go-containerregistry/pkg/name"
-	"github.com/google/go-containerregistry/pkg/v1/remote"
-	"github.com/google/go-containerregistry/pkg/v1/static"
-	"github.com/google/go-containerregistry/pkg/v1/tarball"
-	"github.com/google/go-containerregistry/pkg/v1/types"
-
 	"github.com/trianalab/pacto/v5/cmd/gencatalogpack/catalogsrc"
 	"github.com/trianalab/pacto/v5/pkg/adapterkit"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
@@ -98,6 +92,9 @@ func run(ctx context.Context, args []string) error {
 	src, err := catalogsrc.Load(o.dir)
 	if err != nil {
 		return err
+	}
+	for _, w := range src.Warnings {
+		fmt.Fprintln(os.Stderr, "warning:", w)
 	}
 	switch args[0] {
 	case "validate":
@@ -259,17 +256,7 @@ func push(ctx context.Context, src *catalogsrc.Source, o opts) error {
 	}
 	art := packArtifact(raw)
 	at := catalogsrc.PackRef(o.base, b.Pack)
-	if err := c.Do(ctx, at, func(r name.Reference, opts []remote.Option) error {
-		for _, l := range []struct {
-			data []byte
-			mt   string
-		}{{art.Config, art.ConfigDesc.MediaType}, {art.Payload, art.PayloadDesc.MediaType}} {
-			if err := remote.WriteLayer(r.Context(), static.NewLayer(l.data, types.MediaType(l.mt)), opts...); err != nil {
-				return err
-			}
-		}
-		return remote.Put(r, rawManifest(art.Manifest), opts...)
-	}); err != nil {
+	if err := catalogsrc.PutArtifact(ctx, c, at, art); err != nil {
 		return fmt.Errorf("%s: %w", at, err)
 	}
 	if err := sign(ctx, reg, signer, strings.TrimSuffix(at, ":"+b.Pack.Version), art.ManifestDesc.Digest.String()); err != nil {
@@ -290,7 +277,7 @@ func pushEntries(ctx context.Context, src *catalogsrc.Source, c *oci.Client, reg
 		}
 	}
 	for _, e := range b.Pack.Entries {
-		if err := pushEntry(ctx, c, reg, b, e); err != nil {
+		if err := b.PushEntry(ctx, c, reg, e); err != nil {
 			return fmt.Errorf("%s: %w", e.Ref, err)
 		}
 		if err := sign(ctx, reg, signer, e.Repo(), e.Digest()); err != nil {
@@ -324,25 +311,6 @@ func writeProofs(dir string, proofs map[string]adapterkit.Proof) error {
 	return nil
 }
 
-// pushEntry pushes one entry by digest and tags its version.
-func pushEntry(ctx context.Context, c *oci.Client, reg *publish.Client, b *catalogsrc.Built, e catalogpack.Entry) error {
-	if e.Kind != catalogpack.KindPackage {
-		d, err := c.Push(ctx, e.Repo()+":"+e.Version, b.Bundles[e.Path()])
-		if err == nil && d != e.Digest() {
-			err = fmt.Errorf("pushed as %s, built as %s", d, e.Digest())
-		}
-		return err
-	}
-	img, err := tarball.ImageFromPath(b.Packages[e.Path()], nil)
-	if err == nil {
-		_, err = reg.Write(ctx, e.Repo(), img)
-	}
-	if err == nil {
-		err = reg.Tag(ctx, e.Repo(), e.Digest(), e.Version)
-	}
-	return err
-}
-
 // sign signs repo@digest with signer, when there is one.
 func sign(ctx context.Context, reg *publish.Client, signer *signing.Signer, repo, digest string) error {
 	if signer == nil {
@@ -355,9 +323,3 @@ func sign(ctx context.Context, reg *publish.Client, signer *signing.Signer, repo
 func packArtifact(raw []byte) ocireferrer.Artifact {
 	return ocireferrer.Build(catalogpack.ArtifactType, catalogpack.ArtifactType, raw, nil, nil)
 }
-
-// rawManifest is an OCI image manifest to put as is.
-type rawManifest []byte
-
-func (m rawManifest) RawManifest() ([]byte, error)      { return m, nil }
-func (rawManifest) MediaType() (types.MediaType, error) { return types.OCIManifestSchema1, nil }

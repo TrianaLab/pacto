@@ -1,0 +1,4 @@
+# The readiness gate: a promote waits until the service's readiness score
+# reaches minScore, the score every starter adapter and golden path asks for.
+type: readiness
+minScore: 80

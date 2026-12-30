@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/catalogpack"
@@ -65,10 +66,11 @@ func pinnedRefHint(flag string) string {
 // binary's version, read once the pack's signature verifies; flag is the
 // flag that names another one instead.
 func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (block.Ref, error) {
+	what := strings.ReplaceAll(kind, "-", " ") // golden-path is a golden path
 	pl := catalogPlanner{s}
 	at, err := pl.packRef(block.Ref{})
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+kind+" with "+flag+" "+pinnedRefHint(flag))
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+what+" with "+flag+" "+pinnedRefHint(flag))
 	}
 	pack, _, _, err := pl.readPack(ctx, at)
 	if err != nil {
@@ -76,7 +78,7 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	}
 	i := slices.IndexFunc(pack.Entries, func(e catalogpack.Entry) bool { return e.Kind == kind && e.Name == name })
 	if i < 0 {
-		return block.Ref{}, refusal.New(refusal.NotFound, flag, "the starter catalog "+at.String()+" holds no "+kind+" "+name+": name the "+kind+" with "+flag)
+		return block.Ref{}, refusal.New(refusal.NotFound, flag, "the starter catalog "+at.String()+" holds no "+what+" "+name+": name the "+what+" with "+flag)
 	}
 	e := pack.Entries[i]
 	return block.Ref{Repo: e.Repo(), Version: e.Version, Digest: e.Digest()}, nil

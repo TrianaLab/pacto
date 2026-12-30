@@ -55,7 +55,7 @@ func TestOneShapeForEveryInterfaceAdapterAndOffering(t *testing.T) {
 		for dir, c := range bundles {
 			rel, _ := filepath.Rel(root, dir)
 			switch {
-			case strings.Contains(dir, "/templates/"):
+			case strings.Contains(dir, "/golden-paths/"):
 				if strict {
 					claimShape(t, rel, c)
 				}

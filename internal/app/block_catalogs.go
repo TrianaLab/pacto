@@ -17,9 +17,25 @@ type blockCatalogs struct{ s *Service }
 
 // catalogKinds are the block kinds of the catalog entries a listing holds:
 // a Crossplane package is no block, so it is copied by a catalog start and
-// never listed.
-var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindTemplate: block.KindGoldenPath,
+// never listed, and a gate or ladder entry is the values of an
+// installation document (declarationKinds), published as the
+// installation's own.
+var catalogKinds = map[string]block.Kind{catalogpack.KindOffering: block.KindOffering, catalogpack.KindGoldenPath: block.KindGoldenPath,
 	catalogpack.KindInterface: block.KindInterface, catalogpack.KindAdapter: block.KindAdapter}
+
+// declarationKinds are the block kinds a gate or ladder entry is published
+// as: a gate is a policy block, a ladder the path to production.
+var declarationKinds = map[string]block.Kind{catalogpack.KindGate: block.KindPolicy, catalogpack.KindLadder: block.KindLadder}
+
+// CatalogBlockKind is the block kind of a catalog entry of kind, false for
+// a package, which is no block.
+func CatalogBlockKind(kind string) (block.Kind, bool) {
+	if k, ok := catalogKinds[kind]; ok {
+		return k, true
+	}
+	k, ok := declarationKinds[kind]
+	return k, ok
+}
 
 // Entries are c's offering, golden-path, interface and adapter entries, read only once c's
 // signature verified against c's own identity and issuer: a signature that

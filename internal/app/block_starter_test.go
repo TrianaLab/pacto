@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -208,5 +209,61 @@ func TestStarterRefusals(t *testing.T) {
 		if _, err := e.svc.ImportStarter(WithBlockCaller(t.Context(), bc), e.svc.BlockKernel(), c); !isRefusal(err, tc.code) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// TestStarterPublishesTheCatalogsGatesAndLadder: the first import publishes
+// each gate entry as the installation's own gate and the ladder entry as
+// its path to production, signed by the installation key; a gate the platform
+// already has under that name is kept, and a rerun is current. A person's
+// own copy of the same pack skips the gates and the ladder.
+func TestStarterPublishesTheCatalogsGatesAndLadder(t *testing.T) {
+	e := newCatEnv(t, false)
+	src := e.host + "/vendor/catalog/"
+	decl := func(path, values string) string {
+		return e.pushArtifact(t, src+path, "1.0.0", catalogpack.DeclarationType, []byte(values), e.vendor)
+	}
+	impact := decl("gates/impact", "type: impact\n")
+	approval := decl("gates/approval", "type: approval\napprovers: [\"team:platform\"]\n")
+	ladder := decl("ladders/default", "environments:\n  - name: staging\n    offerings: [postgresql]\nladders:\n  - name: default\n    path: [staging]\n")
+	ref := e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.4.0", Entries: []catalogpack.Entry{
+		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
+		{Name: "impact", Kind: catalogpack.KindGate, Ref: src + "gates/impact@" + impact, Version: "1.0.0"},
+		{Name: "approval", Kind: catalogpack.KindGate, Ref: src + "gates/approval@" + approval, Version: "1.0.0"},
+		{Name: "default", Kind: catalogpack.KindLadder, Ref: src + "ladders/default@" + ladder, Version: "1.0.0"},
+	}}, e.vendor)
+
+	c := e.change()
+	c.Start = &block.Start{Catalog: &ref}
+	p, err := e.svc.BlockKernel().PlanChange(e.ctx(t), c)
+	if err != nil || len(p.NeedsPerson) > 0 || strings.Count(string(p.Declarations), "action: skip") != 3 {
+		t.Fatalf("a person's copy skips the gates and the ladder: %v %v\n%s", p.NeedsPerson, err, p.Declarations)
+	}
+
+	if err := e.svc.SeedDeclaration(t.Context(), signing.Keyed(newKeypair(t), ""), block.KindPolicy, e.registry, "approval", "type: approval\napprovers: [\"team:mine\"]\n"); err != nil {
+		t.Fatal(err)
+	}
+	res := e.starter(t, ref)
+	byName := map[string]string{}
+	for _, c := range res.Entries {
+		byName[c.Name] = c.Action
+	}
+	if res.Outcome != StarterImported || byName["impact"] != catalogCopy || byName["approval"] != catalogKeep || byName["default"] != catalogCopy {
+		t.Fatalf("%+v", res)
+	}
+	gates, err := e.svc.InstalledGates(t.Context(), e.registry)
+	if err != nil || gates["impact"] != "impact" || gates["approval"] != "approval" || len(gates) != 2 {
+		t.Fatal(gates, err)
+	}
+	mine, _, err := e.svc.readDeclaration(t.Context(), gateStore(e.registry, "approval"), "")
+	if err != nil || fmt.Sprint(mine["approvers"]) != "[team:mine]" {
+		t.Fatalf("the platform's own approval gate was replaced: %v %v", mine, err)
+	}
+	m, _, err := e.svc.InstalledMap(t.Context(), e.registry)
+	if err != nil || m == nil || len(m.Ladders) != 1 || m.Ladders[0].Name != "default" {
+		t.Fatal(m, err)
+	}
+	if again := e.starter(t, ref); again.Outcome != StarterCurrent {
+		t.Fatalf("%+v", again)
 	}
 }

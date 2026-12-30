@@ -1,0 +1,54 @@
+# The starter path to production: staging, then production, each offering the
+# starter offerings the starter golden paths use and naming the offering
+# that serves each canonical interface they reference. A promote from
+# staging to production passes the impact, readiness and approval gates.
+# Every service follows the ladder named default, the one the golden paths
+# name. An installation publishes it as its own only when it has none.
+environments:
+  - name: staging
+    offerings: [agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm, model, observability, oidc-auth, postgresql, queue, secrets-store]
+    interfaces:
+      agent-sandbox: agent-sandbox
+      backup: backup
+      bucket: bucket
+      cache: cache
+      certificate: certificate
+      dns-record: dns-record
+      gateway: gateway
+      grpc-route: grpc-route
+      http-route: http-route
+      lgtm: lgtm
+      model: model
+      observability: observability
+      oidc-auth: oidc-auth
+      postgresql: postgresql
+      queue: queue
+      secrets-store: secrets-store
+  - name: production
+    upstreams: [staging]
+    offerings: [agent-sandbox, backup, bucket, cache, certificate, dns-record, gateway, grpc-route, http-route, lgtm, model, observability, oidc-auth, postgresql, queue, secrets-store]
+    interfaces:
+      agent-sandbox: agent-sandbox
+      backup: backup
+      bucket: bucket
+      cache: cache
+      certificate: certificate
+      dns-record: dns-record
+      gateway: gateway
+      grpc-route: grpc-route
+      http-route: http-route
+      lgtm: lgtm
+      model: model
+      observability: observability
+      oidc-auth: oidc-auth
+      postgresql: postgresql
+      queue: queue
+      secrets-store: secrets-store
+ladders:
+  - name: default
+    path: [staging, production]
+    gates:
+      staging>production: [impact, readiness, approval]
+assignments:
+  - ladder: default
+    default: true

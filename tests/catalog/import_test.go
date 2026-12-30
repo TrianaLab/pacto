@@ -21,7 +21,6 @@ import (
 	"testing"
 
 	"github.com/google/go-containerregistry/pkg/registry"
-	"github.com/google/go-containerregistry/pkg/v1/tarball"
 	"github.com/secure-systems-lab/go-securesystemslib/encrypted"
 	"github.com/sigstore/sigstore/pkg/cryptoutils"
 	"gopkg.in/yaml.v3"
@@ -147,7 +146,7 @@ func pushStarter(t *testing.T) (*starterImport, error) {
 	c := oci.NewClient(kc, oci.WithInsecureRegistries(host))
 	signer := signing.Keyed(kp, "")
 	for _, e := range b.Pack.Entries {
-		if err := pushBuilt(t.Context(), c, reg, b, e); err != nil {
+		if err := b.PushEntry(t.Context(), c, reg, e); err != nil {
 			return nil, fmt.Errorf("%s: %w", e.Ref, err)
 		}
 		err := publish.SignDigest(t.Context(), reg, signer, e.Repo(), e.Digest())
@@ -170,22 +169,6 @@ func pushStarter(t *testing.T) (*starterImport, error) {
 	}
 	return &starterImport{host: host, reg: reg, built: b, pack: block.Ref{Repo: packRepo, Version: b.Pack.Version},
 		svc: app.NewService(c, nil), vendor: publish.PolicyVerifier(signing.Policy{Key: kp.GetPublicKey()}), trust: trust, orgKey: orgKey, root: root}, nil
-}
-
-// pushBuilt pushes the built entry e by digest and tags its version.
-func pushBuilt(ctx context.Context, c *oci.Client, reg publish.Registry, b *catalogsrc.Built, e catalogpack.Entry) error {
-	if e.Kind != catalogpack.KindPackage {
-		_, err := c.Push(ctx, e.Repo()+":"+e.Version, b.Bundles[e.Path()])
-		return err
-	}
-	img, err := tarball.ImageFromPath(b.Packages[e.Path()], nil)
-	if err == nil {
-		_, err = reg.Write(ctx, e.Repo(), img)
-	}
-	if err == nil {
-		err = reg.Tag(ctx, e.Repo(), e.Digest(), e.Version)
-	}
-	return err
 }
 
 // ctx is a caller trusting the vendor key and signing with the
@@ -240,8 +223,8 @@ func TestStarterCatalogPlan(t *testing.T) {
 		row := r.(map[string]any)
 		lines = append(lines, strings.Join([]string{row["action"].(string), row["kind"].(string), strings.TrimPrefix(row["target"].(string), si.registry+"/")}, " "))
 	}
-	if len(rows) != 117 {
-		t.Errorf("the plan lists %d entries, want 117", len(rows))
+	if len(rows) != 122 {
+		t.Errorf("the plan lists %d entries, want 122", len(rows))
 	}
 	pem, _ := os.ReadFile(si.trust)
 	pubs, _ := docs[0]["publishers"].([]any)
@@ -312,6 +295,9 @@ func TestStarterCatalogImport(t *testing.T) {
 	}
 	attesters := []publish.Attester{{Name: "vendor", Verify: si.vendor}}
 	for _, e := range si.built.Pack.Entries {
+		if catalogpack.Declaration(e.Kind) {
+			continue // a person's copy skips a gate and the ladder (TestStarterCatalogPlan)
+		}
 		target := si.registry + "/" + e.Path()
 		head, err := si.reg.Head(t.Context(), target+":"+e.Version)
 		if err != nil || head == nil {
@@ -323,7 +309,7 @@ func TestStarterCatalogImport(t *testing.T) {
 				t.Errorf("%s: copied as %s, want %s signed by the vendor", target, head.Digest, e.Digest())
 			}
 			continue
-		case catalogpack.KindTemplate:
+		case catalogpack.KindGoldenPath:
 			// A golden path keeps referencing the canonical interfaces (MQ1).
 			if head.Digest != e.Digest() {
 				t.Errorf("%s: copied as %s, want the canonical %s", target, head.Digest, e.Digest())

@@ -136,9 +136,7 @@
   name: golden path
   glossary: golden-path
   dashboard: [Golden paths, Save as a golden path]
-  kinds: [golden-path, template]
-  owed:
-    - {name: "template", becomes: "golden-path", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10); the catalog templates/ folder moves with it"}
+  kinds: [golden-path]
   retired:
     - id: golden-path-alias
       word: '\b(paved (road|path)s?|golden roads?|golden-path templates?)\b'
@@ -309,7 +307,7 @@
   glossary: gate
   dashboard: [Gates, Control promotions]
   lexicon: gate
-  kinds: [policy]
+  kinds: [policy, gate]
   owed:
     - {name: "policy", becomes: "gate", owner: W13, why: "D7: the rename ships in release C with a warning alias (section 3, 10)"}
   retired:

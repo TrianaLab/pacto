@@ -1,0 +1,3 @@
+# The impact gate: a promote waits while a change breaks a service that
+# consumes this one, and while its impact is unknown.
+type: impact

@@ -163,10 +163,10 @@ function cfFoundAll(goal: string, cat: FoundCatalog | null, running: Release[]):
   // a template's card says what a new service gets and names the portal it was found in (its source, "Backstage (host)")
   return cat.golden.filter((g) => g.prov === 'inferred' && g.acceptable).map((g): CfPick => ({ src: 'found', key: g.key, id: g.n, title: g.n, says: 'a ready repository with a contract and CI', tag: g.pub ? g.pub.split(' (')[0] : 'inferred', start: { inferred: g.key.replace(/^template:/, '') }, params: [] }));
 }
-// The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and templates, which a
+// The starter catalog Pacto ships beside each release (catalog/starter/catalog.yaml): its offerings and golden paths, which a
 // catalog start copies into your registry, by digest, from the signed pack at this Pacto's version.
-export type Starter = { name: string; kind: 'offering' | 'template'; version: string };
-export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|template), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
+export type Starter = { name: string; kind: 'offering' | 'golden-path'; version: string };
+export const STARTER: Starter[] = [...(starterSrc as string).matchAll(/\{name: ([a-z0-9-]+), kind: (offering|golden-path), path: [^,}]+, version: ([0-9.]+)\}/g)].map((m) => ({ name: m[1], kind: m[2] as Starter['kind'], version: m[3] }));
 // The starter catalog's own name (its pack's name: line), the catalog an offering copied from it was imported from, and
 // how a page names it. A platform's own offering of a starter's name wins: its page says it replaces the starter one.
 export { STARTER_CATALOG };
@@ -207,7 +207,7 @@ const CF_TAB_START: Record<string, Partial<Record<CfTab, string>>> = {
 };
 const takes = (goal: string, start: string) => ((BLOCK_STARTS as Record<string, string[]>)[cfKind(goal)] ?? []).includes(start);
 export const cfTabs = (goal: string): CfTab[] => (['found', 'starter', 'iface', 'own'] as const).filter((t) => { const s = CF_TAB_START[goal]?.[t]; return s === '' || (!!s && takes(goal, s)); });
-export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : uniqueBy(STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'template')).map((x) => ({
+export const cfStarters = (goal: string): CfPick[] => !cfTabs(goal).includes('starter') ? [] : uniqueBy(STARTER.filter((x) => x.kind === (goal === 'offer' ? 'offering' : 'golden-path')).map((x) => ({
   src: 'starter', id: x.name, title: x.name, says: `in the starter catalog Pacto ships (${x.name} ${x.version}); planning copies the catalog into your registry`, tag: 'starter catalog', start: { catalog: '' }, params: [],
 } as CfPick)));
 // A template you point to, as <namespace>/<name> (the golden-path Your own tab; an offering's Your own is cfChartPick).

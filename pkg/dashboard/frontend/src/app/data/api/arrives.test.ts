@@ -548,7 +548,7 @@ describe('the arrives-with routes (M10)', () => {
 
   it('lists the starter catalog Pacto ships in The catalog and the create flow, as a catalog start', async () => {
     expect(STARTER.filter((x) => x.kind === 'offering').map((x) => x.name)).toEqual(expect.arrayContaining(['postgresql', 'certificate', 'cache', 'observability']));
-    expect(STARTER.some((x) => x.kind === 'template')).toBe(true);
+    expect(STARTER.some((x) => x.kind === 'golden-path')).toBe(true);
     expect(cfStarters('offer').find((x) => x.id === 'cache')).toMatchObject({ src: 'starter', start: { catalog: '' } });
     const decl = { ...CAT.offerings[0], n: 'postgresql', key: 'offering:postgresql', prov: 'declared' };
     // the found offerings listed are the served offerings.found rows (RC12)

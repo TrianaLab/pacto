@@ -15,6 +15,7 @@ import (
 	v1 "github.com/google/go-containerregistry/pkg/v1"
 
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/ocireferrer"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/strictjson"
 	"github.com/trianalab/pacto/v5/pkg/words"
@@ -31,24 +32,59 @@ const (
 )
 
 // The kinds of an entry: a Pacto bundle declaring an offering, a golden
-// path, a canonical interface or one adapter of it, or a package a
-// provisioner installs (an interface's XRD, an adapter's compositions).
+// path, a canonical interface or one adapter of it, a package a
+// provisioner installs (an interface's XRD, an adapter's compositions), or
+// the values of an installation document an installation publishes as its
+// own: a gate (a policy block) or a ladder (the path to production).
 const (
-	KindOffering  = "offering"
-	KindTemplate  = "template"
-	KindPackage   = "package"
-	KindInterface = "interface"
-	KindAdapter   = "adapter"
+	KindOffering   = "offering"
+	KindGoldenPath = "golden-path"
+	KindPackage    = "package"
+	KindInterface  = "interface"
+	KindAdapter    = "adapter"
+	KindGate       = "gate"
+	KindLadder     = "ladder"
 )
 
+// kindTemplate is the name a golden path entry had before golden-path:
+// still read, never written.
+const kindTemplate = "template"
+
 // kinds are the entry kinds, in the order Validate names them.
-var kinds = []string{KindOffering, KindTemplate, KindPackage, KindInterface, KindAdapter}
+var kinds = []string{KindOffering, KindGoldenPath, KindPackage, KindInterface, KindAdapter, KindGate, KindLadder}
+
+// DeclarationType is the artifact type, and its one layer's media type, of
+// a gate or ladder entry: the document's values as YAML, signed by the
+// catalog's publisher like every other entry.
+const DeclarationType = "application/vnd.pacto.catalog.declaration.v1+yaml"
+
+// DeclarationArtifact is the artifact of a gate or ladder entry whose
+// values are the YAML document values: the same bytes always build the
+// same digest, which the pack pins before the publisher signs it.
+func DeclarationArtifact(values []byte) ocireferrer.Artifact {
+	return ocireferrer.Build(DeclarationType, DeclarationType, values, nil, nil)
+}
+
+// Declaration says kind is a gate or a ladder, whose entry holds an
+// installation document's values rather than a bundle or a package.
+func Declaration(kind string) bool { return kind == KindGate || kind == KindLadder }
+
+// Kind is the entry kind k reads as, and a warning when k is a name it had
+// before (template is now golden-path); any other k is returned as it is.
+func Kind(k string) (string, string) {
+	if k == kindTemplate {
+		return KindGoldenPath, "catalog kind template is now golden-path"
+	}
+	return k, ""
+}
 
 // Pack is a named, versioned list of entries.
 type Pack struct {
 	Name    string  `json:"name"`
 	Version string  `json:"version"`
 	Entries []Entry `json:"entries"`
+	// Warnings are what Decode read under an older name, once each.
+	Warnings []string `json:"-"`
 }
 
 // Entry is one artifact of a pack: its name, its kind, its source pinned
@@ -86,14 +122,19 @@ func (e Entry) Repo() string {
 
 // Path is where e lands under a registry: <name>, a package under
 // crossplane/<name>, so an offering and the package behind it share a
-// name, an interface under interfaces/<name> and an adapter under
-// adapters/<interface>/<kebab adapter key>.
+// name, an interface under interfaces/<name>, an adapter under
+// adapters/<interface>/<kebab adapter key>, a gate under gates/<name> and
+// a ladder under ladders/<name>.
 func (e Entry) Path() string {
 	switch e.Kind {
 	case KindPackage:
 		return "crossplane/" + e.Name
 	case KindInterface:
 		return "interfaces/" + e.Name
+	case KindGate:
+		return "gates/" + e.Name
+	case KindLadder:
+		return "ladders/" + e.Name
 	case KindAdapter:
 		return "adapters/" + e.Interface + "/" + Kebab(e.Adapter)
 	}
@@ -107,7 +148,8 @@ func (e Entry) Digest() string {
 }
 
 // Decode reads a pack strictly: at most MaxBytes, no unknown field and a
-// valid pack (Validate).
+// valid pack (Validate). An entry kind under an older name (Kind) reads as
+// its kind now, with a warning.
 func Decode(b []byte) (Pack, error) {
 	var p Pack
 	if len(b) > MaxBytes {
@@ -115,6 +157,12 @@ func Decode(b []byte) (Pack, error) {
 	}
 	if err := strictjson.Unmarshal(b, &p); err != nil {
 		return Pack{}, fmt.Errorf("reading the pack: %w", err)
+	}
+	for i := range p.Entries {
+		var w string
+		if p.Entries[i].Kind, w = Kind(p.Entries[i].Kind); w != "" && !slices.Contains(p.Warnings, w) {
+			p.Warnings = append(p.Warnings, w)
+		}
 	}
 	return p, p.Validate()
 }

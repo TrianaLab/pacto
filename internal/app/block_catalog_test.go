@@ -104,7 +104,7 @@ func newCatEnv(t *testing.T, tagMode bool) *catEnv {
 	e.pkg = e.pushArtifact(t, src+"pkg-postgresql", "1.0.0", "application/vnd.test.package", []byte("package"), e.vendor)
 	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.2.0", Entries: []catalogpack.Entry{
 		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
-		{Name: "go-http", Kind: catalogpack.KindTemplate, Ref: src + "go-http@" + e.gp, Version: "1.0.0", References: []string{"postgresql"}},
+		{Name: "go-http", Kind: catalogpack.KindGoldenPath, Ref: src + "go-http@" + e.gp, Version: "1.0.0", References: []string{"postgresql"}},
 		{Name: "pkg-postgresql", Kind: catalogpack.KindPackage, Ref: src + "pkg-postgresql@" + e.pkg, Version: "1.0.0"},
 	}}, e.vendor)
 	return e
@@ -717,7 +717,7 @@ func TestCatalogCopyErrors(t *testing.T) {
 	}
 	// A golden path the registry will not take is refused.
 	broken := e.pushBundle(t, e.host+"/vendor/catalog/broken", "1.0.0", "pactoVersion: \"2.5\"\nservice:\n  name: broken\n  version: 1.0.0\n  template: {}\n", nil)
-	gp := catalogpack.Entry{Name: "broken", Kind: catalogpack.KindTemplate, Ref: e.host + "/vendor/catalog/broken@" + broken, Version: "1.0.0"}
+	gp := catalogpack.Entry{Name: "broken", Kind: catalogpack.KindGoldenPath, Ref: e.host + "/vendor/catalog/broken@" + broken, Version: "1.0.0"}
 	if _, err := pl.rewriteRefs(t.Context(), catalogDraft{registry: e.registry}, gp, "127.0.0.1:1/y", signing.Signer{}); !isRefusal(err, refusal.RegistryUnreadable) {
 		t.Fatal(err)
 	}
@@ -729,7 +729,7 @@ func TestCatalogCopyErrors(t *testing.T) {
 		"metadata:\n  \""+old+"\": a\n  \"oci://"+e.registry+"/postgresql:1.0.0@"+e.pg+"\": b\n"+
 		"configurations:\n  - name: db\n    ref: "+old+"\n", nil)
 	d := catalogDraft{registry: e.registry, pack: catalogpack.Pack{Entries: []catalogpack.Entry{entry}}}
-	cl := catalogpack.Entry{Name: "clash", Kind: catalogpack.KindTemplate, Ref: src + "clash@" + clash, Version: "1.0.0"}
+	cl := catalogpack.Entry{Name: "clash", Kind: catalogpack.KindGoldenPath, Ref: src + "clash@" + clash, Version: "1.0.0"}
 	if _, err := pl.rewriteRefs(t.Context(), d, cl, e.registry+"/clash", signing.Signer{}); !isRefusal(err, refusal.ArgumentInvalid) {
 		t.Fatal(err)
 	}
@@ -842,7 +842,7 @@ func TestCatalogRewriteLongestRefFirst(t *testing.T) {
 		"dependencies:\n  - name: pg\n    ref: oci://"+src+"postgresql:1.0.0@"+e.pg+"\n    required: true\n    compatibility: ^1.0.0\n", e.vendor)
 	e.ref = e.pushPack(t, catalogpack.Pack{Name: "starter", Version: "1.3.0", Entries: []catalogpack.Entry{
 		{Name: "postgresql", Kind: catalogpack.KindOffering, Ref: src + "postgresql@" + e.pg, Version: "1.0.0"},
-		{Name: "twice", Kind: catalogpack.KindTemplate, Ref: src + "twice@" + gp, Version: "1.0.0", References: []string{"postgresql"}},
+		{Name: "twice", Kind: catalogpack.KindGoldenPath, Ref: src + "twice@" + gp, Version: "1.0.0", References: []string{"postgresql"}},
 	}}, e.vendor)
 	e.publish(t)
 	c := e.pulled(t, e.registry+"/twice:1.0.0")
