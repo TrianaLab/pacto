@@ -30,8 +30,17 @@ describe('per-page record', () => {
   it('keeps a refused value until the next read', () => {
     newRead(true);
     refuseParam('metric', 'it shows every change');
-    expect(refusedParams()).toEqual([['metric', 'it shows every change']]);
+    expect(refusedParams('#/metrics/runs?metric=bogus')).toEqual([['metric', 'it shows every change']]);
     newRead(false);
-    expect(refusedParams()).toEqual([]);
+    expect(refusedParams('#/metrics/runs?metric=bogus')).toEqual([]);
+  });
+  // r5-shell UC-AUDIT: the notice's own link dropped ?focus=, the Audit log kept its read, and the notice stayed, saying
+  // the focus "" it no longer had
+  it('says a refused value only while the address still asks for it', () => {
+    newRead(true);
+    refuseParam('focus', 'no record with that id is in the Audit log');
+    expect(refusedParams('#/audit?focus=sha256:deadbeef')).toEqual([['focus', 'no record with that id is in the Audit log']]);
+    expect(refusedParams('#/audit')).toEqual([]);
+    expect(refusedParams('#/audit?show=all')).toEqual([]);
   });
 });
