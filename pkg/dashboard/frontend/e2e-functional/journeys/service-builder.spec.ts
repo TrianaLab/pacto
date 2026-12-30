@@ -4,7 +4,7 @@
 // connection, preview with Extend and publish, and start a new service from a golden path. Each journey counts its clicks;
 // a layout pass checks both themes at three sizes, and a geometry pass checks the drawing.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, pickOwner, signInAgain, inMore } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, pickOwner, signInAgain, inMore, blockAct } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
@@ -113,7 +113,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await add.click();
     await named(page, 'postgresql').click();
@@ -792,7 +792,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await expect(add).toHaveText('Back up this database');
     await add.click();
@@ -825,7 +825,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, BUILD); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await add.click();
     await view(page).locator('[data-cf-review]').click();
@@ -1002,7 +1002,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-msg]')).toContainText('Try in a temporary environment');
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await add.click();
     await expect(view(page).locator('[data-sf-cron]')).toContainText(/UTC|Every/);

@@ -185,6 +185,12 @@ export async function inMore(page: Page, sel: string) {
   await view(page).locator('.ph-more > button').click();
   await page.locator(sel).filter({ visible: true }).first().click();
 }
+// #706 W3 P2: what a block's panel adds to it (a backup, an attachable) sits in its More settings fold: open it, then the control
+export async function blockAct(page: Page, sel: string) {
+  const fold = view(page).locator('.cb-side [data-sf-more]:not([open]) > summary');
+  if (await fold.count()) await fold.first().click();
+  return view(page).locator(sel);
+}
 export async function act(page: Page, name: string | RegExp) {
   const direct = ctl(page, name);
   if (!(await direct.count())) { const more = view(page).locator('button[aria-label="More actions"]').filter({ visible: true }).first(); if (await more.count()) { await more.click(); return menuItem(page, name).click(); } }

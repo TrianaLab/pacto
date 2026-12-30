@@ -108,8 +108,9 @@ func (s *Server) heldNames(ctx context.Context, what string) []string {
 }
 
 // serviceTaken refuses v as the name of a new service when the fleet holds
-// a service of that name (SameName), naming its owner; nil when it is free
-// or Pacto reads no fleet.
+// a service of that name (SameName), naming its owner, with Next.Service the
+// service that holds it (the page the refusal opens); nil when it is free or
+// Pacto reads no fleet.
 func (s *Server) serviceTaken(ctx context.Context, path, v string) *refusal.Refusal {
 	l, _ := s.fleetLabels(ctx, fleetEntitiesInput{Kinds: []string{"service"}, Name: strings.ToLower(strings.TrimSpace(v)), Limit: 20})
 	for _, e := range l {
@@ -118,7 +119,9 @@ func (s *Server) serviceTaken(ctx context.Context, path, v string) *refusal.Refu
 			if e.Owner != "" {
 				who = ", owned by " + e.Owner
 			}
-			return refusal.New(refusal.NameTaken, path, "The service "+strings.TrimSpace(v)+" already exists"+who+": open it or pick another name.")
+			r := refusal.New(refusal.NameTaken, path, "The service "+strings.TrimSpace(v)+" already exists"+who+": open it or pick another name.")
+			r.Next = &refusal.Call{Service: e.Label}
+			return r
 		}
 	}
 	return nil

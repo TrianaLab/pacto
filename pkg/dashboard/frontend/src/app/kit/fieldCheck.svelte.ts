@@ -9,7 +9,8 @@ import { checkField } from '../data/flows/reads.ts';
 import { validation, CHECKING, type Rule, type Validation } from './validation.ts';
 import { holdCheck } from '../data/checks.ts';
 
-export type FieldRefusal = { code: string; path?: string; message: string };
+// next.service: on a new service's taken name (NameTaken), the service that holds it, whose page the refusal opens
+export type FieldRefusal = { code: string; path?: string; message: string; next?: { service?: string } };
 // the plan check of the values held now: the refusals it answers ([] when the values hold)
 export type PlanCheck = () => Promise<FieldRefusal[]>;
 export const CHECK_MS = 250;

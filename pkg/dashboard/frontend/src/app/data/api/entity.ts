@@ -347,18 +347,24 @@ export type Far = { callers: RingNode[]; callees: RingNode[]; callersTotal: numb
 // total: the services with a contract, as the read's total states it (the served services.declared, which every picker of
 // them states); R9-24 (RC37): a service the fleet only found running (no contract declares it) is no service that exists to
 // pick: it is listed apart, under the door that describes it (From a running workload), so this read asks the declared ones
-export type ServiceNames = { names: string[]; owners: Record<string, string>; more: boolean };
+// held: every declared row's name, the offering providers too, so "has it a service page" never reads the picker's list
+export type ServiceNames = { names: string[]; owners: Record<string, string>; more: boolean; held: string[] };
 // servicesOnly (#706 W3): the one rule of what a service picker lists, read from the served entity rows: a service,
 // never an offering, a service that provides an offering (the platform service behind it, a gateway's backing
 // offering), a golden path or a raw key (k8s:…/…, which reads as no name at all)
-export type ServiceRow = { kind: string; label: string; offering?: string; template?: boolean };
+export type ServiceRow = { kind: string; label: string; offering?: string; template?: boolean; owner?: string };
 export const servicesOnly = <R extends ServiceRow>(rows: readonly R[]): R[] => rows.filter((r) => r.kind === 'service' && !r.offering && !r.template && !/[:/]/.test(r.label));
 export async function serviceNames(): Promise<ServiceNames | null> {
   const r = await api.fleetEntities({ ...servicesQ('declared'), limit: 500 }).catch(() => null);
   if (!r) return null;
-  const ents = servicesOnly(r.entities ?? []);
+  return namesOf(r.entities ?? [], r.total);
+}
+// namesOf: the picker's names from one read; more compares the read's total with the rows it returned, never with the
+// rows servicesOnly kept, so a complete read holding offering providers is complete
+export function namesOf(rows: readonly ServiceRow[], total: number): ServiceNames {
+  const ents = servicesOnly(rows);
   return { names: [...new Set(ents.map((e) => e.label))].sort(), owners: Object.fromEntries(ents.filter((e) => e.owner).map((e) => [e.label, e.owner!])),
-    more: r.total > ents.length };
+    more: total > rows.length, held: [...new Set(rows.map((e) => e.label))] };
 }
 // teamDomain is the business domain a new service of team starts in (cold test 5 C12): the one most of the team's
 // services are in, '' when none of them names one, undefined while it is read or when Pacto cannot tell (never '')

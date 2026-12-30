@@ -145,7 +145,8 @@ func TestFieldCheckNamesTheServerHolds(t *testing.T) {
 }
 
 // TestFieldCheckRefusesATakenServiceName (#706 W3 P2): a new service's name
-// the fleet holds is refused as taken, naming who owns it and the way out;
+// the fleet holds is refused as taken, naming who owns it and the way out,
+// with next.service the service whose page it opens;
 // a free name, a name only a draft would hold and a host that reads no
 // fleet refuse nothing.
 func TestFieldCheckRefusesATakenServiceName(t *testing.T) {
@@ -155,11 +156,15 @@ func TestFieldCheckRefusesATakenServiceName(t *testing.T) {
 		postJSON(t, base+"/api/field-check", body, http.StatusOK, &out)
 		var got []string
 		for _, r := range out.Refusals {
-			got = append(got, string(r.Code)+" "+r.Path+" "+r.Message)
+			s := string(r.Code) + " " + r.Path + " " + r.Message
+			if r.Next != nil {
+				s += " next=" + r.Next.Service
+			}
+			got = append(got, s)
 		}
 		return got
 	}
-	if got := check(base, map[string]any{"rule": "name", "what": "service", "value": "payments", "path": "name", "new": true}); !reflect.DeepEqual(got, []string{"NameTaken name The service payments already exists, owned by team-payments: open it or pick another name."}) {
+	if got := check(base, map[string]any{"rule": "name", "what": "service", "value": "payments", "path": "name", "new": true}); !reflect.DeepEqual(got, []string{"NameTaken name The service payments already exists, owned by team-payments: open it or pick another name. next=payments"}) {
 		t.Errorf("a taken service name: %v", got)
 	}
 	for _, body := range []map[string]any{

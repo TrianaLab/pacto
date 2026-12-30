@@ -1,7 +1,7 @@
 // Cold test round 5, lane F: the regressions of the shared action rules. Each test reproduces a finding as a person met
 // it, so it fails on the build the testers used (bace7c09d) and passes once the shared rule holds.
 import { type Page, type Locator } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes, pickOwner, inMore, signInAgain, acceptGates } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, pickOwner, inMore, signInAgain, acceptGates, blockAct } from './lib';
 
 // disabled with its reason: the control is disabled and names, through aria-describedby, a visible sentence beside it
 const disabledWithWhy = async (page: Page, ctl: Locator, why: RegExp) => {
@@ -36,7 +36,7 @@ async function undelivered(page: Page): Promise<Locator> {
   await view(page).locator('[data-cb-pal="off:postgresql"]').click();
   await view(page).locator('[data-cb-pq]').fill('');
   await view(page).locator('.cb-room .iso-n[data-name^="postgresql"]').last().click();
-  const add = view(page).locator('[data-cb-addbackup]');
+  const add = await blockAct(page, '[data-cb-addbackup]');
   test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
   await add.click();
   await view(page).locator('[data-cf-review]').click();

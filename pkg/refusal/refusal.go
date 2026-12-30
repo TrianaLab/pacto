@@ -186,7 +186,8 @@ type Call struct {
 	// service whose allow list lacks the entry, the entry, and the whole
 	// block edit that adds it, as JSON (its configuration written again
 	// with the entry appended), so a page proposes it as served, never
-	// parsing Set.
+	// parsing Set. On a new service's taken name (NameTaken), Service alone:
+	// the service that holds the name, whose page the refusal opens.
 	Service string `json:"service,omitempty"`
 	Entry   string `json:"entry,omitempty"`
 	Edit    string `json:"edit,omitempty"`

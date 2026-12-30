@@ -3,7 +3,7 @@
 // findings, next steps apart from problems, sentences from the diff, why a gateway's team does not sign, and the service
 // page's Uses with the strip's severity.
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, publishes, LIVE } from './lib';
+import { test, expect, open, view, settled, publishes, LIVE, blockAct } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
@@ -52,7 +52,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await open(page, build(SVC)); await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     if (await add.count()) await add.click();
     const d = await review(page);
     // #706 B2: the next step is the plan's own (plan.after), which says once that publishing does not deliver
@@ -144,7 +144,7 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-cb-remove]').click();
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    await view(page).locator('[data-cb-addbackup]').click();
+    await (await blockAct(page, '[data-cb-addbackup]')).click();
     const m = view(page).locator('.cb-side select[name="p.method"]');
     await expect(m).toHaveValue('databaseNative');
     await expect(m.locator('option[value="databaseNative"]')).toHaveText(/recommended/);

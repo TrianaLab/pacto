@@ -24,6 +24,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     const side = view(page).locator('.cb-side');
     const loose = await side.locator('[data-schemaform] :is(input, select)[name^="p."]').evaluateAll((fs) => fs.filter((f) => !f.closest('[data-sf-more]') && f.getAttribute('aria-required') !== 'true' && !(f as HTMLInputElement).value).map((f) => f.getAttribute('name')));
     expect(loose, 'no optional empty field outside More settings').toEqual([]);
+    const acts = await side.locator('[data-cb-addbackup], [data-cb-attachact]').evaluateAll((bs) => bs.filter((b) => !b.closest('[data-sf-more]')).map((b) => b.textContent));
+    expect(acts, 'what the panel adds to the block (a backup, an attachable) sits under More settings').toEqual([]);
     const more = side.locator('[data-sf-more]');
     if (await more.count()) { await more.locator('> summary').click(); await expect(more).toHaveAttribute('open', ''); }
     // a field's help is one sentence, the rest behind its More
@@ -34,11 +36,11 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('.cb-side')).not.toContainText(/ask (the|its) owner/i);
   });
 
-  test('[UC-SERVICE-BUILD] happy: #706 W3 a route through the shared gateway shows its address in each environment, with the gateway', async ({ page }) => {
+  test('[UC-SERVICE-BUILD] happy: #706 W3 a route through the shared gateway shows its address in each environment, with the gateway and its certificate', async ({ page }) => {
     await open(page, `#/build/service/${SVC}?env=test&through=edge-gateway`);
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('[data-cb-addr="test"] input')).toHaveValue(/apps\.example\.io$/, { timeout: 15_000 });
     await expect(view(page).locator('[data-cb-addr="prod"] input')).toHaveValue(/apps\.example\.io$/);
-    await expect(view(page).locator('[data-cb-addr-gw="test"]')).toContainText('Through edge-gateway');
+    await expect(view(page).locator('[data-cb-addr-gw="test"]')).toContainText(/^Through edge-gateway, which serves it with \S+/);
   });
 });

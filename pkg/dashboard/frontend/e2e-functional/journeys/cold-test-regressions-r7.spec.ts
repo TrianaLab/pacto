@@ -5,7 +5,7 @@
 // r7 B2: src/app/kit/chunkLoad.test.ts (reload once silently, then "Pacto was updated", never the raw text)
 // maintainer: src/app/views/arrives/canvas.test.ts (a platform spans where its boxes stand and is never removed while it holds one)
 import { type Page } from '@playwright/test';
-import { test, expect, view, open, settled, publishes, acceptGates, LIVE } from './lib';
+import { test, expect, view, open, settled, publishes, acceptGates, LIVE, blockAct } from './lib';
 
 const room = (page: Page) => view(page).locator('.cb-room');
 const named = (page: Page, prefix: string) => room(page).locator(`.iso-n:is([data-name="${prefix}"], [data-name="${prefix}-2"], [data-name="${prefix}-3"])`).last();
@@ -56,7 +56,7 @@ test.describe('cold test round 7', () => {
     await view(page).locator('[data-cb-pal="off:postgresql"]').click();
     await view(page).locator('[data-cb-pq]').fill('');
     await named(page, 'postgresql').click();
-    await view(page).locator('[data-cb-addbackup]').click();
+    await (await blockAct(page, '[data-cb-addbackup]')).click();
     await view(page).locator('[data-cf-review]').click();
     const d = page.locator('[data-cf-drawer]');
     await expect(d.locator('[data-cf-verdict="ok"], [data-cf-verdict="warn"]')).toBeVisible({ timeout: 20_000 });

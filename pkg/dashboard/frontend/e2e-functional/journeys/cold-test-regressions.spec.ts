@@ -32,7 +32,7 @@
 // r2 B8: internal/mcp TestCreateInfrastructureBranchesOnModes, TestCreatePromptNamesOnlyServedTools (the propose fallback command)
 // r3 B6: internal/mcp TestCapabilitiesRestartAs; internal/cli TestMCPCommand_Help (the line once in mcp --help)
 import { type Page } from '@playwright/test';
-import { test, expect, open, view, settled, LIVE, publishes } from './lib';
+import { test, expect, open, view, settled, LIVE, publishes, blockAct } from './lib';
 
 const SVC = 'payments-webhooks', ENV = 'test';
 const BUILD = (s = SVC) => `#/build/service/${s}?env=${ENV}`;
@@ -217,7 +217,7 @@ test.describe('cold-test regressions', () => {
     await open(page, BUILD()); await ready(page);
     await pal(page, 'postgresql');
     await named(page, 'postgresql').click();
-    const add = view(page).locator('[data-cb-addbackup]');
+    const add = await blockAct(page, '[data-cb-addbackup]');
     test.skip(!(await add.count()), 'the catalog pairs no backup with postgresql');
     await add.click();
     await publish(page);
