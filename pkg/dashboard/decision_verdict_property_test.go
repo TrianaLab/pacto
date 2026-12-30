@@ -118,7 +118,10 @@ func checkLadderState(t *testing.T, at string, ladders []DeliveryLadder, op deli
 }
 
 // checkAccept holds Accept to the plan's floor: only an Unknown asks, the gates that ask are the floor's unknowns', and
-// the unknowns they serve (Accepts, what a decision sends) are exactly the floor's unknowns of the gates drawn.
+// the unknowns they serve (Accepts) are exactly the floor's unknowns of the gates drawn. The floor's other unknowns (a
+// check no step gate draws, a raise's person gate) are served whole on the operation (accepts, delivery.AcceptsFor:
+// TestOperationServesWarningsAndSignAs), and the confirm step lists each one the gates do not, so a decision always
+// sends every unknown the floor asks (ActionConfirm.test.ts).
 func checkAccept(t *testing.T, at string, gs []StepGateResult, unknowns []delivery.UnknownCheck) {
 	t.Helper()
 	asked, floor := map[string]bool{}, map[string]bool{}

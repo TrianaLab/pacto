@@ -847,14 +847,24 @@ export function summaryOfHeld(h: Pick<Pending, 'namespace' | 'name' | 'service' 
   })().catch(() => { sumCache.delete(k); return []; }));
   return sumCache.get(k)!;
 }
+// W9 (D9, B5): every decision's confirm step, whichever surface offers it (Home's queue, the palette, To decide, the
+// decision page: all plan approve:/accept:/hold: here), draws the operation's served warnings first and, for an approve or
+// accept-unknown, lists every Unknown the operation serves as accepts, so the write names exactly what the floor asks
 export async function decisionPlan(id: string, read = api.deliveryOperation): Promise<ActionPlan | null> {
   const p = parse(id);
   if (p?.verb === 'withdraw') return withdrawPlan(await read(p.ns, p.name).catch(() => null));
-  const h = p && held.find((x) => x.namespace === p.ns && x.name === p.name);
   const planned = planOf(id);
   if (!planned || !p) return planned;
+  const A = read(p.ns, p.name).catch(() => null); // one read of the operation per confirm step
+  const sp = await plannedDecision(planned, p, async () => A);
+  const op = await A;
+  const warnings = op?.warnings ?? [], accepts = p.verb === 'hold' ? [] : op?.accepts ?? [];
+  return { ...sp, ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}) };
+}
+async function plannedDecision(planned: ActionPlan, p: NonNullable<ReturnType<typeof parse>>, read: (ns: string, name: string) => Promise<DeliveryOperation | null>): Promise<ActionPlan> {
+  const h = held.find((x) => x.namespace === p.ns && x.name === p.name);
   if (h && !decisionRecord({ type: h.type ?? '', svc: '', env: '' }).moves && !isRaise(h.type)) {
-    const op = (await read(p.ns, p.name).catch(() => null))?.operation;
+    const op = (await read(p.ns, p.name))?.operation;
     return kindPlan(decisionRecord({ type: h.type ?? '', svc: h.service || h.stage, ver: h.toVersion, env: envOfHeld(h), signer: op?.spec.params?.publisher }), p.verb, planned);
   }
   // cold test 13 C7: What will happen lists the infrastructure the version creates or removes where it lands

@@ -70,7 +70,8 @@ func wavesGateOf(values map[string]any) WavesGate {
 // wavesVerdict judges where the Stage in falls among the waves g splits its
 // targets into: Pass when every Stage of the waves before its own verified
 // the version and the wait after them passed; Unknown cited WavePending
-// while one has not, WaveFailed when the version failed on one, and
+// while one has not, Fail cited WaveFailed when the version failed on one (a
+// confirmed failure a person may approve past, see [Verdict.Refuses]), and
 // WavesUnknown when Pacto cannot tell. The plan is nil only when the
 // targets could not be split.
 func wavesVerdict(in PlanInput, g WavesGate) (Verdict, *WavePlan) {
@@ -136,7 +137,7 @@ func earlierWaves(in PlanInput, plan *WavePlan, targets []StageObject, waitText 
 	to, wave, earlier := short(in.Spec.Params.To), strconv.Itoa(plan.Current), fmt.Sprintf("waves 1-%d", plan.Current-1)
 	switch {
 	case len(failed) > 0:
-		return waveVerdict(plan, Unknown, refusal.WaveFailed, to+" failed on "+strings.Join(failed, ", ")+" in "+earlier+", so wave "+wave+" holds for a person")
+		return waveVerdict(plan, Fail, refusal.WaveFailed, to+" failed on "+strings.Join(failed, ", ")+" in "+earlier+", so wave "+wave+" holds for a person")
 	case verified < total:
 		return waveVerdict(plan, Unknown, refusal.WavePending, fmt.Sprintf("%d of %d Stages of %s verified %s; wave %s waits", verified, total, earlier, to, wave))
 	case wait == 0:

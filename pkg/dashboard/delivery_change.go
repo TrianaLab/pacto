@@ -28,13 +28,14 @@ type operationOutput struct {
 		Level           string `json:"level,omitempty" doc:"The Stage's level now: observe, advise, auto-nonbreaking or autonomous"`
 		// DecisionFreshness is how old a login may be to decide on this
 		// change, in seconds; zero or absent when the Stage asks no fresh login.
-		DecisionFreshness int                    `json:"decisionFreshness,omitempty" doc:"How old a login may be to decide, in seconds (delivery.DecisionFreshnessFor the Stage's status.authFreshness); absent when any signed-in session decides"`
-		UndoneBy          *delivery.HistoryEntry `json:"undoneBy,omitempty" doc:"The rollback that undid this change, read from its Stage's history"`
-		Upstream          *delivery.Upstream     `json:"upstream,omitempty" doc:"Where the Stage's candidates come from, from its spec; absent when the Stage could not be read"`
-		Environment       string                 `json:"environment,omitempty" doc:"The environment the Stage delivers to (its spec.environment); absent when the Stage could not be read"`
-		Hold              *StepHold              `json:"hold,omitempty" doc:"On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered"`
-		Warnings          []DecisionWarning      `json:"warnings,omitempty" maxItems:"8" doc:"What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it"`
-		SignAs            string                 `json:"signAs,omitempty" doc:"While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise"`
+		DecisionFreshness int                     `json:"decisionFreshness,omitempty" doc:"How old a login may be to decide, in seconds (delivery.DecisionFreshnessFor the Stage's status.authFreshness); absent when any signed-in session decides"`
+		UndoneBy          *delivery.HistoryEntry  `json:"undoneBy,omitempty" doc:"The rollback that undid this change, read from its Stage's history"`
+		Upstream          *delivery.Upstream      `json:"upstream,omitempty" doc:"Where the Stage's candidates come from, from its spec; absent when the Stage could not be read"`
+		Environment       string                  `json:"environment,omitempty" doc:"The environment the Stage delivers to (its spec.environment); absent when the Stage could not be read"`
+		Hold              *StepHold               `json:"hold,omitempty" doc:"On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered"`
+		Warnings          []DecisionWarning       `json:"warnings,omitempty" maxItems:"8" doc:"What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it"`
+		SignAs            string                  `json:"signAs,omitempty" doc:"While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise"`
+		Accepts           []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (delivery.AcceptsFor): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows"`
 		Labels
 	}
 }
@@ -99,6 +100,7 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 	}
 	if slices.ContainsFunc(out.Body.Actions, offersDecision) {
 		out.Body.SignAs = signedAs(cmp.Or(s.named(caller.User)[caller.User], caller.User), op)
+		out.Body.Accepts = delivery.AcceptsFor(op.Status, delivery.Approve)
 	}
 	return out, nil
 }

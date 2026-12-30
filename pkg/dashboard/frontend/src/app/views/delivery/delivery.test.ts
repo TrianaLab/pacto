@@ -271,6 +271,28 @@ describe('the Delivery data layer', () => {
     setHeld(INBOX.held!); forget();
   });
 
+  // W9 (D9, B5): every surface that offers a decision (Home's queue, the palette, To decide, the decision page) opens
+  // the one confirm step actions.plan plans for approve:/accept:/hold:, so each kind of change and each verb draws the
+  // operation's served warnings first, and an approve or accept lists every unknown the operation serves
+  it('every decision id plans the served warnings, and an approve or accept the served accepts', async () => {
+    const warnings = [{ kind: 'advisory', severity: 'critical', text: '1 open vulnerability on 1.5.0: 1 critical', ids: ['CVE-2026-0001'] }];
+    const accepts = [{ check: 'pacto.published' }, { gate: 'person', check: 'pacto.autonomy' }];
+    const ops = vi.spyOn(api, 'deliveryOperation').mockResolvedValue({ ...OP, warnings, accepts } as never);
+    const steps = vi.spyOn(api, 'deliverySteps').mockResolvedValue({ steps: [STEP] } as never);
+    vi.spyOn(api, 'fleetEntities').mockResolvedValue({ entities: [] } as never);
+    vi.spyOn(api, 'fleetEntityDetail').mockResolvedValue({ entity: { kind: 'revision' }, revision: { configurations: { items: [] } } } as never);
+    const { actions } = await import('../../kit/acting.ts');
+    for (const type of ['promote', 'autonomy', 'restore', 'rollback']) {
+      setHeld([{ ...INBOX.held![0], type: `delivery.pacto.trianalab.io/${type}` }] as never);
+      for (const verb of ['approve', 'accept', 'hold']) {
+        const sp = await actions.plan(`${verb}:pay/payments-promote-2`);
+        expect(sp?.warnings, `${type} ${verb}`).toEqual(warnings);
+        expect(sp?.accepts ?? [], `${type} ${verb}`).toEqual(verb === 'hold' ? [] : accepts);
+      }
+    }
+    setHeld(INBOX.held!); ops.mockRestore(); steps.mockRestore(); forget(); // the step read is cached per operation
+  });
+
   it('plans a decision from the inbox and sends it at once, held on the server for the undo window', async () => {
     vi.useFakeTimers();
     try {

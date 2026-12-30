@@ -13214,6 +13214,8 @@ export interface components {
             version?: string;
         };
         OperationOutputBody: {
+            /** @description While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (delivery.AcceptsFor): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows */
+            accepts?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             /** @description What the caller may ask for: approve, reject, accept-unknown, cancel, rollback */
             actions: string[] | null;
             /**

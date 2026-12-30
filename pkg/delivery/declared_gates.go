@@ -36,7 +36,7 @@ const conflictWindowClosed = "ChangeWindowClosed: "
 // judges, approval as a hold the listed approvers answer (never the
 // requester), window against in.Now, vulnerability as pacto.vulnerabilities does,
 // progressive through the waves (WavePending waits,
-// WaveFailed asks a person to approve), and policy and external Unknown
+// a Fail cited WaveFailed asks a person to approve), and policy and external Unknown
 // until their evaluators exist. An Unknown asks a person to accept
 // it, so an unknown gate never passes on its own; a closed window waits. A
 // promote another gate already failed plans none: it is refused anyway.
@@ -57,15 +57,15 @@ func declaredGates(ctx context.Context, in PlanInput, p *Plan) {
 		}
 		p.Verdicts = append(p.Verdicts, v)
 		switch {
-		case v.Citation["code"] == string(refusal.ErrorBudgetLow):
+		case v.Citation["code"] == string(refusal.WaveFailed):
+			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
+		case approvedPast(v):
 			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve "+RevisionWord(p)+"?")
 		case v.Result != Unknown:
 		case v.Citation["window"] == "closed":
 			p.Conflicts = append(p.Conflicts, conflictWindowClosed+g.Name+": "+v.Message)
 		case v.Citation["code"] == string(refusal.WavePending):
 			p.Conflicts = append(p.Conflicts, conflictWavePending+g.Name+": "+v.Message)
-		case v.Citation["code"] == string(refusal.WaveFailed):
-			holdFor(p, Approve, "the gate "+g.Name+": "+v.Message, "The gate "+g.Name+": "+v.Message+". Approve the next wave of "+short(p.To)+"?")
 		case gateType(g) == "approval":
 			holdFor(p, Approve, "the gate "+g.Name+" "+v.Message, "The gate "+g.Name+" "+v.Message+". Approve "+RevisionWord(p)+"?")
 			for _, a := range stringList(g.Values["approvers"]) {

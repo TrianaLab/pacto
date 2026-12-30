@@ -15,6 +15,7 @@ import type { AgentTool, PromptSpec } from '../ui.svelte.ts';
 import type { Check } from '../data/verdict.ts';
 import type { Delta } from '../data/changeFlow.ts';
 import type { Prereq } from '../data/prereq.ts';
+import type { DeliveryOperation, UnknownCheck } from '../../lib/api.ts';
 
 export type Svc = { name: string; team?: string; version?: string; consumers?: number; repo?: string };
 export type Payoff = { text: string; origin?: string; score: number };
@@ -36,7 +37,9 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // deltas: what the change sets, before and after (an agent's draft), drawn first; code: the YAML behind it, behind Code.
 // go: the confirm button's word when the title is a question ('Withdraw this restore request?' confirms with Withdraw)
 // owner: the team whose object the action changes; ActionConfirm asks may() with it (round 3 M2)
-export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[] };
+// warnings: a decision's served warnings (D9: the open vulnerabilities of the version it moves to), drawn first whatever
+// its gates say; accepts: every Unknown the decision must name, as the operation serves them (the decide body sends them)
+export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[]; warnings?: NonNullable<DeliveryOperation['warnings']>; accepts?: UnknownCheck[] };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 

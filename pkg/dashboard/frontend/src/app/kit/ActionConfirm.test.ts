@@ -19,7 +19,34 @@ const checks = [
   { gate: 'window', label: 'Change window', tri: "Can't tell", kind: 'NotApplicable', na: true, text: 'Change window: not here' },
   { gate: 'person', label: 'Approval', tri: "Can't tell", text: 'Approval: waits for a person', wait: true },
 ];
-const put = (id: string) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, action: 'local', plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks } as never } }); flushSync(); return d; };
+const put = (id: string, more: object = {}) => { ui.dialog = { kind: 'x' } as never; const d = document.createElement('div'); document.body.append(d); app = mount(ActionConfirm, { target: d, props: { id, action: 'local', plan: { title: 'Approve: pw 1.10.0 into prod', plan: ['moves prod'], checks, ...more } as never } }); flushSync(); return d; };
+
+// W9 (B5): what a decision sends is every unknown the operation serves (sp.accepts, delivery.AcceptsFor), never only
+// the ones a step gate draws: a check no gate draws (pacto.published) and a raise's person gate are rows of their own
+describe('the confirm step sends every unknown the floor asks', () => {
+  const served = [{ gate: 'waves', check: 'pacto.errorbudget' }, { check: 'pacto.published' }, { gate: 'person', check: 'pacto.autonomy' }];
+  for (const id of ['approve:payments/op-2', 'accept:payments/op-2']) it(`${id.split(':')[0]}: one row per served unknown the gates do not stand for, and the write names all of them`, () => {
+    const d = put(id, { accepts: served });
+    const boxes = [...d.querySelectorAll<HTMLInputElement>('[data-accept-gate]')];
+    expect(boxes.map((b) => b.dataset.acceptGate)).toEqual(['waves', 'unknown:/pacto.published', 'unknown:person/pacto.autonomy']);
+    const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
+    boxes[0].click(); flushSync();
+    expect(btn.disabled).toBe(true);
+    expect(acceptedUnknowns.get('payments/op-2')).toEqual([]);
+    boxes.slice(1).forEach((b) => b.click()); flushSync();
+    expect(btn.disabled).toBe(false);
+    const sent = acceptedUnknowns.get('payments/op-2')!;
+    const key = (u: { gate?: string; check: string }) => `${u.gate ?? ''}/${u.check}`;
+    expect(sent.map(key).sort()).toEqual(served.map(key).sort());
+  });
+  it('draws the served warnings first, above What will happen', () => {
+    const d = put('approve:payments/op-3', { warnings: [{ kind: 'advisory', severity: 'critical', text: '1 open vulnerability on 1.10.0: 1 critical', ids: ['CVE-2026-0001'] }] });
+    const w = d.querySelector('[data-confirm-warnings]')!;
+    expect(w.textContent).toContain('1 open vulnerability on 1.10.0: 1 critical');
+    expect(w.querySelector('a')!.getAttribute('href')).toContain('CVE-2026-0001');
+    expect(w.compareDocumentPosition(d.querySelector('h3')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
 
 describe('the confirm step accepts each gate it cannot tell', () => {
   it('pins one I accept box per unknown gate next to Approve and enables Approve once all are ticked', () => {

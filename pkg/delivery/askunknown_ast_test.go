@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
 )
 
@@ -69,13 +70,31 @@ func TestOnlyAskUnknownWritesAcceptUnknown(t *testing.T) {
 // unread), a plan that asks to accept an unknown names at least one, and every unknown it names is an Unknown verdict
 // of the plan, by step gate (GateTypeOf) and check.
 func TestAcceptUnknownFloorNamesItsUnknowns(t *testing.T) {
-	asked := 0
+	asked, waveFailed := 0, 0
 	for seed := range uint64(400) {
 		p := randomPromotePlan(t, rand.New(rand.NewPCG(seed, 9)))
 		if p.Floor.Decision == AcceptUnknown {
 			asked++
 			if len(p.Floor.Unknowns) == 0 {
 				t.Fatalf("seed %d: accept-unknown names no unknown: %+v", seed, p)
+			}
+		}
+		// the converse: every Unknown a person's decision passes is named on the floor, unless it is the person's own
+		// gate (the decision answers it), a destructive change (always approved, no unknown) or a gate the change
+		// waits on (a conflict: no decision passes it); a confirmed failure a person approves past is a Fail
+		for _, v := range p.Verdicts {
+			if v.Citation["code"] == string(refusal.WaveFailed) {
+				waveFailed++
+				if v.Result != Fail {
+					t.Fatalf("seed %d: a version that failed on an earlier wave reads %s, not Fail", seed, v.Result)
+				}
+			}
+			if !p.Floor.Human || v.Result != Unknown || GateTypeOf(v) == StepGatePerson || v.Gate == GateDestructive ||
+				slices.ContainsFunc(p.Conflicts, func(c string) bool { return strings.Contains(c, v.Gate+": ") }) {
+				continue
+			}
+			if !slices.Contains(p.Floor.Unknowns, UnknownCheck{Gate: GateTypeOf(v), Check: v.Gate}) {
+				t.Fatalf("seed %d: a decision passes the Unknown %s, which the floor does not name: %+v", seed, v.Gate, p.Floor.Unknowns)
 			}
 		}
 		for _, u := range p.Floor.Unknowns {
@@ -86,8 +105,8 @@ func TestAcceptUnknownFloorNamesItsUnknowns(t *testing.T) {
 			}
 		}
 	}
-	if asked == 0 {
-		t.Fatal("no generated plan asked to accept an unknown")
+	if asked == 0 || waveFailed == 0 {
+		t.Fatalf("the generator missed a case: %d plans asked to accept an unknown, %d failed on an earlier wave", asked, waveFailed)
 	}
 }
 
@@ -118,8 +137,23 @@ func randomPromotePlan(t *testing.T, r *rand.Rand) Plan {
 		}
 		declared = append(declared, DeclaredGate{Name: name, Ref: gatesRef, Values: map[string]any{"type": "vulnerability", "minSeverity": "high"}})
 	}
+	// a waves gate over two peers of the Stage, each pending, verified (with or without a time) or failed
+	var waves *WavesGate
+	var peers []StageStatus
+	if r.IntN(3) == 0 {
+		waves = &WavesGate{Waves: 2, Wait: []string{"", "30m"}[r.IntN(2)]}
+		for range 2 {
+			peers = append(peers, []StageStatus{{}, verifiedAt(now.Add(-time.Hour)), {Verified: []string{dB}}, {FailedDigests: []string{dB}}}[r.IntN(4)])
+		}
+	}
 	return readinessPlan(t, spec, nil, func(in *PlanInput) {
 		in.DeclaredGates = declared
+		if waves != nil {
+			in.Stage.Gates.Waves, in.Namespace, in.Name, in.Now = waves, "staging", "payments-c", now
+			for i, st := range peers {
+				in.Stages = append(in.Stages, StageObject{Metadata: ObjectMeta{Namespace: "staging", Name: "payments-" + string(rune('a'+i))}, Spec: in.Stage, Status: st})
+			}
+		}
 		if ev != nil {
 			e := *ev
 			in.Vulnerabilities = func(context.Context) (vuln.Evidence, []vuln.Exception) { return e, nil }

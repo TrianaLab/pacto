@@ -60,8 +60,14 @@ func budgetVerdict(ctx context.Context, in PlanInput, min int, source string) (V
 }
 
 // Refuses reports whether v refuses the change outright: a Fail nobody can
-// approve past. A known error budget below its gate's minimum fails, and the
-// change holds for a person to approve, so it refuses nothing on its own.
-func (v Verdict) Refuses() bool {
-	return v.Result == Fail && v.Citation["code"] != string(refusal.ErrorBudgetLow)
+// approve past. A Fail a person may approve past (approvedPast: a known error
+// budget below its gate's minimum, a version that failed on an earlier wave)
+// holds the change for a person, so it refuses nothing on its own.
+func (v Verdict) Refuses() bool { return v.Result == Fail && !approvedPast(v) }
+
+// approvedPast reports whether v is a Fail a person may approve past: the one
+// list of them, so a confirmed failure a person decides past is a Fail on
+// every surface and never an Unknown a decision would have to accept.
+func approvedPast(v Verdict) bool {
+	return v.Result == Fail && slices.Contains([]string{string(refusal.ErrorBudgetLow), string(refusal.WaveFailed)}, v.Citation["code"])
 }

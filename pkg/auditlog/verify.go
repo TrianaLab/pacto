@@ -33,7 +33,9 @@ type Finding struct {
 
 // Verify re-checks every exported event against the registries and returns
 // the rows that no longer hold: gone, a verdict that changed, an approval
-// whose signed record accepts other unknowns than the export says, or a
+// whose signed record accepts other unknowns than the export says (unknown
+// when the row says it accepts some and no signed approval statement is
+// there to check it against), or a
 // registry that could not answer (unknown). An empty answer means every row
 // held.
 func Verify(ctx context.Context, events []Event, check Checker) []Finding {
@@ -48,6 +50,8 @@ func Verify(ctx context.Context, events []Event, check Checker) []Finding {
 			why = "the manifest is no longer in " + e.Registry + "/" + e.Repository
 		case r.Verdict != e.Verdict:
 			why = fmt.Sprintf("the signature verdict is %s now, the export says %s", r.Verdict, e.Verdict)
+		case !r.Signed && len(e.Accepted) > 0:
+			why = "unknown: the export says it accepts " + acceptedSaid(e.Accepted) + ", and the manifest names no signed approval statement to check it against"
 		case r.Signed && !slices.Equal(r.Accepted, e.Accepted):
 			why = fmt.Sprintf("the signed record accepts %s, the export says %s", acceptedSaid(r.Accepted), acceptedSaid(e.Accepted))
 		}

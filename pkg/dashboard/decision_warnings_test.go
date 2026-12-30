@@ -1,6 +1,7 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"go/ast"
@@ -163,7 +164,16 @@ func TestOperationServesWarningsAndSignAs(t *testing.T) {
 	expect(t, out["signAs"] == "https://idp#carol, as an Approval in the cluster", "signer: %v", out["signAs"])
 	f.ops[0].Status.IntentRecord = &delivery.ApprovalRecordRef{}
 	expect(t, read()["signAs"] == "https://idp#carol, signed by the recorder into the registry", "recorder: %v", read()["signAs"])
+	// every unknown the floor asks is served, a check no step gate draws (pacto.published) and a raise's person gate
+	// (pacto.autonomy) alike: what the confirm step sends is exactly delivery.AcceptsFor, so no floor is a dead end
+	f.ops[0].Status.Plan.Floor.Unknowns = []delivery.UnknownCheck{{Check: delivery.GatePublished}, {Gate: delivery.StepGatePerson, Check: delivery.GateAutonomy}, {Gate: delivery.StepGateVuln, Check: delivery.GateVulnerabilities}}
+	var served []string
+	for _, u := range read()["accepts"].([]any) {
+		m := u.(map[string]any)
+		served = append(served, delivery.UnknownCheck{Gate: fmt.Sprint(cmp.Or(m["gate"], "")), Check: m["check"].(string)}.String())
+	}
+	expect(t, slices.Equal(served, delivery.UnknownNames(delivery.AcceptsFor(f.ops[0].Status, delivery.Approve))), "accepts %v", served)
 	f.access = map[string]bool{"prod/payments": false}
 	out = read()
-	expect(t, out["signAs"] == nil && len(out["warnings"].([]any)) == 1, "no decision offered, no signer; the warning stays: %v", out)
+	expect(t, out["signAs"] == nil && out["accepts"] == nil && len(out["warnings"].([]any)) == 1, "no decision offered, no signer and nothing to accept; the warning stays: %v", out)
 }

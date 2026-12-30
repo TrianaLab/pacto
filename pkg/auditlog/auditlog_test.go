@@ -369,7 +369,8 @@ func TestReadExportRefusesWhatItCannotRead(t *testing.T) {
 func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 	acc := []string{"vuln/pacto.vulnerabilities"}
 	events := []Event{{Digest: "a", Verdict: VerdictVerified}, {Digest: "b", Verdict: VerdictVerified, Registry: "r", Repository: "x"}, {Digest: "c", Verdict: VerdictVerified},
-		{Digest: "d", Verdict: VerdictUnsigned}, {Digest: "e", Verdict: VerdictVerified, Accepted: acc}, {Digest: "f", Verdict: VerdictVerified}}
+		{Digest: "d", Verdict: VerdictUnsigned}, {Digest: "e", Verdict: VerdictVerified, Accepted: acc}, {Digest: "f", Verdict: VerdictVerified},
+		{Digest: "g", Verdict: VerdictVerified, Accepted: acc}} // g says it accepts one, and its manifest names no signed approval
 	got := Verify(t.Context(), events, func(_ context.Context, e Event) (Recheck, error) {
 		switch e.Digest {
 		case "b":
@@ -381,8 +382,8 @@ func TestVerifyReportsRowsThatNoLongerHold(t *testing.T) {
 		}
 		return Recheck{Present: true, Verdict: VerdictVerified}, nil
 	})
-	if len(got) != 4 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") ||
-		got[3].Row != 6 || !strings.Contains(got[3].Why, "the export says no unknown") {
+	if len(got) != 5 || got[0].Row != 2 || !strings.Contains(got[0].Why, "r/x") || !strings.HasPrefix(got[1].Why, "unknown") || !strings.Contains(got[2].Why, "verified now") ||
+		got[3].Row != 6 || !strings.Contains(got[3].Why, "the export says no unknown") || got[4].Row != 7 || !strings.HasPrefix(got[4].Why, "unknown: the export says it accepts") {
 		t.Fatalf("findings = %+v", got)
 	}
 }
