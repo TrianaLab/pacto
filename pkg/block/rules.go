@@ -43,9 +43,10 @@ const (
 		"A preview never moves the head, so afterwards publish the plan you previewed, then discard the preview " +
 		"(pacto block preview --discard, by a person) or let its ttl end it."
 
-	// RuleTwoPeople is the two-person rule every agent write follows.
+	// RuleTwoPeople is the two-person rule every agent write follows; who
+	// approves is RuleNeverApprove's alone, so no text says it twice.
 	RuleTwoPeople = "The two-person rule, to tell the person up front: you write a draft and the person named on_behalf_of accepts it with their " +
-		"own signature; you never publish or approve. needsPerson codes and floor.human also wait for a person."
+		"own signature, so you never publish it yourself. needsPerson codes and floor.human also wait for a person."
 
 	// RuleNeverApprove is the second of the three rules every server's
 	// instructions state (product review #706, section 4.5).

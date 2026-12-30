@@ -2,7 +2,9 @@ package tasks
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
+	"path/filepath"
 	"reflect"
 	"regexp"
 	"slices"
@@ -178,7 +180,7 @@ func TestEveryTaskIsGroupedOnce(t *testing.T) {
 	for _, task := range Start() {
 		start = append(start, task.Command)
 	}
-	if want := []string{"init", "validate", "diff", "impact", "ci init", "mcp"}; !slices.Equal(start, want) {
+	if want := []string{"init", "validate", "diff", "impact", "ci init", "mcp config"}; !slices.Equal(start, want) {
 		t.Errorf("Start here lists %v, want %v", start, want)
 	}
 }
@@ -235,24 +237,64 @@ func nonBlankLines(text string) int {
 	return n
 }
 
-// TestToolTableInDocs: the MCP reference's "Which server serves each
-// tool" table is the one Families renders, between its pacto:tools
-// markers; make gen-cli-docs writes it.
+// TestToolTableInDocs: every docs page that maps tools to servers holds
+// the one table Families renders, between its pacto:tools markers, and so
+// does the CLI reference's pacto mcp note; make gen-cli-docs writes them.
 func TestToolTableInDocs(t *testing.T) {
-	const path = "../../docs/mcp-reference.md"
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want, ok := WithToolTable(string(raw))
-	if !ok {
-		t.Fatalf("%s holds no pacto:tools markers", path)
-	}
-	if string(raw) != want {
-		t.Errorf("%s's tool table drifted from tasks.Families; run make gen-cli-docs", path)
+	for _, path := range append(slices.Clone(ToolTablePages), "cli-reference.md") {
+		raw, err := os.ReadFile("../../docs/" + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, ok := WithToolTable(string(raw))
+		if !ok {
+			t.Errorf("docs/%s holds no pacto:tools markers", path)
+			continue
+		}
+		if string(raw) != want {
+			t.Errorf("docs/%s's tool table drifted from tasks.Families; run make gen-cli-docs", path)
+		}
 	}
 	if _, ok := WithToolTable("no markers"); ok {
 		t.Error("a page with no markers took the table")
+	}
+}
+
+// TestNoHandToolTable (#706 B3): no docs page or CLI note maps pacto mcp
+// servers to tools by hand outside the pacto:tools markers: a table whose
+// header pairs tools with a server column, or whose rows open with a pacto mcp
+// invocation, is a second copy of the registry that drifts.
+func TestNoHandToolTable(t *testing.T) {
+	serverColumn := regexp.MustCompile(`^\| *Tools? *\|(.*\|)? *(Mode|Served by|Server) *\|`)
+	var hits []string
+	for _, root := range []string{"../../docs", "../../integrations/kubernetes/docs", "../../cmd/gendocs/prose"} {
+		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".md") || strings.Contains(path, "/superpowers/") {
+				return err
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			in := false
+			for i, l := range strings.Split(string(raw), "\n") {
+				switch {
+				case l == strings.TrimSuffix(toolTableOpen, "\n"):
+					in = true
+				case l == toolTableClose:
+					in = false
+				case !in && (serverColumn.MatchString(l) || strings.HasPrefix(l, "| `pacto mcp")):
+					hits = append(hits, fmt.Sprintf("%s:%d", path, i+1))
+				}
+			}
+			return nil
+		})
+	}
+	if len(hits) > 0 {
+		t.Errorf("hand-written server-to-tool tables; render them with the pacto:tools markers:\n%s", strings.Join(hits, "\n"))
+	}
+	if !serverColumn.MatchString("| Tools | Mode | Read or write |") {
+		t.Error("the detector misses a Mode column")
 	}
 }
 
@@ -313,6 +355,17 @@ func TestToolFamiliesTableMatchesTheRegistry(t *testing.T) {
 	} {
 		if got := named(cells[row]); !slices.Equal(got, want) {
 			t.Errorf("docs/mcp-reference.md %q names %v, tasks.Families holds %v", row, got, want)
+		}
+	}
+}
+
+// TestRulesSayEachOnce (#706, section 4.5): the three rules every server's
+// instructions state each say one thing, so "never approve" is said once.
+func TestRulesSayEachOnce(t *testing.T) {
+	text := strings.Join(Rules, " ")
+	for _, said := range []string{`never (publish or )?approve`, `never publish`, `Unknown is never positive`} {
+		if n := len(regexp.MustCompile(said).FindAllString(text, -1)); n != 1 {
+			t.Errorf("the rules say %q %d times, want once:\n%s", said, n, text)
 		}
 	}
 }

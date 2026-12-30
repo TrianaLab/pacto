@@ -15,6 +15,10 @@ const AgentContextURI = "pacto://agent-context"
 // restart its own.
 const AskRestart = "you cannot restart your own server, so ask the person to restart it as "
 
+// RestartAsNote is where an agent reads the restart command with the
+// registry filled in.
+const RestartAsNote = "pacto_capabilities answers restartAs with the registry filled in when this server knows it"
+
 // Rules are the three rules every server's instructions state (product
 // review #706, section 4.5): drafts for a named person, never approve,
 // Unknown is never positive.
@@ -79,7 +83,7 @@ func RestartLine(s func(string) bool) string {
 	}
 	which := "ask the person which registry their services are published to"
 	if s("pacto_capabilities") {
-		which = "pacto_capabilities answers restartAs with the registry filled in when this server knows it; otherwise " + which
+		which = RestartAsNote + "; otherwise " + which
 	}
 	return "This server does not serve " + strings.Join(lacks, " or ") + ". For a whole change " + AskRestart + RestartCommand("<registry>") +
 		" (" + which + "), or to connect you to the dashboard's /mcp."

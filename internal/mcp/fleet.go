@@ -617,7 +617,7 @@ func folderNotFound(q *fleet.Query, err error) error {
 // server that reads only folders (cold test r14 C19): a service published
 // to a registry is not in this fleet until the server reads that registry.
 var noRegistryNext = "this server reads only local folders, so a service published to a registry is not in its fleet: " +
-	askRestart + tasks.RestartCommand("<registry>") + " (pacto_capabilities answers restartAs with the registry filled in when it knows it)"
+	tasks.AskRestart + tasks.RestartCommand("<registry>") + " (" + tasks.RestartAsNote + ")"
 
 // localService is a service view read from a checkout: the folder and how
 // pacto_block_plan names it, since no registry holds it by name (cold test

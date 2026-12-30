@@ -149,9 +149,14 @@ const (
 	toolTableClose = "<!-- /pacto:tools -->"
 )
 
-// WithToolTable is doc, the docs MCP reference, with the table between its
-// pacto:tools markers rendered from Families; false when doc holds no
-// markers. cmd/gendocs writes it (make gen-cli-docs).
+// ToolTablePages are the docs pages, relative to docs/, that hold the tool
+// table between pacto:tools markers; the pacto mcp note of the CLI reference
+// holds it too. No docs page maps servers to tools by hand (TestNoHandToolTable).
+var ToolTablePages = []string{"mcp-reference.md", "mcp-integration.md"}
+
+// WithToolTable is doc with the table between its pacto:tools markers
+// rendered from Families; false when doc holds no markers. cmd/gendocs
+// writes it (make gen-cli-docs).
 func WithToolTable(doc string) (string, bool) {
 	before, rest, ok := strings.Cut(doc, toolTableOpen)
 	_, after, ok2 := strings.Cut(rest, toolTableClose)
@@ -162,7 +167,8 @@ func WithToolTable(doc string) (string, bool) {
 }
 
 // toolTable is the "Which server serves each tool" table: each family,
-// its tools and the pacto mcp flags that serve them.
+// its tools and the pacto mcp flags that serve them, then the servers of
+// their own and what each serves alone.
 func toolTable() string {
 	var b strings.Builder
 	b.WriteString("| Family | Tools | Served by |\n|---|---|---|\n")
@@ -184,5 +190,10 @@ func toolTable() string {
 			b.WriteString("| " + f.Name + " | " + strings.Join(byMode[m], ", ") + " | " + server + " |\n")
 		}
 	}
+	own := make([]string, len(OwnServers))
+	for i, o := range OwnServers {
+		own[i] = "`pacto mcp " + o.Mode + "` is a server of its own: it serves " + o.Serves + "."
+	}
+	b.WriteString("\n" + strings.Join(own, " ") + "\n")
 	return b.String()
 }

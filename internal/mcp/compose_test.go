@@ -217,7 +217,7 @@ func TestInstructionsFitTheBudget(t *testing.T) {
 		if !strings.HasPrefix(instr, positioning.Text()) {
 			t.Errorf("%s: the instructions do not open with the promise", name)
 		}
-		for _, want := range append(slices.Clone(tasks.Rules), agentContextURI) {
+		for _, want := range append(slices.Clone(tasks.Rules), tasks.AgentContextURI) {
 			if !strings.Contains(instr, want) {
 				t.Errorf("%s: the instructions lack %q", name, want)
 			}
@@ -234,9 +234,9 @@ func agentContextOf(t *testing.T, server *mcpsdk.Server) string {
 // readAgentContext is the agent context session reads.
 func readAgentContext(t *testing.T, session *mcpsdk.ClientSession) string {
 	t.Helper()
-	res, err := session.ReadResource(context.Background(), &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	res, err := session.ReadResource(context.Background(), &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
 	if err != nil || len(res.Contents) != 1 {
-		t.Fatalf("read %s: %v", agentContextURI, err)
+		t.Fatalf("read %s: %v", tasks.AgentContextURI, err)
 	}
 	return res.Contents[0].Text
 }

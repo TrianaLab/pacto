@@ -16,9 +16,6 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
 
-// agentContextURI serves the agent context of the server that reads it.
-const agentContextURI = tasks.AgentContextURI
-
 // served reports whether a server registers a tool, a prompt or a resource
 // (by URI or URI template).
 type served func(name string) bool
@@ -102,7 +99,7 @@ func agentContext(s func(string) bool, extra string) string {
 // the one copy every surface reuses (cold test r3 C14, M25, M26).
 func writeRules(b *strings.Builder) {
 	b.WriteString("\n## Rules for every change\n\n")
-	for _, r := range []string{block.RuleTwoPeople, block.RuleReads, block.RuleOfferings, block.RulePreview, block.RulePreviewValues, block.RuleDeliver} {
+	for _, r := range []string{block.RuleTwoPeople, block.RuleNeverApprove, block.RuleReads, block.RuleOfferings, block.RulePreview, block.RulePreviewValues, block.RuleDeliver} {
 		b.WriteString("- " + r + "\n")
 	}
 }
@@ -210,7 +207,7 @@ func writePrompts(b *strings.Builder, s func(string) bool) {
 
 func writeResources(b *strings.Builder, s func(string) bool) {
 	b.WriteString("\n## Resources\n\n")
-	b.WriteString("- " + agentContextURI + ": this text, for the tools of the server you read it from.\n")
+	b.WriteString("- " + tasks.AgentContextURI + ": this text, for the tools of the server you read it from.\n")
 	// every server serves the refusal catalog (registerRefusals), which every tool's output schema points at (U53)
 	b.WriteString("- " + refusalsURI + ": every refusal code's meaning, the next CLI step, the MCP tool to call and whether only a person clears it.\n")
 	for _, f := range flowResourceDocs {
@@ -306,12 +303,12 @@ func servedNames(ctx context.Context, server *mcpsdk.Server) served {
 // the tools server serves.
 func registerAgentContext(server *mcpsdk.Server, extra string) {
 	server.AddResource(&mcpsdk.Resource{
-		URI: agentContextURI, Name: "pacto_agent_context", MIMEType: "text/markdown",
+		URI: tasks.AgentContextURI, Name: "pacto_agent_context", MIMEType: "text/markdown",
 		Description: "Read-only. How to work with Pacto: the model, the rules every answer follows, the tools, prompts and resources this server serves, " +
 			"small answers, the write pattern and the refusal codes. The same text as pacto skills.",
 	}, func(ctx context.Context, req *mcpsdk.ReadResourceRequest) (*mcpsdk.ReadResourceResult, error) {
 		return &mcpsdk.ReadResourceResult{Contents: []*mcpsdk.ResourceContents{
-			{URI: agentContextURI, MIMEType: "text/markdown", Text: agentContext(servedNames(ctx, server), extra)},
+			{URI: tasks.AgentContextURI, MIMEType: "text/markdown", Text: agentContext(servedNames(ctx, server), extra)},
 		}}, nil
 	})
 }

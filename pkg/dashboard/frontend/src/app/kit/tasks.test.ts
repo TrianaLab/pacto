@@ -1,5 +1,5 @@
 // The dashboard column of the capability-by-surface matrix (product review #706, B4): the Build doors and goals read the
-// one task registry (pkg/tasks, mirrored in tasks.json). A task that starts behind a door has a Build goal on that door
+// one task registry (pkg/tasks, mirrored in doors.json, door-lines.json and tasks.json). A task that starts behind a door has a Build goal on that door
 // whose address a page answers, every Build goal names a task, and a goal's label is its task's name, or
 // pkg/tasks/testdata/gaps.yaml names the hole with the workstream that fills it (internal/cli TestCapabilityBySurface
 // holds the CLI, MCP and docs columns over the same file).
@@ -8,6 +8,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { load } from 'js-yaml';
 import TASKS from '../../lib/generated/tasks.json' with { type: 'json' };
+import { DOOR_TITLE } from './doors.ts';
+import { DOOR_LINE } from './doorLines.ts';
 import { BUILD_DOORS, BUILD_GOALS } from './vocab.ts';
 import { CF_GOALS } from '../data/api/arrives.ts';
 import { route } from '../router.ts';
@@ -17,27 +19,33 @@ const gaps = (load(readFileSync(join(__dirname, '../../../../../tasks/testdata/g
 const key = (surface: string, what: string) => `${surface}: ${what}`;
 
 it('every Build door reads its title and line from the task registry', () => {
-  expect(BUILD_DOORS.map((d) => [d.id, d.t, d.says])).toEqual(TASKS.doors.map((d) => [d.id, d.title, d.says]));
+  expect(BUILD_DOORS.map((d) => d.t)).toEqual(BUILD_DOORS.map((d) => DOOR_TITLE[d.id]));
+  expect(Object.keys(DOOR_LINE).sort()).toEqual(BUILD_DOORS.map((d) => d.id).sort());
 });
 
-// a trail part, back link or origin is a [label, address] pair: one that names a door by hand keeps the old title when
-// the glossary renames it, so every such pair reads kit/doors.ts DOOR_TITLE
-it('names a Build door beside an address only through DOOR_TITLE', () => {
+// a door title in copy (a trail, back link, origin, palette entry, story line or sentence) written by hand keeps the old
+// title when the glossary renames the door, so copy names a door only through kit/doors.ts DOOR_TITLE: a title is caught
+// as a whole label in a list or call, after a trail separator (Build › The catalog) or mid-sentence (offered from The catalog)
+it('names a Build door in copy only through DOOR_TITLE', () => {
   const src = join(__dirname, '../..');
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const pair = new RegExp(`['"\`](${TASKS.doors.map((d) => esc(d.title)).join('|')})['"\`]\\s*,\\s*['"\`]#/`);
-  for (const d of TASKS.doors) expect(pair.test(`['${d.title}', '#/build']`), `the detector catches ${d.title} written by hand`).toBe(true);
+  const titles = Object.values(DOOR_TITLE);
+  const t = titles.map(esc).join('|');
+  const named = new RegExp(`['"\`](${t})(['"\`]\\s*[,\\])]|\\s*[›>])|[a-z,›>:]\\s+(${t})\\b`);
+  const copy = (l: string) => /^\s*(\/\/|\*|\/\*|<!--)/.test(l) ? '' : l.replace(/\s\/\/\s.*$/, '').replace(/<!--.*?-->/g, '');
+  for (const title of titles) for (const l of [`['${title}', '#/build']`, `'Build › ${title} › Import'`, `offered from ${title}, each`, `A('Build: ${title}', h)`, `['Build', '${title} > Offer to teams']`]) expect(named.test(copy(l)), `the detector catches ${l}`).toBe(true);
+  expect(named.test(copy('// offered from The catalog')) || named.test('The platform provisions it') || named.test("${s || 'A service'} declares")).toBe(false);
   const hits: string[] = [];
   for (const f of readdirSync(src, { recursive: true }) as string[]) {
     if (!/\.(ts|svelte)$/.test(f) || /\.test\.ts$|testkit|generated/.test(f)) continue;
-    readFileSync(join(src, f), 'utf8').split('\n').forEach((l, i) => { if (pair.test(l)) hits.push(`${f}:${i + 1}`); });
+    readFileSync(join(src, f), 'utf8').split('\n').forEach((l, i) => { if (named.test(copy(l))) hits.push(`${f}:${i + 1}: ${l.trim().slice(0, 120)}`); });
   }
   expect(hits).toEqual([]);
 });
 
 it('every task behind a door has a Build goal there, every goal names a task and its label is the task name, or a gap names the hole', () => {
   const holes = new Map<string, string>();
-  for (const t of TASKS.tasks) {
+  for (const t of TASKS) {
     const g = BUILD_GOALS[t.goal ?? ''];
     expect(g, `${t.name}: goal ${t.goal}`).toBeDefined();
     expect(g![0], `${t.name}: its goal ${t.goal} sits behind the ${g![0]} door, the registry says ${t.door}`).toBe(t.door);
@@ -46,7 +54,7 @@ it('every task behind a door has a Build goal there, every goal names a task and
     if (label !== t.name) holes.set(key('dashboard-label', t.name), `Build says ${label}`);
   }
   for (const goal of Object.keys(BUILD_GOALS)) {
-    if (!TASKS.tasks.some((t) => t.goal === goal)) holes.set(key('dashboard', goal), 'no task of the registry starts here');
+    if (!TASKS.some((t) => t.goal === goal)) holes.set(key('dashboard', goal), 'no task of the registry starts here');
   }
   const listed = new Set(gaps.map((g) => key(g.surface, g.task ?? g.goal ?? '')));
   expect([...holes.keys()].filter((k) => !listed.has(k)).map((k) => `${k} (${holes.get(k)})`), 'holes gaps.yaml does not name').toEqual([]);

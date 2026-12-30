@@ -1,7 +1,6 @@
 package tasks
 
 import (
-	"encoding/json"
 	"os"
 	"regexp"
 	"slices"
@@ -13,9 +12,9 @@ import (
 
 // TestTaskNamesUseTheGlossary (unified audit R7-27, RC42): the task names
 // the CLI's capabilities and MCP's pacto_capabilities say in words use the
-// dashboard glossary's terms, never a synonym it replaces: the retired names
-// its copy checks hold (names.json banned, the glossary mirror: "Break
-// glass" is Emergency access) and the lexicon's own synonyms (kit/vocab.ts
+// glossary's terms, never a word it retires: every Retired word of
+// pkg/glossary, the name source ("Break glass" is Emergency access, "data
+// box" is a data store), and the lexicon's own synonyms (kit/vocab.ts
 // SYNONYMS). The commands keep their
 // identifiers (--type break-glass); only the words a person reads are held.
 func TestTaskNamesUseTheGlossary(t *testing.T) {
@@ -32,18 +31,11 @@ func TestTaskNamesUseTheGlossary(t *testing.T) {
 	for _, q := range regexp.MustCompile(`'([^']+)'`).FindAllSubmatch(m[1], -1) {
 		words = append(words, regexp.MustCompile(`(?i)\b`+regexp.QuoteMeta(string(q[1]))+`\b`))
 	}
-	raw, err := os.ReadFile("../dashboard/frontend/src/lib/generated/names.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names struct {
-		Banned []struct{ Word, Flags string } `json:"banned"`
-	}
-	if err := json.Unmarshal(raw, &names); err != nil {
-		t.Fatal(err)
-	}
-	for _, b := range names.Banned {
-		words = append(words, glossary.Retired{Word: b.Word, IgnoreCase: b.Flags == "i"}.Regexp())
+	// every retired word of the name source itself, never a mirror of it
+	for _, r := range glossary.Rows() {
+		for _, w := range r.Retired {
+			words = append(words, w.Regexp())
+		}
 	}
 	if len(words) < 5 {
 		t.Fatalf("read %d synonyms", len(words))
@@ -63,7 +55,7 @@ func TestTaskNamesUseTheGlossary(t *testing.T) {
 // TestDoorTitlesAreGlossaryNames (#706 B4, W0c): each Build door's title is a
 // dashboard label of the glossary row its ID names, so renaming a door in the
 // glossary (pkg/glossary, the name source) fails here until Doors follows; the
-// dashboard reads Doors through tasks.json (TestTasksMirror) and every trail
+// dashboard reads Doors through doors.json (TestTasksMirror) and every trail
 // that names a door reads kit/doors.ts DOOR_TITLE (kit/tasks.test.ts).
 func TestDoorTitlesAreGlossaryNames(t *testing.T) {
 	rows := map[string]glossary.Row{}

@@ -37,7 +37,7 @@ type Task struct {
 	// Tool is the MCP tool MCP calls.
 	Tool string `json:"tool"`
 	// Mode is the pacto mcp flag a server needs to serve Tool, "" for
-	// every stdio server.
+	// every stdio server, read from ModeOf(Tool).
 	Mode string `json:"mode,omitempty"`
 	// Caveat is what a reader must know before doing the task from its
 	// short line alone, rendered beside the command on every surface.
@@ -57,7 +57,7 @@ type Task struct {
 	// Start lists the task under "Start here" on pacto --help and in the
 	// MCP instructions.
 	Start bool `json:"start,omitempty"`
-	// Command is the cobra path CLI runs, such as "ci init".
+	// Command is the cobra path CLI runs, such as "ci init", read from CLI.
 	Command string `json:"command,omitempty"`
 	// Door is the dashboard Build door the task starts behind: service,
 	// catalog or platform; Goal is its Build goal there (BUILD_GOALS).
@@ -82,24 +82,30 @@ var previewTask = Task{Name: "Preview a change in a temporary environment", Leve
 // the next step of an edit that declares one (cold test 10, B8).
 func PreviewTask() Task { return previewTask.filled() }
 
+// createService starts a service: pacto init is the one way from the CLI
+// (product review #706, section 4.4, C3), so the builder index and Start
+// here name the same task.
+var createService = Task{Name: "Create a service", Level: 1, Group: "see", Start: true, Door: "service", Goal: "service",
+	Docs: "quickstart.md#step-2-of-5-write-a-contract",
+	CLI:  "pacto init <name>", MCP: "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}", Tool: "pacto_block_plan"}
+
 // productTasks are the jobs around the builder, in the order a newcomer
 // meets them: the six Start tasks first (product review #706, section 4.4).
 // An empty CLI or Tool is a hole testdata/gaps.yaml names, with the
 // workstream that fills it or the rule that keeps it empty.
 var productTasks = []Task{
-	{Name: "Write a contract", Group: "see", Start: true, Docs: "quickstart.md#step-2-of-5-write-a-contract",
-		CLI: "pacto init <name>", MCP: "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}", Tool: "pacto_block_plan"},
+	createService,
 	{Name: "Validate a contract", Group: "gate", Start: true, Docs: "developers.md#step-3-of-6-validate",
 		CLI: "pacto validate <dir>", MCP: "pacto_check {path}", Tool: "pacto_check"},
 	{Name: "See what a change breaks in a contract", Group: "gate", Start: true, Docs: "developers.md#step-4-of-6-check-a-change-before-it-ships",
-		CLI: "pacto diff <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact", Mode: "--fleet"},
+		CLI: "pacto diff <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
 	{Name: "See which services a change breaks", Group: "gate", Start: true, Docs: "quickstart.md#step-5-of-5-find-the-affected-consumers",
-		CLI: "pacto impact <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact", Mode: "--fleet"},
+		CLI: "pacto impact <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
 	{Name: "Add Pacto to CI", Group: "gate", Start: true, Docs: "ci.md#add-pacto-to-your-pipeline", CLI: "pacto ci init"},
-	{Name: "Connect an agent", Group: "deliver", Start: true, Command: "mcp", Docs: "mcp-integration.md#connect-your-agent",
+	{Name: "Connect an agent", Group: "deliver", Start: true, Docs: "mcp-integration.md#connect-your-agent",
 		CLI: "pacto mcp config", MCP: "pacto_capabilities {}", Tool: "pacto_capabilities"},
-	{Name: "See what runs", Group: "see", Command: "fleet", Docs: "investigate-a-problem.md",
-		CLI: "pacto fleet attention", MCP: "pacto_fleet_attention {}", Tool: "pacto_fleet_attention", Mode: "--fleet"},
+	{Name: "See what runs", Group: "see", Docs: "investigate-a-problem.md",
+		CLI: "pacto fleet attention", MCP: "pacto_fleet_attention {}", Tool: "pacto_fleet_attention"},
 	{Name: "Approve or reject a decision", Group: "deliver",
 		CLI: "pacto delivery approve <operation> --decision approve"},
 }
@@ -115,15 +121,19 @@ func Tasks() []Task {
 	for _, t := range productTasks {
 		out = append(out, t.filled())
 	}
-	return append(out, Build()...)
+	for _, t := range Build() {
+		if t.Name != createService.Name { // createService opens both lists
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
-// filled is t with its Command, when its literal leaves it out, read from
-// its CLI.
+// filled is t with its Command read from its CLI and its Mode from its
+// Tool, so neither has a second copy to drift.
 func (t Task) filled() Task {
-	if t.Command == "" {
-		t.Command = commandOf(t.CLI)
-	}
+	t.Command = commandOf(t.CLI)
+	t.Mode = ModeOf(t.Tool)
 	return t
 }
 
@@ -156,10 +166,7 @@ func Start() []Task {
 // service first, then the platform below it, then the platform plane.
 func Build() []Task {
 	out := []Task{
-		{Name: "Create a service", Level: 1, Group: "deliver", Door: "service", Goal: "service", Docs: "developers.md#create-a-service",
-			CLI:  "pacto block plan service/<name> --start scratch --owner <team> --registry <registry>",
-			MCP:  "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}",
-			Tool: "pacto_block_plan"},
+		createService,
 		{Name: "Start from a golden path", Level: 1, Group: "deliver", Docs: "developers.md#golden-paths",
 			CLI:  "pacto block plan golden-path/<name> --start golden-path:<golden path ref> --owner <team> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: golden-path, name, owner, start: {golden_path: <ref>}}",
@@ -192,19 +199,19 @@ func Build() []Task {
 		{Name: "Deliver a version to an environment", Level: 1, Group: "deliver", Docs: "developers.md#step-6-of-6-ship-through-stages",
 			CLI:  "pacto delivery plan --stage <stage> --to <version>",
 			MCP:  "pacto_delivery_operation_plan, then pacto_delivery_operation_propose {namespace, stage, to, reason, on_behalf_of}",
-			Tool: "pacto_delivery_operation_plan", Mode: "--delivery"},
+			Tool: "pacto_delivery_operation_plan"},
 		{Name: "Run a day-2 operation, such as a restart", Level: 1, Group: "deliver",
 			CLI:  "pacto delivery propose --type restart --stage <stage> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: restart, reason, on_behalf_of}",
-			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-DAY2-OP"}},
-		{Name: "Back up a data box now, or restore it from a backup", Level: 1, Group: "deliver", Docs: "offer-to-teams.md#restore-a-backup",
+			Tool: "pacto_delivery_operation_propose", Goals: []string{"UC-DAY2-OP"}},
+		{Name: "Back up a data store now, or restore it from a backup", Level: 1, Group: "deliver", Docs: "offer-to-teams.md#restore-a-backup",
 			CLI:  "pacto delivery propose --type backup --stage <stage> --restore-configuration <configuration> --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: backup or restore, restore_configuration, restore_snapshot, reason, on_behalf_of}",
-			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BACKUP"}, Caveat: block.RestoreCaveat, CaveatMCP: block.RestoreCaveatMCP},
+			Tool: "pacto_delivery_operation_propose", Goals: []string{"UC-BACKUP"}, Caveat: block.RestoreCaveat, CaveatMCP: block.RestoreCaveatMCP},
 		{Name: "Emergency access: elevate on a Stage, time-boxed", Level: 1, Group: "deliver",
 			CLI:  "pacto delivery propose --type break-glass --stage <stage> --role edit --minutes 30 --reason <why>",
 			MCP:  "pacto_delivery_operation_propose {namespace, stage, type: break-glass, role, minutes, reason, on_behalf_of}",
-			Tool: "pacto_delivery_operation_propose", Mode: "--delivery", Goals: []string{"UC-BREAK-GLASS"}, Caveat: block.BreakGlassCaveat},
+			Tool: "pacto_delivery_operation_propose", Goals: []string{"UC-BREAK-GLASS"}, Caveat: block.BreakGlassCaveat},
 		{Name: "Deprecate a service or remove a claim", Level: 1, Group: "deliver",
 			CLI:  "pacto block plan service/<name> --set service.lifecycle.deprecated=<YYYY-MM-DD> --registry <registry>",
 			MCP:  "pacto_block_plan {kind: service, name, edit: {\"service.lifecycle.deprecated\": <YYYY-MM-DD>}}, or edit: {remove_configuration_refs: [<claim>]}",
@@ -271,8 +278,8 @@ func Build() []Task {
 		{Name: "Reinstall from an exported Helm chart", Level: 0, Group: "deliver",
 			CLI:  "pacto export helm --registry <registry>",
 			MCP:  "pacto_export {format: helm}",
-			Tool: "pacto_export", Mode: "--fleet", Goals: []string{"UC-INSTALL"}, Caveat: block.InstallSettingsCaveat, CaveatMCP: block.InstallSettingsCaveatMCP},
-		{Name: "Read a Stage's, a policy's or the platform map's schema first", Level: 0, Group: "see",
+			Tool: "pacto_export", Goals: []string{"UC-INSTALL"}, Caveat: block.InstallSettingsCaveat, CaveatMCP: block.InstallSettingsCaveatMCP},
+		{Name: "Read a Stage's, a gate's or the path to production's schema first", Level: 0, Group: "see",
 			CLI:  "pacto block get stage --detail input_schema",
 			MCP:  "pacto_block_get {ref: stage, detail: input_schema} (or ref policy, ladder)",
 			Tool: "pacto_block_get"},

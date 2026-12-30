@@ -1,51 +1,32 @@
-{
-  "doors": [
-    {
-      "id": "service",
-      "title": "A service",
-      "says": "Start a new service or change one."
-    },
-    {
-      "id": "platform",
-      "title": "The platform",
-      "says": "Where services run and under which rules."
-    },
-    {
-      "id": "catalog",
-      "title": "The catalog",
-      "says": "What teams can use, as deep as you need:"
-    }
-  ],
-  "tasks": [
-    {
-      "name": "Create a service",
-      "door": "service",
-      "goal": "service"
-    },
-    {
-      "name": "Offer to teams",
-      "door": "catalog",
-      "goal": "offer"
-    },
-    {
-      "name": "Combine blocks into one offering",
-      "door": "catalog",
-      "goal": "combine"
-    },
-    {
-      "name": "Install a producer and limit its scope",
-      "door": "platform",
-      "goal": "producer"
-    },
-    {
-      "name": "Add an environment from an offering",
-      "door": "platform",
-      "goal": "environment"
-    },
-    {
-      "name": "Add a gate to a promotion step",
-      "door": "platform",
-      "goal": "gate"
-    }
-  ]
-}
+[
+  {
+    "name": "Create a service",
+    "door": "service",
+    "goal": "service"
+  },
+  {
+    "name": "Offer to teams",
+    "door": "catalog",
+    "goal": "offer"
+  },
+  {
+    "name": "Combine blocks into one offering",
+    "door": "catalog",
+    "goal": "combine"
+  },
+  {
+    "name": "Install a producer and limit its scope",
+    "door": "platform",
+    "goal": "producer"
+  },
+  {
+    "name": "Add an environment from an offering",
+    "door": "platform",
+    "goal": "environment"
+  },
+  {
+    "name": "Add a gate to a promotion step",
+    "door": "platform",
+    "goal": "gate"
+  }
+]

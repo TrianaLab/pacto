@@ -180,7 +180,7 @@ What you can build:
 Building is choosing how deep to go: level 1, the service: the offerings it uses and its values; level 2, the offering: what teams can request and how it is built; level 3, the interface: the fields a team fills, the same on every platform; level 4, the adapter: how this platform turns a request into resources; level 5, the producer and scope: what creates the resources and where it may act. The platform plane (environments and Stages) is apart. An offering is found by its kind in the catalog (pacto block list --kind offering --q &lt;kind&gt;, or --source catalogs). Every plan writes nothing; publishing a plan is a second step.
 
   Create a service (level 1, service):
-    pacto block plan service/&lt;name&gt; --start scratch --owner &lt;team&gt; --registry &lt;registry&gt;
+    pacto init &lt;name&gt;
 
   Start from a golden path (level 1, service):
     pacto block plan golden-path/&lt;name&gt; --start golden-path:<golden path ref> --owner &lt;team&gt; --registry &lt;registry&gt;
@@ -213,7 +213,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
   Run a day-2 operation, such as a restart (level 1, service):
     pacto delivery propose --type restart --stage &lt;stage&gt; --reason &lt;why&gt;
 
-  Back up a data box now, or restore it from a backup (level 1, service):
+  Back up a data store now, or restore it from a backup (level 1, service):
     pacto delivery propose --type backup --stage &lt;stage&gt; --restore-configuration &lt;configuration&gt; --reason &lt;why&gt;
     Note: a restore is --type restore with --restore-snapshot &lt;snapshot&gt;; a person approves it, and --restore-target-namespace &lt;namespace&gt; restores beside the data.
 
@@ -277,7 +277,7 @@ Building is choosing how deep to go: level 1, the service: the offerings it uses
     pacto export helm --registry &lt;registry&gt;
     Note: its settings change with pacto block plan settings.
 
-  Read a Stage's, a policy's or the platform map's schema first (platform plane):
+  Read a Stage's, a gate's or the path to production's schema first (platform plane):
     pacto block get stage --detail input_schema
 
 ```
@@ -4048,7 +4048,7 @@ pacto mcp [bundle-ref] [flags]
       --trusted-root string                  Sigstore trusted root JSON the registry revisions' signatures are verified with, as an installation with a private Sigstore sets delivery.publishers.trustedRoot (default: public-good Sigstore)
 ```
 
-The **default** server exposes the three contract-file tools below, the building-block tools (`pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish` and `pacto_block_test`; `pacto_block_plan` with kind `service` and start `scratch` drafts a new contract) and `pacto_capabilities`, which reports what the server serves. A bundle reference and four flags add tools or select a different server. See [Server modes](#server-modes) after this table:
+The **default** server exposes the three contract-file tools below, the building-block tools (`pacto_block_plan` with kind `service` and start `scratch` drafts a new contract) and `pacto_capabilities`, which reports what the server serves; [Server modes](#server-modes) names every tool and the server that serves it. A bundle reference and four flags add tools or select a different server. See [Server modes](#server-modes) after this table:
 
 | Tool | Description |
 |------|-------------|
@@ -4060,17 +4060,25 @@ These three contract-file tools operate on local contract directories (they read
 
 ### Server modes
 
-The default server exposes the authoring tools above. A bundle reference, `--fleet` and `--delivery` add their tools and combine in one server. `--root` and `--publish` each select a server of their own, and passing either with another mode is an error:
+A bundle reference, `--fleet` and `--delivery` add their tools to the default server and combine in one server. `--root` and `--publish` each select a server of their own, and passing either with another mode is an error. Every tool, by family, with the flags that serve it:
 
-| Invocation | Server |
-|------------|--------|
-| `pacto mcp` | Authoring tools. |
-| `pacto mcp <bundle-ref>` | Authoring tools plus the bundle's OpenAPI operations as executable agent tools, alongside a `pacto_skill` tool for any bundled skills. |
-| `pacto mcp --fleet` | Authoring tools plus read-only [operational-graph](how-pacto-works.md#three-identities) query tools. |
-| `pacto mcp --publish` | Authoring tools plus `pacto_publish_plan` and `pacto_publish`, which publish a version to your registry, and `pacto_capabilities`. Stdio only. |
-| `pacto mcp --delivery` | Authoring tools plus the delivery tools over the cluster your kubeconfig points at: read delivery state and the dashboard's delivery views and, for an agent, ask for or cancel a change. There is no approve tool. |
-| `pacto mcp --fleet --delivery [<bundle-ref>]` | Authoring tools plus the tools of every mode named, in one session. |
-| `pacto mcp --root <ref> [--root <ref>]` | A read-only contract catalog discovered from the named roots. Catalog mode registers only catalog tools, and none of them writes to disk. |
+<!-- pacto:tools -->
+| Family | Tools | Served by |
+|---|---|---|
+| Contract files | `pacto_edit`, `pacto_check`, `pacto_schema` | `pacto mcp` |
+| Registry writes | `pacto_publish_plan`, `pacto_publish` | `pacto mcp --publish` |
+| Building blocks | `pacto_block_list`, `pacto_block_get`, `pacto_block_check`, `pacto_block_plan`, `pacto_block_publish`, `pacto_block_test` | `pacto mcp` |
+| Building blocks | `pacto_block_drafts`, `pacto_block_withdraw` | `pacto mcp --registry <registry>` |
+| Fleet reads | `pacto_fleet_entities`, `pacto_fleet_entity`, `pacto_fleet_explain`, `pacto_fleet_attention`, `pacto_fleet_search`, `pacto_fleet_get`, `pacto_fleet_status`, `pacto_fleet_facts`, `pacto_fleet_overview`, `pacto_fleet_map`, `pacto_fleet_neighborhood`, `pacto_fleet_graph`, `pacto_fleet_versions`, `pacto_fleet_affected`, `pacto_fleet_cost`, `pacto_fleet_revision_document`, `pacto_impact`, `pacto_stats`, `pacto_export` | `pacto mcp --fleet` |
+| Fleet reads | `pacto_fleet_clusters` | `pacto mcp --fleet --k8s --detected k8s:<namespace>/<release>` |
+| Fleet reads | `pacto_fleet_audit` | `pacto mcp --fleet --oci <repository>` |
+| Delivery | `pacto_delivery_status`, `pacto_delivery_environments`, `pacto_delivery_candidates`, `pacto_delivery_operation_types`, `pacto_delivery_operation_plan`, `pacto_delivery_operation_propose`, `pacto_delivery_get`, `pacto_delivery_explain`, `pacto_delivery_cancel`, `pacto_delivery_undo_plan`, `pacto_delivery_history`, `pacto_delivery_blame`, `pacto_delivery_logs`, `pacto_delivery_lifecycle`, `pacto_delivery_record_get`, `pacto_delivery_record_verify`, `pacto_delivery_caller`, `pacto_delivery_inbox`, `pacto_delivery_autonomy`, `pacto_delivery_published`, `pacto_delivery_refusals`, `pacto_delivery_steps`, `pacto_delivery_trust` | `pacto mcp --delivery` |
+| Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
+| This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
+| This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+
+`pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
+<!-- /pacto:tools -->
 
 `--root` is repeatable and takes a local bundle directory or an `oci://` reference. The roots and their dependency closure are resolved once, at startup, through the same reference parsing, credentials and cache the rest of the CLI uses; after that the session is frozen, so every answer reflects startup state even if a registry tag moves. A root that fails to resolve stays visible with a classified reason, and the catalog reports itself as partial. The catalog reads only the named roots and their closure, never refreshes and persists nothing.
 

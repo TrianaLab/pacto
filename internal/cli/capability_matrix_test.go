@@ -131,8 +131,6 @@ func mcpHole(task tasks.Task) string {
 		return "no MCP tool"
 	case !tasks.IsTool(task.Tool):
 		return task.Tool + " is no Pacto tool"
-	case task.Mode != tasks.ModeOf(task.Tool):
-		return fmt.Sprintf("%s is served by pacto mcp %q, the task says %q", task.Tool, tasks.ModeOf(task.Tool), task.Mode)
 	}
 	return ""
 }
@@ -183,7 +181,9 @@ func docAnchors(md string) []string {
 // Deliver (or the gaps file names it for W6), and its line count stays at
 // most rootHelpLines, a ratchet W6 lowers to 45 as the merges land.
 func TestRootHelpIsOneScreen(t *testing.T) {
-	const rootHelpLines = 74 // measured at W0c
+	// measured at W0c (74), plus pacto bootstrap and the no-installation
+	// line the C.1 merge (D11) added
+	const rootHelpLines = 77
 	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "test"}, defaultDeps())
 	var out strings.Builder
 	root.SetOut(&out)
@@ -192,12 +192,23 @@ func TestRootHelpIsOneScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	help := out.String()
-	start := "Start here:"
-	for _, task := range tasks.Start() {
-		start += fmt.Sprintf("\n  %-16s %s", "pacto "+task.Command, task.Name)
+	// each Start line names the command its task's CLI runs, as the
+	// command tree resolves that CLI (never a field of its own), so root
+	// help, pacto_capabilities and the docs give one first command (B3)
+	_, block, _ := strings.Cut(help, "Start here:\n")
+	block, _, _ = strings.Cut(block, "\n\n")
+	lines := strings.Split(block, "\n")
+	if len(lines) != len(tasks.Start()) {
+		t.Fatalf("root help lists %d Start lines, the registry %d:\n%s", len(lines), len(tasks.Start()), help)
 	}
-	if !strings.Contains(help, start+"\n") {
-		t.Errorf("root help does not list the Start tasks:\n%s", help)
+	for i, task := range tasks.Start() {
+		cmd, _, err := root.Find(strings.Fields(strings.TrimPrefix(task.CLI, "pacto ")))
+		if err != nil {
+			t.Fatalf("%s: %v", task.Name, err)
+		}
+		if f := strings.Fields(lines[i]); !strings.HasSuffix(lines[i], " "+task.Name) || strings.Join(f[:len(strings.Fields(cmd.CommandPath()))], " ") != cmd.CommandPath() {
+			t.Errorf("Start line %q, want %s for %q (%s)", lines[i], cmd.CommandPath(), task.Name, task.CLI)
+		}
 	}
 	if n := strings.Count(help, "\n"); n > rootHelpLines {
 		t.Errorf("root help is %d lines, over %d:\n%s", n, rootHelpLines, help)

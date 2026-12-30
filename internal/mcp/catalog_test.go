@@ -17,6 +17,7 @@ import (
 
 	"github.com/trianalab/pacto/v5/pkg/catalog"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 var catalogBuiltAt = time.Date(2026, 8, 20, 9, 0, 0, 0, time.UTC)
@@ -274,7 +275,7 @@ func assertResourcesAreSelfDescribing(t *testing.T, s *mcpsdk.ClientSession) {
 		t.Fatalf("ListResources: %v", err)
 	}
 	for _, r := range res.Resources {
-		if r.MIMEType != "application/json" && r.URI != agentContextURI { // the agent context is Markdown on every server
+		if r.MIMEType != "application/json" && r.URI != tasks.AgentContextURI { // the agent context is Markdown on every server
 			t.Errorf("resource %s MIME type = %q, want application/json", r.URI, r.MIMEType)
 		}
 		if r.Name == "" || r.Description == "" {
@@ -303,7 +304,7 @@ func TestCatalogServerExposesTheWholeDiscoverySurfaceAndNothingElse(t *testing.T
 
 	uris := resourceURIs(t, s)
 	slices.Sort(uris)
-	want := []string{agentContextURI, "pacto://catalog", "pacto://catalog/closure", refusalsURI}
+	want := []string{tasks.AgentContextURI, "pacto://catalog", "pacto://catalog/closure", refusalsURI}
 	if !slices.Equal(uris, want) {
 		t.Errorf("resources = %v, want %v", uris, want)
 	}
@@ -869,7 +870,7 @@ func TestCatalogInstructionsSeparateDiscoveryFromTheFleet(t *testing.T) {
 			t.Errorf("the agent context must mention %q, got:\n%s", want, ctx)
 		}
 	}
-	if !strings.Contains(got, "pacto_catalog_revision") || !strings.Contains(got, agentContextURI) {
+	if !strings.Contains(got, "pacto_catalog_revision") || !strings.Contains(got, tasks.AgentContextURI) {
 		t.Errorf("the instructions name no catalog tool or agent context:\n%s", got)
 	}
 	// Instructions must not send a client at a tool this server does not have:

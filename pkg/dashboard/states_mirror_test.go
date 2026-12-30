@@ -46,8 +46,10 @@ func TestPositioningMirror(t *testing.T) {
 
 // TestTasksMirror fails when the task registry's Build doors or the tasks
 // that start behind one (pkg/tasks) change and the dashboard's copy does
-// not: Build's door titles and lines, and app/kit/tasks.test.ts holds every
-// Build goal to a task.
+// not: Build's door titles (doors.json, which every page reads), their
+// lines (door-lines.json, which only Build and its Create menu load) and
+// the tasks app/kit/tasks.test.ts holds every Build goal to (tasks.json,
+// read by tests only), so the first load carries the titles alone.
 func TestTasksMirror(t *testing.T) {
 	type task struct {
 		Name string `json:"name"`
@@ -60,10 +62,13 @@ func TestTasksMirror(t *testing.T) {
 			out = append(out, task{tk.Name, tk.Door, tk.Goal})
 		}
 	}
-	mirror(t, "frontend/src/lib/generated/tasks.json", struct {
-		Doors []tasks.Door `json:"doors"`
-		Tasks []task       `json:"tasks"`
-	}{tasks.Doors, out})
+	titles, lines := map[string]string{}, map[string]string{}
+	for _, d := range tasks.Doors {
+		titles[d.ID], lines[d.ID] = d.Title, d.Says
+	}
+	mirror(t, "frontend/src/lib/generated/doors.json", titles)
+	mirror(t, "frontend/src/lib/generated/door-lines.json", lines)
+	mirror(t, "frontend/src/lib/generated/tasks.json", out)
 }
 
 func mirror(t *testing.T, file string, v any) {

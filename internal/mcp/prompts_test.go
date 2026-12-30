@@ -93,7 +93,7 @@ func TestCreatePromptNamesOnlyServedTools(t *testing.T) {
 		t.Errorf("a fleet-only server's create prompt does not say where the plan runs:\n%s", text)
 	}
 	remote := promptOn(t, mustNew("test", Authoring{Remote: true}, Modes{}), "pacto_create_infrastructure", nil)
-	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, askRestart + tasks.RestartCommand("<registry>")} {
+	for _, want := range []string{"pacto_edit" + notServedHere, "pacto_block_list" + notServedHere, tasks.AskRestart + tasks.RestartCommand("<registry>")} {
 		if !strings.Contains(remote, want) {
 			t.Errorf("a remote server's create prompt lacks %q:\n%s", want, remote)
 		}
@@ -297,7 +297,7 @@ func TestAgentContextResourceNamesOnlyServedTools(t *testing.T) {
 	ctx := context.Background()
 	server := mustNew("test", Authoring{Remote: true}, fleetOnlyModes(t))
 	session := catalogSession(t, server)
-	res, err := session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	res, err := session.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
 	if err != nil {
 		t.Fatal(err)
 	}

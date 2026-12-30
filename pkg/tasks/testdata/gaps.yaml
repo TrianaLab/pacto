@@ -28,7 +28,7 @@
   surface: docs
   owner: W10
   why: "no docs page does the task yet: the Set up your path to production job page"
-- task: "Read a Stage's, a policy's or the platform map's schema first"
+- task: "Read a Stage's, a gate's or the path to production's schema first"
   surface: docs
   owner: W10
   why: "no docs page does the task yet: the Set up your path to production job page"
@@ -64,6 +64,10 @@
   surface: cli-group
   owner: W6
   why: "no task runs it, so root help cannot place it in See, Gate or Deliver: renamed node-agent in W13, grouped in W6"
+- command: "bootstrap"
+  surface: cli-group
+  owner: W6
+  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the C.1 start from nothing (D11), a Start task with W1's first-run door"
 - command: "cluster"
   surface: cli-group
   owner: W6

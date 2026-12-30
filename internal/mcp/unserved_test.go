@@ -57,7 +57,7 @@ func TestDefaultServerNamesNoUnservedToolWithoutHint(t *testing.T) {
 		t.Errorf("the instructions name %v with no hint of where it runs", miss)
 	}
 	checkPromptHints(t, s, served)
-	rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -75,7 +75,7 @@ func checkSurfacesReadOneRecord(t *testing.T, name string, m Modes) {
 		t.Fatal(err)
 	}
 	instr := s.InitializeResult().Instructions
-	rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: agentContextURI})
+	rr, err := s.ReadResource(ctx, &mcpsdk.ReadResourceParams{URI: tasks.AgentContextURI})
 	if err != nil {
 		t.Fatal(err)
 	}

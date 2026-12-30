@@ -23,6 +23,8 @@ the tools its flags serve, and its instructions name only those.
 | Catalog | `pacto_catalog_revision` | `pacto mcp --root <ref>` |
 | This server | `pacto_capabilities`, `pacto_feedback` | `pacto mcp` |
 | This server | `pacto_skill` | `pacto mcp <bundle-ref>` |
+
+`pacto mcp --publish` is a server of its own: it serves Registry writes, Contract files and pacto_capabilities. `pacto mcp --root <ref>` is a server of its own: it serves Catalog alone.
 <!-- /pacto:tools -->
 
 ## Tool families and their boundaries
