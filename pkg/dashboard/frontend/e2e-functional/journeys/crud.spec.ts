@@ -938,7 +938,9 @@ test.describe('CRUD: vulnerability exceptions, where they are found', () => {
     const l = view(page).locator('#sec-list');
     await expect(l.locator('[data-secadv="CVE-2026-48213"] a')).toHaveAttribute('href', '#/vulnerabilities/CVE-2026-48213');
     const row = l.locator('[data-secexc]').first();
-    await expect(row, 'an exception in force names when it expires').toContainText(/expires \d{4}-\d\d-\d\d/);
+    // text diet (8ab60f0bd9, 2026-12-29): a list row says the time relative, its day in the time's datetime and tooltip
+    await expect(row, 'an exception in force names when it expires').toContainText(/expires in \d+ \w+/);
+    await expect(row.locator('time'), 'and keeps its day').toHaveAttribute('datetime', /^\d{4}-\d\d-\d\d/);
     await row.locator('a').first().click();
     await expect(excDrawer(page).locator('[data-excform="update"]')).toBeVisible();
   });
