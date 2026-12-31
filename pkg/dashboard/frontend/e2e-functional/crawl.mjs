@@ -28,6 +28,7 @@ import * as yaml from 'js-yaml';
 import { lint, hrefLint, siblingGaps, hrefNames, controlName } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
+import { routeOf } from './check-kinds.mjs';
 import { jobContext } from './serve-mem.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -97,7 +98,7 @@ const PAGE_LIB = () => {
       // a modal open over the page (a route that opens its review drawer, kit/ChangeFlow's portal on the body) leaves the
       // page under it out of reach: its controls are listed once the modal closes, never clicked through it (crawl
       // 2026-12-31: x-connect-argocd3's Ask an agent was "covered by div.drawer")
-      const page = scope()[0], modal = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].some((d) => vis(d) && !d.closest('#pacto-signin') && !page.contains(d));
+      const page = scope()[0], modal = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].some((d) => vis(d) && !d.closest('#pacto-signin'));
       for (const root of scope()) if (!(modal && root === page)) for (const x of root.querySelectorAll(SEL)) {
         if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; // a focusable scroll region is no control, nor a step you reorder by drag or Alt+arrow (its own buttons are)
         if (only && !only.some((r) => r.contains(x))) continue;
@@ -515,7 +516,7 @@ const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));
 let hard = 0; const hitKnown = new Set();
 for (const f of fails) { const k = known(f); if (k) { hitKnown.add(k); console.log(`${k.defect ? 'XFAIL ' + k.defect : 'COVERED ' + k.spec} ${f.route} ${f.vp} ${f.sel} "${f.label}": expected ${f.expected}, got ${f.got}`); } else { hard++; console.log(`FAIL ${f.route} ${f.vp} ${f.sel} "${f.label}" [${f.key}]: expected ${f.expected}, got ${f.got}`); } }
-for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => new RegExp(k.match).test(`${r.id}@`)) ) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
+for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => VPS.some((vp) => new RegExp(routeOf(k.match)).test(`${r.id}@${vp.w}`)))) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
 fs.writeFileSync(OUT, JSON.stringify({ results, fails }, null, 1));
 const ex = results.filter((x) => x.eff && !/disabled|current|self/.test(x.eff)).length;
 console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes, ${units.length} route widths; ${fails.length - hard} expected failures)`);
