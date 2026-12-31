@@ -257,16 +257,27 @@ func scratchFiles(r *InitResult) (map[string][]byte, error) {
 			files[f.Path] = data
 		}
 	}
+	if raw, ok := files[DefaultContractPath]; ok {
+		files[DefaultContractPath] = withFirstVersion(raw)
+	}
+	return files, nil
+}
+
+// withFirstVersion is the contract raw with the version pacto ci derives
+// for a first publish (firstVersion) where it declares no service.version:
+// the one rule a block start adds to the files pacto init plans.
+func withFirstVersion(raw []byte) []byte {
 	var nc struct {
 		Service struct {
 			Version string `yaml:"version"`
 		} `yaml:"service"`
 	}
-	if raw, ok := files[DefaultContractPath]; ok && yaml.Unmarshal(raw, &nc) == nil && nc.Service.Version == "" {
-		// The contract parsed, so its root and service are mappings producer.SetYAML sets.
-		files[DefaultContractPath], _ = producer.SetYAML(raw, []string{"service", "version"}, firstVersion)
+	if yaml.Unmarshal(raw, &nc) != nil || nc.Service.Version != "" {
+		return raw
 	}
-	return files, nil
+	// The contract parsed, so its root and service are mappings producer.SetYAML sets.
+	out, _ := producer.SetYAML(raw, []string{"service", "version"}, firstVersion)
+	return out
 }
 
 // blankEdit says c starts a blank contract (a scratch start with no

@@ -8,17 +8,18 @@ import (
 	"slices"
 	"testing"
 
-	"gopkg.in/yaml.v3"
-
+	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/block"
-	"github.com/trianalab/pacto/v5/pkg/producer"
 )
 
 // TestPactifyEqualsInit (B13): over every folder of the discovery fixtures
 // pacto init accepts, a scratch:<dir> block start carries the files pacto
 // init --plan plans, byte for byte as applying the plan writes them; the
 // one difference is the service.version init leaves to the first publish,
-// which the start sets to the version pacto ci derives for it.
+// which the start sets to the version pacto ci derives for it
+// (withFirstVersion). A folder that already holds the files init appends
+// to (AGENTS.md, .pactoignore) is compared too, so a start that drops an
+// appended file differs.
 func TestPactifyEqualsInit(t *testing.T) {
 	s := NewService(nil, nil)
 	var dirs []string
@@ -26,7 +27,17 @@ func TestPactifyEqualsInit(t *testing.T) {
 		m, _ := filepath.Glob(pattern)
 		dirs = append(dirs, m...)
 	}
-	n := 0
+	appended := t.TempDir()
+	if err := os.CopyFS(appended, os.DirFS("../discover/testdata/complete")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"AGENTS.md": "# Agents\n\nRun the tests first.\n", ".pactoignore": "tmp/"} {
+		if err := os.WriteFile(filepath.Join(appended, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dirs = append(dirs, appended)
+	n, appends := 0, 0
 	for _, dir := range dirs {
 		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
 			continue
@@ -37,17 +48,17 @@ func TestPactifyEqualsInit(t *testing.T) {
 		}
 		want := map[string][]byte{}
 		for _, f := range r.Files {
+			if f.Action == pactify.Append {
+				appends++
+			}
 			if data, err := r.Written(f); err != nil {
 				t.Fatal(err)
 			} else if data != nil {
 				want[f.Path] = data
 			}
 		}
-		var nc struct {
-			Service struct{ Version string } `yaml:"service"`
-		}
-		if raw := want[DefaultContractPath]; raw != nil && yaml.Unmarshal(raw, &nc) == nil && nc.Service.Version == "" {
-			want[DefaultContractPath], _ = producer.SetYAML(raw, []string{"service", "version"}, firstVersion)
+		if raw := want[DefaultContractPath]; raw != nil {
+			want[DefaultContractPath] = withFirstVersion(raw)
 		}
 		p, err := draftScratch(t.Context(), s, block.Change{Kind: block.KindService, Name: "svc", Owner: "team",
 			Start: &block.Start{Scratch: &block.Scratch{Dir: dir}}})
@@ -69,7 +80,7 @@ func TestPactifyEqualsInit(t *testing.T) {
 			}
 		}
 	}
-	if n < 10 {
-		t.Fatalf("compared %d folders: the walk missed the fixtures", n)
+	if n < 10 || appends == 0 {
+		t.Fatalf("compared %d folders and %d appended files: the walk missed the fixtures", n, appends)
 	}
 }
