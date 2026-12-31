@@ -29,34 +29,8 @@ func TestLadderFollowersIsTheLadderInUseRule(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r := rand.New(rand.NewPCG(seed, 7))
-		var domains, teams []string
-		for _, s := range snap.Revisions {
-			if s.Contract != nil {
-				domains, teams = append(domains, s.Contract.Service.Domain), append(teams, s.Contract.Service.Owner.Team)
-			}
-		}
-		slices.Sort(domains)
-		slices.Sort(teams)
-		domains, teams = slices.Compact(domains), slices.Compact(teams)
-		pick := func(l []string) string { return l[r.IntN(len(l))] }
-		pm := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}, {Name: "data"}, {Name: "edge"}}}
+		pm := genPlatformMap(snap, seed)
 		names := []string{"web", "data", "edge"}
-		for i := 0; i < 1+r.IntN(4); i++ {
-			a := block.MapAssignment{Ladder: names[r.IntN(3)]}
-			switch r.IntN(3) {
-			case 0:
-				a.Domain = pick(domains)
-			case 1:
-				a.Team = pick(teams)
-			default:
-				a.Origin = "go-http"
-			}
-			pm.Assignments = append(pm.Assignments, a)
-		}
-		if r.IntN(3) > 0 {
-			pm.Assignments = append(pm.Assignments, block.MapAssignment{Ladder: names[r.IntN(3)], Default: true})
-		}
 		snap.PlatformMap = &pm
 		in := facts.Input{Q: fleet.NewQuery(snap)}
 		seen := 0
@@ -88,4 +62,38 @@ func TestLadderFollowersIsTheLadderInUseRule(t *testing.T) {
 			t.Fatalf("seed %d: no ladder has a follower, so nothing was held", seed)
 		}
 	}
+}
+
+// genPlatformMap: three ladders and one to four rules by domain, team or
+// origin drawn from snap's contracts, with a default two times in three.
+func genPlatformMap(snap *fleet.FleetSnapshot, seed uint64) block.PlatformMap {
+	r := rand.New(rand.NewPCG(seed, 7))
+	var domains, teams []string
+	for _, s := range snap.Revisions {
+		if s.Contract != nil {
+			domains, teams = append(domains, s.Contract.Service.Domain), append(teams, s.Contract.Service.Owner.Team)
+		}
+	}
+	slices.Sort(domains)
+	slices.Sort(teams)
+	domains, teams = slices.Compact(domains), slices.Compact(teams)
+	pick := func(l []string) string { return l[r.IntN(len(l))] }
+	pm := block.PlatformMap{Ladders: []block.MapLadder{{Name: "web"}, {Name: "data"}, {Name: "edge"}}}
+	names := []string{"web", "data", "edge"}
+	for i := 0; i < 1+r.IntN(4); i++ {
+		a := block.MapAssignment{Ladder: names[r.IntN(3)]}
+		switch r.IntN(3) {
+		case 0:
+			a.Domain = pick(domains)
+		case 1:
+			a.Team = pick(teams)
+		default:
+			a.Origin = "go-http"
+		}
+		pm.Assignments = append(pm.Assignments, a)
+	}
+	if r.IntN(3) > 0 {
+		pm.Assignments = append(pm.Assignments, block.MapAssignment{Ladder: names[r.IntN(3)], Default: true})
+	}
+	return pm
 }
