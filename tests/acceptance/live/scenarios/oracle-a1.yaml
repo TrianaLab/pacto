@@ -51,7 +51,7 @@ steps:
     title: pacto bootstrap oracle --plan writes the plan with the inputs a person passes and runs nothing
     do:
       - run: [bash, -c, 'exec "$$1" bootstrap oracle --input "region=${REGION}" --input "compartment=${COMPARTMENT}" --input "oidcDomainUrl=${DOMAIN_URL}" --input "oidcClientId=${CLIENT_ID}" --input "oidcAudience=${AUDIENCE}" --input "tenancy=${TENANCY}" --input "acmeServer=${ACME}" --plan "${PLAN}"', _, "${PACTO}"]
-        expect: {contains: ["Nothing ran", "Estimate: 0 USD a month"], matches: ['oracle a1-gb-hours: \d+ of \d+ a month']}
+        expect: {contains: ["Nothing ran", "Estimate: 0 USD a month"], matches: ['oracle Always Free Ampere A1 GB-hours \(2 OCPUs and 12 GB\): \d+ of \d+ a month']}
         because: the plan is written, priced at 0 USD with the A1 allowance share
 
   - name: apply

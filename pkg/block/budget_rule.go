@@ -127,7 +127,7 @@ func budgetRefusals(e Estimate, b Budget, agent bool) []refusal.Refusal {
 	if over := e.LeavesAllowance(); len(over) > 0 {
 		var parts []string
 		for _, a := range over {
-			parts = append(parts, fmt.Sprintf("%s %s: %s of %s a month (%s, checked %s)", a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked))
+			parts = append(parts, a.Text())
 		}
 		out = append(out, *refusal.New(refusal.AllowanceExceeded, "budget", "the plan draws past the free allowance, so that use is billed: "+
 			strings.Join(parts, "; ")+"; "+estimateText(e, *b.Monthly)))

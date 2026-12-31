@@ -70,6 +70,10 @@ Commands read on 2026-12-20 from:
    kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000
    ```
 
+## Creates
+
+- Nothing in a cloud account: in the cluster your kube context names, the Pacto chart with the solo profile.
+
 ## Risks
 
 - The bundled registry speaks plain HTTP without authentication inside the cluster: keep the host's ports closed and reach the dashboard through a port-forward or a tunnel.

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"runtime/debug"
 	"strings"
 	"syscall"
 	"testing"
@@ -129,5 +130,23 @@ func TestRefusalPrintsNextLine(t *testing.T) {
 	lines := strings.Split(errorText(err), "\n")
 	if last := lines[len(lines)-1]; !strings.HasPrefix(last, "  Next: pacto block plan service --start workload:invoices") || lines[0] != "refused: NoRegistry" {
 		t.Fatalf("%q", lines)
+	}
+}
+
+// TestReleaseVersion: a binary go install builds from a release tag reads
+// that release (so bare pacto bootstrap finds the starter catalog the
+// release publishes); a pseudo-version, a dirty or local build stays dev,
+// and the ldflags version always wins.
+func TestReleaseVersion(t *testing.T) {
+	for in, want := range map[string]string{"v5.1.0": "v5.1.0", "v5.1.1-0.20261231093000-abcdefabcdef": "dev", "v5.1.0+dirty": "dev", "(devel)": "dev", "": "dev"} {
+		if got := releaseVersion("dev", &debug.BuildInfo{Main: debug.Module{Version: in}}, true); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
+	}
+	if got := releaseVersion("v5.2.0", &debug.BuildInfo{Main: debug.Module{Version: "v5.1.0"}}, true); got != "v5.2.0" {
+		t.Errorf("ldflags: %q", got)
+	}
+	if got := releaseVersion("dev", nil, false); got != "dev" {
+		t.Errorf("no build info: %q", got)
 	}
 }

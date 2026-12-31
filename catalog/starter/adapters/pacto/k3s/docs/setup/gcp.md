@@ -177,6 +177,12 @@ Prices and plans read on 2026-12-20; commands from:
    EOF
    ```
 
+## Creates
+
+- One zonal GKE Standard cluster with one e2-standard-2 node (2 vCPU, 8 GB) in your zone, billed from the moment it exists.
+- In the cluster: the Pacto chart with the solo profile, cloudflared for your domain and the nightly backup CronJob to the bucket you name.
+- On this machine: ~/.pacto/bootstrap/<domain>, with the cluster's kubeconfig.
+
 ## Risks
 
 - GKE's credit of 74.40 USD a month per billing account covers the fee of one zonal cluster, never its compute; no page this recipe cites prices the 8 GB e2-standard-2 node, so the estimate counts it as an unknown cost.

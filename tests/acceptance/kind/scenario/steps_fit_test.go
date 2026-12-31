@@ -40,10 +40,14 @@ func TestNodeLimitsFailures(t *testing.T) {
 }
 
 // fitFake is a one-node cluster whose cgroup reads peak bytes of a 4 GiB
-// limit, with pods and metrics.
-func fitFake(peak, pods string) *fake {
+// limit and a 1 GiB working set, with pods and metrics.
+func fitFake(peak, pods string) *fake { return fitFakeMem(peak, "2147483648", "0", pods) }
+
+// fitFakeMem is fitFake with the cgroup's memory.current (1 GiB of it
+// inactive_file) and memory.events oom_kill.
+func fitFakeMem(peak, current, kills, pods string) *fake {
 	return (&fake{}).on("kind get nodes", ok("n1\n")).
-		on("docker exec n1 cat", ok(peak+"\n4294967296\n2147483648\nanon 1\ninactive_file 1073741824\n")).
+		on("docker exec n1 cat", ok(peak+"\n4294967296\n"+current+"\nanon 1\ninactive_file 1073741824\nlow 0\nhigh 0\nmax 3\noom 0\noom_kill "+kills+"\noom_group_kill 0\n")).
 		on("get pods -A -o json", ok(pods)).
 		on("metrics.k8s.io", ok(`{"items":[{"metadata":{"namespace":"pacto-operator-system"},"containers":[{"usage":{"memory":"100Mi"}},{"usage":{"memory":"28Mi"}}]},{"metadata":{"namespace":"kube-system"},"containers":[{"usage":{"memory":"1Gi"}}]}]}`))
 }
@@ -76,13 +80,43 @@ func TestMemoryPeakWritesTheReport(t *testing.T) {
 }
 
 func TestMemoryPeakFailsOverMax(t *testing.T) {
-	// 3.6 GiB against a 3400Mi ceiling.
-	tr, msg := outcome(t, "      - memoryPeak: {cluster: fit, max: 3400Mi, out: '${WORK}/fit.json'}\n", fitFake("3865470566", healthyPods))
-	if !strings.Contains(msg, "3400Mi") || !strings.Contains(msg, "3686Mi") {
+	// A 3.6 GiB working set against a 3400Mi ceiling.
+	tr, msg := outcome(t, "      - memoryPeak: {cluster: fit, max: 3400Mi, out: '${WORK}/fit.json'}\n", fitFakeMem("4294967296", "4939212390", "0", healthyPods))
+	if !strings.Contains(msg, "working set stays within 3400Mi") || !strings.Contains(msg, "3686Mi") {
 		t.Fatalf("message names neither number: %s", msg)
 	}
-	if r := readFit(t, filepath.Join(tr.vars.saved["WORK"], "fit.json")); r.PeakBytes != 3865470566 {
+	if r := readFit(t, filepath.Join(tr.vars.saved["WORK"], "fit.json")); r.WorkingSetBytes != 3865470566 {
 		t.Errorf("the report is written before the step fails: %+v", r)
+	}
+}
+
+// TestMemoryPeakJudgesTheWorkingSetNotThePageCache: memory.peak counts the
+// page cache, which fills a capped node up to its limit, so a peak at the
+// cap with a working set under the ceiling and nothing killed fits (the
+// solo-fit 4g leg: a 4099Mi peak of 4096Mi beside a 2960Mi working set).
+func TestMemoryPeakJudgesTheWorkingSetNotThePageCache(t *testing.T) {
+	tr, msg := outcome(t, "      - memoryPeak: {cluster: fit, max: 3400Mi, out: '${WORK}/fit.json'}\n", fitFakeMem("4298592256", "4177526784", "0", healthyPods))
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	if r := readFit(t, filepath.Join(tr.vars.saved["WORK"], "fit.json")); r.PeakBytes != 4298592256 || r.WorkingSetBytes != 3103784960 {
+		t.Errorf("%+v", r)
+	}
+}
+
+// TestMemoryPeakFailsOnANodeOOMKill: memory the kernel cannot reclaim past
+// the cap is an oom_kill in the node's memory.events, which fails the fit
+// whatever the working set reads after it; kills before Since are not the
+// soak's.
+func TestMemoryPeakFailsOnANodeOOMKill(t *testing.T) {
+	_, msg := outcome(t, "      - memoryPeak: {cluster: fit, max: 3400Mi, out: '${WORK}/fit.json'}\n", fitFakeMem("4294967296", "2147483648", "2", healthyPods))
+	if !strings.Contains(msg, "the node's kernel killed no process for memory: got 2 oom_kill") {
+		t.Fatalf("%s", msg)
+	}
+	tr := newTestRunner(t, steps("      - memoryPeak: {cluster: fit, out: '${WORK}/start.json'}\n"+
+		"      - memoryPeak: {cluster: fit, max: 3400Mi, out: '${WORK}/fit.json', since: '${WORK}/start.json'}\n"), fitFakeMem("4294967296", "2147483648", "2", healthyPods), nil)
+	if fl := tr.failure(t); fl != nil {
+		t.Fatal(fl)
 	}
 }
 

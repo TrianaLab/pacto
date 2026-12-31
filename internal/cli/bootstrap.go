@@ -151,7 +151,7 @@ func (a bootstrapArgs) checkRun(target string) error {
 	case a.apply == "" && a.from != 1:
 		return refusal.New(refusal.ArgumentInvalid, "--from", "The flag --from resumes a run: pass it with --apply <file>")
 	case target == "" && a.plan != "":
-		return refusal.New(refusal.ArgumentInvalid, "--plan", "name the target to plan: pacto bootstrap <target> --plan "+a.plan)
+		return refusal.New(refusal.ArgumentInvalid, "--plan", "name the target to plan: "+a.suggest("pacto bootstrap <target> --plan "+a.plan))
 	}
 	for _, in := range a.inputs {
 		if name, _, ok := strings.Cut(in, "="); !ok || name == "" {
@@ -159,6 +159,28 @@ func (a bootstrapArgs) checkRun(target string) error {
 		}
 	}
 	return nil
+}
+
+// suggest is cmd, a pacto bootstrap command printed for the person to run
+// next, with the flags of this invocation the next command reads the same
+// way: the trust flags always, and --recipe unless cmd applies a plan file,
+// which names its recipe itself. It is the one rule every suggested command
+// goes through, so copying one never repeats the refusal the person
+// already got past (cold test W14).
+func (a bootstrapArgs) suggest(cmd string) string {
+	flags := [][2]string{{"--recipe", a.ref}, {"--trust-key", a.run.Key}, {"--trust-publisher", a.run.Publisher}, {"--trust-issuer", a.run.Issuer}, {"--trusted-root", a.trustedRoot}}
+	if !strings.HasPrefix(cmd, "pacto bootstrap ") {
+		return cmd
+	}
+	if strings.Contains(cmd, " --apply ") {
+		flags = flags[1:]
+	}
+	for _, f := range flags {
+		if f[1] != "" {
+			cmd += " " + f[0] + " " + refusal.ShellQuote(f[1])
+		}
+	}
+	return cmd
 }
 
 // given is the --input values by name.
@@ -207,9 +229,9 @@ func writeBootstrapPlan(cmd *cobra.Command, v *viper.Viper, p bootstrapPlan, a b
 	}
 	w := cmd.OutOrStdout()
 	p.Render(w)
-	next := "write it with --plan plan.json, then run: pacto bootstrap --apply plan.json"
+	next := "write it with --plan plan.json, then run: " + a.suggest("pacto bootstrap --apply plan.json")
 	if a.plan != "" {
-		next = "plan written to " + a.plan + ". Nothing ran. Review it, then run: pacto bootstrap --apply " + a.plan
+		next = "plan written to " + a.plan + ". Nothing ran. Review it, then run: " + a.suggest("pacto bootstrap --apply "+a.plan)
 	}
 	_, _ = fmt.Fprintf(w, "\n%s\n", next)
 	return nil
@@ -236,7 +258,7 @@ func printDoor(cmd *cobra.Command, v *viper.Viper, read func(string) (block.Bloc
 			pf("  no way in fits this budget: raise --budget\n")
 		}
 		for _, d := range an.Doors {
-			pf("  %s: %s\n", d.Start, d.Primary)
+			pf("  %s: %s\n", d.Start, a.suggest(d.Primary))
 			if d.Recipe != "" {
 				pf("    recipe %s\n", d.Recipe)
 			}
@@ -270,7 +292,7 @@ func applyBootstrap(cmd *cobra.Command, ctx context.Context, d deps, read func(s
 	in := cmd.InOrStdin()
 	if !readerIsTerminal(in) {
 		return refusal.New(refusal.ExecuteNeedsStdio, "--apply", "a plan creates resources only once a person confirms it at a terminal, and this run has none: "+
-			"an agent writes the plan with --plan and hands it to a person").WithCLI("pacto bootstrap --apply " + a.apply + " (run by a person, at a terminal)")
+			"an agent writes the plan with --plan and hands it to a person").WithCLI(a.suggest("pacto bootstrap --apply "+a.apply) + " (run by a person, at a terminal)")
 	}
 	raw, err := os.ReadFile(a.apply)
 	var file bootstrapPlan
@@ -285,7 +307,9 @@ func applyBootstrap(cmd *cobra.Command, ctx context.Context, d deps, read func(s
 		return err
 	}
 	if p.Digest != file.Digest || !reflect.DeepEqual(p.Steps, file.Steps) {
-		return refusal.New(refusal.ArgumentInvalid, "--apply", "The file "+a.apply+" no longer matches the recipe it names: plan again with pacto bootstrap "+file.Provider+" --plan "+a.apply)
+		again := a
+		again.ref = file.Block + "@" + file.Digest
+		return refusal.New(refusal.ArgumentInvalid, "--apply", "The file "+a.apply+" no longer matches the recipe it names: plan again with "+again.suggest("pacto bootstrap "+file.Provider+" --plan "+a.apply))
 	}
 	w := cmd.OutOrStdout()
 	p.Render(w)
@@ -299,6 +323,11 @@ func applyBootstrap(cmd *cobra.Command, ctx context.Context, d deps, read func(s
 	r := recipe.Runner{Out: w, Exec: func(ctx context.Context, shell string) error { return d.runShell(ctx, shell, w, cmd.ErrOrStderr()) }}
 	done, err := r.Run(ctx, p.Plan, a.from)
 	if err != nil {
+		for _, s := range p.Steps {
+			if s.N > done && s.N >= a.from {
+				return fmt.Errorf("%w: %s", err, a.suggest("pacto bootstrap --apply "+a.apply+" --from "+strconv.Itoa(s.N)))
+			}
+		}
 		return err
 	}
 	pf("Done: the recipe ran to step %d.\n", done)

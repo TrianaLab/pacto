@@ -13,7 +13,9 @@ creates:
 # What the host each bootstrap target creates costs a month, read on
 # 2026-12-20. oracle: one VM.Standard.A1.Flex with 2 OCPUs and 12 GB runs
 # 730 hours a month on 12 GB, 8,760 of the 9,000 A1 GB-hours Always Free
-# gives a month. hetzner: one CPX22 in HEL1, billed in EUR, so a USD budget
+# gives a month. Read again on 2026-12-31: the page gives every tenancy
+# 1,500 OCPU hours and 9,000 GB hours a month, which it says is 2 OCPUs
+# and 12 GB (half the 4 OCPUs and 24 GB it gave before). hetzner: one CPX22 in HEL1, billed in EUR, so a USD budget
 # counts it as an unknown cost. generic runs on a host you already have,
 # which no page prices: an unknown cost. aws, gcp and azure each run one
 # node that needs 8 GB (A0 measured the solo profile past 4 GB): an AWS
@@ -28,11 +30,11 @@ cost:
       currency: USD
       allowance:
         provider: oracle
-        metric: a1-gb-hours
+        metric: Always Free Ampere A1 GB-hours (2 OCPUs and 12 GB)
         limit: 9000
         uses: 8760
         source: https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm
-        checked: "2026-12-20"
+        checked: "2026-12-31"
     hetzner:
       monthly: 16.99
       currency: EUR

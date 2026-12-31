@@ -412,3 +412,11 @@ describe('every operation answers its verb on any service (R13-24, R14-26)', () 
     expect(first('view only')).toContain('New agent access');
   });
 });
+
+// cold test W14: a newcomer with nothing searches for how to start; the small-team door (the free Oracle path) answers
+// bootstrap, free and oracle, and each door opens its docs through door:<i>, the index doorLinks reads
+describe('the ways in', () => {
+  it.each(['bootstrap', 'free', 'oracle', 'install pacto', 'small team'])('%s finds the small-team door', (q) =>
+    expect(paletteGroups(q, PAL_ACTIONS, [], () => []).groups[0].list.map((r) => r.h)).toContain('door:1'));
+  it('quickstart finds the laptop door', () => expect(paletteGroups('quickstart', PAL_ACTIONS, [], () => []).groups[0].list.map((r) => r.h)).toContain('door:0'));
+});

@@ -6,7 +6,12 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime/debug"
+	"strings"
 	"syscall"
+
+	"golang.org/x/mod/module"
+	"golang.org/x/mod/semver"
 
 	"github.com/trianalab/pacto/v5/internal/app"
 	"github.com/trianalab/pacto/v5/internal/cli"
@@ -54,7 +59,26 @@ func signalContext() (context.Context, context.CancelFunc) {
 	return signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 }
 
+// releaseVersion is the version this binary was built at: the ldflags one
+// the release build sets, else the module version go install stamps
+// (go install .../cmd/pacto@v5.1.0 reads v5.1.0), so a binary installed
+// from a release tag reads that release's starter catalog as the
+// downloaded one does. A pseudo-version or a dirty checkout is no release:
+// it stays dev.
+func releaseVersion(ldflags string, info *debug.BuildInfo, ok bool) string {
+	if ldflags != "dev" || !ok {
+		return ldflags
+	}
+	v := info.Main.Version
+	if !semver.IsValid(v) || module.IsPseudoVersion(v) || strings.Contains(v, "+") {
+		return ldflags
+	}
+	return v
+}
+
 func run() error {
+	info, ok := debug.ReadBuildInfo()
+	v := releaseVersion(version, info, ok)
 	ctx, stop := signalContext()
 	defer stop()
 	ctx = oci.WithPingCache(ctx) // one command: each registry's version check is answered once
@@ -68,10 +92,10 @@ func run() error {
 
 	svc := app.NewService(store, &plugin.SubprocessRunner{})
 	svc.RegistryIndex = true
-	svc.Version = version
+	svc.Version = v
 	svc.GitCommit = gitCommit
 	root := cli.NewRootCommand(svc, cli.VersionInfo{
-		Version:   version,
+		Version:   v,
 		GitCommit: gitCommit,
 		BuildDate: buildDate,
 	})

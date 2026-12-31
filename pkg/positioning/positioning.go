@@ -31,17 +31,22 @@ const WhoBreaks = "Start on your laptop: pacto impact tells you which services a
 const DocsBase = "https://pacto.run/latest/"
 
 // Door is one of the two ways in every entry point offers. Page is a docs
-// path relative to docs/.
+// path relative to docs/. Words are what a person searching for the door
+// types, which the dashboard's search finds it by (cold test W14: no search
+// for bootstrap, free or oracle found the small-team door).
 type Door struct {
 	Label  string `json:"label"`
 	Page   string `json:"page"`
 	Anchor string `json:"anchor,omitempty"`
+	Words  string `json:"words"`
 }
 
 // Doors are the two ways in, in order.
 var Doors = []Door{
-	{"Try it on your laptop (no account)", "quickstart.md", "step-5-of-5-find-the-affected-consumers"},
-	{"Start as a small team", "run-alone-or-small-team.md", ""},
+	{"Try it on your laptop (no account)", "quickstart.md", "step-5-of-5-find-the-affected-consumers",
+		"try quickstart laptop impact no account first steps get started"},
+	{"Start as a small team", "run-alone-or-small-team.md", "",
+		"install pacto on one node bootstrap free oracle cloud always free 0 usd solo alone small team start from nothing new installation"},
 }
 
 // URL is the door's target: relative to docs/ when base is "", else the

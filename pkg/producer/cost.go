@@ -44,7 +44,7 @@ type ClassPrice struct {
 // from it and where and when it was read.
 type Allowance struct {
 	Provider string  `yaml:"provider"` // free text, such as "oracle"
-	Metric   string  `yaml:"metric"`   // such as "a1-gb-hours"
+	Metric   string  `yaml:"metric"`   // the unit as a person reads it, such as "Always Free Ampere A1 GB-hours"
 	Limit    float64 `yaml:"limit"`    // per month
 	Uses     float64 `yaml:"uses"`     // what one instance draws per month, same unit
 	Source   string  `yaml:"source"`   // https URL of the provider's page

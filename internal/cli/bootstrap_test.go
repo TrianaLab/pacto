@@ -110,7 +110,7 @@ func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 	}
 	out, err := run()
 	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --input region=<region> --input compartment=<compartment> --plan plan.json",
-		"oracle a1-gb-hours: 8760 of 9000 a month", "then graduate to a managed cluster: pacto export helm -o pacto-installation", "    needs: region, compartment\n"} {
+		"oracle Always Free Ampere A1 GB-hours (2 OCPUs and 12 GB): 8760 of 9000 a month", "then graduate to a managed cluster: pacto export helm -o pacto-installation", "    needs: region, compartment\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%v: no %q in\n%s", err, want, out)
 		}
@@ -251,7 +251,8 @@ var k3sInputs = map[string]string{"domain": "pacto.example.com", "region": "eu-f
 
 // TestPactoK3sRecipeParses: each target's setup file plans with sample
 // inputs, every ${NAME} it uses is an input of the extensions schema, and
-// every cloud target states its risks: the AWS Free plan's suspension
+// every target says what it creates and every cloud target states its
+// risks: the AWS Free plan's suspension
 // among them.
 func TestPactoK3sRecipeParses(t *testing.T) {
 	b := pactoK3s(t)
@@ -276,8 +277,8 @@ func TestPactoK3sRecipeParses(t *testing.T) {
 			}
 		}
 		p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
-		if err != nil || len(p.Steps) == 0 || (target != "generic" && len(p.Risks) == 0) {
-			t.Errorf("%s: %v, %d steps, risks %q", target, err, len(p.Steps), p.Risks)
+		if err != nil || len(p.Steps) == 0 || (target != "generic" && len(p.Risks) == 0) || len(p.Creates) == 0 {
+			t.Errorf("%s: %v, %d steps, risks %q, creates %q: every target says what it creates before its steps", target, err, len(p.Steps), p.Risks, p.Creates)
 		}
 		if target == "aws" && !strings.Contains(strings.Join(p.Risks, " "), "suspend") {
 			t.Errorf("aws: the risks leave out the Free plan's suspension: %q", p.Risks)
@@ -302,8 +303,9 @@ func TestPactoK3sCloudNodesAreUnknownCost(t *testing.T) {
 	}
 }
 
-// TestPactoK3sCostIsDated: every price the recipe declares was read on
-// 2026-12-20 from an https page of the provider.
+// TestPactoK3sCostIsDated: every price the recipe declares was read from
+// an https page of the provider on a day from 2026-12-20 on, never a day
+// still to come.
 func TestPactoK3sCostIsDated(t *testing.T) {
 	bind, err := producer.ParseBinding(pactoK3s(t).Files[producer.OfferingFile])
 	if err != nil || len(bind.Cost.Targets) == 0 {
@@ -314,7 +316,8 @@ func TestPactoK3sCostIsDated(t *testing.T) {
 		if a := p.Allowance; a != nil {
 			source, checked = cmp.Or(source, a.Source), cmp.Or(checked, a.Checked)
 		}
-		if checked != "2026-12-20" || !strings.HasPrefix(source, "https://") {
+		day, derr := time.Parse(producer.CheckedLayout, checked)
+		if derr != nil || day.Before(time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)) || day.After(time.Now()) || !strings.HasPrefix(source, "https://") {
 			t.Errorf("%s: checked %q, source %q", target, checked, source)
 		}
 	}
@@ -353,7 +356,7 @@ func TestBootstrapOraclePlanShowsTheEstimate(t *testing.T) {
 			t.Errorf("the plan leaves out step %d %q", s.N, s.Title)
 		}
 	}
-	if !strings.Contains(out, "Estimate: 0 USD a month") || !strings.Contains(out, "oracle a1-gb-hours: 8760 of 9000 a month") || len(e.ran) > 0 {
+	if !strings.Contains(out, "Estimate: 0 USD a month") || !strings.Contains(out, "oracle Always Free Ampere A1 GB-hours (2 OCPUs and 12 GB): 8760 of 9000 a month") || len(e.ran) > 0 {
 		t.Fatalf("ran %q\n%s", e.ran, out)
 	}
 	if out := run("hetzner", "domain", "region", "sshPublicKey", "backupS3Endpoint", "backupBucket"); !strings.Contains(out, "unknown cost: pacto-k3s/hetzner: priced in EUR") {
@@ -796,5 +799,131 @@ func TestEverySetupEndsWithSignIn(t *testing.T) {
 		if !strings.Contains(out.String(), "Once every step is done, check the setup and sign in:") || strings.Contains(out.String(), "Readiness claims checked") {
 			t.Errorf("%s: the plan does not end with the check:\n%s", target, out.String())
 		}
+	}
+}
+
+// TestBootstrapSuggestionsCarryTheCallersFlags (cold test W14): every pacto
+// bootstrap command the CLI prints for the person to run next, on every
+// path (the listing, a written plan, an edited plan, a run with no terminal,
+// a failed step), carries the --recipe and trust flags the person passed,
+// so copying it never repeats the refusal they already got past. A plan
+// file names its recipe, so a suggested --apply carries no --recipe.
+func TestBootstrapSuggestionsCarryTheCallersFlags(t *testing.T) {
+	const ref, key = "reg.io/acme/adapters/recipe:1.0.0@sha256:abc", "/keys/my key.pem"
+	trust := " --trust-key '" + key + "' --trusted-root root.json"
+	flags := []string{"--trust-key", key, "--trusted-root", "root.json"}
+	check := func(name, text string) {
+		t.Helper()
+		found := regexp.MustCompile(`pacto bootstrap [^\n]*`).FindAllString(text, -1)
+		if len(found) == 0 {
+			t.Errorf("%s: no suggested command in\n%s", name, text)
+		}
+		for _, c := range found {
+			want := " --recipe " + ref + trust
+			if strings.Contains(c, " --apply ") {
+				want = trust
+			}
+			if !strings.Contains(c, want) || (want == trust && strings.Contains(c, "--recipe")) {
+				t.Errorf("%s: %q does not carry %q", name, c, want)
+			}
+		}
+	}
+	errText := func(err error) string {
+		if r, ok := refusal.As(err); ok {
+			return r.Message + "\n" + r.CLI
+		}
+		return fmt.Sprint(err)
+	}
+
+	d := (&bootstrapEnv{}).deps()
+	d.bootstrapRecipe = func(*app.Service, context.Context, string) (block.Block, error) { return pactoK3s(t), nil }
+	root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, d)
+	var out bytes.Buffer
+	root.SetOut(&out)
+	if err := Execute(context.Background(), root, append([]string{"bootstrap", "--recipe", ref}, flags...)); err != nil {
+		t.Fatal(err)
+	}
+	check("listing", out.String())
+
+	e := &bootstrapEnv{fail: "step3"}
+	path := filepath.Join(t.TempDir(), "plan.json")
+	o, err := e.bootstrap(t, strings.NewReader(""), append([]string{"generic", "--recipe", ref, "--input", "region=eu-2", "--plan", path}, flags...)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("plan", o[strings.Index(o, "plan written"):])
+	_, err = e.bootstrap(t, strings.NewReader(""), append([]string{"--apply", path}, flags...)...)
+	check("no terminal", errText(err))
+	_, err = e.bootstrap(t, tty("y\n"), append([]string{"--apply", path}, flags...)...)
+	check("failed step", errText(err))
+	_, err = e.bootstrap(t, strings.NewReader(""), append([]string{"--plan", path, "--recipe", ref}, flags...)...)
+	check("no target", errText(err))
+	raw, _ := os.ReadFile(path)
+	if err := os.WriteFile(path, bytes.Replace(raw, []byte("step4"), []byte("step5"), 1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = e.bootstrap(t, tty("y\n"), append([]string{"--apply", path}, flags...)...)
+	check("edited plan", errText(err))
+}
+
+// TestBootstrapSuggestsOnlyThroughOneRule: every "pacto bootstrap ..."
+// string bootstrap.go builds outside the help text is an argument of
+// bootstrapArgs.suggest, so a suggestion added later carries the caller's
+// flags too.
+func TestBootstrapSuggestsOnlyThroughOneRule(t *testing.T) {
+	src, err := os.ReadFile("bootstrap.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := string(src)
+	start, end := strings.Index(code, "Long: `"), strings.Index(code, "Args: cobra.MaximumNArgs")
+	code = code[:start] + code[end:]
+	for _, line := range strings.Split(code, "\n") {
+		l := strings.TrimSpace(line)
+		if strings.HasPrefix(l, "//") || !strings.Contains(l, `"pacto bootstrap `) || strings.HasPrefix(l, "if !strings.HasPrefix(cmd") {
+			continue
+		}
+		if !regexp.MustCompile(`suggest\("pacto bootstrap `).MatchString(l) {
+			t.Errorf("a suggested command built outside suggest: %s", l)
+		}
+	}
+}
+
+// TestSmallTeamDocsRunTheRecipesCommands (cold test W14): each oci or
+// pacto bootstrap line the small-team page tells a person to run is a
+// command the oracle recipe runs, or the door's command for oracle,
+// placeholders aside, so the page never asks for a profile, flag or input
+// the recipe does not read (the docs' oci session authenticate once left
+// out the recipe's --profile-name DEFAULT).
+func TestSmallTeamDocsRunTheRecipesCommands(t *testing.T) {
+	page, err := os.ReadFile("../../docs/run-alone-or-small-team.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ph := regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}|<[^>]+>`)
+	norm := func(s string) string { return ph.ReplaceAllString(strings.TrimSpace(s), "<>") }
+	b := pactoK3s(t)
+	doc, err := block.Setup(b, "oracle")
+	if err != nil {
+		t.Fatal(err)
+	}
+	known := map[string]bool{}
+	for l := range strings.SplitSeq(doc.Steps, "\n") {
+		known[norm(l)] = true
+	}
+	for _, d := range door.Recommend(door.FreeCloud, 0, door.Currency, []block.Block{b}, time.Now()) {
+		known[norm(d.Primary)] = true
+	}
+	n := 0
+	for l := range strings.SplitSeq(string(page), "\n") {
+		if strings.HasPrefix(l, "oci ") || strings.HasPrefix(l, "pacto bootstrap oracle") {
+			n++
+			if !known[norm(l)] {
+				t.Errorf("the page runs %q, which the oracle recipe and its door never run", l)
+			}
+		}
+	}
+	if n < 2 {
+		t.Fatalf("the page runs %d oci or pacto bootstrap oracle lines; the test reads none", n)
 	}
 }

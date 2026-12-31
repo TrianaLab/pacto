@@ -7,6 +7,14 @@ name: Solo fit
 # images on an arm64 runner and pull every other image for arm64, so a leg that
 # passes also proves the profile runs on the A1 shape's architecture. Nightly
 # and on demand only: it gates nothing.
+#
+# max is 85% of the leg's memory, held against the node's working set, never
+# its memory.peak: the peak counts the page cache, which the kernel fills up
+# to the cap and gives back on demand. The 4g leg failed every run with a
+# 4099Mi peak of its 4096Mi cap while its working set read 2960Mi and
+# nothing was killed; a peak judged against 3400Mi could never pass on a
+# capped node. Memory that does not fit is a kill (memory.events oom_kill,
+# OOMKilled, a restart), and each fails the leg.
 
 on:
   schedule:

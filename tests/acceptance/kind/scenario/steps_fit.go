@@ -69,10 +69,19 @@ func (r *Runner) kindNodes(ctx context.Context, s *scope, cluster string) ([]str
 // memoryPeakStep reads what the cluster's nodes used and writes it to Out:
 // the node cgroup's memory.peak (cgroup v2) and its limit, its working set
 // at the end (memory.current less inactive_file, what the kubelet counts),
-// the containers OOMKilled, the pod restarts (since the report at Since,
-// when set) and each namespace's working set from metrics-server. With Max
-// it fails when the peak goes past Max, a container was OOMKilled or a pod
-// restarted; the report is written first either way.
+// the processes the node's kernel killed for memory (memory.events
+// oom_kill), the containers OOMKilled, the pod restarts (the kills and
+// restarts since the report at Since, when set) and each namespace's
+// working set from metrics-server. With Max it fails when the working set
+// goes past Max, the kernel killed a process for memory, a container was
+// OOMKilled or a pod restarted; the report is written first either way.
+//
+// The peak is reported, never judged: memory.peak counts the page cache,
+// which the kernel fills up to the cap and gives back on demand, so on a
+// capped node it reaches the limit whatever the workload needs (the 4g leg
+// read a 4099Mi peak of a 4096Mi cap beside a 2960Mi working set, with
+// nothing killed). What does not fit shows as a kill: with swap capped at
+// the memory, memory the kernel cannot reclaim past the cap is an oom_kill.
 //
 //	memoryPeak: {max: 3400Mi, out: FILE, since: FILE, cluster: NAME}   cluster: default ${CLUSTER}
 //
@@ -91,6 +100,7 @@ type fitReport struct {
 	LimitBytes        int64            `json:"limitBytes"`
 	PeakBytes         int64            `json:"peakBytes"`
 	WorkingSetBytes   int64            `json:"workingSetBytes"`
+	NodeOOMKills      int              `json:"nodeOomKills"`
 	OOMKilled         int              `json:"oomKilled"`
 	Restarts          int              `json:"restarts"`
 	PerNamespaceBytes map[string]int64 `json:"perNamespaceBytes"`
@@ -134,6 +144,7 @@ func (m *memoryPeakStep) Run(ctx context.Context, r *Runner, s *scope, _ Action)
 			return fmt.Errorf("memoryPeak reads since: %w", err)
 		}
 		rep.Restarts -= before.Restarts
+		rep.NodeOOMKills -= before.NodeOOMKills
 	}
 	rep.PerNamespaceBytes = r.namespaceMemory(ctx, s)
 	b, _ := json.MarshalIndent(rep, "", "  ") // ints and a map of ints always encode
@@ -143,27 +154,29 @@ func (m *memoryPeakStep) Run(ctx context.Context, r *Runner, s *scope, _ Action)
 	if err := os.WriteFile(out, append(b, '\n'), 0o644); err != nil {
 		return err
 	}
-	r.printf("  memory: peak %s of %s, working set %s, %d OOMKilled, %s (%s)\n",
-		mib(rep.PeakBytes), mib(rep.LimitBytes), mib(rep.WorkingSetBytes), rep.OOMKilled, words.Count(rep.Restarts, "restart", "restarts"), out)
+	r.printf("  memory: working set %s, peak %s (page cache included) of %s, %d killed by the node's kernel, %d OOMKilled, %s (%s)\n",
+		mib(rep.WorkingSetBytes), mib(rep.PeakBytes), mib(rep.LimitBytes), rep.NodeOOMKills, rep.OOMKilled, words.Count(rep.Restarts, "restart", "restarts"), out)
 	if ceiling == "" {
 		return nil
 	}
 	switch {
-	case rep.PeakBytes > maxBytes:
-		return fail("the node's memory peak stays within %s", fmt.Sprintf("%s (%s) of a %s limit", mib(rep.PeakBytes), words.Count(rep.PeakBytes, "byte", "bytes"), mib(rep.LimitBytes)), ceiling)
+	case rep.WorkingSetBytes > maxBytes:
+		return fail("the node's working set stays within %s", fmt.Sprintf("%s (%s) of a %s limit", mib(rep.WorkingSetBytes), words.Count(rep.WorkingSetBytes, "byte", "bytes"), mib(rep.LimitBytes)), ceiling)
+	case rep.NodeOOMKills > 0:
+		return fail("the node's kernel killed no process for memory", fmt.Sprintf("%d oom_kill", rep.NodeOOMKills))
 	case rep.OOMKilled > 0:
 		return fail("no container was OOMKilled", fmt.Sprintf("%d OOMKilled", rep.OOMKilled))
 	case rep.Restarts > 0:
 		return fail("no pod restarted", fmt.Sprintf("%d restart(s)", rep.Restarts))
 	}
-	r.printf("  PASS: the node's memory peak %s stays within %s, nothing was OOMKilled and no pod restarted\n", mib(rep.PeakBytes), ceiling)
+	r.printf("  PASS: the node's working set %s stays within %s, nothing was killed for memory and no pod restarted\n", mib(rep.WorkingSetBytes), ceiling)
 	return nil
 }
 
 func mib(b int64) string { return strconv.FormatInt(b>>20, 10) + "Mi" }
 
 // nodeMemory reads each node's cgroup: memory.peak, memory.max ("max" is no
-// limit, 0), memory.current and memory.stat.
+// limit, 0), memory.current, memory.stat and memory.events.
 func (r *Runner) nodeMemory(ctx context.Context, s *scope, cluster string) (fitReport, error) {
 	var rep fitReport
 	nodes, err := r.kindNodes(ctx, s, cluster)
@@ -172,7 +185,7 @@ func (r *Runner) nodeMemory(ctx context.Context, s *scope, cluster string) (fitR
 	}
 	for _, node := range nodes {
 		res := r.runIn(ctx, s, "", nil, "", "docker", "exec", node, "cat",
-			"/sys/fs/cgroup/memory.peak", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat")
+			"/sys/fs/cgroup/memory.peak", "/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat", "/sys/fs/cgroup/memory.events")
 		l := lines(res.Stdout)
 		if !res.ok() || len(l) < 3 {
 			return rep, fail("%s reads its cgroup memory", res.combined(), node)
@@ -182,6 +195,13 @@ func (r *Runner) nodeMemory(ctx context.Context, s *scope, cluster string) (fitR
 		current, err3 := strconv.ParseInt(l[2], 10, 64)
 		if err := errors.Join(err1, err2, err3); err != nil {
 			return rep, fail("%s's cgroup reads as numbers", res.Stdout, node)
+		}
+		// A kill on any node counts; the sizes are the highest-peak node's.
+		for _, kv := range l[3:] {
+			if v, ok := strings.CutPrefix(kv, "oom_kill "); ok {
+				n, _ := strconv.Atoi(v)
+				rep.NodeOOMKills += n
+			}
 		}
 		if peak < rep.PeakBytes {
 			continue

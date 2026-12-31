@@ -47,7 +47,7 @@ Install Pacto on one small node for the dashboard, live state and delivery. [Ins
 You need an Oracle Cloud account and, on your machine, the OCI CLI, kubectl, Helm, ssh, curl and pacto. The plan checks each one before it creates anything.
 
 ```bash
-oci session authenticate --region <home-region>
+oci session authenticate --region <home-region> --profile-name DEFAULT
 pacto bootstrap oracle --input region=<home-region> --input compartment=<compartment-ocid> --plan plan.json
 pacto bootstrap --apply plan.json
 ```

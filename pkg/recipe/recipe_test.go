@@ -23,6 +23,7 @@ const steps = "# Set up pacto-k3s on generic\n\nIntro text.\n\n" +
 	"1. Create the host\n   in ${region}:\n\n   ```bash\n   mkhost --region ${region} \\\n     --name ${domain}\n   ```\n\n" +
 	"1. Accept the terms in the console:\n\n   ```bash no-run\n   open https://console.example\n   ```\n\n" +
 	"1. Start the tunnel:\n\n   ```bash\n   tunnel run --token \"${token}\"\n   ```\n\n" +
+	"## Creates\n\n- One host.\n\n" +
 	"## Risks\n\n- The host can run out of capacity.\n- The tunnel token expires.\n\n" +
 	"## Check the setup\n\n```bash\nkubectl get nodes --context ${region}\n```\n\nWhen it answers, mark the readiness claim `setup-host` done.\n"
 
@@ -525,7 +526,8 @@ func TestNeedsIsWhatAPlanWithNoInputAsks(t *testing.T) {
 
 // TestPlanCarriesTheSetupCheck: the first fence under "## Check the setup"
 // is the plan's Check with its inputs filled, never a step, and Render and
-// RenderCheck end with it and the readiness claims it meets.
+// RenderCheck end with it and say the setup is done, never with a
+// readiness claim id a person cannot place.
 func TestPlanCarriesTheSetupCheck(t *testing.T) {
 	p := parse(t, map[string]string{"domain": "a.example", "region": "eu-9"})
 	if p.Check != "kubectl get nodes --context eu-9" || len(p.Steps) != 3 {
@@ -533,10 +535,26 @@ func TestPlanCarriesTheSetupCheck(t *testing.T) {
 	}
 	var out bytes.Buffer
 	p.RenderCheck(&out)
-	if want := "\nOnce every step is done, check the setup and sign in:\n  kubectl get nodes --context eu-9\nWhen the check answers, the setup is done (readiness claim setup-host).\n"; out.String() != want {
+	if want := "\nOnce every step is done, check the setup and sign in:\n  kubectl get nodes --context eu-9\nWhen the check answers, the setup is done.\n"; out.String() != want {
 		t.Fatalf("%q", out.String())
 	}
 	if p, err := Parse(block.SetupDoc{Steps: "1. Run:\n\n   ```bash\n   ls\n   ```\n"}, nil, nil); err != nil || p.Check != "" {
 		t.Fatalf("%v %q", err, p.Check)
+	}
+}
+
+// TestRenderSaysWhatItCreatesFirst (cold test W14): the "## Creates"
+// lines show before the steps, so a person learns what a plan creates
+// before reading its shell, and they are never steps.
+func TestRenderSaysWhatItCreatesFirst(t *testing.T) {
+	p := parse(t, map[string]string{"domain": "a.example"})
+	if !slices.Equal(p.Creates, []string{"- One host."}) || len(p.Steps) != 3 {
+		t.Fatalf("%q %d steps", p.Creates, len(p.Steps))
+	}
+	var out bytes.Buffer
+	p.Render(&out)
+	c, st := strings.Index(out.String(), "\nCreates:\n  - One host.\n"), strings.Index(out.String(), "\nSteps:\n")
+	if c < 0 || st < c {
+		t.Fatalf("Creates is not before Steps:\n%s", out.String())
 	}
 }

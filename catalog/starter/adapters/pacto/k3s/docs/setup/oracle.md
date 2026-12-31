@@ -46,7 +46,7 @@ Commands read on 2026-12-30 from:
    chmod 700 "$S"
    cat > "$S/oci-login" <<'EOF'
    export OCI_CLI_AUTH=security_token
-   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate again, then resume with --from." >&2; exit 1; }
+   oci session refresh --profile DEFAULT >/dev/null || { echo "The OCI session has expired: run oci session authenticate --region ${region} --profile-name DEFAULT again, then resume with --from." >&2; exit 1; }
    EOF
    ```
 
@@ -500,6 +500,14 @@ Commands read on 2026-12-30 from:
    EOF
    ```
 
+## Creates
+
+- One A1 VM, pacto (VM.Standard.A1.Flex, 2 OCPUs, 12 GB, a 50 GB boot volume), with a public IPv4 and k3s, in your home region.
+- A VCN, pacto, with an internet gateway, a route table, a subnet and a security list: SSH from your address only, and 443 and 80 for everyone when you pass no domain.
+- A private Object Storage bucket, pacto-backup by default, and the dynamic group and policy pacto-backup that let the VM write to it.
+- In the cluster: the Pacto chart with the solo profile, then cert-manager and a Let's Encrypt certificate for the sslip.io name, or cloudflared for your domain, and the nightly backup CronJob.
+- On this machine: ~/.pacto/bootstrap/oracle-<region>, with the VM's SSH key and the cluster's kubeconfig.
+
 ## Risks
 
 - Oracle may reclaim an Always Free instance whose 95th-percentile CPU, network and memory stay under 20 % for 7 days.
@@ -510,7 +518,7 @@ Commands read on 2026-12-30 from:
 - Let's Encrypt issues at most 5 certificates a week for the same name: reinstalling the cluster more often than that leaves the dashboard without one until the week passes.
 - Back up off the host: the recipe schedules a nightly backup to a private bucket in the compartment, inside the 20 GB and 50,000 requests a month Always Free gives Object Storage.
 - The nightly backup dumps PostgreSQL only once the Secret pacto-backup-db in pacto-operator-system holds the service database's connection URI under the key uri.
-- The OCI session expires one hour after its last refresh and lasts 24 hours at most: when a step says it has expired, run oci session authenticate again and resume with --from.
+- The OCI session expires one hour after its last refresh and lasts 24 hours at most: when a step says it has expired, run oci session authenticate --region <home-region> --profile-name DEFAULT again and resume with --from.
 - A step that fails part way can leave what it already created: check the provider's console before you resume with --from.
 
 ## Tear down

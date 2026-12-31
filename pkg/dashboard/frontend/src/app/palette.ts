@@ -10,6 +10,7 @@ import { SETI, setWords } from './data/shell/home.ts';
 import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
 import { hrefFor } from './router.ts';
 import type { AuditQuery } from '../lib/api.ts';
+import POSITIONING from '../lib/generated/positioning.json' with { type: 'json' };
 
 export type Group = { g: string; list: PaletteItem[]; n: number };
 
@@ -79,6 +80,9 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
+  // the two ways in Home's purpose line links (pkg/positioning), found by the words people type for them (cold test W14:
+  // bootstrap, free and oracle found nothing); door:<i> opens the door's docs in the installed release (docs.ts doorLinks)
+  ...POSITIONING.doors.map((d, i) => A(d.label, `door:${i}`, d.words)),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
 ];
 

@@ -3,7 +3,9 @@
 // provider code: every command comes from the signed block's setup file.
 //
 // The setup file is a numbered list whose items each hold at most one
-// fenced bash block, plus an optional "## Risks" section. A fence tagged
+// fenced bash block, plus optional "## Creates" and "## Risks" sections:
+// what the steps create, as a short list the plan shows before the steps,
+// and what can go wrong. A fence tagged
 // "bash no-run" is a manual step: shown, never run. A fence tagged
 // "when=NAME" (or "when=!NAME") is a step that runs only when the input NAME
 // is set (or unset): the plan leaves it out otherwise, keeps every step's
@@ -53,6 +55,7 @@ type Plan struct {
 	Steps     []Step            `json:"steps"`
 	Dropped   []Step            `json:"dropped,omitempty"`  // the steps whose input condition is false: number, title and condition only
 	Estimate  *block.Estimate   `json:"estimate,omitempty"` // what the target costs a month, nil when the caller priced nothing
+	Creates   []string          `json:"creates,omitempty"`  // the "## Creates" lines: what the steps create, shown before them
 	Risks     []string          `json:"risks,omitempty"`
 	Readiness []string          `json:"readiness,omitempty"`
 	Check     string            `json:"check,omitempty"` // the "## Check the setup" commands, inputs filled in: what a person runs once every step is done
@@ -99,7 +102,7 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	if err != nil {
 		return Plan{}, err
 	}
-	p.Risks = sc.risks
+	p.Risks, p.Creates = sc.risks, sc.creates
 	steps := sc.steps
 	if p.Check, err = fill(sc.check, p.Inputs, secret); err != nil {
 		return Plan{}, err
@@ -255,9 +258,10 @@ func scan(md string) (scanner, error) {
 // scanner is the state of scan between two lines.
 type scanner struct {
 	steps                    []Step
-	risks                    []string
+	risks, creates           []string
 	check                    string // the first fence under "## Check the setup"
 	inList, inRisks, inFence bool
+	inCreates                bool
 	inCheck                  bool
 	fenced                   bool // the current step already has its fence
 	indent                   string
@@ -300,10 +304,14 @@ func (sc *scanner) line(line string) {
 	case strings.HasPrefix(line, "#"):
 		sc.inList = false
 		heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
-		sc.inRisks, sc.inCheck = heading == "Risks", heading == "Check the setup"
+		sc.inRisks, sc.inCreates, sc.inCheck = heading == "Risks", heading == "Creates", heading == "Check the setup"
 	case sc.inRisks:
 		if t != "" {
 			sc.risks = append(sc.risks, t)
+		}
+	case sc.inCreates:
+		if t != "" {
+			sc.creates = append(sc.creates, t)
 		}
 	case m != nil:
 		sc.inList, sc.fenced = true, false
@@ -376,6 +384,12 @@ func (p Plan) Render(w io.Writer) {
 			pf("  %s = %s\n", n, p.Inputs[n])
 		}
 	}
+	if len(p.Creates) > 0 {
+		pf("\nCreates:\n")
+	}
+	for _, l := range p.Creates {
+		pf("  %s\n", l)
+	}
 	pf("\nSteps:\n")
 	dropped := map[int]bool{}
 	for _, s := range p.Dropped {
@@ -418,8 +432,7 @@ func (p Plan) Render(w io.Writer) {
 }
 
 // RenderCheck writes what a person runs once every step is done: the
-// setup check, which ends with how to sign in, and the readiness claims it
-// meets. pacto bootstrap --apply writes it again after the last step.
+// setup check, which ends with how to sign in. pacto bootstrap --apply writes it again after the last step.
 func (p Plan) RenderCheck(w io.Writer) {
 	pf := printer(w)
 	if p.Check != "" {
@@ -428,8 +441,10 @@ func (p Plan) RenderCheck(w io.Writer) {
 			pf("  %s\n", l)
 		}
 	}
-	if len(p.Readiness) > 0 {
-		pf("When the check answers, the setup is done (readiness claim %s).\n", strings.Join(p.Readiness, ", "))
+	// The readiness claim ids stay in the plan file for the agent that marks
+	// them: a person reads that the setup is done (cold test W14).
+	if p.Check != "" {
+		pf("When the check answers, the setup is done.\n")
 	}
 }
 
@@ -439,7 +454,7 @@ func RenderEstimate(w io.Writer, indent string, e block.Estimate) {
 	pf := printer(w)
 	pf("%sEstimate: %s %s a month\n", indent, num(e.Monthly), e.Currency)
 	for _, a := range e.Allowances {
-		pf("%s  %s %s: %s of %s a month (%s, checked %s)\n", indent, a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked)
+		pf("%s  %s\n", indent, a.Text())
 	}
 	for _, u := range e.Unknown {
 		pf("%s  unknown cost: %s\n", indent, u)

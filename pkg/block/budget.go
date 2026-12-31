@@ -27,6 +27,13 @@ type AllowanceUse struct {
 	Used     float64 `json:"used"`
 }
 
+// Text is the allowance as a person reads it, the one wording the plan,
+// the door and a budget refusal share: "oracle Always Free Ampere A1
+// GB-hours: 8760 of 9000 a month (<source>, checked <date>)".
+func (a AllowanceUse) Text() string {
+	return fmt.Sprintf("%s %s: %s of %s a month (%s, checked %s)", a.Provider, a.Metric, num(a.Used), num(a.Limit), a.Source, a.Checked)
+}
+
 // Estimate is what an installation's claims cost per month: the known part
 // in Currency, every claim whose cost is unknown, and each allowance's share.
 type Estimate struct {

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { doorHref } from './kit/scope.ts';
+  import { doorLinks } from './kit/docs.ts';
   // The command palette (Ctrl or Cmd+K, and "/"): recent first on open; a search shows one result per concept, at most
   // eight, with the rest folded under 'More results (N)'. Navigation runs here; every other command goes to the data
   // layer's palette.run.
@@ -71,6 +72,7 @@
     else if (h === 'help') openDialog({ kind: 'help' });
     else if (h === 'menu:user') document.getElementById('user-btn')?.click();
     else if (h === 'ap:page') copyText(promptOf(pageSpec()).text);
+    else if (h.startsWith('door:')) window.open(doorLinks()[Number(h.slice(5))]?.href, '_blank', 'noopener');
     else if (h.startsWith('scope:')) location.hash = h === 'scope:fleet' ? '#/?show=all' : '#/';
     else if (h.startsWith('#')) location.hash = doorHref(h); // R6-20: the one door rule, as every link
     else palette.run(h);

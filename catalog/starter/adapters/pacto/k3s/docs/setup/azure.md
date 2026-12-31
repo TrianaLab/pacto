@@ -177,6 +177,12 @@ Prices and plans read on 2026-12-20; commands from:
    EOF
    ```
 
+## Creates
+
+- One resource group and one AKS cluster on the Free tier with one Standard_B2s_v2 node (2 vCPU, 8 GB) in your region, billed from the moment it exists.
+- In the cluster: the Pacto chart with the solo profile, cloudflared for your domain and the nightly backup CronJob to the bucket you name.
+- On this machine: ~/.pacto/bootstrap/<domain>, with the cluster's kubeconfig.
+
 ## Risks
 
 - The AKS Free tier has no control-plane fee and no SLA; no page this recipe cites prices the 8 GB Standard_B2s_v2 node, so the estimate counts it as an unknown cost.

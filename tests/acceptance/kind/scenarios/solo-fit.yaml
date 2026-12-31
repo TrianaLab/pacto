@@ -26,16 +26,21 @@
 #   5. a 15-minute soak: pacto fleet status and a signed-in dashboard GET
 #      every 30s;
 #   6. memoryPeak writes FIT_OUT (fit.json) and fails when the node's
-#      memory peak goes past FIT_MAX (85% of the limit), a container was
-#      OOMKilled or a pod restarted during the soak.
+#      working set goes past FIT_MAX (85% of the limit), the node's kernel
+#      killed a process for memory, a container was OOMKilled or a pod
+#      restarted during the soak.
 #
 # The pollers and the Pacto check interval keep the chart's defaults: the
 # load measured is a solo install's, not a test's. A kind node runs a
 # kubeadm control plane, heavier than k3s: kind is the conservative case.
-# memory.peak counts the page cache too; the working set beside it in
-# fit.json is what the kubelet counts.
+# memory.peak counts the page cache too, which the kernel fills up to the
+# cap and gives back on demand, so fit.json reports it and the ceiling
+# judges the working set, what the kubelet counts: the 4g leg read a
+# 4099Mi peak of its 4096Mi cap beside a 2960Mi working set with nothing
+# killed. Memory that does not fit shows as a kill, since swap is capped at
+# the memory.
 name: solo-fit
-summary: the solo profile with one governed service and its PostgreSQL runs inside a capped node, and its memory peak stays under the ceiling through a 15-minute soak
+summary: the solo profile with one governed service and its PostgreSQL runs inside a capped node, and its working set stays under the ceiling, with nothing killed for memory, through a 15-minute soak
 budget: 60m
 vars:
   CLUSTER: ${KIND_CLUSTER:-pacto-solo-fit}
@@ -441,7 +446,7 @@ steps:
       - pass: "${P1} provisioned orders-database-staging through postgresql-cloudnativepg-small, and orders answers /healthz from it"
 
   - name: soak
-    title: 15 minutes of fleet reads and dashboard GETs, then the memory peak
+    title: 15 minutes of fleet reads and dashboard GETs, then the node's memory
     do:
       - memoryPeak: {out: "${WORK}/fit-start.json"}
       - portForward: {namespace: "${NS}", target: svc/pacto-dashboard, local: "${LOCAL_DASH_PORT}", remote: "3000"}

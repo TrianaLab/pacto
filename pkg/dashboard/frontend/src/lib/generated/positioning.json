@@ -4,11 +4,13 @@
     {
       "label": "Try it on your laptop (no account)",
       "page": "quickstart.md",
-      "anchor": "step-5-of-5-find-the-affected-consumers"
+      "anchor": "step-5-of-5-find-the-affected-consumers",
+      "words": "try quickstart laptop impact no account first steps get started"
     },
     {
       "label": "Start as a small team",
-      "page": "run-alone-or-small-team.md"
+      "page": "run-alone-or-small-team.md",
+      "words": "install pacto on one node bootstrap free oracle cloud always free 0 usd solo alone small team start from nothing new installation"
     }
   ]
 }

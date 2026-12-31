@@ -233,6 +233,13 @@ Prices and plans read on 2026-12-20; commands from:
    EOF
    ```
 
+## Creates
+
+- One m7i-flex.large instance (2 vCPU, 8 GB, a 30 GB disk) with k3s, paid from your credits.
+- An imported SSH key and a security group in the default VPC that opens SSH from your address only.
+- In the cluster: the Pacto chart with the solo profile, cloudflared for your domain and the nightly backup CronJob to the bucket you name.
+- On this machine: ~/.pacto/bootstrap/<domain>, with the cluster's kubeconfig.
+
 ## Risks
 
 - The AWS Free plan lasts up to 6 months or until the credits run out. Then AWS suspends the account, keeps its data for 90 days and erases it: upgrade to the paid plan before then, and keep the nightly backup in a bucket outside this account.

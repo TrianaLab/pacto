@@ -210,6 +210,13 @@ Commands read on 2026-12-20 from:
    EOF
    ```
 
+## Creates
+
+- One CPX22 server, pacto (2 vCPU, 4 GB), with k3s, billed from the moment it exists.
+- An SSH key and a firewall, both pacto: the firewall opens SSH from your address only.
+- In the cluster: the Pacto chart with the solo profile, cloudflared for your domain and the nightly backup CronJob to the bucket you name.
+- On this machine: ~/.pacto/bootstrap/<domain>, with the cluster's kubeconfig.
+
 ## Risks
 
 - The server costs 16.99 EUR a month (CPX22 in HEL1) from the moment it exists; a budget in USD counts it as an unknown cost.
