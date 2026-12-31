@@ -116,9 +116,9 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
     const go = dialog(page).getByRole('button', { name: /^Send for approval$/ });
-    await go.click();
-    // the pristine rule (kit/validation.ts form): the press plans it, and the server's ReasonRequired holds the button with
-    // its reason in words beside it
+    // the dialog's field check plans what it holds as it opens (OpsGroup fc), and the server's ReasonRequired is a refusal
+    // that holds the send at once with its reason in words beside it (kit/validation.ts: only ParameterRequired waits for
+    // a press), so no press races the check's answer
     await expect(go, 'no reason, no break-glass').toBeDisabled();
     await expect(dialog(page).locator(`[id="${await go.getAttribute('aria-describedby')}"]`), 'no reason, no break-glass, said in words').toContainText(/Say why access is elevated/);
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
