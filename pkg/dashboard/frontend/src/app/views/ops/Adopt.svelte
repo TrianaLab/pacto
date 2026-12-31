@@ -27,7 +27,7 @@
   const cli = $derived(`pacto block plan adoption/${name} --values values.json`);
   function open(m: 'plan' | 'release') {
     mode = m; step = adopted ? '' : 'gate'; flow.reset();
-    openDialog({ kind: 'custom', label: `${m === 'release' ? 'Release' : adopted ? 'Change the adoption step of' : 'Adopt'} ${kind}/${name}`, body: dlg });
+    openDialog({ kind: 'custom', label: `${m === 'release' ? 'Release' : adopted ? 'Change the adoption step of' : 'Adopt'} ${kind} ${name}`, body: dlg });
   }
   const spec = $derived(promptOf({ kind: 'adoption', name: `${kind}/${name}`, goal: mode === 'release' ? `Hand ${kind} ${name} back to its Git source` : `Plan adopting ${kind} ${name}`, cmd: cli, mcp: 'pacto_block_plan', person: true, personAct: mode === 'release' ? 'remove the annotations in Git' : 'commit the annotations in Git',
     steps: mode === 'release' ? ['Open a pull request that removes the pacto.trianalab.io annotations from the object.', 'A person merges it; the operator raises the release Operation.', 'A person approves the release in Delivery.'] : ['Plan the step with pacto_block_plan (kind adoption).', 'Open a pull request that adds the declarations next to the object.', 'A person merges it; the operator follows the step.'] }));
@@ -44,7 +44,7 @@
     <p class="more">The release switches the source back to the one the adoption recorded. Pacto stops gating the object once the Operation completes.</p>
     <div class="actions"><a class="btn primary" data-adfollow="1" href="#/delivery">Follow the release in Delivery</a><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}
-    <h2 tabindex="-1">{adopted ? 'Change the adoption step' : 'Adopt'} <span class="more">{kind}/{name}</span></h2>
+    <h2 tabindex="-1">{adopted ? 'Change the adoption step' : 'Adopt'} <span class="more">{kind} {name}</span></h2>
     <ChangeFlow {flow} kind="adoption" owner={PLATFORM} {name} home="#/sources?lens=touched" {sentences} edit={fields} blocked={validation([...sc.refused]).why} commit="Pacto publishes no adoption: a person commits these annotations in Git next to the object and the operator follows them." />
     <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
     <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
