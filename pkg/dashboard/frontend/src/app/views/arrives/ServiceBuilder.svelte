@@ -81,7 +81,7 @@
   import { availDraft } from '../../data/builder/avail.ts';
   import { edGraph, edAvail, availIn, mapChanges, mapYaml, readMap, type EdDraft, type PlatformMap } from '../../data/builder/reads.ts';
   import { byEnvOrder } from '../../data/builder/reads.ts';
-  import { gpExpansion, declareSeed, workloadOfKey, type DeclareSeed } from '../../data/builder/reads.ts';
+  import { gpExpansion, declareSeed, foundAdopts, type DeclareSeed, type FoundAdopt } from '../../data/builder/reads.ts';
   import { GP_IS, builderHref, builderOrigin, type BuilderOrigin } from './arrives.ts';
   import { doorSaid, doorTitle, DOOR_ONCE } from '../../kit/doors.ts';
   import { removeDraft } from '../../data/facts.ts';
@@ -1189,12 +1189,12 @@
     });
   }
   // the running workloads Pacto found with no contract, by name, read once (R4-30)
-  let foundP: Promise<string[]> | null = null;
+  let foundP: Promise<FoundAdopt[]> | null = null;
   // the running workloads Pacto found without a contract, read once the person starts from a running workload (no raw
   // {#await} in markup: the list shows once its read answered)
-  let foundWs = $state<string[] | null>();
+  let foundWs = $state<FoundAdopt[] | null>();
   $effect(() => { if (selN?.start?.k === 'workload' && !selN.start.workload && !foundWs) void foundWorkloads().then((w) => (foundWs = w)); });
-  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => (l.entities ?? []).filter((e) => workloadOfKey(e.key)).map((e) => e.label), () => []));
+  const foundWorkloads = () => (foundP ??= readEntities({ ...servicesQ('inferred'), limit: 50 }).then((l) => foundAdopts(l.entities ?? []), () => []));
   // the found list offers only what a workload start adopts (workloadOfKey): an external system Pacto found is claimed, never adopted
   // R14-01 (RC85): the start doors are one list (addItem START_DOORS), offered whatever the permission state
   const STARTS = START_DOORS.filter((d) => d[0] !== 'golden-path') as unknown as [Start['k'], string, string][];
@@ -1925,7 +1925,7 @@
             {#if selN.start?.k === 'workload'}<label class="cb-f">Workload <input value={selN.start.workload} placeholder="namespace/kind/name" data-cb-workload aria-invalid={sbv.invalid('workload', startShown('workload'))} aria-describedby="cb-workload-err" oninput={(e) => edit(() => { leftStart('workload'); (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} onchange={(e) => edit(() => { (selN.start as { workload: string }).workload = e.currentTarget.value.trim(); })} onblur={() => leftStart('workload')} /></label>{#if startShown('workload') && sbv.of('workload')}<p class="ferr" id="cb-workload-err" role="alert" data-cb-start-err="workload">{sbv.of('workload')}</p>{/if}{/if}
             <!-- R4-30 (RC09): a workload start picks from the workloads Pacto found, each opening the one declare flow seeded
                  with its proposed contract (adoptHref, the same door a found service's Describe it in a contract takes) -->
-            {#if selN.start?.k === 'workload' && !selN.start.workload}{#if foundWs}{#if foundWs.length}<p class="more" data-cb-foundh>Or pick one Pacto found running:</p><ul class="rows" data-cb-found>{#each foundWs as w (w)}<li><Act action={ownWant('request', `a contract for ${w}`)} href={adoptHref(w)} data-cb-foundw={w}>{w}</Act></li>{/each}</ul>{:else}<p class="more" data-cb-found-none>Pacto found no running workload without a contract.</p>{/if}{/if}{/if}
+            {#if selN.start?.k === 'workload' && !selN.start.workload}{#if foundWs}{#if foundWs.length}<p class="more" data-cb-foundh>Or pick one Pacto found running:</p><ul class="rows" data-cb-found>{#each foundWs as w (w.workload)}<li><Act action={ownWant('request', `a contract for ${w.label}`)} href={adoptHref(w.workload)} data-cb-foundw={w.workload}>{w.label}</Act></li>{/each}</ul>{:else}<p class="more" data-cb-found-none>Pacto found no running workload without a contract.</p>{/if}{/if}{/if}
             {#if selN.start?.k === 'repo'}<label class="cb-f">Folder <input value={selN.start.dir} placeholder="path/to/service" data-cb-dir aria-invalid={sbv.invalid('dir', startShown('dir'))} aria-describedby="cb-dir-err" oninput={(e) => edit(() => { leftStart('dir'); (selN.start as { dir: string }).dir = e.currentTarget.value.trim(); })} onchange={(e) => edit(() => { (selN.start as { dir: string }).dir = e.currentTarget.value.trim(); })} onblur={() => leftStart('dir')} /></label>{#if startShown('dir') && sbv.of('dir')}<p class="ferr" id="cb-dir-err" role="alert" data-cb-start-err="dir">{sbv.of('dir')}</p>{/if}{/if}
             {#if selN.start?.k === 'external'}<label class="cb-f">Identity <input value={selN.start.identity} placeholder="stripe" data-cb-identity aria-invalid={sbv.invalid('identity', startShown('identity'))} aria-describedby="cb-identity-err" oninput={(e) => edit(() => { leftStart('identity'); (selN.start as { identity: string }).identity = e.currentTarget.value.trim(); })} onchange={(e) => edit(() => { (selN.start as { identity: string }).identity = e.currentTarget.value.trim(); })} onblur={() => leftStart('identity')} /></label>{#if startShown('identity') && sbv.of('identity')}<p class="ferr" id="cb-identity-err" role="alert" data-cb-start-err="identity">{sbv.of('identity')}</p>{/if}{/if}
           {#if !fresh || selN.start?.k === 'scratch' || selN.start?.k === 'external'}<h4 class="h4">Interfaces</h4>
