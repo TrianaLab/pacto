@@ -1520,7 +1520,9 @@ jobs:
           merge-multiple: true
       - name: Every edge of every flow, taken by some part
         if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
-        run: node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs paths-edges '${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}'
+        env:
+          PG_SHARDS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
+        run: node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs paths-edges "$PG_SHARDS"
       - name: Verify no required leg failed
         if: always()
         run: |
