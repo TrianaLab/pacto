@@ -1,0 +1,1 @@
+import{Bs as e,l as t}from"./index-BG1bKCtv.js";function n(n,r){let i=e(r,`tone`,3,`err`),a=e(r,`owner`,3,``);t(n,{state:`refused`,get r(){return r.r},get tone(){return i()},get owner(){return a()}})}export{n as t};
