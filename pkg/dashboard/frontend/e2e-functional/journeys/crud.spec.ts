@@ -784,7 +784,8 @@ test.describe('CRUD: saved Audit log views', () => {
     await open(page, '#/audit?act=promoted');
     await page.evaluate(() => localStorage.removeItem('pacto-audit-views'));
     await view(page).locator('[data-aud-save]').click();
-    const nav = page.locator('nav[aria-label="Saved views"]');
+    // the nav is named by its visible "Saved views" label (aria-labelledby, f5631df833 R10-36)
+    const nav = page.getByRole('navigation', { name: 'Saved views' });
     await expect(nav.locator('a.chip').first(), 'the saved view is listed').toBeVisible();
     return nav;
   };
