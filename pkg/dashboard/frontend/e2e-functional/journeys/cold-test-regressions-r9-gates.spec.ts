@@ -46,15 +46,18 @@ test.describe('cold test round 9: gates, delivery and undo', () => {
     await expect(chip).toBeVisible({ timeout: 20_000 });
     const n = (await chip.getAttribute('data-gates'))!.split(' ').length;
     // the strip says every gate's result from its record, never "6 checks pass" over a failing or accepted one
-    await expect(chip).toContainText(new RegExp(`^.*${n} gates?(:| pass)`));
-    const strip = (await chip.textContent()) ?? '';
+    // one figure, one place (0f2dfdef82, W1 batch 3): the chip reads "gates" and says the count and each result in its title
+    await expect(chip).toContainText(/gates/);
+    await expect(chip).toHaveAttribute('title', new RegExp(`^Gates before prod[^:]*: ${n} gates?(:| pass)`));
+    const strip = (await chip.getAttribute('title')) ?? '';
     // cold test 15 (r14 M14): the header's Approve approves; the decision page opens from its address
     await open(page, (await view(page).locator('.ph [data-svc-decide]').getAttribute('data-href'))!);
     await expect(view(page).locator('h1')).toHaveText(/ to prod$/, { timeout: 20_000 });
     const list = view(page).locator('.checklist');
     await expect(list.locator('[data-check]').first()).toBeVisible({ timeout: 20_000 });
     // payments-webhooks' prod Stage sets no error budget gate: another service's low budget on the step never holds it
-    await expect(list.locator('[data-check="budget"]')).not.toHaveAttribute('data-state', 'fail');
+    // (the error budget is part of the one Progressive rollout gate since R12-22, 7210a23e3a: no budget row is drawn on its own)
+    await expect(list.locator('[data-check="budget"][data-state="fail"], [data-check="waves"][data-state="fail"]')).toHaveCount(0);
     await expect(view(page)).not.toContainText('Waiting because a gate does not pass');
     // the decision and the strip say the same gates in the same words
     const said = (await list.locator('[data-gates-said]').textContent()) ?? '';
