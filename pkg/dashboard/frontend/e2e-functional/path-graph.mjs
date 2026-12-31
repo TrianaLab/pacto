@@ -12,16 +12,22 @@
 // a click shows an error, does nothing, raises a page error, or lands on a state with a raw refusal code or a dead-end
 // notice (vqa-detect.js raw-code and dead-end, read after every interaction).
 // No caps: an edge that could not be taken (its replay lost the control, or the part ran out of its time, JOB_TIMEOUT less five minutes) is
-// an unvisited edge, listed in paths.txt, and the job fails while any is left ("# unvisited edges: 0" is the pass).
+// an unvisited edge, listed in paths.txt, and the job fails while any is left ("# unvisited edges: 0" is the pass). In CI
+// (PG_MERGE=1) an edge a part left is judged over every part that ran instead: an edge is a (mode, signature × control)
+// pair, the same on every part, and paths-merge.mjs fails on any edge no part took.
 // Seeds: the starts of wizard-walk.mjs, the flow routes of route-map.yaml and extra-routes.yaml, and every flow link the
 // Build, Offerings and Data sources pages draw. Two seeds of one flow (a golden path or offering by another name) share
 // their states (ROUTE folds the name), so the second walks only what the first did not reach.
-// A part takes every n-th (flow, mode) pair (SHARD=i/n) and walks each whole on PG_WALKERS pages that share its queue of
-// edges: no seed and no hash slices, so a part takes the same edges on every run and a product change never leaves a stale
-// slice behind. A control's key folds the item it acts on (named() in SENSE), so a flow's edges stay bounded by its
-// controls, not by the catalog it lists, and the biggest flow fits a part.
+// A part takes its (flow, mode) pairs from parts() in paths-lib.mjs (SHARD=i/n) and walks each whole on PG_WALKERS pages
+// that share its queue of edges, so a product change never leaves a stale slice behind. A control's key folds the item it
+// acts on (named() in SENSE), so a flow's edges stay bounded by its controls, not by the catalog it lists. The parts that
+// walk one family of flows in one mode walk one graph (the Path to production seeds converge on about 3900 edges a mode,
+// past what a live walk takes in a part's time on a four-core runner): each edge has one owner among the running parts of
+// that family (PG_PEERS, paths-merge.mjs owner()), which takes it before the edges it does not own, so what one part
+// leaves at its deadline another has taken.
 // Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
-// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:).
+// failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:); and
+// paths-edges-<i>of<n>.tsv, every edge the part registered and whether it took it, for the merge.
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
 import fs from 'fs';
 import os from 'os';
