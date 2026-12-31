@@ -34,7 +34,7 @@ const acmeOwner = "1001"
 // csmProv is a signature check of status by source, signed by the CI
 // workflow of the provider.
 func csmProv(status, source string) *BundleProvenance {
-	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source, SignerRepository: "github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: acmeOwner,
+	return &BundleProvenance{Signature: BundleSignature{Status: status, Source: source, SignerRepository: "github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: acmeOwner, SignerRef: "refs/heads/main",
 		Signer: "https://github.com/acme/pg/.github/workflows/publish.yml@refs/heads/main", Issuer: "https://token.actions.githubusercontent.com"}, Source: "oci"}
 }
 

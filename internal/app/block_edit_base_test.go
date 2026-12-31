@@ -213,7 +213,7 @@ func TestPersonBindingNamesInheritedSelfAttestedAdapters(t *testing.T) {
 // newer version nobody accepted, a prerelease or another repository's is
 // none.
 func TestNewerAccepted(t *testing.T) {
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
 	rev := func(repo, version string, prov *fleet.BundleProvenance) fleet.RawRevision {
 		c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: version, Offering: "postgresql"}}
 		d := "sha256:" + strings.Repeat("0", 61) + strings.ReplaceAll(version, ".", "")
@@ -221,7 +221,7 @@ func TestNewerAccepted(t *testing.T) {
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: prov}
 	}
 	policy := &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/offerings/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301"}, {Repository: "https://github.com/acme/platform", ID: "302"}}}, SourceOwnerID: "1001"}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}, {Repository: "https://github.com/acme/platform", ID: "302", Ref: "refs/heads/main"}}}, SourceOwnerID: "1001"}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: policy}, fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{
 		rev("reg.example/offerings/pg", "1.1.0", ci), rev("reg.example/offerings/pg", "1.2.0", ci), rev("reg.example/offerings/pg", "1.3.0", nil)}}))
 	if err != nil {
@@ -375,9 +375,9 @@ func TestEditRefusesARollback(t *testing.T) {
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "pg"}}
 	d := "sha256:" + strings.Repeat("c", 64)
 	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg",
-		SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001"}}
+		SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
-		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301"}}}, SourceOwnerID: "1001"}},
+		TeamRepositories: map[string][]string{"platform": {e.registry + "/*"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}}}, SourceOwnerID: "1001"}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: c}, RequestedRef: "oci://" + repo + ":1.2.0",
 			ResolvedRef: "oci://" + repo + "@" + d, Digest: d, Provenance: ci}}}))
 	if err != nil {

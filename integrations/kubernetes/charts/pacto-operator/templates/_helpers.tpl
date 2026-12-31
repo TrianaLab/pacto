@@ -107,7 +107,9 @@ The owner policy JSON (an OwnerPolicy) from the declare block, empty when
 neither defaultApprovers.bootstrap, teams nor teamSourceRepositories holds an
 entry and allowAnyIssuer is false. teamSourceRepositories needs
 sourceOwnerId, and each of its entries an immutable id (a number is
-written as its decimal string). Nil-safe: a release
+written as its decimal string) and a ref, the protected ref its CI publishes
+from: refs/heads/ + delivery.publishers.defaultBranch ("main") when the entry
+names none. Nil-safe: a release
 upgraded with --reuse-values from 6.x has no declare key.
 */}}
 {{- define "pacto-operator.ownerPolicy.json" -}}
@@ -120,13 +122,16 @@ upgraded with --reuse-values from 6.x has no declare key.
 {{- $p := dict "defaultApprovers" $approvers "teams" $teams "emailIssuers" (dig "emailIssuers" list $d | default list) }}
 {{- with dig "teamRepositories" dict $d }}{{ $_ := set $p "teamRepositories" . }}{{ end }}
 {{- $norm := dict }}
+{{- $defaultRef := printf "refs/heads/%s" (dig "publishers" "defaultBranch" "" (.Values.delivery | default dict) | default "main") }}
 {{- range $team, $entries := $sources }}
 {{- $list := list }}
 {{- range $entries }}
 {{- $id := "" }}
 {{- if kindIs "map" . }}{{ $raw := get . "id" }}{{ if kindIs "float64" $raw }}{{ $id = printf "%.0f" $raw }}{{ else if $raw }}{{ $id = toString $raw }}{{ end }}{{ end }}
 {{- if not $id }}{{ fail (printf "declare.teamSourceRepositories.%s: %v names no id: write {repository: <url>, id: <id>} with the repository's immutable id (gh api repos/<org>/<repository> --jq .id), since any member of the organization who recreates a renamed or deleted repository under its name would publish as the team" $team .) }}{{ end }}
-{{- $list = append $list (dict "repository" (get . "repository") "id" $id) }}
+{{- $ref := $defaultRef }}
+{{- if kindIs "map" . }}{{ with get . "ref" }}{{ $ref = . }}{{ end }}{{ end }}
+{{- $list = append $list (dict "repository" (get . "repository") "id" $id "ref" $ref) }}
 {{- end }}
 {{- $_ := set $norm $team $list }}
 {{- end }}

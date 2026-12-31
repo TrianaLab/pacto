@@ -22,7 +22,7 @@ func TestOfferingAcceptanceRefusesAMisnamedBundle(t *testing.T) {
 	}
 	owns := &DeclarationSignerPolicy{Signers: anaPolicy().Signers, Teams: anaPolicy().Teams, InteractiveIssuers: anaPolicy().InteractiveIssuers,
 		TeamRepositories:       map[string][]string{"t": {csmDomain + "/carol-pg"}, "billing": {csmDomain + "/pg"}},
-		TeamSourceRepositories: map[string][]SourceRepository{"billing": {{Repository: "github.com/acme/pg", ID: "301"}}}, SourceOwnerID: acmeOwner}
+		TeamSourceRepositories: map[string][]SourceRepository{"billing": {{Repository: "github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}}}, SourceOwnerID: acmeOwner}
 	if how, _, reason, why, _ := OfferingAcceptance(anaSigned(), anaDeclared(ana), owns, carolPG); how != "" || reason != ConsumableExcludedNotAccepted || !strings.Contains(why, "names itself pg") {
 		t.Errorf("a person-declared misnamed bundle: %q %q %q", how, reason, why)
 	}
@@ -162,11 +162,11 @@ func TestAmbientTokenRefusedByDefault(t *testing.T) {
 func TestCIPublishScopedToItsTeam(t *testing.T) {
 	policy := &DeclarationSignerPolicy{Teams: map[string][]TeamMember{},
 		TeamRepositories: map[string][]string{"platform": {"ghcr.io/acme/postgresql*"}, "apps": {"ghcr.io/acme/checkout*"}},
-		TeamSourceRepositories: map[string][]SourceRepository{"Platform": {{Repository: "https://github.com/acme/pg-ha", ID: "301"}},
+		TeamSourceRepositories: map[string][]SourceRepository{"Platform": {{Repository: "https://github.com/acme/pg-ha", ID: "301", Ref: "refs/heads/main"}},
 			"apps": {{Repository: "https://github.com/acme/checkout-app"}}}, SourceOwnerID: acmeOwner}
 	ci := func(source string) *BundleProvenance {
 		return &BundleProvenance{Signature: BundleSignature{Status: SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: source,
-			SignerRepositoryID: "301", SignerRepositoryOwnerID: acmeOwner}, Source: "oci"}
+			SignerRepositoryID: "301", SignerRepositoryOwnerID: acmeOwner, SignerRef: "refs/heads/main"}, Source: "oci"}
 	}
 	with := func(p *BundleProvenance, edit func(*BundleSignature)) *BundleProvenance { edit(&p.Signature); return p }
 	overlap := *policy
@@ -175,6 +175,8 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 	noOwner.SourceOwnerID = ""
 	noID := *policy
 	noID.TeamSourceRepositories = map[string][]SourceRepository{"platform": {{Repository: "https://github.com/acme/pg-ha"}}}
+	noRef := *policy
+	noRef.TeamSourceRepositories = map[string][]SourceRepository{"platform": {{Repository: "https://github.com/acme/pg-ha", ID: "301"}}}
 	pgHA := DeclarationScope{Repository: "ghcr.io/acme/postgresql-ha", Service: "postgresql-ha"}
 	eve := contract.InferredSigner{Subject: "eve@acme.com", Issuer: anaIssuer, Class: contract.SignerClassHuman}
 	cases := []struct {
@@ -200,6 +202,11 @@ func TestCIPublishScopedToItsTeam(t *testing.T) {
 		// team-source-id-optional-squat: an entry with no id would let any
 		// member who recreates a renamed repository under its name publish.
 		{"an entry with no id", ci("https://github.com/acme/pg-ha"), nil, &noID, pgHA, ConsumableExcludedNotAccepted, "names no immutable id"},
+		// R7-ci-publish-any-ref-still-open: a feature branch or a pull
+		// request of the team's own source repository is no protected ref.
+		{"a feature branch of the team's source", with(ci("https://github.com/acme/pg-ha"), func(s *BundleSignature) { s.SignerRef = "refs/heads/feature" }), nil, policy, pgHA, ConsumableExcludedNotAccepted, "attests ref \"refs/heads/feature\", not the \"refs/heads/main\""},
+		{"a pull request of the team's source", with(ci("https://github.com/acme/pg-ha"), func(s *BundleSignature) { s.SignerRef = "refs/pull/7/merge" }), nil, policy, pgHA, ConsumableExcludedNotAccepted, "not the \"refs/heads/main\""},
+		{"an entry with no ref", ci("https://github.com/acme/pg-ha"), nil, &noRef, pgHA, ConsumableExcludedNotAccepted, "names no ref"},
 		// R5-TEAMSRC-OVERLAP: a source two teams list publishes for neither.
 		{"a source two teams claim", ci("https://github.com/acme/pg-ha"), nil, &overlap, pgHA, ConsumableExcludedNotAccepted, "claimed by teams apps and platform"},
 		{"a source two teams claim, into the other's", ci("https://github.com/acme/pg-ha"), nil, &overlap, DeclarationScope{Repository: "ghcr.io/acme/checkout", Service: "checkout"}, ConsumableExcludedNotAccepted, "claimed by teams"},

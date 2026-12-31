@@ -45,7 +45,7 @@ func TestPublishersOfferingsJudgeTheRule(t *testing.T) {
 		t.Errorf("no owner policy, yet a rule-signed offering is accepted: %s %s", reason, why)
 	}
 	w.p.OwnerPolicy = &delivery.OwnerPolicy{Teams: map[string][]delivery.SignerRule{},
-		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"payments": {{Repository: acmeRepo, ID: sigtest.RepositoryID(acmeRepo)}}},
+		TeamRepositories: map[string][]string{"payments": {w.host + "/payments"}}, TeamSourceRepositories: map[string][]fleet.SourceRepository{"payments": {{Repository: acmeRepo, ID: sigtest.RepositoryID(acmeRepo), Ref: "refs/heads/main"}}},
 		SourceOwnerID: sigtest.OwnerID(acmeRepo)}
 	o := w.p.Offerings(t.Context(), []string{ref(accepted)})[0]
 	if _, _, reason, why, _ := fleet.OfferingAcceptance(o.Signature, nil, o.Declarers, scope); reason != "" {

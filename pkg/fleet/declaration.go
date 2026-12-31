@@ -46,8 +46,8 @@ type DeclarationSignerPolicy struct {
 	Teams            map[string][]TeamMember
 	TeamRepositories map[string][]string
 	// TeamSourceRepositories, from the same owner policy, are the source
-	// code repositories each team owns, each an exact URL and, when the
-	// entry names one, the repository's immutable id: a CI publish of an
+	// code repositories each team owns, each an exact URL, the repository's
+	// immutable id and the one protected ref it publishes from: a CI publish of an
 	// offering is accepted only at a registry repository whose owner team
 	// is the one team that owns the certificate's source repository
 	// ([DeclarationSignerPolicy.CIPublishes]).
@@ -63,15 +63,17 @@ type DeclarationSignerPolicy struct {
 }
 
 // SourceRepository is one source code repository a team owns: its exact
-// URL, as a CI certificate attests it (SourceRepositoryURI), and its
+// URL, as a CI certificate attests it (SourceRepositoryURI), its
 // immutable id (SourceRepositoryIdentifier), which a repository renamed
-// away and recreated under the same name by someone else never carries. It
-// reads from an object or, so the owner policy's check can say what is
-// missing, a JSON string (the URL alone): an entry with no id accepts no
-// CI publish.
+// away and recreated under the same name by someone else never carries, and
+// the one protected ref (a full ref such as refs/heads/main) a CI publish
+// of it must be signed from. It reads from an object or, so the owner
+// policy's check can say what is missing, a JSON string (the URL alone): an
+// entry with no id or no ref accepts no CI publish.
 type SourceRepository struct {
 	Repository string `json:"repository"`
 	ID         string `json:"id,omitempty"`
+	Ref        string `json:"ref,omitempty"`
 }
 
 // UnmarshalJSON reads a SourceRepository from its URL alone or an object.
@@ -359,7 +361,9 @@ func (p *DeclarationSignerPolicy) Owner(repository string) string {
 // The one owner team of repository (teamRepositories) must be the one team
 // whose teamSourceRepositories name the source repository, by its exact
 // URL: two teams naming it own it for neither. An entry that names the
-// repository's id needs the certificate's to equal it, and the certificate's
+// repository's id needs the certificate's to equal it, the certificate's
+// ref must equal the one protected ref the entry names (a feature branch or
+// a pull request of the repository publishes as no team), and the certificate's
 // owner id must equal the installation's SourceOwnerID, so a repository
 // renamed away, or an organization recreated under a freed name, never
 // publishes as the one the policy names. A signer that attests no source
@@ -393,6 +397,10 @@ func (p *DeclarationSignerPolicy) CIPublishes(sig BundleSignature, repository st
 		return "team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names no immutable id, so a repository of that name recreated by any member of the organization would publish as the team: add its id", false
 	case entry.ID != sig.SignerRepositoryID:
 		return "its CI signer's source repository " + strconv.Quote(source) + " has id " + strconv.Quote(sig.SignerRepositoryID) + ", not the " + strconv.Quote(entry.ID) + " teamSourceRepositories names: a repository of that name was renamed away and recreated", false
+	case entry.Ref == "":
+		return "team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names no ref, so every branch and pull request of the repository would publish as the team: add its protected ref (refs/heads/main)", false
+	case sig.SignerRef != entry.Ref:
+		return "its CI signer's certificate attests ref " + strconv.Quote(sig.SignerRef) + ", not the " + strconv.Quote(entry.Ref) + " team " + team + "'s teamSourceRepositories entry " + strconv.Quote(source) + " names: a branch or pull request of the repository publishes as no team", false
 	case p.SourceOwnerID == "":
 		return "the owner policy names no sourceOwnerId, the id of the organization its source repositories belong to, so no CI publish is accepted: set declare.sourceOwnerId", false
 	case sig.SignerRepositoryOwnerID != p.SourceOwnerID:

@@ -126,7 +126,30 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":[{"id":"41","repository":"https://github.com/acme/payments-api"},{"id":"42","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+          value: '{"allowAnyIssuer":true,"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamRepositories":{"payments":["registry.acme.io/payments/*"]},"teamSourceRepositories":{"payments":[{"id":"41","ref":"refs/heads/main","repository":"https://github.com/acme/payments-api"},{"id":"42","ref":"refs/heads/main","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+
+  # R7-ci-publish-any-ref-still-open: each entry is bound to one protected
+  # ref, the publishers' default branch unless the entry names its own.
+  - it: TestDeclareTeamSourceRepositoriesBindTheDefaultBranchOrTheirRef
+    template: templates/owner-policy.yaml
+    set:
+      delivery.publishers.defaultBranch: trunk
+      declare.teamSourceRepositories:
+        payments: [{repository: https://github.com/acme/payments-api, id: "41"}, {repository: https://github.com/acme/ledger, id: "42", ref: refs/tags/v1}]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - equal:
+          path: data["policy.json"]
+          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1001","teamSourceRepositories":{"payments":[{"id":"41","ref":"refs/heads/trunk","repository":"https://github.com/acme/payments-api"},{"id":"42","ref":"refs/tags/v1","repository":"https://github.com/acme/ledger"}]},"teams":{}}'
+
+  - it: TestDeclareTeamSourceRepositoriesRefuseAPatternRef
+    template: templates/owner-policy.yaml
+    set:
+      declare.teamSourceRepositories:
+        payments: [{repository: https://github.com/acme/payments-api, id: "41", ref: "refs/heads/*"}]
+      declare.sourceOwnerId: "1001"
+    asserts:
+      - failedTemplate: {}
 
   - it: TestDeclareSourceOwnerIdFromANumber
     template: templates/owner-policy.yaml
@@ -137,7 +160,7 @@ tests:
     asserts:
       - equal:
           path: data["policy.json"]
-          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1174237615","teamSourceRepositories":{"payments":[{"id":"41","repository":"https://github.com/acme/payments-api"}]},"teams":{}}'
+          value: '{"defaultApprovers":[],"emailIssuers":[],"sourceOwnerId":"1174237615","teamSourceRepositories":{"payments":[{"id":"41","ref":"refs/heads/main","repository":"https://github.com/acme/payments-api"}]},"teams":{}}'
 
   - it: TestDeclareTeamSourceRepositoriesRefuseAPattern
     template: templates/owner-policy.yaml

@@ -65,8 +65,10 @@ A CI publish of an offering (a publisher rule, the derived rule or the signed
 policy) is accepted only at a registry repository whose owner team in
 `declare.teamRepositories` is the one team listing the certificate's source
 repository in `declare.teamSourceRepositories`. Each entry there is an exact
-repository URL with the repository's immutable id, and the
-certificate's organization id must equal `declare.sourceOwnerId`: a pattern
+repository URL with the repository's immutable id and the protected ref its CI
+publishes from (`ref`, default `refs/heads/` + `delivery.publishers.defaultBranch`;
+a certificate signed at a feature branch or a pull request ref publishes as no
+team), and the certificate's organization id must equal `declare.sourceOwnerId`: a pattern
 is refused, since any member who may create a repository would match it, and
 so is an entry with no id, since any member may recreate a renamed repository
 under its name. A repository no team owns accepts none. A person's declaration of an offering
@@ -84,7 +86,7 @@ declare:
   teamSourceRepositories:
     payments:
       - {repository: "https://github.com/acme/payments-api", id: "689473119"}  # gh api repos/acme/payments-api --jq .id
-      - {repository: "https://github.com/acme/ledger", id: "689473120"}
+      - {repository: "https://github.com/acme/ledger", id: "689473120", ref: refs/tags/stable}  # ref defaults to refs/heads/main
   sourceOwnerId: "50211873"  # gh api orgs/acme --jq .id
 delivery:
   identities:
@@ -400,7 +402,7 @@ The chart and the controller image are signed keyless with Sigstore. [Published 
 | declare.signing.timestampURL | string | `""` | Timestamp authority the dashboard's signatures use (empty: public-good Sigstore) |
 | declare.sourceOwnerId | string | `""` | The immutable id of the organization every `teamSourceRepositories` entry belongs to (GitHub's `repository_owner_id`, as `gh api orgs/<org> --jq .id` prints it). A CI publish of an offering is accepted only from a certificate whose source repository owner id equals it, so an organization renamed or recreated under a freed name never publishes as yours. Required when `teamSourceRepositories` is set |
 | declare.teamRepositories | object | `{}` | Per team, the registry repository patterns it owns, as `team: [pattern]` (path.Match over host/path, for example `registry.acme.io/payments/*`). A person signer entry with no `repositories` covers an offering only at a repository its person's own team owns here; the team a bundle names never counts. Two teams claiming one repository are refused and the owner policy reads as unread |
-| declare.teamSourceRepositories | object | `{}` | Per team, the source code repositories it owns, as `team: [{repository: <url>, id: <id>}]`. Each entry is an exact repository URL, for example `https://github.com/acme/payments-api`, and the repository's immutable id (GitHub's `repository_id`, as `gh api repos/<org>/<repository> --jq .id` prints it), which a repository renamed away and recreated under the same name never carries. A pattern is refused, since any member who may create a repository would match it, and so are an entry with no id and a repository two teams list. A CI publish of an offering (a publisher rule, the derived rule or the signed policy) is accepted only at a registry repository whose owner team in `teamRepositories` is the one team listing the certificate's source repository here; a repository no team owns accepts none. Needs `sourceOwnerId`. Empty, no CI publish of an offering is accepted and the operator warns at start: upgrading from an earlier release, add each team's source repositories here |
+| declare.teamSourceRepositories | object | `{}` | Per team, the source code repositories it owns, as `team: [{repository: <url>, id: <id>, ref: <ref>}]`. Each entry is an exact repository URL, for example `https://github.com/acme/payments-api`, the repository's immutable id (GitHub's `repository_id`, as `gh api repos/<org>/<repository> --jq .id` prints it), which a repository renamed away and recreated under the same name never carries, and the protected ref its CI publishes from (`refs/heads/<branch>` or `refs/tags/<tag>`; default `refs/heads/` + `delivery.publishers.defaultBranch`): a certificate signed at any other ref, such as a feature branch or a pull request, publishes as no team. A pattern is refused, since any member who may create a repository would match it, and so are an entry with no id and a repository two teams list. A CI publish of an offering (a publisher rule, the derived rule or the signed policy) is accepted only at a registry repository whose owner team in `teamRepositories` is the one team listing the certificate's source repository here; a repository no team owns accepts none. Needs `sourceOwnerId`. Empty, no CI publish of an offering is accepted and the operator warns at start: upgrading from an earlier release, add each team's source repositories here |
 | declare.teams | object | `{}` | Per team, the signers who count as its members, as `team: [{name, issuer, subject}]`. A signing certificate carries no groups, so without a rule only the owner's DRI or email contacts count |
 | declare.trustedRoot | string | `""` | A Sigstore trusted root (`trusted_root.json`) the signature of a running bundle that changes its owner must chain to, for an air-gapped install or a private Sigstore. Empty uses `delivery.publishers.trustedRoot`, else public-good Sigstore. The owner check uses it when `defaultApprovers.bootstrap` or `teams` holds a rule, and the dashboard verifies the registry signatures it shows (and, with `registry` set, the declarations it signs) with it |
 | delivery.admissionPolicies.allowInlineContracts | bool | `false` | Admit a Pacto resource whose spec.contractRef.inline holds the contract, for development only. A Pacto resource ships inside a published service version and names its contract by OCI reference; off, only break-glass and system:masters write an inline one. |

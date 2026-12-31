@@ -27,7 +27,7 @@ func anaPolicy() *DeclarationSignerPolicy {
 	return &DeclarationSignerPolicy{Signers: []PersonSigner{{Issuer: anaIssuer, Subjects: `[^@]+@acme\.com`}},
 		Teams:                  map[string][]TeamMember{"t": {{Issuer: anaIssuer, Subject: `^[^@]+@acme\.com$`}}},
 		TeamRepositories:       map[string][]string{"t": {"reg.acme.io/t/*", csmDomain + "/*"}},
-		TeamSourceRepositories: map[string][]SourceRepository{"t": {{Repository: "github.com/acme/pg", ID: "301"}}}, SourceOwnerID: acmeOwner,
+		TeamSourceRepositories: map[string][]SourceRepository{"t": {{Repository: "github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}}}, SourceOwnerID: acmeOwner,
 		InteractiveIssuers: []string{anaIssuer}}
 }
 

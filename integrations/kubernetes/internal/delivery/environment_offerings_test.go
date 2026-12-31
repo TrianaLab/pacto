@@ -54,7 +54,7 @@ func envOfferingBundle() *contract.Bundle {
 func envAccepting(_ context.Context, refs []string) []delivery.OfferingRevision {
 	out := make([]delivery.OfferingRevision, 0, len(refs))
 	for _, r := range refs {
-		out = append(out, delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001"}}})
+		out = append(out, delivery.OfferingRevision{Ref: r, Declarers: ciTeamOwnsAll(), Signature: &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: acmeRepo, SignerRepositoryID: acmeRepoID, SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}})
 	}
 	return out
 }

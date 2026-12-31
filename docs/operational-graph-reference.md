@@ -1249,18 +1249,24 @@ reported it).
   never accepts an offering. The owner policy maps each team to its
   registry repositories (`teamRepositories`) and to its source code
   repositories (`teamSourceRepositories`). Each source entry names an exact
-  repository URL and the repository's immutable id:
-  `{repository: https://github.com/acme/ledger, id: "689473120"}`. The
+  repository URL, the repository's immutable id and the protected ref its CI
+  publishes from:
+  `{repository: https://github.com/acme/ledger, id: "689473120", ref: refs/heads/main}`.
+  The chart fills `ref` with `refs/heads/` and `delivery.publishers.defaultBranch`
+  when an entry names none. The
   owner policy also names the organization's immutable id
   (`sourceOwnerId`). A CI publish is accepted only when all of these hold:
   - the team that owns the offering's registry repository is the one team
     that lists the certificate's source repository;
   - the entry's id equals the certificate's source repository id;
+  - the certificate's ref equals the entry's ref, so a feature branch or a
+    pull request of the repository publishes nothing;
   - the certificate's source repository owner id equals `sourceOwnerId`.
 
   A pattern is refused when the policy is read. Any org member who can
   create a repository could otherwise match one. So is a source repository
-  that two teams list, and an entry with no id. With the repository id, a
+  that two teams list, an entry with no id, and an entry whose ref is not
+  one exact `refs/heads/` or `refs/tags/` ref. With the repository id, a
   repository that is renamed away and recreated under the same name, by
   any member of the organization, publishes nothing. With the owner
   id, an organization recreated under a freed name publishes nothing. A

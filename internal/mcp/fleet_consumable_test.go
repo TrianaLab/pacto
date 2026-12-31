@@ -25,7 +25,7 @@ func consumableFleet(t *testing.T) *fleet.Query {
 		return fleet.RawRevision{Bundle: &contract.Bundle{Contract: c, FS: fstest.MapFS{}}, Domain: "ghcr.io/acme",
 			RequestedRef: "oci://ghcr.io/acme/" + name + ":1.0.0", ResolvedRef: "oci://ghcr.io/acme/" + name + "@" + digest, Digest: digest, Provenance: prov}
 	}
-	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001"}})
+	pg := rev("pg", "postgresql", &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}})
 	pg.Bundle.Contract.Configurations = []contract.Configuration{{Name: "db", Schema: "s.json", Required: true}}
 	pg.Bundle.FS = fstest.MapFS{"s.json": {Data: []byte(`{"type":"object","additionalProperties":false,"properties":{"size":{"type":"integer"}}}`)}}
 	snap, err := fleet.Build(context.Background(), fleet.BuildOptions{DeclarationSigners: ciScope()},
@@ -89,7 +89,7 @@ func TestMCPFleetEntitiesConsumableSignedInRestricted(t *testing.T) {
 // host the installation allows; without one the list reads unknown.
 func TestFleetEntitiesConsumableCarriesAllowed(t *testing.T) {
 	pg := fleet.RawRevision{Domain: "ghcr.io/acme", RequestedRef: "oci://ghcr.io/acme/route:1.0.0", ResolvedRef: "oci://ghcr.io/acme/route@sha256:" + strings.Repeat("4c", 32), Digest: "sha256:" + strings.Repeat("4c", 32),
-		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001"}},
+		Provenance: &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "951199509", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}},
 		Bundle: &contract.Bundle{Contract: &contract.Contract{PactoVersion: "2.4", Workload: contract.WorkloadService,
 			Service:        contract.Service{Name: "route", Version: "1.0.0", Offering: "http-route"},
 			Configurations: []contract.Configuration{{Name: "route", Schema: "s.json", Required: true}}},
@@ -161,5 +161,5 @@ func TestMCPFleetEntitiesNoneConsumable(t *testing.T) {
 func ciScope() *fleet.DeclarationSignerPolicy {
 	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
 		TeamRepositories:       map[string][]string{"platform": {"*/*", "*/*/*", "*/*/*/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "951199509"}, {Repository: "https://github.com/acme/platform", ID: "491435723"}}}, SourceOwnerID: "1001"}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "951199509", Ref: "refs/heads/main"}, {Repository: "https://github.com/acme/platform", ID: "491435723", Ref: "refs/heads/main"}}}, SourceOwnerID: "1001"}
 }

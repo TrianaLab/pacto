@@ -45,8 +45,8 @@ type OwnerPolicy struct {
 	// a person: a CI publish of an offering is accepted only at a
 	// registry repository whose owner team is the one team listing the
 	// certificate's source repository here, by its exact URL and its
-	// immutable id.
-	TeamSourceRepositories map[string][]fleet.SourceRepository `json:"teamSourceRepositories,omitempty" doc:"Per team, the source code repositories it owns, each an object {repository, id}: the exact URL (https://github.com/acme/payments-api) and the repository's immutable id, which a repository renamed away and recreated under the name never carries: a CI publish of an offering is accepted only at a registry repository whose owner team (teamRepositories) is the one team listing the certificate's source repository. A pattern is refused, and so is a repository two teams list"`
+	// immutable id, signed at the one protected ref the entry names.
+	TeamSourceRepositories map[string][]fleet.SourceRepository `json:"teamSourceRepositories,omitempty" doc:"Per team, the source code repositories it owns, each an object {repository, id, ref}: the exact URL (https://github.com/acme/payments-api), the repository's immutable id, which a repository renamed away and recreated under the name never carries, and the one protected ref its CI publishes from (refs/heads/main or refs/tags/<tag>): a CI publish of an offering is accepted only at a registry repository whose owner team (teamRepositories) is the one team listing the certificate's source repository, and only from a certificate signed at that exact ref. A pattern is refused, and so is a repository two teams list"`
 	// SourceOwnerID is the immutable id of the organization the source
 	// repositories belong to: a CI certificate's source repository owner
 	// id must equal it.
@@ -127,7 +127,8 @@ func checkTeamRepositories(repos map[string][]string) error {
 // exact URL (a scheme, a host and a path, with no pattern character: a
 // pattern admits every repository a member creates under a matching name),
 // one that names no immutable id (a name freed by a rename or a delete is
-// anyone's in the organization),
+// anyone's in the organization), one that names no ref or a ref protectedRef
+// refuses (every branch and pull request would publish as the team),
 // one two teams claim (compared without case, as the forge compares
 // names; one team's two spellings are one team) and, with any entry, an
 // empty ownerID.
@@ -141,6 +142,12 @@ func checkTeamSourceRepositories(repos map[string][]fleet.SourceRepository, owne
 			}
 			if e.ID == "" {
 				return fmt.Errorf("teamSourceRepositories of team %s: %q names no id: write {repository: <url>, id: <id>} with the repository's immutable id (gh api repos/<org>/<repository> --jq .id), since any member of the organization who recreates a renamed or deleted repository under its name would publish as the team", team, e.Repository)
+			}
+			if e.Ref == "" {
+				return fmt.Errorf("teamSourceRepositories of team %s: %q names no ref: write {repository: <url>, id: <id>, ref: refs/heads/<branch>} with the protected ref its CI publishes from, since every branch and pull request of the repository would otherwise publish as the team", team, e.Repository)
+			}
+			if !protectedRef(e.Ref) {
+				return fmt.Errorf("teamSourceRepositories of team %s: %q names ref %q, no exact protected ref (refs/heads/<branch> or refs/tags/<tag>, no pattern character): a pattern or a pull request ref admits a change no reviewer merged", team, e.Repository, e.Ref)
 			}
 			key := strings.ToLower(e.Repository)
 			if other, ok := claimed[key]; ok && !contract.SameTeam(other, team) {
@@ -502,4 +509,15 @@ func whoMay(current OwnerClaim, policy *OwnerPolicy) string {
 		return "nobody (no default approvers are configured)"
 	}
 	return "only " + strings.Join(parts, " or ")
+}
+
+// protectedRef reports whether ref is one exact branch or tag ref
+// (refs/heads/<branch> or refs/tags/<tag>) with no pattern character, the
+// only refs a team source repository entry may name.
+func protectedRef(ref string) bool {
+	name, ok := strings.CutPrefix(ref, "refs/heads/")
+	if !ok {
+		name, ok = strings.CutPrefix(ref, "refs/tags/")
+	}
+	return ok && name != "" && !strings.ContainsAny(name, "*?[]")
 }

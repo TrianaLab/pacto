@@ -27,7 +27,7 @@ const strictSchema = `{"type":"object","additionalProperties":false,"properties"
 // repository.
 func acceptedSignature() *fleet.BundleProvenance {
 	return &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: platformSource,
-		SignerRepositoryID: platformSourceID, SignerRepositoryOwnerID: acmeOwnerID}}
+		SignerRepositoryID: platformSourceID, SignerRepositoryOwnerID: acmeOwnerID, SignerRef: "refs/heads/main"}}
 }
 
 // platformSource is the source repository acceptedSignature's CI attests.
@@ -42,7 +42,7 @@ const platformSourceID = "491435723"
 func ciDeclarers() *fleet.DeclarationSignerPolicy {
 	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
 		TeamRepositories:       map[string][]string{"platform": {"*", "*/*", "*/*/*", "*/*/*/*", "*/*/*/*/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: platformSource, ID: platformSourceID}}}, SourceOwnerID: acmeOwnerID}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: platformSource, ID: platformSourceID, Ref: "refs/heads/main"}}}, SourceOwnerID: acmeOwnerID}
 }
 
 // provisionIn is a provision of to, the revision running in staging, after

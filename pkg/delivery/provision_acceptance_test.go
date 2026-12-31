@@ -256,6 +256,7 @@ const (
 	otherOwnerID = "2002"
 	pgRepoID     = "301"
 	recreatedID  = "399"
+	mainRef      = "refs/heads/main"
 )
 
 // oracleTeam is the one team each team spelling the generator draws names,
@@ -388,6 +389,10 @@ func bundleOracle(t *testing.T, repo, holds, name string, p *fleet.BundleProvena
 		case len(claimants) != 1 || claimants[0] != o:
 			return Fail
 		case entry.ID == "" || entry.ID != p.Signature.SignerRepositoryID:
+			return Fail
+		// The certificate is signed at the one protected ref the entry
+		// names; an entry with none names no ref a publish may come from.
+		case entry.Ref == "" || entry.Ref != p.Signature.SignerRef:
 			return Fail
 		case policy.SourceOwnerID == "" || policy.SourceOwnerID != p.Signature.SignerRepositoryOwnerID:
 			return Fail
@@ -551,14 +556,16 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 	policies := []named[*fleet.DeclarationSignerPolicy]{
 		{"none", nil}, {"unread", &fleet.DeclarationSignerPolicy{Unread: "forbidden"}}, {"carol", carolPolicy()},
 		{"acme", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
-			TeamSourceRepositories: map[string][]fleet.SourceRepository{"Team T": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}}, SourceOwnerID: acmeOwnerID,
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"Team T": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef}}}, SourceOwnerID: acmeOwnerID,
 			InteractiveIssuers: []string{dexIssuer}}},
+		{"acme, no ref", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}}, SourceOwnerID: acmeOwnerID, InteractiveIssuers: []string{dexIssuer}}},
 		{"acme, no owner id", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
-			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}}, InteractiveIssuers: []string{dexIssuer}}},
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef}}}, InteractiveIssuers: []string{dexIssuer}}},
 		{"acme, no repository id", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
-			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg"}}}, SourceOwnerID: acmeOwnerID, InteractiveIssuers: []string{dexIssuer}}},
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", Ref: mainRef}}}, SourceOwnerID: acmeOwnerID, InteractiveIssuers: []string{dexIssuer}}},
 		{"acme, pg claimed by two teams", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `[^@]+@acme\.com`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
-			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}, "ops": {{Repository: "https://github.com/acme/pg", ID: pgRepoID}}},
+			TeamSourceRepositories: map[string][]fleet.SourceRepository{"t": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef}}, "ops": {{Repository: "https://github.com/acme/pg", ID: pgRepoID, Ref: mainRef}}},
 			SourceOwnerID:          acmeOwnerID, InteractiveIssuers: []string{dexIssuer}}},
 		{"anyone, own team", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns}},
 		{"anyone, own team, any issuer", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: `.*`}}, Teams: inTeam("t"), TeamRepositories: tOwns,
@@ -589,11 +596,12 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 		{"carol as system users", &fleet.DeclarationSignerPolicy{Signers: []fleet.PersonSigner{{Issuer: dexIssuer, Subjects: carolEntry.Subjects, UsernamePrefix: "system:", Repositories: carolEntry.Repositories}}}},
 	}
 	statuses := []string{fleet.SignatureVerified, fleet.SignatureUnverified, fleet.SignatureUnsigned, fleet.SignatureUnknown}
-	type signature struct{ source, repository, id, owner string }
-	signatures := []signature{{"rule", "", "", ""}, {"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID},
-		{"rule", "https://github.com/acme/pg", recreatedID, acmeOwnerID}, {"rule", "https://github.com/acme/pg", pgRepoID, otherOwnerID},
-		{"rule", "https://github.com/acme/pg-evil", "302", acmeOwnerID}, {"policy", "https://github.com/acme/app", "303", acmeOwnerID},
-		{"pin", "https://github.com/acme/pg", pgRepoID, acmeOwnerID}, {"none", "", "", ""}, {fleet.SignatureSourceOperator, "", "", ""}}
+	type signature struct{ source, repository, id, owner, ref string }
+	signatures := []signature{{"rule", "", "", "", ""}, {"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef},
+		{"rule", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, "refs/heads/feature"},
+		{"rule", "https://github.com/acme/pg", recreatedID, acmeOwnerID, mainRef}, {"rule", "https://github.com/acme/pg", pgRepoID, otherOwnerID, mainRef},
+		{"rule", "https://github.com/acme/pg-evil", "302", acmeOwnerID, mainRef}, {"policy", "https://github.com/acme/app", "303", acmeOwnerID, mainRef},
+		{"pin", "https://github.com/acme/pg", pgRepoID, acmeOwnerID, mainRef}, {"none", "", "", "", ""}, {fleet.SignatureSourceOperator, "", "", "", ""}}
 	byCarol := personSigned(carolSubject, contract.SignerClassHuman)
 	seen := map[Result]int{}
 	turn := 0
@@ -604,7 +612,7 @@ func TestOfferingAcceptanceAgainstTheOracle(t *testing.T) {
 					rec, _ := contract.ReadInferredRecord(b.v)
 					for _, pol := range policies {
 						prov := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: status, Source: sig.source, Signer: "ci@acme", SignerRepository: sig.repository,
-							SignerRepositoryID: sig.id, SignerRepositoryOwnerID: sig.owner}, Source: "oci", Signers: ss.v}
+							SignerRepositoryID: sig.id, SignerRepositoryOwnerID: sig.owner, SignerRef: sig.ref}, Source: "oci", Signers: ss.v}
 						for _, p := range []*fleet.BundleProvenance{prov, nil} {
 							turn++
 							// shifted once a round of policies, so every policy

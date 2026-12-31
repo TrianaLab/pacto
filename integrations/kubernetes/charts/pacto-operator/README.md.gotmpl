@@ -65,8 +65,10 @@ A CI publish of an offering (a publisher rule, the derived rule or the signed
 policy) is accepted only at a registry repository whose owner team in
 `declare.teamRepositories` is the one team listing the certificate's source
 repository in `declare.teamSourceRepositories`. Each entry there is an exact
-repository URL with the repository's immutable id, and the
-certificate's organization id must equal `declare.sourceOwnerId`: a pattern
+repository URL with the repository's immutable id and the protected ref its CI
+publishes from (`ref`, default `refs/heads/` + `delivery.publishers.defaultBranch`;
+a certificate signed at a feature branch or a pull request ref publishes as no
+team), and the certificate's organization id must equal `declare.sourceOwnerId`: a pattern
 is refused, since any member who may create a repository would match it, and
 so is an entry with no id, since any member may recreate a renamed repository
 under its name. A repository no team owns accepts none. A person's declaration of an offering
@@ -84,7 +86,7 @@ declare:
   teamSourceRepositories:
     payments:
       - {repository: "https://github.com/acme/payments-api", id: "689473119"}  # gh api repos/acme/payments-api --jq .id
-      - {repository: "https://github.com/acme/ledger", id: "689473120"}
+      - {repository: "https://github.com/acme/ledger", id: "689473120", ref: refs/tags/stable}  # ref defaults to refs/heads/main
   sourceOwnerId: "50211873"  # gh api orgs/acme --jq .id
 delivery:
   identities:

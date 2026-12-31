@@ -3949,7 +3949,7 @@
             "object",
             "null"
           ],
-          "description": "Per team, the source code repositories it owns, each {repository, id}: an exact repository URL (https://github.com/acme/payments-api) and its immutable id; a pattern, or an entry with no id, is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository. Needs sourceOwnerId.",
+          "description": "Per team, the source code repositories it owns, each {repository, id, ref}: an exact repository URL (https://github.com/acme/payments-api), its immutable id and the protected ref its CI publishes from (refs/heads/<branch> or refs/tags/<tag>; default refs/heads/ + delivery.publishers.defaultBranch); a pattern, or an entry with no id, is refused. A CI publish of an offering is accepted only at a registry repository whose owner team in teamRepositories is the one team listing the certificate's source repository, and only from a certificate signed at that exact ref. Needs sourceOwnerId.",
           "additionalProperties": {
             "type": [
               "array",
@@ -3973,6 +3973,10 @@
                     "integer"
                   ],
                   "minLength": 1
+                },
+                "ref": {
+                  "type": "string",
+                  "pattern": "^refs/(heads|tags)/[^*?\\[\\]]+$"
                 }
               }
             }

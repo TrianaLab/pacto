@@ -65,7 +65,7 @@ configurations:
 // envSnapshot is a fleet where payments' accepted revision declares
 // preview pr-482 on the vcluster offering, also accepted.
 func envSnapshot(values map[string]any, expires string) *fleet.FleetSnapshot {
-	accepted := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: "https://github.com/acme/platform", SignerRepositoryID: "491435723", SignerRepositoryOwnerID: "1001"}}
+	accepted := &fleet.BundleProvenance{Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci@acme", SignerRepository: "https://github.com/acme/platform", SignerRepositoryID: "491435723", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
 	payments, vcluster := fleet.NewServiceKey("payments"), fleet.NewServiceKey("environment-vcluster")
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "payments", Version: "0.9.0", Owner: contract.Owner{Team: "team-payments"}},
 		Environments: []contract.Environment{{Name: "pr-482", Lifetime: contract.EnvironmentTemporary, Expires: expires,
@@ -97,7 +97,7 @@ func withSigners(snap *fleet.FleetSnapshot, p *fleet.DeclarationSignerPolicy) *f
 func ciTeamOwnsAll() *fleet.DeclarationSignerPolicy {
 	return &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{},
 		TeamRepositories:       map[string][]string{"platform": {"*/*", "*/*/*", "*/*/*/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "951199509"}, {Repository: "https://github.com/acme/platform", ID: "491435723"}}}, SourceOwnerID: "1001"}
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "951199509", Ref: "refs/heads/main"}, {Repository: "https://github.com/acme/platform", ID: "491435723", Ref: "refs/heads/main"}}}, SourceOwnerID: "1001"}
 }
 
 const farFuture = "2099-01-01T00:00:00Z"

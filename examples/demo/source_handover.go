@@ -134,13 +134,14 @@ func demoRepoID(url string) string {
 }
 
 // demoCISources are the source repositories team platform's CI publishes
-// the demo's offerings from, each an exact URL and its id: the starter
+// the demo's offerings from, each an exact URL, its id and the main branch
+// its CI publishes from: the starter
 // catalog's repository and each offering's own.
 func demoCISources() []fleet.SourceRepository {
 	var out []fleet.SourceRepository
 	for _, name := range []string{"pacto", "postgresql", "redis", "messaging", "security-scanning", "shared-config", "shared-policy"} {
 		url := "https://github.com/trianalab/" + name
-		out = append(out, fleet.SourceRepository{Repository: url, ID: demoRepoID(url)})
+		out = append(out, fleet.SourceRepository{Repository: url, ID: demoRepoID(url), Ref: "refs/heads/main"})
 	}
 	return out
 }
