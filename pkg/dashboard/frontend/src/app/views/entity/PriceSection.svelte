@@ -6,8 +6,8 @@
   type Summary = components['schemas']['Producer.CostSummary'];
   type ClassCost = components['schemas']['Producer.ClassCost'];
   let { cost, what }: { cost: Record<string, Summary> | null | undefined; what: string } = $props();
-  const FIT: Record<string, string> = { yes: 'fits a free tier', no: 'priced, no free tier', unknown: 'free tier unknown: no checked price' };
-  const RUNS: Record<string, string> = { 'in-cluster': 'runs on your own nodes, so no provider bills it', provider: 'billed by its provider' };
+  const fit = (s: Summary) => (s.freeTier === 'yes' ? 'fits a free tier' : s.freeTier === 'no' ? 'priced, no free tier' : 'free tier unknown: no checked price');
+  const runs = (s: Summary) => (s.runs === 'in-cluster' ? 'runs on your own nodes, so no provider bills it' : s.runs === 'provider' ? 'billed by its provider' : 'where it runs is unknown');
   // the default environment (*) last, under the words a person reads
   const envs = $derived(Object.keys(cost ?? {}).sort((a, b) => (a === '*' ? 1 : b === '*' ? -1 : a.localeCompare(b))));
   const envWord = (e: string) => (e === '*' ? (envs.length > 1 ? 'every other environment' : 'every environment') : e);
@@ -20,6 +20,6 @@
   {:else if !envs.length}<p class="more" data-price-unknown>Pacto read no price for {what}: unknown, not free.</p>
   {:else}
     <p class="more">What one instance costs a month, from the adapter each environment binds.</p>
-    <dl class="kv">{#each envs as e (e)}{@const s = cost![e]}<dt>{envWord(e)}</dt><dd data-price-env={e}>{RUNS[s.runs ?? ''] ?? 'where it runs is unknown'}; {FIT[s.freeTier] ?? FIT.unknown}{#if s.classes?.length}{#each s.classes as c (c.class)}<br><span data-price-class={c.class}>{c.class === 'default' ? 'one instance' : `class ${c.class}`}: {price(c)}{#if c.link}{' '}(<a href={c.link} target="_blank" rel="noopener">price page</a>){/if}</span>{/each}{/if}</dd>{/each}</dl>
+    <dl class="kv">{#each envs as e (e)}{@const s = cost![e]}<dt>{envWord(e)}</dt><dd data-price-env={e}>{runs(s)}; {fit(s)}{#if s.classes?.length}{#each s.classes as c (c.class)}<br><span data-price-class={c.class}>{c.class === 'default' ? 'one instance' : `class ${c.class}`}: {price(c)}{#if c.link}{' '}(<a href={c.link} target="_blank" rel="noopener">price page</a>){/if}</span>{/each}{/if}</dd>{/each}</dl>
   {/if}
 </section>

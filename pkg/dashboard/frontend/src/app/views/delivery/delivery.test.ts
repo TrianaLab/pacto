@@ -217,7 +217,7 @@ describe('the Delivery data layer', () => {
     expect(gateLabel('budget', { budgetMin: 25 })).toBe('rollout');
     // a vulnerability gate keeps the state the server judged from the signed scans
     const E = { ...ENV, ladders: [{ ...ENV.ladders![0], segments: [{ from: 'dev', to: 'staging', stages: 1, gates: [gate('vuln', 'no confirmed critical vulnerability', 'clear')] }] }] } as DeliveryEnvironments;
-    expect(mapGatesOf(E)[ENV.ladders![0].id]['dev>staging'][0]).toMatchObject({ label: 'vulnerabilities', state: 'clear' });
+    expect(mapGatesOf(E)[ENV.ladders![0].id]['dev>staging'][0]).toMatchObject({ label: 'vulnerability', state: 'clear' });
   });
 
 

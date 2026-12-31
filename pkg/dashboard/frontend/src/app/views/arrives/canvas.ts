@@ -1179,7 +1179,10 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
     // the unit its name says (backupRetentionDays), else the one its description opens with ("Days Loki keeps logs."):
     // cold test W8 read lgtm's retention as "logs 7, metrics 30, traces 7"
     const unit = unitOf(k) || (t?.p?.description?.match(/^(days|hours|minutes|seconds)\b/i)?.[1].toLowerCase() ?? '');
-    return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unit ? ` ${unit}` : ''}`;
+    // a free-form name (a Secret key, a host) is quoted, so a default such as "value" never reads as part of the sentence
+    // (cold test W8: "kubeconfig entry value")
+    const named = !label && !unit && t?.kind === 'any' && t.type === 'string';
+    return `${inSentence(labelOf(k))} ${label ? inSentence(label) : named ? `"${v}"` : valueWords(v)}${unit ? ` ${unit}` : ''}`;
   }).join(', ');
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first
