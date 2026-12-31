@@ -5,11 +5,10 @@
   "key": "todo.view",
   "parts": [
    "todo.decide",
-   "todo.fix",
-   "todo.review"
+   "todo.drafts"
   ],
   "on": "view",
-  "says": "the To do is its Decide, Fix and Review",
+  "says": "To decide is its decisions and its drafts",
   "guard": "examples/demo.TestRelatedFactsAgree",
   "check": "sum"
  },
@@ -19,11 +18,10 @@
   "key": "todo.own",
   "parts": [
    "todo.own.decide",
-   "todo.own.fix",
-   "todo.own.review"
+   "todo.own.drafts"
   ],
   "on": "person",
-  "says": "your To do is its Decide, Fix and Review",
+  "says": "your To decide is its decisions and its drafts",
   "guard": "examples/demo.TestRelatedFactsAgree",
   "check": "sum"
  },
@@ -162,7 +160,7 @@
    "todo.own"
   ],
   "on": "person",
-  "says": "your own To do is part of the To do of every team",
+  "says": "your own To decide is part of the To decide of every team",
   "guard": "examples/demo.TestRelatedFactsAgree",
   "check": "subset"
  },
@@ -186,7 +184,7 @@
    "todo.fix"
   ],
   "on": "view",
-  "says": "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are",
+  "says": "a problem in Problems is one its reader fixes, or one its owners fix, said with who they are",
   "guard": "examples/demo.TestRelatedFactsAgree",
   "check": "reason"
  },
@@ -427,6 +425,15 @@
   "check": "addressed"
  },
  {
+  "id": "todo.drafts=\u003eaddressed",
+  "kind": "addressed",
+  "key": "todo.drafts",
+  "on": "person",
+  "says": "your own figure is said to you, never drawn as the fleet's",
+  "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
+  "check": "addressed"
+ },
+ {
   "id": "todo.fix=\u003eaddressed",
   "kind": "addressed",
   "key": "todo.fix",
@@ -460,30 +467,9 @@
   "check": "addressed"
  },
  {
-  "id": "todo.own.fix=\u003eaddressed",
+  "id": "todo.own.drafts=\u003eaddressed",
   "kind": "addressed",
-  "key": "todo.own.fix",
-  "parts": [
-   "problems.open"
-  ],
-  "on": "person",
-  "says": "your own figure is said to you, never drawn as the fleet's",
-  "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
-  "check": "addressed"
- },
- {
-  "id": "todo.own.review=\u003eaddressed",
-  "kind": "addressed",
-  "key": "todo.own.review",
-  "on": "person",
-  "says": "your own figure is said to you, never drawn as the fleet's",
-  "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",
-  "check": "addressed"
- },
- {
-  "id": "todo.review=\u003eaddressed",
-  "kind": "addressed",
-  "key": "todo.review",
+  "key": "todo.own.drafts",
   "on": "person",
   "says": "your own figure is said to you, never drawn as the fleet's",
   "guard": "examples/demo.TestFleetFactsIgnoreTheViewer",

@@ -115,8 +115,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await view(page).locator('[data-st-decide]').click();
     // cold test 17 B1: a gate whose own value blocks is said first; the approval row still names who it waits for
     await expect(view(page), 'the decision says why it waits').toContainText('waits for a person from team payments', { timeout: 15_000 });
-    await go(page, '#/delivery');
-    const row = view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` });
+    await go(page, '#/');
+    const row = view(page).locator('#me-queue .mq-i', { hasText: `${S} ${to} to prod` });
     await expect(row, 'To decide lists it').toBeVisible({ timeout: 15_000 });
     await row.locator('[data-mq-review]').click(); // the decision is made on its page (flow audit C2)
     await view(page).locator('.ph [data-act^="approve:"]').click();
@@ -130,8 +130,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await page.reload();
     await settled(page);
     await expect(view(page).locator('[data-rung="prod"]'), 'prod runs it after the reload').toContainText(`v${to}`, { timeout: 60_000 });
-    await go(page, '#/delivery');
-    await expect(view(page).locator('#todo-rail .mq-i', { hasText: `${S} ${to} to prod` }), 'nothing waits for a decision already made').toHaveCount(0);
+    await go(page, '#/');
+    await expect(view(page).locator('#me-queue .mq-i', { hasText: `${S} ${to} to prod` }), 'nothing waits for a decision already made').toHaveCount(0);
   });
 
   test('[UC-SERVICE-BUILD] edge: a service created from a golden path is found by search as soon as it is published, marked not delivered yet, in its team\'s domain', async ({ page }) => {

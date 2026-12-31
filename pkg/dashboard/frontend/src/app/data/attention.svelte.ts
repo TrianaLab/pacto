@@ -1,9 +1,11 @@
 // The attention model (#600 M16 phase 1): one query, attention(scope), feeds every "to do" number. Each item is one subject
 // plus one action, in exactly one group:
-// - Decide: a promotion waiting for a person (promotions only);
-// - Fix: a Problem on a service in scope, saying which release it keeps waiting, if any;
-// - Review: an agent draft, a sign-off (any other change waiting for a person, an offering request a person drafted, the
-//   installation's new environment) and repositories with a contract but no CI run.
+// - Decide: a decision waiting for a person (a promotion, an exception, emergency access, a sign-off);
+// - Drafts: a draft an agent or a person wrote that waits for a person to publish it, the installation's new environment
+//   and a preview the person asked for (#706 C8: agent drafts have their own lane);
+// - Fix: a Problem on a service in scope, saying which release it keeps waiting, if any. Fix is no part of To decide (it
+//   only asks something of a person when they open the problem): the map's Problems lens and the service page list it.
+// To decide is Decide and Drafts: the served todo.view, todo.decide and todo.drafts.
 // Not counted: changes moving normally, Can't tell findings, frozen Stages (a delivery state Delivery shows), other teams'
 // items. Scope is the Showing team plus what waits for the signed-in person by name (their delivery inbox). Agents get no
 // count. The total appears on the Home badge, the Home headline and the team page; every other number is a part of it.
@@ -11,11 +13,11 @@ import { actorWord, samePerson } from '../../lib/format.ts';
 import { api, type ProductAttentionList, type DeliveryInbox, type DeliveryInflight, type BlockDraftList } from '../../lib/api.ts';
 import { cached, soft } from './core.ts';
 import { refreshFacts, factNow, type FactRow } from './fact.svelte.ts';
-import { decisionKey, decisionOfRow, previewOfRow, pathOfRow, todoKeyOfRow, fixOfRow, reviewOfRow, draftOfRow } from './factRows.ts';
+import { decisionKey, decisionOfRow, previewOfRow, todoKeyOfRow, fixOfRow, draftsOfRow, draftOfRow } from './factRows.ts';
 import { previewItem, previewRow } from './previewTodo.ts';
 import { draftHref } from './draftPage.ts';
 import type { FigId } from './figures.ts';
-import { builderHref, declareHref } from '../kit/doors.ts';
+import { builderHref } from '../kit/doors.ts';
 import { hrefFor } from '../router.ts';
 import { mineSet } from './mine.ts';
 import { findingOf, keepsText, questionWords, fails, type Waits, type Finding, type GateVerdict } from './verdict.ts';
@@ -33,7 +35,7 @@ import { PLATFORM } from '../../lib/session.svelte.ts';
 import { viewOnlyNow } from './flows/perm.ts';
 import { prodEnv } from './states.ts';
 import { frame } from './frame.svelte.ts';
-import { scope, ownerKey, factScopeOf, EVERY_TEAM } from '../kit/scope.ts';
+import { scope, ownerKey, factScopeOf } from '../kit/scope.ts';
 import { teamSaid, teamsSaid, teamHref } from './api/identity.ts';
 import { sameTeam } from '../../lib/team.ts';
 import { saysOf } from './facts.says.ts';
@@ -43,11 +45,9 @@ type Held = NonNullable<DeliveryInbox['held']>[number];
 type Dec = NonNullable<DeliveryInflight['decisions']>[number];
 type Draft = NonNullable<BlockDraftList['drafts']>[number];
 
-export type Group = 'decide' | 'fix' | 'review';
+export type Group = 'decide' | 'fix' | 'drafts';
 export type AttItem = {
   key: string; group: Group; svc: string; title: string; why: string; href: string;
-  // the CI step's reach: the server's count of the repositories in scope with no CI step (fact todo.repositories)
-  repos?: number;
   // a Decide item that is a day-2 operation, not a promotion: its kind ('restore', 'backup'); the data page lists it
   op?: string;
   // the item's buttons: data-act id and label, the primary first; none when this person may not act on it
@@ -55,9 +55,9 @@ export type AttItem = {
   // owner: the team the acts' object belongs to, which every act asks the one permission result of (R11-16, RC02); absent
   // when Pacto reads none, and an act with no owner is not offered on a shared dashboard (kit/acting.ts actMay)
   owner?: string;
-  // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; newer: the newer version of the same
-  // service also waiting, which replaces this one (r4 C1)
-  ver?: string; env?: string; newer?: string;
+  // a Decide item's version and environment: '2.2.0 is waiting for you at prod'; replaces: how many older waiting versions
+  // of the same service it replaces, the served row's own column (#706 C8: they are no rows, one collapsed line says them)
+  ver?: string; env?: string; replaces?: number;
   // prod: the server marks the environment production (environmentTiers prod, delivery.ProductionEnvironment; R15-fields)
   prod?: boolean;
   // a promotion's operation, what its one change summary reads (cold test 16 C2: Home says what it ships and supersedes)
@@ -77,15 +77,16 @@ export type AttItem = {
 // and the next step reads them as on their way
 // empty: the scope holds no service (a team nobody is called, or one with nothing yet, V09): every surface draws the shared
 // empty state with Show your team, never another scope's to-dos
-export type Known = { decide: boolean; fix: boolean; review: boolean };
-export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; review: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
+export type Known = { decide: boolean; fix: boolean; drafts: boolean };
+// items: To decide, its decisions then its drafts (Fix is no part of it)
+export type Attention = { label: string; items: AttItem[]; decide: AttItem[]; fix: AttItem[]; drafts: AttItem[]; known: Known; pending?: AttItem[]; empty?: boolean; viewOnly?: boolean };
 // decideRead (R12-25, #706 4.1 rule 5): the decisions are read, or there is none to read (a view-only reader, or no
 // delivery engine to ask): the one test every page's primary (PageHeader nextStep) waits on before it falls to a fix
 export const decideRead = (A: Attention | null | undefined): boolean => !!A && (A.known.decide || !!A.viewOnly || frame.caps?.delivery !== true);
 
 // knownOf: which reads of an input answered, each answered when the input does not say (a test's input, a scope with no read),
 // a part whose served rows are unread never answered
-export const knownOf = (i: Pick<AttInput, 'known' | 'review' | 'served'>): Known => ({ decide: i.known?.decide !== false && i.served.decide != null, fix: i.known?.fix !== false && i.served.fix != null, review: !i.review || i.review.state === 'known' });
+export const knownOf = (i: Pick<AttInput, 'known' | 'previews' | 'served'>): Known => ({ decide: i.known?.decide !== false && i.served.decide != null, fix: i.known?.fix !== false && i.served.fix != null, drafts: !i.previews || i.previews.state === 'known' });
 // A change waiting at a Stage: the service, version and environment, and the op that asks.
 export type Move = Pick<Held, 'namespace' | 'name' | 'service' | 'stage' | 'to' | 'from' | 'toVersion' | 'fromVersion'>;
 export type WaitingDecision = { key: string; svc: string; ver: string; env: string; prod?: boolean; type: string; title: string; why: string; href: string; acts: [string, string][]; by?: string; since?: string; move?: Move };
@@ -95,7 +96,7 @@ export type AttInput = {
   // Fix list is the problems their owners fix (problems.open); only the words say so
   viewOnly?: boolean;
   // RC02: the served rows of each part, the only source of what the model lists (pkg/facts todo.decide, todo.fix (or
-  // problems.open for a view-only reader, fixKey) and todo.review over the same scope, which keep only the rows MayOf lets
+  // problems.open for a view-only reader, fixKey) and todo.drafts over the same scope, which keep only the rows MayOf lets
   // the reader act on); the reads below only dress them. null: a part not read, or unknown, which lists nothing and is
   // said unknown
   served: Record<Group, readonly FactRow[] | null>;
@@ -112,10 +113,9 @@ export type AttInput = {
   decisions: WaitingDecision[];
   drafts: { key: string; title: string; why: string; href: string; acts: [string, string][]; owner?: string }[];
   extra?: AttItem[];
-  // the served Review (pkg/facts todo.review): known with what the previews the signed-in person asked for ask of them (its
-  // preview rows, previewTodo.ts), or unknown when Pacto cannot tell it, which Review then says; none read when absent
-  review?: { state: 'known'; previews: AttItem[] } | { state: 'unknown' };
-  ciGap: { n: number; names: FactRow[] } | null;
+  // the served drafts lane (pkg/facts todo.drafts): known with what the previews the signed-in person asked for ask of them
+  // (its preview rows, previewTodo.ts), or unknown when Pacto cannot tell it, which the lane then says; none read when absent
+  previews?: { state: 'known'; previews: AttItem[] } | { state: 'unknown' };
   // which reads answered: the delivery read (Decide) and the attention list (Fix); both when absent
   known?: { decide: boolean; fix: boolean };
   // keys acted on in this tab and not read back yet: they leave every surface at once
@@ -127,21 +127,13 @@ export type AttInput = {
   mine?: ReadonlySet<string>;
   // the signed-in person: a change the server says they proposed comes first too, after a reload as well (cold test 13 C8)
   me?: string;
-  // the served decisions waiting over every decision the reader sees (pkg/facts decisions.waiting rows, "<ns>/<op> <service> <version> <environment>"; convergence
-  // round 4, item 10): which waiting decisions count, a promotion a newer version of the same service replaces left out by
-  // the server's own semver order (newestPromotions). null while it is read or when Pacto cannot tell: nothing is marked
-  // replaced then, and nothing here orders versions itself
-  decideRows?: readonly FactRow[] | null;
   // the scope holds no service (V09): nothing is listed or counted for it
   empty?: boolean;
 };
 const PROMOTE = 'delivery.pacto.trianalab.io/promote';
-// cold test 17 C4: what a replaced decision says, the one line the To decide list and every Home item read: the newer
-// version carries its changes, so nobody approves the older one first
-// the one count rule of the to-do list (cold test 17 C16, U13 U36): a replaced decision is listed and marked but never counted,
-// so the badge, Home's lead, To decide's count and the Decide + Fix + Review sum always add up
-export const notReplaced = (x: { newer?: string }) => !x.newer;
-export const replacedSaid = (newer: string) => `Replaced by ${newer}, which ships its changes too: no separate approval needed`;
+// #706 C8: the one collapsed line under a decision that replaces older waiting versions of its service (never a row each:
+// the newer version carries their changes, so nobody approves an older one first)
+export const replacesSaid = (n: number, ver: string) => `${n === 1 ? 'An older version' : `${n} older versions`} replaced by ${ver}`;
 // actionOf: what a person does about a finding, the words a Fix item leads with ('accept postgresql 17.0.0'); a finding
 // with no action of its own reads its summary
 export function actionOf(it: AttRaw): string {
@@ -166,22 +158,17 @@ export const TODO_READ = 500;
 // rowItem: a served row no read dresses yet (a row past the read's first page, a read on its way), drawn in its own words,
 // so every list is its part's served rows whatever the reads answered (RC02: todo.decide '<ns>/<name> <service> <version>
 // <environment>', a decision the server says the caller may answer, which offers its Approve; todo.fix the Fix's key;
-// todo.review '<draft id> <kind> <name>', ladder:, preview: or review:ci)
+// todo.drafts '<draft id> <kind> <name>', ladder: or preview:)
 export function rowItem(r: FactRow, group: Group): AttItem {
-  if (group === 'decide') { const { key: k, ns, name, svc, ver, env } = decisionOfRow(r); return { key: k, group, svc, ver, env, title: `${[svc, ver].filter(Boolean).join(' ')} waits for a person at ${env}`, why: '', href: decisionHref(ns || name, name), acts: [[`approve:${k}`, 'Approve']] }; }
+  if (group === 'decide') { const { key: k, ns, name, svc, ver, env, replaces } = decisionOfRow(r); return { key: k, group, svc, ver, env, ...(replaces ? { replaces } : {}), title: `${[svc, ver].filter(Boolean).join(' ')} waits for a person at ${env}`, why: '', href: decisionHref(ns || name, name), acts: [[`approve:${k}`, 'Approve']] }; }
   if (group === 'fix') { const { key: k, svc } = fixOfRow(r); return { key: todoKeyOfRow('fix', r), group, svc, title: `${svc}: open its findings`, why: '', href: withQ(pathOf(), { drill: k, dp: '', df: '', dk: '' }), acts: [], keeps: keepsText(null) }; }
-  const v = reviewOfRow(r);
-  // the installation ladder proposal the reader may confirm (todo.review 'ladder:<digest>'): its one signed confirmation
+  const v = draftsOfRow(r);
+  // the installation ladder proposal the reader may confirm (todo.drafts 'ladder:<digest>'): its one signed confirmation
   if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
   // a preview the reader asked for (the server serves one only while it asks something: ready, or ending within the hour)
   if (v.type === 'preview') return previewItem(v.preview);
-  if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
-  // R11-01: the services in scope Pacto found running with no contract: the only one opens its declare door, several open
-  // Home's found-running lens (how many is the lens's own figure: a to-do title carries no count, one figure one place)
-  if (v.type === 'found') return v.svcKey ? { key: v.key, group, svc: v.name, title: `Declare ${v.name}, which Pacto found running with no contract`, why: FOUND_WHY, href: declareHref({ name: v.name, key: v.svcKey }), acts: [] }
-    : { key: v.key, group, svc: '', title: 'Declare the services Pacto found running with no contract', why: FOUND_WHY, href: hrefFor('/', { show: 'all', lens: 'inferred' }), acts: [] };
   const { kind, name } = draftOfRow(r);
-  return { key: todoKeyOfRow('review', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
+  return { key: todoKeyOfRow('drafts', r), group, svc: '', title: `Review the draft: ${kind} ${name}`, why: '', href: draftHref({ kind, name }), acts: [] };
 }
 
 // dressingsOf: what the reads say about each item a served row may name, keyed as todoKeyOfRow reads the row: a Fix by its
@@ -205,90 +192,63 @@ export function dressingsOf(i: Omit<AttInput, 'served'>): Map<string, AttItem> {
     add({ key: k, group: 'fix', svc: f.svc, title: `${f.svc}: ${actionOf(it)}`, why: f.owner ? askedToFix(f.owner).replace(/\.$/, '') : '', href: itemHref(it), acts: [], keeps: keepsText(f.waits), finding: f, raw: it });
   }
   for (const d of decs) if (!isPromo(d)) add({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, op: d.type.split('/').pop(), title: d.title, why: d.why, href: d.href, acts: d.acts, by: d.by, since: d.since });
-  for (const d of i.drafts) add({ ...d, group: 'review', svc: '' });
+  for (const d of i.drafts) add({ ...d, group: 'drafts', svc: '' });
   for (const x of i.extra ?? []) add(x);
-  if (i.review?.state === 'known') for (const x of i.review.previews) add(x);
-  // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
-  // has the CI step; several open Data sources > Repositories filtered to those with no CI run
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.previews?.state === 'known') for (const x of i.previews.previews) add(x);
   return out;
 }
 const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;
-const FOUND_WHY = 'A contract says who owns it and what it calls, so Pacto can check it';
 
 // attentionOf is the attention query over what the data layer read. Agents get no count: null. RC02: its lists are its
-// parts' served rows and nothing else, each row in what the reads say of it (dressingsOf) or in its own words (rowItem);
-// a decision a newer version replaced, which no row names, stays right after the newer one, counted by nobody.
+// parts' served rows and nothing else, each row in what the reads say of it (dressingsOf) or in its own words (rowItem).
+// A decision a newer version replaced is no row (#706 C8): the newer one's row says how many it replaces.
 export function attentionOf(i: AttInput): Attention | null {
   if (i.agent) return null;
   const known = knownOf(i);
-  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], review: [], known, pending: [], empty: true };
+  if (i.empty) return { label: i.label, items: [], decide: [], fix: [], drafts: [], known, pending: [], empty: true };
   const acted = i.acted ?? new Set<string>();
   const sending = i.sending ?? {};
   const dress = dressingsOf(i);
   const shown = (it: AttItem): AttItem => { const v = sending[it.key]; return v ? { ...it, acts: [], sending: sendingSaid(v) } : it; };
   const listed = (g: Group) => {
     const seen = new Set<string>();
-    return (i.served[g] ?? []).flatMap((r) => { const k = todoKeyOfRow(g, r); if (acted.has(k) || seen.has(k)) return []; seen.add(k); return [shown(dress.get(k) ?? rowItem(r, g))]; });
+    return (i.served[g] ?? []).flatMap((r) => { const k = todoKeyOfRow(g, r); if (acted.has(k) || seen.has(k)) return []; seen.add(k); const x = dress.get(k), n = g === 'decide' ? decisionOfRow(r).replaces : 0; return [shown(x ? (n ? { ...x, replaces: n } : x) : rowItem(r, g))]; });
   };
-  // a newer version of the same service waiting anywhere replaces an older one (r4 C1). Which is replaced is the server's
-  // (decisions.waiting leaves it out); the version that replaces it is the one the server keeps
   const promos = i.decisions.filter(isPromo);
-  const served = i.decideRows ? i.decideRows.map(decisionOfRow) : null;
-  const kept = new Set(served?.map((r) => r.key) ?? []);
-  const keptVer = new Map(served?.map((r) => [r.svc, r.ver] as const) ?? []);
-  const replacedBy = (d: { key: string; svc: string }) => (served && !kept.has(d.key) ? keptVer.get(d.svc) || 'a newer version' : '');
-  // cold test 12 C5: a replaced decision is withdrawn: it offers no Approve (only Reject, which dismisses it) and counts
-  // nothing, while its label says which version replaced it; one no served row names is listed beside the newer one
-  const withdrawn = (x: AttItem, n: string): AttItem => { const { move: _, ...rest } = x; return { ...rest, acts: x.acts.filter(([id]) => !/^(approve|accept):/.test(id)), newer: n }; };
-  const promoKeys = new Set(promos.map((d) => d.key));
-  const decide0 = listed('decide').map((x) => (promoKeys.has(x.key) && replacedBy(x) ? withdrawn(x, replacedBy(x)) : x));
-  const replaced = promos.flatMap((d): AttItem[] => {
-    const n = replacedBy(d), x = dress.get(d.key);
-    if (!n || !x || acted.has(d.key) || decide0.some((y) => y.key === d.key) || !decide0.some((y) => y.svc === d.svc && y.ver === n)) return [];
-    return [shown(withdrawn(x, n))];
-  });
   // To decide, one order for every surface (r4 C1): the person's own changes first (the server's proposer, or a version they
-  // published in this tab), a replaced one last; between them a change only a person holds back before one a gate keeps,
+  // published in this tab); then a change only a person holds back before one a gate keeps,
   // nearest to production first, and within each the newest first (cold test 13 C8: from the server's data, never the tab's)
   const mine = i.mine ?? new Set<string>();
   const own = (x: AttItem) => mine.has(`${x.svc}@${x.ver}`) || samePerson(x.by, i.me);
-  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.newer ? 50 : 0) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (x.prod ? 0 : 1);
-  const decide = [...decide0, ...replaced].sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? ''));
+  const rank = (x: AttItem) => (own(x) ? 0 : 100) + (x.why.startsWith('Waiting for a person') ? 0 : 2) + (x.prod ? 0 : 1);
+  const decide = listed('decide').sort((a, b) => rank(a) - rank(b) || (b.since ?? '').localeCompare(a.since ?? ''));
   // a Fix that keeps a release waiting comes first: it is what stops a change on its way to prod
   const fix = listed('fix').sort((a, b) => +(b.keeps !== keepsText(null)) - +(a.keeps !== keepsText(null)));
-  const review = listed('review');
-  const pending = promos.filter((d) => acted.has(d.key) && !replacedBy(d)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, title: d.title, why: d.why, href: d.href, acts: [] }));
+  const drafts = listed('drafts');
+  const pending = promos.filter((d) => acted.has(d.key)).map((d): AttItem => ({ key: d.key, group: 'decide', svc: d.svc, ver: d.ver, env: d.env, prod: d.prod, title: d.title, why: d.why, href: d.href, acts: [] }));
   // R4-09 (RC60): a part Pacto could not read leaves the total unknown, never the sum of what answered (known, above)
-  return { label: i.label, items: [...decide, ...fix, ...review], decide, fix, review, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
+  return { label: i.label, items: [...decide, ...drafts], decide, fix, drafts, known, pending, ...(i.viewOnly ? { viewOnly: true } : {}) };
 }
 
-// The one sentence the to-do sum reads (W12 RC12): parts and total from the figure registry's one to-do selector
-// (data/figures.ts todoFigs), so it never states a false sum. A view-only person counts nothing (the badge reads 0): their
-// Fix list is what its owners fix, said as such. of: an entity page's slice of the reader's own work, read against the
-// badge's figure ('1 of your 27'), the one number Your work shows on every page; a slice outside it names its own scope.
+// The one sentence To decide's sum reads (W12 RC12, #706 C8): its decisions and its drafts, each its served figure, so it
+// never states a false sum. A view-only person counts nothing (the badge reads 0). of: an entity page's slice of the
+// reader's own work, read against the badge's figure ('1 of your 27'); a slice outside it names its own scope.
 export function sumSaid(M: Pick<Attention, 'label' | 'viewOnly'>, v: Partial<Record<FigId, number | null>>, of: { own: number | null | undefined } | null = null): string {
   // R4-09 (RC60): a part Pacto could not read (null) is said unknown, and so is the sum; a part still on its way
   // (undefined) reads … as every figure being read does (factSaid), never unknown
   const w = (x: number | null | undefined) => (x === undefined ? '…' : x === null ? 'unknown' : String(x));
-  // the Fix part is said in its population's words (FactDef.says), never a bare "Fix 15" beside the open problems' count
-  const says = (k: 'todo.fix' | 'problems.open', x: number | null | undefined) => { const [one, many] = saysOf(k)!; return typeof x === 'number' ? plural(x, one, many) : `${w(x)} ${many}`; };
-  const d = v['todo.decide'], f = says('todo.fix', v['todo.fix']), r = v['todo.review'], n = v['todo.view'];
-  // RC02: a view-only reader's Fix is the served problems.open (fixKey), the list their rail draws under it
-  if (M.viewOnly) return `${says('problems.open', v['problems.open'])} for their owners to fix: you have view-only access, so nothing waits for you`;
-  if (n === undefined) return `To decide ${w(d)} + ${f} + Review ${w(r)} = … for ${M.label}`;
-  if (n === null) return `To decide ${w(d)} + ${f} + Review ${w(r)}: the total for ${M.label} is unknown`;
-  return `To decide ${w(d)} + ${f} + Review ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
+  const d = v['todo.decide'], r = v['todo.drafts'], n = v['todo.view'];
+  if (M.viewOnly) return 'You have view-only access, so nothing waits for you';
+  if (n === undefined) return `Decisions ${w(d)} + drafts ${w(r)} = … for ${M.label}`;
+  if (n === null) return `Decisions ${w(d)} + drafts ${w(r)}: the total for ${M.label} is unknown`;
+  return `Decisions ${w(d)} + drafts ${w(r)} = ${of && of.own != null && n < of.own ? `${n} of your ${of.own}` : `${n} for ${M.label}`}`;
 }
 // the order To decide reads in, stated beside it (W12): the rank attentionOf sorts by, in words
 // inDecideOrder: the served To decide rows in the model's DECIDE_ORDER, as Fix reads its order: the set and its count stay the
-// served fact's, so a row never moves under the reader once the fact lands; a replaced decision stays right after the newer
-// one that ships it
+// served fact's, so a row never moves under the reader once the fact lands
 export function inDecideOrder(rows: AttItem[], model: readonly AttItem[]): AttItem[] {
   const at = new Map(model.map((x, i) => [x.key, i]));
-  const heads = rows.filter((x) => !x.newer).sort((a, b) => (at.get(a.key) ?? model.length) - (at.get(b.key) ?? model.length));
-  const after = (h: AttItem) => rows.filter((y) => y.newer && y.svc === h.svc && y.newer === h.ver);
-  return [...heads.flatMap((h) => [h, ...after(h)]), ...rows.filter((y) => y.newer && !heads.some((h) => y.svc === h.svc && y.newer === h.ver))];
+  return [...rows].sort((a, b) => (at.get(a.key) ?? model.length) - (at.get(b.key) ?? model.length));
 }
 export const DECIDE_ORDER = 'Your own changes first, then changes waiting for a person, nearest to production, newest first';
 
@@ -304,10 +264,8 @@ export function deliverHref(A: Attention | null, svc: string, ver: string, env: 
 // previews from: the builder offers Open app, Extend, Discard and Publish
 export const canvasHref = (name: string, service = '', from = '') => builderHref({ svc: service, env: from, preview: name });
 
-// The parts of the one answer other pages list, never a new total: Delivery lists the rows of its own the answer holds
-// (all of them while the answer is unread, and for an agent, who has none), the service page its own items.
-export const partOf = <T extends { key: string }>(rows: T[], A: Attention | null): T[] => { if (!A) return rows; const ks = new Set(A.items.map((x) => x.key)); return rows.filter((r) => ks.has(r.key)); };
-export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? A.items.filter((x) => x.svc === svc) : []);
+// a service's own to-dos: its decisions and drafts, and the problems it fixes (its page's primary reads them, never To decide)
+export const todoOf = (A: Attention | null, svc: string): AttItem[] => (A ? [...A.decide, ...A.fix, ...A.drafts].filter((x) => x.svc === svc) : []);
 // What happens next after a publish (cold test 4, B1), one model for the builder, the service page and Delivery: the
 // decision waiting for this version (or, with no version, the service's first), else the delivery still ahead of it.
 // Publishing never delivers, so a published version always has a next step until it runs everywhere.
@@ -340,7 +298,7 @@ export function nextOf(A: Attention | null, svc: string, ver = '', envs?: readon
   // a version's next step is a promotion: an operation with no version (a restore) is decided, never "next"
   // R18-39: an approval in its undo window is the next step, on its way; then what follows it, never an older version
   const p = (A?.pending ?? []).find((x) => x.svc === svc && (!ver || x.ver === ver));
-  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && !x.newer && (!ver || x.ver === ver) && x.key !== p?.key)[0]; // a replaced decision is never next (the server's todo.decide)
+  const d = (A?.decide ?? []).filter((x) => x.svc === svc && !!x.ver && (!ver || x.ver === ver) && x.key !== p?.key)[0]; // a replaced decision is no row (the server's todo.decide)
   if (p) return { text: `Next: approving ${p.ver} into ${p.env}… then ${d ? `${d.ver} into ${d.env}` : `${p.ver} moves on to the next environment`}.`, href: p.href, act: `Approving ${p.ver} into ${p.env}…`, acts: false };
   if (d) return { text: `Next: ${d.acts.length ? 'approve' : 'a person approves'} ${d.ver || ver} into ${d.env}.`, href: d.href, act: d.acts.length ? `Approve ${d.ver || ver} into ${d.env}` : `See ${d.ver || ver} at ${d.env}`, acts: d.acts.length > 0 };
   // cold test 17 M4: the next step says what to do, never Review's "Publishing does not deliver it" a second time
@@ -375,7 +333,7 @@ export function waitWhy(d: Pick<Held, 'question' | 'reason' | 'owners' | 'toVers
 // decisionsOf words the waiting changes the server lists: the reader's inbox (each one the promoter would count their
 // decision on) and the scope's changes on their way (in flight), each change once. Whether one offers Approve and Reject
 // is the server's answer per change (mayDecide: the inbox lists it), never decided here; which of them count, and which a
-// newer version replaces, is the served decisions.waiting (attentionOf, decideRows).
+// newer version replaces, is the served todo.decide (attentionOf).
 // prodOf: whether the server marks an environment production (the environments answer's environmentTiers, R15-fields)
 export function decisionsOf(inflight: Pick<DeliveryInflight, 'decisions'> | null, inbox: Pick<DeliveryInbox, 'held'> | null, envOf: EnvOf = (ns) => ns, prodOf: (env: string) => boolean = () => false): WaitingDecision[] {
   const all = new Map<string, WaitingDecision>();
@@ -425,33 +383,26 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
   const factScope = service ? { service } : factScopeOf(sq);
   // RC02: each part's served rows are what the model lists (membership), read whole up to the attention list's own limit
   const part = (key: string) => soft(factNow(key, { ...factScope, rows: TODO_READ })).then((f) => (f?.state === 'known' ? f.rows : null));
-  const [caller, att, raw, drafts, gap, held, dec, viewOnly, rev, sDecide, sFix] = await Promise.all([
+  const [caller, att, raw, drafts, held, viewOnly, rev, sDecide, sFix] = await Promise.all([
     readCaller(),
     soft(service ? cached(`attention:svc:${service}`, () => api.fleetAttention({ service, limit: TODO_READ })) : cached(`attention:${sk}`, () => api.fleetAttention({ ...sq, limit: TODO_READ }))),
     soft(readRaw(sq)),
     soft(cached('attention:drafts', () => api.blockDrafts({}))),
-    // R11 item 18: the CI gap is the served todo.repositories (pkg/facts: the repositories in scope with no CI run), the one
-    // figure the CLI and MCP summaries print, never a raw entity read's total
-    service ? null : soft(factNow('todo.repositories', factScope)),
     team && !own ? soft(cached(`attention:held:${sk}`, () => api.fleetEntities({ kinds: ['service'], viewScope: sq.scope, teams: sq.teams, limit: 1 }))) : null,
-    // (convergence round 4, item 10) the served decisions waiting over every decision the reader sees (a decision in their
-    // inbox on another team's service included): which decisions count, the ones a newer version replaces left out. The
-    // fleet's decisions.waiting, never the reader's To decide, which lists only what they may decide (RC02)
-    soft(factNow('decisions.waiting', EVERY_TEAM)),
     viewOnlyNow(),
-    // the served Review (pkg/facts todo.review) of the same scope: its rows are what Review lists, the previews that ask
-    // something of the reader among them, never a client list of the temporary environments
-    part('todo.review'),
+    // the served drafts lane (pkg/facts todo.drafts) of the same scope: its rows are what the lane lists, the previews that
+    // ask something of the reader among them, never a client list of the temporary environments
+    part('todo.drafts'),
     part('todo.decide'),
     viewOnlyNow().then((v) => part(fixKey(v))),
   ]);
-  // the Review's previews, only when Pacto tells it: one it cannot tell stays unknown (its served figure reads unknown and
-  // Review says so), never no preview
-  const review: AttInput['review'] = rev ? { state: 'known', previews: rev.filter((r) => previewOfRow(r)).flatMap((r) => previewRow(r) ?? []) } : { state: 'unknown' };
+  // the lane's previews, only when Pacto tells it: one it cannot tell stays unknown (its served figure reads unknown and
+  // the lane says so), never no preview
+  const previews: AttInput['previews'] = rev ? { state: 'known', previews: rev.filter((r) => previewOfRow(r)).flatMap((r) => previewRow(r) ?? []) } : { state: 'unknown' };
   const dp = decisionPart(raw, own, DLV_PART);
   return {
     agent: caller?.class === 'agent', label, viewOnly,
-    served: { decide: sDecide, fix: sFix, review: rev },
+    served: { decide: sDecide, fix: sFix, drafts: rev },
     findings: att?.items ?? [],
     services: att?.services ?? null,
     waits: waitsOf(raw?.blocked ?? []),
@@ -459,14 +410,12 @@ export async function readInput(sq: Sq, label: string, service?: string): Promis
     decisions: dp.decisions,
     drafts: draftsOf(drafts, draftHref),
     extra: raw?.inbox?.ladder?.canConfirm && raw.inbox.ladder.proposal?.length && !raw.inbox.ladder.unread
-      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'review', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
-    review,
-    ciGap: gap?.state === 'known' ? { n: gap.total, names: gap.rows } : null,
+      ? [{ key: `ladder:${raw.inbox.ladder.proposalDigest}`, group: 'drafts', svc: '', title: `Confirm the new environment ${raw.inbox.ladder.proposal.map((r) => r.name).join(', ')}`, why: 'One signed confirmation adds it', href: '#/delivery', acts: [[`ladder:${raw.inbox.ladder.proposalDigest}`, 'Confirm']], owner: PLATFORM }] : [],
+    previews,
     // R4-09 (RC60): the decisions are known only when the inbox and the changes on their way both answered
     // (an installation that runs no delivery engine has no decisions, which is none, not unknown)
     known: { decide: dp.known ?? frame.caps?.delivery !== true, fix: !!att },
     mine: mineSet(), me: caller?.user ?? '',
-    decideRows: dec?.state === 'known' ? dec.rows : null,
   };
 }
 
@@ -543,11 +492,10 @@ export function keepKnown(prev: AttInput, next: AttInput): AttInput {
   const pk = knownOf(prev), nk = knownOf(next);
   return { ...next,
     ...(nk.fix ? {} : { findings: prev.findings }),
-    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions, decideRows: prev.decideRows }),
-    ...(nk.review ? {} : { review: prev.review }),
+    ...(nk.decide ? {} : { waits: prev.waits, decisions: prev.decisions }),
+    ...(nk.drafts ? {} : { previews: prev.previews }),
     // a part whose served rows a poll missed keeps the last poll's rows, as its reads do
-    served: { decide: next.served.decide ?? prev.served.decide, fix: next.served.fix ?? prev.served.fix, review: next.served.review ?? prev.served.review },
-    ciGap: next.ciGap ?? prev.ciGap,
+    served: { decide: next.served.decide ?? prev.served.decide, fix: next.served.fix ?? prev.served.fix, drafts: next.served.drafts ?? prev.served.drafts },
     known: { decide: nk.decide || pk.decide, fix: nk.fix || pk.fix } };
 }
 // loadAttention reads the scope the address shows into the store (the frame calls it on every poll)
@@ -561,7 +509,7 @@ export async function loadAttention(sq: Sq, label: string) {
   const live = new Set([...input.decisions.map((d) => d.key), ...input.drafts.map((d) => d.key)]);
   att.acted = att.acted.filter((k) => live.has(k));
   // the preview to-dos of the list Home reads (the same answer as the badge), before and after this read
-  const todos = (i: AttInput) => attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.review.filter((x) => x.key.startsWith('preview:')) ?? [];
+  const todos = (i: AttInput) => attentionOf({ ...i, acted: new Set(att.acted), sending: att.sending })?.drafts.filter((x) => x.key.startsWith('preview:')) ?? [];
   const now = todos(input);
   const note = newTodoNote(att.input && att.sk === sk ? todos(att.input) : null, now, shownTodos());
   seeTodos(now.map((x) => x.key));

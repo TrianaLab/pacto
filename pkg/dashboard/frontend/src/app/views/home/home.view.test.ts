@@ -125,9 +125,10 @@ describe('Home', () => {
     expect(document.querySelector('#tiles [data-kf-metrics]')?.textContent).not.toMatch(/\d/);
     expect(document.querySelector('#tiles .tile, #att-row'), 'no Problems figure: the to do list and the answer already count them').toBeNull();
     // the team's watch strip draws Home's own figures as FactFigs (one figure, one place)
-    expect([...document.querySelectorAll('[data-home-block="watch"] [data-watch]')].map((x) => x.textContent?.trim())).toEqual(['1 service with an error', '2 services with a warning']);
-    // the problems beside the drawing
-    expect(document.querySelector('#me-queue .mq-t b')?.textContent).toBe('orders');
+    // #706 C8: a repository with no CI step and a service found running are watched, never To decide rows
+    expect([...document.querySelectorAll('[data-home-block="watch"] [data-watch]')].map((x) => x.textContent?.trim()).slice(0, 2)).toEqual(['1 service with an error', '2 services with a warning']);
+    // To decide beside the drawing, with no Fix list
+    expect(document.querySelector('#me-queue #mq-fix')).toBeNull();
   });
 
   // one figure, one place: Home is the open findings' home, and every lens dresses its rail and folds from the first page of
@@ -165,7 +166,7 @@ describe('Home', () => {
     show(mapAnswer(), attention(), '#/', full);
     const h2 = () => [...document.querySelectorAll('main h2, h2')].map((h) => h.textContent);
     // #706 4.1: Home is the promise, the map, To decide and one next action; no platform blocks strip or pillars
-    await vi.waitFor(() => expect(h2()[0]).toEqual('To do'));
+    await vi.waitFor(() => expect(h2()[0]).toEqual('To decide'));
     // one total on the page: the headline; no Now strip, no second count, no stats strip
     await settle();
     expect(document.querySelector('#home-lead')?.textContent).toBe('1 thing to do for the payments team.');
@@ -384,23 +385,17 @@ describe('Home', () => {
     expect([...document.querySelectorAll('#modebar a')].map((a) => a.textContent)).toContain('Leave the Security lens');
   });
 
-  it('lists the repositories with a contract but no CI run under Review in the queue', async () => {
+  // #706 C8: a repository with no CI step is no decision: Home's watch strip counts it (todo.repositories), To decide never lists it
+  it('watches the repositories with no CI step, and To decide lists none', async () => {
+    const { WATCH } = await import('../../data/shell/home.ts');
+    expect(WATCH.team).toContain('todo.repositories');
     const { api } = await import('../../../lib/api.ts');
     const { resetCore } = await import('../../data/core.ts');
     resetCore(); scope.mine = [{ label: 'payments', key: 'team:payments' }];
     try {
-      const ents = vi.spyOn(api, 'fleetEntities');
-      // R11 item 18: the gap is the served todo.repositories for the team, never a raw noCi entity read; the served Review
-      // (todo.review) lists it as its review:ci row, as pkg/facts todoReview does
-      const facts = vi.spyOn(api, 'facts').mockImplementation(async (q: { keys?: string }) => ({ facts: (q.keys ?? '').split(',').map((key) => ({ key, total: key === 'todo.repositories' || key === 'todo.review' ? 1 : 0, known: true, rows: key === 'todo.repositories' ? ['github.com/o/b'] : key === 'todo.review' ? ['review:ci'] : [], unit: 'repository', scope: {}, asOf: '' })) }) as never);
-      const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
-      expect(facts).toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories'), team: 'team:payments' }));
-      expect(ents).not.toHaveBeenCalledWith(expect.objectContaining({ noCi: true }));
-      show(mapAnswer(), attention(), '#/', full);
-      att.input = i; flushSync();
-      const r = document.querySelector('#me-queue #mq-review')?.closest('section');
-      expect(r?.querySelector('.mq-t')?.textContent).toBe('Add the CI step to 1 repository with a contract');
-      expect(r?.querySelector('a.mq-main')?.getAttribute('href'), 'R8-09: the one repository it names').toBe('#/repositories/github.com/o/b');
+      const facts = vi.spyOn(api, 'facts');
+      await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team');
+      expect(facts).not.toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories') }));
     } finally { scope.mine = []; resetCore(); vi.restoreAllMocks(); }
   });
 
@@ -414,7 +409,6 @@ describe('Home', () => {
       const i = await readInput({ scope: 'teams', teams: 'team:payments' }, 'the payments team', 'service:payments-service');
       expect(att).toHaveBeenCalledWith({ service: 'service:payments-service', limit: 500 });
       expect(facts).not.toHaveBeenCalledWith(expect.objectContaining({ keys: expect.stringContaining('todo.repositories') }));
-      expect(i.ciGap).toBeNull();
     } finally { resetCore(); vi.restoreAllMocks(); }
   });
 

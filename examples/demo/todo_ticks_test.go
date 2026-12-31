@@ -36,7 +36,7 @@ func TestTodoTicksKeepCountAndRows(t *testing.T) {
 	if err := b.Delivery.SetPersona("alice", false); err != nil {
 		t.Fatal(err)
 	}
-	keys := []string{"todo.decide", "todo.fix", "todo.review", "todo.view"}
+	keys := []string{"todo.decide", "todo.fix", "todo.drafts", "todo.view"}
 	read := func(team string) map[string]facts.Fact {
 		var a facts.Answer
 		getJSON(t, b.Handler, "/api/facts?"+url.Values{"keys": {strings.Join(keys, ",")}, "rows": {"-1"}, "team": {team}}.Encode(), &a)
@@ -87,7 +87,7 @@ func checkTodoTick(t *testing.T, i int, keys []string, first, mine, got map[stri
 			t.Errorf("tick %d: %s counts %d over %d rows", i, k, x.Total, len(x.Rows))
 		}
 	}
-	if v, d, fx, r := got["todo.view"], got["todo.decide"], got["todo.fix"], got["todo.review"]; v.Total != d.Total+fx.Total+r.Total {
-		t.Errorf("tick %d: todo.view counts %d, its parts %d + %d + %d", i, v.Total, d.Total, fx.Total, r.Total)
+	if v, d, r := got["todo.view"], got["todo.decide"], got["todo.drafts"]; v.Total != d.Total+r.Total {
+		t.Errorf("tick %d: todo.view counts %d, its parts %d + %d", i, v.Total, d.Total, r.Total)
 	}
 }

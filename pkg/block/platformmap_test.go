@@ -343,3 +343,28 @@ func TestGatesInto(t *testing.T) {
 		}
 	}
 }
+
+// TestFirstEnvironment (#706 B8): a service's first environment is the
+// first rung of the ladder LadderOf picks for it, the one rule the Not
+// delivered yet list, the service page and the CLI hint read; none when
+// no ladder applies or the ladder has no path.
+func TestFirstEnvironment(t *testing.T) {
+	m := PlatformMap{Ladders: []MapLadder{{Name: "web", Path: []string{"dev", "prod"}}, {Name: "data", Path: []string{"test", "prod"}}, {Name: "empty"}},
+		Assignments: []MapAssignment{{Ladder: "web", Default: true}, {Ladder: "data", Team: "analytics"}, {Ladder: "empty", Domain: "void"}}}
+	for _, c := range []struct {
+		s    LadderSubject
+		want string
+	}{
+		{LadderSubject{Labels: map[string]string{}}, "dev"},
+		{LadderSubject{Team: "analytics"}, "test"},
+		{LadderSubject{Domain: "void"}, ""},
+	} {
+		l, _ := m.LadderOf(c.s)
+		if got := m.FirstEnvironment(c.s); got != c.want || len(l.Path) > 0 && got != l.Path[0] {
+			t.Errorf("%+v: %q, want %q", c.s, got, c.want)
+		}
+	}
+	if got := (PlatformMap{}).FirstEnvironment(LadderSubject{}); got != "" {
+		t.Errorf("no ladder: %q", got)
+	}
+}

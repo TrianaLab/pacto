@@ -39,8 +39,8 @@ test.describe('cold test round 17: outside prerequisites, verification and data'
     await expect(view(page).locator('[data-svc-addr] a[href^="https://payments-webhooks."]')).toHaveCount(0);
     await expect(view(page).locator('[data-svc-addr-env="prod"]')).toContainText('does not answer yet: no certificate of edge-gateway covers payments-webhooks.prod.apps.example.io');
     // the step after: the approve dialog into test lists the same findings, for test's own address
-    await expect.poll(async () => { await open(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').allInnerTexts(); }, { timeout: 60_000 }).toContainEqual(expect.stringMatching(new RegExp(`${SVC} \\S+ to test`)));
-    await view(page).locator('#todo-rail .mq-main', { hasText: new RegExp(`${SVC} \\S+ to test`) }).first().click();
+    await expect.poll(async () => { await open(page, '#/'); return view(page).locator('#me-queue .mq-main').allInnerTexts(); }, { timeout: 60_000 }).toContainEqual(expect.stringMatching(new RegExp(`${SVC} \\S+ to test`)));
+    await view(page).locator('#me-queue .mq-main', { hasText: new RegExp(`${SVC} \\S+ to test`) }).first().click();
     await view(page).locator('.ph [data-act^="approve:"]').click();
     const dlg = page.locator('#dlg-root');
     await expect(dlg.locator('[data-code="GatewayCertMissing"]'), 'the confirm dialog reads the same finding list').toContainText('payments-webhooks.test.apps.example.io', { timeout: 30_000 });

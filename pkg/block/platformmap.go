@@ -550,6 +550,16 @@ func (m PlatformMap) LadderOf(s LadderSubject) (MapLadder, string) {
 	return MapLadder{}, "no rule matches, and the platform map holds " + words.Count(len(m.Ladders), "ladder", "ladders") + ", none named default"
 }
 
+// FirstEnvironment is the first rung of the ladder s follows (LadderOf):
+// where a published service with no Stage is delivered first (#706 B8),
+// "" when no ladder applies or it has no path.
+func (m PlatformMap) FirstEnvironment(s LadderSubject) string {
+	if l, _ := m.LadderOf(s); len(l.Path) > 0 {
+		return l.Path[0]
+	}
+	return ""
+}
+
 // ladder is m's ladder name, chosen by why; none, and why not, when m
 // holds no such ladder.
 func (m PlatformMap) ladder(name, why string) (MapLadder, string) {

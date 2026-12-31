@@ -271,7 +271,7 @@ func teamSpellingsAgree(t *testing.T, name string, in facts.Input, me dashboard.
 		if _, ok := contract.TeamOfKey(tm.OwnerKey); !ok {
 			continue
 		}
-		for _, key := range []string{"services", "todo.view", "todo.review"} {
+		for _, key := range []string{"services", "todo.view", "todo.drafts"} {
 			a, err := facts.Compute(in, key, facts.Scope{Team: contract.Owner{Team: tm.Label}.KeyString()})
 			b, err2 := facts.Compute(in, key, facts.Scope{Team: tm.OwnerKey})
 			if err != nil || err2 != nil || !slices.Equal(a.Rows, b.Rows) {

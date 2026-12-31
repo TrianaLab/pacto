@@ -20,7 +20,7 @@ func TestTodoDecideReplaced(t *testing.T) {
 	}
 	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }}}
 	rows, known, err := rowsOf(todoDecide)(in, Scope{})
-	if err != nil || !known || !slices.Equal(rows, []string{"test/b pay 1.10.0 test", "prod/r pay ? prod", "prod/c ledger 2.0.0 prod"}) {
+	if err != nil || !known || !slices.Equal(rows, []string{"test/b pay 1.10.0 test 1", "prod/r pay ? prod", "prod/c ledger 2.0.0 prod"}) {
 		t.Fatalf("todo.decide = %v %v %v", rows, known, err)
 	}
 	in.Live.Stages = func() ([]Stage, error) {
@@ -53,7 +53,7 @@ func TestTodoDecidePaused(t *testing.T) {
 func TestTodoOwnViewOnly(t *testing.T) {
 	dec := []Decision{{Namespace: "prod", Name: "a", Service: "pay", Version: "1.0.0", Environment: "prod", Type: "promote"}}
 	in := Input{Live: &Live{Decisions: func() ([]Decision, error) { return dec, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
-	for _, k := range []string{"todo.own.decide", "todo.own.review", "todo.own"} {
+	for _, k := range []string{"todo.own.decide", "todo.own.drafts", "todo.own"} {
 		rows, _, known, err := defs[k].list(in, Scope{})
 		if err != nil || !known || len(rows) != 0 {
 			t.Errorf("%s for a view-only caller = %v known %v err %v, want known and empty", k, rows, known, err)
@@ -79,18 +79,18 @@ func TestTodoViewOnlyDecidesNothing(t *testing.T) {
 	}
 }
 
-// TestTodoViewOnlyReviewsNothing (R14-03, RC02): a view-only caller reviews no draft, even one that could be published;
+// TestTodoViewOnlyDraftsNothing (R14-03, RC02): a view-only caller reviews no draft, even one that could be published;
 // a person on a team reads the same draft.
-func TestTodoViewOnlyReviewsNothing(t *testing.T) {
+func TestTodoViewOnlyDraftsNothing(t *testing.T) {
 	ds := []Draft{{ID: "d1", Kind: "service", Name: "pay", Publishable: true}}
 	snap, _ := fleet.Build(context.Background(), fleet.BuildOptions{})
 	in := Input{Q: fleet.NewQuery(snap), Live: &Live{Drafts: func() ([]Draft, error) { return ds, nil }, Caller: &Caller{Mode: "shared", User: "val@example.com"}}}
 	// the row's act is decided by MayOf in Compute (the fact's Act), never by the row reader
-	if f, _ := Compute(in, "todo.review", Scope{Service: "pay"}); !f.Known || f.Total != 0 {
-		t.Errorf("view-only To review = %v known %v, want known and empty", f.Rows, f.Known)
+	if f, _ := Compute(in, "todo.drafts", Scope{Service: "pay"}); !f.Known || f.Total != 0 {
+		t.Errorf("view-only drafts lane = %v known %v, want known and empty", f.Rows, f.Known)
 	}
 	in.Live.Caller = &Caller{Mode: "shared", User: "alice@example.com", Teams: []string{"payments"}}
-	if f, _ := Compute(in, "todo.review", Scope{Service: "pay"}); f.Total != 1 {
+	if f, _ := Compute(in, "todo.drafts", Scope{Service: "pay"}); f.Total != 1 {
 		t.Errorf("a person on a team lost the draft: %v", f.Rows)
 	}
 }

@@ -372,7 +372,7 @@
   concept: The list of everything waiting on a person
   name: To decide
   glossary: to-decide
-  dashboard: [To decide]
+  dashboard: [To decide, Decide]
   lexicon: toDecide
   cli: [delivery inbox]
   mcp: [pacto_delivery_inbox]
@@ -560,7 +560,7 @@
   concept: "Moving versions through environments, opt-in"
   name: delivery
   glossary: delivery
-  dashboard: [Delivery]
+  dashboard: [Delivery, Not delivered yet, Deliver to]
   cli: [delivery, delivery status, delivery describe, delivery get, delivery explain, delivery history, delivery blame, delivery lifecycle, delivery caller, delivery cancel, delivery undo, delivery types, delivery published, delivery refusals, delivery trust, delivery record, delivery record get, delivery record verify]
   mcp: [pacto_delivery_status, pacto_delivery_get, pacto_delivery_explain, pacto_delivery_history, pacto_delivery_blame, pacto_delivery_lifecycle, pacto_delivery_logs, pacto_delivery_caller, pacto_delivery_cancel, pacto_delivery_undo_plan, pacto_delivery_operation_types, pacto_delivery_published, pacto_delivery_refusals, pacto_delivery_trust, pacto_delivery_record_get, pacto_delivery_record_verify]
   owed:
@@ -812,6 +812,7 @@
 - id: draft
   concept: An unpublished block change waiting for a person
   name: draft
+  dashboard: [Agent drafts]
 
 - id: owner
   concept: The team that owns a service

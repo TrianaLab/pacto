@@ -234,17 +234,17 @@ func TestUnplacedWithoutPlacement(t *testing.T) {
 	expect(t, len(un) == 1 && !hasPlacement && row["reason"] == "waiting: publisher not trusted yet", "an environment with no placement has none: %v", un)
 }
 
-// TestTodoReviewListsTheLadderProposal: the installation ladder proposal a
-// person may confirm is a row of To do's Review (todo.review); a cluster
+// TestTodoDraftsListsTheLadderProposal: the installation ladder proposal a
+// person may confirm is a row of To decide's drafts lane (todo.drafts); a cluster
 // Pacto cannot read, a caller it cannot name or no proposal lists none.
-func TestTodoReviewListsTheLadderProposal(t *testing.T) {
+func TestTodoDraftsListsTheLadderProposal(t *testing.T) {
 	review := func(f *fakeDelivery, factoryErr error) string {
 		t.Helper()
 		base := startDeliveryWith(t, f, Options{Fleet: ownedFleet(t)}, true, factoryErr)
-		_, a := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys=todo.review", nil)
+		_, a := call(t, http.MethodGet, base+"/api/facts?rows=-1&keys=todo.drafts", nil)
 		return fmt.Sprint(a)
 	}
-	expect(t, strings.Contains(review(ladderCluster(), nil), "ladder:"+ladderDigest), "the proposal is no review row")
+	expect(t, strings.Contains(review(ladderCluster(), nil), "ladder:"+ladderDigest), "the proposal is no drafts row")
 	noCaller := ladderCluster()
 	noCaller.callerErr = errors.New("timeout")
 	noProposal := ladderCluster()

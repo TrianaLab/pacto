@@ -129,8 +129,8 @@
   // cold test 12 B8: the server's one permission check, read from the plan, so the button says what the server would refuse
   const denied = $derived(plans.find((p) => p.notPublishable)?.notPublishable ?? '');
   // cold test 13 C6: a new version of a service replaces the decision still waiting on an older one: the review says so
-  // before Publish, and To decide keeps it listed as replaced, with no Approve (attention.svelte.ts)
-  const replaces = $derived(kind === 'service' && !commit ? (attention()?.decide ?? []).filter((x) => x.svc === name && x.ver && !x.newer && x.acts.some(([a]) => /^(approve|accept):/.test(a))) : []);
+  // before Publish, and To decide then lists only the newer one (attention.svelte.ts)
+  const replaces = $derived(kind === 'service' && !commit ? (attention()?.decide ?? []).filter((x) => x.svc === name && x.ver && x.acts.some(([a]) => /^(approve|accept):/.test(a))) : []);
   // V03 RC02: the one permission result reads here too: a view-only person is never told 'Who publishes: You'
   const person = $derived({ agent: actor().agent, view: isViewOnly(), plan: { needsPerson: plans.flatMap((p) => p.needsPerson ?? []), personKeys: plans.flatMap((p) => p.personKeys ?? []) } });
   // a flow that proposes (cold test 11 B5) ends by sending the change to the owning team, never by publishing it

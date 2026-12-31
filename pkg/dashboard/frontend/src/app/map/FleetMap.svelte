@@ -22,7 +22,7 @@
   import { neighbourhood } from '../iso/scenes.ts';
   import { scene, type St } from '../iso/geo.ts';
   import { areaHooks } from '../hooks.ts';
-  import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope, problemsOf, itemPk, readAttention } from '../data/shell/home.ts';
+  import { fleetStore, groupOf, groupByOf, type FleetMapStore, type MapScope } from '../data/shell/home.ts';
   import type { ServiceModel } from '../data/shell/entity.ts';
   import { callersOf, rowText } from '../data/factRows.ts';
   import { focus, focusService, exitFocus, setFocus } from './focus.svelte.ts';
@@ -38,19 +38,16 @@
   import { fmt, plural, q, withQ, pathOf, navTo, complianceTone, detailHref, domainName, capture } from '../kit/kit.ts';
   import { attentionCategoryLabel } from '../../lib/entityLabels';
   import type { GapKind, Mode } from '../../lib/fleetMap/modes';
-  import type { ProductAttentionList } from '../../lib/api.ts';
-  type Item = NonNullable<ProductAttentionList['items']>[number];
-
-  // items and decisions: Home passes what it read; elsewhere the view reads them (the same cached reads). svc: the
+  // svc: the
   // service page's service, the view's focus on arrival (that page draws no 2D map). gaps: Home's Gaps mode. head: what
   // the page shows between the controls and the drawing (Home's mode bar and summary). store: the shared fleet store (a
   // test passes its own)
   // queue: false on a page that counts its own to do (a team page, #600 M16 phase 11): the drawing without the list beside it
-  type Props = { store?: FleetMapStore; scope?: MapScope; items?: Item[] | null; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; rail?: Snippet; queue?: boolean; canGaps?: boolean };
+  type Props = { store?: FleetMapStore; scope?: MapScope; done?: ({ t: string; at: string }[] & { total?: number }) | null; fs?: boolean; svc?: ServiceModel | null; revision?: Rev | null; gaps?: ReadonlySet<GapKind> | null; head?: Snippet; rail?: Snippet; queue?: boolean; canGaps?: boolean };
   // revision: the contract-revision page's revision of svc (#600 M15r): the focus on svc draws that revision, its state and the
   // targets that run it, so the revision page uses this one view instead of a neighbourhood of its own
   type Rev = { ver: string; state: St; targets: ServiceModel['targets']; note?: string };
-  let { store = fleetStore, scope = {}, items = null, done = null, fs = false, svc = null, revision = null, gaps = null, head, rail, queue = true, canGaps = false }: Props = $props();
+  let { store = fleetStore, scope = {}, done = null, fs = false, svc = null, revision = null, gaps = null, head, rail, queue = true, canGaps = false }: Props = $props();
 
   const p = $derived(q());
   const group = $derived(groupOf(p));
@@ -78,32 +75,15 @@
   // declare and what runs, with only their differences lit. It leaves the Problems lens, which narrows another way.
   const gapsGo = () => go({ gap: gaps ? '' : '1', layer: '', only: '', ...(lensOf(p) === 'problems' ? { lens: '' } : {}), ...(LENS_SHOW.has(p.get('show') ?? '') ? { show: '' } : {}) });
 
-  // the problems: Home's list, or the same read; a focus narrows them to the service and its neighbours
-  let readItems = $state<Item[] | null>(null);
-  $effect(() => { if (items) return; let live = true; readAttention().then((a) => { if (live) readItems = a.items ?? []; }, () => { if (live) readItems = []; }); return () => { live = false; }; });
-  const its = $derived(items ?? readItems ?? []);
   const S = $derived(focus.S);
   // its callers are the served set (RC10, ServiceModel callers), never one the map joins itself
   const SC = $derived(S ? fact(S.callers.key, { object: S.callers.object }) : null);
   const callersNear = $derived(callersOf(SC));
   // callers Pacto cannot tell leave the neighbourhood unknown: nothing is dimmed as outside it
   const near = $derived(S && callersNear ? new Set([S.name, ...callersNear.map((c) => c.name), ...S.deps.map((d) => d.name)]) : null);
-  const probs = $derived.by(() => {
-    const all = problemsOf(its);
-    if (!S || !near) return all;
-    // the service's own problems (its page read them) after what the attention list holds, once per problem
-    return [...new Map([...all.filter((x) => near.has(x.v.name)), ...S.problems].reverse().map((x) => [x.pk, x])).values()].reverse();
-  });
-
-  // hover on a problem lights its service and its neighbours on the map; selecting it (focus, click) opens its 3D
+  // hovering or focusing a row of To decide lights its service and its neighbours on the map
   let hiName = $state('');
-  function onhi(pk: string | null, pan: boolean) {
-    const pb = pk ? probs.find((x) => x.pk === pk) : undefined;
-    hiName = pb?.v.name ?? '';
-    request();
-    if (!pan || !pb || S?.name === pb.v.name) return;
-    void focusService(pb.v.name, { item: its.find((x) => itemPk(x) === pk) ?? null });
-  }
+  function onhi(svc: string | null) { hiName = svc ?? ''; request(); }
 
   // this view owns the focus from now on; a focus another page left (a service page's) is not this page's
   const self = {};
@@ -458,7 +438,7 @@
 <!-- a service page lists its own to do beside its header, so its drawing carries no fleet list (#600 M16 phase 7) -->
 <div class="mapwrap fleet-view" class:has-q={!svc && queue} id="mapwrap" data-group={groupBy} data-focus={S?.name ?? ''} bind:this={wrap}>
   <!-- rail: what the page puts at the top of the rail, over the to do list (Home's key figures, feedback 6) -->
-  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {probs} {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, href: entityHref(S), clear: leaveFocus } : null} /></div>{/if}
+  {#if !svc && queue}<div class="fv-rail">{@render rail?.()}<TodoRail {done} {onhi} near={S ? new Set([S.name]) : null} picked={S ? { name: S.name, href: entityHref(S), clear: leaveFocus } : null} /></div>{/if}
   <div class="fv-main">{@render controls()}
   {@render head?.()}
   {#if tableV}<FleetTable {scope} team={group === 'team' ? pick : ''} domain={group === 'domain' ? pick : ''} near={nearRows} q={p} />{/if}

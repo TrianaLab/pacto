@@ -1,7 +1,7 @@
 <script lang="ts">
   // The one layout of a page that draws a model (#452): the rail beside the model on a wide screen, above it on a narrow one.
-  // The rail is the to do rail (TodoRail passes its list as side) or, on a page with no to do list (a golden path on
-  // Offerings, which only consumes), the page's own actions alone (acts). Every view with a model keeps its actions here,
+  // The rail is a list the page passes as side, or the page's own actions alone (acts: an advisory, a Stage, a found-running
+  // service, a golden path on Offerings). Every view with a model keeps its actions here,
   // never below the model (dry.test.ts holds every view to it).
   import type { Snippet } from 'svelte';
   // with neither a list nor an action, the model stands alone

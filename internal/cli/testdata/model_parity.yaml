@@ -984,7 +984,7 @@ crud:
       mcp: pacto_block_drafts
       cli: block drafts
       dashboard: {route: "#/", file: data/attention.svelte.ts, marker: "title: `Review the draft: ${kind} ${name}`"}
-      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person"
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft sits in its own lane of To decide on Home and Review and publish plans it for the person"
     update:
       api: block-draft-plan
       mcp: pacto_block_plan
@@ -992,7 +992,7 @@ crud:
       # a draft is immutable: Review and publish plans it again for the person against what is published now and
       # publishes that plan signed by their fresh login; a different change is a new draft the agent plans
       dashboard: {route: "#/", file: data/api/drafts.ts, marker: "'Review and publish'"}
-      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft waits in the Review list on Home and Review and publish plans it for the person"
+      journey: "e2e-functional/journeys/catalog.spec.ts: [UC-AGENT-DRAFTS] happy: an agent draft sits in its own lane of To decide on Home and Review and publish plans it for the person"
     delete:
       api: block-draft-withdraw
       mcp: pacto_block_withdraw

@@ -474,7 +474,7 @@ test.describe('UC-SECURITY-LENS', () => {
     await open(page, '#/?show=all&lens=security');
     await view(page).locator('#sec-list [data-secadv="CVE-2026-48213"] a').click();
     await expect(page).toHaveURL(/#\/vulnerabilities\/CVE-2026-48213/);
-    const rail = view(page).locator('#todo-rail'), model = view(page).locator('.todo-draw .iso-stage');
+    const rail = view(page).locator('aside[aria-label="Actions"]'), model = view(page).locator('.todo-draw .iso-stage');
     await expect(model, 'the advisory draws its model').toBeVisible();
     const acts = rail.locator('[data-rail-acts]');
     for (const name of [/^Notify \d+ owners?$/, 'Plan the upgrade', 'Download a VEX document', 'Add an exception']) await expect(acts.getByRole('button', { name }).or(acts.getByRole('link', { name })).first(), `${name} sits in the rail`).toBeVisible();

@@ -270,11 +270,6 @@ test.describe('UC-EXPLAIN-CAUSE', () => {
     expect((await c.locator('.dc-why').innerText()).trim().length, 'the cause says something').toBeGreaterThan(10);
     expect((await page.locator('.drill').boundingBox())!.width, 'a panel, not the whole screen').toBeLessThan(page.viewportSize()!.width);
   };
-  test('[UC-EXPLAIN-CAUSE] happy: Why? on a Home Fix row opens the cause and the next step', async ({ page }) => {
-    await open(page, '#/');
-    await page.locator('#me-queue #mq-fix ~ ol .mq-acts [data-why]').first().click();
-    await explained(page);
-  });
   test('[UC-EXPLAIN-CAUSE] happy: Why? on a service page opens the cause and the next step', async ({ page }) => {
     await open(page, '#/services/billing-cycles');
     await btn(view(page), 'Why?').click();

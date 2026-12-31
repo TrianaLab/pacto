@@ -41,7 +41,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -60,7 +60,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -84,7 +84,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -107,7 +107,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -135,7 +135,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -153,7 +153,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -173,7 +173,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z",
+     "since": "2026-12-31T04:17:11Z",
      "mayDecide": true
     },
     {
@@ -201,7 +201,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -226,7 +226,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z",
+     "since": "2026-12-31T02:39:11Z",
      "mayDecide": true
     }
    ],
@@ -236,8 +236,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -273,7 +273,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -292,7 +292,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -316,7 +316,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -339,7 +339,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -367,7 +367,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -385,7 +385,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -414,7 +414,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -436,7 +436,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z",
+     "since": "2026-12-31T02:20:11Z",
      "mayDecide": true
     },
     {
@@ -455,7 +455,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z",
+     "since": "2026-12-31T01:43:11Z",
      "mayDecide": true
     }
    ],
@@ -465,8 +465,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -504,7 +504,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -523,7 +523,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -547,7 +547,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -570,7 +570,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -598,7 +598,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -616,7 +616,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -636,7 +636,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z",
+     "since": "2026-12-31T04:17:11Z",
      "mayDecide": true
     },
     {
@@ -664,7 +664,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -689,7 +689,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z",
+     "since": "2026-12-31T02:39:11Z",
      "mayDecide": true
     }
    ],
@@ -699,8 +699,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -736,7 +736,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -755,7 +755,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -779,7 +779,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -802,7 +802,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -830,7 +830,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -848,7 +848,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -877,7 +877,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -899,7 +899,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z",
+     "since": "2026-12-31T02:20:11Z",
      "mayDecide": true
     },
     {
@@ -918,7 +918,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z",
+     "since": "2026-12-31T01:43:11Z",
      "mayDecide": true
     }
    ],
@@ -928,8 +928,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -967,7 +967,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -986,7 +986,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -1010,7 +1010,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -1033,7 +1033,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -1061,7 +1061,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -1079,7 +1079,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -1099,7 +1099,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z",
+     "since": "2026-12-31T04:17:11Z",
      "mayDecide": true
     },
     {
@@ -1127,7 +1127,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -1152,7 +1152,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z",
+     "since": "2026-12-31T02:39:11Z",
      "mayDecide": true
     }
    ],
@@ -1162,8 +1162,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -1199,7 +1199,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -1218,7 +1218,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -1242,7 +1242,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -1265,7 +1265,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -1293,7 +1293,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -1311,7 +1311,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -1340,7 +1340,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -1362,7 +1362,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z",
+     "since": "2026-12-31T02:20:11Z",
      "mayDecide": true
     },
     {
@@ -1381,7 +1381,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z",
+     "since": "2026-12-31T01:43:11Z",
      "mayDecide": true
     }
    ],
@@ -1391,8 +1391,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -1430,7 +1430,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -1449,7 +1449,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -1473,7 +1473,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -1496,7 +1496,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -1524,7 +1524,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -1542,7 +1542,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -1562,7 +1562,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z",
+     "since": "2026-12-31T04:17:11Z",
      "mayDecide": true
     },
     {
@@ -1590,7 +1590,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -1615,7 +1615,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z",
+     "since": "2026-12-31T02:39:11Z",
      "mayDecide": true
     }
    ],
@@ -1625,8 +1625,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",
@@ -1662,7 +1662,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-27T21:38:58Z"
+     "since": "2026-12-30T16:02:11Z"
     },
     {
      "namespace": "prod-eu",
@@ -1681,7 +1681,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z"
+     "since": "2026-12-31T01:43:11Z"
     },
     {
      "namespace": "prod",
@@ -1705,7 +1705,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T08:15:58Z"
+     "since": "2026-12-31T02:39:11Z"
     },
     {
      "namespace": "prod",
@@ -1728,7 +1728,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z"
+     "since": "2026-12-31T02:20:11Z"
     },
     {
      "namespace": "prod",
@@ -1756,7 +1756,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z"
+     "since": "2026-12-31T03:55:11Z"
     },
     {
      "namespace": "test",
@@ -1774,7 +1774,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:53:58Z"
+     "since": "2026-12-31T04:17:11Z"
     }
    ],
    "inflight": [
@@ -1803,7 +1803,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T09:31:58Z",
+     "since": "2026-12-31T03:55:11Z",
      "mayDecide": true
     },
     {
@@ -1825,7 +1825,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-28T07:56:58Z",
+     "since": "2026-12-31T02:20:11Z",
      "mayDecide": true
     },
     {
@@ -1844,7 +1844,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-28T07:19:58Z",
+     "since": "2026-12-31T01:43:11Z",
      "mayDecide": true
     }
    ],
@@ -1854,8 +1854,8 @@
      "prod-us/checkout-promote-20 checkout 1.9.0 prod-us",
      "prod-eu/pay-agent-promote-21 pay-agent 1.0.0 prod-eu",
      "prod/audit-log-trust-e44b0115a1 audit-log ? prod",
-     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod",
-     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod",
+     "prod/reviews-service-promote-a967ef2af6 reviews-service 1.4.0 prod 2",
+     "prod/sms-gateway-promote-83273b7521 sms-gateway 1.5.3 prod 2",
      "prod/payments-webhooks-promote-1d2db08ec9 payments-webhooks 1.8.0 prod",
      "prod/payments-service-promote-cef8df7338ff payments-service 2.2.0 prod",
      "test/gift-cards-provision-2e5ee5ceff gift-cards 0.1.0 test",

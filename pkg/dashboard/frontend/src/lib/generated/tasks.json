@@ -31,6 +31,11 @@
     "cli": "pacto block plan settings --values settings.yaml"
   },
   {
+    "name": "Deliver a published service to its first environment",
+    "page": "#/delivery",
+    "cli": "pacto delivery propose --service \u003cservice\u003e --environment \u003cfirst environment\u003e --to \u003csha256 digest\u003e"
+  },
+  {
     "name": "Offer to teams",
     "door": "catalog",
     "goal": "offer"

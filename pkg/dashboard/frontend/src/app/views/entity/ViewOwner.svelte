@@ -22,7 +22,6 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import FleetMap from '../../map/FleetMap.svelte';
-  import TodoRail from '../../kit/TodoRail.svelte';
   import { keptFold } from '../../kit/keep.ts';
   import { plural, problemsSaid, detailHref, q, withQ, pathOf, ORDER, decisionHref } from '../../kit/kit.ts';
   import { type OwnerModel } from '../../data/shell/entity.ts';
@@ -30,17 +29,11 @@
   import { W as WORDS } from '../../kit/words.ts';
   import { listState, filtered } from '../../kit/readState.ts';
   import { BUILD_GOALS } from '../../kit/vocab.ts';
-  import { att as attStore, attentionOf, readInput, teamLabel, type AttInput } from '../../data/attention.svelte.ts';
   import { ownerKey } from '../../kit/scope.ts';
-  import { live } from '../../../lib/live.svelte.ts';
   let { m }: { m: OwnerModel } = $props();
   // the outside system an owner external/<identity> is the vendor of (fleet ExternalVendor, U43)
   const vendorOf = $derived(externalVendor(m.name));
-  // the team's to-do count: the attention query with this team as the scope, the number Home shows with it selected
-  let tin = $state<AttInput | null>(null);
   const tk = $derived(m.key.includes(':') ? m.key : ownerKey(m.name));
-  $effect(() => { void live.tick; const k = tk; let gone = false; readInput({ scope: 'teams', teams: k }, teamLabel([m.name])).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
-  const T = $derived(tin && attentionOf({ ...tin, acted: new Set(attStore.acted) }));
   // R4-08, R11-01 (RC12): the verdict and the drawing's centre count services by their worst open finding, as the map marks
   // them: the served facts services.error and services.warning of this team (pkg/facts), the very numbers Home, the domain
   // page, `pacto fleet facts --team` and pacto_fleet_facts read for it
@@ -99,8 +92,9 @@
 
 {#if vendorOf}<p class="notice" data-owner-vendor>{m.name} is the vendor of an outside system, not a team here: nobody in your organization is on it and no change goes to it. <a href={detailHref('ext', vendorOf)}>Open the outside system {vendorOf}</a></p>{/if}
 <div class="ownergrid"><TeamCard team={m.name} owner={tk} ans={m.team} /></div>
-<!-- the team's slice (U36): the attention query read with this team as its scope, said as what waits on the team -->
-<TodoRail model={T} of={{ name: m.name, on: `team ${m.name}`, scope: { team: tk }, keep: () => true }}>{#snippet drawing()}<Fig cls="fig-fleet" question="What does this team run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>{/snippet}</TodoRail>
+<!-- #706 C8: To decide is Home's one list; the team page links to it with no number -->
+<p class="more" data-todo-home><a href="#/" data-home-of="todo.view">To decide is on Home</a></p>
+<Fig cls="fig-fleet" question="What does this team run?" answer="Its services and how they call each other; select one to open it."><FleetMap scope={{ scope: 'teams', teams: tk }} queue={false} /></Fig>
 <!-- R6-40: what the team owns is the page's answer, never hidden under More details -->
 <section class="sec"><h2>Every service it owns</h2>
   <!-- the search and filters show only when the list is longer than one page (flow audit C8: no "Find among 1") -->

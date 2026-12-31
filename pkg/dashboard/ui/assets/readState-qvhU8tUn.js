@@ -1,1 +1,0 @@
-function e(e){return e.error?`error`:e.rows==null?`loading`:e.rows===0?e.filtered?`nomatch`:`empty`:e.partial?`partial`:`rows`}var t=(e,t)=>t.some(t=>!!e.get(t)?.trim());export{e as n,t};

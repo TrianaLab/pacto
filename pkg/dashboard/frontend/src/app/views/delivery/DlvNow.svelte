@@ -1,6 +1,6 @@
 <script lang="ts">
   import FactList from '../../kit/FactList.svelte';
-  import { rowKeys, rowText } from '../../data/factRows.ts';
+  import { rowKeys, rowText, undeliveredOfRow } from '../../data/factRows.ts';
   // R12-29 (RC32): every environment fact here reads the page's one Showing state (the address's show=)
   import { homeScope as shownSc } from '../../data/shell/home.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -13,11 +13,12 @@
   import { markSays } from '../../kit/marks.ts';
   import Fold from '../../kit/Fold.svelte';
   import Missing from '../../kit/Missing.svelte';
-  import TodoRail from '../../kit/TodoRail.svelte';
-  // dlvNow() (#600 M16 phase 8): Delivery Now, read-only. In order: To decide (the to do rail's Decide part: Approve and
-  // Reject, one Ask an agent) beside the ladders the Showing team follows drawn live (the map), Waiting (what each change
-  // waits for, and what moves it on), Moving now, and Pacto's own services folded apart. Every edit lives in Build's Path
-  // to production.
+  import DeliverFirst from './DeliverFirst.svelte';
+  // dlvNow() (#600 M16 phase 8, #706 4.1): Delivery Now, read-only. In order: the shared path-to-production scene the
+  // Showing team follows, drawn live (MetroCore, each chip a change at its Stage), Not delivered yet (every published
+  // service with no Stage, each with its one deliver step, B8), Waiting (what each change waits for, and what moves it on),
+  // Moving now, and Pacto's own services folded apart. To decide is Home's one list: this page links there with no number.
+  // Every edit lives in Build's Path to production.
   import DlvHead from './DlvHead.svelte';
   import LmMap from './LmMap.svelte';
   import LmNode from './LmNode.svelte';
@@ -29,33 +30,23 @@
   import Legend from '../../kit/Legend.svelte';
   import { pv0, lmTick, ladderCode, mFocus, movesOn, PATH_HREF, type MapX } from './delivery.ts';
   import { plural, detailHref, withQ, pathOf } from '../../kit/kit.ts';
-  import { promptOf } from '../../kit/prompts.ts';
   import { showParam } from '../../kit/scope.ts';
   import { openDialog } from '../../ui.svelte.ts';
-  import { attention, type AttItem } from '../../data/attention.svelte.ts';
-  import { takeFocus, pactoLine, stepGates, DLV_PART, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
+  import { takeFocus, pactoLine, stepGates, type DlvModel, type Gate, type Rung, type Tok } from '../../data/delivery.ts';
   import type { Route } from '../../router.ts';
   import { pactoStageSaid } from '../../data/ax/delivery.ts';
   let { M, route, teams = null, missing = [] }: { M: DlvModel; route: Route; teams?: string[] | null; missing?: readonly string[] } = $props();
-  // R4-09 (RC60): the decisions' parts leave To decide unknown; any other missing part is named above the ladders
-  const decMiss = $derived(missing.filter((m) => m === DLV_PART.inbox || m === DLV_PART.inflight));
-  const restMiss = $derived(missing.filter((m) => !(decMiss as readonly string[]).includes(m)));
-  // To decide is the Decide part of the one attention answer (Home's): promotions only, each with Approve and Reject.
-  // (convergence round 3, item 8, RC10) whether a person may decide one is the server's: TodoRail lists the rows of the
-  // served todo.decide (the one step evaluation's held decisions the caller may answer), and the attention answer only
-  // words them; until it is read the served rows are drawn in their own words, never a decision judged here
-  const A = $derived(attention());
-  const decideV = $derived<AttItem[]>(A?.decide ?? []);
   // (convergence round 3, items 7 and 12, RC12) Waiting and Moving now are the served delivery.waiting and delivery.moving
   // (pkg/facts, unit change): each heading draws its fact and each list draws that fact's rows, so a heading never counts
   // what its list does not show. A row is drawn as the map draws its change (by the change's key); one the map holds no
   // chip for is named by its key
   const FW = $derived(fact('delivery.waiting', homeScope()));
+  // #706 B8: Not delivered yet, over the Showing teams
+  const UD = $derived(fact('services.undelivered', homeScope()));
   const FM = $derived(fact('delivery.moving', homeScope()));
   const tokOf = $derived(new Map(M.toks.map((t) => [t.key, t] as const)));
   const askedOf = $derived(new Map(M.asked.map((a) => [a.key, a] as const)));
   const envOf = (t: Tok) => M.rungs[t.k]?.name ?? '';
-  const ask = $derived(promptOf({ kind: 'Delivery', name: 'To decide', goal: 'Explain each promotion waiting for a person and what approving it does', ev: decideV.map((d) => `${d.title}: ${d.why}`), codes: [], cmd: 'pacto delivery inbox', mcp: 'pacto_delivery_inbox, pacto_delivery_explain', steps: ['Read each waiting promotion with pacto_delivery_explain.', 'Say who it breaks, if anyone, and who is asked.', 'Stop there: a person approves or rejects.'] }));
   const scoped = $derived.by(() => { void route; return showParam() !== 'all'; });
   // (convergence round 3, items 2 and 7, R11-01) the ladders: the served fact over the fleet (pkg/facts ladders, as Build
   // reads it) and over the Showing team (the ones it follows); narrowed says the team's are fewer, both drawn as served
@@ -122,9 +113,13 @@
 
 {#snippet panel()}{#if open?.kind === 'gate'}<GateDialog {X} g={open.g} r={open.r} from={open.from} ro />{:else if open?.kind === 'tok'}<TokDialog {X} t={open.t} needs={M.needs} />{:else if open?.kind === 'env'}<EnvPanel {X} id={open.id} first={open.why ? 'definition' : 'live'} temp={M.temp} {ongate} ro />{/if}{/snippet}
 
-<DlvHead cur="inbox" purpose="What is moving to production, and what needs you." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
+<DlvHead cur="inbox" purpose="Where each version is, and what waits." asOf={M.asOf} code={ladderCode(M)} teams={now ? teams : null} />
 {#if M.completeness && M.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {M.completeness}{M.hidden ? `: ${plural(M.hidden, 'cluster')} you cannot read` : ''}{M.unreadable.length ? `; some could not be read (${M.unreadable.slice(0, 3).join(', ')}${M.unreadable.length > 3 ? ' and more' : ''})` : ''}. A change missing here is unknown, not absent.</p>{/if}
-<TodoRail decide={{ items: decideV, ask, missing: decMiss }}>{#snippet drawing()}<Missing missing={restMiss} what="the ladders and the counts that depend on them" /><section class="card lm-card" data-drawing aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : 'Ladders'}{#if !M.flat && narrowed}{' '}<span class="more">the ones your team follows</span>{/if}<!-- one figure, one place (2026-12-29): the ladders are counted in Build > Path to production, their home --></h2>{#if narrowed}<a class="lm-src" data-scopeto="fleet" href={withQ(pathOf(), { show: 'all' })}>show the whole fleet</a>{/if}</div><p class="more lm-def" title="A ladder is the order a change moves through environments."><a href={PATH_HREF}>{viewOnlyFor(may({ owner: PLATFORM, verb: 'edit', what: 'the ladders' })) ? 'See the ladders in Build' : 'Edit ladders in Build'}</a></p><Legend cls="lm-key" aria="Key" items={LM_KEY} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'checks'}<b class="mt-wait" title="the number of checks on that step">n</b>{:else if x[0] === 'auto'}<svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>{:else if x[0] === 'got' || x[0] === 'unknown'}<i class="lmd lmd-{x[0]}"></i>{:else}<span class="g g-{x[0]}">{x[1]}</span>{/if}{/snippet}{#snippet label(x)}{x[2]}{/snippet}</Legend><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{pv0()}{/if}</p></div></section>{/snippet}</TodoRail>
+<p class="more" data-todo-home><a href="#/" data-home-of="todo.view">To decide is on Home</a></p>
+<Missing missing={missing} what="the ladders and the counts that depend on them" /><section class="card lm-card" data-drawing aria-labelledby="lm-h"><div class="lm-top"><h2 id="lm-h" class="h4">{M.flat ? 'Environments, no promotion order' : 'Ladders'}{#if !M.flat && narrowed}{' '}<span class="more">the ones your team follows</span>{/if}<!-- one figure, one place (2026-12-29): the ladders are counted in Build > Path to production, their home --></h2>{#if narrowed}<a class="lm-src" data-scopeto="fleet" href={withQ(pathOf(), { show: 'all' })}>show the whole fleet</a>{/if}</div><p class="more lm-def" title="A ladder is the order a change moves through environments."><a href={PATH_HREF}>{viewOnlyFor(may({ owner: PLATFORM, verb: 'edit', what: 'the ladders' })) ? 'See the ladders in Build' : 'Edit ladders in Build'}</a></p><Legend cls="lm-key" aria="Key" items={LM_KEY} key={(x) => x[0]}>{#snippet sample(x)}{#if x[0] === 'checks'}<b class="mt-wait" title="the number of checks on that step">n</b>{:else if x[0] === 'auto'}<svg class="gi" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6l8 6-8 6zM12 6l8 6-8 6z"/></svg>{:else if x[0] === 'got' || x[0] === 'unknown'}<i class="lmd lmd-{x[0]}"></i>{:else}<span class="g g-{x[0]}">{x[1]}</span>{/if}{/snippet}{#snippet label(x)}{x[2]}{/snippet}</Legend><div id="lm-host" role="presentation" onpointerover={lmPreview} onfocusin={lmPreview} onpointerout={leave} onfocusout={leave}>{#if M.flat}<div class="lm flat"><div class="lm-flow" data-n={M.rungs.length}>{#each M.rungs as r, k (r.id)}<LmNode {r} {k} {X} {ongate} {ontok} {onenv} />{/each}</div><LmSide temp={M.temp} proposed={M.proposed} dim={false} {onenv} /></div>{:else}<LmMap {X} {F} {ongate} {ontok} /><LmSide temp={M.temp} proposed={M.proposed} dim={!!ladder} {onenv} />{/if}<p class="lm-pv" id="lm-pv" aria-live="polite">{#if pv}{pv}{:else}{pv0()}{/if}</p></div></section>
+<!-- #706 B8: every published service no Stage delivers yet, one line plus one chip, with its one deliver step; one whose
+     first environment no ladder names says who places it -->
+{#if UD.state !== 'known' || UD.total}<section class="sec" aria-labelledby="nd-h" id="dl-undelivered"><h2 id="nd-h">Not delivered yet <span class="more" {...figAttrs('services.undelivered')}><FactFig f={UD} /></span></h2><FactList k="services.undelivered" at={homeScope()} page="dup" label="the services not delivered yet" cls="nu">{#snippet row(r)}{@const { svc, ver, env, digest } = undeliveredOfRow(r)}<li class="nu-i" data-undelivered={svc}><a class="nu-t" href={detailHref('svc', svc)}><bdi>{svc}</bdi></a><span class="chip">{ver}</span>{#if env}<span class="nu-a"><DeliverFirst {svc} {ver} {env} {digest} /></span>{:else}<span class="nu-a"><a href={PATH_HREF} data-place={svc}>Place it on the Path to production</a></span>{/if}</li>{/snippet}</FactList></section>{/if}
 <div class="dl-c2">{#if FW.state === 'known' && FW.total}<section class="sec nu-w" aria-labelledby="nw-h" id="dl-waiting"><h2 id="nw-h">Waiting, your requests included <span class="more" {...figAttrs('delivery.waiting')}><FactFig f={FW} /></span></h2><FactList k="delivery.waiting" at={homeScope()} page="dwp" label="the changes waiting" cls="nu">{#snippet row(r)}{@const k = rowText(r)}{@const a = askedOf.get(k)}{@const t = tokOf.get(k)}{#if a}<li class="nu-i warn" data-asked={a.key}><a class="nu-t" href={a.href}>{a.title}<span class="nu-why">{a.why}</span></a></li>{:else if t}{@const w = movesOn(t)}<li class="nu-i warn" data-wait={t.key}><a class="nu-t" href={t.href} title={w.text} data-moves={w.text}>{t.svc}{t.ver ? ` ${t.ver}` : ''} at {envOf(t)}</a>{#if w.act}{@const go = w.act[1]}<!-- R14-14 (RC96): Unfreeze and Why waiting? open an action (a confirm step, a drawer): a button, never a link --><span class="nu-a"><button type="button" class="btn sm" data-moves-act={w.act[0]} onclick={() => (location.hash = go)}>{w.act[0]}</button></span>{/if}</li>{:else}<li class="nu-i warn" data-wait={k}><span class="nu-t">{k}</span></li>{/if}{/snippet}</FactList></section>{:else if FW.state !== 'known' && FW.state !== 'loading'}<section class="sec nu-w" aria-labelledby="nw-h" id="dl-waiting"><h2 id="nw-h">Waiting <span class="more" {...figAttrs('delivery.waiting')}><FactFig f={FW} /></span></h2><p class="more">Pacto cannot tell which changes wait.</p></section>{/if}
 {#if FM.state === 'known' && FM.total}<section class="sec" aria-labelledby="nm-h" id="dl-moving"><h2 id="nm-h">Moving now <span class="more" {...figAttrs('delivery.moving')}><FactFig f={FM} /></span></h2><FactList k="delivery.moving" at={homeScope()} page="dmp" label="the changes on their way" cls="nu">{#snippet row(r)}{@const k = rowText(r)}{@const t = tokOf.get(k)}{#if t}<li class="nu-i"><a class="nu-t" href={t.href}>{t.svc}{t.ver ? ` ${t.ver}` : ''} → {envOf(t)}<span class="nu-why">{t.why}</span></a></li>{:else}<li class="nu-i"><span class="nu-t">{k}</span></li>{/if}{/snippet}</FactList></section>{:else if FM.state !== 'known' && FM.state !== 'loading'}<section class="sec" aria-labelledby="nm-h" id="dl-moving"><h2 id="nm-h">Moving now <span class="more" {...figAttrs('delivery.moving')}><FactFig f={FM} /></span></h2><p class="more">Pacto cannot tell which changes are on their way.</p></section>{/if}</div>
 {#if M.pacto && now}<div class="folds pself"><Fold title={M.pacto.namespace}>{#snippet summary()}{pactoLine(M.pacto!)}{/snippet}<ul class="rows">{#each M.pacto.stages as s (s.service + s.environment)}<li><a class="t1" href={detailHref('stage', `${s.service}/${s.environment}`)}>{s.service}</a><span class="r"><Sw {...pactoStageSaid(s)} /></span><span class="s">{s.environment}</span></li>{/each}</ul></Fold></div>{/if}

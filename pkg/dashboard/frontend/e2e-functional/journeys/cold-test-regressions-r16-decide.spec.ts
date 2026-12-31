@@ -25,8 +25,8 @@ test.describe('cold test round 16: change summary and decisions', () => {
     const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
 
     // approve into test: the summary reads what test runs (1.8.0) against the version, so it creates the cache and ships nothing else
-    await expect.poll(async () => { await open(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
-    await view(page).locator('#todo-rail .mq-main').first().click();
+    await expect.poll(async () => { await open(page, '#/'); return view(page).locator('#me-queue .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
+    await view(page).locator('#me-queue .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
     await expect.poll(() => sumOf(page, 'main .view.on [data-dec-sum]'), { timeout: 20_000 }).toEqual(['Creates cache in test']);
     await view(page).locator('.ph [data-act^="approve:"]').click();

@@ -26,11 +26,11 @@ const scrolls = (page: Page, sel: string) => view(page).locator(sel).first().eva
 test.describe('cold test round 8', () => {
   test.skip(LIVE, 'the demo seeds the decisions and the payments-webhooks scene');
 
-  test('[UC-PROMOTE] edge: r8 Delivery\'s To decide grows with the page, never an inner scroll box', async ({ page }) => {
+  test('[UC-PROMOTE] edge: r8 To decide grows with the page, never an inner scroll box', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, '#/delivery');
-    await expect(view(page).locator('#todo-rail .mq-i').first()).toBeVisible({ timeout: 30_000 });
-    expect(await scrolls(page, '#todo-rail'), 'To decide scrolls inside itself').toBe(false);
+    await open(page, '#/');
+    await expect(view(page).locator('#me-queue .mq-i').first()).toBeVisible({ timeout: 30_000 });
+    expect(await scrolls(page, '#me-queue'), 'To decide scrolls inside itself').toBe(false);
   });
 
   test('[UC-SERVICE-BUILD] edge: r8 C18 after Undo connect the block stands on its platform and the drawing shows everything', async ({ page }) => {

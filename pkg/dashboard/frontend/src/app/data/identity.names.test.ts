@@ -38,7 +38,7 @@ const TEAM_BY_HAND: Record<string, number> = {
   'views/delivery/EnvCreate.svelte': 1,
   'views/entity/OpsGroup.svelte': 1,
   'views/entity/OwnerEdit.svelte': 6,
-  'views/entity/ViewOwner.svelte': 3,
+  'views/entity/ViewOwner.svelte': 2,
   'views/entity/ViewService.svelte': 1,
   'views/offerings/ViewOffering.svelte': 1,
   'views/offerings/ViewOfferings.svelte': 1,

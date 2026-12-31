@@ -6,7 +6,7 @@ import { seenTone } from '../../data/facts.ts';
   import Calm from '../../kit/Calm.svelte';
   import Cli from '../../kit/Cli.svelte';
   import { tick } from 'svelte';
-  import TodoRail from '../../kit/TodoRail.svelte';
+  import ModelRail from '../../kit/ModelRail.svelte';
   import PageHeader from '../../PageHeader.svelte';
   // viewInferred: a service nobody declared (Found running), titled by its workload name, its one primary Describe it in a
   // contract, which adopts its running workload in Build a service (D3). What Pacto saw on the left, what a contract would
@@ -78,7 +78,7 @@ import { seenTone } from '../../data/facts.ts';
 
 <Crumb parts={[[m.name]]} />
 <PageHeader title={m.name} bdi hClass="inferred-h" asOf={m.meta.asOf} code={m.code} {dels}>{#snippet status()}<span class="st unk" data-inferred-state><i></i>Inferred: found running, no contract describes it yet</span>{/snippet}{#snippet primary()}<a class="btn primary" href={declareHref(m)} data-declare-door>Describe it in a contract</a>{/snippet}</PageHeader>
-<TodoRail of={{ name: m.name, scope: { service: m.name }, keep: (x) => x.svc === m.name }}>{#snippet acts()}<OpsGroup svc={m.name} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{spec.left.length > 1 ? 'The sources on the left point' : 'One source points'} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</TodoRail>
+<ModelRail>{#snippet acts()}<OpsGroup svc={m.name} ns={m.key.startsWith('k8s:') ? targetParts(decodeURIComponent(m.key.slice(4))).ns : ''} />{/snippet}{#snippet drawing()}<Fig question="What did Pacto see, and what would a contract say?" answer="{spec.left.length > 1 ? 'The sources on the left point' : 'One source points'} at a service nobody declared. Nothing is accepted until a person signs."><Focus {spec} /></Fig>{/snippet}</ModelRail>
 <!-- the declaration's entry is Build a service (D3): this fold reviews a draft, so only Accept or Edit on one opens it -->
 {#if loaded || editing}<Fold data-declare-fold="1" title="Declare this service" summary="publish a contract as yourself, or save a draft for its owner" open>
   {#if plan}<ul class="cards">{#each m.fields as f (f.path)}<li><label class="dcard {on(f) ? '' : 'muted'}"><span style="display:flex;gap:8px;align-items:center"><input type="checkbox" checked={on(f)} aria-label="Accept {f.path}" onchange={(e) => (accept[f.path] = e.currentTarget.checked)}><b class="mono">{f.path}</b></span><p>{f.value}</p><p class="more">{on(f) ? 'from' : 'keep unknown:'} {f.source}</p></label></li>{/each}</ul>

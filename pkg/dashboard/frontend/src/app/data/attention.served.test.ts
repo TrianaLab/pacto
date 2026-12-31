@@ -1,5 +1,5 @@
 // RC02 (property): the To do a person reads is the served To do. Every item the attention model lists is named by its
-// part's served rows (pkg/facts todo.decide, todo.fix or problems.open, todo.review, which keep only what MayOf lets the
+// part's served rows (pkg/facts todo.decide, todo.fix or problems.open, todo.drafts, which keep only what MayOf lets the
 // reader act on), and every served row the reads can dress is listed: the reads (the attention list, the delivery inbox,
 // the drafts) only dress them. Nothing on the client decides a permission again: a view-only reader's model lists the
 // very items a reader who may act gets from the same served rows, only its words differ.
@@ -22,18 +22,18 @@ function read(seed: number): AttInput {
   const ops = Array.from({ length: 6 }, (_, i) => ({ namespace: 'prod', name: `op-${i}`, service: svcs[i], stage: svcs[i], toVersion: `1.${i}.0`, type: PROMOTE, mayDecide: true }));
   const drafts = Array.from({ length: 3 }, (_, i) => ({ id: `d-${seed}-${i}`, kind: 'service', name: svcs[i], author: 'claude', actorClass: 'agent', intentDigest: 'sha256:a', createdAt: '', expiresAt: '' }));
   const findings = svcs.filter(() => r() < 0.6).map((s) => ({ fixKey: `checks:${s}:readiness`, code: 'X', category: 'readiness', severity: 'error', service: s, summary: 'low', entity: { key: `service:${s}`, kind: 'service', label: s, owner: 'payments' } }));
-  return servedAll({ agent: false, label: 'the payments team', findings: findings as never, waits: [], decisions: decisionsOf({ decisions: ops as never }, null, () => 'prod'), drafts: draftsOf({ drafts } as never, draftHref), ciGap: { n: 1, names: [] } });
+  return servedAll({ agent: false, label: 'the payments team', findings: findings as never, waits: [], decisions: decisionsOf({ decisions: ops as never }, null, () => 'prod'), drafts: draftsOf({ drafts } as never, draftHref) });
 }
-const keys = (i: AttInput, g: 'decide' | 'fix' | 'review') => new Set((i.served[g] ?? []).map((row) => todoKeyOfRow(g, row)));
+const keys = (i: AttInput, g: 'decide' | 'fix' | 'drafts') => new Set((i.served[g] ?? []).map((row) => todoKeyOfRow(g, row)));
 
 describe('the To do lists the served To do only (RC02)', () => {
   it('lists exactly the served rows the reads dress, for any rows the server keeps', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const all = read(seed), r = rng(seed * 7);
       // the server keeps some rows of each part (MayOf), whichever it keeps
-      const kept: AttInput = { ...all, served: { decide: all.served.decide!.filter(() => r() < 0.5), fix: all.served.fix!.filter(() => r() < 0.5), review: all.served.review!.filter(() => r() < 0.5) } };
+      const kept: AttInput = { ...all, served: { decide: all.served.decide!.filter(() => r() < 0.5), fix: all.served.fix!.filter(() => r() < 0.5), drafts: all.served.drafts!.filter(() => r() < 0.5) } };
       const A = attentionOf(kept)!, full = attentionOf(all)!;
-      for (const g of ['decide', 'fix', 'review'] as const) {
+      for (const g of ['decide', 'fix', 'drafts'] as const) {
         const listed = new Set(A[g].map((x) => x.key)), served = keys(kept, g);
         for (const k of listed) expect(served.has(k), `seed ${seed}: ${g} lists ${k}, which the server did not serve`).toBe(true);
         for (const x of full[g]) if (served.has(x.key)) expect(listed.has(x.key), `seed ${seed}: ${g} leaves out the served ${x.key}`).toBe(true);
@@ -53,12 +53,12 @@ describe('the To do lists the served To do only (RC02)', () => {
   });
   it('a person on another team reads none of payments’ decisions or drafts when the server serves them none', () => {
     const i = read(3);
-    const A = attentionOf({ ...i, served: { decide: [], fix: i.served.fix, review: [] } })!;
-    expect([A.decide.length, A.review.length]).toEqual([0, 0]);
+    const A = attentionOf({ ...i, served: { decide: [], fix: i.served.fix, drafts: [] } })!;
+    expect([A.decide.length, A.drafts.length]).toEqual([0, 0]);
   });
   it('a part the server did not answer lists nothing and is unknown', () => {
     const i = read(5);
-    const A = attentionOf({ ...i, served: { decide: null, fix: null, review: null } })!;
+    const A = attentionOf({ ...i, served: { decide: null, fix: null, drafts: null } })!;
     expect([A.items.length, A.known.decide, A.known.fix]).toEqual([0, false, false]);
   });
   it('decides no permission again: view-only changes the words, never what the served rows list', () => {
@@ -70,21 +70,17 @@ describe('the To do lists the served To do only (RC02)', () => {
     }
   });
 
-  // RC02: a view-only reader may fix nothing, so their served todo.fix is empty; the Fix list they read, its heading and the
-  // sum's "Fix N for their owners" are one served fact, problems.open (fixKey), never a headline over a list of another read
   afterEach(() => { vi.restoreAllMocks(); resetCore(); document.body.innerHTML = ''; });
-  it('a view-only reader reads the owners’ Fix list, its figure and its sum from problems.open', async () => {
-    expect(sumSaid({ label: 'all teams', viewOnly: true }, { 'todo.fix': 0, 'problems.open': 2 })).toBe('2 open problems for their owners to fix: you have view-only access, so nothing waits for you');
-    const rows = ['checks:svc-1:readiness', 'checks:svc-2:readiness'];
-    serveFacts({ 'problems.open': { total: 2, known: true, rows, unit: 'problem' }, 'todo.fix': { total: 0, known: true, rows: [], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' }, 'todo.view': { total: 0, known: true, rows: [], unit: 'to-do' } });
+  // RC02, #706 C8: a view-only reader answers nothing: To decide says so, and lists no problem (Problems are no to-do)
+  it('a view-only reader reads that nothing waits for them, and no Fix list', async () => {
+    expect(sumSaid({ label: 'all teams', viewOnly: true }, {})).toBe('You have view-only access, so nothing waits for you');
+    serveFacts({ 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.drafts': { total: 0, known: true, rows: [], unit: 'draft' }, 'todo.view': { total: 0, known: true, rows: [], unit: 'to-do' } });
     const i = read(9);
-    const model = attentionOf({ ...i, viewOnly: true, served: { decide: [], fix: asRows(...rows), review: [] } });
-    const app = mount(TodoRail, { target: document.body, props: { model, probs: [] } });
+    const model = attentionOf({ ...i, viewOnly: true, served: { decide: [], fix: asRows('checks:svc-1:readiness'), drafts: [] } });
+    const app = mount(TodoRail, { target: document.body, props: { model } });
     await settle();
-    const head = document.querySelector('#mq-fix [data-fig]')!;
-    expect([head.getAttribute('data-fig'), head.getAttribute('data-fig-value')]).toEqual(['problems.open', '2']);
-    expect(document.querySelectorAll('section[aria-labelledby="mq-fix"] li.mq-i').length).toBe(2);
-    expect(document.querySelector('#mq-sum')!.textContent).toContain('2 open problems for their owners to fix');
+    expect(document.querySelector('[data-todo-none]')!.textContent).toContain('view-only');
+    expect(document.querySelector('#mq-fix')).toBeNull();
     unmount(app);
   });
 });

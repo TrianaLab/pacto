@@ -4,9 +4,7 @@
   // History) with its editors: Change owner, Retire and Delete, Offer it for one found running (?accept=1 opens it), the
   // binding of each environment with the interface's and each adapter's actions (ImplEdit, ?bind=<env> opens it), where
   // teams can use it, the drafts an agent planned for it and its owner's to do rail. See it as teams see it opens its Offerings page.
-  import type { Snippet } from 'svelte';
   import ViewOffering from '../offerings/ViewOffering.svelte';
-  import TodoRail from '../../kit/TodoRail.svelte';
   import { PLATFORM, canAct, objRef, when } from '../../data/builder/perm.ts';
   import ImplEdit from './ImplEdit.svelte';
   import AvailEdit from './AvailEdit.svelte';
@@ -46,10 +44,8 @@
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
 {#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
-<!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
-{#snippet todo(fig: Snippet)}<TodoRail of={{ name, scope: { service: name }, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{envs.length ? `${envs.slice(0, 3).join(', ')}${envs.length > 3 ? ' and more' : ''} now` : 'nowhere yet'}; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
 
 <!-- view only (flow audit C1): who may not change the offering gets no editor of its own, from the one permission check (canAct);
      Change owner and How it is built stay, as proposals to the owning team (cold test 11 B5) -->
-<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail, todo } : { dels, more, drafts, impl, primary }} />
+<ViewOffering {page} {name} {route} {mine} edit={may ? { dels, primary, more, drafts, impl, avail } : { dels, more, drafts, impl, primary }} />

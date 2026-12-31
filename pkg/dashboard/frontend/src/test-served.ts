@@ -10,14 +10,14 @@ import { asRows } from './app/data/facts.testkit.ts';
 export type AttRead = Omit<AttInput, 'served'> & Partial<Pick<AttInput, 'served'>>;
 // rowOf: the row todoKeyOfRow names key by
 const rowOf = (g: Group, key: string) => {
-  const prefix = g === 'fix' ? /^fix:/ : g === 'review' ? /^draft:/ : null;
+  const prefix = g === 'fix' ? /^fix:/ : g === 'drafts' ? /^draft:/ : null;
   const row = prefix ? key.replace(prefix, '') : key;
   if (todoKeyOfRow(g, row as never) !== key) throw new Error(`no ${g} row names the item ${key}`);
   return row;
 };
 export function servedAll<T extends AttRead>(i: T): T & Pick<AttInput, 'served'> {
   if (i.served) return i as T & Pick<AttInput, 'served'>;
-  const by: Record<Group, string[]> = { decide: [], fix: [], review: [] };
+  const by: Record<Group, string[]> = { decide: [], fix: [], drafts: [] };
   for (const x of dressingsOf(i).values()) by[x.group].push(rowOf(x.group, x.key));
-  return { ...i, served: { decide: asRows(...by.decide), fix: asRows(...by.fix), review: asRows(...by.review) } };
+  return { ...i, served: { decide: asRows(...by.decide), fix: asRows(...by.fix), drafts: asRows(...by.drafts) } };
 }

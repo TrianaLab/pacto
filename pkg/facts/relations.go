@@ -145,8 +145,8 @@ func addressed() []Relation {
 }
 
 var relations = []Relation{
-	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.fix", "todo.review"}, On: "view", Says: "the To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
-	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.fix", "todo.own.review"}, On: "person", Says: "your To do is its Decide, Fix and Review", Guard: guardFacts, Check: RelSum},
+	{ID: "todo.view=sum", Kind: RelSum, Key: "todo.view", Parts: []string{"todo.decide", "todo.drafts"}, On: "view", Says: "To decide is its decisions and its drafts", Guard: guardFacts, Check: RelSum},
+	{ID: "todo.own=sum", Kind: RelSum, Key: "todo.own", Parts: []string{"todo.own.decide", "todo.own.drafts"}, On: "person", Says: "your To decide is its decisions and its drafts", Guard: guardFacts, Check: RelSum},
 	{ID: "services=sum", Kind: RelSum, Key: "services", Parts: []string{"services.declared", "services.inferred"}, On: "view", Says: "the services are the declared and the inferred ones", Guard: guardFacts, Check: RelSum},
 	{ID: "services.error=domains", Kind: RelPartition, Key: "services.error", On: "view", Says: "the fleet's erring services are its domains' erring services, with the ones of no domain and of an unknown domain", Guard: guardFacts, Guards: []string{"examples/demo.TestFactsUIFixture"}},
 	{ID: "services.warning=domains", Kind: RelPartition, Key: "services.warning", On: "view", Says: "the fleet's services with a warning at worst are its domains', with the ones of no domain and of an unknown domain", Guard: guardFacts},
@@ -158,11 +158,11 @@ var relations = []Relation{
 	// R17-01: the advisory's legend omitted the services running outside production, so it added up to 2 of 3 affected
 	{ID: "cve.affected=sum", Kind: RelSum, Key: "cve.affected", Parts: []string{"cve.production", "cve.runningElsewhere", "cve.idle"}, On: "advisory", Says: "the services an advisory affects run in production, run elsewhere or run nowhere", Guard: guardFacts, Check: RelSum},
 	{ID: "todo.fix<problems.open", Kind: RelSubset, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "every problem you are asked to fix is an open problem", Guard: guardFacts, Check: RelSubset},
-	{ID: "todo.own<todo.view", Kind: RelSubset, Key: "todo.view", Parts: []string{"todo.own"}, On: "person", Says: "your own To do is part of the To do of every team", Guard: guardFacts, Check: RelSubset},
+	{ID: "todo.own<todo.view", Kind: RelSubset, Key: "todo.view", Parts: []string{"todo.own"}, On: "person", Says: "your own To decide is part of the To decide of every team", Guard: guardFacts, Check: RelSubset},
 	// R17-13: "over 80 promotions" beside "Promotions 114": the lead time is taken over the promotions that measured one
 	{ID: "metric.leadTime<metric.promotions", Kind: RelShare, Key: "metric.promotions", Parts: []string{"metric.leadTime"}, On: "view", Says: "the lead time is taken over the promotions that measured one, said as a share of all of them", Guard: guardFacts, Check: RelShare},
 	// R17-02: orders-service had two Problem cards and a To do that said "Nothing to do on orders-service"
-	{ID: "problems.open=>todo.fix", Kind: RelReason, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "a problem in Problems is a To do of its reader, or one its owners fix, said with who they are", Guard: guardFacts, Check: RelReason},
+	{ID: "problems.open=>todo.fix", Kind: RelReason, Key: "problems.open", Parts: []string{"todo.fix"}, On: "view", Says: "a problem in Problems is one its reader fixes, or one its owners fix, said with who they are", Guard: guardFacts, Check: RelReason},
 	// R17-02, R17-03: the orders-service prod Stage said "a version Pacto cannot name" beside a ladder naming v1.2.0
 	{ID: "service.versionStates=>status.perEnv", Kind: RelNames, Key: "service.versionStates", Parts: []string{"status.perEnv"}, On: "service", Says: "the version a service runs in an environment is the one its status there names", Guard: guardFacts, Check: RelNames},
 	// R17-01: Delivery's prod box said "13 to look at" over 5 chips, with no way to the rest

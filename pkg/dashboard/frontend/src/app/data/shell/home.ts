@@ -14,14 +14,16 @@ export { FIRST_RUN, NEXT_STEP, readBudget, readDoors, startLabel, type Budget, t
 // where Home is its home, else as a link to its home with no number (one figure, one place).
 export type Persona = 'platform' | 'team';
 export const WATCH: Readonly<Record<Persona, readonly string[]>> = {
-  platform: ['offerings.notAvailable', 'drafts.review', 'sources.down'],
-  team: ['services.error', 'services.warning', 'sources.down'],
+  // #706 C8: a repository with no CI step and a service found running with no contract are no decisions: Home watches them
+  platform: ['offerings.notAvailable', 'drafts.review', 'services.inferred', 'sources.down'],
+  team: ['services.error', 'services.warning', 'todo.repositories', 'services.inferred', 'sources.down'],
 };
 export const homeWatch = (p: Persona): readonly string[] => WATCH[p];
 // what each watched fact is called: a figure's words after its number, a link's whole label
 export const WATCH_SAID: Readonly<Record<string, string>> = {
   'offerings.notAvailable': 'Offerings teams cannot add', 'drafts.review': 'Drafts to review', 'sources.down': 'Some data sources did not answer',
   'services.error': 'with an error', 'services.warning': 'with a warning',
+  'todo.repositories': 'repositories with no CI step', 'services.inferred': 'found running with no contract',
 };
 // firstRun (spec 5.2): an empty or small fleet, at most two services with a contract; unknown while the count is unread
 export const firstRun = (declared: { state: string; total?: number }): boolean | null => (declared.state === 'known' ? (declared.total ?? 0) <= 2 : null);

@@ -1,7 +1,7 @@
 // Unified audit round 14, lane facts: regression journeys over the shared rules that fix each class. R14-01: an unknown
 // or loading permission reads as loading, never as a refusal or view-only (kit/acting.ts mayOf), the empty fleet keeps
 // answering who may act, and a door's add= intent waits for the answer. R14-03: a view-only person has nothing to decide
-// or review (pkg/facts todo.decide, todo.review). R14-09: one fixture switch (?fixture=P4, ?long=1, ?scale=services:0).
+// or review (pkg/facts todo.decide, todo.drafts). R14-09: one fixture switch (?fixture=P4, ?long=1, ?scale=services:0).
 // R14-11: the offer wizard's lists key each pick once (cfPickKey). The class detectors are
 // kit/acting.unknown.property.test.ts, data/api/cfpick.keyed.property.test.ts, data/live.announce.property.test.ts,
 // pkg/facts TestTodoViewOnlyDecidesNothing, examples/demo TestLongFixtureStretchesNames, TestCatalogListsHaveUniqueIDs,
@@ -24,7 +24,7 @@ test.describe('UC-HOME', () => {
     await page.goto('?live=0&as=val#/');
     await settled(page);
     await expect(page.locator('#home-lead')).toContainText('view-only');
-    await expect(page.locator('section[aria-labelledby="mq-decide"] li.mq-i, section[aria-labelledby="mq-review"] li.mq-i')).toHaveCount(0);
+    await expect(page.locator('section[aria-labelledby="mq-decide"] li.mq-i, section[aria-labelledby="mq-drafts"] li.mq-i')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^(Approve|Review|Withdraw)\b/ })).toHaveCount(0);
   });
 });

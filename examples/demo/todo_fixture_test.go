@@ -17,7 +17,7 @@ import (
 const todoFixture = "../../pkg/dashboard/frontend/src/app/data/testdata/todo-demo.json"
 
 // todoScope is one scope's reads: the attention list's items the model dresses its Fix items from, the blocked Stages'
-// step evaluations it reads waiting changes from and the served todo.fix and todo.review rows (a decision waits on the promoter's own clock, so
+// step evaluations it reads waiting changes from and the served todo.fix and todo.drafts rows (a decision waits on the promoter's own clock, so
 // todo.decide is held by the delivery fixtures, not here).
 type todoScope struct {
 	Team      string              `json:"team"`
@@ -55,7 +55,7 @@ func TestTodoFixture(t *testing.T) {
 		}
 		for _, team := range fx.teams {
 			att := url.Values{"limit": {"500"}}
-			v := url.Values{"keys": {"todo.fix,todo.review"}, "rows": {"-1"}}
+			v := url.Values{"keys": {"todo.fix,todo.drafts"}, "rows": {"-1"}}
 			if team != "" {
 				att.Set("scope", "teams")
 				att.Set("teams", team)

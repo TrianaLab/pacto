@@ -49,7 +49,8 @@ func TestPositioningMirror(t *testing.T) {
 // not: Build's door titles (doors.json, which every page reads), their
 // lines (door-lines.json, which only Build and its Create menu load) and
 // the tasks app/kit/tasks.test.ts holds every Build goal to and Home's
-// first-run steps (tasks.json, read by tests and by Home's first-run state).
+// first-run steps and the steps another page offers with their command
+// (tasks.json, read by tests, Home's first-run state and Delivery).
 func TestTasksMirror(t *testing.T) {
 	type task struct {
 		Name string `json:"name"`
@@ -61,10 +62,10 @@ func TestTasksMirror(t *testing.T) {
 	}
 	var out []task
 	for _, tk := range tasks.Tasks() {
-		if tk.Door != "" || tk.Goal != "" || tk.Home != "" {
+		if tk.Door != "" || tk.Goal != "" || tk.Home != "" || tk.Page != "" {
 			cli := ""
-			if tk.Home != "" {
-				cli = tk.CLI // Home's first-run step shows its command beside its page
+			if tk.Home != "" || tk.Page != "" {
+				cli = tk.CLI // a step the dashboard offers shows its command beside its page
 			}
 			out = append(out, task{tk.Name, tk.Door, tk.Goal, tk.Home, tk.Page, cli})
 		}

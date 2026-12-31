@@ -97,13 +97,14 @@ test.describe('UC-HOME', () => {
       await expect(st, `${h} draws no 3D of the whole fleet`).toHaveCount(0);
       const [q, g] = [await page.locator('#me-queue').boundingBox(), await page.locator('#mapwrap .graph').boundingBox()];
       expect(q && g && q.x + q.width <= g.x + 1, `${h} the list sits in the rail beside the map (feedback 6)`).toBe(true);
-      const name = (await page.locator('#me-queue #mq-fix ~ ol .mq-t b').first().innerText()).trim();
+      // #706 C8: To decide lists no problem rows, so the node is a service the demo draws
+      const name = 'payments-service';
       // bring the drawing into view before clicking a node
       await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded();
       const at = await nodeAt(page, name);
       await page.mouse.click(at.x, at.y); // 1
       const pick = page.locator('#me-queue [data-mq-pick]');
-      await expect(pick, `${h} the list names the node`).toContainText(new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} · \\d+ of the \\d+`));
+      await expect(pick, `${h} the list names the node`).toContainText(name);
       await expect(pick.locator('a[data-open]')).toHaveText(`Open ${name}`);
       for (const b of await page.locator('#me-queue .mq-i .mq-t b').allInnerTexts()) expect(b, `${h} the list holds only ${name}`).toBe(name);
       await expect(page.locator('#mapwrap')).toHaveAttribute('data-focus', name);
@@ -550,10 +551,10 @@ test.describe('UC-HOME rebuilt', () => {
     // one figure, one place (29993e3e62): how many it stopped is Metrics', the line counts nothing
     await expect(view(page).locator('#home-stopped')).not.toContainText(/\d+ breaking changes?/);
   });
-  test('[UC-HOME] edge: no fix text exists only in a tooltip, and every Fix says which release it keeps waiting', async ({ page }) => {
+  test('[UC-HOME] edge: no text of To decide exists only in a tooltip, and it lists no Fix', async ({ page }) => {
     await open(page, '#/');
     const q = view(page).locator('#me-queue');
-    await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
+    await expect(q.locator('#mq-fix'), '#706 C8: a problem is no decision').toHaveCount(0);
     // a served figure still read titles itself "reading…" with no data-fact yet: judge the list once its figures landed
     await expect(q.locator('.fact:not([data-fact])'), 'every figure of the list landed').toHaveCount(0, { timeout: 20_000 });
     const shown = await q.innerText();
@@ -561,8 +562,6 @@ test.describe('UC-HOME rebuilt', () => {
     // text diet (2026-12-29, supersedes "shows in text, not only in a tooltip"): a row's detail is on hover; every tooltip says something
     void shown;
     for (const t of await q.locator('[title]:not([data-fact])').evaluateAll((els) => els.map((e) => e.getAttribute('title') || ''))) expect(t.trim()).not.toBe('');
-    // where a Fix keeps a release waiting is its chip ("holds prod"), its sentence the chip's title; one that keeps none says nothing
-    for (const c of await q.locator('#mq-fix ~ ol .mq-i .mq-keeps').all()) { await expect(c).toHaveText(/^holds \S+$/); await expect(c).toHaveAttribute('title', /^Keeps \S+ \S+ waiting at \S+$/); }
     // a decision names its environment, never a digest
     for (const t of await q.locator('#mq-decide ~ ol .mq-t').allInnerTexts()) expect(t).not.toMatch(/sha256:/);
   });
@@ -578,7 +577,7 @@ test.describe('UC-HOME rebuilt', () => {
   });
   // FIND WHAT BLOCKS A SERVICE: from #/, "Why is chargebacks-service 1.3.0 not reaching prod?" in 3 clicks or fewer, by the
   // Fix row or by the node; the Why? drawer names the failing check, its owner and the Agent prompt
-  test('[UC-HOME] happy: why chargebacks-service 1.3.0 is not reaching prod takes 3 clicks or fewer, from the Fix row or the node', async ({ page }) => {
+  test('[UC-HOME] happy: why chargebacks-service 1.3.0 is not reaching prod takes 3 clicks or fewer, from the node', async ({ page }) => {
     test.skip(LIVE, 'the seeded chargebacks-service story is the demo\'s');
     const check = async () => {
       const c = page.locator('.drill .dcause').first();
@@ -589,38 +588,15 @@ test.describe('UC-HOME rebuilt', () => {
       await expect(c.locator('[data-fix]'), 'no Fix: the dashboard cannot change a readiness score, so it offers no action it cannot carry out').toHaveCount(0);
       await expect(c.locator('.dc-acts .apb'), 'the Agent prompt instead').toBeVisible();
     };
-    await open(page, '#/');
-    const row = view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first();
-    await expect(row.locator('.mq-keeps')).toHaveText('holds prod'); // text diet: the chip, its sentence on hover
-    await expect(row.locator('.mq-keeps')).toHaveAttribute('title', 'Keeps chargebacks-service 1.3.0 waiting at prod');
-    await row.locator('[data-why]').click(); // 1
-    await check();
+    // #706 C8: a problem is no To decide row; the node opens the service, whose Why? names the cause
     await open(page, '#/');
     // Home paints before its node pages read (r4 M1): nodeAt waits until the drawing has placed the service
     await page.locator('#mapwrap .graph').scrollIntoViewIfNeeded(); // the drawing sits under the list and the key figures
     const at = await nodeAt(page, 'chargebacks-service');
     await page.mouse.click(at.x, at.y); // 1
-    await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"]').waitFor();
-    await view(page).locator('#me-queue .mq-i', { hasText: 'chargebacks-service' }).first().locator('[data-why]').click(); // 2
+    await view(page).locator('#me-queue [data-mq-pick="chargebacks-service"] a[data-open]').click(); // 2
+    await view(page).getByRole('link', { name: 'Why?' }).first().click(); // 3
     await check();
-  });
-  test('[UC-HOME] edge: Fix opens the change on the exact contract line, and a finding with no such line offers no Fix', async ({ page }) => {
-    await open(page, '#/');
-    const q = view(page).locator('#me-queue');
-    await q.locator('#mq-fix ~ .mq-more button[aria-expanded]').click();
-    const range = q.locator('#mq-fix ~ ol .mq-i', { hasText: /: accept \S+ \d/ }).first();
-    test.skip(!(await range.count()), 'no range finding in this fleet');
-    await expect(range.locator('[data-fix]'), 'cold test 17 C3: the Fix button says what it fixes').toHaveText(/^Fix the range of \S+$/);
-    await range.locator('[data-fix]').click();
-    const d = dialog(page);
-    await expect(d.locator('[data-fix-line]'), 'the line as the contract holds it').toContainText(/dependencies:\n\s+- name: \S+\n\s+compatibility: /);
-    await expect(d.locator('[data-fix-to]'), 'prefilled with the range that fixes it').toHaveValue(/\|\| \^\d+\.0\.0$/);
-    await d.locator('[data-cf-review]').click();
-    await expect(d.locator('.cf-sents'), 'the change in a plain sentence').toContainText(/accept .* → /);
-    await expect(d.locator('[data-cf-publish]')).toBeVisible();
-    await d.locator('[data-dclose]').last().click();
-    const other = q.locator('#mq-fix ~ ol .mq-i', { hasText: 'raise readiness' }).first();
-    if (await other.count()) await expect(other.locator('[data-fix]'), 'never a Fix the dashboard cannot carry out').toHaveCount(0);
   });
 });
 

@@ -30,11 +30,11 @@ describe('To decide lists the real served rows through the real model (RC02)', (
       const d = decisionOfRow(r as never), m = byKey.get(d.key)!;
       expect([d.svc, d.ver], r).toEqual([m.svc, m.ver]);
     }
-    const input = { agent: false, label: s.team || 'all teams', findings: [], waits: [], decisions, drafts: [], ciGap: null,
-      served: { decide: asRows(...rows), fix: asRows(), review: asRows() }, decideRows: s.served['decisions.waiting'] } as unknown as AttInput;
+    const input = { agent: false, label: s.team || 'all teams', findings: [], waits: [], decisions, drafts: [],
+      served: { decide: asRows(...rows), fix: asRows(), drafts: asRows() } } as unknown as AttInput;
     const A = attentionOf(input)!;
     // the list is the served fact, each row in the words of its decision (never the undressed row's)
-    expect(A.decide.filter((x) => !x.newer).map((x) => x.key).sort(), 'To decide').toEqual(rows.map((r) => todoKeyOfRow('decide', r as never)).sort());
+    expect(A.decide.map((x) => x.key).sort(), 'To decide').toEqual(rows.map((r) => todoKeyOfRow('decide', r as never)).sort());
     for (const x of A.decide) expect(x.title, x.key).toBe(byKey.get(x.key)?.title);
   });
 });

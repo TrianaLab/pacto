@@ -64,8 +64,8 @@ test.describe('cold test round 6', () => {
     await pal(page, 'cache');
     const v1 = await publish(page, SVC);
     // approve it into test and wait for it to run there
-    await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`${SVC} ${v1} to test`);
-    await view(page).locator('#todo-rail .mq-main').first().click();
+    await expect.poll(async () => { await go(page, '#/'); return view(page).locator('#me-queue .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`${SVC} ${v1} to test`);
+    await view(page).locator('#me-queue .mq-main').first().click();
     await view(page).locator('.ph [data-act^="approve:"]').click();
     await acceptGates(page.locator('#dlg-root'));
     await page.locator('#dlg-root [data-confirm]').click();

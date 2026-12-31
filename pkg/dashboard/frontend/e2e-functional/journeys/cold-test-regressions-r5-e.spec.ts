@@ -217,13 +217,12 @@ test.describe('cold test round 5, lane F', () => {
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
-    // r4 C1: the change just published leads To decide; the older one waiting for the same service says a newer replaced it
-    await expect.poll(async () => { await go(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
-    const more = view(page).locator('#todo-rail').getByRole('button', { name: /^Show all \d+$/ }).first();
-    // the replaced one is a served decision like the others (todo.decide counts it): past the first three it sits under Show all
-    if (await more.count()) await more.click();
-    await expect(view(page).locator('#todo-rail .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }).locator('[data-newer]')).toHaveText(`Replaced by ${ver}, which ships its changes too: no separate approval needed`);
-    await view(page).locator('#todo-rail .mq-main').first().click();
+    // r4 C1: the change just published leads To decide; #706 C8: the older one waiting for the same service is no row, one line
+    // under the newer one says it replaces it
+    await expect.poll(async () => { await go(page, '#/'); return view(page).locator('#me-queue .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
+    await expect(view(page).locator('#me-queue .mq-i').filter({ hasText: 'payments-webhooks 1.8.0' }), 'a replaced version is no row').toHaveCount(0);
+    await expect(view(page).locator('#me-queue .mq-i').first().locator('[data-replaced]')).toHaveText(new RegExp(`replaced by ${ver.replace(/\./g, '\\.')}$`));
+    await view(page).locator('#me-queue .mq-main').first().click();
     await expect(view(page).locator('h1')).toHaveText(`payments-webhooks ${ver} to test`, { timeout: 20_000 });
     // r4 C2: a step still ahead is pending, never a green check, in plain words
     const fig = view(page).locator('figure.fig2').filter({ hasText: 'Where is it now?' });

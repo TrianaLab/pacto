@@ -249,9 +249,9 @@ test.describe('UC-VERSION-HISTORY', () => {
 // ---- Delivery: the decision dialog, its end state and the counts ----
 test.describe('UC-APPROVE', () => {
   test('[UC-APPROVE] happy: the approve dialog names the change, its impact, consumers and signer (home-03, delivery-12)', async ({ page }) => {
-    // the first change in To decide that a person approves
-    await open(page, '#/delivery');
-    await view(page).locator('#todo-rail [data-mq-review]').first().click({ timeout: 8000 }); // its decision page (flow audit C2)
+    // the first change in To decide (Home's one list, #706 C8) that a person approves
+    await open(page, '#/');
+    await view(page).locator('#me-queue [data-mq-review]').first().click({ timeout: 8000 }); // its decision page (flow audit C2)
     await view(page).locator('.ph [data-act^="approve:"]').click({ timeout: 8000 });
     const d = dialog(page);
     await expect(d).toBeVisible();
@@ -320,21 +320,18 @@ test.describe('UC-OWNERS', () => {
 // Confirm, Fix with Fix and its prompt, Show more, one Ask an agent; its Problems fold counts every problem and how many of
 // them the rail shows, and never repeats one; the drawing beside a rail is narrower, so it opens one level up (Services)
 test.describe('UC-OWNERS', () => {
-  test('[UC-OWNERS] happy: the team page draws its to do rail beside its drawing, and its Problems fold counts the rest', async ({ page }) => {
+  test('[UC-OWNERS] happy: the team page links to To decide on Home with no number, and its Problems fold counts the rest', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, '#/teams/payments');
-    const rail = view(page).locator('#todo-rail[data-todo-rail="payments"]');
-    await expect(rail).toBeVisible({ timeout: 20_000 });
-    await expect(rail.locator('#mq-decide ~ ol .mq-i [data-mq-review]').first(), 'a decision opens its page (flow audit C2)').toBeVisible();
-    // a Fix the dashboard can carry out has its Fix button; one with no contract line to change has only its Why?
-    await expect(rail.locator('#mq-fix ~ ol .mq-i').getByRole('button', { name: 'Fix' }).first()).toBeVisible();
-    await expect(rail.getByRole('button', { name: /^Show (\d+ more|all \d+)\b/ }).first()).toBeVisible();
-    await expect(view(page).getByRole('button', { name: 'Ask an agent' }).first()).toBeVisible();
+    // #706 C8: To decide is Home's one list; the team page links there and draws no list of its own
+    const home = view(page).locator('[data-todo-home] a');
+    await expect(home).toHaveAttribute('href', '#/', { timeout: 20_000 });
+    await expect(home).not.toHaveText(/\d/);
+    await expect(view(page).locator('#me-queue, #todo-rail')).toHaveCount(0);
     // its count is the served fact (team findings), in its unit, and it says the rail's items are not listed twice
     // the fold is named for its population, open findings (f087b69082), and its summary counts nothing: the figure has one
     // home (one figure, one place, 29993e3e62)
     await expect(view(page).locator('summary', { hasText: 'Open findings' }).first()).toHaveText(/^\D*worst first$/);
-    await expect(view(page).locator('#ladder [data-l="1"]'), 'the drawing beside the rail opens at Services').toHaveAttribute('aria-current', 'step');
   });
 });
 

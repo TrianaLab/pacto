@@ -46,7 +46,7 @@ describe('the verdict source', () => {
     expect(keyName('a%25b%2Fc/x%2Fy')).toBe('x/y');
     expect(svcOf(it)).toBe('orders');
     expect(findingOf(it).svc).toBe('orders');
-    const M = attentionOf({ agent: false, label: 'the orders team', findings: [it], waits: [], decisions: [], drafts: [], ciGap: null });
+    const M = attentionOf({ agent: false, label: 'the orders team', findings: [it], waits: [], decisions: [], drafts: [] });
     const fix = M!.fix[0];
     expect(fix.title).toMatch(/^orders: /);
     expect(fix.href).toBe('#/services/orders');

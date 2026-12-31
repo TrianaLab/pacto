@@ -52,7 +52,7 @@
   import type { Route } from '../../router.ts';
 
   // Build's editors, drawn in this shell's places (absent on the Offerings page)
-  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string, number]>; avail?: Snippet; todo?: Snippet<[Snippet]> };
+  type Edit = { dels: DelItem[]; primary?: Snippet; more?: Snippet; drafts?: Snippet; impl?: Snippet<[Implementation, string, number]>; avail?: Snippet };
   let { page, name, route, mine = null, edit = null }: { page: OfferingPage | null; name: string; route: Route; mine?: Set<string> | null; edit?: Edit | null } = $props();
   const tab = $derived(route.query.get('tab') === 'built' ? 'built' : route.query.get('tab') === 'history' ? 'history' : 'overview');
   const seeHref = $derived(`#/offerings/${encodeURIComponent(name)}`), editHref = $derived(`#/build/offer/${encodeURIComponent(name)}`);
@@ -144,7 +144,7 @@
       <Focus spec={{ center: { label: name, sub: [o.v || (inferred ? 'not accepted' : ''), settingsWords(o.fixed.length, o.tune.length)].filter(Boolean).join(' · '), tone: inferred ? 'inferred' : 'accent', ent: 'off:' + name }, lt: 'Requested by', rt: inferred ? 'Read from' : 'Resources', left, right }} />
     </Fig>{/snippet}
     <!-- Build's page lays its owner's to do rail beside the drawing; the Offerings page draws the drawing alone -->
-    {#if edit?.todo && !inferred}{@render edit.todo(fig)}{:else}{@render fig()}{/if}
+    {@render fig()}
     <!-- V07 (RC06): the one versions list sits on the Overview, as on a service's: below the drawing, so the list, which draws
          once the server answers it, never pushes the drawing down after the page has drawn -->
     {#if prov?.service}<Versions what="Versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} offering={name} />{/if}

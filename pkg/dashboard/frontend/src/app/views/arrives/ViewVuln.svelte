@@ -21,7 +21,7 @@
   import Act from '../../kit/Act.svelte';
   import PageHeader from '../../PageHeader.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import TodoRail from '../../kit/TodoRail.svelte';
+  import ModelRail from '../../kit/ModelRail.svelte';
   import Fig from '../../kit/Fig.svelte';
   import Focus, { type FocusNode } from '../../kit/Focus.svelte';
   import VRing, { type RingHit } from './VRing.svelte';
@@ -133,9 +133,8 @@
   <PageHeader title={id} asOf={adv.asOf} /><Empty title="No signed SBOM carries it" why={adv.summary.unknown ? `Either no image carries it, or the images that might are Unknown (${plural(adv.summary.unknown, 'revision')} with no SBOM or no fresh scan).` : 'Pacto reads no image that carries it.'} act={{ label: 'Show the Security lens', href: VLENS }} data-notfound="vulnerability"><a href="#/sources">Check the data sources</a></Empty>
 {:else}
   <PageHeader title={id} asOf={adv.asOf} code={code || null} ask={readSpec}>{#snippet status()}<span class="sev-b sev-{sev}">{sev}</span>{/snippet}{#snippet sub()}{pkg}{fix ? ` · fixed in ${fix}` : ''} · {adv.completeness === 'complete' ? 'complete' : 'partial: a revision Pacto could not read may be affected'}{/snippet}</PageHeader>
-  <!-- the model and its actions: What to do stands in the rail beside the model (TodoRail), with the to-dos this advisory
-       raises (a failing security check on a service that carries it) -->
-  <TodoRail of={{ name: id, keep: (x) => /:security$/.test(x.key) && A.some((it) => it.service === x.svc) }}>{#snippet acts()}
+  <!-- the model and its actions: What to do stands in the rail beside the model (ModelRail) -->
+  <ModelRail>{#snippet acts()}
   <section aria-labelledby="v-act"><h3 class="h4" id="v-act">What to do</h3>
     <div class="actions vacts"><button type="button" class="btn primary" onclick={() => (location.hash = vHref({ do: 'notify' }))}>Notify <FactFig f={c.owners} /></button><AgentPrompt spec={notifySpec} /><a class="btn" href={vHref({ do: 'plan' })}>Plan the upgrade</a><AgentPrompt spec={planSpec()} /><a class="btn" href={vHref({ do: 'vex' })}>{SECW.vexDl}</a><AgentPrompt spec={vexSpec} /><a class="btn" href={vHref({ do: 'exception' })}>Add an exception</a><AgentPrompt spec={excSpec} /></div><p class="more">An exception needs a person who owns the service; an agent prepares it.</p>
   </section>
@@ -148,7 +147,7 @@
   <div class="vc-strip"><span class="vl-bar" role="img" aria-label={line}>{#each segs.filter((s) => s.n) as s (s.cls)}<i class="vl-s {s.cls}" style="inline-size:calc({((s.w / segMax) * 100).toFixed(2)}% - 2px)" title="{s.t}: {s.n}"></i>{/each}</span><!-- R17-01 (rule 7, cve.affected=sum): the legend's buckets are the served parts of the services it affects, every one
        drawn (in production, running elsewhere, not running), so they add up to "3 services affected"; with no environment
        read, the running ones are one bucket whose environment is unknown --><Legend cls="vl-key" items={[...(c.prod.state === 'known' || c.prod.state === 'loading' ? [['prod', c.prod, 'in production'], ['stg', c.elsewhere, 'running elsewhere']] as [string, Fact, string][] : [['stg', c.run, 'running, environment unknown']] as [string, Fact, string][]), ['none', c.none, 'not running'], ['vex', c.vex, 'not affected (VEX)'], ['unk', c.unk, 'Unknown']] as [string, Fact, string][]} key={(x) => x[0]}>{#snippet sample(x)}<i class="vl-s vl-{x[0]}"></i>{/snippet}{#snippet label(x)}<FactFig f={x[1]} bare /> {x[2]}{/snippet}</Legend><span class="vl-n"><b {...figAttrs('cve.consumers', id)} data-fig-value={CF?.state === 'known' ? CF.total : undefined}><FactFig f={CF} bare /></b> consumers{#if adv?.summary.missingSbom} · <b {...figAttrs('cve.missingSbom', id)} data-fig-value={MS?.state === 'known' ? MS.total : undefined}><FactFig f={MS} /></b> it cannot judge for want of an SBOM{/if}</span></div>
-  {/snippet}</TodoRail>
+  {/snippet}</ModelRail>
   <section class="sec" aria-labelledby="v-rows"><h2 class="h4" id="v-rows">Revisions that carry it</h2>
     <!-- the grouping (#639): where each revision runs, then VEX, then what Pacto could not read, never safe -->
     {#each vgroups as g (g.label)}<h3 class="vgrp">{g.label} <span class="more">{g.said}</span></h3><ul class="rows">{#each g.items as it (it.service)}{@const vs = vState(it)}{#if vs.unknown}<li title="runs in {where(it)} · owner {owner(it)}"><span class="t1"><a href={svcHref(it)}>{it.service}</a></span><span class="r"><Sw status="unknown" word="Unknown, never safe" /></span><span class="s">{reasonWords(it.reason)}</span></li>{:else}<!-- text diet: a row is the revision and its state; its package, place, owner and consumers are its tooltip and its service's page --><li title="{pkgOf(it)} · runs in {where(it)} · owner {owner(it)}{it.exception ? ` · ${SECW.covered}, ${SECW.expires} ${it.exception.until}` : it.coveredBy === 'exception' ? ` · ${SECW.covered}` : ''}"><span class="t1"><a href={svcHref(it)}>{it.service}</a> {revOf(it)}</span><span class="r"><Sw status={vs.sw} word={vs.word} /></span>{#if it.exception || it.coveredBy === 'exception'}<span class="chip">{SECW.covered}</span>{/if}</li>{/if}{/each}</ul>{/each}

@@ -35,8 +35,8 @@ async function historyRows(page: Page, hash = '#/delivery/history', max = 10) {
 test.describe('UC-FEED', () => {
   // History is the Timeline filtered to promotions (#600 M16 phase 8): its rows read "<who> promoted <svc> <ver> · <env>"
   test('[UC-FEED] edge: a change waiting in To decide is never shown as shipped (delivery-07)', async ({ page }) => {
-    await open(page, '#/delivery');
-    const needs = moves((await view(page).locator('#todo-rail .mq-t').allInnerTexts()).join('\n'));
+    await open(page, '#/');
+    const needs = moves((await view(page).locator('#me-queue .mq-t').allInnerTexts()).join('\n'));
     expect(needs.length, 'To decide lists versioned changes').toBeGreaterThan(0);
     const shipped = new Set((await historyRows(page)).filter((r) => r.act === 'promoted').map((r) => r.move));
     expect(needs.filter((n) => shipped.has(n)), 'waiting changes shown as shipped in History').toEqual([]);

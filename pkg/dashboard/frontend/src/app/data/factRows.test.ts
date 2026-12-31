@@ -1,13 +1,15 @@
 import { asRows } from './facts.testkit.ts';
 import * as rowReaders from './factRows.ts';
 import { describe, it, expect } from 'vitest';
-import { stageOfRow, decisionOfRow, findingOfRow, gateOfRow, bundleOfRow, keyedRow, rowKeys, countedRow, checkedRow, callerOfRow, previewOfRow, reviewOfRow, fixOfRow, referrerOfRow, problemOfRow, kindKeyOfRow, svcKeyOfRow, mayOfRow, pathOfRow, messageOfRow, rowText } from './factRows.ts';
+import { stageOfRow, decisionOfRow, findingOfRow, gateOfRow, bundleOfRow, keyedRow, rowKeys, countedRow, checkedRow, callerOfRow, previewOfRow, draftsOfRow, fixOfRow, referrerOfRow, problemOfRow, kindKeyOfRow, svcKeyOfRow, mayOfRow, pathOfRow, messageOfRow, rowText } from './factRows.ts';
 
 describe('fact rows', () => {
   it('reads each row kind the server writes', () => {
     expect(stageOfRow('payments-api prod (payments/payments-api-prod)')).toEqual({ svc: 'payments-api', env: 'prod' });
     expect(decisionOfRow('payments/promote-1 payments-api 1.2.0 prod')).toEqual({ key: 'payments/promote-1', ns: 'payments', name: 'promote-1', svc: 'payments-api', ver: '1.2.0', env: 'prod' });
     expect(decisionOfRow('promote-1 payments-api ? prod')).toEqual({ key: 'promote-1', ns: '', name: 'promote-1', svc: 'payments-api', ver: '', env: 'prod' });
+    // #706 C8: the newest waiting promotion of a service says how many older ones it replaces
+    expect(decisionOfRow('payments/promote-2 payments-api 1.3.0 prod 4').replaces).toBe(4);
     expect(findingOfRow('service:default/payments-api NON_COMPLIANT 3 checks fail')).toEqual({ kind: 'service', key: 'default/payments-api', name: 'payments-api', href: '#/services/payments-api', code: 'NON_COMPLIANT', why: '3 checks fail' });
     expect(findingOfRow('external:stripe UNOWNED')).toEqual({ kind: 'external', key: 'stripe', name: 'stripe', href: '#/externals/stripe', code: 'UNOWNED', why: '' });
     expect(findingOfRow('cluster:x')).toEqual({ kind: 'cluster', key: 'x', name: 'x', href: '#/clusters/x', code: '', why: '' });
@@ -30,13 +32,9 @@ describe('fact rows', () => {
     expect(previewOfRow('preview:preview-ab12 true 900 payments prod')).toEqual({ name: 'preview-ab12', service: 'payments', from: 'prod', ready: true, ttlLeft: 900 });
     expect(previewOfRow('ladder:sha256:a')).toBeNull();
     expect(previewOfRow('preview:preview-ab12 false ? payments prod')?.ttlLeft, 'seconds left the row does not write are unknown, never 0').toBeUndefined();
-    expect(reviewOfRow('ladder:sha256:a')).toEqual({ type: 'ladder', key: 'ladder:sha256:a' });
-    expect(reviewOfRow('review:ci')).toEqual({ type: 'ci', key: 'review:ci' });
-    // R11-01: the found-running row: the only service it names, or how many
-    expect(reviewOfRow('review:found 1 k8s:c1%2Fshop%2FDeployment%2Fcart cart')).toEqual({ type: 'found', key: 'review:found', n: 1, svcKey: 'k8s:c1%2Fshop%2FDeployment%2Fcart', name: 'cart' });
-    expect(reviewOfRow('review:found 3')).toEqual({ type: 'found', key: 'review:found', n: 3, svcKey: '', name: '' });
-    expect(reviewOfRow('preview:p true 9 s e').type).toBe('preview');
-    expect(reviewOfRow('d-1 offering postgres small')).toMatchObject({ type: 'draft', key: 'd-1', id: 'd-1', kind: 'offering', name: 'postgres small' });
+    expect(draftsOfRow('ladder:sha256:a')).toEqual({ type: 'ladder', key: 'ladder:sha256:a' });
+    expect(draftsOfRow('preview:p true 9 s e').type).toBe('preview');
+    expect(draftsOfRow('d-1 offering postgres small')).toMatchObject({ type: 'draft', key: 'd-1', id: 'd-1', kind: 'offering', name: 'postgres small' });
     expect(fixOfRow('ent:service:pay%2Fapi')).toEqual({ key: 'ent:service:pay%2Fapi', svc: 'pay/api' });
     expect(fixOfRow('checks:payments:runtime')).toEqual({ key: 'checks:payments:runtime', svc: 'payments' });
     expect(referrerOfRow('signature sha256:ab')).toEqual({ kind: 'signature', digest: 'sha256:ab' });

@@ -48,17 +48,19 @@ export const REGISTRY = {
   'sources.down': { served: true, scope: 'fleet', read: 'facts', what: 'data sources that did not answer in full, by name (sources.fleet less sources.connected)' },
   'source.namespaces': { served: true, scope: 'object', read: 'facts', what: 'namespaces one data source read that the reader may see, every one' },
   // ── the reader's own to-dos (the Home badge), and the to-dos a page lists ──
-  'todo.own': { served: true, person: true, scope: 'person', order: 0, read: 'facts', what: 'everything that waits for you', parts: ['todo.own.decide', 'todo.own.fix', 'todo.own.review'] },
+  'todo.own': { served: true, person: true, scope: 'person', order: 0, read: 'facts', what: 'your To decide: everything that waits for your answer', parts: ['todo.own.decide', 'todo.own.drafts'] },
   'todo.own.decide': { served: true, person: true, scope: 'person', order: 1, read: 'facts', what: 'decisions that wait for you' },
-  'todo.own.fix': { served: true, person: true, scope: 'person', order: 2, read: 'facts', what: 'problems your teams fix' },
-  'todo.own.review': { served: true, person: true, scope: 'person', order: 3, read: 'facts', what: 'drafts and sign-offs you review' },
-  'todo.view': { served: true, person: true, scope: 'view', order: 0, read: 'facts', what: 'the to-dos this page lists', parts: ['todo.decide', 'todo.fix', 'todo.review'] },
+  'todo.own.drafts': { served: true, person: true, scope: 'person', order: 2, read: 'facts', what: 'drafts that wait for you to publish or confirm' },
+  'todo.view': { served: true, person: true, scope: 'view', order: 0, read: 'facts', what: 'To decide on this page: its decisions and its drafts', parts: ['todo.decide', 'todo.drafts'] },
   'todo.decide': { served: true, person: true, scope: 'view', order: 1, read: 'facts', what: 'decisions waiting for you' },
-  'todo.fix': { served: true, person: true, scope: 'view', order: 2, read: 'facts', what: 'problems to fix', says: SAYS['todo.fix'] },
-  'todo.review': { served: true, person: true, scope: 'view', order: 3, read: 'facts', what: 'drafts and sign-offs to review' },
+  'todo.drafts': { served: true, person: true, scope: 'view', order: 2, read: 'facts', what: 'drafts waiting for you to publish or confirm' },
+  // the problems the reader fixes: the Problems lens's and the service page's list, never part of To decide (#706 C8)
+  'todo.fix': { served: true, person: true, scope: 'view', read: 'facts', what: 'problems to fix', says: SAYS['todo.fix'] },
+  // #706 B8: the published services with no Stage, each with where it is delivered first (Delivery's Not delivered yet)
+  'services.undelivered': { served: true, scope: 'view', read: 'facts', what: 'published services no Stage delivers yet, each with its first environment' },
   // a To do step's reach: the repositories a CI step goes in, in the page's scope (R9-01: never the whole fleet's)
   'repositories.inScope': { served: true, scope: 'view', read: 'facts', what: 'repositories the services in scope are built from' },
-  'todo.repositories': { served: true, scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: the To do\'s CI step' },
+  'todo.repositories': { served: true, scope: 'view', read: 'facts', what: 'repositories in scope with no CI connected: Home\'s next action' },
   'services.noRepository': { served: true, scope: 'view', read: 'facts', what: 'services with a contract no repository names, so whether they have CI is unknown' },
   // ── the fleet map's services (Home, the graph, a team, a domain, Group by) ──
   'services': { served: true, scope: 'view', order: 0, read: 'facts', what: 'services in scope, declared and inferred: a team\'s, a domain\'s, a cluster\'s and an environment\'s services in their scope (object: a search, part of a name; the Show filter of a list is the key it lists, services, services.problem or services.inferred)', parts: ['services.declared', 'services.inferred'] },

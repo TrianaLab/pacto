@@ -18,7 +18,9 @@ describe('the dashboard names come from the glossary (#706 C1)', () => {
   // #706 4.1: the service page's doors and the Changes tab's controls say glossary labels, and their sources say them
   it('the service page and the Changes tab say glossary labels', () => {
     const labels = new Set(NAMES.labels);
-    const said: [string, string[]][] = [['views/entity/ViewService.svelte', ['Add or change what it uses']], ['kit/acting.ts', ['Edit']], ['views/changes/ViewChanges.svelte', ['What changed', 'Paste or upload a contract', 'See who it breaks']]];
+    const said: [string, string[]][] = [['views/entity/ViewService.svelte', ['Add or change what it uses']], ['kit/acting.ts', ['Edit']], ['views/changes/ViewChanges.svelte', ['What changed', 'Paste or upload a contract', 'See who it breaks']],
+      // #706 C8, B8: To decide's lanes and Delivery's Not delivered yet with its one deliver step
+      ['kit/TodoRail.svelte', ['To decide', 'Decide', 'Agent drafts']], ['views/delivery/DlvNow.svelte', ['Not delivered yet']], ['views/delivery/DeliverFirst.svelte', ['Deliver to']]];
     for (const [f, ls] of said) for (const l of ls) {
       expect(labels.has(l), l).toBe(true);
       expect(readFileSync(join(__dirname, '..', f), 'utf8'), `${f} says ${l}`).toContain(l);

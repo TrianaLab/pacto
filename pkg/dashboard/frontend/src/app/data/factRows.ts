@@ -28,12 +28,13 @@ export const stageOfRow = (r0: Row) => {
 // attention model and Delivery key a decision by it, and decisionOfRow reads it back (attention.decide.fixture.test.ts
 // holds the two to every demo fixture's served rows)
 export const decisionKey = (ns: string, name: string): string => `${ns}/${name}`;
-// a decision row: "<namespace>/<name> <service> <version or ?> <environment>"
+// a decision row: "<namespace>/<name> <service> <version or ?> <environment>[ <older versions it replaces>]" (#706 C8: the
+// newest waiting promotion of a service says how many older ones it replaces; they are no rows)
 export const decisionOfRow = (r0: Row) => {
   const r = txt(r0);
-  const [op = '', svc = '', ver = '', env = ''] = r.split(' ');
+  const [op = '', svc = '', ver = '', env = '', n = ''] = r.split(' ');
   const at = op.indexOf('/');
-  return { key: op, ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env };
+  return { key: op, ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env, replaces: num(n) };
 };
 // the page a finding's entity has: a service's (its target's, its revision's) or the entity's own
 const PAGE: Record<string, string> = { service: 'services', target: 'services', revision: 'services', external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
@@ -72,10 +73,10 @@ export const keyedRow = (r0: Row) => {
   return sp < 0 ? { key: r, rest: '' } : { key: r.slice(0, sp), rest: r.slice(sp + 1) };
 };
 // todoKeyOfRow: the attention item a served To do row names (RC02), by its part: a decision by its operation (its first
-// word), a Fix by its drill key (fix:<row>), a review by its own key (ladder:, preview:, review:ci) or its draft id
-export const todoKeyOfRow = (group: 'decide' | 'fix' | 'review', r: Row): string => {
+// word), a Fix by its drill key (fix:<row>), a drafts-lane row by its own key (ladder:, preview:) or its draft id
+export const todoKeyOfRow = (group: 'decide' | 'fix' | 'drafts', r: Row): string => {
   const k = keyedRow(r).key;
-  return group === 'fix' ? `fix:${txt(r)}` : group === 'decide' || /^(ladder|preview|review):/.test(k) ? k : `draft:${k}`;
+  return group === 'fix' ? `fix:${txt(r)}` : group === 'decide' || /^(ladder|preview):/.test(k) ? k : `draft:${k}`;
 };
 // rowKeys: the first word of every row of the facts given, once all of them are known (null until then): the set a
 // drawing keeps its items to (a membership, never a list of its own)
@@ -157,23 +158,22 @@ export function resolvedOf(row0: Row): Resolved {
   const part = (k: string): Tri => wordOf('status.part', new RegExp(`\\b${k}=(\\w+)`).exec(rest)?.[1], "Can't tell") as Tri;
   return { env, published: part('published'), approved: part('approved'), delivered: part('delivered'), observed: part('observed'), conformant: part('conformant'), running: (/\bversion=(\S+)/.exec(rest)?.[1] ?? '').split(',').join(', ') };
 }
-// a preview row of todo.review: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything
+// a preview row of todo.drafts: "preview:<environment> <ready> <seconds left> <service> <from>"; null for a row of anything
 // else. Seconds left the row does not write (or writes as no number) are unknown, never 0, which reads as expired now
 export const previewOfRow = (r0: Row): PreviewTodo | null => {
   const [k = '', ready = '', ttl = '', service = '', from = ''] = txt(r0).split(' ');
   return k.startsWith('preview:') ? { name: k.slice('preview:'.length), service, from, ready: ready === 'true', ttlLeft: num(ttl) } : null;
 };
-// a row of todo.review: the installation ladder proposal ("ladder:<digest>"), a preview, the CI step ("review:ci"), the
-// services found running to declare ("review:found <n>", "review:found 1 <key> <name>" for the only one) or a draft
-export const reviewOfRow = (r0: Row) => {
+// a row of todo.drafts: the installation ladder proposal ("ladder:<digest>"), a preview or a draft
+export const draftsOfRow = (r0: Row) => {
   const { key } = keyedRow(r0), preview = previewOfRow(r0);
-  return key.startsWith('ladder:') ? { type: 'ladder' as const, key } : preview ? { type: 'preview' as const, key, preview } : key === 'review:ci' ? { type: 'ci' as const, key } : key === 'review:found' ? { type: 'found' as const, key, ...foundOfRow(r0) } : { type: 'draft' as const, key, ...draftOfRow(r0) };
+  return key.startsWith('ladder:') ? { type: 'ladder' as const, key } : preview ? { type: 'preview' as const, key, preview } : { type: 'draft' as const, key, ...draftOfRow(r0) };
 };
-// the found-running row of todo.review: how many services, and the one it names when it is the only one; a count it does
-// not write is unknown, never 0
-export const foundOfRow = (r0: Row) => {
-  const [, n = '', key = '', name = ''] = txt(r0).split(' ');
-  return { n: num(n), svcKey: key, name: name || key };
+// a row of services.undelivered (#706 B8): "<service>\t<version>\t<first environment>\t<digest>", the environment '' when
+// no ladder places it
+export const undeliveredOfRow = (r0: Row) => {
+  const [svc = '', ver = '', env = '', digest = ''] = txt(r0).split('\t');
+  return { svc, ver, env, digest };
 };
 // a row of todo.fix: the finding's drill key "<kind>:<a>[:<b>]", an entity's ("ent:<kind>:<service, URI-encoded>") naming its service last
 export const fixOfRow = (r0: Row) => {

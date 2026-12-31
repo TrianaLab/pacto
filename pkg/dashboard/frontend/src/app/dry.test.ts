@@ -105,9 +105,9 @@ describe('one rendering per concept', () => {
     const bad = files.filter((f) => f.rel !== 'kit/Sw.svelte' && /class="stw"/.test(f.src)).map((f) => f.rel);
     expect(bad).toEqual([]);
   });
-  it('draws a to do list only through kit/TodoRail.svelte, on Home and on every entity page that has one', () => {
+  it('draws To decide only through kit/TodoRail.svelte, on Home (#706 C8: todo.arch.test.ts holds every other page to a link)', () => {
     // #706 4.1: the service page draws no To do card (its one next action is the header's primary, header.arch.test.ts)
-    for (const f of ['map/FleetMap.svelte', 'views/entity/ViewOwner.svelte', 'views/delivery/ViewStage.svelte', 'views/arrives/BuildOfferPage.svelte']) expect(src(f), f).toMatch(/<TodoRail\b/);
+    expect(src('map/FleetMap.svelte')).toMatch(/<TodoRail\b/);
     expect(src('views/entity/ViewService.svelte'), 'no local todoRow snippet').not.toMatch(/todoRow/);
   });
   it('draws a calm empty state only through kit/Calm.svelte', () => {
@@ -175,6 +175,6 @@ describe('a page with a model keeps its actions in the rail beside it', () => {
     expect(loose('<script></script><TodoRail>{#snippet acts()}<div class="actions"><a class="btn" href="#">Plan</a></div>{/snippet}{#snippet drawing()}<Fig question="q"><Focus {spec} /></Fig>{/snippet}</TodoRail>')).toEqual([]);
   });
   it('lays the actions out in the rail: the advisory, the Stage, the found-running service and the golden path', () => {
-    for (const f of ['views/arrives/ViewVuln.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewInferred.svelte', 'views/offerings/ViewGoldenPath.svelte']) expect(src(f), f).toMatch(/<TodoRail\b[^]*\{#snippet acts\(\)\}|<ModelRail\b[^>]*\bacts=/);
+    for (const f of ['views/arrives/ViewVuln.svelte', 'views/delivery/ViewStage.svelte', 'views/entity/ViewInferred.svelte', 'views/offerings/ViewGoldenPath.svelte']) expect(src(f), f).toMatch(/<ModelRail\b[^>]*>\{#snippet acts\(\)\}|<ModelRail\b[^>]*\bacts=/);
   });
 });

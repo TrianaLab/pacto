@@ -49,6 +49,7 @@
  "services.noRepository",
  "services.problem",
  "services.staged",
+ "services.undelivered",
  "services.warning",
  "stages.frozen",
  "stages.paused",
@@ -56,8 +57,8 @@
  "step.waiting",
  "teams.attention",
  "todo.decide",
+ "todo.drafts",
  "todo.fix",
  "todo.repositories",
- "todo.review",
  "todo.view"
 ]

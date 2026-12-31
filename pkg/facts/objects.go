@@ -45,6 +45,9 @@ func init() {
 		"platform.environments": {Unit: "environment", Scopes: nil, rows: live(platformEnvironments)},
 		"platform.gates":        {Unit: "gate", Scopes: nil, rows: live(platformGates)},
 		"environment.offerings": {Unit: "offering", Scopes: obj, rows: live(environmentOfferings)},
+		// #706 B8: the published services with no Stage and nothing running, each with where it is delivered first
+		// ("<service>\t<version>\t<first environment>\t<digest>"): Delivery's Not delivered yet and a service page's next action
+		"services.undelivered": {Unit: "service", Scopes: []string{sTeam, sDomain, sService}, rows: live(servicesUndelivered)},
 	} {
 		defs[k] = d
 	}
@@ -670,6 +673,77 @@ func environmentOfferings(in Input, s Scope) ([]string, bool, error) {
 		}
 	}
 	return nil, false, nil
+}
+
+// publishedRevision keeps a revision of a version that is published (a tried one is not).
+func publishedRevision(r *fleet.ContractRevision) bool { return r.Version != "" && !r.Tried() }
+
+// servicesUndelivered is the declared services in s whose newest version is published while no Stage delivers it and no
+// target runs it (a platform offering is the catalog's, never a Stage's), each with its first environment: the first rung
+// of the ladder the platform map assigns it (PlatformMap.FirstEnvironment), else, with no platform map, the first rung of
+// the installation ladder, as the operator places it; "" when none applies, so the row says who places it. Unknown while
+// the Stages are unread.
+func servicesUndelivered(in Input, s Scope) ([]string, bool, error) {
+	stages, known, err := stagesOf(in)
+	if !known {
+		return nil, false, err
+	}
+	keys, err := inScope(in.Q, Scope{Team: s.Team, Domain: s.Domain, Service: s.Service}, fleet.DeclarationDeclared)
+	if err != nil {
+		return nil, false, err
+	}
+	pm, _, err := platformMap(in)
+	if err != nil {
+		return nil, false, err
+	}
+	installation, err := installationFirst(in, pm)
+	if err != nil {
+		return nil, false, err
+	}
+	staged := map[string]bool{}
+	for _, st := range stages {
+		staged[st.Service] = true
+	}
+	snap := in.Q.SnapshotForSerialization()
+	var rows []string
+	for _, k := range keys {
+		sv := snap.Services[fleet.ServiceKey(k)]
+		if sv == nil || sv.Template || sv.Offering != "" || staged[sv.Name] || len(sv.Targets) > 0 {
+			continue
+		}
+		rev := fleet.NewestRevision(snap, sv, publishedRevision)
+		if rev == nil {
+			continue
+		}
+		first := installation
+		if pm != nil {
+			first = ""
+			if rev.Contract != nil {
+				// the labels the service carries, when read: a label rule over labels never read leaves it unplaced
+				subject := block.LadderSubjectOf(rev.Contract.Service)
+				if sv.Labels != nil {
+					subject.Labels = sv.Labels
+				}
+				first = pm.FirstEnvironment(subject)
+			}
+		}
+		rows = append(rows, sv.Name+"\t"+rev.Version+"\t"+first+"\t"+rev.Digest)
+	}
+	slices.Sort(rows)
+	return rows, true, nil
+}
+
+// installationFirst is the first rung of the installation ladder Stages promote along while no platform map is published
+// (Live.Ladders), "" with a platform map or none read.
+func installationFirst(in Input, pm *block.PlatformMap) (string, error) {
+	if pm != nil || in.Live == nil || in.Live.Ladders == nil {
+		return "", nil
+	}
+	ls, err := in.Live.Ladders()
+	if err != nil || len(ls) == 0 || len(ls[0].Steps) == 0 {
+		return "", err
+	}
+	return ls[0].Steps[0].From, nil
 }
 
 // platformMap is the newest published platform map (the ladder block named

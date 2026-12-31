@@ -463,14 +463,11 @@ test.describe('M16 phase 11', () => {
     const wraps = await view(page).locator('.teamcard .mname').evaluateAll((as) => as.filter((a) => (a as HTMLElement).getClientRects().length > 1).length);
     expect(wraps).toBe(0);
   });
-  test('[UC-OWNERS] edge: the team page counts the to do Home counts for the team, and each grouping has at most one unknown bucket', async ({ page }) => {
+  test('[UC-OWNERS] edge: the team page links to To decide on Home with no number, and each grouping has at most one unknown bucket', async ({ page }) => {
+    // #706 C8: To decide is Home's one list; the team page counts none of it
     await open(page, '#/teams/payments');
-    // the team page's to do rail sums what Home sums with the team shown, in the same words
-    const todo = view(page).locator('#todo-rail #mq-sum');
-    await expect(todo).toBeVisible({ timeout: 20_000 });
-    const n = num((await todo.textContent())!.split('=').pop()!);
-    await open(page, '#/?show=payments');
-    await expect(view(page).locator('#mq-sum')).toContainText(`= ${n} for`);
+    await expect(view(page).locator('[data-todo-home] a')).not.toHaveText(/\d/, { timeout: 20_000 });
+    await expect(view(page).locator('#mq-sum')).toHaveCount(0);
     await open(page, '#/teams/payments');
     await view(page).locator('#o-more > summary').click();
     const unk = await view(page).locator('#o-more .fn-l').evaluateAll((ts) => ts.filter((t) => /owner unknown|no identified owner/i.test(t.textContent ?? '')).length);

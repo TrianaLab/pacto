@@ -189,15 +189,16 @@ func init() {
 		// "Waiting for review", Settings' pending changes, the bar, the drawer and the palette read these
 		"drafts.pending": {Unit: "draft", Scopes: obj, AnyObject: true, rows: asking(drafts(false))},
 		"drafts.review":  {Unit: "draft", Scopes: obj, AnyObject: true, asks: drafts(true), fleet: "drafts.pending"},
-		// the To do (RC12): Decide, Fix and Review, over a team's scope (todo.*) or the caller's own teams (todo.own.*)
-		// every To do row is an act its reader is asked to take (asks, RC02): each lists only what the caller may do
+		// To decide (RC12, #706 C8): only what a person answers, over a team's scope (todo.*) or the caller's own teams
+		// (todo.own.*): the decisions, and the drafts lane (drafts an agent or a person wrote, the installation ladder
+		// proposal and the previews the caller asked for). Problems are no to-do (todo.fix is the Problems lens's and the
+		// service page's list, never part of To decide). Every row is an act its reader is asked to take (asks, RC02)
 		"todo.decide":     {Unit: "decision", Scopes: todoScopes, asks: todoDecide, fleet: "decisions.waiting"},
 		"todo.fix":        {Unit: "problem", Scopes: todoScopes, asks: todoFix, fleet: "problems.open"},
-		"todo.review":     {Unit: "review", Scopes: todoScopes, asks: todoReview, fleet: OwnFigure},
+		"todo.drafts":     {Unit: "draft", Scopes: todoScopes, asks: todoDrafts, fleet: OwnFigure},
 		"todo.view":       {Unit: "to-do", Scopes: todoScopes, asks: todoAll, fleet: OwnFigure},
 		"todo.own.decide": {Unit: "decision", Scopes: nil, asks: ownDecide, fleet: "decisions.waiting"},
-		"todo.own.fix":    {Unit: "problem", Scopes: nil, asks: own(todoFix), fleet: "problems.open"},
-		"todo.own.review": {Unit: "review", Scopes: nil, asks: own(todoReview), fleet: OwnFigure},
+		"todo.own.drafts": {Unit: "draft", Scopes: nil, asks: own(todoDrafts), fleet: OwnFigure},
 		"todo.own":        {Unit: "to-do", Scopes: nil, asks: ownAll, fleet: OwnFigure},
 		// the decisions waiting for a person, whoever they wait for (an observation of the fleet, never the reader's To
 		// do): a decision page reads it to say a request waits in the asked teams' To decide, and the To do which
@@ -227,9 +228,9 @@ func init() {
 		defs[k] = d
 	}
 	for _, k := range []string{"status.perEnv", "ladders", "platform.environments", "platform.gates", "environment.offerings", "service.environments", "delivery.stages", "delivery.moving", "stages.paused", "stages.frozen", "stages.waiting", "settings.gated",
-		"person.actions", "person.refused", "drafts.pending", "drafts.review", "decisions.waiting", "todo.decide", "todo.review", "todo.view",
-		"todo.own.decide", "todo.own.fix", "todo.own.review", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "audit.registriesUnread", "touched.byRelation",
-		"impact.rebinds", "impact.portLines",
+		"person.actions", "person.refused", "drafts.pending", "drafts.review", "decisions.waiting", "todo.decide", "todo.drafts", "todo.view",
+		"todo.own.decide", "todo.own.drafts", "todo.own", "registry.referrers", "registry.held", "agent.identities", "audit.registries", "audit.registriesRead", "audit.registriesUnread", "touched.byRelation",
+		"impact.rebinds", "impact.portLines", "services.undelivered",
 		"metric.backups"} { // metric.backups joins the data boxes' backup runs (Live.Backups)
 		liveKeys[k] = true
 	}
@@ -456,12 +457,25 @@ func decideWhere(in Input, keep func(Decision) bool) ([]Asked, bool, error) {
 	}
 	newest := newestPromotions(all)
 	paused := stageCandidates(in, newest)
+	// #706 C8: a promotion a newer version replaces is never a row; how many each service's newest waiting promotion
+	// replaces is a fifth column of that row, the one collapsed line To decide draws under it
+	replaced := map[string]int{}
+	for _, d := range all {
+		if keep(d) && promo(d) && newer(newest[d.Service], d.Version) {
+			replaced[d.Service]++
+		}
+	}
 	var rows []Asked
 	for _, d := range all {
 		if !keep(d) || promo(d) && newer(newest[d.Service], d.Version) || paused[d.Service+"/"+d.Environment] {
 			continue
 		}
-		rows = append(rows, decisionAsk(in, d))
+		a := decisionAsk(in, d)
+		if n := replaced[d.Service]; n > 0 && promo(d) && d.Version == newest[d.Service] {
+			a.Row += " " + strconv.Itoa(n)
+			delete(replaced, d.Service)
+		}
+		rows = append(rows, a)
 	}
 	return rows, true, nil
 }
@@ -589,16 +603,13 @@ func keepsFirst(in Input, rows []Asked) []Asked {
 	return rows
 }
 
-// todoReview is the drafts the caller may publish, the installation ladder
-// proposal the caller may confirm and, when a repository in scope has a
-// contract and no CI run, the one CI step to add.
-func todoReview(in Input, s Scope) ([]Asked, bool, error) {
+// todoDrafts is To decide's drafts lane (#706 C8): the drafts the caller may publish, and, over everything or the caller's
+// own teams, the installation ladder proposal the caller may confirm and each preview they asked for that asks something
+// of them now. A repository with no CI step or a service found running is no decision: Home's next action says them.
+func todoDrafts(in Input, s Scope) ([]Asked, bool, error) {
 	rows, known, err := drafts(true)(in, s)
-	if !known {
-		return nil, false, err
-	}
-	if s.Service != "" { // one service's slice: the CI step is its repository's, on its own page
-		return rows, true, nil
+	if !known || s.Service != "" {
+		return rows, known, err
 	}
 	// the installation ladder proposal the caller may confirm is their own to-do (Confirm the new environment): listed
 	// over everything or over the caller's own teams, never a team's slice of somebody else
@@ -617,37 +628,7 @@ func todoReview(in Input, s Scope) ([]Asked, bool, error) {
 	if own && in.Live.Caller != nil && in.Live.Caller.User != "" {
 		rows = append(rows, previewRows(in.Q, in.Live.Caller.User)...)
 	}
-	// the CI step is listed when a repository in scope has no CI connected (todo.repositories)
-	noCI, err := repositoriesNoCI(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
-	if err != nil {
-		return nil, false, err
-	}
-	if len(noCI) > 0 { // a change to the caller's own team's repositories
-		rows = append(rows, ask(in, "review:ci", "mine", "edit"))
-	}
-	// R11-01: a service in scope Pacto found running with no contract is declared (services.inferred): one row,
-	// "review:found <n>", naming the service ("review:found 1 <key> <name>") when it is the only one, so its link opens
-	// that service's declare door and several open Home's found-running lens
-	found, err := servicesInferred(in.Q, Scope{Team: s.Team, Domain: s.Domain, Env: s.Env, Cluster: s.Cluster})
-	if err != nil {
-		return nil, false, err
-	}
-	if row := foundRow(in.Q, found); row != "" {
-		rows = append(rows, ask(in, row, "mine", "edit"))
-	}
 	return rows, true, nil
-}
-
-// foundRow is todo.review's row for the found-running services keys (see todoReview), "" for none.
-func foundRow(q *fleet.Query, keys []string) string {
-	if len(keys) == 0 {
-		return ""
-	}
-	if len(keys) > 1 {
-		return "review:found " + strconv.Itoa(len(keys))
-	}
-	// the key is the snapshot's own (services.inferred), so its record is there
-	return "review:found 1 " + keys[0] + " " + q.SnapshotForSerialization().Services[fleet.ServiceKey(keys[0])].Name
 }
 
 // previewSoon is how long before its end a preview asks its requester to publish or discard it (seconds).
@@ -692,39 +673,27 @@ func callersTeams(c *Caller, team string) bool {
 	return true
 }
 
-// todoAll is the sum of the parts: Decide, Fix and Review.
+// todoAll is To decide: its decisions and its drafts lane, the parts todo.view=sum adds up.
 func todoAll(in Input, s Scope) ([]Asked, bool, error) {
-	d, dk, err := todoDecide(in, s)
-	if err != nil {
-		return nil, false, err
-	}
-	f, _, err := todoFix(in, s)
-	if err != nil {
-		return nil, false, err
-	}
-	r, rk, err := todoReview(in, s)
-	if err != nil {
-		return nil, false, err
-	}
-	return slices.Concat(d, f, r), dk && rk, nil
+	return sumOf(in, s, todoDecide, todoDrafts)
 }
 
-// ownAll is the caller's To do: their Decide (the inbox's answer rule), Fix
-// and Review, the parts todo.own=sum adds up.
+// ownAll is the caller's To decide: their decisions (the inbox's answer rule) and drafts, the parts todo.own=sum adds up.
 func ownAll(in Input, s Scope) ([]Asked, bool, error) {
-	d, dk, err := ownDecide(in, s)
+	return sumOf(in, s, ownDecide, own(todoDrafts))
+}
+
+// sumOf is the rows of both parts, known when both are.
+func sumOf(in Input, s Scope, a, b func(Input, Scope) ([]Asked, bool, error)) ([]Asked, bool, error) {
+	x, xk, err := a(in, s)
 	if err != nil {
 		return nil, false, err
 	}
-	f, _, err := own(todoFix)(in, s)
+	y, yk, err := b(in, s)
 	if err != nil {
 		return nil, false, err
 	}
-	r, rk, err := own(todoReview)(in, s)
-	if err != nil {
-		return nil, false, err
-	}
-	return slices.Concat(d, f, r), dk && rk, nil
+	return slices.Concat(x, y), xk && yk, nil
 }
 
 // own is f over the caller's own teams (a person-scoped lister, only ever asked for a known caller). R14-03 (RC02): a

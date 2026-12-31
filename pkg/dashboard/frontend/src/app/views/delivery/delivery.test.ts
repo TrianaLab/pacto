@@ -580,25 +580,26 @@ describe('Delivery pages', () => {
   // each test serves its own facts: a serveFacts spy never outlives the test that set it
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; vi.restoreAllMocks(); });
 
-  it('r4 C1, R11-01: To decide lists the served rows in its stated order (DECIDE_ORDER) and marks the decision a newer version replaced', async () => {
-    const d = (svc: string, ver: string, env: string) => ({ key: `${env}/${svc}-${ver}`, svc, ver, env, type: 'delivery.pacto.trianalab.io/promote', title: `${svc} ${ver}`, why: 'Waiting for a person.', href: '#/x', acts: [['approve:x', 'Approve']] as [string, string][] });
-    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [d('payments-webhooks', '1.8.0', 'prod'), d('payments-service', '2.2.0', 'prod'), d('payments-webhooks', '1.9.0', 'test')], drafts: [], ciGap: null, decideRows: asRows('prod/payments-service-2.2.0 payments-service 2.2.0 prod', 'test/payments-webhooks-1.9.0 payments-webhooks 1.9.0 test'), mine: new Set(['payments-webhooks@1.9.0']) });
-    try {
-      // the count is the served todo.decide (pkg/facts: a replaced promotion counts nothing), as GET /api/facts answers it
-      serveFacts({ 'todo.decide': { total: 2, known: true, rows: ['prod/payments-service-2.2.0', 'test/payments-webhooks-1.9.0'], unit: 'decision' } });
-      app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
-      await settle();
-      // R11-01: the list is todo.decide's rows (its set and count), read in the order the page states (DECIDE_ORDER, inDecideOrder):
-      // the reader's own change first; the replaced decision follows the newer one it names
-      expect([...document.querySelectorAll('#todo-rail .mq-t')].map((a) => a.textContent)).toEqual(['payments-webhooks 1.9.0', 'payments-webhooks 1.8.0', 'payments-service 2.2.0']);
-      expect(document.querySelector('#todo-rail [data-newer]')!.textContent).toBe('Replaced by 1.9.0, which ships its changes too: no separate approval needed');
-      // cold test 17 C16: the replaced decision is listed and never counted, so the count agrees with the badge
-      expect(document.querySelector('#todo-rail #mq-n'), 'the decide list counts nothing').toBeNull();
-      expect(document.querySelectorAll('#todo-rail [data-mq-review]').length).toBe(2);
-    } finally { att.input = null; }
+  // #706 B8: every published service no Stage delivers yet is one line plus one chip with its one deliver step; one no
+  // ladder places links to the Path to production. #706 4.1: Delivery draws no To decide list, only a link to Home
+  it('lists Not delivered yet with one deliver step each, at scale, and links to To decide on Home with no number', async () => {
+    const rows = Array.from({ length: 3000 }, (_, i) => `svc-${i}-${'long-name-'.repeat(6)}\t1.${i}.0\t${i % 10 ? 'test' : ''}\tsha256:${String(i).padStart(64, '0')}`);
+    serveFacts({ 'services.undelivered': { total: 3000, known: true, rows, unit: 'service' } });
+    app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
+    await settle();
+    const shown = [...document.querySelectorAll('#dl-undelivered [data-undelivered]')];
+    expect(shown.length, 'a page of rows, never 3000 drawn whole').toBeGreaterThan(0);
+    expect(shown.length).toBeLessThan(100);
+    for (const li of shown) expect(li.querySelectorAll('.chip').length, 'one line plus one chip').toBe(1);
+    const first = shown[0] as HTMLElement;
+    expect(first.querySelector('[data-deliver]') ?? first.querySelector('[data-place]')).not.toBeNull();
+    expect(document.querySelector('[data-deliver-env="test"]')!.textContent).toBe('Deliver to test');
+    expect(document.querySelector('#todo-rail, #me-queue'), 'no list of decisions on Delivery').toBeNull();
+    const home = document.querySelector('[data-todo-home] a')!;
+    expect([home.getAttribute('href'), /\d/.test(home.textContent ?? '')]).toEqual(['#/', false]);
   });
 
-  it('draws Now in order: To decide beside the ladders live, then Moving now, gates on their steps and chips', async () => {
+  it('draws Now in order: the ladders live, Not delivered yet, then Moving now, gates on their steps and chips', async () => {
     // the served row is the decision's operation (namespace/name, then its service, version and environment)
     // (round 3, items 7 and 9) Moving now is the served delivery.moving and its rows; the ladders heading the served ladders;
     // a step's gates the served ladder.checks
@@ -608,11 +609,9 @@ describe('Delivery pages', () => {
       'ladder.checks|||||dev → staging → prod/staging>prod': { total: 2, known: true, rows: [gr('readiness', 'clear'), gr('person', 'unknown')], unit: 'gate' } });
     app = mount(DlvNow, { target: document.body, props: { M: modelOf(ENV, INBOX), route: route('/delivery') } });
     await settleFacts();
-    expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['mq-h', 'lm-h', 'nm-h']);
-    expect(document.querySelector('#mq-h')!.textContent).toMatch(/^To decide\b/);
-    // each row links to its decision page, where Approve and Reject are (flow audit C2, D7)
-    expect(document.querySelector('#todo-rail [data-act]')).toBeNull();
-    expect([...document.querySelectorAll('#todo-rail [data-mq-review]')].map((b) => b.textContent)).toEqual(['Review']);
+    expect([...document.querySelectorAll('main h2, body > h2, section > h2, aside > h2, .lm-top h2')].map((h) => h.id).filter(Boolean)).toEqual(['lm-h', 'nd-h', 'nm-h']);
+    // #706 4.1: To decide is Home's; Delivery links there
+    expect(document.querySelector('[data-todo-home] a')!.getAttribute('href')).toBe('#/');
     expect(document.querySelector('#dl-moving')!.textContent).toContain('orders-service 2.0.0 → staging');
     expect(document.querySelector('#lm-h')!.textContent).toBe('Ladders'); // one figure, one place: Build counts the ladders
     expect(document.querySelector('.lm-def')!.textContent).toBe('Edit ladders in Build');
@@ -633,8 +632,6 @@ describe('Delivery pages', () => {
     expect([...document.querySelectorAll('[data-edge="staging>prod"]:not(.mt-sfold) .lm-g')].map((g) => (g as HTMLElement).dataset.gate)).toEqual(['prod|readiness|staging', 'prod|person|staging']);
     expect(document.querySelector('[data-env="prod"] .lm-park [data-tok="payments-service@1.5.0"][data-from="staging"]')!.className).toBe('tk tk-waiting you');
     expect(document.querySelector('[data-env="staging"] .lm-tks [data-tok="orders-service@2.0.0"] .tk-p i')!.getAttribute('style')).toBe('inline-size: 33%;');
-    expect(document.querySelectorAll('#todo-rail [data-mq-review]').length).toBe(1);
-    expect(document.querySelector('#todo-rail [data-mq-review="pay/payments-promote-2"]')!.className).toBe('btn sm primary');
     expect(document.querySelector('[data-env="temporary"] .lm-nc')!.textContent).toBe('2');
     expect(document.querySelector('.pself summary')!.textContent).toBe('pacto-systemPacto itself · 5.0.0 applied'); // the fold lists its services, its line counts none
     // read-only: no field, select or removal anywhere on the page (the tabs' own section picker, kit/Tabs, navigates)
@@ -698,14 +695,11 @@ describe('Delivery pages', () => {
     // answer a test before it left, nor a real request racing settle (an unknown To decide with items draws them under its
     // unknown figure)
     serveFacts({});
-    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], ciGap: null, mine: new Set<string>() });
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [], drafts: [], mine: new Set<string>() });
     try {
       app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, completeness: 'partial', hiddenClusters: 2 }, null), route: route('/delivery') } });
       await settle();
       expect(document.querySelector('.callout.warn')!.textContent).toBe('This answer is partial: 2 clusters you cannot read. A change missing here is unknown, not absent.');
-      // R12-02: the To decide this test serves no fact for reads unknown, never "Nothing to decide"
-      expect(document.querySelector('#todo-rail')!.textContent).toContain('How many wait is unknown');
-      expect(document.querySelector('#todo-rail')!.textContent).not.toContain('Nothing to decide.');
     } finally { att.input = null; }
   });
 
@@ -883,7 +877,7 @@ describe('Delivery pages', () => {
   // offers no Approve and says its pause in the server's sentence
   it('says what the next promotion waits for from the server\'s step, and a paused step offers no Approve', async () => {
     const d = { key: 'pay/payments-promote-2', svc: 'payments-service', ver: '1.5.0', env: 'prod', type: 'delivery.pacto.trianalab.io/promote', title: 'payments-service 1.5.0', why: 'Waiting for a person.', href: '#/delivery/decisions/pay/payments-promote-2', acts: [['approve:pay/payments-promote-2', 'Approve']] };
-    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [d] as never, drafts: [], ciGap: null, mine: new Set<string>() });
+    att.input = servedAll({ agent: false, label: 'x', findings: [], waits: [], decisions: [d] as never, drafts: [], mine: new Set<string>() }); att.acted = [];
     try {
       app = mount(ViewStage, { target: document.body, props: { S: stageOf('payments-service', 'prod', ENV, null, PAY_PROD), steps: [STEP], route: route('/stages/payments-service/prod') } });
       await settle();

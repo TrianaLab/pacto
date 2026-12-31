@@ -55,8 +55,8 @@ test.describe('flow audit L3', () => {
 
   // R7-07 (RC50): the reason is typed in Reject's confirm step, which says it back before the decision is signed
   test('[UC-APPROVE] edge: Reject takes a reason in its confirm step, and the rail only opens the decision page (C13, C2, R7-07)', async ({ page }) => {
-    await open(page, '#/delivery');
-    const row = view(page).locator('#todo-rail .mq-i').first();
+    await open(page, '#/');
+    const row = view(page).locator('#me-queue .mq-i').first();
     await expect(row.locator('[data-act]'), 'no Approve dialog over the rail').toHaveCount(0);
     await row.locator('[data-mq-review]').click();
     await settled(page);

@@ -193,6 +193,7 @@
  "services.noRepository",
  "services.problem",
  "services.staged",
+ "services.undelivered",
  "services.unowned",
  "services.warning",
  "settings.gated",
@@ -234,13 +235,12 @@
  "team.unknownDependencies",
  "teams.attention",
  "todo.decide",
+ "todo.drafts",
  "todo.fix",
  "todo.own",
  "todo.own.decide",
- "todo.own.fix",
- "todo.own.review",
+ "todo.own.drafts",
  "todo.repositories",
- "todo.review",
  "todo.view",
  "touched.byRelation"
 ]

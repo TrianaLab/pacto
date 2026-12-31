@@ -14,10 +14,9 @@ import { SAYS } from './facts.says.ts';
 import { REGISTRY, type FactDef } from './facts.registry.ts';
 import { fromWire, factSaid } from './fact.svelte.ts';
 import { plural } from '../../lib/format.ts';
-import { att, attentionOf, decisionsOf, draftsOf, type AttInput } from './attention.svelte.ts';
+import { att, attentionOf, type AttInput } from './attention.svelte.ts';
 import { serveFacts, settle } from './facts.testkit.ts';
 import { resetCore } from './core.ts';
-import { draftHref } from './api/drafts.ts';
 import { servedAll } from '../../test-served.ts';
 
 type Key = keyof typeof SAYS;
@@ -65,23 +64,17 @@ describe('a figure of a population key names its population', () => {
     expect(put(LensBanner as never, { lens: 'problems' }).textContent).toContain(`Showing ${SAYS['services.problem'][1]}`);
   });
 
-  // the To do: its Fix heading, its Show all, and the sum, for a reader who may fix and for a view-only one
-  for (const viewOnly of [false, true]) it(`the To do names its Fix population${viewOnly ? ' for a view-only reader' : ''}`, async () => {
+  // #706 C8: a problem is no decision, so To decide draws no Fix figure; the Home headline of a view-only reader names the
+  // open problems their owners fix in that population's words
+  it('the Home headline names the open problems for a view-only reader, and To decide no Fix figure', async () => {
     const svcs = Array.from({ length: 8 }, (_, i) => `svc-${i}`);
     const findings = svcs.map((s) => ({ fixKey: `checks:${s}:readiness`, code: 'X', category: 'readiness', severity: 'error', service: s, summary: 'low', entity: { key: `service:${s}`, kind: 'service', label: s, owner: 'payments' } }));
-    const ops = [{ namespace: 'prod', name: 'op-0', service: 'svc-0', stage: 'svc-0', toVersion: '1.0.0', type: 'delivery.pacto.trianalab.io/promote', mayDecide: true }];
-    const drafts = [{ id: 'd-0', kind: 'service', name: 'svc-0', author: 'claude', actorClass: 'agent', intentDigest: 'sha256:a', createdAt: '', expiresAt: '' }];
-    const i: AttInput = servedAll({ agent: false, label: 'the payments team', findings: findings as never, waits: [], decisions: decisionsOf({ decisions: ops as never }, null, () => 'prod'), drafts: draftsOf({ drafts } as never, draftHref), ciGap: null });
+    const i: AttInput = servedAll({ agent: false, label: 'the payments team', findings: findings as never, waits: [], decisions: [], drafts: [] });
     const fixRows = findings.map((f) => f.fixKey);
-    const served = { 'todo.fix': viewOnly ? 0 : 37, 'problems.open': 23 };
-    serveFacts({ 'todo.fix': { total: served['todo.fix'], known: true, rows: viewOnly ? [] : fixRows, unit: 'problem' }, 'problems.open': { total: 23, known: true, rows: fixRows, unit: 'problem' }, 'todo.decide': { total: 2, known: true, rows: ['prod/op-0 svc-0 1.0.0 prod'], unit: 'decision' }, 'todo.review': { total: 3, known: true, rows: ['d-0'], unit: 'review' }, 'todo.view': { total: viewOnly ? 0 : 42, known: true, rows: [], unit: 'to-do' } });
-    const model = attentionOf({ ...i, ...(viewOnly ? { viewOnly: true } : {}) });
-    const d = put(TodoRail as never, { model, probs: [] });
+    serveFacts({ 'todo.fix': { total: 0, known: true, rows: [], unit: 'problem' }, 'problems.open': { total: 23, known: true, rows: fixRows, unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.drafts': { total: 0, known: true, rows: [], unit: 'draft' }, 'todo.view': { total: 0, known: true, rows: [], unit: 'to-do' } });
+    const d = put(TodoRail as never, { model: attentionOf({ ...i, viewOnly: true }) });
     await settle();
-    expect(d.querySelector('#mq-fix')!.textContent).toContain(viewOnly ? words('problems.open', 23) : words('todo.fix', 37));
-    expect(unworded(d.textContent ?? '', viewOnly ? { 'problems.open': 23 } : served), 'a Fix figure without its population words').toEqual([]);
-    // the Home headline: a view-only reader reads the open problems their owners fix
-    if (!viewOnly) return;
+    expect(d.querySelector('#mq-fix')).toBeNull();
     att.input = { ...i, viewOnly: true };
     const h = put(HomeLead as never, {});
     await settle();

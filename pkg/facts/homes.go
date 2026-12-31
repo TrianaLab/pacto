@@ -20,6 +20,8 @@ var homeOf = map[string]string{
 	// the reader's to-dos and the fleet map's populations: Home
 	"todo":              "#/",
 	"todo.repositories": "#/",
+	// #706 B8: Not delivered yet is Delivery's
+	"services.undelivered": "#/delivery",
 	// fleet size is Metrics' (spec #706 4.1: Metrics is the home of fleet size, match and completeness); the populations
 	// the map draws stay Home's
 	"services":              "#/metrics",

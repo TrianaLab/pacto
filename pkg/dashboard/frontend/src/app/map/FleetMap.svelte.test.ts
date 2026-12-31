@@ -37,7 +37,7 @@ beforeEach(() => {
   resetCore(); att.input = null; att.acted = [];
   vi.spyOn(api, 'fleetAttention').mockResolvedValue({ items: [item('payments-0'), item('cart', 'warning')] } as never);
   // the served To do the queue lists (RC02): both problems are the reader's to fix
-  serveFacts({ 'todo.fix': { total: 2, known: true, rows: ['range:payments-0', 'range:cart'], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.review': { total: 0, known: true, rows: [], unit: 'review' } });
+  serveFacts({ 'todo.fix': { total: 2, known: true, rows: ['range:payments-0', 'range:cart'], unit: 'problem' }, 'todo.decide': { total: 0, known: true, rows: [], unit: 'decision' }, 'todo.drafts': { total: 0, known: true, rows: [], unit: 'draft' } });
 });
 afterEach(() => { done(); exitFocus(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -120,33 +120,22 @@ describe('the fleet view', () => {
     await vi.waitFor(() => expect(location.hash).toBe('#/services/payments-0'));
   });
 
-  it('lists the problems of the whole fleet; a selected node filters the list to it and offers its page', async () => {
+  // #706 C8: the rail beside the map is To decide (no Fix list); a node selected on the map narrows it and offers its page
+  it('a selected node narrows To decide to it and offers its page', async () => {
     const { target } = await mountView();
-    await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(expect.arrayContaining(['payments-0', 'cart'])));
+    await vi.waitFor(() => expect(target.querySelector('#me-queue')).not.toBeNull());
     setFocus(model('payments-0') as never);
     flushSync();
-    await vi.waitFor(() => expect(names(target, '#me-queue .mq-t b')).toEqual(['payments-0']));
     expect(target.querySelector('#mapwrap')?.getAttribute('data-focus')).toBe('payments-0');
     expect(target.querySelector('.graph > .iso-stage')).not.toBeNull();
     const pick = target.querySelector('[data-mq-pick]')!;
-    // R12: the picked node's count and Home's total are the served todo.* (pkg/facts), still being read here (…, never unknown
-    // while on its way): never a client count
-    expect(pick.textContent).toContain('payments-0 · … of the …');
     expect(pick.querySelector('a[data-open]')?.textContent).toBe('Open payments-0');
     expect(pick.querySelector('a[data-open]')?.getAttribute('href')).toBe('#/services/payments-0');
+    expect(target.querySelector('#mq-fix'), 'a problem is no decision').toBeNull();
     (pick.querySelector('[data-back]') as HTMLElement).click();
     flushSync();
     expect(focus.S).toBeNull();
     expect(target.querySelector('[data-mq-pick]')).toBeNull();
-  });
-
-  it('moving through the list lights a service and never swaps the drawing', async () => {
-    const { target } = await mountView();
-    await vi.waitFor(() => expect(target.querySelector('#me-queue .mq-i[data-mq="1"] a')).not.toBeNull());
-    (target.querySelector('#me-queue .mq-i[data-mq="1"] a') as HTMLElement).dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
-    await tick();
-    expect(focus.S).toBeNull();
-    expect(vi.mocked(loadFocus)).not.toHaveBeenCalled();
   });
 
   it('leaving a focus clears ?focus= and brings the 2D map back', async () => {

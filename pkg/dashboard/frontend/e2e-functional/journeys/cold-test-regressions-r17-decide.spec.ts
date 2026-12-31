@@ -21,8 +21,8 @@ test.describe('cold test round 17: gates and decisions', () => {
     await publishes(page, d.locator('[data-cf-publish]'));
     await expect(view(page).locator('[data-cf-result="Published"]')).toBeVisible({ timeout: 30_000 });
     const ver = (await view(page).locator('[data-cf-result]').innerText()).match(/payments-webhooks (\d+\.\d+\.\d+)/)![1];
-    await expect.poll(async () => { await open(page, '#/delivery'); return view(page).locator('#todo-rail .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
-    await view(page).locator('#todo-rail .mq-main').first().click();
+    await expect.poll(async () => { await open(page, '#/'); return view(page).locator('#me-queue .mq-main').first().innerText(); }, { timeout: 60_000 }).toContain(`payments-webhooks ${ver} to test`);
+    await view(page).locator('#me-queue .mq-main').first().click();
     await view(page).locator('.ph [data-act^="approve:"]').click();
     const dlg = page.locator('#dlg-root');
     await acceptGates(dlg);

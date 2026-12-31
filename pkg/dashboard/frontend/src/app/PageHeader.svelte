@@ -15,7 +15,7 @@
   // while reading
   export function nextStep<T extends Step>(items: readonly T[], o: { decideRead: boolean; fixOk?: (x: T) => boolean }): T | null | undefined {
     const s = headStep(items, o);
-    return s === null ? items.find((x) => x.group === 'review') ?? null : s;
+    return s === null ? items.find((x) => x.group === 'drafts') ?? null : s;
   }
 </script>
 
