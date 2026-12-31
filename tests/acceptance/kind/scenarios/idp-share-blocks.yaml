@@ -150,12 +150,15 @@ templates:
 macros:
   # codes ref trust values want: pacto block plan refuses values filling the
   # block ref with exactly the codes want, read under the trust file trust.
+  # The values check (--block) runs before the planner; a plan whose values
+  # pass reaches the service planner, which refuses a new service with no
+  # start at path start, so the values' codes are every refusal but that one.
   codes:
     - platformJQ:
         pacto: [block, plan, service/orders, --block, "${ref}", --values-json, "${values}", --registry, "${REG_HOST}/acme",
           --trust-file, "${trust}", --trusted-root, "${ROOTS}", -o, json]
         anyExit: true
-        filter: '[.refusals[]?.code] | join(",") == $$w'
+        filter: '[.refusals[]? | select(.path != "start") | .code] | join(",") == $$w'
         args: {w: "${want}"}
       because: pacto block plan of ${values} under ${trust} refuses exactly "${want}"
   # plan-b-codes overlay want because: pacto block plan in B, with its
