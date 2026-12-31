@@ -2848,7 +2848,7 @@
         "path": "values.target",
         "message": "The field values.target names a target this offering does not list: use one of in-cluster, prod-eu.",
         "closest": "prod-eu",
-        "cli": "pick a target the offering lists: pacto block get \u003coffering\u003e --detail schema shows them",
+        "cli": "pick a target the offering lists; its targets: pacto block get \u003coffering\u003e --detail schema",
         "mcp": "pacto_block_get {\"ref\":\"\u003coffering\u003e\",\"detail\":\"schema\"}, which lists the targets"
       }
     ]
