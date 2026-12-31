@@ -67,15 +67,16 @@ func fixItems(p *Plan, r Row) []fixItem {
 }
 
 // refusalTool is the MCP tool the catalog names for f and, for a code only
-// a person clears (an unknown vulnerability gate, say), that it waits for
-// one; "" when the catalog names neither.
+// a person clears (an unknown vulnerability gate, say), the person the
+// catalog names for it (refusal.Owner, never "the owner"); "" when the
+// catalog names neither.
 func refusalTool(f refusal.Refusal) string {
 	var t string
 	if f.MCP != "" {
 		t = ". Over MCP: " + f.MCP
 	}
-	if e, ok := refusal.Lookup(f.Code); ok && e.Person {
-		t += ". Only a person clears it: ask the owner of " + cmp.Or(f.Subject, "the service")
+	if owner := refusal.Owner(f.Code); owner != "" {
+		t += ". Only " + owner + " clears it"
 	}
 	return t
 }

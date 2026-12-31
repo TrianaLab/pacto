@@ -29,7 +29,7 @@ func TestFixPromptOnlyWhenActionNeeded(t *testing.T) {
 		}, "Fix VulnerabilityBlocksPromotion at payments: CVE-2026-1 critical in openssl 3.0.1. Next: publish a version with the fixed package or attach a VEX statement that covers it. Over MCP: pacto_fleet_affected"},
 		"vulnerabilityUnknown": {&Plan{}, func(r *Row) {
 			r.Refusals = []refusal.Refusal{*refusal.New(refusal.VulnerabilityUnknown, "images", "no SBOM")}
-		}, "Fix VulnerabilityUnknown: no SBOM. Next: pacto ci scan <bundle-ref>, or a person accepts the unknown. Over MCP: pacto_delivery_explain. Only a person clears it: ask the owner of the service"},
+		}, "Fix VulnerabilityUnknown: no SBOM. Next: pacto ci scan <bundle-ref>, or " + refusal.StageApprover + " accepts the unknown. Over MCP: pacto_delivery_explain. Only " + refusal.StageApprover + " clears it"},
 		"readiness":       {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{After: new(60), Min: new(70)} }, "Raise readiness from 60 to the minimum 70."},
 		"readinessUnread": {&Plan{}, func(r *Row) { r.Readiness = &ReadinessDelta{Min: new(70)} }, "Readiness is unknown against the minimum 70."},
 		"compliance":      {&Plan{}, func(r *Row) { r.Compliance = ComplianceUnknown }, "Compliance reads unknown"},
@@ -46,6 +46,22 @@ func TestFixPromptOnlyWhenActionNeeded(t *testing.T) {
 		body := RenderComment(c.p, o).Body
 		if strings.Count(body, "Fix it with an agent") != 1 || !strings.Contains(body, c.want) {
 			t.Errorf("%s:\n%s", name, body)
+		}
+	}
+}
+
+// TestFixPromptNamesEachPersonCodesOwner (product review #706, C6): for
+// every code only a person clears, the comment's fix prompt names the
+// person the catalog names (refusal.Owner) and never "the owner".
+func TestFixPromptNamesEachPersonCodesOwner(t *testing.T) {
+	for _, e := range refusal.Catalog() {
+		if !e.Person {
+			continue
+		}
+		r := Row{Service: "s", Dir: "s", Changed: "yes", Impact: Impact{Gate: impact.GateClear}, Refusals: []refusal.Refusal{{Code: e.Code, Subject: "payments", Message: "m", CLI: e.Next, MCP: e.MCP}}}
+		body := RenderComment(&Plan{Rows: []Row{r}}, commentOpts).Body
+		if e.Owner == "" || !strings.Contains(body, "Only "+e.Owner+" clears it") || strings.Contains(body, "the owner of") {
+			t.Errorf("%s (owner %q):\n%s", e.Code, e.Owner, body)
 		}
 	}
 }
