@@ -183,7 +183,7 @@ func New(version string, a Authoring, m Modes) (*mcpsdk.Server, error) {
 	}
 	registerFeedback(server, version, state.feedback, m.Feedback)
 	registerCapabilitiesTool(server, a, m)
-	finishServer(server)
+	finishServer(server, withheldFrom(a, m))
 	return server, nil
 }
 

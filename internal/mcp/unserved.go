@@ -33,24 +33,48 @@ func IsStub(t *mcpsdk.Tool) bool {
 }
 
 // finishServer is the last step of every server: it lists every tool the
-// server does not serve (registerUnserved) and renders each session's
-// instructions from what it serves (sessionInstructions).
-func finishServer(server *mcpsdk.Server) {
-	registerUnserved(server)
+// server does not serve and withheld does not withhold (registerUnserved)
+// and renders each session's instructions from what it serves
+// (sessionInstructions).
+func finishServer(server *mcpsdk.Server, withheld func(string) bool) {
+	registerUnserved(server, withheld)
 	server.AddReceivingMiddleware(sessionInstructions)
+}
+
+// stdioAuthoring are the Contract files tools that write or read files
+// beside the agent: registerTools serves them over stdio only.
+var stdioAuthoring = []string{"pacto_edit", "pacto_check", "pacto_ci_init"}
+
+// deliveryWrites are the delivery tools registerDeliveryWrites serves a
+// caller whose delivery review gives writes.
+var deliveryWrites = []string{"pacto_delivery_operation_propose", "pacto_delivery_cancel"}
+
+// withheldFrom is the one rule for what no pacto mcp the caller of a and m
+// can reach serves them, so no stub lists it (product review #706, W7b): a
+// stub names a tool another pacto mcp serves this caller, and an HTTP
+// server's caller cannot restart it into a stdio server that writes files
+// beside them, nor is a caller whose review gives no writes (a person,
+// ?scope=read-only, a fleet-only token) served a delivery write by any
+// server. A person's tools/list therefore names no write tool.
+func withheldFrom(a Authoring, m Modes) func(string) bool {
+	noWrites := m.DeliveryHidden || m.Delivery != nil && !m.Delivery.Writes
+	return func(tool string) bool {
+		return a.Remote && slices.Contains(stdioAuthoring, tool) || noWrites && slices.Contains(deliveryWrites, tool)
+	}
 }
 
 // registerUnserved lists every tasks.Families tool server did not register
 // as a stub (product review #706, B3): every server lists every tool, so an
 // agent knows each exists, and a call answers ToolNotServed with the
-// server that serves it (servingCommand). No mode exempts a tool: a tool
+// server that serves it (servingCommand), but withheld (withheldFrom)
+// names a tool no server serves this caller. No mode exempts a tool: a tool
 // another tool of the same pacto mcp flags is served beside is still a
 // stub here, since its restart command serves it.
-func registerUnserved(server *mcpsdk.Server) {
+func registerUnserved(server *mcpsdk.Server, withheld func(string) bool) {
 	reg := registeredOn(server)
 	for _, f := range tasks.Families {
 		for _, name := range f.Tools {
-			if reg(name) {
+			if reg(name) || withheld(name) {
 				continue
 			}
 			server.AddTool(stub(name, "Not served here: a call answers which pacto mcp serves it.", notServedKey, servingCommand(name)),

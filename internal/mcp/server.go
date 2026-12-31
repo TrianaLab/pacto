@@ -123,7 +123,7 @@ func newBareServer(version string, opts mcpsdk.ServerOptions) *mcpsdk.Server {
 //
 // opts is what the edit adds about who it affects and the steps after it.
 func registerTools(server *mcpsdk.Server, a Authoring, opts EditOptions) {
-	if !a.Remote {
+	if !a.Remote { // stdioAuthoring
 		addTool(server, editTool(), editHandler(a.Validate, opts))
 		addTool(server, checkTool(), checkHandler(a.Validate))
 		addTool(server, ciInitTool(), ciInitHandler(a.Build))

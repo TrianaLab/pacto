@@ -67,7 +67,7 @@ func NewCatalogServer(version string, cat *catalog.Catalog) *mcpsdk.Server {
 	// a server of its own that serves discovery and nothing else
 	// (tasks.OwnServers): every other tool is a stub that only answers
 	// which pacto mcp serves it
-	finishServer(server)
+	finishServer(server, withheldFrom(Authoring{}, Modes{}))
 	return server
 }
 

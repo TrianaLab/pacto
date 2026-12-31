@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,8 +14,8 @@ import (
 )
 
 // TestEveryFamilyToolIsListed (product review #706, B3): every server shape
-// lists every tasks.Families tool, served or a stub; no shape and no mode
-// is exempt. A stub's call answers ToolNotServed with the pacto mcp that
+// lists every tasks.Families tool, served or a stub, but one withheldFrom
+// withholds from its caller; no shape and no mode is exempt. A stub's call answers ToolNotServed with the pacto mcp that
 // serves it, or, for a governed caller, ToolNotGranted.
 func TestEveryFamilyToolIsListed(t *testing.T) {
 	for name, server := range everyShape(t) {
@@ -30,7 +31,9 @@ func TestEveryFamilyToolIsListed(t *testing.T) {
 			for _, tool := range f.Tools {
 				tl := tools[tool]
 				if tl == nil {
-					t.Errorf("%s: tools/list lacks %s", name, tool)
+					if !slices.Contains(stdioAuthoring, tool) && !slices.Contains(deliveryWrites, tool) {
+						t.Errorf("%s: tools/list lacks %s", name, tool)
+					}
 					continue
 				}
 				if !IsStub(tl) {
@@ -235,4 +238,41 @@ func TestEveryPromptIsPrefixed(t *testing.T) {
 func isTool(name string) bool {
 	_, ok := tasks.FamilyOf(name)
 	return ok
+}
+
+// TestNoServerStubsAToolItWithholds (product review #706, W7b): a stub
+// names a tool another pacto mcp serves the caller. An HTTP server lists no
+// stdio authoring tool and a caller its review gives no delivery writes (a
+// person, ?scope=read-only, a fleet-only token) lists no delivery write,
+// served or stub; an agent with writes is served each. deliveryWrites is
+// what registerDeliveryWrites registers, and stdioAuthoring what
+// registerTools serves over stdio only.
+func TestNoServerStubsAToolItWithholds(t *testing.T) {
+	list := func(a Authoring, m Modes) map[string]*mcpsdk.Tool {
+		out := map[string]*mcpsdk.Tool{}
+		for tl, err := range catalogSession(t, mustNew("test", a, m)).Tools(context.Background(), nil) {
+			if err != nil {
+				t.Fatal(err)
+			}
+			out[tl.Name] = tl
+		}
+		return out
+	}
+	served := func(tools map[string]*mcpsdk.Tool, name string) bool { return tools[name] != nil && !IsStub(tools[name]) }
+	agent := list(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}})
+	for _, a := range []Authoring{{}, {Remote: true}} {
+		for _, m := range []Modes{{Delivery: &DeliveryMode{API: &stubDelivery{}}}, {DeliveryHidden: true}} {
+			person := list(a, m)
+			for _, tool := range deliveryWrites {
+				if !served(agent, tool) || person[tool] != nil {
+					t.Errorf("remote %v %+v: %s served to the agent %v, listed to the person %v", a.Remote, m, tool, served(agent, tool), person[tool] != nil)
+				}
+			}
+			for _, tool := range stdioAuthoring {
+				if a.Remote == (person[tool] != nil) || !a.Remote && !served(person, tool) {
+					t.Errorf("remote %v: %s listed %v", a.Remote, tool, person[tool] != nil)
+				}
+			}
+		}
+	}
 }

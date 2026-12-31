@@ -111,6 +111,6 @@ func NewPublishServer(version string, run PublishFunc, a Authoring) *mcpsdk.Serv
 		}
 		return resultOrError(res, err)
 	})
-	finishServer(server)
+	finishServer(server, withheldFrom(a, m))
 	return server
 }
