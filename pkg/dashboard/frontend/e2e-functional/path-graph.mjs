@@ -198,17 +198,7 @@ async function walk(B, seed, mode) {
   const SOFT = !early; // before the data settles is a cold start: a fresh document every time
   // a walker: one page with its own start state; PG_WALKERS of them take the walk's edges from one queue, so a big flow
   // runs on as many pages as the part gives it
-  const walker = async () => { let p = prof(await B.page({ live })); let start = null;
-  // a write leaves this page's engine no longer the seed's, so its next replay needs a fresh document (18 to 24 s to boot on a
-  // runner; 223 of them in one builder part): a walker that wrote swaps in a spare document booted at the seed in the
-  // background, and boots the next one while the runner has a core to spare (its load under its cores: a Path to production
-  // walk, CPU-bound, took fewer edges with spares booting beside it, a builder walk 20% more). An early walk never does: a
-  // spare has settled, and an early edge is taken before the data settles. The spare is the fresh document the replay would
-  // open, opened sooner
-  let spare = null;
-  const boot = () => { const sp = (async () => { const q = await B.page({ live }); await q.open(seed); return q; })(); sp.catch(() => {}); return sp; };
-  const refresh = async () => { if (early || !(await p.writes())) return; const q = spare && (await spare.catch(() => null)); spare = os.loadavg()[0] < os.cpus().length ? boot() : null; if (!q) return; const o = p; p = prof(q); tally('spare', 0); await o.close2().catch(() => {}); };
-  const close = async () => { await p.close2().catch(() => {}); const q = spare && (await spare.catch(() => null)); spare = null; await q?.close2().catch(() => {}); };
+  const walker = async () => { const p = prof(await B.page({ live })); let start = null;
   const replay = async (pth, fresh0 = false, slow = false) => { let fresh = fresh0 || !start || !SOFT;
     if (!fresh && (await p.writes())) { fresh = true; softMiss++; } /* the last walk wrote to the engine: its registry is no longer the seed's */
     if (!fresh) { await p.soft(seed); let s0 = await senseKeep(p).catch(() => null); if (s0 && s0.fp !== start) { await p.settle(); s0 = await stable(p); } /* a page that reads its data again after the reset: its start once it stands still */ if (!s0 || s0.fp !== start) { if (softMiss < 3) { const a = new Set(start.split('|')), b = new Set((s0?.fp ?? '').split('|')); lines.push(`${seed} | ${tag} | (soft reset) | the start differs: +${[...b].filter((x) => !a.has(x)).slice(0, 4).join(', ')} -${[...a].filter((x) => !b.has(x)).slice(0, 4).join(', ')}`.slice(0, 400)); } fresh = true; softMiss++; } else softHit++; }
@@ -236,12 +226,12 @@ async function walk(B, seed, mode) {
     if (await p.writes()) await p.open(e.hash); else await p.soft(e.hash);
     let s = await senseKeep(p).catch(() => null); if (!s || s.sig !== e.sig) { await p.settle(); s = await stable(p); }
     if (s && s.sig === e.sig) { j.hit++; return s; } j.miss++; return null; };
-  return { get p() { return p; }, replay, seen, jump, refresh, close, here: null, at: null }; };
+  return { p, replay, seen, jump, here: null, at: null }; };
   const w0 = await walker();
   try {
     if (!(await w0.replay([]))) throw new Error('the seed did not open');
     await w0.seen(await senseKeep(w0.p), []);
-    const step = async (w, e) => { const { replay, seen } = w; let p = w.p; let { a } = e; const pth = e.path; let w2 = [...pth, a].map(desc).join(' > ');
+    const step = async (w, e) => { const { p, replay, seen } = w; let { a } = e; const pth = e.path; let w2 = [...pth, a].map(desc).join(' > ');
       if (Date.now() > DEADLINE) { e.st = 'unvisited'; e.why = 'the part ran out of time'; return; }
       transitions++;
       const disabled = () => { e.st = 'taken'; // a disabled control is a leaf: it says why, or it fails
@@ -257,7 +247,6 @@ async function walk(B, seed, mode) {
       // missing ("the replay did not reach the control", 82 and 113 edges of two parts, each after two fresh documents)
       const atHere = w.here === PK(pth) && !!w.at; w.here = null; let base = pth; const at = w.at; w.at = null;
       if (atHere) { const s = await senseKeep(p).catch(() => null); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = at; reused++; } }
-      if (!b) { await w.refresh(); p = w.p; }
       if (!b && SOFT && pth.length && e.hash !== seed) { const s = await w.jump(e); if (s && has(s, a, true) && drawnAs(s, a)) { b = s; base = [{ kind: 'goto', key: 'goto', nth: 0, hash: e.hash, label: e.hash }]; jumped++; } }
       // a replay that lost a control on its path gets a fresh document, then a fresh one whose steps each settle; then the
       // edge is unvisited, never left todo
@@ -312,14 +301,14 @@ async function walk(B, seed, mode) {
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
     const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } if (peers.length > 1) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && owns(x)); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
     await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); tally('idle', 100); } }));
-    for (const w of ws) await w.close();
+    for (const w of ws) await w.p.close2();
     // the proof that an alike control's copies are one edge: its first and its last copy reach the same signature
     for (const l of mine.filter((x) => x.alike)) { const f = l.alike.of, same = f.out && l.out && (f.settled && l.settled ? f.settled === l.settled : f.out.replace(/ #\d+/g, '') === l.out.replace(/ #\d+/g, '')); /* the state each copy settles on: a placed service's panel opens once its read answers, sooner for one read before */
       lines.push(`${seed} | ${tag} | (alike) | ${l.a.label}: ${l.alike.copies} copies at ${l.sig}, the first and the last ${same ? 'reach the same signature: one edge' : `differ (${f.settled ?? f.out} / ${l.settled ?? l.out})`}`);
       if (!same && f.st === 'taken' && l.st === 'taken') F(`(alike) @ ${l.hash}`, `the copies of "${l.a.label}" reach different states, so they are not one edge`); }
   } catch (err) { F('(walk)', `${seed} ${tag}: crashed ${err.message.split('\n')[0].slice(0, 120)}`); for (const e of mine) if (e.st === 'todo') { e.st = 'unvisited'; e.why = 'the walk crashed'; } }
   lines.push(`${seed} | ${tag} | (summary) | ${mine.length} edges on ${states} states · soft resets ${softHit} reached the start, ${softMiss} did not (a fresh document instead) · ${reused} edges taken where the page stood, ${jumped} on the state opened by its address, with no replay (${[...jumps.values()].reduce((m, j) => m + j.miss, 0)} openings missed its signature) · busiest signature brought new controls ${Math.max(0, ...sigCount.values())} times (bound ${SIG_BOUND})`);
-  await w0.close();
+  await w0.p.close2().catch(() => {});
 }
 
 // ---- discovery: flow links on the hubs and on every seed's first screen ----
