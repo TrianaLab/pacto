@@ -400,78 +400,100 @@ func TestRenderNamesDroppedSteps(t *testing.T) {
 // each step keeps its number in the file.
 func TestWhenProperty(t *testing.T) {
 	const sch = `{"type":"object","properties":{"a":{"type":"string"},"b":{"type":"string"},"s":{"type":"string","writeOnly":true},"t":{"type":"string","writeOnly":true}}}`
-	conds := []string{"", "when=a", "when=!a", "when=b", "when=!b"}
-	secrets := []string{"", "s", "t"}
 	rng := rand.New(rand.NewPCG(7, 706))
 	for range 500 {
-		n := 1 + rng.IntN(8)
-		var md strings.Builder
-		type gen struct{ cond, secret string }
-		var gens []gen
-		for i := range n {
-			g := gen{conds[rng.IntN(len(conds))], secrets[rng.IntN(len(secrets))]}
-			gens = append(gens, g)
-			body := fmt.Sprintf("cmd%d", i+1)
-			if g.secret != "" {
-				body += ` "${` + g.secret + `}"`
-			}
-			fmt.Fprintf(&md, "1. Step %d\n\n   ```bash %s\n   %s\n   ```\n\n", i+1, g.cond, body)
-		}
-		in := map[string]string{}
-		for _, k := range []string{"a", "b"} {
-			if rng.IntN(2) == 0 {
-				in[k] = "v"
-			}
-		}
-		p, err := Parse(block.SetupDoc{Steps: md.String()}, []byte(sch), in)
+		md, gens, in := genWhenSetup(rng)
+		p, err := Parse(block.SetupDoc{Steps: md}, []byte(sch), in)
 		if err != nil {
-			t.Fatalf("%v\n%s", err, md.String())
+			t.Fatalf("%v\n%s", err, md)
 		}
-		holds := func(c string) bool {
-			name, neg := strings.CutPrefix(strings.TrimPrefix(c, "when="), "!")
-			return c == "" || (in[name] != "") != neg
-		}
-		asked := map[string]bool{}
-		all := append(slices.Clone(p.Steps), p.Dropped...)
-		slices.SortFunc(all, func(x, y Step) int { return x.N - y.N })
-		if len(all) != n {
-			t.Fatalf("%d steps of %d", len(all), n)
-		}
-		kept := map[int]bool{}
-		for _, s := range p.Steps {
-			kept[s.N] = true
-		}
-		for i, s := range all {
-			g := gens[i]
-			if s.N != i+1 || kept[s.N] != holds(g.cond) {
-				t.Fatalf("step %d (%q): N %d, kept %v\n%s", i+1, g.cond, s.N, kept[s.N], md.String())
-			}
-			if kept[s.N] && g.secret != "" {
-				asked[g.secret] = true
-			}
-		}
+		asked := checkWhenSteps(t, p, gens, in, md)
 		for _, sec := range []string{"s", "t"} {
 			if _, ok := p.Inputs[sec]; ok != asked[sec] {
-				t.Fatalf("secret %s asked %v, read by a kept step %v\n%s", sec, ok, asked[sec], md.String())
+				t.Fatalf("secret %s asked %v, read by a kept step %v\n%s", sec, ok, asked[sec], md)
 			}
 			t.Setenv(sec, "x")
 		}
-		if len(p.Steps) == 0 {
-			continue
+		checkWhenRun(t, p)
+	}
+}
+
+// whenGen is one generated step: its condition and the secret it reads.
+type whenGen struct{ cond, secret string }
+
+// genWhenSetup is a random setup file of 1 to 8 steps, each with a random
+// condition and secret, and random inputs a and b.
+func genWhenSetup(rng *rand.Rand) (string, []whenGen, map[string]string) {
+	conds := []string{"", "when=a", "when=!a", "when=b", "when=!b"}
+	secrets := []string{"", "s", "t"}
+	var md strings.Builder
+	var gens []whenGen
+	for i := range 1 + rng.IntN(8) {
+		g := whenGen{conds[rng.IntN(len(conds))], secrets[rng.IntN(len(secrets))]}
+		gens = append(gens, g)
+		body := fmt.Sprintf("cmd%d", i+1)
+		if g.secret != "" {
+			body += ` "${` + g.secret + `}"`
 		}
-		var ran []string
-		r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
-		if _, err := r.Run(t.Context(), p, 1); err != nil {
-			t.Fatal(err)
+		fmt.Fprintf(&md, "1. Step %d\n\n   ```bash %s\n   %s\n   ```\n\n", i+1, g.cond, body)
+	}
+	in := map[string]string{}
+	for _, k := range []string{"a", "b"} {
+		if rng.IntN(2) == 0 {
+			in[k] = "v"
 		}
-		for i, sh := range ran {
-			if sh != p.Steps[i].Command {
-				t.Fatalf("ran %q, a step the plan did not keep", sh)
-			}
+	}
+	return md.String(), gens, in
+}
+
+// checkWhenSteps holds every step to its number and its condition, and
+// returns the secrets the kept steps read.
+func checkWhenSteps(t *testing.T, p Plan, gens []whenGen, in map[string]string, md string) map[string]bool {
+	t.Helper()
+	holds := func(c string) bool {
+		name, neg := strings.CutPrefix(strings.TrimPrefix(c, "when="), "!")
+		return c == "" || (in[name] != "") != neg
+	}
+	all := append(slices.Clone(p.Steps), p.Dropped...)
+	slices.SortFunc(all, func(x, y Step) int { return x.N - y.N })
+	if len(all) != len(gens) {
+		t.Fatalf("%d steps of %d", len(all), len(gens))
+	}
+	kept := map[int]bool{}
+	for _, s := range p.Steps {
+		kept[s.N] = true
+	}
+	asked := map[string]bool{}
+	for i, s := range all {
+		g := gens[i]
+		if s.N != i+1 || kept[s.N] != holds(g.cond) {
+			t.Fatalf("step %d (%q): N %d, kept %v\n%s", i+1, g.cond, s.N, kept[s.N], md)
 		}
-		if len(ran) != len(p.Steps) {
-			t.Fatalf("ran %d of %d kept steps", len(ran), len(p.Steps))
+		if kept[s.N] && g.secret != "" {
+			asked[g.secret] = true
 		}
+	}
+	return asked
+}
+
+// checkWhenRun runs p and holds what ran to its kept steps, in order.
+func checkWhenRun(t *testing.T, p Plan) {
+	t.Helper()
+	if len(p.Steps) == 0 {
+		return
+	}
+	var ran []string
+	r := Runner{Exec: func(_ context.Context, sh string) error { ran = append(ran, sh); return nil }}
+	if _, err := r.Run(t.Context(), p, 1); err != nil {
+		t.Fatal(err)
+	}
+	for i, sh := range ran {
+		if sh != p.Steps[i].Command {
+			t.Fatalf("ran %q, a step the plan did not keep", sh)
+		}
+	}
+	if len(ran) != len(p.Steps) {
+		t.Fatalf("ran %d of %d kept steps", len(ran), len(p.Steps))
 	}
 }
 

@@ -60,7 +60,7 @@ func publicGet(t *testing.T, base, method, path, bearer string) (int, string, st
 	}
 	resp, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(r)
 	expect(t, err == nil, "%s %s: %v", method, path, err)
-	defer resp.Body.Close()
+	defer func() { _ = resp.Body.Close() }()
 	body, _ := io.ReadAll(resp.Body)
 	return resp.StatusCode, resp.Header.Get("Location"), string(body)
 }
@@ -75,17 +75,7 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 	base, outside := publicWorld(t, viewFleet(t))
 	emptyBase, _ := publicWorld(t, fleet.NewQuery(&fleet.FleetSnapshot{}))
 
-	public := map[string]bool{"/": true}
-	for _, p := range publicwalk.SignedOutPaths {
-		public[p] = true
-	}
-	expect(t, fs.WalkDir(dashboard.EmbeddedUI(), ".", func(p string, d fs.DirEntry, err error) error {
-		if err == nil && !d.IsDir() {
-			public["/"+p] = true
-		}
-		return err
-	}) == nil, "walk the UI")
-
+	public := publicPaths(t)
 	routes, err := publicwalk.Walk()
 	expect(t, err == nil, "openapi: %v", err)
 	expect(t, len(routes) > 100, "the walk sends %d routes; it no longer reaches the document", len(routes))
@@ -111,28 +101,55 @@ func TestPublicListenerAnswersNoDataWithoutAuth(t *testing.T) {
 		}
 	}
 
-	var bearers int
+	bearers := 0
 	for pattern, o := range outside {
-		method, path, ok := strings.Cut(pattern, " ")
-		if !ok {
-			method, path = http.MethodGet, pattern
-		}
-		switch o.Access {
-		case dashboard.Public:
-			code, _, body := publicGet(t, base, method, path, "")
-			emptyCode, _, emptyBody := publicGet(t, emptyBase, method, path, "")
-			expect(t, code == emptyCode && body == emptyBody, "Public %s reads the fleet: %d %.120q, over an empty fleet %d %.120q", pattern, code, body, emptyCode, emptyBody)
-		case dashboard.Bearer:
-			bearers++
-			for _, m := range []string{http.MethodGet, http.MethodPost} {
-				for _, bearer := range []string{"", "not-a-token"} {
-					code, _, body := publicGet(t, base, m, path, bearer)
-					expect(t, code == http.StatusUnauthorized, "Bearer %s %s with bearer %q: %d %.120q", m, pattern, bearer, code, body)
-				}
-			}
-		}
+		bearers += checkOutsideRoute(t, base, emptyBase, pattern, o.Access)
 	}
 	expect(t, bearers == 2 && len(outside) == 5, "the outside routes: %v", slices.Collect(maps.Keys(outside)))
+}
+
+// publicPaths is every path a signed-out caller may reach: /, the
+// signed-out paths and each file of the UI.
+func publicPaths(t *testing.T) map[string]bool {
+	t.Helper()
+	public := map[string]bool{"/": true}
+	for _, p := range publicwalk.SignedOutPaths {
+		public[p] = true
+	}
+	expect(t, fs.WalkDir(dashboard.EmbeddedUI(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			public["/"+p] = true
+		}
+		return err
+	}) == nil, "walk the UI")
+	return public
+}
+
+// checkOutsideRoute holds one route outside sign-in to its access: a
+// Public one reads the same over an empty fleet and a full one, a Bearer
+// one refuses a missing or bad bearer with 401. It returns 1 for a Bearer
+// route.
+func checkOutsideRoute(t *testing.T, base, emptyBase, pattern string, access dashboard.OutsideAccess) int {
+	t.Helper()
+	method, path, ok := strings.Cut(pattern, " ")
+	if !ok {
+		method, path = http.MethodGet, pattern
+	}
+	switch access {
+	case dashboard.Public:
+		code, _, body := publicGet(t, base, method, path, "")
+		emptyCode, _, emptyBody := publicGet(t, emptyBase, method, path, "")
+		expect(t, code == emptyCode && body == emptyBody, "Public %s reads the fleet: %d %.120q, over an empty fleet %d %.120q", pattern, code, body, emptyCode, emptyBody)
+	case dashboard.Bearer:
+		for _, m := range []string{http.MethodGet, http.MethodPost} {
+			for _, bearer := range []string{"", "not-a-token"} {
+				code, _, body := publicGet(t, base, m, path, bearer)
+				expect(t, code == http.StatusUnauthorized, "Bearer %s %s with bearer %q: %d %.120q", m, pattern, bearer, code, body)
+			}
+		}
+		return 1
+	}
+	return 0
 }
 
 // TestPublicListenerPinsHTTPS: every answer on the public listener tells the

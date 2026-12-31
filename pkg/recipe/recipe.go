@@ -86,15 +86,8 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 	defaults, secret := split(props)
 	p := Plan{Provider: doc.Provider, Inputs: defaults, Readiness: slices.Clone(doc.Readiness)}
 	for name, v := range inputs {
-		switch {
-		case props[name] == nil:
-			return Plan{}, invalid(name, "the recipe has no input "+name)
-		case secret[name]:
-			return Plan{}, invalid(name, "The input "+name+" is a secret: set it in the environment, never as an input")
-		case !safeRE.MatchString(v):
-			return Plan{}, invalid(name, "the value of "+name+" holds a character with a shell meaning")
-		case !validation.ValueAccepted(props[name], typed(props[name], v)):
-			return Plan{}, invalid(name, fmt.Sprintf("The recipe takes no %s=%s. %v", name, v, props[name]["description"]))
+		if err := checkInput(props[name], secret[name], name, v); err != nil {
+			return Plan{}, err
 		}
 		p.Inputs[name] = v
 	}
@@ -129,6 +122,23 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 		p.Steps = append(p.Steps, s)
 	}
 	return p, nil
+}
+
+// checkInput refuses an input the schema does not name (node nil), a
+// secret passed by value, a value with shell syntax and a value the
+// schema does not accept.
+func checkInput(node map[string]any, secret bool, name, v string) error {
+	switch {
+	case node == nil:
+		return invalid(name, "the recipe has no input "+name)
+	case secret:
+		return invalid(name, "The input "+name+" is a secret: set it in the environment, never as an input")
+	case !safeRE.MatchString(v):
+		return invalid(name, "the value of "+name+" holds a character with a shell meaning")
+	case !validation.ValueAccepted(node, typed(node, v)):
+		return invalid(name, fmt.Sprintf("The recipe takes no %s=%s. %v", name, v, node["description"]))
+	}
+	return nil
 }
 
 // SchemaFile is the file of a recipe block that names its inputs.
@@ -384,12 +394,29 @@ func (p Plan) Render(w io.Writer) {
 			pf("  %s = %s\n", n, p.Inputs[n])
 		}
 	}
-	if len(p.Creates) > 0 {
-		pf("\nCreates:\n")
+	section(pf, "Creates", p.Creates)
+	p.renderSteps(pf)
+	if e := p.Estimate; e != nil {
+		pf("\n")
+		RenderEstimate(w, "", *e)
 	}
-	for _, l := range p.Creates {
+	section(pf, "Risks", p.Risks)
+	p.RenderCheck(w)
+}
+
+// section writes a titled list, nothing when lines is empty.
+func section(pf func(string, ...any), title string, lines []string) {
+	if len(lines) > 0 {
+		pf("\n%s:\n", title)
+	}
+	for _, l := range lines {
 		pf("  %s\n", l)
 	}
+}
+
+// renderSteps writes every step in file order: a kept one with its
+// command, a dropped one as the input it waits for.
+func (p Plan) renderSteps(pf func(string, ...any)) {
 	pf("\nSteps:\n")
 	dropped := map[int]bool{}
 	for _, s := range p.Dropped {
@@ -418,17 +445,6 @@ func (p Plan) Render(w io.Writer) {
 			}
 		}
 	}
-	if e := p.Estimate; e != nil {
-		pf("\n")
-		RenderEstimate(w, "", *e)
-	}
-	if len(p.Risks) > 0 {
-		pf("\nRisks:\n")
-	}
-	for _, l := range p.Risks {
-		pf("  %s\n", l)
-	}
-	p.RenderCheck(w)
 }
 
 // RenderCheck writes what a person runs once every step is done: the

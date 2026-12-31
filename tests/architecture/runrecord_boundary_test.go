@@ -60,7 +60,10 @@ var (
 		modRoot + "pkg/facts", modRoot + "tests/factstest",
 		// Convergence round 4: the overview's services are the facts (facts.SummaryOf), so the product transport carries
 		// []facts.Fact and reaches them through pkg/facts; it wraps answers in hrefs and decides nothing.
-		modRoot + "pkg/dashboard/productview"}
+		modRoot + "pkg/dashboard/productview",
+		// W14: the public-listener walk sends every route the dashboard serves as a signed-out caller (publicwalk) and the
+		// live-cloud scan reads the same walk against a public VM; both reach pkg/dashboard's routes and decide nothing.
+		modRoot + "tests/acceptance/live/publicwalk", modRoot + "tests/acceptance/live/scan"}
 )
 
 // operatorRunRecordEmitters may import pkg/runrecord/... from the operator

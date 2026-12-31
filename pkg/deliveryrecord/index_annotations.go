@@ -43,11 +43,11 @@ func IndexAnnotations(st delivery.Statement, owners ociindex.Owners) map[string]
 // inside the signed statement. The object, when the record has one, is the
 // caller's, already owned (ociindex.Record).
 func indexFields(a map[string]string, kind string) {
-	action := a[ociindex.AnnAction] // the caller's action stays as it named it; the kind's is the one this writes
-	if action == "" {
-		action = KindAction(kind)
+	if a[ociindex.AnnAction] == "" { // the caller's action stays as it named it; the kind's is the one this writes
+		maps.Copy(a, ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnCreated: a[AnnAt], ociindex.AnnAction: KindAction(kind)}))
+		return
 	}
-	maps.Copy(a, ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnCreated: a[AnnAt], ociindex.AnnAction: action}))
+	maps.Copy(a, ociindex.Record(ociindex.NoOwner, map[string]string{ociindex.AnnCreated: a[AnnAt]}))
 }
 
 // KindAction is the action a record of kind is indexed under when its

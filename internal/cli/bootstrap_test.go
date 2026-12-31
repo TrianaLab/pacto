@@ -623,20 +623,7 @@ var oidcInputs = map[string]string{"oidcDomainUrl": "https://idcs-abc.identity.o
 // anywhere but the throwaway one the exchange generates.
 func TestOracleRecipeSignsInOneWay(t *testing.T) {
 	for _, extra := range []map[string]string{nil, oidcInputs} {
-		p := oraclePlan(t, extra)
-		writes := 0
-		for _, s := range p.Steps {
-			if strings.Contains(s.Command, `> "$S/oci-login"`) {
-				writes++
-			}
-			calls := regexp.MustCompile(`(?m)^\s*(\S+=\$\()?oci (compute|network|iam|os|search|bv) `).MatchString(s.Command)
-			if calls && !strings.Contains(s.Command, `. "$HOME/.pacto/bootstrap/oracle-eu-frankfurt-1/oci-login"`) {
-				t.Errorf("%v: step %d calls Oracle without signing in through oci-login", extra, s.N)
-			}
-		}
-		if writes != 1 {
-			t.Errorf("%v: %d steps write oci-login, want 1", extra, writes)
-		}
+		checkSignsInThroughOCILogin(t, extra)
 	}
 	def, oidc := oraclePlan(t, nil), oraclePlan(t, oidcInputs)
 	if _, ok := def.Inputs["oidcClientSecret"]; ok || planHas(def, "token-exchange") {
@@ -654,6 +641,25 @@ func TestOracleRecipeSignsInOneWay(t *testing.T) {
 	}
 	if planHas(oidc, "--data-urlencode \"client_secret") || planHas(oidc, "subject_token=$") {
 		t.Fatal("a credential reaches a command line")
+	}
+}
+
+// checkSignsInThroughOCILogin: with extra inputs, one step writes
+// oci-login and every step that calls Oracle signs in through it.
+func checkSignsInThroughOCILogin(t *testing.T, extra map[string]string) {
+	t.Helper()
+	writes := 0
+	for _, s := range oraclePlan(t, extra).Steps {
+		if strings.Contains(s.Command, `> "$S/oci-login"`) {
+			writes++
+		}
+		calls := regexp.MustCompile(`(?m)^\s*(\S+=\$\()?oci (compute|network|iam|os|search|bv) `).MatchString(s.Command)
+		if calls && !strings.Contains(s.Command, `. "$HOME/.pacto/bootstrap/oracle-eu-frankfurt-1/oci-login"`) {
+			t.Errorf("%v: step %d calls Oracle without signing in through oci-login", extra, s.N)
+		}
+	}
+	if writes != 1 {
+		t.Errorf("%v: %d steps write oci-login, want 1", extra, writes)
 	}
 }
 
@@ -769,20 +775,7 @@ func TestKindPublicIngressMatchesOracleRecipe(t *testing.T) {
 func TestEverySetupEndsWithSignIn(t *testing.T) {
 	b := pactoK3s(t)
 	for _, target := range []string{"oracle", "hetzner", "generic", "aws", "gcp", "azure"} {
-		doc, err := block.Setup(b, target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		given := map[string]string{}
-		for name, v := range k3sInputs {
-			if strings.Contains(doc.Steps, "${"+name+"}") && (target != "oracle" || name != "domain") {
-				given[name] = v
-			}
-		}
-		p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
-		if err != nil {
-			t.Fatalf("%s: %v", target, err)
-		}
+		p := k3sDefaultPlan(t, b, target)
 		for _, want := range []string{"create token pacto-viewer --audience pacto-dashboard --duration 10m", "/#token=", "pacto dashboard"} {
 			if !strings.Contains(p.Check, want) {
 				t.Errorf("%s: the setup check misses %q:\n%s", target, want, p.Check)
@@ -800,6 +793,27 @@ func TestEverySetupEndsWithSignIn(t *testing.T) {
 			t.Errorf("%s: the plan does not end with the check:\n%s", target, out.String())
 		}
 	}
+}
+
+// k3sDefaultPlan plans target with the sample inputs its steps read, the
+// oracle target on its default path (no domain).
+func k3sDefaultPlan(t *testing.T, b block.Block, target string) recipe.Plan {
+	t.Helper()
+	doc, err := block.Setup(b, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	given := map[string]string{}
+	for name, v := range k3sInputs {
+		if strings.Contains(doc.Steps, "${"+name+"}") && (target != "oracle" || name != "domain") {
+			given[name] = v
+		}
+	}
+	p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
+	if err != nil {
+		t.Fatalf("%s: %v", target, err)
+	}
+	return p
 }
 
 // TestBootstrapSuggestionsCarryTheCallersFlags (cold test W14): every pacto
