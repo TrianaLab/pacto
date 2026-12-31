@@ -11,7 +11,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { fact, homeOf as homeOfFact } from '../../data/facts.registry.ts';
-  import { EMPTY_LINE } from '../../data/flows/words.ts';
+  import NoMatch from '../../kit/NoMatch.svelte';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
   import SchemaForm, { labelOf, inSentence, leaves, limitsSaid, valuesOf, flat, type FormSlot, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -209,6 +209,8 @@
   $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
+  // an empty search offers the way on (kit/NoMatch act): the Not listed? picker, opened
+  const notListed = () => { const f = document.querySelector<HTMLDetailsElement>('.cf-notlisted'); if (!f) return; f.open = true; f.querySelector('summary')?.focus(); };
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));
 
   // Not listed? Pick a running release: the targets Pacto reads, by cluster and namespace
@@ -399,7 +401,7 @@
         <ul class="cf-cards">{#each shown as it (cfPickKey(it))}{@render fcard(it)}{/each}</ul>
         {#if rest?.state === 'known' && rest.total}<p class="more" data-cf-bringin={rest.total}>What Pacto found running is brought in from {DOOR_TITLE.catalog}: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}{#if releases?.total}<!-- one figure, one place: the first page of what runs counts nothing; Home counts it --><p class="more">Pacto read the first services found running: <a href={`${homeOfFact('services.inferred')}?show=all&lens=inferred`} data-home-of="services.inferred">every one is on Home</a>.</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
-        <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>{EMPTY_LINE.noMatch}</p>
+        {#if !shown.length && found.length}<NoMatch q={query.trim()} where="item Pacto found" act={k === 'offer' ? { label: 'Not listed? Pick a running release', onclick: notListed } : { label: 'Clear the search', onclick: () => (query = '') }} />{/if}
       {/if}
     </div>{@render ferr('pick')}
   {:else if at === 2}

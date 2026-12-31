@@ -876,8 +876,8 @@ test.describe('UC-SERVICE-BUILD', () => {
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]')).toBeVisible();
     await expect(view(page).locator('[data-cb-nomatch]')).toHaveCount(0);
     await pq.fill('nothing-like-it');
-    await expect(view(page).locator('[data-cb-nomatch]')).toContainText('Nothing matches');
-    await view(page).locator('[data-cb-clearq]').click();
+    await expect(view(page).locator('[data-cb-nomatch]')).toContainText('No block or service matches');
+    await view(page).locator('[data-cb-nomatch] [data-nomatch-act]').click();
     await expect(pq).toHaveValue('');
     await expect(view(page).locator('[data-cb-pal="off:postgresql"]').or(view(page).locator('summary', { hasText: 'Data' })).first()).toBeVisible();
   });
