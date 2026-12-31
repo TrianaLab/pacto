@@ -345,7 +345,7 @@ describe('the catalog pages', () => {
     expect(document.querySelector('[data-edit-build]')?.getAttribute('href')).toBe('#/build/offer/postgresql');
     expect(document.querySelector('[data-del], [data-owedit], [data-bind-edit]')).toBeNull();
     expect(document.querySelector('[data-avail]')?.textContent).toBe('production');
-    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses it, and where do its resources run?', 'Versions 0 versions', 'Cost']);
+    expect([...document.querySelectorAll('h2')].map((h) => h.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['Who uses it, and where do its resources run?', 'Versions 0 versions', 'Price and free tier', 'Cost']);
     // V07: the one versions list sits on the Overview, below the drawing (it draws once answered, and never moves the drawing)
     expect(document.querySelector('.chg-vers')).not.toBeNull();
     expect(document.querySelector('.cost-sec a')?.getAttribute('href')).toBe('#/metrics?lens=cost&by=offering');

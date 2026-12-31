@@ -597,6 +597,15 @@ declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is ` + blockKindNames() + `;
 the name is the block's.
 
+A plan that claims an offering estimates what each claimed class costs a
+month, from the cost its adapter declares (pacto block get offering/<name>
+shows it). Under an installation's spending budget, a plan whose estimate
+passes the budget or holds an unknown cost answers BudgetExceeded, which a
+person confirms under budget mode warn and which mode refuse refuses; a
+plan that draws more of a provider's free allowance than its limit answers
+AllowanceExceeded, which a person confirms. An agent confirms neither. A
+class with no checked price counts as unknown.
+
 A service plan also names the parts of each head (the configurations a head
 needs, folded under it) and each required need a configuration leaves empty,
 with the call that fills it: the configuration to add (name=ref) and the

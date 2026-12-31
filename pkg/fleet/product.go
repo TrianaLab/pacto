@@ -328,6 +328,12 @@ type EntityRef struct {
 	// offering of the starter catalog Pacto ships that it replaces: one of
 	// the same name, which the starter import leaves out for it.
 	Replaces string `json:"replaces,omitempty" doc:"On an offering list row of the platform's own: the starter catalog offering of the same name it replaces, which the starter import leaves out"`
+	// EnvironmentOffering is, on an OFFERING list row, that it is an environment
+	// offering: a provider's newest readable revision produces a cluster
+	// (envoffering.Produces), so an environment names it
+	// (environments[].offering, add_environments) and no service consumes
+	// it as a configuration.
+	EnvironmentOffering bool `json:"environmentOffering,omitempty" doc:"On an offering list row: an environment offering, whose provider produces a cluster. An environment names it (environments[].offering, add_environments); a service never consumes it as a configuration"`
 	// NoReadiness marks a golden path row whose newest revision declares no
 	// readiness checks.
 	NoReadiness bool `json:"noReadiness,omitempty" doc:"On a golden path row: its newest revision declares no readiness checks"`

@@ -34,6 +34,7 @@
   import PubChip from './PubChip.svelte';
   import Sw from '../../kit/Sw.svelte';
   import CostSection from '../entity/CostSection.svelte';
+  import PriceSection from '../entity/PriceSection.svelte';
   import FactFig from '../../kit/FactFig.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
@@ -147,7 +148,7 @@
     {#if prov?.service}<Versions what="Versions" used="in use" note="The version of what runs. The interface it implements keeps its own version, on How it is built." of={prov.service.label} offering={name} />{/if}
     <Tv><Table label="Used by" page={pageN} rows={cs} cols={[{ l: 'Service', w: '40%', v: (c) => c.consumer.label }, { l: 'Accepts', w: '30%', v: (c) => c.compatibility || 'any version' }, { l: 'Request', w: '30%', cell: reqCell }]} /></Tv>
     <div class="folds"><Fold title="What a service may set">{#snippet summary()}{o.tune.length ? 'the parameters below; anything else is refused' : 'nothing: the platform fixes every value'}{/snippet}<Shape {o} big /></Fold></div>
-    {#if !inferred}<CostSection scope={name} by="offering" />{/if}
+    {#if !inferred}<PriceSection cost={page?.block?.cost ?? null} what={name} /><CostSection scope={name} by="offering" />{/if}
   {/if}
 {/if}
 

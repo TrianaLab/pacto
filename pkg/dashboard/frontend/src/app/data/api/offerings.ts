@@ -49,6 +49,9 @@ export type Off = {
   bound?: { every: boolean; envs: string[]; failing?: string[]; unknown?: string[] };
   // the canonical interface it implements, and that interface's category and family (the catalog's groups and filters)
   iface?: string; cat?: string; fam?: string;
+  // an environment offering (the row's environmentOffering: it produces a cluster): an environment names it, a service
+  // never consumes it, so no Add list offers it to one (cold test W8: vcluster added to payments-service)
+  env?: boolean;
   _muted?: boolean;
 };
 export type Gp = { n: string; key: string; v: string; prov: 'declared' | 'inferred'; pub: string; summary?: string; shape?: 'http' | 'worker' | 'agent'; url?: string; acceptable?: boolean; _muted?: boolean };
@@ -309,7 +312,7 @@ export function offOf(r: ProductEntityRef, c?: ProductEntityRef): Off {
     life: r.lifecycle ?? 'unknown', consumers: r.consumers ?? 0, hidden: r.hiddenConsumers, requestable: !!p,
     snippet: p?.snippet.yaml ? { yaml: p.snippet.yaml, ref: p.snippet.ref, digest: p.digest } : undefined, from: r.importedFrom ?? undefined,
     summary: r.summary || undefined, owner: (!r.ownerClaims?.length && r.owner) || undefined, owners: r.ownerClaims?.length ? r.ownerClaims : undefined,
-    iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined,
+    iface: r.implementation?.interface.name || undefined, cat: r.category || undefined, fam: r.family || undefined, env: r.environmentOffering || undefined,
     bound: r.implementation ? { every: r.implementation.adapters.some((b) => !b.environment), envs: [...new Set(r.implementation.adapters.map((b) => b.environment ?? '').filter(Boolean))], failing: [...new Set(r.implementation.adapters.filter((b) => !b.class && is('conformance.state', b.conformance?.state, 'fails')).map((b) => b.environment ?? ''))], unknown: [...new Set(r.implementation.adapters.filter((b) => !b.class && toneOf('conformance.state', b.conformance?.state) === 'unknown').map((b) => b.environment ?? ''))] } : undefined,
   };
 }

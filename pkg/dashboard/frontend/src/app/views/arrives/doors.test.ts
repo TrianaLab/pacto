@@ -63,7 +63,7 @@ it('lands every way to combine blocks on Offer to teams at From blocks you combi
   flushSync(); await tick();
   const q = [...document.querySelectorAll<HTMLAnchorElement>('[data-bk-qs="catalog"] a')].find((a) => a.textContent === 'Combine blocks into one offering');
   expect(q?.getAttribute('href')).toBe(H);
-  expect(q?.parentElement?.querySelector('[data-bk-qs-ex]')?.textContent).toBe('a monitoring stack: database, bucket, routes and login in one');
+  expect(q?.parentElement?.querySelector('[data-bk-qs-ex]')?.textContent).toBe(', such as a monitoring stack: database, bucket, routes and login in one'); // never run into the link's words (cold test W8)
   expect(document.body.textContent).not.toMatch(/\b(composite|part|slot)s?\b/i);
   unmount(app); document.body.innerHTML = '';
   // the catalog door names it under its purpose, beside Offer to teams and Save as a golden path

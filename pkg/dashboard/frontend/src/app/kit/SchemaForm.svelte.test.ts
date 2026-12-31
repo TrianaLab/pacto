@@ -442,7 +442,7 @@ describe('the starter catalog in the schema form', () => {
     const el = show({ schema, slots, vals, check: null, unchecked: '', addable: (d: string) => d === 'bucket', adddep: (k: string, d: string) => added.push(`${k}:${d}`) });
     const sel = el.querySelector<HTMLSelectElement>('select[name="p.backupBucket"]')!;
     const add = sel.querySelector<HTMLOptionElement>('[data-sf-adddep=bucket]')!;
-    expect(add.textContent).toBe('Add a bucket…');
+    expect(add.textContent).toBe('Add bucket…'); // an offering name takes no article (a messaging, a lgtm read wrong, cold test W8)
     sel.value = add.value; sel.dispatchEvent(new Event('change', { bubbles: true })); flushSync();
     expect(added).toEqual(['backupBucket:bucket']);
     expect(vals.backupBucket ?? '', 'the option is no value').toBe('');

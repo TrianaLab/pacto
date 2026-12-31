@@ -144,6 +144,13 @@ export function attachTargets(c: Canvas, nid: string, pairs: readonly AttachPair
 // a published offering the service only depends on (seedRevision's use: box): it holds no configuration of the service,
 // so nothing attaches to it
 export const dependsOnly = (n: CNode) => !!n.pub && n.id.startsWith('use:');
+// dependedOn: the block an attachable could go on that the service only depends on (cold test W8: backup on
+// payments-service's postgresql), so a notice names the block a person sees and the one step that makes it take the
+// attachable (Add a postgresql of its own), never "nothing on the drawing takes it" beside the very block drawn
+export const dependedOn = (c: Canvas, offering: string | undefined, pairs: readonly AttachPair[]) =>
+  c.nodes.find((t) => dependsOnly(t) && pairs.some((p) => p.attachable === offering && p.target === t.offering));
+export const dependedWhy = (c: Canvas, name: string, dep: CNode) =>
+  `${c.scope || 'the service'} only depends on ${dep.name} and holds none of its settings: add ${withArticle(dep.offering ?? 'block')} of its own to put ${name} on.`;
 export function targetsOf(c: Canvas, offering: string, pairs: readonly AttachPair[], except = ''): string[] {
   const mine = pairs.filter((p) => p.attachable === offering);
   const out = c.nodes.filter((t) => t.id !== except && !dependsOnly(t) && !gwCovered(t)?.attach.includes(offering) && mine.some((p) => (t.kind === 'service' ? p.target === 'service' : p.target === t.offering))).map((t) => t.id);
@@ -194,7 +201,7 @@ export function looseOf(c: Canvas, pairs: readonly AttachPair[], offs: readonly 
     // what else it may go on that the drawing lacks, so a block on the drawing never hides the catalog's other targets
     const absent = [...new Set(pairs.filter((p) => p.attachable === n.offering && !['service', 'environment'].includes(p.target) && !targets.some((t) => node(c, t)?.offering === p.target)).map((p) => p.target))];
     const text = attach
-      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : `${n.name} goes on nothing yet, and nothing on the drawing takes it: first add ${attachesTo(n.offering, pairs)}.`
+      ? targets.length ? `${n.name} goes on nothing yet: attach it to ${andOr(targets.map(nm))}${absent.length ? `, or put it on a new ${andOr(absent)}` : ''}.` : ((dep) => (dep ? `${n.name} goes on nothing yet: ${dependedWhy(c, n.name, dep)}` : `${n.name} goes on nothing yet, and nothing on the drawing takes it: first add ${attachesTo(n.offering, pairs)}.`))(dependedOn(c, n.offering, pairs))
       : `No service uses ${n.name} yet: ${svc ? `use it in ${c.scope}` : 'connect a service to it'}, or remove it.`;
     return { node: n, attach, targets, text };
   });
@@ -228,7 +235,7 @@ export function connect(c: Canvas, from: string, to: string, pairs: readonly Att
       else return { why: `${a.name} does not attach to ${b.name}: ${notAccepted(a, b, c, pairs)}. ${b.name} claims none of what it attaches to yet.` };
       b = node(c, to)!;
     }
-    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: the service only depends on it and holds none of its settings. Add ${withArticle(b.offering ?? 'block')} of its own to put ${a.name} on.` };
+    if (b && dependsOnly(b)) return { why: `${a.name} cannot go on ${b.name}: ${dependedWhy(c, a.name, b)}` };
     if (!attachTargets(c, from, pairs).includes(to)) return { why: `${a.name} does not attach to ${b?.name ?? c.env}: ${notAccepted(a, b, c, pairs)}` };
     // the attachment is a value of one service's configurations: the service the target is, or the one that claims it,
     // claims the attachable too
@@ -569,7 +576,7 @@ const NOUN: Record<string, string> = { 'offering-database': 'database', 'offerin
 function what(n: CNode | undefined): string {
   const o = n?.offering ?? n?.name ?? '', noun = NOUN[kindOfOffering(o)];
   const words = noun && !o.includes(noun) ? `${o} ${noun}` : o;
-  return `${/^[aeiou]/i.test(words) ? 'an' : 'a'} ${words}${n && n.name !== o ? ` named ${n.name}` : ''}`;
+  return `${withArticle(words)}${n && n.name !== o ? ` named ${n.name}` : ''}`; // the one article rule (an http-route, an lgtm)
 }
 // an offering node that is attached to something (the source of an attach edge): its claim is said with the attachment
 const attachable0 = (c: Canvas, nid: string) => c.edges.some((x) => x.kind === 'attach' && x.from === nid && !x.pub);
@@ -783,12 +790,15 @@ export const NOT_YOURS = 'not available to you: ask its team for access from its
 export type PaletteItem = { key: string; label: string; group: string; model: string; offering?: string; gp?: Gp; muted?: string; words?: string; sum?: string };
 // waiting (R7-08, RC03): offerings a proposal still waits to publish, by name with why: the Add list shows each muted with
 // its reason (Show not offered here), never leaves out what Offerings lists as waiting
+// envOfferingSaid: where an environment offering goes instead of a service, the one sentence every add path says
+export const envOfferingSaid = (n: string) => `${n} is an environment offering: an environment names it, never a service. Pick it for an environment on Path to production, or for a temporary environment with Try in a temporary environment.`;
 export function paletteOf(offs: readonly Off[], gps: readonly Gp[], waiting: ReadonlyMap<string, string> = new Map()): PaletteItem[] {
   // R11-07 (RC46): what waits for review is the catalog's one rule (pendingRows): a proposal of a name not declared yet, even
   // one that runs; it is listed once, under Waiting for review, as Offerings counts it
   const pend = pendingRows(waiting, new Set(offs.filter((o) => o.prov !== 'inferred').map((o) => o.n)));
   const waits = new Set(pend.map((x) => x.n));
-  const out: PaletteItem[] = offs.filter((o) => !(o.prov === 'inferred' && waits.has(o.n))).map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
+  // an environment offering is an environment's, never a service's: no Add list holds it (envOfferingSaid says where it goes)
+  const out: PaletteItem[] = offs.filter((o) => !o.env && !(o.prov === 'inferred' && waits.has(o.n))).map((o) => { const model = offModel(o, o.n), group = groupOf(o); return { key: `off:${o.n}`, label: o.n, sum: o.summary, group, model, offering: o.n, words: [o.n, group, o.fam, o.cat, o.summary, SYN[model], SYN[o.n]].filter(Boolean).join(' ').toLowerCase(), ...(o.prov === 'inferred' ? { muted: 'not offered yet' } : o.requestable === false ? { muted: NOT_YOURS } : {}) }; });
   for (const g of gps) out.push({ key: `gp:${g.n}`, label: g.n, sum: g.summary, group: 'Golden paths', model: 'service', gp: g, ...(g.prov === 'inferred' ? { muted: 'not accepted yet' } : {}) });
   for (const { n, why } of pend) out.push({ key: `wait:${n}`, label: n, group: 'Waiting for review', model: 'offering', muted: `proposed: it ${why}`, words: `${n} waiting proposed` });
   return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label));
@@ -1165,8 +1175,11 @@ export function youGet(o: Pick<Off, 'tune'>, vals: Readonly<Record<string, unkno
     // cold test 11 B3: the write-ahead log is archived only into a backup bucket, the rule the recovery record reads
     // (delivery.ListContinuousLogs): without one the words never promise a moment it cannot return to
     if (leaf === 'backupRetentionDays') return bucket ? `its changes recorded in ${bucket} for ${v} days, so it can return to any moment up to ${v} days back (a backup block adds scheduled copies kept elsewhere)` : `${NO_PIT} (this does not stop you publishing)`; // R18-45 / R18-53: lane s's NO_PIT sentence, said as no blocker; cold test 13 C14, 14 C6: never "no backup" beside an attached backup
-    const label = o.tune.find((t) => t.k === k)?.p?.labels?.[v];
-    return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unitOf(k) ? ` ${unitOf(k)}` : ''}`;
+    const t = o.tune.find((x) => x.k === k), label = t?.p?.labels?.[v];
+    // the unit its name says (backupRetentionDays), else the one its description opens with ("Days Loki keeps logs."):
+    // cold test W8 read lgtm's retention as "logs 7, metrics 30, traces 7"
+    const unit = unitOf(k) || (t?.p?.description?.match(/^(days|hours|minutes|seconds)\b/i)?.[1].toLowerCase() ?? '');
+    return `${inSentence(labelOf(k))} ${label ? inSentence(label) : valueWords(v)}${unit ? ` ${unit}` : ''}`;
   }).join(', ');
 }
 // C4: the host a certificate on target names: a route's own host, else the target under the service under the first

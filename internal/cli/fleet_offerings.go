@@ -36,7 +36,8 @@ func newFleetOfferingsCommand(svc *app.Service, v *viper.Viper) *cobra.Command {
 			"Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown. " +
 			"An offering that implements a canonical interface shows the interface with its category and family, the adapter each environment and class binds with its conformance " +
 			"and how many consumer configurations stay portable; --category and --family keep the offerings of one interface category or family. " +
-			"Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them.",
+			"Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them. " +
+			"What an offering costs and whether it fits a free tier, per environment and class, is pacto block get offering/<name> (cost).",
 		Args:              cobra.NoArgs,
 		ValidArgsFunction: noCompletions,
 		RunE: func(cmd *cobra.Command, args []string) error {

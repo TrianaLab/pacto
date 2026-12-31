@@ -193,3 +193,26 @@ func TestBestInstallationSpeaks(t *testing.T) {
 		t.Errorf("targets = %+v, asOf %v", got, d.Offering.Targets.AsOf)
 	}
 }
+
+// TestOfferingRowSaysEnvironmentOffering: an offering list row says it is an
+// environment offering when its provider produces a cluster, and an offering
+// a service consumes says nothing, so no Add list offers environment-cloud to
+// a service (cold test W8: vcluster added to payments-service).
+func TestOfferingRowSaysEnvironmentOffering(t *testing.T) {
+	snap, err := Build(context.Background(), BuildOptions{Now: fixedNow},
+		NewMemorySource("oci", "oci", &Collection{Revisions: []RawRevision{envRev(envCloudSchema), csmRev("db", "1.0.0", "postgresql", csmRule())}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := NewQuery(snap).Entities(EntityFilter{Kinds: []EntityKind{KindOffering}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, e := range l.Entities {
+		got[e.Label] = e.EnvironmentOffering
+	}
+	if !got["environment-cloud"] || got["postgresql"] {
+		t.Errorf("environment offerings %v, want environment-cloud alone", got)
+	}
+}

@@ -70,7 +70,9 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	pl := catalogPlanner{s}
 	at, err := pl.packRef(block.Ref{})
 	if err != nil {
-		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+what+" with "+flag+" "+pinnedRefHint(flag))
+		// a development build carries no published catalog of its own version: say so and the two ways on, so the
+		// help's examples are never a dead end (cold test W8)
+		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto is a development build, and only a release build reads the starter catalog published for its version: install a release of Pacto, or name the "+what+" with "+flag+" "+pinnedRefHint(flag))
 	}
 	pack, _, _, err := pl.readPack(ctx, at)
 	if err != nil {

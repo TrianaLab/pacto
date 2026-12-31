@@ -89,7 +89,7 @@
   import { toastAct, mayNow, may, writeDoor, type Want, type Verb } from '../../kit/acting.ts';
   import { proposedSaid } from '../../kit/propose.ts';
   import { addKindOf, addSays, addHintOf, dupKindWarn, START_DOORS, intentStep } from './addItem.ts';
-  import { gwCovered, coveredSchema, noBackupField, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combineOf, keepCombined } from './canvas.ts';
+  import { gwCovered, coveredSchema, noBackupField, tlsOf, certsOf, certHostAsk, expandDeclare, routeCfg, uniqName, addNode, removeNode, removeEdge, node, ownerOf, attachable, attachTargets, targetsOf, dependsOnly, dependedOn, dependedWhy, envOfferingSaid, connect, changesOf, loadCanvas, blankCanvas, canvasKey, newDrafts, draftFrom, waitingDraft, saveCanvas, templateFiles, gpPolicies, placedIn, plannedCode, sharedGwLine, backupLine, secretName, seqOf, draftMoved, rebase, sameJson, paletteOf, nameRank, svcGroupOrder, markPublished, codeOf, loadPos, savePos, scopeLayout, freeCell, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, groundRoute, modelOf, extendMinutes, CELL, isNew as isNewN, changeItemsOf, runWords, otherServicesOf, withGateways, withDependencies, withAttached, versionOf, upgradeSaid, upgradeTarget, templateName, serviceSchema, pickMatch, paletteMatch, youGet, drawnEdges, connectionsOf, seedRevision, scopePlats, attachTip, attachTag, attachesTo, attachablesOn, rankedTargets, unconnectedWords, looseOf, titled, kindSaid, dnsWords, attachName, boxRunWords, attachDefaults, defaultsOf, gatewayNote, connectWarn, routeWords, addressesOf, tunable, type GwFacts, type Where, blockCodeOf, standingPick, scopeState, flowOf, factOf, type ChangeItem, type Pt, type Rect, type Canvas, type CNode, type CEdge, type AttachPair, type Port, type PaletteItem, type Start, refTag, combineOf, keepCombined } from './canvas.ts';
   import { guardLeave, pathOf, adoptHref, type Route } from '../../router.ts';
 
   // svc: the service it edits ('' at Build > Build a service until one is picked or started); embedded: drawn inside the
@@ -710,6 +710,7 @@
       // (a new service's own start is no earlier change: only a published service's open draft is said, R18-10)
       const was = sentences.length && me.pub ? JSON.stringify(sentences) : '';
       const it = palette.find((p) => p.offering === a);
+      if (offs.some((o) => o.n === a && o.env)) { say(envOfferingSaid(a)); return; }
       // R7-12 (RC02): a door's add= is checked per person and object before anything is drawn: who may not change the
       // service, or an offering not offered here, gets the reason and no block on the drawing
       if (step.k === 'refused') { say(step.why); retryIntent('add', a); return; }
@@ -984,7 +985,7 @@
   // cold test 12 C3: an attachable still under its catalog name takes the one naming rule once it goes on a block
   function nameAttached(from: string, to: string) {
     const a = node(c, from), t = to === 'env' ? undefined : node(c, to), own = node(c, ownerOf(c, from) ?? '');
-    if (a?.offering && t && own && !a.pub && (a.name === a.offering || /^-\d+$/.test(a.name.slice(a.offering.length)) && a.name.startsWith(a.offering))) a.name = uniqName(c, attachName(own.name, t.name, a.offering));
+    if (a?.offering && t && own && !a.pub && (a.name === a.offering || /^-\d+$/.test(a.name.slice(a.offering.length)) && a.name.startsWith(a.offering))) a.name = uniqName({ ...c, nodes: c.nodes.filter((x) => x.id !== a.id) }, attachName(own.name, t.name, a.offering)); // never taken by its own name (cold test W8: oidc-auth became oidc-auth-2)
   }
   // cold test 3 C4: an attachable that names an issuer gets one picked for what it goes on (internal inside the cluster)
   const issuersOf = (o?: Off) => { const t = o?.tune.find((x) => x.k === 'issuer'); return [...new Set(t?.vals ?? (t?.p?.allowed ?? []).flatMap((a) => a.values))]; };
@@ -1033,7 +1034,7 @@
   const movesOf = (id: string) => (me ? SURFACES.filter((l) => l !== surfaceOf(c, me!.id, id) && !moveToSurface($state.snapshot(c) as Canvas, me!.id, id, l, P)) : []);
   function movePick(id: string) {
     const n = node(c, id), opts = movesOf(id);
-    if (!opts.length) { say(`${n?.name} can stand on no other surface: what it is decides its side.`); return; }
+    if (!opts.length) { say(`${n?.name} has nowhere else to move: the builder draws each kind of block in one place, and this is the one for ${n?.offering ?? 'it'}.`); return; }
     moving = { id, to: '', words: '', opts };
   }
   function askMove(id: string, to: string) {
@@ -1082,10 +1083,13 @@
     if (item.gp) { void startFrom(item.gp); return; }
     const o = offs.find((x) => x.n === item.offering);
     if (!o) return;
+    if (o.env) { say(envOfferingSaid(o.n)); return; }
     // R8-21: Add a database's search is done once a block is placed from it: the trail stops saying "Add a database"
     if (qp.get('find')) drop('find');
     // a service uses an offering once: the one it has is selected, to change its settings
-    const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && ownerOf(c, n.id) === me.id) : undefined;
+    // (a block it only depends on holds none of its settings: adding the offering gives the service one of its own, the
+    // one step dependedWhy names, so the two notices never send a person round in a loop, cold test W8)
+    const has = me && !attachable(o.n, P) ? c.nodes.find((n) => n.kind === 'offering' && n.offering === o.n && !dependsOnly(n) && ownerOf(c, n.id) === me.id) : undefined;
     // the settings it points at take the focus, so the reader lands on them however often they ask
     if (has && !onto) { sel = has.id; tab = 'settings'; say(`${scope} already uses ${o.n} as ${has.name}. Its settings are open in its panel.`); setTimeout(() => sideEl?.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus(), 50); return; }
     // V30 / R18-44: an attachable with several blocks it may go on asks which one before anything is placed
@@ -1109,7 +1113,7 @@
     // path-graph (#681 detectors): a builder notice carries its next step. One target or more: a button for each; none on
     // the drawing: find one to add first
     else if (ts.length) { say(`Placed ${n!.name}, not connected yet. Connect it, or drag it onto ${att ? attachesTo(o.n, P) : 'the service that uses it'}:`); choices = att ? { from: n!.id, ids: ts } : { from: ts[0], ids: [n!.id] }; }
-    else { say(`Placed ${n!.name}, not connected yet: nothing on the drawing takes it.`); need = att ? attachesTo(o.n, P) : ''; }
+    else { const dep = att ? dependedOn(c, o.n, P) : undefined; say(dep ? `Placed ${n!.name}, not connected yet: ${dependedWhy(c, n!.name, dep)}` : `Placed ${n!.name}, not connected yet: nothing on the drawing takes it.`); need = att ? (dep?.offering ?? attachesTo(o.n, P)) : ''; }
     if (dup) msg = `${msg} ${dup}`;
   }
   // RC70 (R6-36): what the service already uses of the same kind as an Add list entry, said on the entry and once it is added

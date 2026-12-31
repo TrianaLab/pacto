@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/envoffering"
 	"github.com/trianalab/pacto/v5/pkg/evidence"
 	"github.com/trianalab/pacto/v5/pkg/words"
 )
@@ -190,6 +191,10 @@ func (q *Query) applyOfferingFacts(ref *EntityRef, f *offeringFacts, x *availInd
 	ref.Publishers, ref.PublishersMore, ref.Signature = q.offeringPublishers(f.providers)
 	ref.ImportedFrom = q.offeringImports(f.providers)
 	ref.Replaces = replacesStarter(*ref, q.snap.starterOfferings)
+	ref.EnvironmentOffering = slices.ContainsFunc(f.providers, func(p *ServiceRecord) bool {
+		r := newestReadable(q.revisionsOf(p))
+		return r != nil && envoffering.Produces(r.Contract)
+	})
 	q.setImplementation(ref, f.providers)
 }
 

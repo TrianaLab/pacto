@@ -54,7 +54,8 @@ func newBootstrapCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Comman
 installation runs (generic is a Linux host you already have, or your current
 kube context). The steps come from a signed recipe block in the catalog,
 which runs each provider's own command line tool: Pacto holds no provider
-code.
+code. A release of Pacto reads the recipe from the starter catalog published
+for its own version; a development build needs --recipe.
 
 With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in

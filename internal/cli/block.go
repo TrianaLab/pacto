@@ -272,7 +272,12 @@ func newBlockGetCommand(svc *app.Service, v *viper.Viper, d deps) *cobra.Command
 		Long: `Reads one published block: its kind, parameters, outputs, requirements and
 setup steps, the needs of its schema (each sibling configuration it needs, by
 path and offering) and what its interface serves (each name with its protocol,
-port, the need that routes it and the path of its allow list). --detail schema
+port, the need that routes it and the path of its allow list). For an
+offering or an adapter it also answers what one instance costs per
+environment (cost): whether it runs on the installation's own nodes or is
+billed by a provider, whether it fits a free tier (yes, no or unknown) and
+each class's monthly price or free allowance with the provider page it was
+read from and the day it was checked. --detail schema
 explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field

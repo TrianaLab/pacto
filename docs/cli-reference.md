@@ -368,7 +368,12 @@ pacto block drafts [flags]
 Reads one published block: its kind, parameters, outputs, requirements and
 setup steps, the needs of its schema (each sibling configuration it needs, by
 path and offering) and what its interface serves (each name with its protocol,
-port, the need that routes it and the path of its allow list). --detail schema
+port, the need that routes it and the path of its allow list). For an
+offering or an adapter it also answers what one instance costs per
+environment (cost): whether it runs on the installation's own nodes or is
+billed by a provider, whether it fits a free tier (yes, no or unknown) and
+each class's monthly price or free allowance with the provider page it was
+read from and the day it was checked. --detail schema
 explains its fields instead, from
 its kind's schema at the block's exact version: each field's type, enum,
 bounds, default, description, deprecation, whether it is required, the field
@@ -487,6 +492,15 @@ Plans one change of a block through the kernel and writes nothing: the
 declarations it would publish, the codes that need a person and the intent
 digest pacto block publish binds to. The kind is service, offering, golden-path, environment-offering, ladder, policy, agent-access, settings, adoption, source, producer, cluster-member, catalog, placement, interface, adapter or stage;
 the name is the block's.
+
+A plan that claims an offering estimates what each claimed class costs a
+month, from the cost its adapter declares (pacto block get offering/&lt;name&gt;
+shows it). Under an installation's spending budget, a plan whose estimate
+passes the budget or holds an unknown cost answers BudgetExceeded, which a
+person confirms under budget mode warn and which mode refuse refuses; a
+plan that draws more of a provider's free allowance than its limit answers
+AllowanceExceeded, which a person confirms. An agent confirms neither. A
+class with no checked price counts as unknown.
 
 A service plan also names the parts of each head (the configurations a head
 needs, folded under it) and each required need a configuration leaves empty,
@@ -1336,7 +1350,8 @@ Takes you from nothing to a Pacto installation. A target is where the
 installation runs (generic is a Linux host you already have, or your current
 kube context). The steps come from a signed recipe block in the catalog,
 which runs each provider's own command line tool: Pacto holds no provider
-code.
+code. A release of Pacto reads the recipe from the starter catalog published
+for its own version; a development build needs --recipe.
 
 With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
@@ -3253,7 +3268,7 @@ pacto fleet neighborhood <service> [flags]
 
 ### `pacto fleet offerings`
 
-Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown. An offering that implements a canonical interface shows the interface with its category and family, the adapter each environment and class binds with its conformance and how many consumer configurations stay portable; --category and --family keep the offerings of one interface category or family. Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them.
+Lists the declared platform offerings, with a drift line under an offering accepted from an inferred one whose source changed or that Pacto cannot check, and how many inferred offerings --inferred lists. With --inferred it lists the inferred offerings producers contributed instead: never declared, never consumable and never a gate, each with its source object, producer, classes and the pacto block plan offering/&lt;name&gt; command a person runs to accept it. With --consumable it lists the offerings you may consume: accepted, with a closed parameter schema and visible to you, each provider with its version, digest, publisher, classes, contract fields (set once, the same in every environment), tunable fields with their bounds, the values a field closed against an installation list may take (read from --detected), guarantees and a snippet (in --output-format json) to add to a contract. Acceptance covers the listed digest; run pacto lock to pin it. A partial answer leaves a missing offering unknown. An offering that implements a canonical interface shows the interface with its category and family, the adapter each environment and class binds with its conformance and how many consumer configurations stay portable; --category and --family keep the offerings of one interface category or family. Interfaces and adapters are no offerings: pacto fleet entities --kind interface or --kind adapter lists them. What an offering costs and whether it fits a free tier, per environment and class, is pacto block get offering/&lt;name&gt; (cost).
 
 ```
 pacto fleet offerings [flags]

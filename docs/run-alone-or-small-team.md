@@ -43,6 +43,25 @@ Install Pacto on one small node for the dashboard, live state and delivery. [Ins
 </section>
 </div>
 
+## Start for free or on a budget { #start-for-free }
+
+`pacto bootstrap` answers "I have nothing yet". With no target, it lists each [starting point](glossary.md#starting-point): your laptop, a cloud's free allowance or cloud credits. Each comes with its recipe, a monthly estimate, its risks and the one command to start with.
+
+```bash
+pacto bootstrap --budget 0
+```
+
+`--budget` is your [spending budget](glossary.md#spending-budget) in USD a month, 0 when you leave it out. A starting point whose estimate passes it is left out, and so is one whose cost is unknown: an unknown cost is a cost. `pacto bootstrap <target> --plan plan.json` writes the plan with its cost and creates nothing; `pacto bootstrap --apply plan.json` asks before it creates anything. A release of Pacto reads the recipe from its own starter catalog.
+
+## What an offering costs { #what-an-offering-costs }
+
+Every adapter in the starter catalog says where its instances run and what they cost. One that runs on your own nodes adds nothing to what those nodes cost. One a provider bills states each class's monthly price, or the free allowance it fits in, with the provider page it was read from and the day it was checked. A price checked over a year ago counts as unknown.
+
+- The offering's page in the dashboard shows it under **Price and free tier**, per environment.
+- `pacto block get offering/<name>` answers it as `cost`.
+
+Under an installation budget, a plan over it or with an unknown cost answers `BudgetExceeded`, and one past a free allowance answers `AllowanceExceeded`. A person confirms `AllowanceExceeded`, and `BudgetExceeded` too unless the budget's mode is `refuse`; an agent confirms neither. See the [refusal reference](refusal-reference.md).
+
 ## Try it
 
 ```bash

@@ -7955,6 +7955,8 @@ export interface components {
             declarationUnverified?: boolean;
             domain?: string;
             environment?: string;
+            /** @description On an offering list row: an environment offering, whose provider produces a cluster. An environment names it (environments[].offering, add_environments); a service never consumes it as a configuration */
+            environmentOffering?: boolean;
             explanation?: string;
             /** Format: int64 */
             failedRequests?: number;
@@ -14614,6 +14616,8 @@ export interface components {
             declarationUnverified?: boolean;
             domain?: string;
             environment?: string;
+            /** @description On an offering list row: an environment offering, whose provider produces a cluster. An environment names it (environments[].offering, add_environments); a service never consumes it as a configuration */
+            environmentOffering?: boolean;
             explanation?: string;
             /** Format: int64 */
             failedRequests?: number;

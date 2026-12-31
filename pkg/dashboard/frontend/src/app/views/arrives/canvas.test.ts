@@ -3,7 +3,7 @@ import { api } from '../../../lib/api.ts';
 import { resetCore } from '../../data/core.ts';
 import { cronWords } from '../../kit/cron.ts'; // cold test 16 C7: the schedule on the reader's clock
 import { load } from 'js-yaml';
-import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
+import { toYaml, serviceSchema, pickMatch, codeOf, addNode, attachTargets, targetsOf, connect, changesOf, sentencesOf, uniqName, removeNode, removeEdge, ownerOf, hintOf, startBody, loadCanvas, newDrafts, saveCanvas, paletteOf, markPublished, isNew, modelOf, scopeLayout, freeCell, groundRoute, extendMinutes, CELL, defaultsOf, changeItemsOf, runWords, otherServicesOf, versionOf, secretName, withGateways, withDependencies, routeWords, connectWarn, addressesOf, tunable, attachablesOn, svcGroupOrder, routeStatus, domainWords, templateName, paletteMatch, nameRank, youGet, certHostAsk, drawnEdges, connectionsOf, seedRevision, scopePlats, placeIn, surfaceAt, surfaceOf, moveToSurface, SURFACES, NOT_CONNECTED, attachTip, attachTag, blockCodeOf, scopeState, flowOf, factOf, rankedTargets, unconnectedOf, looseOf, dependedOn, titled, unconnectedWords, node, tlsOf, tlsSnippet, tlsSnippets, tlsSecret, certsOf, resourceName, attachName, boxRunWords, callRange, type Canvas, type AttachPair, type CEdge, refTag } from './canvas.ts';
 import { NO_PIT } from '../../kit/vocab.ts';
 import type { Off, Gp } from '../../data/api/offerings.ts';
 import { scene, shapeOf, SHAPE, type INode } from '../../iso/geo.ts';
@@ -50,7 +50,12 @@ describe('the canvas model (#452 Lane M)', () => {
     const dep = node(c, 'use:shop:db')!;
     expect(attachTargets(c, bk.id, PAIRS)).toEqual(['env']);
     expect(attachablesOn(c, dep, PAIRS, () => true)).toEqual([]);
-    expect(connect(c, bk.id, dep.id, PAIRS)).toEqual({ why: 'nightly cannot go on db: the service only depends on it and holds none of its settings. Add a postgresql of its own to put nightly on.' });
+    const why = `${c.scope || 'the service'} only depends on db and holds none of its settings: add a postgresql of its own to put nightly on.`;
+    expect(connect(c, bk.id, dep.id, PAIRS)).toEqual({ why: `nightly cannot go on db: ${why}` });
+    // cold test W8: the loose backup names the database drawn and the one step that makes it take it, never "nothing on
+    // the drawing takes it" beside that very database
+    if (!PAIRS.some((p) => p.attachable === 'backup' && p.target === 'environment')) expect(looseOf(c, PAIRS).find((l) => l.node.id === bk.id)?.text).toBe(`nightly goes on nothing yet: ${why}`);
+    expect(dependedOn(c, 'backup', PAIRS)?.id).toBe('use:shop:db');
   });
 
   it('a certificate on a database becomes a setting of the service that claims it; one on a service is that service\'s own', () => {
