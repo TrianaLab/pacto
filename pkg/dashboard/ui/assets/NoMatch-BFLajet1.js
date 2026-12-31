@@ -1,0 +1,1 @@
+import{Hs as e,Us as t,Ws as n,l as r}from"./index-CLt79GLE.js";var i=new Set([`$$slots`,`$$events`,`$$legacy`,`q`,`where`,`act`]);function a(a,o){let s=e(o,`act`,3,null),c=t(o,i);r(a,n({state:`noMatch`,get q(){return o.q},get where(){return o.where},get act(){return s()}},()=>c))}export{a as t};
