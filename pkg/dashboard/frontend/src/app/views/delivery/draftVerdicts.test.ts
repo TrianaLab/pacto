@@ -121,7 +121,7 @@ describe('the platform map panels show the server\'s verdict at the field', () =
     api.blockList.mockImplementation(async (q: { kind: string }) => (q.kind === 'ladder' ? { blocks: [], hidden: 0, pinned: false } : { blocks: [], hidden: 0, pinned: false }));
     api.blockPlan.mockResolvedValue(plan([{ code: 'GateAlreadyOnStep', path: 'ladders.web.gates.dev>prod', message: 'the step already has an approval gate' }]));
     const m = mapOf(ENV as never), d: EdDraft = edFrom(m);
-    const X = { rungs: m.rungs, ladders: m.ladders, toks: [], flat: false };
+    const X = { rungs: m.rungs, ladders: m.ladders, toks: [] };
     app = mount(GateDialog, { target: document.body, props: { X: X as never, r: m.rungs[1], from: 'dev', lad: 'web', draft: d } });
     flushSync();
     await vi.waitFor(() => expect(document.body.querySelector('[data-ferr="step:web"] [data-refusal][data-code="GateAlreadyOnStep"]')).not.toBeNull(), { timeout: 3000 });

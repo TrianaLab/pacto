@@ -37,7 +37,7 @@
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
   import OpsGroup from '../entity/OpsGroup.svelte';
-  import SvcLadder from '../entity/SvcLadder.svelte';
+  import SvcPath from './SvcPath.svelte';
   import { promptOf } from '../../kit/prompts.ts';
   import { copyText } from '../../ui.svelte.ts';
   import { plural, detailHref, withQ, decisionHref } from '../../kit/kit.ts';
@@ -49,7 +49,7 @@
   import Checklist from '../../kit/Checklist.svelte';
   import { advIds } from '../../kit/vocab.ts';
   import type { StageM } from '../../data/api/delivery.ts';
-  import { stagesScene, ladderRows } from '../../iso/scenes.ts';
+  import { ladderRows, neighbourhood } from '../../iso/scenes.ts';
   import { envHref, PATH_HREF } from './delivery.ts';
   import { gateName } from '../../kit/vocab.ts';
   import { attention } from '../../data/attention.svelte.ts';
@@ -128,14 +128,15 @@
 {#if rel.op}{@const reading = when(unfreeze, { loading: (l) => l.why, allowed: '', refused: '' })}{@const denied = when(unfreeze, { loading: null, allowed: null, refused: (x) => x })}{#if reading}<p class="more" data-st-unfreeze-reading>{reading}</p>{:else if denied}<p class="more" data-st-unfreeze-denied>{denied.why} {#if denied.who}<WhoCan owner={denied.who} what="unfreeze {S.svc}" />{/if}</p>{/if}{/if}{/if}
 
 {#if said.waits}<p class="more" data-st-waits>{said.waits}{dec?.why ? `: ${dec.why}` : ''}</p>{/if}
-{#if svc}<SvcLadder m={svc} here={S.env} />{/if}
+<!-- W5 P1: the service's Stages on the path-to-production scene, this Stage's environment current -->
+{#if svc}<SvcPath m={svc} here={S.env} />{/if}
 {#if step && !H}<p class="more" data-next data-step-state={step.state}>{step.next}</p>{/if}
 {#if S.completeness && S.completeness !== 'complete'}<p class="callout warn" role="note">This answer is {S.completeness}. A target missing here is unknown, not absent.</p>{/if}
 <TodoRail of={{ name: `${S.svc} in ${S.env}`, scope: { service: S.svc, env: S.env }, keep: (x) => x.svc === S.svc && (!x.env || x.env === S.env) }}>{#snippet acts()}
 <!-- operations live here only (#600 M16 phase 7), in the rail beside the model: the service's consumers and the offerings it claims feed their facts -->
 <OpsGroup bind:this={ops} svc={S.svc} env={S.env} frozen={S.frozen} owner={svc?.team || ''} bgMore claims={[...new Set((svc?.claims ?? []).map((c) => c.offering))]} />
 {#if !S.targets}<p class="more" data-st-targets-unknown>Pacto cannot tell where this Stage is placed, so it cannot say who approves it.</p>{:else if S.targets.length}<section id="st-auto" aria-labelledby="st-auto-h"><h3 id="st-auto-h" class="h4">Who approves</h3>{#if whoSaid}<p class="more" data-who-gate>{whoSaid}</p>{/if}{#each S.targets as t (t.ns + t.stage)}<div class="actions wa-seg" role="group" aria-label="Who approves {t.stage}{S.targets.length > 1 ? ` (${t.label})` : ''}" data-wa={t.stage}>{#each WHO as [lv, l], i (lv)}{@const cur = t.level === lv || (lv === 'advise' && t.level === 'observe')}{#if cur}<!-- R9-05: the current choice is pressed, never a disabled control with no reason --><button type="button" class="btn sm segb primary" aria-pressed="true" data-wa-cur>{l}</button>{:else}<!-- R11-16 (RC02): each choice is the one action component, so a person who may not change it reads why, who can and the ask beside the group, once --><Act action={{ act: `raise:${t.ns}/${t.stage}:${lv}`, ref: stageRef, off: t.level ? '' : `Pacto could not read who approves ${t.stage}, so it offers no change.` }} class="btn sm segb" aria-pressed="false" whyId="wa-why-{t.ns}-{t.stage}" whyShared={i !== WHO.findIndex(([x]) => !(t.level === x || (x === 'advise' && t.level === 'observe')))}>{l}</Act>{/if}{/each}</div>{/each}</section>{/if}
-{/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} along its Stages`, build: () => stagesScene(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
+{/snippet}{#snippet drawing()}<Fig iso={svc ? { label: `${svc.name} and its neighbourhood`, build: () => neighbourhood(svc) } : null} question="What flows into {S.env}, and where does it go?" answer={`${S.running ? `Running ${S.running}; each placed target shows its own state.` : 'Each placed target shows its own state.'}${S.progress ? ' ' + S.progress : ''}`}><Focus spec={focus} /></Fig>{/snippet}</TodoRail>
 <div class="folds"><Fold id="st-rules" title="Rules for this Stage">{#snippet summary()}{[S.budget ? `error budget ${S.budget}` : '', services.length ? 'extra gates added by the service' : 'no extra gate added by the service'].filter(Boolean).join(' · ')}{/snippet}<ul class="rows">{#each services as g (`${g.type}|${g.name ?? ""}|${g.block ?? ""}`)}<li><span class="t1">{gateName(g.type)}</span><span class="s">{g.rule}</span></li>{/each}{#each after as g (`${g.type}|${g.name ?? ""}|${g.block ?? ""}`)}<li><span class="t1">{gateName(g.type)}</span><span class="s">After release: {g.rule}</span></li>{/each}{#if S.values}<li><span class="t1">Values</span><span class="s"><span class="cp"><span class="mono" title="{S.values} {S.pointer}">{S.values}</span><button type="button" class="cpb" data-copy="{S.values} {S.pointer}" aria-label="Copy {S.values} {S.pointer}" onclick={() => copyText(`${S.values} ${S.pointer}`, 'Copied')}>⧉</button></span></span></li>{/if}</ul></Fold></div>
 {#if gates.length}<section class="sec" aria-labelledby="st-pg-h"><h2 id="st-pg-h" class="h4">Gates on the way into {S.env} <span class="more">each with its result now, as a change's decision lists them</span></h2><Checklist checks={gates} step="{S.svc}/{S.env}" />{#if SG.state === 'known'}<p class="more" {...figAttrs('step.checksPlatform', `${S.svc}/${S.env}`)}>The platform map sets <FactFig f={SG} /> on this step{SG.total ? `: ${SG.rows.join(', ')}` : ''}.</p>{/if}<p class="more"><a href={PATH_HREF}>Edit the platform's gates in Path to production</a></p></section>{/if}
 {#if PA.state === 'known'}<p class="more" data-stage-may {...figAttrs('person.actions', `${S.svc}/${S.env}`)}>You may ask for {PA.rows.length ? PA.rows.join(', ') : 'nothing here'}{PR.state === 'loading' ? '; …' : PR.state !== 'known' ? '; what you may not ask for is unknown' : PR.rows.length ? `; not ${PR.rows.join('; ')}` : ''}.</p>{/if}

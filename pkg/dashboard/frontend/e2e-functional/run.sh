@@ -59,7 +59,7 @@ for t in dlv-large dlv-prov dlv-ladder axe-new del-test state-keep cat-test cv-t
 # the behavioural divergence detector (unified audit round 16) in its own CI leg (FN_LEG=facts, one part a job): FD_PARTS=n
 # adds its n parts, each two fixture-persona combos over every route; no baseline, every violation fails
 [ -n "$FD_PARTS" ] && for k in $(seq 0 $((FD_PARTS - 1))); do J+=("fact-divergence-$k|SHARD=$k/$FD_PARTS t 'fact-divergence $((k + 1))/$FD_PARTS' node fact-divergence.mjs"); done
-for t in goal-divergence raw-code dead-end disabled-why duplicate-control one-home; do J+=("$t|t $t node $t.mjs"); done
+for t in goal-divergence raw-code dead-end disabled-why duplicate-control one-home one-ladder; do J+=("$t|t $t node $t.mjs"); done
 # the text diet (2026-12-29): word budgets per row, card, chip, caption and route, no sentence restating the page, no
 # absolute stamp outside a tooltip or a history table; four fixtures at two widths in two parts; every finding fails
 for k in 0 1; do J+=("text-budget-$k|SHARD=$k/2 t 'text-budget $k/2' node text-budget.mjs"); done

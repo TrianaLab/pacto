@@ -90,7 +90,7 @@
 - {rule: path-to-production/platform-map, path: internal/mcp/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/block/, count: 20, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/dashboard/, count: 14, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
-- {rule: path-to-production/platform-map, path: pkg/dashboard/frontend/, count: 204, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
+- {rule: path-to-production/platform-map, path: pkg/dashboard/frontend/, count: 203, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/delivery/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/facts/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: pkg/fleet/, count: 2, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}

@@ -16,7 +16,7 @@ import ViewStage from './ViewStage.svelte';
 import { ui, toast, clearToast } from '../../ui.svelte.ts';
 import { att } from '../../data/attention.svelte.ts';
 import { api, type DeliveryOperation } from '../../../lib/api.ts';
-import { mFocus, lgCols, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
+import { mFocus, mLayout, pathRows, shortWhy, flipPlay, ladderCode, ladSrc, whereRuns, targetGroups, TG_KEY, movesOn } from './delivery.ts';
 import DlvNow from './DlvNow.svelte';
 import EnvGrid from './EnvGrid.svelte';
 import DlvHistoryView, { PROMOTIONS } from './DlvHistoryView.svelte';
@@ -221,9 +221,9 @@ describe('the Delivery data layer', () => {
   });
 
 
-  it('orders the graph in columns by depth', () => {
+  it('orders the graph in columns by depth, on the one scene layout', () => {
     const M = modelOf(ENV, INBOX);
-    expect(lgCols(M.rungs).map((c) => c.map((i) => M.rungs[i].id))).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
+    expect(mLayout({ rungs: M.rungs, lads: M.ladders }).cols).toEqual([['dev', 'lab'], ['staging', 'data'], ['prod']]);
     expect(shortWhy({ why: 'held: readiness 61 below 70' })).toBe('readiness too low'); // R15-fields: no figure read out of the words
   });
 
@@ -713,7 +713,10 @@ describe('Delivery pages', () => {
     app = mount(DlvNow, { target: document.body, props: { M: modelOf({ ...ENV, ladders: [], moving: [] }, null), route: route('/delivery') } });
     await settle();
     expect(document.querySelector('#lm-h')!.textContent).toBe('Environments, no promotion order');
-    expect(document.querySelector('.lm.flat .lm-flow')!.getAttribute('data-n')).toBe('3');
+    // the same scene, its stations in one row (W5 P1: no second, flat renderer)
+    const st = [...document.querySelectorAll<HTMLElement>('.metro .mt-st[data-env]')];
+    expect(st).toHaveLength(3);
+    expect(new Set(st.map((e) => e.style.top)).size).toBe(1);
   });
 
   it('lists the refused attempts on a decision, who and when, from the Audit log about its service (#600 M15r)', async () => {
@@ -1148,5 +1151,49 @@ describe('stepGates reads the served ladder.checks', () => {
     await settleFacts();
     expect(stepGates('other', 'dev', 'prod'), 'a step Pacto cannot tell is unknown, never a step with no gate').toEqual({ state: 'unknown' });
     spy.mockRestore();
+  });
+});
+
+// W5 P1: the one scene's layout and its one selector, over generated platform maps (0 to 40 ladders, shared
+// environments, steps that skip a column)
+describe('the path-to-production scene layout (property)', () => {
+  // a small seeded generator, so a failure names its seed
+  const rnd = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const gen = (seed: number) => {
+    const r = rnd(seed); const n = 1 + Math.floor(r() * 30); const rungs = Array.from({ length: n }, (_, i) => ({ id: `e${i}`, name: `env-${i}-${'x'.repeat(Math.floor(r() * 3) * 90)}` }));
+    // a ladder is an increasing run of environment indexes (no cycle), sharing environments with the others and skipping some
+    const lads = Array.from({ length: Math.floor(r() * 41) }, (_, k) => { const path = rungs.filter(() => r() < 0.4).map((x) => x.id); return { id: `l${k}`, name: `ladder-${k}`, path }; }).filter((l) => l.path.length);
+    return { rungs, lads };
+  };
+  it('places every environment once and no two in one cell', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const G = gen(seed); const Y = mLayout(G);
+      expect(Object.keys(Y.pos).sort(), `seed ${seed}`).toEqual(G.rungs.map((x) => x.id).sort());
+      const cells = Object.values(Y.pos).map((p) => `${p.c}:${p.r}`);
+      expect(new Set(cells).size, `seed ${seed}`).toBe(cells.length);
+      expect(Y.cols.flat().sort(), `seed ${seed}`).toEqual(G.rungs.map((x) => x.id).sort());
+      // a step always moves right: the order the scene draws is the promotion order
+      for (const l of G.lads) l.path.slice(1).forEach((b, i) => expect(Y.pos[b].c, `seed ${seed}`).toBeGreaterThan(Y.pos[l.path[i]].c));
+    }
+  });
+  it('draws an organization with no ladder in one row', () => {
+    const Y = mLayout({ rungs: [{ id: 'a', name: 'a' }, { id: 'b', name: 'b' }, { id: 'c', name: 'c' }], lads: [] });
+    expect(Y.rows).toBe(1);
+    expect(Y.cols).toEqual([['a'], ['b'], ['c']]);
+  });
+  it("filtered to a service, keeps the service's environments in ladder order and its ladders through them", () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const G = gen(seed); const r = rnd(seed + 7); const envs = G.rungs.filter(() => r() < 0.5).map((x) => x.id).reverse();
+      const P = pathRows(G, { envs });
+      // the served environments, every one and no other, each ladder's environments in its promotion order, and an
+      // environment on no ladder after every one on a ladder
+      const ix = P.rungs.map((x) => x.id);
+      expect([...ix].sort(), `seed ${seed}`).toEqual([...envs].sort());
+      for (const l of P.lads) l.path.slice(1).forEach((b, i) => expect(ix.indexOf(b), `seed ${seed}`).toBeGreaterThan(ix.indexOf(l.path[i])));
+      const on = ix.map((id) => P.lads.some((l) => l.path.includes(id))); expect(on, `seed ${seed}`).toEqual([...on].sort((a, b) => Number(b) - Number(a)));
+      // each ladder runs through the kept environments only, in its own order
+      for (const l of P.lads) { expect(l.path.every((e) => envs.includes(e)), `seed ${seed}`).toBe(true); const src = G.lads.find((x) => x.id === l.id)!; expect(l.path, `seed ${seed}`).toEqual(src.path.filter((e) => envs.includes(e))); }
+      expect(pathRows(G).rungs.map((x) => x.id).sort()).toEqual(G.rungs.map((x) => x.id).sort());
+    }
   });
 });

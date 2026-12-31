@@ -307,7 +307,7 @@
   concept: What a change must pass on a step
   name: gate
   glossary: gate
-  dashboard: [Gates, Control promotions]
+  dashboard: [Gates, Control promotions, Platform gate, Stage gate]
   lexicon: gate
   kinds: [policy]
   owed:

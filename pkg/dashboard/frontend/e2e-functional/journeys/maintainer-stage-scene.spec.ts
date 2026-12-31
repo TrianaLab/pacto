@@ -1,4 +1,5 @@
-// Maintainer finding of 2026-12-21 on #/stages/payouts-service/test ("some labels cover what is behind them, it is not
+// Maintainer finding of 2026-12-21 on #/stages/payouts-service/test (since W5 P1 the Stage page draws the 2D path-to-production
+// scene filtered to the service; the isometric delivery stack stands on the service page, where this rule now holds it) ("some labels cover what is behind them, it is not
 // clear what is happening, it looks like many services when it is a cluster in a stage"), over the one rule every drawing
 // of environments, clusters and services follows (geo.ts ladderStack, scenes.ts deliveryRungs): one drawn object per model
 // entity, labels off the geometry, a caption from the model and a Legend for every glyph drawn.
@@ -25,7 +26,7 @@ test.describe('UC-PROMOTE', () => {
   for (const [w, h] of [[1440, 900], [1280, 800]]) {
     test(`[UC-PROMOTE] edge: the Stage scene draws one cluster in each environment with the service on it, says what happens and keeps labels off the geometry (${w})`, async ({ page }) => {
       await page.setViewportSize({ width: w, height: h });
-      await open(page, '#/stages/payouts-service/test');
+      await open(page, '#/services/payouts-service');
       const st = view(page).locator('.iso-stage');
       const svg = st.locator('svg.iso-svg');
       await expect(svg.locator('g.iso-n').first()).toBeVisible();

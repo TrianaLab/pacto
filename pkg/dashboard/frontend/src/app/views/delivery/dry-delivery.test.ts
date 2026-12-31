@@ -188,7 +188,7 @@ describe('the environment panel (P1, P4, P16)', () => {
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
     const plan = vi.spyOn(api, 'blockPlan'); const publish = vi.spyOn(api, 'blockPublish');
     const m = map();
-    const X = { rungs: m.rungs, ladders: m.ladders, flat: false, toks: [] };
+    const X = { rungs: m.rungs, ladders: m.ladders, toks: [] };
     const host = document.createElement('div'); document.body.append(host);
     apps.push(mount(EnvPanel, { target: host, props: { id: 'prod', X: X as never, map: m, first: 'definition' } }));
     await settle();

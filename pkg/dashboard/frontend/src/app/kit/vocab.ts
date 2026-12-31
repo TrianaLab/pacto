@@ -83,6 +83,9 @@ export const BUILD_DOORS: { id: Door; t: string; h: string; lv?: [number, number
 // Combining blocks into one offering (maintainer, 2026-12-17): one flow, Offer to teams at From blocks you combined; every
 // place a person looks for it (Build, the catalog door, the palette) says it in these words and lands there
 export const COMBINE = { t: 'Combine blocks into one offering', ex: 'a monitoring stack: database, bucket, routes and login in one', h: '#/build/new?goal=offer&step=1&tab=combined' } as const;
+// The two sides of a step's gates (W5 P1, #706 C2): the gates the path to production sets on a step (◆) and the gates a
+// service adds on its own Stage there (◇). Both are glossary labels (pkg/glossary gate row; names.test.ts holds them).
+export const GATE_SIDES = { platform: 'Platform gate', stage: 'Stage gate' } as const;
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', builderHref({}, 'build')],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path?focus=new:gate'],

@@ -671,7 +671,7 @@ async function gatedialog(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'ladder', name: 'platform-map', declarations: 'x', intentDigest: 'sha256:p', refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
   const m = mapOf(PANEL_ENV as never), d = edFrom(m);
   const g = host();
-  apps.push(mount(GateDialog, { target: g, props: { X: { rungs: m.rungs, ladders: m.ladders, toks: [], flat: false } as never, r: m.rungs[1], from: 'dev', lad: 'web', draft: d } }));
+  apps.push(mount(GateDialog, { target: g, props: { X: { rungs: m.rungs, ladders: m.ladders, toks: [] } as never, r: m.rungs[1], from: 'dev', lad: 'web', draft: d } }));
   await settle(); await checked();
   const f = g.querySelector<HTMLSelectElement>('[data-gsel]')!;
   f.value = String(c.input.kind); f.dispatchEvent(new Event('change', { bubbles: true })); flushSync();

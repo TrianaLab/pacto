@@ -27,6 +27,24 @@ test.describe('UC-PROMOTE', () => {
     await expect(card.locator('.env-stages a[href^="#/stages/"]').first(), 'each Stage into it opens its own page').toBeVisible({ timeout: 8000 });
     await expect(card.locator('.ops'), 'no Operations under the environment heading').toHaveCount(0);
   });
+  // W5 P1 (#706 C2): Delivery mounts the same scene read-only, with ladders and with none
+  test('[UC-PROMOTE] happy: Delivery draws the same scene read-only, also with no promotion order', async ({ page }) => {
+    await open(page, '#/delivery?show=all');
+    const host = view(page).locator('#lm-host');
+    await expect(host.locator('.metro.metro-live'), 'the scene, read-only').toHaveCount(1);
+    await expect(host.locator('.metro [data-mins], .metro .ld-plus'), 'no edit control on Delivery').toHaveCount(0);
+    // the side boxes (.lm-side) hold the environments on no ladder: temporary ones and those proposed from what Pacto found
+    expect(await host.locator('[data-env]').evaluateAll((els) => els.filter((e) => !e.closest('.metro, .lm-side')).length), 'every station is the scene\'s').toBe(0);
+    // an organization with no promotion order: the same scene, its stations in one row
+    await page.goto(`?live=0&org=flat&n=${Math.random().toString(36).slice(2)}#/delivery?show=all`);
+    await settled(page);
+    await expect(view(page).locator('#lm-h')).toHaveText('Environments, no promotion order');
+    const st = view(page).locator('#lm-host .metro .mt-st[data-env]');
+    expect(await st.count(), 'the flat organization still runs environments').toBeGreaterThan(1);
+    const tops = await st.evaluateAll((els) => [...new Set(els.map((e) => (e as HTMLElement).style.top))]);
+    expect(tops, 'one row').toHaveLength(1);
+    await expect(view(page).locator('#lm-host .mt-l'), 'no ladder line').toHaveCount(0);
+  });
   test('[UC-PROMOTE] edge: a Stage page\'s crumb opens its environment on the Delivery map', async ({ page }) => {
     await open(page, '#/stages/payments/prod');
     await expect(view(page).locator('nav a[href*="focus=env"]').first(), 'the crumb opens the environment, never a Stages list that does not exist').toBeVisible({ timeout: 8000 });

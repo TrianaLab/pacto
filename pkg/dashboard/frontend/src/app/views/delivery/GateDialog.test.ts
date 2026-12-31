@@ -156,7 +156,7 @@ describe('the vulnerability gate verdicts', () => {
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [], ...meta } as never);
     const r = { id: 'prod', name: 'prod', source: '', prov: 'declared', ups: [], envs: [], ladders: [] };
     const tok = { id: 't', svc: 'pay', ver: '1.0.0', st: 'held', why: '1 vulnerability at or above high: CVE-2026-48213', k: 0, at: 'c', from: null, lad: '', pi: 0, you: false, key: 'held:pay', href: '' };
-    const X = { rungs: [r], ladders: [], toks: [tok], flat: false };
+    const X = { rungs: [r], ladders: [], toks: [tok] };
     apps.push(mount(GateDialog, { target: document.body, props: { X: X as never, g: { type: 'vuln', label: 'vulnerabilities', state: 'holding', rule: ruleWords('No open vulnerability at or above high in a signed scan no older than 168h'), threshold: { severity: 'high', maxScanAge: '168h' }, stages: 1 }, r: r as never } }));
     await settle();
     const a = document.querySelector<HTMLAnchorElement>('[data-gexc="CVE-2026-48213"]')!;

@@ -32,6 +32,23 @@ test.describe('UC-ENVIRONMENTS', () => {
     await expect(card.locator('[data-env-stage]').first().locator('a').first()).toHaveAttribute('href', /^#\/services\//);
     for (const w of ['Provenance', 'Placements', 'Joined members only']) await expect(card, w).not.toContainText(w);
   });
+  // W5 P1 (#706 C2): one ladder drawing, the path-to-production scene, here in Edit mode
+  test('[UC-ENVIRONMENTS] happy: The platform draws every ladder once on the scene in Edit mode; there is no second graph', async ({ page }) => {
+    await open(page, '#/build/path');
+    await expect(view(page).locator('.metro'), 'one scene on the page').toHaveCount(1);
+    await expect(view(page).locator('.metro.metro-edit'), 'in Edit mode').toBeVisible();
+    const ids = await view(page).locator('.metro-edit .mt-lb[data-mhl]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.mhl));
+    expect(ids.length, 'the demo publishes ladders').toBeGreaterThan(0);
+    expect(new Set(ids).size, 'each ladder once').toBe(ids.length);
+    expect(await view(page).locator('[data-mst], [data-env], [data-rung]').evaluateAll((els) => els.filter((e) => !e.closest('.metro')).length), 'every station is the scene\'s').toBe(0);
+    await expect(view(page).locator('[data-bk-lg]'), 'no second graph of every ladder').toHaveCount(0);
+    // Edit mode: a + on every step inserts an environment there, and the rest of the platform plane is in the scene's bar
+    await expect(view(page).locator('.metro-edit [data-mins]').first()).toBeVisible();
+    await expect(view(page).locator('.metro-edit .mt-bar [data-bk-plane-go="source"]')).toBeVisible();
+    // the two sides of a step's gates are named apart, in the folded legend
+    await view(page).locator('.bk-leg summary').click();
+    for (const w of ['Platform gate', 'Stage gate']) await expect(view(page).locator('.bk-leg'), w).toContainText(w);
+  });
   test('[UC-ENVIRONMENTS] edge: reordering an environment changes the ladder and removing one asks first', async ({ page }) => {
     await open(page, '#/build/path?focus=' + encodeURIComponent('ladder:test>prod-eu>prod-us'));
     {

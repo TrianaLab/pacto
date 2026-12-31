@@ -263,7 +263,7 @@ describe('the entity pages', () => {
     expect(document.querySelector('.svc-lad [data-rung="production"] a')!.getAttribute('href')).toBe(`#/targets/${UID}/prod/Deployment/payments-service`);
   });
   it('service: Where it runs says its order and its checks in words, never ladder jargon or bare symbols (cold test minor 6)', async () => {
-    const { default: SvcLadder } = await import('../../views/entity/SvcLadder.svelte');
+    const { default: SvcPath } = await import('../../views/delivery/SvcPath.svelte');
     const rows = [{ env: 'test', vers: ['1.8.0'], comp: 'Compliant', clusters: [], href: '' }, { env: 'prod', vers: ['1.7.0'], comp: 'Compliant', clusters: [], href: '', gate: { checks: [...'abcdefg'].map((g) => ({ gate: g, label: g, tri: 'OK', text: `${g}: OK` })), count: { platform: 6, services: 1, text: '7', said: '6 platform gates + 1 added by services' }, tone: 'ok' } }];
     const scenes = await import('../../iso/scenes.ts');
     const spy = vi.spyOn(scenes, 'ladderRows').mockReturnValue({ ladder: 'main', from: 'stages', why: '', rows } as never);
@@ -273,7 +273,7 @@ describe('the entity pages', () => {
       'step.checksFailing': F(0, 'gate'), 'step.checksWaiting': F(0, 'gate'), 'step.checksUnknown': F(0, 'gate'), 'step.checksNotRun': F(0, 'gate'), 'step.checksNotHere': F(0, 'gate'), 'step.checksAccepted': F(0, 'gate') });
     // one figure, one place: the count is drawn on its home, the service's page (a Stage's page names the section only)
     location.hash = '#/services/pay';
-    app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    app = mount(SvcPath, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     // plain words on the service page (cold test 2, M14): the order a version moves in, and how many checks pass
     // text diet (2026-12-29): the order is the heading's tooltip, never a second line of words
@@ -283,7 +283,7 @@ describe('the entity pages', () => {
     expect(document.querySelector('.lad-gate')?.getAttribute('title'), 'how they fare is in the tooltip').toContain('7 gates pass');
     expect(document.querySelector('.lad-gate')!.getAttribute('title')).toBe('Gates before prod: 7 gates pass; 6 platform gates + 1 added by services. a: OK; b: OK; c: OK; d: OK; e: OK; f: OK; g: OK');
     spy.mockReturnValue({ ladder: '', from: 'targets', why: '', rows } as never);
-    unmount(app); app = mount(SvcLadder, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
+    unmount(app); app = mount(SvcPath, { target: document.body, props: { m: { name: 'pay' } as never, title: 'Where it runs' } });
     await settle();
     expect(text('#s-lad')).toBe('Where it runs 2 environments');
     expect(document.querySelector('#s-lad')!.getAttribute('title')).toBe('Pacto reads no order for them'); // text diet: on hover

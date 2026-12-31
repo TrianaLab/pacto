@@ -6,7 +6,7 @@ import { decisionOf } from './api/decision.ts';
 import { decisionPlan, modelOf, setHeld } from './api/delivery.ts';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
 import ActionConfirm from '../kit/ActionConfirm.svelte';
-import SvcLadder from '../views/entity/SvcLadder.svelte';
+import SvcPath from '../views/delivery/SvcPath.svelte';
 import { serveFacts } from './facts.testkit.ts';
 import { ui } from '../ui.svelte.ts';
 
@@ -28,7 +28,7 @@ const ENV = { asOf: '2026-12-18T10:00:00Z', completeness: 'complete', moving: []
   environments: [{ environment: 'test', namespace: 'test', service: 'hooks', stage: 'hooks', version: '1.9.0' }, { environment: 'prod', namespace: 'prod', service: 'hooks', stage: 'hooks', version: '1.8.0', held: 1 }] } as never;
 const op = (verdicts: object[], status: object = { phase: 'Held' }) => ({ operation: { metadata: { namespace: 'prod', name: 'hooks-1-9-0' }, spec: { type: 'delivery.pacto.trianalab.io/promote', stage: 'hooks', actor: { user: 'promoter' } },
   status: { plan: { toVersion: '1.9.0', verdicts, floor: { owners: ['payments'] } }, ...status } }, actions: ['approve', 'reject'], environment: 'prod' }) as never;
-const strip = () => put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'] }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
+const strip = () => put(SvcPath, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'] }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: true, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
 
 async function surfaces(A: never) {
   const M = modelOf(ENV, null);
@@ -115,7 +115,7 @@ describe('the ladder cards count no to-do of their own', () => {
   it('says the compliance and version of an environment, and no to-do count', async () => {
     // the cards are a page of the served service.environments (kit/FactList)
     serveFacts({ 'service.environments': { total: 2, known: true, rows: ['test', 'prod'], unit: 'environment' } });
-    const d = put(SvcLadder, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
+    const d = put(SvcPath, { m: { name: 'hooks', version: '1.9.0', targets: [], dlv: { ladder: { id: 'web', name: 'web', path: ['test', 'prod'], gates: {} }, rows: [{ env: 'test', cluster: 'c', held: false, unknown: false, ver: '1.9.0' }, { env: 'prod', cluster: 'c', held: false, unknown: false, ver: '1.8.0' }], from: 'stages', why: '' } } });
     await settle();
     expect(d.querySelector('[data-rung="test"] .sub')!.textContent).toBe('v1.9.0 · unknown');
     for (const e of ['test', 'prod']) expect(d.querySelector(`[data-rung="${e}"]`)!.textContent).not.toMatch(/to-do/);

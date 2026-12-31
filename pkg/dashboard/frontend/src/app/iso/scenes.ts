@@ -1,5 +1,5 @@
 // The isometric scenes (#600 M15e) on real data: the service neighbourhood (service, contract and
-// revision pages, Home's Details), one service's delivery ladder (ladderStack, shared by those scenes and the Stage
+// revision pages, Home's Details), one service's delivery ladder (ladderStack, shared by those scenes; its rungs through pathRows)
 // page), one ladder on Build and a focused entity page's own focus() spec. Each reads what the page already read; a
 // model the API does not answer (a producer, a registry, an agent) is left out, never invented, and a state Pacto cannot
 // read is unknown, never fine.
@@ -9,7 +9,8 @@ import { possessive } from '../kit/words.ts';
 import { builderHref } from '../kit/doors.ts';
 import type { FocusSpec, FocusNode } from '../kit/Focus.svelte';
 import type { ServiceModel, RingNode } from '../data/api/entity.ts';
-import { byEnvOrder, type Gate } from '../data/builder/reads.ts';
+import type { Gate } from '../data/builder/reads.ts';
+import { pathRows } from '../data/pathScene.ts';
 import { ownerName } from '../../lib/team.ts';
 import { checksOf, stepInto, stepOfStage, stepHoldSaid } from '../data/delivery.ts';
 import { fact, factMore, factSaid, type Fact } from '../data/fact.svelte.ts';
@@ -65,8 +66,10 @@ export function placedRows(m: DlvSvc) {
 const list = (a: string[]) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 function rungEnvs(d: NonNullable<DlvSvc['dlv']>) {
   const path = d.ladder?.path ?? [];
-  // the platform's one environment order (cold test 5 C6), else the service's ladder, then the order read
-  const envs = byEnvOrder([...new Set(d.rows.map((r) => r.env))], d.order ?? path);
+  // the platform's one environment order (cold test 5 C6), else the service's ladder, then the order read: the scene's one
+  // selector (pathRows, W5 P1) over that order, so the 2D scene and these rungs draw one order
+  const read = [...new Set(d.rows.map((r) => r.env))], order = d.order ?? path;
+  const envs = pathRows({ rungs: read.map((e) => ({ id: e, name: e })), lads: [{ id: 'order', name: 'order', path: order.filter((e, i) => read.includes(e) && order.indexOf(e) === i) }] }).rungs.map((r) => r.id);
   const fromOf = (i: number) => { const pi = path.indexOf(envs[i]); return pi > 0 ? path[pi - 1] : envs[i - 1]; };
   // the gates on the step into each rung, as the server evaluated that step for its candidate (RC10); none on the first rung
   const stepAt = (i: number) => (!i ? null : stepInto(d.steps, envs[i]));
@@ -342,17 +345,6 @@ export function neighbourhood(m: ServiceModel, opt: { ver?: string; state?: St; 
     note: `Each box is a service, team, offering or environment, standing in its group${agg ? '; select a +N more box to list the rest' : ''}.${hidden ? ' ' + hidden : ''}${dl ? ' ' + dl.said : ''} Drag to pan, scroll or + and − to zoom.${partsNote}` };
 }
 
-/* ── One service's Stages (the Stage page): the same ladder the service scenes draw, expanded to every cluster and every
-   target. The service heads it; each environment rung opens that Stage. ── */
-export function stagesScene(m: DlvSvc & { state: string }): Scene {
-  const { nodes, plats, edges, add } = builder();
-  const dl = deliveryRungs(m, { targets: m.targets }); if (!dl) return { nodes, plats, edges, label: `${m.name} has no Stages`, note: `${m.name} declares no Stages.` };
-  const viaT = m.dlv!.from === 'targets';
-  if (!viaT) dl.rungs.forEach((r) => Object.assign(r.env, { href: `#/stages/${enc(m.name)}/${enc(r.env.name)}`, act: 'Select to open this Stage', sub: `Stage ${m.name} → ${r.env.name}` }));
-  ladderStack({ add, plats, edges, ...dl, expanded: true, ladder: { kind: 'service', name: m.name, state: toneSt(m.state), sub: `contract v${m.version || '?'}`, href: detailHref('svc', m.name), sel: true } });
-  return { nodes, plats, edges, label: `${m.name} along its Stages`, note: `${dl.said} ${viaT ? m.dlv!.why + ' Select an environment to open its target.' : 'Select an environment to open its Stage.'}` };
-}
-
 /* ── Build, one ladder (the 2D drill ?focus=ladder:<id>): its environments climb in order, its gates stand on the steps
    between them, and the blocks it offers sit behind it: offerings and the services that provide them. ── */
 export type LadIn = { id: string; name: string; path: string[]; gates: Record<string, Gate[]>; services: number };
@@ -372,7 +364,7 @@ export function ladderScene(lad: LadIn, rungs: RungIn[], offerings: OffIn[], pub
   const pr = proposedOf(lad, pub);
   // a rung's state is the worst of its places, each a target's mark (pkg/facts States target.mark) drawn as its tone is
   const st = (r?: RungIn): St => (r?.envs ?? []).map((e) => toneSt(toneOf('target.mark', e.st))).sort((a, b) => rankOf('isoNode.state', a) - rankOf('isoNode.state', b))[0] ?? 'ok';
-  const R: Rung[] = lad.path.map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
+  const R: Rung[] = pathRows({ rungs: lad.path.map((e) => ({ id: e, name: e })), lads: [lad] }).rungs.map((x) => x.id).map((env, i) => { const r = rungs.find((x) => x.id === env || x.name === env); const gs = i ? lad.gates[`${lad.path[i - 1]}>${env}`] ?? [] : [];
     const cls = [...new Set((r?.envs ?? []).map((e) => e.name))];
     const pEnv = pr.steps.has(env), seg = i ? `${lad.path[i - 1]}>${env}` : '', g0 = gateNode(segChecks(gs), env, i ? lad.path[i - 1] : '', lad.id, i && !pr.gates.has(seg) ? ((f) => (f.state === 'known' && f.rows[0] ? rowText(f.rows[0]) : 'unknown'))(fact('ladder.tone', { object: `${lad.name}/${seg}` })) : 'unknown');
     return { env: { kind: 'environment', name: r?.name || env, state: pEnv ? 'unknown' : st(r), ...(pEnv ? { proposed: true, stw: 'Proposed, not published' } : {}), kl: 'environment', sub: pEnv ? 'proposed environment, not published yet' : r ? 'environment' : 'environment Pacto read no Stage in', href: withQ('#/build', { focus: 'env:' + env }), act: 'Select to open this environment' },

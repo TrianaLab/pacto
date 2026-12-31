@@ -448,6 +448,14 @@ jobs:
       or reject a decision) is offered as a control only on a route of its home's family, on every route of the route map
       and the extra flow routes, settled and with every fold open; anywhere else the page links to the home (R17-12)
     routes: route-map.yaml and extra-routes.yaml (every route)
+  - job: one-ladder
+    file: one-ladder.mjs
+    class: generic
+    checks: >-
+      every environment station drawn ([data-rung], [data-mst], [data-env]) lies inside the path-to-production scene
+      (.metro) or its isometric stage, on every route of the route map and the extra flow routes, settled and with every
+      fold open: the scene is the only ladder drawing (W5 P1, #706 C2; the static half is ladder.arch.test.ts)
+    routes: route-map.yaml and extra-routes.yaml (every route)
   - job: too-close-0
     file: layout-cats.mjs
     class: generic

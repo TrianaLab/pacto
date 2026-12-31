@@ -8,7 +8,15 @@ import IsoModel from './IsoModel.svelte';
 import IsoMini from './IsoMini.svelte';
 import { readFileSync } from 'node:fs';
 import { scene, fits, grown, resized, scaleIn, EDIT_MIN, ladderStack, rowsOf, sat, shapeOf, SHAPE, plateLines, kindOfOffering, kindCls, M, type INode, type IPlat, type IEdge, type Scene, type StackIn } from './geo.ts';
-import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, stagesScene, ladderScene, focusScene } from './scenes.ts';
+import { neighbourhood, deliveryRungs, ladderRows, versionRunsIn, ladderScene, focusScene } from './scenes.ts';
+// one service's delivery ladder expanded to every cluster and target, as ladderStack draws it (the geometry checks below;
+// the Stage page draws the 2D scene filtered to the service since W5 P1)
+const expanded = (m: Parameters<typeof deliveryRungs>[0] & { state?: string }): Scene => {
+  const nodes: INode[] = [], plats: IPlat[] = [], edges: IEdge[] = []; const add = (o: INode) => { o.id = nodes.length; nodes.push(o); return o; };
+  const dl = deliveryRungs(m, { targets: m.targets })!;
+  ladderStack({ add, plats, edges, ...dl, expanded: true, ladder: { kind: 'service', name: m.name, state: 'ok', sub: '', href: null, sel: true } } as never);
+  return { nodes, plats, edges, label: m.name, note: dl.said };
+};
 import { isoDlv, ruleWords, type Gate } from '../data/api/delivery.ts';
 import { serveFacts, settle } from '../data/facts.testkit.ts';
 import { checksOf, type StepEvaluation } from '../data/api/steps.ts';
@@ -177,7 +185,6 @@ describe('the scenes on real data', () => {
     expect(d.now).toBe(1);
     expect(d.rungs[0].clusters![0]).toMatchObject({ name: 'this cluster', state: 'unknown', href: null });
     expect(deliveryRungs(svc())).toBeNull();
-    expect(stagesScene(svc({ dlv })).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/stages/checkout/dev', '#/stages/checkout/staging', '#/stages/checkout/prod']);
   });
   // #600 M15n: a tall dependency column pushed the ladder down and an empty bridge slab filled the gap to the service
   it('draws no slab with no model and no label, and joins the service to its ladder with a conduit', () => {
@@ -241,11 +248,9 @@ describe('the scenes on real data', () => {
     expect(L.rows.map((r) => [r.env, r.stage, r.href, r.comp, r.gate])).toEqual([['staging', false, '#/targets/u/staging/Deployment/checkout', 'Compliant', null], ['production', false, '#/targets/u/production/Deployment/checkout', 'NonCompliant', null]]);
     const R = deliveryRungs(m)!;
     expect(R.rungs.map((r) => [r.env.state, r.env.href, r.stages!.length, r.targets!.length])).toEqual([['ok', '#/targets/u/staging/Deployment/checkout', 0, 1], ['breaking', '#/targets/u/production/Deployment/checkout', 0, 1]]);
-    // the neighbourhood draws them too, and the Stage page scene opens the targets, never a Stage that is not there
+    // the neighbourhood draws them too, each rung opening its target, never a Stage that is not there
     expect(neighbourhood(m).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.label)).toEqual(['staging', 'production']);
-    const sc = stagesScene(m);
-    expect(sc.plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/targets/u/staging/Deployment/checkout', '#/targets/u/production/Deployment/checkout']);
-    expect(sc.note).toContain('No Stage delivers checkout');
+    expect(expanded(m).plats.filter((p) => p.cls?.startsWith('rung')).map((p) => p.href)).toEqual(['#/targets/u/staging/Deployment/checkout', '#/targets/u/production/Deployment/checkout']);
   });
   it('draws a Build ladder with its declared offerings and the services that provide them', () => {
     const sc = ladderScene({ id: 'l', name: 'default', path: ['dev', 'prod'], gates: {}, services: 3 }, [{ id: 'dev', name: 'dev', envs: [{ name: 'eu', st: 'held' }] }], [{ n: 'redis', v: '7', life: 'active', prov: 'declared', src: 'provided by cache-svc' }, { n: 'seen', v: '', life: 'unknown', prov: 'inferred', src: '' }]);
@@ -893,7 +898,8 @@ describe('one drawn object per model entity', () => {
     expect(d.rungs.map((r) => r.stages!.map((x) => x.n.name))).toEqual([['v1.3.0'], ['v1.2.0']]);
     const first = checksOf(PROD)[0].label;
     expect(d.said).toBe(`payouts runs on cluster hub-eu-west: v1.3.0 in test and v1.2.0 in prod, and the ${first} gate and 1 more stand between test and prod.`);
-    const sc = stagesScene({ ...m, state: 'ok' });
+    const sc = expanded({ ...m, state: 'ok' });
+    expect(neighbourhood(m).note).toContain(d.said);
     expect(sc.note!.startsWith(d.said)).toBe(true);
     expect(sc.note).not.toMatch(/this cluster/);
     // every drawn object maps to one entity: no entity is two models, no model or area is named twice, and each area of
@@ -918,7 +924,7 @@ describe('one drawn object per model entity', () => {
     expect(sc.edges.filter((e) => e.ids === `${pl.id} ${me.id}` || e.ids === `${me.id} ${pl.id}`)).toHaveLength(2);
   });
   it('keeps every shown label off the geometry: the step faces and the track', () => {
-    const m = hubSvc({ 'test>prod': gs }); const L = scene(stagesScene({ ...m, state: 'ok' }));
+    const m = hubSvc({ 'test>prod': gs }); const L = scene(expanded({ ...m, state: 'ok' }));
     const geo = L.occ.filter((o) => o.id === 'g'); expect(geo.length).toBeGreaterThan(0);
     for (const a of L.occ.filter((o) => !o.id)) for (const g of geo) expect(sat(a.q, g.q)).toBe(false);
   });

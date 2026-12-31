@@ -11,7 +11,7 @@ import type { CodeSpec } from '../../ui.svelte.ts';
 import { Occupancy, overlapArea, type Rect } from '../../../lib/collide.ts';
 
 // (the changes verified into an environment today are the served environment.verifiedToday, read by the station)
-export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; flat: boolean; gateHolds?: Record<string, number | 'unknown'> };
+export type MapX = { rungs: Rung[]; ladders: Ladder[]; toks: Tok[]; gateHolds?: Record<string, number | 'unknown'> };
 
 // a target's and a change's glyph by its state, the server's (pkg/facts States target.mark, token.mark, RC06): its tone and glyph
 export const envMark = (st: string) => markOf('target.mark', st);
@@ -57,19 +57,6 @@ export function stationHeight(r: Rung): number {
   const rows = [...g.values()].sort((x, y) => y - x).slice(0, 4).reduce((n, c) => n + Math.ceil(c / 10), 0);
   return 80 + rows * 20 + 50;
 }
-// The environment graph's layers: an environment's depth is one more than its deepest upstream (a cycle stops at 0).
-export function lgLayers(rungs: Rung[]): Record<string, number> {
-  const lay: Record<string, number> = {}; const by = new Map(rungs.map((r) => [r.id, r]));
-  const go = (id: string, seen = new Set<string>()): number => { if (id in lay) return lay[id]; if (seen.has(id)) return 0; seen.add(id); const r = by.get(id); const v = r && r.ups.length ? 1 + Math.max(...r.ups.map((u) => go(u, seen))) : 0; lay[id] = v; return v; };
-  rungs.forEach((r) => go(r.id)); return lay;
-}
-// one column per depth, each ordered by its upstreams' positions so branches and merges do not cross
-export function lgCols(rungs: Rung[]): number[][] {
-  const lay = lgLayers(rungs); const cols: number[][] = []; rungs.forEach((r, i) => (cols[lay[r.id]] ||= []).push(i)); const pos: Record<string, number> = {};
-  cols.forEach((c, li) => { const bary = (i: number) => { const u = rungs[i].ups; return u.length ? u.reduce((a, x) => a + (pos[x] ?? 0), 0) / u.length : 0; }; if (li) c.sort((a, b) => bary(a) - bary(b)); c.forEach((i, j) => (pos[rungs[i].id] = j)); });
-  return cols.filter(Boolean);
-}
-
 export const dlvTabs: [string, string, null, string][] = [['Now', '#/delivery', null, 'inbox'], ['History', '#/delivery/history', null, 'history'], ['Published', '#/delivery/published', null, 'published']];
 // Where Delivery groups an environment's targets: '' is not grouped (the default), 'place' by cluster
 // or namespace, 'label:<key>' by that cluster label; only this browser's view.
@@ -128,7 +115,7 @@ export function ladderCode(M: Pick<DlvModel, 'rungs' | 'ladders' | 'asOf'> & Par
 
 // ── The metro map: environments are stations drawn once, each ladder a
 // coloured line with its own dash, the gates markers on the segments, the same legend, semantic zoom and list fallback.
-export type MetroG = { rungs: { id: string; name: string }[]; lads: { id: string; name: string; path: string[] }[] };
+export { mLayout, pathRows } from '../../data/pathScene.ts';
 export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
 export const LINE_DASH = ['', '10 5', '2 4', '12 4 2 4', '6 3', '1 3'];
 // mFocus/mFHref/mUp: ?focus=env:<id> or ladder:<id>, one level deeper after a slash
@@ -142,13 +129,6 @@ let direct = '';
 const focusIn = (u: string) => new URLSearchParams(new URL(u).hash.split('?')[1] ?? '').get('focus') ?? '';
 if (typeof addEventListener === 'function') addEventListener('hashchange', (e) => { const o = focusIn(e.oldURL), n = focusIn(e.newURL); direct = n.includes('/gate:') && !o ? n : n === direct ? direct : ''; });
 export const mZoomOut = (F: MFocus) => { localStorage.setItem('pacto-zoom-hint', '1'); location.replace(mFHref(F && F.raw === direct ? '' : mUp(F))); };
-// stations by depth over every ladder's edges, one column per depth
-export function mLayout(G: MetroG) {
-  const edges = G.lads.flatMap((l) => l.path.slice(1).map((b, i) => [l.path[i], b])); const depth: Record<string, number> = {};
-  const dOf = (id: string, seen = new Set<string>()): number => { if (depth[id] != null) return depth[id]; if (seen.has(id)) return 0; seen.add(id); const ups = edges.filter(([, b]) => b === id).map(([a]) => a); depth[id] = ups.length ? 1 + Math.max(...ups.map((u) => dOf(u, new Set(seen)))) : 0; return depth[id]; };
-  G.rungs.forEach((r) => dOf(r.id)); const cols: string[][] = []; G.rungs.forEach((r) => (cols[depth[r.id]] ||= []).push(r.id)); const C = cols.filter(Boolean); const pos: Record<string, { c: number; r: number }> = {}; C.forEach((col, c) => col.forEach((id, r) => (pos[id] = { c, r })));
-  return { cols: C, pos, rows: Math.max(1, ...C.map((x) => x.length)) };
-}
 // a marker sits in the last gap before its destination, on the curve
 export function mkPos(x1: number, x2: number, y1: number, y2: number, half: number) {
   const xt = x2 - x1 > 2.5 * half ? x2 - half : (x1 + x2) / 2; const xm = (x1 + x2) / 2; let lo = 0, hi = 1, t = 0.5;

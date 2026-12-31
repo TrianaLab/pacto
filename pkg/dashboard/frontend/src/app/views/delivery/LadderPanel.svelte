@@ -100,7 +100,7 @@
   const toks = (i: number) => (X ? X.toks.filter((t) => t.lad === id && t.pi === i) : []);
   // the gates on one step, the one step view (GateDialog with a step): opened over this panel, editing the same draft
   let stepAt = $state<{ r: Rung; from: string } | null>(null);
-  const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [], flat: false } : null));
+  const LX = $derived<MapX | null>(X ?? (G ? { rungs: G.rungs, ladders: G.ladders, gateHolds: M?.gateHolds, toks: [] } : null));
   const openStep = (r: Rung, from: string) => { stepAt = { r, from }; openDialog({ kind: 'custom', label: `Gates on the way into ${r.name}`, body: stepPanel }); };
   // (round 3, item 9) a step's gates are the served ladder.checks of this ladder (data/delivery.ts stepGates)
   // (a draft of the map, edited here with no live map, draws its own gates)

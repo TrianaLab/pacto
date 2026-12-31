@@ -44,7 +44,7 @@ import { sourceTone } from '../../data/facts.ts';
   import Table from '../../kit/Table.svelte';
   import Term from '../../kit/Term.svelte';
   import LadLine from '../delivery/LadLine.svelte';
-  import SvcLadder from './SvcLadder.svelte';
+  import SvcPath from '../delivery/SvcPath.svelte';
   import { ladderRows, versionRunsIn } from '../../iso/scenes.ts';
   import Fold from '../../kit/Fold.svelte';
   import Sw from '../../kit/Sw.svelte';
@@ -282,7 +282,7 @@ import { sourceTone } from '../../data/facts.ts';
 {#if tab === 'overview'}
 <Strip4 name={m.name} status={status4} headline={false} />
 <PendingDrafts kind="service" name={m.name} />
-<SvcLadder {m} title="Where it runs" />
+<SvcPath {m} title="Where it runs" />
 <!-- cold test 12 C12, 13 B6: the Data section always sits here, near the top beside where it runs, whatever it holds and
      however the reads land, so it never moves between loads -->
 <!-- cold test 14 C10: a shared gateway holding no data shows no data empty state -->

@@ -276,6 +276,21 @@ test.describe('UC-SERVICE', () => {
       await expect(title(page)).toContainText(`${svc} in ${e}`);
     }
   });
+  // W5 P1 (#706 C2): a service's Stages are the path-to-production scene filtered to it
+  test('[UC-SERVICE] happy: a service\'s Stages are the scene filtered to it, each station opening its Stage', async ({ page }) => {
+    await open(page, `#/services/${SVC}`);
+    const lad = view(page).locator('.svc-lad');
+    await expect(lad.locator('.metro.metro-service'), 'the one scene, filtered to the service').toHaveCount(1);
+    const envs = await lad.locator('.metro [data-rung]').evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.rung!));
+    expect(envs.length, `${SVC} runs in environments`).toBeGreaterThan(0);
+    expect(await view(page).locator('[data-rung]').evaluateAll((els) => els.filter((e) => !e.closest('.metro')).length), 'no station outside the scene').toBe(0);
+    await expect(lad.locator('.metro .mt-leg, .metro button[data-mst]'), 'read-only: no legend to open and no zoom').toHaveCount(0);
+    const e = envs.at(-1)!;
+    await lad.locator(`.metro [data-rung="${e}"] a`).first().click();
+    await settled(page);
+    expect(page.url(), `the ${e} station opens its Stage`).toContain(`#/stages/${SVC}/${encodeURIComponent(e)}`);
+    await expect(view(page).locator('.svc-lad .metro.metro-service [aria-current="location"]'), 'the Stage page draws the same scene, its environment current').toHaveAttribute('data-rung', e);
+  });
   test('[UC-SERVICE] edge: a service no Stage delivers draws its ladder from where it runs, says so, and never counts 0 environments', async ({ page }) => {
     // a service with a target in an environment and no Stage, picked from the API (payments-service has Stages)
     await open(page, '#/');

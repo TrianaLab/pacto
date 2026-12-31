@@ -9,7 +9,7 @@ const APP = __dirname;
 const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? files(p) : f.endsWith('.svelte') ? [p] : []; });
 const WHOLE = /\{#each ([a-zA-Z.?]*(?:members|clusters|services|targets|consumers)[a-zA-Z.?]*) as/g;
 const DEBT: Record<string, number> = {
-  'views/arrives/CfView.svelte': 1, 'views/entity/SvcLadder.svelte': 1, 'views/delivery/ViewStage.svelte': 2,
+  'views/arrives/CfView.svelte': 1, 'views/delivery/ViewStage.svelte': 2,
   'views/delivery/GateDialog.svelte': 1, 'views/ops/ViewAddCluster.svelte': 1, 'views/ops/ViewConnect.svelte': 2,
 };
 const count = (s: string) => [...s.matchAll(WHOLE)].length;

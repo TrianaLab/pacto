@@ -4,13 +4,13 @@
 import { describe, it, expect } from 'vitest';
 import NAMES from '../../lib/generated/names.json' with { type: 'json' };
 import { SECTION_LABEL } from '../ui.svelte.ts';
-import { BUILD_DOORS, COMBINE, LEXICON, ALIASES, BANNED } from './vocab.ts';
+import { BUILD_DOORS, COMBINE, LEXICON, ALIASES, BANNED, GATE_SIDES } from './vocab.ts';
 import { CF_GOALS } from '../data/api/arrives.ts';
 
 describe('the dashboard names come from the glossary (#706 C1)', () => {
-  it('every nav label, Build door, combine card and create goal is a glossary row label', () => {
+  it('every nav label, Build door, combine card, create goal and gate side is a glossary row label', () => {
     const labels = new Set(NAMES.labels);
-    const shown = [...Object.values(SECTION_LABEL), ...BUILD_DOORS.map((d) => d.t), COMBINE.t, ...CF_GOALS.map((g) => g[1])];
+    const shown = [...Object.values(SECTION_LABEL), ...BUILD_DOORS.map((d) => d.t), COMBINE.t, ...CF_GOALS.map((g) => g[1]), ...Object.values(GATE_SIDES)];
     expect(shown.filter((l) => !labels.has(l))).toEqual([]);
   });
   it('every retired word a person searches with lands on a lexicon entry', () => {

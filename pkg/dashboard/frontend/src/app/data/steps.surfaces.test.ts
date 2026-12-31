@@ -17,7 +17,7 @@ import { forget } from './core.ts';
 import { route } from '../router.ts';
 import ViewStage from '../views/delivery/ViewStage.svelte';
 import DlvDecision from '../views/delivery/DlvDecision.svelte';
-import SvcLadder from '../views/entity/SvcLadder.svelte';
+import SvcPath from '../views/delivery/SvcPath.svelte';
 import { deliveryRungs } from '../iso/scenes.ts';
 import { fromWire } from './fact.svelte.ts';
 
@@ -109,7 +109,7 @@ describe('one evaluation per step, drawn the same on every surface (RC10)', () =
       }
 
       // the service's ladder strip: the same gates and the same count on the step into env
-      const strip = put(SvcLadder, { m: { name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } });
+      const strip = put(SvcPath, { m: { name: svc, version: '', targets: [], dlv: { ...isoDlv(envRead, svc, []), steps } } });
       await settle();
       const chip = [...strip.querySelectorAll('[data-gate-into]')].find((x) => x.getAttribute('data-gate-into') === env)?.nextElementSibling;
       expect(chip?.getAttribute('data-checks'), 'the strip counts the step\'s gates').toBe(String(gatesIn.length));
@@ -161,7 +161,7 @@ describe('the live map draws the served ladder.checks of every ladder step (RC10
         const f = key === 'ladder.checks' ? served(q.object ?? '') : FM.now.facts.find((x) => x.key === key && !q.object);
         return f ? { ...f, key, scope: {}, asOf: '' } : { key, total: 0, known: false, rows: [], unit: '', scope: {}, asOf: '' };
       }) }) as never);
-      const d = put(LmMap, { X: { rungs: M.rungs, ladders: [l], toks: M.toks, flat: false }, F: null, ongate: () => {} });
+      const d = put(LmMap, { X: { rungs: M.rungs, ladders: [l], toks: M.toks }, F: null, ongate: () => {} });
       await settle();
       let compared = 0;
       for (let i = 1; i < l.path.length; i++) {

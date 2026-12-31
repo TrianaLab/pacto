@@ -697,7 +697,8 @@ test.describe('CRUD: one panel per environment (Build, Delivery and a service)',
       await open(page, `#/services/${encodeURIComponent(svc)}`);
       const rung = view(page).locator('.svc-lad [data-rung]').first();
       await expect(rung.locator('[data-rung-env]'), 'no second control to the same environment').toHaveCount(0);
-      await rung.locator('b a').click();
+      // a phone reads the scene's list, each row the same one link (W5 P1)
+      await (width > 700 ? rung.locator('b a') : view(page).locator('.svc-lad .mt-list a.mt-sb').first()).click();
       await expect(page, 'the rung opens its Stage').toHaveURL(/#\/(stages|targets)\//);
     }
   });
