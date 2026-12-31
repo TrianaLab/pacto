@@ -94,7 +94,11 @@ const PAGE_LIB = () => {
   window.__ctl = {
     list(only) {
       const N = names(); const seen = new Map(); const out = [];
-      for (const root of scope()) for (const x of root.querySelectorAll(SEL)) {
+      // a modal open over the page (a route that opens its review drawer, kit/ChangeFlow's portal on the body) leaves the
+      // page under it out of reach: its controls are listed once the modal closes, never clicked through it (crawl
+      // 2026-12-31: x-connect-argocd3's Ask an agent was "covered by div.drawer")
+      const page = scope()[0], modal = [...document.querySelectorAll('[role=dialog][aria-modal=true], dialog[open]')].some((d) => vis(d) && !d.closest('#pacto-signin') && !page.contains(d));
+      for (const root of scope()) if (!(modal && root === page)) for (const x of root.querySelectorAll(SEL)) {
         if (!vis(x) || x.closest('.dd-native') || x.classList.contains('dd-native') || x.matches('pre[tabindex], [role=region][tabindex], [draggable=true][aria-keyshortcuts]:not(button, a, [role])')) continue; // a focusable scroll region is no control, nor a step you reorder by drag or Alt+arrow (its own buttons are)
         if (only && !only.some((r) => r.contains(x))) continue;
         const k = kind(x), l = label(x); const key = k + ':' + (x.getAttribute('name') && k !== 'button' && k !== 'link' ? x.getAttribute('name').replace(/\..*$/, '.*') : norm(l, N));
@@ -246,6 +250,9 @@ async function crawlRoute(ctx, r, vp) {
     try { await p.evaluate(() => history.back()); await p.waitForFunction((x) => location.hash === x, r.hash, { timeout: 5000 }); await p.waitForTimeout(400); await p.evaluate(() => window.__ctl.unfold()); } catch { dirty = true; }
     return rec;
   };
+  // settled(): the one busy signal every walker waits on (paths-lib quick): no busy control and no read or check on its way,
+  // capped at 5 s
+  const settled = () => p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
@@ -260,6 +267,10 @@ async function crawlRoute(ctx, r, vp) {
     if (await el.evaluate((x) => { const l = x.closest('body > .ovm-l'); const o = l ? [...document.querySelectorAll('body > .ovm-l')].filter((y) => y !== l && y._d) : []; /* a menu left open over a control outside it is closed too, as a person clicking away would */ const r0 = x.getBoundingClientRect(), cov = document.elementFromPoint(r0.left + r0.width / 2, r0.top + r0.height / 2)?.closest('body > .ovm-l'); if (!l && cov?._d?.open) o.push(cov); for (const y of o) y._d.open = false; return o.length > 0; })) await p.evaluate(() => new Promise((r) => setTimeout(r, 50))); // the closed menus' toggle lands before the click is armed
     // a draft the page keeps in sessionStorage survives the reload, so an earlier exercise can leave this control disabled
     // a control disabled until a read lands (Upgrade waits for the versions it offers) is given a moment on a loaded runner
+    // a control is judged once the page's checks have answered (the one busy signal, settled): a field check an earlier
+    // sibling's edit started can disable it a moment later, and a click that raced it waited out its timeout on a button
+    // no longer enabled (crawl 2026-12-31: Fix the range > Review and publish, after its range field was edited)
+    await settled();
     const off = () => el.evaluate((x) => x.disabled || x.getAttribute('aria-disabled') === 'true');
     if ((await off()) && (await p.waitForTimeout(1500), await off())) { rec.eff = 'disabled'; results.push(rec); return; }
     // a Remove beside the fields of its own form row (a contact route, a list item) edits the form, never a write: it is
@@ -310,7 +321,7 @@ async function crawlRoute(ctx, r, vp) {
         // the effect is judged once the page's work is done, by the one busy signal every walker waits on (paths-lib quick):
         // a control still busy (aria-busy) or a read still on its way (__pactoFactsBusy) has not answered yet, capped at 5 s
         // (crawl 18: a golden path's start read its template past 450 ms on a loaded runner and was judged by its focus alone)
-        await p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
+        await settled();
         let fx = await p.evaluate((t) => window.__ctl.fx(t), el).catch(() => ({ nav: true }));
         // a control whose answer waits on the engine (an action's dialog opens once its plan is read) is given longer on a
         // loaded runner before it counts as doing nothing
@@ -427,7 +438,10 @@ if (SH === 0 && !ONLY) {
     const rec = { route: `state-${st}`, vp: 1440, key: `state:${st}`, kind: 'state' };
     try {
       await p.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}state=${st}&delay=4000&n=${Math.random().toString(36).slice(2)}#/`, { timeout: 30000 });
-      await p.waitForFunction(() => !!document.querySelector('main h1, main h2, main .empty, main [role=alert], [data-waiting]'), null, { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
+      // the page is judged once its reads end (kit/Waiting's [data-waiting] gone, the engine's start included): read at the
+      // first heading, Home's h1 drew over the starting engine and an empty or failed state was judged before it came
+      // (crawl 2026-12-31: state-error read no Try again); loading is judged while it waits
+      await p.waitForFunction((loading) => loading ? !!document.querySelector('[data-waiting], main [aria-busy=true]') : !!document.querySelector('main h1, main h2, main .empty, main [role=alert]') && !document.querySelector('[data-waiting]'), st === 'loading', { timeout: st === 'large' ? 180000 : 60000, polling: 200 });
       const seen = await p.evaluate(() => ({ state: (window.__pactoFixture || {}).state || '', text: (document.querySelector('main') || document.body).innerText, alert: !!document.querySelector('[data-load-error] [data-load-error-act]'), empty: !!document.querySelector('main .empty'), hash: location.hash, waiting: !!document.querySelector('[data-waiting], main [aria-busy=true]') }));
       const why = seen.state !== st ? `the page opened state "${seen.state}"` : err.length ? `a page error: ${err[0]}`
         : st === 'error' && !seen.alert ? 'no "could not load" with Try again'
