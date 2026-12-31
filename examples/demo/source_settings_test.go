@@ -99,6 +99,22 @@ func TestDemoLadderInUse(t *testing.T) {
 	if inUse("eu-us") {
 		t.Error("dropping eu-us, which nobody follows, refused")
 	}
+	// renaming eu moves its rules with it: no binding breaks, so nothing is in use
+	m := *demoPlatformMapFacts()
+	m.Ladders, m.Assignments = slices.Clone(m.Ladders), slices.Clone(m.Assignments)
+	for i := range m.Ladders {
+		if m.Ladders[i].Name == "eu" {
+			m.Ladders[i].Name = "europe"
+		}
+	}
+	for i := range m.Assignments {
+		if m.Assignments[i].Ladder == "eu" {
+			m.Assignments[i].Ladder = "europe"
+		}
+	}
+	if p, _ := k.PlanChange(context.Background(), block.Change{Kind: block.KindLadder, Name: "platform-map", Edit: &block.Edit{Values: m.Values()}}); slices.ContainsFunc(p.Refusals, func(r refusal.Refusal) bool { return r.Code == refusal.LadderInUse }) {
+		t.Errorf("renaming eu, whose rules move with it, refused: %+v", p.Refusals)
+	}
 	if demoLaddersUsed(nil, nil, nil) != nil {
 		t.Error("a tab with no fleet judged who follows a ladder")
 	}
