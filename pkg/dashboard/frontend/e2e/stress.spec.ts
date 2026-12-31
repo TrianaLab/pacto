@@ -389,6 +389,9 @@ test('a reload and another profile reuse the kept engine: app.wasm comes over th
   await page.goto('/#/');
   await loaded(page);
   await expect.poll(() => fetched, { timeout: 120_000 }).toBe(1);
+  // engine.js keeps the engine after it answers (its Cache Storage write is not awaited, 45 MB on a slow disk): a reload
+  // before the write ends downloads it again by design, so the reload waits until this browser holds it.
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('pacto-engine')).keys()).length), { timeout: 60_000 }).toBe(1);
   await page.reload();
   await loaded(page);
   await page.goto('/?scale=10#/sources');
