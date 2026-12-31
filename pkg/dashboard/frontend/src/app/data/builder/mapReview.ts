@@ -65,7 +65,7 @@ function planOver(map: NonNullable<PlatformMap>, d: EdDraft, asked: EdDraft | nu
     ...gone.flatMap((x) => x.places).map((p) => ({ text: `Remove placement ${p} once the map publishes`, of: `placement:${p}` }))];
 }
 // mapReach (R11-07, RC50): whom a draft's change reaches, as the served facts it names: a ladder whose path changed (or a
-// new one) reaches every service on it (pkg/facts ladders.services over paths); a step whose gates changed (or whose gate's
+// new one) reaches every service on it (pkg/facts ladders.followers over paths); a step whose gates changed (or whose gate's
 // policy the draft edits) reaches the services with a Stage in the environment it moves into (services.staged over each
 // of steps, the figure the gate's own panel says), never the whole ladder's.
 export function mapReach(map: NonNullable<PlatformMap>, G: NonNullable<PlatformMap>, d: EdDraft): { paths: string[]; steps: string[] } {

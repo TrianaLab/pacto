@@ -45,9 +45,9 @@
   // the drawn ladder: the draft's graph, else Delivery's map
   const l = $derived(G?.ladders.find((x) => x.id === id) ?? X?.ladders.find((x) => x.id === id));
   const rungs = $derived(G?.rungs ?? X?.rungs ?? []);
-  // R17-01: who follows a ladder is the served ladders.services (the Review's and the legend's one answer), never the map
-  // read's own count (27 on the chip beside 35 in the Review)
-  const LS = $derived(fact('ladders.services', { object: (d?.name ?? l?.name ?? id) }));
+  // R17-01: who follows a ladder is the served ladders.followers (the Review's and the legend's one answer, by the rule
+  // LadderInUse counts with), never the map read's own count (27 on the chip beside 35 in the Review)
+  const LS = $derived(fact('ladders.followers', { object: (d?.name ?? l?.name ?? id) }));
   const nm = (u: string) => rungs.find((r) => r.id === u)?.name ?? u;
   const path = $derived(d?.path ?? l?.path ?? []);
   // the place after the last step, where + adds an environment at the end (an index, no figure)

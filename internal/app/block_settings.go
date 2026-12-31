@@ -269,7 +269,7 @@ func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, ne
 		case err != nil:
 			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "who follows ladder "+l.Name+" could not be read ("+refusal.Cause(ctx, err)+"), so it stays"))
 		case len(uses) > 0:
-			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+			out.Refusals = append(out.Refusals, *refusal.New(refusal.LadderInUse, at, "ladder "+l.Name+": "+block.Places(uses)+" would lose their binding to it; bind them to another ladder first"))
 		}
 	}
 }

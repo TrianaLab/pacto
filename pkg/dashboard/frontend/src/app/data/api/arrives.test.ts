@@ -1065,7 +1065,7 @@ describe('the arrives-with routes (M10)', () => {
     // the platform map plan of the draft: LadderInUse at the ladder services follow, the server's (internal/app laddersUsed)
     api.blockPlan.mockImplementation(async (c: { values?: { ladders?: { name: string }[] } }) => {
       if (c.values?.ladders?.some((l) => l.name === 'web')) return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [] };
-      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by 2 services: assign them another ladder first' }] };
+      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web: orders and billing would lose their binding to it; bind them to another ladder first' }] };
     });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));

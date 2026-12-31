@@ -272,7 +272,7 @@ func demoLaddersUsed(was, next map[string]any, q func() *fleet.Query) []refusal.
 			continue
 		}
 		if uses := fleet.LadderBindingsLost(w, n, q().SnapshotForSerialization(), l.Name); len(uses) > 0 {
-			out = append(out, *refusal.New(refusal.LadderInUse, "ladders."+l.Name, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+			out = append(out, *refusal.New(refusal.LadderInUse, "ladders."+l.Name, "ladder "+l.Name+": "+block.Places(uses)+" would lose their binding to it; bind them to another ladder first"))
 		}
 	}
 	return out
