@@ -1,0 +1,1 @@
+import{Bt as e,Dl as t,Kl as n,Tl as r,Vl as i,Yl as a,cu as o,fu as s,kl as c,lu as l,ol as u}from"./index-DF0tKWCc.js";var d=c(`<span> <!></span>`);function f(c,f){l(f,!0);var p=d(),m=n(p,!0),h=a(m);e(h,{get full(){return f.s.digest}}),s(p),i(()=>{u(p,`data-signs-for`,f.s.digest),r(m,f.s.version?`${f.s.version}, the artifact `:`the artifact `)}),t(c,p),o()}export{f as t};

@@ -1753,7 +1753,7 @@ const partialLead = "Pacto could not check every caller: "
 // words a person reads: the ONE record PartialGraphSaid writes and PartialGraphCodes reads back. No phrase holds a comma
 // or a semicolon, so a list of them reads back whole. A code it does not name reads as its own words (lower case).
 var limitationWords = map[string]string{
-	impact.LimitationServiceNotInFleet:              "the fleet has no record of this service yet so none of its callers is known",
+	impact.LimitationServiceNotInFleet:              "the fleet records no service of this name in the registry this version was published to so the check could not tie this version to its callers",
 	fleet.LimitationClustersUnread:                  "callers in the clusters it could not read are not seen",
 	fleet.LimitationSourcePartial:                   "a source of callers answered only in part",
 	fleet.LimitationSourceUnavailable:               "a source of callers could not be reached",
@@ -1781,8 +1781,18 @@ var limitationWords = map[string]string{
 // caller: callers in the clusters it could not read are not seen, a source of callers answered only in part", each
 // limitation once, in plain words (limitationWords). The verdict's citation keeps the codes.
 func PartialGraphSaid(ls []fleet.Limitation) string {
+	return partialLead + strings.Join(PartialGraphReasons(limitationCodes(ls)), ", ")
+}
+
+// PartialGraphReasons are the limitation codes of an impact verdict (its citation's "limitations", comma separated)
+// as the reasons PartialGraphSaid names, each once and in plain words (limitationWords): what a page lists one per line
+// so four causes never read as one run-on sentence (W9 cold approver).
+func PartialGraphReasons(codes string) []string {
 	var said []string
-	for _, c := range strings.Split(limitationCodes(ls), ", ") {
+	for _, c := range strings.Split(codes, ", ") {
+		if c = strings.TrimSpace(c); c == "" {
+			continue
+		}
 		w := limitationWords[c]
 		if w == "" {
 			w = strings.ToLower(strings.ReplaceAll(c, "_", " "))
@@ -1791,7 +1801,7 @@ func PartialGraphSaid(ls []fleet.Limitation) string {
 			said = append(said, w)
 		}
 	}
-	return partialLead + strings.Join(said, ", ")
+	return said
 }
 
 // PartialGraphCodes are the limitation codes of an impact question whose only doubt is a partial graph (impactGate:

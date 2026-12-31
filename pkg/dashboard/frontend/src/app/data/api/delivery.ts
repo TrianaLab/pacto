@@ -629,6 +629,8 @@ export type { DeliveryHistory, DeliveryPublished, DeliveryInbox };
 
 // ── a decision's page: the operation, what it rests on, who may decide and what runs now ─────────────────────────────
 export type Station = { name: string; sub: string; state: string };
+// SignsFor: the version and artifact digest a decision signs for (kit/SignsFor.svelte draws it)
+export type SignsFor = { version: string; digest: string };
 export type DecisionM = {
   ns: string; name: string; title: string; svc: string; ver: string; env: string; asOf: string;
   // the Stage page of the service in that environment; '' when the read names neither
@@ -639,6 +641,8 @@ export type DecisionM = {
   // asked: who approves a change this reader may not decide, from the approval rule (approvalRule.ts), for its Approvers line
   asked?: { teams: string[]; line: string; me: string };
   facts: [string, string][]; checks?: Check[]; whyYou: string; refusal: string; acts: [string, string][];
+  // signsFor: exactly what a decision on a promote signs for, its version and artifact digest (W9 cold approver)
+  signsFor?: SignsFor;
   // deciders: the teams the change is asked of (the approval rule's), the owner its decisions are offered by
   deciders?: string[]; withdraw: string; withdrawn: boolean;
   // phase: the operation's state as the server reads it; by: 'pacto' when Pacto proposed it itself (R11-16: the applicability
@@ -862,10 +866,15 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   // W9 cold approver: the confirm step says what the change is, the gates judged only once it runs and who it signs as,
   // from the same reads the decision page draws them from (changeSaid, afterSaid, the served signAs)
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name), env = h ? envOfHeld(h) : '';
-  const { changeSaid, afterSaid } = await import('./decision.ts');
-  const change = changeSaid(op?.operation, op?.versions, h?.service || h?.stage || '', env, op?.promoted);
+  const { changeSaid, afterSaid, acceptWord } = await import('./decision.ts');
+  const change = changeSaid(op?.operation, op?.versions, h?.service || h?.stage || '', env, op?.base);
   const after = p.verb === 'hold' ? '' : afterSaid(await readStepOf(p.ns, p.name).catch(() => null), env);
-  return { ...sp, ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}), ...(change ? { change } : {}), ...(after ? { after } : {}), ...(op?.signAs ? { signAs: op.signAs } : {}) };
+  // W9 cold approver: the confirm step names exactly what it signs for (the artifact's digest beside the version), and
+  // the unknowns it accepts are said once, in its tick boxes: the promoter's question would name only some of them
+  const digest = op?.operation?.status.plan?.to || op?.operation?.spec.params?.to || '';
+  const facts = (sp.facts ?? []).filter(([k]) => !(accepts.length && k === 'Pacto asks'));
+  const title = p.verb === 'accept' ? sp.title.replace(/^Accept the unknown\b/, acceptWord(accepts.length)) : sp.title;
+  return { ...sp, title, facts, ...(digest && isPromote(h?.type) ? { signsFor: { version: h?.toVersion ?? '', digest } } : {}), ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}), ...(change ? { change } : {}), ...(after ? { after } : {}), ...(op?.signAs ? { signAs: op.signAs } : {}) };
 }
 async function plannedDecision(planned: ActionPlan, p: NonNullable<ReturnType<typeof parse>>, read: (ns: string, name: string) => Promise<DeliveryOperation | null>): Promise<ActionPlan> {
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name);

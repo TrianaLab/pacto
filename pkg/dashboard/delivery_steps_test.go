@@ -194,7 +194,7 @@ func TestJudgeGatesNotRunHere(t *testing.T) {
 		}
 		jr.stage = "prod/a"
 		got := judgeGates(vuln, jr)
-		expect(t, got[1].Result == StepNotHere && got[3].Result == StepNotHere && got[1].Reason == "Not applicable: this Stage does not run this check; on this step it runs for b" && got[1].Remedy == "", "not run here: %+v", got)
+		expect(t, got[1].Result == StepNotHere && got[3].Result == StepNotHere && got[1].Reason == "Not applicable: this Stage does not run this check, so a decision here signs no result for it; on this step it runs for b" && got[1].Remedy == "", "not run here: %+v", got)
 		c := countStep(got)
 		expect(t, c.NotHere == 2 && c.Pass <= 2 && c.Fail == 0 && got[1].In && !got[3].In, "counted apart and shown on the way in: %+v %+v", c, got)
 	}

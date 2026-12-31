@@ -38,12 +38,15 @@ async function signIn(page: Page, user: string, hash: string): Promise<void> {
   await expect(view(page).locator('h1').first()).toBeVisible({ timeout: T });
 }
 
+// W9 cold approver m2: a change offers Approve, which accepts every unknown it asks, or, where Approve is not offered,
+// Accept the unknown(s): one way to decide one thing
+const ACCEPT = /^(Approve|Accept the unknowns?)$/;
 // decide presses choice on the held change, confirms the plan in its dialog and waits out the ten seconds the decision
 // can be undone; the toast then gives the signed record's receipt.
-async function decide(page: Page, choice: string): Promise<void> {
+async function decide(page: Page, choice: string | RegExp): Promise<void> {
   // every toast the decision shows, so a receipt that never comes names what came instead
   await page.evaluate(() => { const w = window as unknown as { __toasts: string[] }; w.__toasts = []; const t = document.querySelector('#toast'); if (t) new MutationObserver(() => { const x = t.textContent?.trim(); if (x && w.__toasts.at(-1) !== x) w.__toasts.push(x); }).observe(t, { subtree: true, childList: true, characterData: true }); });
-  await actions(page).getByRole('button', { name: choice, exact: true }).click({ timeout: T });
+  await actions(page).getByRole('button', typeof choice === 'string' ? { name: choice, exact: true } : { name: choice }).click({ timeout: T });
   const confirm = page.locator('[data-confirm]').first();
   await confirm.waitFor({ timeout: T });
   // a gate Pacto cannot judge is accepted by name before the decision is offered (cold test round 7): the person ticks each
@@ -90,7 +93,7 @@ test('B7: alice is not on the asked team and gets no buttons', async ({ page }) 
   await signIn(page, 'alice', CHANGE);
   await expect(view(page)).toContainText('Only a person in one of the teams it is asked of may decide it.', { timeout: T });
   await expect(view(page)).toContainText(ASKED);
-  await expect(actions(page).getByRole('button', { name: /^(Approve|Accept the unknown|Reject)$/ })).toHaveCount(0);
+  await expect(actions(page).getByRole('button', { name: /^(Approve|Accept the unknowns?|Reject)$/ })).toHaveCount(0);
 });
 
 test('B7: carol finds the change in To decide and approves it', async ({ page }) => {
@@ -112,7 +115,7 @@ test('B7: carol finds the change in To decide and approves it', async ({ page })
 
 test('B8: carol accepts the unknown check on the shipped change', async ({ page }) => {
   await signIn(page, 'carol', CHANGE);
-  await decide(page, 'Accept the unknown');
+  await decide(page, ACCEPT);
 });
 
 test('B9: carol undoes the change from the dashboard', async ({ page }) => {
@@ -133,7 +136,7 @@ test('B9: carol undoes the change from the dashboard', async ({ page }) => {
 // team accepts that before it counts as shipped.
 test('agent: alice accepts the unknown on pay-agent 1.0.0 in test', async ({ page }) => {
   await signIn(page, 'alice', `#/delivery/decisions/test/${process.env.PW_AGENT_CHANGE ?? ''}`);
-  await decide(page, 'Accept the unknown');
+  await decide(page, ACCEPT);
 });
 
 test('History: the payments prod steps read back from signed records', async ({ page }) => {

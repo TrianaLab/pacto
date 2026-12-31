@@ -7,6 +7,7 @@ import { is, wordOf } from '../states.ts';
 import { api, type StepEvaluation } from '../../../lib/api.ts';
 import { gateName, gateDimension } from '../../kit/vocab.ts';
 import { gateLabel, type Check, type GateState, type Tri } from '../verdict.ts';
+import { actorWord } from '../../../lib/format.ts';
 
 export type { StepEvaluation };
 
@@ -34,12 +35,20 @@ const triOf = (r: string): Tri => (is('gate.result', r, 'passed') ? 'OK' : is('g
 // the gates a change passes on the way in, as the server marks them (each gate's in; counts.in counts the same gates)
 export const gatesIn = (s: StepEvaluation | null | undefined) => (s?.gates ?? []).filter((g) => g.in);
 // a step's gates on the way in as the rows a checklist draws, in the server's words: its result and reason, never re-judged
+// reasonOf: a gate's served reason in a person's words: who decided reads as their name (actorWord, the one wording the
+// decision's banner reads too, W9 cold approver m5), and the reasons it lists one per line (the served reasons: an impact
+// check on a partial graph) are taken out of the sentence, so four causes never read as one run-on list
+export const reasonOf = (g: Pick<NonNullable<StepEvaluation['gates']>[number], 'reason' | 'rule' | 'reasons'>): string => {
+  const r = actorWord(g.reason || g.rule), list = (g.reasons ?? []).join(', ');
+  return list && r.includes(list) ? r.replace(`: ${list}`, '').replace(list, '').replace(/[:,\s]+$/, '') : r;
+};
 export const checksOf = (s: StepEvaluation | null | undefined): Check[] =>
   gatesIn(s).map((g) => {
     const label = g.name ? gateLabel(g.name) : gateName(g.type);
     const state = wordOf('gate.result', g.result, g.result) as GateState;
+    const said = reasonOf(g), split = !!g.reasons?.length && said !== actorWord(g.reason || g.rule);
     // W9: the served verdict, accept and accepts, as the server judged them: no page re-judges which gate a decision accepts
-    return { gate: g.name || g.type, label, tri: triOf(g.result), kind: g.verdict, ...(g.accept ? { accept: true, accepts: g.accepts ?? [] } : {}), state, text: `${label}: ${g.reason || g.rule}`, why: g.reason || undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(is('gate.result', g.result, 'waiting') ? { wait: true } : {}), ...(is('gate.result', g.result, 'notrun') ? { notRun: true } : {}), ...(is('gate.result', g.result, 'nothere') ? { na: true } : {}), ...(is('gate.result', g.result, 'pass') && !g.by ? { own: true } : {}) };
+    return { gate: g.name || g.type, label, tri: triOf(g.result), kind: g.verdict, ...(g.accept ? { accept: true, accepts: g.accepts ?? [] } : {}), ...(split ? { reasons: g.reasons ?? [] } : {}), state, text: `${label}: ${said}`, why: g.reason ? said : undefined, by: g.by || undefined, ...(g.cause ? { cause: g.cause } : {}), ...(g.remedy ? { remedy: g.remedy } : {}), ...(is('gate.result', g.result, 'waiting') ? { wait: true } : {}), ...(is('gate.result', g.result, 'notrun') ? { notRun: true } : {}), ...(is('gate.result', g.result, 'nothere') ? { na: true } : {}), ...(is('gate.result', g.result, 'pass') && !g.by ? { own: true } : {}) };
   });
 
 

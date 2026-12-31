@@ -20,6 +20,7 @@
   import Checklist from '../../kit/Checklist.svelte';
   import Approvers from '../../kit/Approvers.svelte';
   import Cli from '../../kit/Cli.svelte';
+  import SignsFor from '../../kit/SignsFor.svelte';
   import ChangeSum from '../../kit/ChangeSum.svelte';
   import { promptOf, decSpec } from '../../kit/prompts.ts';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -112,5 +113,5 @@
 {#if line.length}<p class="more" data-dec-line>{line.map(([k, v]) => (k === 'Running now' ? `Now running in ${D.env}: ${v}` : `Proposed by ${v}`)).join(' · ')}</p>{/if}
 {#if where.length}<Fig question="Where is it now?" answer={now} key={false}><div class="flow">{#each where as s, k (s.name)}{#if k}<span class="arrow"></span>{/if}<Station name={s.name} sub={s.sub} state={s.state} />{/each}</div>{#if D.next?.href}<p class="actions"><a class="btn primary" href={D.next.href} data-dec-next="1">{D.next.label ?? 'Open the next decision'}</a></p>{/if}{@render stageLink()}</Fig>{:else}{@render stageLink()}{/if}
 {#if D.acts.some(([a]) => a.startsWith('approve:'))}<section class="sec" aria-labelledby="da-h"><h2 id="da-h" class="h4">After Approve</h2><p class="more">Approve sends in 10 s, even if you leave, with Undo until then. <a href={audit}>See in Audit log</a></p></section>{:else if D.svc}<p class="more"><a href={audit}>See in Audit log</a></p>{/if}
-<details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}</dl><p class="more" data-code={D.refusal || undefined}>{D.whyYou}</p><Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
+<details class="md dec-det"><summary>Details</summary>{#if D.plan.length}<ul class="rows">{#each D.plan as x, i (i)}<li><span class="t1">{x}</span></li>{/each}</ul>{/if}<dl class="kvg dec-facts">{#each D.facts as [k, v] (k)}<dt>{k}</dt><dd>{v}</dd>{/each}{#if D.signsFor}<dt>Signs for</dt><dd><SignsFor s={D.signsFor} /></dd>{/if}</dl><p class="more" data-code={D.refusal || undefined}>{D.whyYou}</p>{#if code}<p class="more" data-dec-record>The whole request, as the cluster holds it, is under Code at the top of this page.</p>{/if}<Cli s={cmd} mcp={D.op ? 'pacto_delivery_get, pacto_delivery_explain' : 'pacto_delivery_inbox'} /></details>
 {/if}

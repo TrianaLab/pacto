@@ -28,6 +28,10 @@ const (
 	StepGateRuntime   = "runtime"
 )
 
+// StepGateOrder is the order a step lists its gates in: the ONE order the dashboard's step evaluation and the Audit log's
+// "Gates when signed" both read, so a signed record lists its gates as the decision page listed them.
+var StepGateOrder = []string{StepGateCheck, StepGateImpact, StepGateReadiness, StepGateVuln, StepGateBudget, StepGateWaves, StepGatePerson, StepGateVerify, StepGateSoak}
+
 // stepGateTypes are every step gate type, the ones a gate block can draw as.
 var stepGateTypes = []string{StepGateCheck, StepGateImpact, StepGateReadiness, StepGatePerson, StepGateVerify, StepGateSoak, StepGateVuln,
 	StepGateBudget, StepGateWaves, StepGatePolicy, StepGateWindow, StepGateExternal, StepGateRuntime}
@@ -215,6 +219,22 @@ const CheckAdvisory = "pacto.advisory"
 
 // AdvisoryUnknown is the unknown a decision accepts for an unread vulnerability state (CheckAdvisory).
 var AdvisoryUnknown = UnknownCheck{Gate: StepGateVuln, Check: CheckAdvisory}
+
+// UnknownSaid is u as a person reads it, the ONE wording every record row says an accepted unknown or a check signed
+// past with: its gate's one label (StepGateLabel), with the check's own name only when a person gave it (a gate block, a
+// provider), never a built-in pacto.* id (W9 cold approver); the advisory unknown is the open vulnerabilities, which no
+// gate judges, never the vulnerability check gate a Stage may not run.
+func UnknownSaid(u UnknownCheck) string {
+	switch {
+	case u == AdvisoryUnknown:
+		return "the open vulnerabilities, which no gate judges here"
+	case u.Gate == "":
+		return u.Check
+	case strings.HasPrefix(u.Check, "pacto."):
+		return StepGateLabel(u.Gate)
+	}
+	return StepGateLabel(u.Gate) + " (" + u.Check + ")"
+}
 
 // AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), each once, "" when it does: the
 // ONE rule of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard

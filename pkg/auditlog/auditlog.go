@@ -84,13 +84,13 @@ type Event struct {
 	Outcome          string    `json:"outcome,omitempty" doc:"How the operation this event decides ended (io.pacto.outcome), such as Succeeded or Failed; empty when it names none"`
 	Run              string    `json:"run,omitempty" doc:"The run record id this event is the decision of (io.pacto.run): a run opens its own record by this id"`
 	Accepted         []string  `json:"accepted,omitempty" doc:"What an approval accepted (io.pacto.accepted): each Unknown by step gate and check (gate/check), as the signed record names it; empty when it accepted none"`
-	AcceptedSaid     string    `json:"acceptedSaid,omitempty" doc:"Accepted in the words a row reads after the object (AcceptedWords): accepting the unknown of the vulnerability check gate (pacto.vulnerabilities); empty when it accepted none"`
+	AcceptedSaid     string    `json:"acceptedSaid,omitempty" doc:"Accepted in the words a row reads after the object (AcceptedWords): accepting the unknown of the vulnerability check gate; empty when it accepted none"`
 	ApprovedPast     []string  `json:"approvedPast,omitempty" doc:"What an approval approved past (io.pacto.approvedPast): each failure a person may approve past (a low error budget, a failed earlier wave) by step gate and check (gate/check), as the signed record names it; empty when it approved past none"`
-	ApprovedPastSaid string    `json:"approvedPastSaid,omitempty" doc:"ApprovedPast in the words a row reads after the object (ApprovedPastWords): approving past the failure of the progressive rollout gate (pacto.errorbudget); empty when it approved past none"`
+	ApprovedPastSaid string    `json:"approvedPastSaid,omitempty" doc:"ApprovedPast in the words a row reads after the object (ApprovedPastWords): approving past the failure of the progressive rollout gate; empty when it approved past none"`
 	Note             string    `json:"note,omitempty" doc:"The reason an approval gives (io.pacto.note), as its signed record says it: why a person rejected or approved; empty when it gives none"`
 	To               string    `json:"to,omitempty" doc:"The digest of the version an approval's operation moves to (io.pacto.to), as its signed record names it: the version the person signed for"`
 	Gates            []string  `json:"gates,omitempty" doc:"The gates as the promoter judged them when the person signed (io.pacto.gates), gate/check=Result each, as the signed record names them"`
-	GatesSaid        []string  `json:"gatesSaid,omitempty" doc:"Gates in the words a row's details read (GatesWords): the impact check gate (pacto.impact): Pass"`
+	GatesSaid        []string  `json:"gatesSaid,omitempty" doc:"Gates in the words a row's details read (GatesWords): The impact check gate: Pass"`
 	Verdict          string    `json:"verdict" enum:"verified,unsigned,invalid,untrusted,unknown" doc:"Signature verdict from the installation's trust verifier"`
 	Tags             []string  `json:"tags,omitempty" doc:"Tags naming the manifest, the version among them"`
 	Version          string    `json:"version,omitempty" doc:"The version the event names, from its first tag (VersionOf): a semver version without the action a record's tag appends (0.2.0-refused names 0.2.0), revision N for a declaration tagged <object>-N, empty when it names none"`
@@ -617,7 +617,7 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	ev := Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Accepted: acceptedOf(e.Accepted), AcceptedSaid: AcceptedWords(acceptedOf(e.Accepted)), ApprovedPast: acceptedOf(e.ApprovedPast), ApprovedPastSaid: ApprovedPastWords(acceptedOf(e.ApprovedPast)), Note: e.Note, To: e.To, Gates: acceptedOf(e.Gates), GatesSaid: GatesWords(acceptedOf(e.Gates)), Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(versionTags(e), e.Object),
+		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Accepted: acceptedOf(e.Accepted), AcceptedSaid: AcceptedWords(acceptedOf(e.Accepted)), ApprovedPast: acceptedOf(e.ApprovedPast), ApprovedPastSaid: ApprovedPastWords(acceptedOf(e.ApprovedPast)), Note: e.Note, To: e.To, Gates: acceptedOf(e.Gates), GatesSaid: GatesWords(acceptedOf(e.Gates), e.Action), Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(versionTags(e), e.Object),
 	}
 	ev.Label = ev.Version
 	return ev

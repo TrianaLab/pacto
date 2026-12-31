@@ -52,6 +52,7 @@ type StepGateResult struct {
 	Accept    bool                    `json:"accept,omitempty" doc:"A decision on the change accepts this gate as an unknown: its verdict is Unknown, the plan's floor names it among the unknowns a person accepts, and nobody decided yet. Only an Unknown asks; a Fail, a pass, a person's gate and a gate that is not applicable never do"`
 	Accepts   []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"With accept, the plan's unknowns this gate stands for, by gate and check: what a decision that accepts it sends (the decide body's accepts) and the signed record names"`
 	Reason    string                  `json:"reason,omitempty" doc:"Why it has that result, in words"`
+	Reasons   []string                `json:"reasons,omitempty" maxItems:"32" doc:"The impact check on a partial graph: each reason it could not check every caller, in plain words (delivery.PartialGraphReasons), the ones its reason joins, so a page lists them one per line"`
 	Cause     string                  `json:"cause,omitempty" doc:"Why the check could not complete a call, kept beside its reason"`
 	Remedy    string                  `json:"remedy,omitempty" doc:"What makes a gate that failed or that Pacto could not tell pass, in words"`
 	By        string                  `json:"by,omitempty" doc:"Who approved, rejected or accepted it"`
@@ -597,7 +598,23 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	// flat organization), else only one that did not pass, so a failing provider check is never left out
 	for _, v := range j.verdicts {
 		t := delivery.GateTypeOf(v)
-		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) || len(gates) > 0 && v.Result == delivery.Pass {
+		if t == "" || slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == t }) {
+			continue
+		}
+		// a check of a gate group the step draws (an error budget beside waves: one progressive rollout) is that group's
+		// gate, judged here, so foldRollout folds it in: the step never says the group is not run here while the plan
+		// judged it, and the signed record's row for the group reads what the page read
+		if slices.ContainsFunc(gates, func(g SegmentGate) bool { return facts.GateGroup(g.Type) == facts.GateGroup(t) }) {
+			if !slices.ContainsFunc(out, func(r StepGateResult) bool { return r.Type == t }) {
+				r := gateResult(SegmentGate{Type: t, Rule: "Judged by the promoter for this change"}, byType[t], d, j)
+				if t == GateTypeBudget && r.Threshold != "" {
+					r.Rule = "At l" + strings.TrimPrefix(r.Threshold, "at l") + " of the error budget remains"
+				}
+				out = append(out, r)
+			}
+			continue
+		}
+		if len(gates) > 0 && v.Result == delivery.Pass {
 			continue
 		}
 		r := verdictGate(t, v)
@@ -627,8 +644,10 @@ func judgedGates(gates []SegmentGate, j gateJudgement) ([]SegmentGate, []StepGat
 	return out, results
 }
 
-// resultRank orders a gate's results worst first: the one a folded gate reads.
-var resultRank = []string{"fail", "waiting", "unknown", "nothere", "notrun", "accepted", "pass"}
+// resultRank orders a gate's results worst first: the one a folded gate reads. Not applicable comes last, as
+// delivery.WorseKind ranks it: a group one of whose gates this Stage runs reads that gate's result (W9 cold approver: an
+// error budget that passed is never "Not applicable" because the Stage runs no waves, while the signed record says Pass).
+var resultRank = []string{"fail", "waiting", "unknown", "notrun", "accepted", "pass", "nothere"}
 
 // foldRollout is R12-04 (RC10): the gates of one group (facts.GateGroup: waves and an error budget are one progressive
 // rollout) are one gate a change reads, so a step lists it once, where its first gate stood, with the worst of their
@@ -750,6 +769,8 @@ func measure(r *StepGateResult, v delivery.Verdict) {
 	c := v.Citation
 	atoi := func(k string) (int, bool) { n, err := strconv.Atoi(c[k]); return n, err == nil }
 	switch v.Gate {
+	case delivery.GateImpact:
+		r.Reasons = delivery.PartialGraphReasons(c["limitations"])
 	case delivery.GateErrorBudget:
 		if least, ok := atoi("min"); ok {
 			r.Threshold = "at least " + strconv.Itoa(least) + "%"
@@ -862,7 +883,7 @@ func notRunResult(g SegmentGate, r StepGateResult, j gateJudgement) (string, str
 	o := j.op
 	switch {
 	case j.stage != "" && g.on != nil && !g.on[j.stage] && (g.Type != GateTypePerson || !j.asked):
-		return StepNotHere, "Not applicable: this Stage does not run this check" + runsFor(g.on)
+		return StepNotHere, "Not applicable: this Stage does not run this check, so a decision here signs no result for it" + runsFor(g.on)
 	case r.After && o != nil && o.Status.Outcome == delivery.Succeeded && o.Status.Verification == delivery.Verified:
 		return StepPass, "Verified after release"
 	case !j.judged:

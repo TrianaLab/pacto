@@ -86,7 +86,7 @@ export type GateState = 'pass' | 'fail' | 'unknown' | 'waiting' | 'accepted' | '
 // kind: what the gate's evidence says, whoever decided (the served verdict: Pass, Fail, Unknown or NotApplicable); accept:
 // the server says a decision accepts it as an unknown (only an Unknown ever asks), and accepts are the plan's unknowns it
 // stands for, by gate and check, what the decision sends and the signed record names (data/api/steps.ts checksOf)
-export type Check = { gate: string; label: string; tri: Tri; kind?: 'Pass' | 'Fail' | 'Unknown' | 'NotApplicable'; accept?: boolean; accepts?: UnknownCheck[]; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
+export type Check = { gate: string; label: string; tri: Tri; reasons?: string[]; kind?: 'Pass' | 'Fail' | 'Unknown' | 'NotApplicable'; accept?: boolean; accepts?: UnknownCheck[]; text: string; cause?: string; wait?: boolean; na?: boolean; own?: boolean; held?: boolean; step?: boolean; why?: string; state?: GateState; measured?: string; threshold?: string; said?: string; remedy?: string; by?: string; notRun?: boolean; blocking?: boolean };
 const num = (x: unknown) => (x == null || x === '' ? null : Number.isFinite(Number(x)) ? Number(x) : null);
 // (convergence round 2, item 13) a gate's evaluation (its result, measured value, threshold, whether it blocks) is the
 // server's one evaluation per step and candidate (GET /api/delivery/steps, pkg/facts step.*); this module words it only.
@@ -184,15 +184,15 @@ export function gatesWords(f: StepFacts, short = false): string {
   const names = (x: FactKnown) => (short || !x.rows.length ? '' : ` (${x.rows.map((g) => gateLabel(rowText(g))).join(', ')})`);
   const [fail, wait, unk, notRun, here, acc, pass, all] = known.map((x) => x.total);
   const parts = [
-    ...(fail ? [`${fail === 1 ? 'one does' : `${fail} do`} not pass${names(failing)}`] : []),
-    ...(wait ? [`${wait === 1 ? 'one waits' : `${wait} wait`} for a person`] : []),
+    ...(fail ? [`${fail} ${fail === 1 ? 'does' : 'do'} not pass${names(failing)}`] : []),
+    ...(wait ? [`${wait} ${wait === 1 ? 'waits' : 'wait'} for a person`] : []),
     ...(unk ? [`${unk} Pacto cannot tell`] : []),
-    ...(notRun ? [`${notRun === 1 ? 'one has' : `${notRun} have`} not run yet`] : []),
+    ...(notRun ? [`${notRun} ${notRun === 1 ? 'has' : 'have'} not run yet`] : []),
     // a check this Stage does not run: Pacto cannot observe it here, never a pass and never a failure
-    ...(here ? [`${here === 1 ? 'one is' : `${here} are`} not run here`] : []),
+    ...(here ? [`${here} ${here === 1 ? 'is' : 'are'} not run here`] : []),
     ...(acc ? [`${acc} accepted${names(accepted)}`] : []),
   ];
   // R17-18 (RC42): what a step counts are its gates; checks are only what a gate or a validation runs
   if (!parts.length) return `${all} ${all === 1 ? 'gate passes' : 'gates pass'}`;
-  return `${all} ${all === 1 ? 'gate' : 'gates'}: ${[...parts, ...(pass ? [pass === 1 ? 'one passes' : `${pass} pass`] : [])].join(', ')}`;
+  return `${all} ${all === 1 ? 'gate' : 'gates'}: ${[...parts, ...(pass ? [`${pass} ${pass === 1 ? 'passes' : 'pass'}`] : [])].join(', ')}`;
 }

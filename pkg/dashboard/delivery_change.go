@@ -4,10 +4,12 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
+	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
 
@@ -37,7 +39,7 @@ type operationOutput struct {
 		Warnings          []DecisionWarning       `json:"warnings,omitempty" maxItems:"8" doc:"What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it"`
 		SignAs            string                  `json:"signAs,omitempty" doc:"While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise"`
 		Accepts           []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (decisionAccepts: the plan's floor unknowns, then the one a warning asks): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows"`
-		Promoted          *RecordedPromotion      `json:"promoted,omitempty" doc:"When the Stage runs nothing Pacto reads: the last promotion of the service into this environment the Audit log records, what the change is compared with; absent when the Stage runs a version or the log records none"`
+		Base              *ChangeBase             `json:"base,omitempty" doc:"What a promote is compared with (changeBase): the version it replaces as its plan names it, else the one Pacto reads running in its environment, else the last one the Audit log records promoted there; absent when it moves no version or Pacto knows none"`
 		Labels
 	}
 }
@@ -102,7 +104,7 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 		out.Body.SignAs = signedAs(cmp.Or(s.named(caller.User)[caller.User], caller.User), op)
 		out.Body.Accepts = decisionAccepts(op, out.Body.Warnings)
 	}
-	out.Body.Promoted = s.lastPromoted(ctx, op, e.Stage.Pointer, out.Body.Environment)
+	out.Body.Base = s.changeBase(ctx, op, out.Body.Labels, out.Body.Environment)
 	return out, nil
 }
 
@@ -129,35 +131,117 @@ func decisionAccepts(op *delivery.OperationObject, ws []DecisionWarning) []deliv
 	return out
 }
 
-// RecordedPromotion is the last promotion the Audit log records for a Stage's service into its environment.
-type RecordedPromotion struct {
-	Version string    `json:"version" doc:"The version it promoted, as the Audit log names it"`
-	At      time.Time `json:"at" doc:"When it was recorded"`
+// ChangeBase is what a promote is compared with (changeBase).
+type ChangeBase struct {
+	Version string     `json:"version" doc:"The version the change is compared with"`
+	Source  string     `json:"source" enum:"plan,running,recorded" doc:"Where Pacto read it: plan (the version the plan replaces), running (a target or the Stage there runs it, as service.versionStates reads it: what the service's Changes page says runs there) or recorded (the last promotion into the environment the Audit log records, before this change was asked)"`
+	At      *time.Time `json:"at,omitempty" doc:"With recorded, when that promotion was recorded"`
+	// Comparable is whether the catalog holds a contract of both versions, so the Changes page can compare them.
+	Comparable bool   `json:"comparable" doc:"The contract catalog holds both versions, so the service's Changes page compares them; false names the one it lacks in missing"`
+	Missing    string `json:"missing,omitempty" doc:"Without comparable, the version the catalog holds no contract of"`
 }
 
-// lastPromoted is the last promotion of op's service into env the Audit log records, read only when the Stage runs
-// nothing Pacto reads (pointer empty): what a decision compares the version it moves to with, so a page never says a
-// version would be the first where the record says another was promoted (W9 cold approver). Nil when the Stage runs a
-// version, the Audit log is not read or it records no promotion that names a version.
-func (s *Server) lastPromoted(ctx context.Context, op *delivery.OperationObject, pointer, env string) *RecordedPromotion {
-	if pointer != "" || env == "" || s.opts.Audit == nil || op.Spec.Params.To == "" {
+// changeBase is the ONE rule of what a promote op is compared with, the version What changes, Running now and the
+// compare link all read (W9 cold approver): the version its plan replaces; else, with nothing the plan replaces, the
+// version Pacto reads running in env other than the one it moves to (service.versionStates, the fact the service's
+// Changes page reads, so the decision never says nothing runs where that page says a version runs); else the last
+// promotion into env the Audit log records before op was asked (never this change's own). Nil for an operation that
+// moves no version or when Pacto knows none.
+func (s *Server) changeBase(ctx context.Context, op *delivery.OperationObject, labels Labels, env string) *ChangeBase {
+	to := op.Spec.Params.To
+	toVersion := ""
+	if p := op.Status.Plan; p != nil {
+		to, toVersion = cmp.Or(p.To, to), p.ToVersion
+	}
+	toVersion = cmp.Or(labels.Versions[to], toVersion)
+	if to == "" || toVersion == "" || !strings.HasSuffix(op.Spec.Type, "/promote") {
 		return nil
 	}
-	svc := op.Spec.Stage
+	svc := s.stageService(ctx, op)
+	published, running := s.versionsIn(ctx, svc, env)
+	var base *ChangeBase
+	if p := op.Status.Plan; p != nil && p.From != "" && labels.Versions[p.From] != "" && labels.Versions[p.From] != toVersion {
+		base = &ChangeBase{Version: labels.Versions[p.From], Source: "plan"}
+	} else if i := slices.IndexFunc(running, func(v string) bool { return v != toVersion }); i >= 0 {
+		base = &ChangeBase{Version: running[i], Source: "running"}
+	} else if r := s.lastPromoted(ctx, svc, env, toVersion, op.Metadata.CreationTimestamp); r != nil {
+		base = &ChangeBase{Version: r.Version, Source: "recorded", At: &r.At}
+	}
+	if base == nil {
+		return nil
+	}
+	switch {
+	case !published[base.Version]:
+		base.Missing = base.Version
+	case !published[toVersion]:
+		base.Missing = toVersion
+	default:
+		base.Comparable = true
+	}
+	return base
+}
+
+// stageService is the service op's Stage delivers, as its spec names it; the Stage's name when it cannot be read.
+func (s *Server) stageService(ctx context.Context, op *delivery.OperationObject) string {
 	if st, err := s.deliveryFor(ctx); err == nil {
 		if stage, err := st.Stage(ctx, op.Metadata.Namespace, op.Spec.Stage); err == nil {
-			svc = cmp.Or(stage.Spec.Service.Name, svc)
+			return cmp.Or(stage.Spec.Service.Name, op.Spec.Stage)
 		}
+	}
+	return op.Spec.Stage
+}
+
+// versionsIn are the versions of svc the catalog holds a contract of, and the ones that run in env, newest first, as
+// service.versionStates reads them (version, state, environments per row): the one read the service's Changes page
+// says "running in" from.
+func (s *Server) versionsIn(ctx context.Context, svc, env string) (map[string]bool, []string) {
+	published := map[string]bool{}
+	q, err := s.fleetQueryIf(ctx)
+	if err != nil || q == nil {
+		return published, nil
+	}
+	f, err := facts.Compute(facts.Input{Q: q, Live: s.factsLive(ctx, q)}, "service.versionStates", facts.Scope{Object: svc})
+	if err != nil || !f.Known {
+		return published, nil
+	}
+	var running []string
+	for _, row := range f.Rows {
+		parts := strings.Split(row, "\t")
+		if len(parts) < 3 {
+			continue
+		}
+		if parts[1] != "unpublished" {
+			published[parts[0]] = true
+		}
+		if env != "" && slices.Contains(strings.Split(parts[2], ","), env) {
+			running = append(running, parts[0])
+		}
+	}
+	return published, running
+}
+
+// recordedPromotion is the last promotion the Audit log records for a Stage's service into its environment.
+type recordedPromotion struct {
+	Version string
+	At      time.Time
+}
+
+// lastPromoted is the last promotion of svc into env the Audit log records before asked (an RFC 3339 time; any time
+// when empty) that names a version other than not; nil when the Audit log is not read or records none.
+func (s *Server) lastPromoted(ctx context.Context, svc, env, not, asked string) *recordedPromotion {
+	if env == "" || s.opts.Audit == nil {
+		return nil
 	}
 	events, _, err := s.opts.Audit.Collect(auditlog.Filter{Objects: []string{svc}, Environments: []string{env}, Actions: []string{"promoted", "promote"}}, nil)
 	if err != nil {
 		return nil
 	}
 	s.auditFromFleet(ctx, events)
-	var last *RecordedPromotion
+	before, _ := time.Parse(time.RFC3339, asked)
+	var last *recordedPromotion
 	for _, e := range events {
-		if e.Version != "" && (last == nil || e.Time.After(last.At)) {
-			last = &RecordedPromotion{Version: e.Version, At: e.Time}
+		if e.Version != "" && e.Version != not && (before.IsZero() || e.Time.Before(before)) && (last == nil || e.Time.After(last.At)) {
+			last = &recordedPromotion{Version: e.Version, At: e.Time}
 		}
 	}
 	return last

@@ -33,7 +33,7 @@ describe('AudRow', () => {
   });
   // W9: an approval row says what its signed record accepted, in the served words (acceptedSaid)
   it('says what an approval accepted', () => {
-    const said = 'accepting the unknown of the vulnerability check gate (pacto.vulnerabilities)';
+    const said = 'accepting the unknown of the vulnerability check gate';
     const r = row({ ...(e as object), action: 'approved', words: 'approved', accepted: ['vuln/pacto.vulnerabilities'], acceptedSaid: said } as never);
     const a = r.querySelector<HTMLElement>('.aud-l1 [data-accepted]')!;
     expect(a.dataset.accepted).toBe('1');
@@ -42,7 +42,7 @@ describe('AudRow', () => {
   });
   // an approval row says what its signed record approved past, in the served words (approvedPastSaid)
   it('says what an approval approved past', () => {
-    const said = 'approving past the failure of the progressive rollout gate (pacto.errorbudget)';
+    const said = 'approving past the failure of the progressive rollout gate';
     const r = row({ ...(e as object), action: 'approved', words: 'approved', approvedPast: ['budget/pacto.errorbudget'], approvedPastSaid: said } as never);
     const a = r.querySelector<HTMLElement>('.aud-l1 [data-approved-past]')!;
     expect(a.dataset.approvedPast).toBe('1');

@@ -63,6 +63,24 @@ describe('the confirm step accepts the unknown a warning asks', () => {
     expect(fs.compareDocumentPosition(d.querySelector('h3')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     d.querySelectorAll<HTMLInputElement>('[data-accept-gate]').forEach((b) => b.click()); flushSync();
     expect(acceptedUnknowns.get('payments/op-9')).toContainEqual(adv);
+    // W9 cold approver: the advisory row reads as the open vulnerabilities, never the vulnerability check gate the Stage
+    // may not run
+    expect(row.querySelector('b')!.textContent).toBe('Open vulnerabilities.');
+  });
+  // W9 cold approver (the class): whatever unknowns a decision asks, the dialog says every one must be accepted, points
+  // at Reject, lists each served reason on its own line and never says a built-in check id or 'Unknown: Unknown:'
+  it('asks for every unknown, lists the reasons and says no check id', () => {
+    const reasons = ['callers in the clusters it could not read are not seen', 'a source of callers answered only in part'];
+    const impact = { gate: 'impact', label: 'Impact check', tri: "Can't tell", kind: 'Unknown', accept: true, accepts: [{ gate: 'impact', check: 'pacto.impact' }], reasons, text: 'Impact check: Unknown: Pacto could not check every caller', why: 'Unknown: Pacto could not check every caller' };
+    for (const accepts of [[], [{ check: 'pacto.published' }]]) {
+      const d = put('approve:payments/op-7', { checks: [...checks, impact], accepts });
+      const text = d.querySelector('[role=dialog]')!.textContent!;
+      expect(text).not.toMatch(/\bpacto\.[a-z]/);
+      expect(text).not.toContain('Unknown: Unknown:');
+      expect(d.querySelector('[data-accept] legend')!.textContent).toBe('To approve, accept every unknown below; if you cannot accept one, Reject instead');
+      expect([...d.querySelectorAll('[data-accept] [data-check-reasons] li')].map((l) => l.textContent)).toEqual(reasons);
+      unmount(app!); app = undefined; document.body.innerHTML = '';
+    }
   });
 });
 
@@ -73,7 +91,7 @@ describe('the confirm step accepts each gate it cannot tell', () => {
     expect(d.querySelector('.dlg-foot [data-accept-gate]')).toBeNull();
     const boxes = [...d.querySelectorAll<HTMLInputElement>('[data-accept-gate]')];
     expect(boxes.map((b) => b.dataset.acceptGate)).toEqual(['waves']);
-    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk. The record names the check pacto.errorbudget.");
+    expect(d.querySelector('[data-accept] label')!.textContent!.trim()).toBe("Progressive rollout. Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk.");
     const btn = d.querySelector<HTMLButtonElement>('[data-confirm]')!;
     expect(btn.disabled).toBe(true);
     expect(acceptedUnknowns.get('payments/op-1')).toEqual([]);

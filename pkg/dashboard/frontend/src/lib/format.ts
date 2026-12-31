@@ -41,7 +41,8 @@ export const personName = (id: string): string => {
 export const actorWord = (who: string): string => who
   .replace(/\brepo:([^:\s]+):ref:(?:refs\/(?:heads|tags)\/)?([^\s,;)]+)/g, '$1 ($2)')
   .replace(/system:serviceaccount:[^:\s]+:([^\s,;]+)/g, (_, n: string) => (/^pacto-operator\b/.test(n) ? 'Pacto' : `${n} (agent)`))
-  .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;()]+/g, (x) => personName(x))
+  // an identity ends before the punctuation that follows it in a sentence ('Rejected by alice@example.com: the notes')
+  .replace(/(?:\boidc:)?[^\s,;:()]+@[^\s,;:()]*[^\s,;:().]/g, (x) => personName(x))
   .replace(/\b(?:oidc|github|email|user):([^\s,;]+)/g, '$1')
   .replace(/\bagent:([^\s,;]+)/g, '$1 (agent)');
 

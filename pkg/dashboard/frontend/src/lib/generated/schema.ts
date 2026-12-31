@@ -2535,7 +2535,7 @@ export interface components {
         "Auditlog.Event": {
             /** @description What an approval accepted (io.pacto.accepted): each Unknown by step gate and check (gate/check), as the signed record names it; empty when it accepted none */
             accepted?: string[] | null;
-            /** @description Accepted in the words a row reads after the object (AcceptedWords): accepting the unknown of the vulnerability check gate (pacto.vulnerabilities); empty when it accepted none */
+            /** @description Accepted in the words a row reads after the object (AcceptedWords): accepting the unknown of the vulnerability check gate; empty when it accepted none */
             acceptedSaid?: string;
             /** @description What happened (io.pacto.action) */
             action?: string;
@@ -2543,7 +2543,7 @@ export interface components {
             actor?: string;
             /** @description What an approval approved past (io.pacto.approvedPast): each failure a person may approve past (a low error budget, a failed earlier wave) by step gate and check (gate/check), as the signed record names it; empty when it approved past none */
             approvedPast?: string[] | null;
-            /** @description ApprovedPast in the words a row reads after the object (ApprovedPastWords): approving past the failure of the progressive rollout gate (pacto.errorbudget); empty when it approved past none */
+            /** @description ApprovedPast in the words a row reads after the object (ApprovedPastWords): approving past the failure of the progressive rollout gate; empty when it approved past none */
             approvedPastSaid?: string;
             /** @description The cluster it is about (io.pacto.cluster): the one a change made outside a plan was seen on; empty when it names none */
             cluster?: string;
@@ -2557,7 +2557,7 @@ export interface components {
             environment?: string;
             /** @description The gates as the promoter judged them when the person signed (io.pacto.gates), gate/check=Result each, as the signed record names them */
             gates?: string[] | null;
-            /** @description Gates in the words a row's details read (GatesWords): the impact check gate (pacto.impact): Pass */
+            /** @description Gates in the words a row's details read (GatesWords): The impact check gate: Pass */
             gatesSaid?: string[] | null;
             /** @description Artifact type, or media type when there is none */
             kind: string;
@@ -3812,6 +3812,24 @@ export interface components {
             name: string;
             path: string;
             summary?: string;
+        };
+        ChangeBase: {
+            /**
+             * Format: date-time
+             * @description With recorded, when that promotion was recorded
+             */
+            at?: string;
+            /** @description The contract catalog holds both versions, so the service's Changes page compares them; false names the one it lacks in missing */
+            comparable: boolean;
+            /** @description Without comparable, the version the catalog holds no contract of */
+            missing?: string;
+            /**
+             * @description Where Pacto read it: plan (the version the plan replaces), running (a target or the Stage there runs it, as service.versionStates reads it: what the service's Changes page says runs there) or recorded (the last promotion into the environment the Audit log records, before this change was asked)
+             * @enum {string}
+             */
+            source: "plan" | "running" | "recorded";
+            /** @description The version the change is compared with */
+            version: string;
         };
         ClusterApproveInputBody: {
             /** @description The key the person checked against the member's own snapshotKeyID */
@@ -13236,6 +13254,8 @@ export interface components {
             accepts?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             /** @description What the caller may ask for: approve, reject, accept-unknown, cancel, rollback */
             actions: string[] | null;
+            /** @description What a promote is compared with (changeBase): the version it replaces as its plan names it, else the one Pacto reads running in its environment, else the last one the Audit log records promoted there; absent when it moves no version or Pacto knows none */
+            base?: components["schemas"]["ChangeBase"];
             /**
              * Format: int64
              * @description How old a login may be to decide, in seconds (delivery.DecisionFreshnessFor the Stage's status.authFreshness); absent when any signed-in session decides
@@ -13255,8 +13275,6 @@ export interface components {
             people?: {
                 [key: string]: string;
             };
-            /** @description When the Stage runs nothing Pacto reads: the last promotion of the service into this environment the Audit log records, what the change is compared with; absent when the Stage runs a version or the log records none */
-            promoted?: components["schemas"]["RecordedPromotion"];
             /** @description The fleet revision key each artifact digest named here belongs to, when this dashboard's fleet holds it */
             revisions?: {
                 [key: string]: string;
@@ -15464,15 +15482,6 @@ export interface components {
                 [key: string]: string;
             };
         };
-        RecordedPromotion: {
-            /**
-             * Format: date-time
-             * @description When it was recorded
-             */
-            at: string;
-            /** @description The version it promoted, as the Audit log names it */
-            version: string;
-        };
         Ref: {
             name: string;
             source?: string;
@@ -16697,6 +16706,8 @@ export interface components {
             platform: boolean;
             /** @description Why it has that result, in words */
             reason?: string;
+            /** @description The impact check on a partial graph: each reason it could not check every caller, in plain words (delivery.PartialGraphReasons), the ones its reason joins, so a page lists them one per line */
+            reasons?: string[] | null;
             /** @description What makes a gate that failed or that Pacto could not tell pass, in words */
             remedy?: string;
             /** @enum {string} */

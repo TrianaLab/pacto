@@ -1,6 +1,7 @@
 package auditlog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -173,14 +174,15 @@ func ApprovedPastWords(past []string) string {
 
 // GatesWords are the gates an approval names as signed (Event.Gates, gate/check=Result each), one line per gate as the
 // decision page lists them: each step gate once, by its one label (delivery.StepGateLabel, so two checks filed under one
-// gate never read as two gates of one name), with the worst result of its checks and, when it ran more than one, each
-// check's own: "The impact check gate: Unknown (pacto.diff Pass, pacto.impact Unknown)". A pre-gate every promote runs
-// and no step draws (no gate: pacto.published, pacto.applier) is no gate a person decides on, so it is left out; nil
-// for none.
-func GatesWords(gates []string) []string {
+// gate never read as two gates of one name), with the worst result of its checks and, when one of them is named by a
+// person (a gate block, a provider), each named check's own: "The verification gate: Fail (smoke Fail)". A built-in
+// pacto.* id is never said (W9 cold approver). A pre-gate every promote runs and no step draws (no gate: pacto.published,
+// pacto.applier) is no gate a person decides on, so it is left out. action is the event's: a decision's record is
+// itself the Approval gate's result, so it closes the list. nil for none.
+func GatesWords(gates []string, action string) []string {
 	type row struct {
 		label, worst string
-		checks       []string
+		named        []string
 	}
 	var rows []*row
 	by := map[string]*row{}
@@ -198,24 +200,34 @@ func GatesWords(gates []string) []string {
 			rows = append(rows, r)
 		}
 		r.worst = string(delivery.Worst([]delivery.Verdict{{Result: delivery.Result(r.worst)}, {Result: delivery.Result(result)}}))
-		r.checks = append(r.checks, check+" "+result)
+		if !strings.HasPrefix(check, "pacto.") {
+			r.named = append(r.named, check+" "+result)
+		}
 	}
+	rank := func(label string) int { // the step's own order (delivery.StepGateOrder), by label: a group reads as its first gate
+		i := slices.IndexFunc(delivery.StepGateOrder, func(t string) bool { return delivery.StepGateLabel(t) == label })
+		return cmp.Or(i+1, len(delivery.StepGateOrder)+1)
+	}
+	slices.SortStableFunc(rows, func(a, b *row) int { return cmp.Compare(rank(a.label), rank(b.label)) })
 	var out []string
 	for _, r := range rows {
 		said := "The" + strings.TrimPrefix(r.label, "the") + ": " + r.worst
-		if len(r.checks) == 1 {
-			c, _, _ := strings.Cut(r.checks[0], " ")
-			said = "The" + strings.TrimPrefix(r.label, "the") + " (" + c + "): " + r.worst
-		} else {
-			said += " (" + strings.Join(r.checks, ", ") + ")"
+		if len(r.named) > 0 {
+			said += " (" + strings.Join(r.named, ", ") + ")"
 		}
 		out = append(out, said)
+	}
+	if len(out) > 0 && decisionActions[action] {
+		out = append(out, "The"+strings.TrimPrefix(delivery.StepGateLabel(delivery.StepGatePerson), "the")+": this record is the decision")
 	}
 	return out
 }
 
-// checksSaid is gate/check names joined as a row reads them: "of <gate label> (<check>)" each, a check no step gate
-// files as itself.
+// decisionActions are the actions of a person's decision on a change: its record is the Approval gate's result.
+var decisionActions = map[string]bool{"approve": true, "approved": true, "reject": true, "rejected": true, "accept-unknown": true, "approval": true}
+
+// checksSaid is gate/check names joined as a row reads them: "of <what>" each (delivery.UnknownSaid), a check no step
+// gate files as itself.
 func checksSaid(accepted []string) string {
 	parts := make([]string, len(accepted))
 	for i, a := range accepted {
@@ -224,7 +236,7 @@ func checksSaid(accepted []string) string {
 			parts[i] = a // a check no step gate files
 			continue
 		}
-		parts[i] = "of " + delivery.StepGateLabel(gate) + " (" + check + ")"
+		parts[i] = "of " + delivery.UnknownSaid(delivery.UnknownCheck{Gate: gate, Check: check})
 	}
 	list := parts[0]
 	if n := len(parts); n > 1 {

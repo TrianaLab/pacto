@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -47,6 +48,10 @@ func TestEverySignedDecisionIsOnTheOneRecord(t *testing.T) {
 			if err := b.Delivery.SetPersona("alice", false); err != nil {
 				t.Fatal(err)
 			}
+			var shown struct {
+				Steps []dashboard.StepEvaluation `json:"steps"`
+			}
+			call(t, b.Handler, http.MethodGet, "/api/delivery/steps?"+url.Values{"namespace": {h.Namespace}, "operation": {h.Name}}.Encode(), "", &shown)
 			body := map[string]any{"decision": d, "accepts": op.Accepts}
 			if d == delivery.Reject {
 				body = map[string]any{"decision": d, "note": "the release notes are missing"}
@@ -72,6 +77,11 @@ func TestEverySignedDecisionIsOnTheOneRecord(t *testing.T) {
 				t.Errorf("%s %s: the Audit log's record names no version: %+v", h.Name, d, *rec)
 			case d != delivery.Reject && len(rec.Accepted) != len(op.Accepts):
 				t.Errorf("%s %s: the record accepted %v, the decision sent %v", h.Name, d, rec.Accepted, op.Accepts)
+			}
+			if rec != nil {
+				if want, got := gatesShown(shown.Steps), gatesSigned(rec.GatesSaid); !slices.Equal(want, got) {
+					t.Errorf("%s %s: the decision page showed the gates %q, the signed record says %q", h.Name, d, want, got)
+				}
 			}
 			var steps struct {
 				Steps []dashboard.StepEvaluation `json:"steps"`
@@ -105,5 +115,89 @@ func TestEveryDecisionEventNamesItsVersion(t *testing.T) {
 		if e.Version == "" && !e.Dangling {
 			t.Errorf("%s %s %s · %s names no version (tags %v)", e.Actor, e.Action, e.Object, e.Environment, e.Tags)
 		}
+	}
+}
+
+// gatesShown are the gates the decision page lists that judged the change when the person signed, as "<label>: <kind>":
+// every gate on the way in but the person's own (the decision is its result), one this Stage does not run (it signs no
+// result for it, and says so) and one that has not run yet (no evidence to sign).
+func gatesShown(steps []dashboard.StepEvaluation) []string {
+	var out []string
+	for _, s := range steps {
+		for _, g := range s.Gates {
+			if g.In && !g.After && g.Type != dashboard.GateTypePerson && g.Result != dashboard.StepNotHere && g.Result != dashboard.StepNotRun {
+				out = append(out, strings.TrimPrefix(delivery.StepGateLabel(g.Type), "the ")+": "+string(g.Verdict))
+			}
+		}
+	}
+	return out
+}
+
+// gatesSigned are the record's Gates when signed in the same form, the Approval gate's own row (the record itself) left out.
+func gatesSigned(said []string) []string {
+	var out []string
+	for _, g := range said {
+		label, result, _ := strings.Cut(strings.TrimPrefix(g, "The "), ": ")
+		label, _, _ = strings.Cut(label, " (")
+		if label != strings.TrimPrefix(delivery.StepGateLabel(delivery.StepGatePerson), "the ") {
+			out = append(out, label+": "+result)
+		}
+	}
+	return out
+}
+
+// TestEveryDecisionComparesWithWhatRuns (W9 cold approver, root b): every held promote is compared with the one base
+// (changeBase): where the service's Changes page reads a version running in the environment (service.versionStates),
+// the decision compares with that version, never "the first version" nor a record older than what runs; and it offers
+// the compare page only when the catalog holds a contract of both versions.
+func TestEveryDecisionComparesWithWhatRuns(t *testing.T) {
+	b := bootFixture(t, demoFixtures()[0])
+	if err := b.Delivery.SetPersona("alice", false); err != nil {
+		t.Fatal(err)
+	}
+	var inbox struct {
+		Held []struct{ Namespace, Name, Service, ToVersion string } `json:"held"`
+	}
+	call(t, b.Handler, http.MethodGet, "/api/delivery/inbox", "", &inbox)
+	checked := 0
+	for _, h := range inbox.Held {
+		var op struct {
+			Operation   *delivery.OperationObject `json:"operation"`
+			Environment string                    `json:"environment"`
+			Base        *dashboard.ChangeBase     `json:"base"`
+		}
+		call(t, b.Handler, http.MethodGet, "/api/delivery/operations/"+h.Namespace+"/"+h.Name, "", &op)
+		if op.Operation == nil || op.Operation.Spec.Type != delivery.TypePromote || h.Service == "" {
+			continue
+		}
+		var ans struct {
+			Facts []struct {
+				Rows []string `json:"rows"`
+			} `json:"facts"`
+		}
+		getJSON(t, b.Handler, "/api/facts?"+url.Values{"keys": {"service.versionStates"}, "object": {h.Service}, "rows": {"1000"}}.Encode(), &ans)
+		published, running := map[string]bool{}, []string{}
+		for _, f := range ans.Facts {
+			for _, r := range f.Rows {
+				p := strings.Split(r, "\t")
+				if len(p) < 3 {
+					continue
+				}
+				published[p[0]] = p[1] != "unpublished"
+				if p[0] != h.ToVersion && slices.Contains(strings.Split(p[2], ","), op.Environment) {
+					running = append(running, p[0])
+				}
+			}
+		}
+		checked++
+		switch {
+		case len(running) > 0 && (op.Base == nil || op.Base.Source == "recorded" || op.Base.Source == "running" && !slices.Contains(running, op.Base.Version)):
+			t.Errorf("%s: the Changes page reads %v running in %s, the decision compares with %+v", h.Name, running, op.Environment, op.Base)
+		case op.Base != nil && op.Base.Comparable != (published[op.Base.Version] && published[h.ToVersion]):
+			t.Errorf("%s: compares %s with %s, comparable %v, but the catalog holds %v", h.Name, op.Base.Version, h.ToVersion, op.Base.Comparable, published)
+		}
+	}
+	if checked == 0 {
+		t.Fatal("the demo holds no promote to compare")
 	}
 }

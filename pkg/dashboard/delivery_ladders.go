@@ -38,7 +38,7 @@ const (
 	GateTypeWaves     = delivery.StepGateWaves
 )
 
-var gateTypeOrder = []string{GateTypeCheck, GateTypeImpact, GateTypeReadiness, GateTypeVuln, GateTypeBudget, GateTypeWaves, GateTypePerson, GateTypeVerify, GateTypeSoak}
+var gateTypeOrder = delivery.StepGateOrder
 
 // The states of a gate on a step.
 const (

@@ -58,17 +58,17 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 		t.Fatalf("events %+v %v", p.Events, err)
 	}
 	e := p.Events[0]
-	want := "accepting the unknowns of the vulnerability check gate (pacto.vulnerabilities) and of the progressive rollout gate (pacto.errorbudget)"
+	want := "accepting the unknowns of the vulnerability check gate and of the progressive rollout gate"
 	if e.Action != "accept-unknown" || !slices.Equal(e.Accepted, names) || e.AcceptedSaid != want {
 		t.Fatalf("event action %q accepted %v said %q", e.Action, e.Accepted, e.AcceptedSaid)
 	}
-	if !slices.Equal(e.ApprovedPast, []string{"budget/" + delivery.GateErrorBudget}) || e.ApprovedPastSaid != "approving past the failure of the progressive rollout gate (pacto.errorbudget)" {
+	if !slices.Equal(e.ApprovedPast, []string{"budget/" + delivery.GateErrorBudget}) || e.ApprovedPastSaid != "approving past the failure of the progressive rollout gate" {
 		t.Fatalf("event approved past %v said %q", e.ApprovedPast, e.ApprovedPastSaid)
 	}
 	// W9 cold approver B2: what the person signed reaches the Audit log row whole: the reason, the version digest and
 	// each gate as the promoter judged it when they signed
 	if e.Note != a.Note || e.To != to || !slices.Equal(e.Gates, []string{"budget/" + delivery.GateErrorBudget + "=Fail"}) ||
-		!slices.Equal(e.GatesSaid, []string{"The progressive rollout gate (pacto.errorbudget): Fail"}) {
+		!slices.Equal(e.GatesSaid, []string{"The progressive rollout gate: Fail", "The approval gate: this record is the decision"}) {
 		t.Fatalf("event note %q to %q gates %v said %v", e.Note, e.To, e.Gates, e.GatesSaid)
 	}
 	in := delivery.RecordInput{Operation: op, Approvals: map[string]delivery.ApprovalSpec{"ok": a}}
@@ -81,9 +81,10 @@ func TestAcceptedUnknownsRoundTrip(t *testing.T) {
 // TestAcceptedWords: a decision that accepted nothing says nothing more; one unknown reads by its gate's one label.
 func TestAcceptedWords(t *testing.T) {
 	for in, want := range map[string]string{
-		"":                             "",
-		"vuln/prod-vulns":              "accepting the unknown of the vulnerability check gate (prod-vulns)",
-		"waves/pacto.waves":            "accepting the unknown of the progressive rollout gate (pacto.waves)",
+		"":                  "",
+		"vuln/prod-vulns":   "accepting the unknown of the vulnerability check gate (prod-vulns)",
+		"waves/pacto.waves": "accepting the unknown of the progressive rollout gate",
+		`["impact/pacto.impact","vuln/pacto.advisory"]`: "accepting the unknowns of the impact check gate and of the open vulnerabilities, which no gate judges here",
 		"pacto.something":              "accepting the unknown pacto.something",
 		`["verify/a","window/freeze"]`: "accepting the unknowns of the verification gate (a) and of the change window gate (freeze)",
 	} {
@@ -118,8 +119,8 @@ func TestAcceptedSurvivesItsCodecs(t *testing.T) {
 // the decision page lists them: two checks filed under one gate are one row with the worst result and each check's own,
 // never two rows of one label, and a pre-gate no step draws is no row.
 func TestGatesWordsOneRowPerGate(t *testing.T) {
-	got := GatesWords([]string{"pacto.published=Pass", "pacto.applier=Pass", "impact/pacto.diff=Pass", "impact/pacto.impact=Unknown", "readiness/pacto.readiness=Pass"})
-	want := []string{"The impact check gate: Unknown (pacto.diff Pass, pacto.impact Unknown)", "The readiness minimum gate (pacto.readiness): Pass"}
+	got := GatesWords([]string{"pacto.published=Pass", "pacto.applier=Pass", "impact/pacto.diff=Pass", "impact/pacto.impact=Unknown", "readiness/pacto.readiness=Pass", "verify/smoke=Fail"}, "approved")
+	want := []string{"The impact check gate: Unknown", "The readiness minimum gate: Pass", "The verification gate: Fail (smoke Fail)", "The approval gate: this record is the decision"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("GatesWords = %q, want %q", got, want)
 	}
@@ -131,5 +132,24 @@ func TestGatesWordsOneRowPerGate(t *testing.T) {
 			t.Fatalf("two rows read %q", label)
 		}
 		labels[label] = true
+	}
+}
+
+// TestRecordWordsNameNoBuiltInCheck (W9 cold approver, the class): no record row says a built-in pacto.* check id, for
+// every built-in check under every step gate, accepted, approved past or signed: a person reads the gate's one label.
+func TestRecordWordsNameNoBuiltInCheck(t *testing.T) {
+	checks := []string{delivery.GateImpact, delivery.GateDiff, delivery.GateReadiness, delivery.GateVulnerabilities, delivery.GateErrorBudget, delivery.GateWaves, delivery.GateContract, delivery.CheckAdvisory}
+	gates := []string{delivery.StepGateCheck, delivery.StepGateImpact, delivery.StepGateReadiness, delivery.StepGateVuln, delivery.StepGateBudget, delivery.StepGateWaves, delivery.StepGatePerson, delivery.StepGateVerify}
+	for _, c := range checks {
+		for _, g := range gates {
+			name := g + "/" + c
+			said := []string{AcceptedWords([]string{name}), ApprovedPastWords([]string{name})}
+			said = append(said, GatesWords([]string{name + "=Pass"}, "approved")...)
+			for _, w := range said {
+				if strings.Contains(w, "pacto.") {
+					t.Errorf("%s reads %q", name, w)
+				}
+			}
+		}
 	}
 }

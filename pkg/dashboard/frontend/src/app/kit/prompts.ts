@@ -39,7 +39,7 @@ export type Decision = { title: string; ev: string; why: string; act?: string; o
 // owner: the team whose object the action changes; ActionConfirm asks may() with it (round 3 M2)
 // warnings: a decision's served warnings (D9: the open vulnerabilities of the version it moves to), drawn first whatever
 // its gates say; accepts: every Unknown the decision must name, as the operation serves them (the decide body sends them)
-export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[]; warnings?: NonNullable<DeliveryOperation['warnings']>; accepts?: UnknownCheck[]; change?: { said: string; href: string } | null; after?: string; signAs?: string };
+export type ActionPlan = { title: string; go?: string; owner?: string; plan: string[]; impact: string; why: string; signed: boolean; done: string; facts?: [string, string][]; refused?: string; checks?: Check[]; deltas?: Delta[]; code?: string; warns?: { text: string; href: string }[]; prereqs?: Prereq[]; warnings?: NonNullable<DeliveryOperation['warnings']>; accepts?: UnknownCheck[]; change?: { said: string; href: string } | null; after?: string; signAs?: string; signsFor?: { version: string; digest: string } };
 export type Readiness = { score: number; minScore: number; expires: string; expired?: boolean };
 export type Env = { name: string; lifetime: string; expires?: string; expired?: boolean; owner: { team?: string; dri?: string } };
 
@@ -228,7 +228,8 @@ export function acceptLine(c: Check): string {
   // a measured gate says its value against its threshold, the record's one wording (cold test 9 B1)
   // only an Unknown is ever accepted (W9: the served accept), so the line always says what Pacto cannot tell
   if (c.said) return `Unknown: ${c.said}. Tick to accept the risk.`;
-  const why = c.why?.replace(/\.$/, '');
+  // a served reason that already says Unknown is said once (W9 cold approver: never 'Unknown: Unknown:')
+  const why = c.why?.replace(/\.$/, '').replace(/^Unknown:\s*/, '');
   const said = why ? (/^[A-Z]/.test(why) ? `Unknown: ${why}` : `Unknown: Pacto can't tell whether ${why}`) : "Unknown: Pacto can't tell, and the check gave no reason";
   return `${said}. Tick to accept the risk.`;
 }
