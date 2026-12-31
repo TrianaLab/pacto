@@ -89,9 +89,11 @@ async function invariantsHold(page: Page) {
     const drawn = [...k.querySelectorAll('[data-legend-n]')].reduce((a, x) => a + num(x.textContent), 0);
     return { drawn, total: num(k.getAttribute('data-legend-total')), exported: num(document.querySelector('#app .aud-xb b')?.textContent) };
   });
-  await expect.poll(async () => !Number.isNaN((await read()).total), { message: 'the legend states its total', timeout: T }).toBe(true);
-  const got = await read();
-  expect(got.drawn, 'the legend adds up to its total').toBe(got.total);
+  // one read holds the total and its parts: the key withdraws its total while a newer answer lands, so a total read in an
+  // earlier task than its parts may be gone by the next
+  let got = await read();
+  await expect.poll(async () => { got = await read(); return !Number.isNaN(got.total) && got.drawn === got.total; },
+    { message: 'the legend states its total and adds up to it', timeout: T }).toBe(true);
   // the Audit log counts the view's events once, on its Export ("N rows"); its heading carries no figure since the facts round
   expect(got.drawn, 'and to what the Audit log counts').toBe(got.exported);
 }

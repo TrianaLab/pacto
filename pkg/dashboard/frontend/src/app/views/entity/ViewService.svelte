@@ -92,7 +92,9 @@ import { sourceTone } from '../../data/facts.ts';
   // C6): a viewer from another team sees the owners' findings too, never "Nothing to do" over a known problem
   let tin = $state<AttInput | null>(null);
   $effect(() => { void live.tick; const t = m.team; if (!t) { tin = null; return; } let gone = false; readInput({ scope: 'teams', teams: ownerKey(t) }, teamLabel([t]), m.key).then((i) => { if (!gone) tin = i; }, () => {}); return () => { gone = true; }; });
-  const owners = $derived(tin ? attentionOf({ ...tin, acted: new Set(attStore.acted) }) : undefined);
+  // while the owners' answer is read the rail is told so (null: it reads busy and claims nothing); undefined would draw the
+  // reader's own attention store in its place, a population of another scope, and swap it under the reader when it lands
+  const owners = $derived(tin ? attentionOf({ ...tin, acted: new Set(attStore.acted) }) : m.team ? null : undefined);
   const enc = $derived(encodeURIComponent(m.name));
   // R16-11 (RC52): the tab is the address's path (#/services/<n>/history, /cost), the one form svcTabs writes
   const tab = $derived.by(() => { void p; const t = location.hash.split('?')[0].split('/')[3]; return t === 'history' || t === 'cost' ? t : 'overview'; });

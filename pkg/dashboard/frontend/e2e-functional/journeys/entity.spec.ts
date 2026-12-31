@@ -227,6 +227,8 @@ test.describe('UC-SERVICE', () => {
     await page.locator('[role=dialog] input, .pal input, #pal input').first().pressSequentially(SVC, { delay: 30 });
     await page.locator(`#sres [role=option][data-h="#/services/${SVC}"]`).click();
     await expect(page).toHaveURL(new RegExp(`#/services/${SVC}$`));
+    // the fold is judged on the drawn page: measured before its reads land, it held only while the parts above were unread
+    await settled(page);
     for (const sel of ['.ph-verdict', '.strip4', '#todo-rail #mq-h']) {
       const b = await view(page).locator(sel).first().boundingBox();
       expect(b && b.y + b.height <= 800, `${sel} is above the fold at 1280x800`).toBe(true);
