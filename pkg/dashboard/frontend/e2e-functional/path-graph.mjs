@@ -281,6 +281,10 @@ async function walk(B, seed, mode) {
       // the pristine rule's press (kit/validation press): Review or Try with a value not given yet starts nothing and says the
       // hint the state showed as its alert: the answer of the press, never an error the click raised
       else if (newErr.length && newErr.every((x) => b.hints.includes(x))) outs.push(`says what is still missing: ${newErr[0].slice(0, 80)}`);
+      // a path whose fill was refused carries the walker's own refused values on: a step away and back draws the same refusal
+      // again, in the words of the step it lands on (a wizard's summary names its fields as the field did), so it is the form
+      // still answering the walker's values, never an error of this click
+      else if (newErr.length && own.length && a.kind !== 'primary') outs.push(`still refuses the filled values: ${newErr[0].slice(0, 80)}`);
       else if (newErr.length) { outs.push(`FAIL shows an error: ${newErr[0]}`); F(`${w2} @ ${b.hash}`, `${a.kind === 'primary' && !b.acts.some((x) => x.on) ? 'primary with nothing chosen ' : ''}shows an error after the click: "${newErr.join(' / ').slice(0, 140)}"`); }
       const left = s2.hash !== b.hash && !FLOW.test(s2.hash);
       if (s2.done) { outs.push(`done at ${s2.hash}`); for (const f of await p.findings()) F(`${w2} @ ${s2.hash}`, `${f.cat}: ${f.msg}`); }

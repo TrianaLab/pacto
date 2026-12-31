@@ -16,7 +16,9 @@ test.describe('UC-HOME', () => {
   test('[UC-HOME] edge: R14-01 an empty fleet never reads Alice as view-only', async ({ page }) => {
     await page.goto('?live=0&empty=1#/');
     await settled(page);
-    await expect(page.locator('#home-lead')).not.toContainText('view-only');
+    // an empty organization draws its empty state in place of the lead (attention orgEmpty): the whole page is judged
+    await expect(page.locator('#app')).toContainText('Nothing in Pacto yet');
+    await expect(page.locator('#app')).not.toContainText('view-only');
     await expect(page.locator('[data-act-why]', { hasText: REFUSED })).toHaveCount(0);
   });
 
