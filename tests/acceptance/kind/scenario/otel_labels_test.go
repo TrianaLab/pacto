@@ -16,6 +16,9 @@ import (
 // pod-labels admission policy), so the collector's Deployment was refused and
 // Observability never turned Ready. Every install of the operator, in a kind
 // harness or scenario and in the adapter's setup docs, filters both away.
+// otelChart is the OpenTelemetry Operator helm chart version every install pins.
+const otelChart = "0.131.0"
+
 func TestOpenTelemetryOperatorFiltersPactoLabels(t *testing.T) {
 	var files []string
 	_ = filepath.WalkDir("..", func(p string, d fs.DirEntry, err error) error {
@@ -32,10 +35,18 @@ func TestOpenTelemetryOperatorFiltersPactoLabels(t *testing.T) {
 			t.Fatal(err)
 		}
 		s := string(b)
-		if !strings.Contains(s, "install opentelemetry-operator") && !strings.Contains(s, "install, opentelemetry-operator") && !strings.Contains(s, "opentelemetry-operator/releases/download") {
+		if !strings.Contains(s, "install opentelemetry-operator") && !strings.Contains(s, "install, opentelemetry-operator") && !strings.Contains(s, "opentelemetry-operator/releases/download") && !strings.Contains(s, "opentelemetry-operator opentelemetry-operator") {
 			continue
 		}
 		installs++
+		if strings.Contains(s, "opentelemetry-operator/releases/download") {
+			// the release manifest's operator (v0.141.0) reads --labels-filter with the wrong pflag getter
+			// and drops it: the pod-labels policy refused the collector (starter-catalog-net-runtime)
+			t.Errorf("%s installs the OpenTelemetry Operator from a release manifest, whose operator drops --labels-filter: install the helm chart %s", f, otelChart)
+		}
+		if !strings.Contains(s, otelChart) {
+			t.Errorf("%s installs the OpenTelemetry Operator without the helm chart %s, whose operator (v0.165.0) honours --labels-filter", f, otelChart)
+		}
 		for _, want := range []string{"--labels-filter=pacto.trianalab.io/service", "--labels-filter=to.pacto.trianalab.io/*"} {
 			if !strings.Contains(s, want) {
 				t.Errorf("%s installs the OpenTelemetry Operator without %s", f, want)

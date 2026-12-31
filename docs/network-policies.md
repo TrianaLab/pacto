@@ -63,8 +63,11 @@ require; a label name past 63 characters keeps its first 54 and adds an
 HelmRelease postRenderer, on the pods of Deployments, StatefulSets,
 DaemonSets, Jobs and CronJobs. A Job that already ran keeps its labels
 until the chart replaces it. A deploy artifact of plain manifests sets them
-on its own pods. A shared gateway's pods carry `pacto.trianalab.io/service`
-through the Gateway's `spec.infrastructure.labels`.
+on its own pods. A controller that makes pods for an offering, such as
+Envoy Gateway for a shared gateway's proxy or the OpenTelemetry Operator for
+a collector, never gets these labels: the Gateway's
+`spec.infrastructure.labels` carry only `pacto.trianalab.io/environment`,
+and the operator filters them away (`--labels-filter`).
 
 The adapters of the `postgresql`, `cache`, `queue` and `bucket` offerings
 name their endpoint in `producers.yaml`:

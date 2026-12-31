@@ -37,7 +37,10 @@ NET_OTELNS=opentelemetry-operator-system
 NET_AINS=envoy-ai-gateway-system
 GVISOR_RELEASE=20251201.0
 AGENT_SANDBOX_VERSION=v1.0.14
-OTEL_OPERATOR_VERSION=v0.141.0
+# The helm chart every harness installs: its operator (v0.165.0) honours
+# --labels-filter (the v0.141.0 release manifest's operator reads it with the
+# wrong pflag getter and drops it, so the pod-labels policy refused the collector).
+OTEL_OPERATOR_VERSION=0.131.0
 AI_GATEWAY_VERSION=v1.3.0
 KSERVE_VERSION=v0.16.0
 AGNHOST_IMG=registry.k8s.io/e2e-test-images/agnhost:2.53
@@ -75,13 +78,13 @@ net_resolve() { sc_dns_resolve "$@"; }
 # net_otel_operator — the OpenTelemetry Operator (cert-manager issues its
 # webhook certificate).
 net_otel_operator() {
-  infra "install the OpenTelemetry Operator" kubectl apply --server-side \
-    -f "https://github.com/open-telemetry/opentelemetry-operator/releases/download/$OTEL_OPERATOR_VERSION/opentelemetry-operator.yaml" >/dev/null
   # Pacto's service labels stay off the collector's pods: only Pacto's
   # placement of a service may set them (the pod-labels admission policy)
-  infra "filter Pacto's labels from the OpenTelemetry Operator's pods" kubectl -n "$NET_OTELNS" patch deploy/opentelemetry-operator-controller-manager --type json \
-    -p '[{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--labels-filter=pacto.trianalab.io/service"},{"op":"add","path":"/spec/template/spec/containers/0/args/-","value":"--labels-filter=to.pacto.trianalab.io/*"}]' >/dev/null
-  infra "roll out the OpenTelemetry Operator" kubectl -n "$NET_OTELNS" rollout status deploy/opentelemetry-operator-controller-manager --timeout=300s
+  infra "install the OpenTelemetry Operator" helm install opentelemetry-operator opentelemetry-operator \
+    --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version "$OTEL_OPERATOR_VERSION" \
+    -n "$NET_OTELNS" --create-namespace --set manager.collectorImage.repository=otel/opentelemetry-collector-contrib \
+    --set-json 'manager.extraArgs=["--labels-filter=pacto.trianalab.io/service","--labels-filter=to.pacto.trianalab.io/*"]' \
+    --wait --timeout 600s >/dev/null
   # Its webhook serves a little after the Deployment reads Available.
   sleep 5
   pass "the OpenTelemetry Operator $OTEL_OPERATOR_VERSION runs"

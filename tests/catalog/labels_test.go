@@ -3,6 +3,7 @@ package catalog
 import (
 	"maps"
 	"os"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,50 @@ func TestComposedResourcesCarryTheLabellingContract(t *testing.T) {
 		for k, v := range contractLabels {
 			if labels[k] != v {
 				t.Errorf("%v: %s=%v, want %s", m["kind"], k, labels[k], v)
+			}
+		}
+	}
+}
+
+// podLabelFields are the composed fields whose labels a controller other
+// than Kubernetes' copies onto the pods it makes, or that are a pod
+// template: Envoy Gateway's infrastructure, a sandbox's podTemplate,
+// CloudNativePG's inheritedMetadata, a podMetadata or podLabels, and a
+// workload's template.
+var podLabelFields = regexp.MustCompile(`^(\s*)(infrastructure|podTemplate|inheritedMetadata|podMetadata|podLabels|template):(.*)$`)
+
+// peerLabel is what writes a NetworkPolicy peer label (pacto.trianalab.io/service
+// or a to.pacto.trianalab.io/ label): the key itself or the whole labelling contract.
+var peerLabel = regexp.MustCompile(`pacto\.trianalab\.io/service|to\.pacto\.trianalab\.io/|toJson \$pactoLabels`)
+
+// TestCompositionsLabelNoPodAsAPeer: only Pacto's placement of a service
+// sets the NetworkPolicy peer labels on a pod (the pod-labels admission
+// policy, SEC-C2-SUPPLY-02), so no starter composition writes one into a
+// field whose labels land on pods: the gateway's spec.infrastructure.labels
+// carried pacto.trianalab.io/service, and the policy refused Envoy Gateway's
+// proxy Deployment (composable-blocks).
+func TestCompositionsLabelNoPodAsAPeer(t *testing.T) {
+	t.Parallel()
+	for _, p := range compositionFiles(t) {
+		data, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(string(data), "\n")
+		for i, l := range lines {
+			m := podLabelFields.FindStringSubmatch(l)
+			if m == nil || (m[2] == "template" && strings.TrimSpace(m[3]) == "|") {
+				continue // the go-templating input's template: | is no field
+			}
+			block := []string{m[3]}
+			for _, next := range lines[i+1:] {
+				if strings.TrimSpace(next) != "" && len(next)-len(strings.TrimLeft(next, " ")) <= len(m[1]) {
+					break
+				}
+				block = append(block, next)
+			}
+			if hit := peerLabel.FindString(strings.Join(block, "\n")); hit != "" {
+				t.Errorf("%s:%d: %s carries %s onto pods", p, i+1, m[2], hit)
 			}
 		}
 	}
