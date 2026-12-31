@@ -30,6 +30,7 @@ import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
 import { routeOf } from './check-kinds.mjs';
 import { jobContext } from './serve-mem.mjs';
+import { dealByCost, unitCost } from './deal.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { chromium } = await import(path.join(HERE, '..', 'node_modules', 'playwright', 'index.mjs'));
@@ -54,8 +55,9 @@ const DEADLINE = process.env.JOB_TIMEOUT ? Date.now() + (+process.env.JOB_TIMEOU
 const over = () => Date.now() > DEADLINE;
 const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-real-${SH}of${SN}.json`);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
-// a slice is every SN-th route and width (one heavy route's two widths land on two slices)
-const units = MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).flatMap((r) => VPS.map((vp) => ({ r: { id: r.id, hash: r.dashboard }, vp }))).filter((_, i) => i % SN === SH);
+// a slice is the route widths dealt to it by their cost (deal.mjs): a route width's controls on the baseline, plus a route's
+// own load and reads; one the baseline has not seen yet counts as the heaviest. Every route width is in one slice
+const units = dealByCost(MAP.routes.filter((r) => !ONLY || ONLY.includes(r.id)).flatMap((r) => VPS.map((vp) => ({ r: { id: r.id, hash: r.dashboard }, vp }))), (u) => unitCost(OPENS, u.r.id, u.vp.w), SN, (u) => `${u.r.id}@${u.vp.w}`)[SH];
 const routes = [...new Map(units.map(({ r }) => [r.id, r])).values()];
 
 // ---- in-page helpers (serialised into the page) ----
@@ -416,7 +418,10 @@ async function worker(list) {
     await ctx.close();
   }
 }
-await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) => i % P === k))));
+// the workers take the slice's route widths from one queue, the costliest first, so one heavy route never waits behind
+// another on the same worker while the others stand idle
+const queue = [...jobs].sort((x, y) => unitCost(OPENS, y.r.id, y.vp.w) - unitCost(OPENS, x.r.id, x.vp.w));
+await Promise.all(Array.from({ length: P }, () => worker({ [Symbol.iterator]: () => ({ next: () => (queue.length ? { value: queue.shift(), done: false } : { done: true }) }) })));
 
 // every distinct in-page link target draws a page (not the not-found answer) without a page error
 {
