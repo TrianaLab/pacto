@@ -9,13 +9,15 @@ test.describe('UC-AUDIT', () => {
   test('[UC-AUDIT] edge: V18 Save refuses an unfiltered view, the name field is labelled, and a removal offers Undo', async ({ page }) => {
     await page.goto('?live=0#/audit');
     await settled(page);
-    await expect(page.getByLabel('View name')).toBeVisible();
-    await expect(page.locator('[data-aud-save]')).toHaveAttribute('aria-disabled', 'true');
-    await expect(page.locator('#aud-sv-why'), 'the disabled Save names what is missing').toContainText('Give the log a filter first');
+    // R15-forms survivor 3 (575c50a770): an unfiltered log offers no Save at all, it says a view needs a filter, so no rule
+    // of the form ever refuses it
+    await expect(page.locator('[data-aud-nofilter]'), 'the unfiltered log says what a view needs').toContainText('Filter the log to save a view of it');
+    await expect(page.locator('[data-aud-save]')).toHaveCount(0);
     await expect(page.locator('[data-savedrm]')).toHaveCount(0);
     // the next step: filter, save, remove, then Undo brings it back
     await page.goto('?live=0#/audit?act=promoted');
     await settled(page);
+    await expect(page.getByLabel('View name'), 'the name field is labelled').toBeVisible();
     await page.getByLabel('View name').fill('promotions');
     await page.locator('[data-aud-save]').click();
     await page.locator('[data-savedrm="promotions"]').click();

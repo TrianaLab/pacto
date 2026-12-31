@@ -282,7 +282,8 @@ test.describe('UC-MAP', () => {
     await page.locator('#q-list [role=option]', { hasText: 'payments-service' }).first().click();
     const st = page.locator('#mapwrap .graph > .iso-stage');
     await expect(st, 'the focus is the isometric neighbourhood').toBeVisible();
-    await expect(st.locator('.iso-crumb')).toHaveText(/^Whole fleet › \S+ › payments-service$/);
+    // the trail's root names the scope shown, Alice's team by default (R16-11, 66ce62eed2), Whole fleet only at fleet scope
+    await expect(st.locator('.iso-crumb')).toHaveText(/^All of payments \(your team\) › \S+ › payments-service$/);
     await expect(page.locator('#me-queue [data-mq-pick]'), 'the list names the service and offers its page').toContainText(/^payments-service · \d+ of the \d+Open payments-service/);
     await expect(page.locator('#modebar [data-hops]'), 'no 2D hop control').toHaveCount(0);
     const home = await st.locator('g.iso-n').count();

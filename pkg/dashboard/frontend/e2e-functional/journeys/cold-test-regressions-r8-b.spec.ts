@@ -10,7 +10,8 @@ import { test, expect, view, open, settled, acceptGates, LIVE } from './lib';
 const SVC = 'payments-webhooks';
 const BUILD = `#/build/service/${SVC}?env=test`;
 const named = (page: Page, p: string) => view(page).locator(`.cb-room .iso-n:is([data-name="${p}"], [data-name="${p}-2"], [data-name="${p}-3"])`).last();
-const changes = (page: Page) => view(page).locator('h2', { hasText: 'Your changes' });
+// the rows under Your changes: the heading carries no count since every figure is served (509eff5d59), so the rows are counted
+const changes = (page: Page) => view(page).locator('[data-cb-changes] > li');
 
 test.describe('cold test round 8', () => {
   test.skip(LIVE, 'the demo signs in its people by ?as=, one browser for all of them');
@@ -21,18 +22,18 @@ test.describe('cold test round 8', () => {
     await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
     await view(page).locator('[data-cb-pq]').fill('cache');
     await view(page).locator('[data-cb-pal="off:cache"]').click();
-    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toContainText('1 change');
+    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toHaveCount(1);
     // the testers shared one browser: the next one, signed in as someone else, opened the same service's editor
     for (const as of ['pat', 'carol']) {
       await open(page, BUILD, { as });
       await expect(named(page, SVC)).toBeVisible({ timeout: 30_000 });
-      await expect(changes(page), `${as} finds no change he or she did not make`).toContainText('0 changes');
+      await expect(changes(page), `${as} finds no change he or she did not make`).toHaveCount(0);
       await expect(named(page, 'cache'), 'and no block either').toHaveCount(0);
     }
     // the person who made the draft finds it again
     await open(page, BUILD);
     await expect(named(page, 'cache')).toBeVisible({ timeout: 30_000 });
-    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toContainText('1 change');
+    await expect(changes(page), 'one cache is one change (cold test 11 C17)').toHaveCount(1);
   });
 
   test('[UC-SERVICE] edge: r8 B1 scrolling a service page past its embedded map never sends you to Home', async ({ page }) => {

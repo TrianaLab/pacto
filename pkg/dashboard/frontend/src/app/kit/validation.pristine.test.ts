@@ -85,12 +85,50 @@ describe("every form's Review presses through the rule (kit/ChangeFlow)", () => 
   });
 });
 
+// every catalog block, attached with each required field of its schema left empty: the plan refuses that field
+// ParameterRequired at configurations[i].values.<field> (pkg/validation offeringParams), and the rule says it beside Review
+// as a hint, holds Review on the press and never draws it as an alert of the block itself (the builder panel's list reads
+// pristine(...).holds): path-graph's dns-record-2 values.name leaf, whatever block is attached
+describe('an attached block with a required value left empty', () => {
+  const CAT = join(__dirname, '..', '..', '..', '..', '..', '..', 'catalog', 'starter', 'offerings');
+  const blocks = readdirSync(CAT).flatMap((o) => readdirSync(join(CAT, o, 'configuration')).filter((f) => f.endsWith('.schema.json')).map((f) => ({ o, required: (JSON.parse(readFileSync(join(CAT, o, 'configuration', f), 'utf8')).required ?? []) as string[] })));
+  const cases = blocks.flatMap(({ o, required }) => required.map((f) => ({ o, f, r: { code: 'ParameterRequired', path: `configurations[1].values.${f}`, configuration: `${o}-2`, message: `The contract pay is not valid at configurations[1].values.${f}: configuration ${o}-2: ${f} is required by offering ${o} 1.0.0 and has no value` } })));
+  const apps: ReturnType<typeof mount>[] = [];
+  afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.innerHTML = ''; vi.restoreAllMocks(); });
+  it('reads a required field from the catalog', () => expect(cases.some((x) => x.o === 'dns-record' && x.f === 'name')).toBe(true));
+  it('is a hint beside Review, never an alert of the block, and the press holds Review and says it', () => {
+    const hold = { code: 'HostNotAllowed', path: 'configurations[0].values.x', message: 'x is not allowed' };
+    for (const { o, f, r } of cases) {
+      const p = pristine([r, hold], new Set());
+      expect(p.holds, `${o} ${f}: the block's own alerts leave it out`).toEqual([hold]);
+      expect(p.hint, `${o} ${f}`).toEqual([r]);
+      const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { attach: [{ attachable: `${o}-2`, target: '' }] } }]);
+      const run = vi.spyOn(flow, 'preview').mockResolvedValue(undefined as never);
+      const d = document.createElement('div'); document.body.append(d);
+      apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'canvas', name: 'pay', home: '#/services/pay', sentences: [{ text: `pay gets ${o}-2` }], edit: createRawSnippet(() => ({ render: () => '<p>form</p>' })), pending: [r] } }));
+      flushSync();
+      const said = (sel: string) => [...d.querySelectorAll(sel)].map((e) => e.textContent?.trim());
+      expect(said('[role=status][data-pending]'), `${o} ${f}: said before Review`).toEqual([r.message]);
+      d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); flushSync();
+      expect(run, `${o} ${f}: Review waits for it`).not.toHaveBeenCalled();
+      expect(said('[data-cf-pending-alert]'), `${o} ${f}: the press says it`).toEqual([r.message]);
+      apps.splice(0).forEach((a) => unmount(a)); d.remove();
+    }
+  });
+});
+
 describe('pending has one definition', () => {
   const SRC = join(__dirname, '..', '..');
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(join(dir, e.name)) : /\.(ts|svelte)$/.test(e.name) && !/\.test\.ts$|testkit|fixtures/.test(e.name) ? [join(dir, e.name)] : []));
   const files = walk(SRC).filter((f) => !f.endsWith(join('kit', 'validation.ts')));
   it('no source compares a refusal with ParameterRequired: it asks isPending', () => {
     const bad = files.filter((f) => /(===|!==)\s*'ParameterRequired'|'ParameterRequired'\s*(===|!==)|Set\(\[\s*'ParameterRequired'/.test(readFileSync(f, 'utf8'))).map((f) => relative(SRC, f));
+    expect(bad).toEqual([]);
+  });
+  // a live plan's refusals drawn as an alert before any press (a block's panel) pass through the rule, so a value not
+  // given yet is never an alert the moment its block is added (ServiceBuilder's panel drew refusedOf whole)
+  it("an alert drawn over a live plan's refusals leaves a pending value out", () => {
+    const bad = files.filter((f) => f.endsWith('.svelte')).flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => /\{#each [^}]*\b(refusedOf\(|probe\.errs|planRs)/.test(l) && /role="?alert|callout err/.test(l) && !/pristine\(|isPending|holding\(/.test(l)).map((l) => `${relative(SRC, f)}: ${l.trim().slice(0, 100)}`));
     expect(bad).toEqual([]);
   });
   it("a hold read from a plan's refusals leaves a pending value out", () => {

@@ -3,7 +3,7 @@
 import { describe, it, expect, afterEach, vi, onTestFinished } from 'vitest';
 import { api } from '../../../lib/api.ts';
 import { mount, unmount, flushSync } from 'svelte';
-import { teamDomain, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts } from './entity.ts';
+import { teamDomain, statusOf, withFindings, useTone, matchName, serviceModel, targetModel, ownerModel, contractModel, inferredModel, serviceCode, contributedModel, domainModel, toProblem, arrivesCode, entityCode, ownerCode, evidenceOf, winsOf, isSecretRef, loadPerson, targetParts, serviceName } from './entity.ts';
 import { gatewayNote } from '../../views/arrives/canvas.ts';
 import ViewInferred from '../../views/entity/ViewInferred.svelte';
 import Frame from '../../Frame.svelte';
@@ -115,6 +115,25 @@ describe('the entity data', () => {
     expect(await workloadOf('payments-service'), 'a declared service names no workload').toBe('');
     expect(await workloadOf('nobody-adopt'), 'a name Pacto does not know').toBe('');
     ents.mockRestore(); forget();
+  });
+
+  it('a service page answers on its name, never on a key, whichever address of it opened the page', async () => {
+    forget();
+    // every served service, in each address a link writes for it; the fake answers a name by the one name rule
+    const inferredKey = `k8s:${UID}%2Fshop%2FDeployment%2Flegacy-billing`;
+    const fleet = [
+      { kind: 'service', key: inferredKey, label: `k8s:${UID}/shop/Deployment/legacy-billing` },
+      { kind: 'service', key: 'registry.pacto.demo%2Fstory/checkout', label: 'checkout' },
+      { kind: 'service', key: 'payments-service', label: 'payments-service' },
+    ];
+    vi.spyOn(api, 'fleetEntities').mockImplementation(async (q) => ({ entities: matchName((q as { name: string }).name, fleet as never) }) as never);
+    const want: Record<string, string> = { [inferredKey]: 'legacy-billing', 'registry.pacto.demo%2Fstory/checkout': 'checkout', 'payments-service': 'payments-service' };
+    for (const e of fleet) for (const seg of [e.key, e.label, want[e.key]]) {
+      const n = await serviceName(seg, e.key, e.label);
+      expect(n, `${seg} opens ${e.key}`).toBe(want[e.key]);
+      expect(n).not.toContain(':');
+    }
+    vi.restoreAllMocks(); forget();
   });
 
   it('turns an attention item into a problem row that keeps its source', () => {

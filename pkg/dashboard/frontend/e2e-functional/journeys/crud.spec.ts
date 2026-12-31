@@ -49,7 +49,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await open(page, `#/build/offer/${OFFER}`, { as: 'pat' }); // team platform owns it (builder round 10 C23: one ownership rule)
     await inMore(page, `[data-owedit="offering:${OFFER}"]`);
     const d = dlg(page);
-    await expect(d).toContainText(`Change owner ${OFFER}`);
+    await expect(d).toContainText(`Change owner, summary and contact routes ${OFFER}`) // named for every field it edits (R14-18, d6e8df5fb6);
     await expect(d.locator('[data-cf-review]'), 'nothing changed yet').toBeDisabled();
     await d.locator('[data-owf="summary"]').fill('Managed PostgreSQL, edited by e2e');
     await d.locator('[data-cf-review]').click();
@@ -88,7 +88,7 @@ test.describe('CRUD: offerings and golden paths', () => {
     await open(page, `#/build/golden-paths/${GP}`, { as: 'pat' });
     await inMore(page, `[data-owedit="golden-path:${GP}"]`);
     const d = dlg(page);
-    await expect(d).toContainText(`Change owner ${GP}`);
+    await expect(d).toContainText(`Change owner, summary and contact routes ${GP}`) // named for every field it edits (R14-18, d6e8df5fb6);
     const t = await otherTeam(d);
     await d.locator('[data-cf-review]').click();
     await planShows(d, t);
@@ -199,8 +199,11 @@ test.describe('CRUD: agent drafts', () => {
     // every open() boots a new engine, whose seeded drafts take new ids: the strip names the same object's draft
     const strip = view(page).locator('.pend-drafts');
     await expect(strip).toContainText('Pending drafts');
-    await expect(strip).toContainText(`${d.kind}${d.name ? ' ' + d.name : ''}`);
-    await expect(strip).toContainText("An agent's draft, planned by");
+    // on its own object's page the row names it "this <kind>", never its page's name again (c5841f367b); who planned it
+    // sits in the row's tooltip, the row says only that an agent drafted it (text diet, 92338c3115)
+    await expect(strip).toContainText(d.name ? `this ${d.kind}` : d.kind);
+    await expect(strip).toContainText("an agent's draft");
+    await expect(strip.locator('[data-draft] .s').first()).toHaveAttribute('title', /^An agent's draft, planned by /);
     await expect(strip.locator('[data-act^="draft-publish:"]').first()).toBeVisible();
     await expect(strip.locator('[data-act^="draft-withdraw:"]').first()).toBeVisible();
   });
@@ -222,7 +225,7 @@ test.describe('CRUD: a service owner and its contact routes', () => {
   const openOwner = async (page: Page) => {
     await open(page, `#/services/${SVC}`);
     await inMore(page, `[data-owedit="service:${SVC}"]`);
-    await expect(dlg(page)).toContainText(`Change owner ${SVC}`);
+    await expect(dlg(page)).toContainText(`Change owner, summary, domain and contact routes ${SVC}`) // named for every field it edits (R14-18, d6e8df5fb6);
     return dlg(page);
   };
   test('[UC-OWNERS] happy: Edit owner reassigns the team and plans the service\'s next version', async ({ page }) => {
@@ -308,7 +311,7 @@ test.describe('CRUD: gates', () => {
     await rm.click();
     await expect(view(page).locator('.mt-card [role=status]'), 'the removal stays a draft').toContainText('in this draft');
     const r = await review(page);
-    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Ladder \S+, step \S+ → \S+: takes off the gate rollout/); // Review says every change in words (mapPatch, 219f3cfea2)
     await noProblem(r);
     await discard(page);
   });
@@ -350,7 +353,7 @@ test.describe('CRUD: settings rows', () => {
     await open(page, '#/settings?open=owners', { as: 'pat' });
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill(v); await f.blur();
-    await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
+    await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('Public badges: not set → ');
   };
   const previews = async (page: Page, has: string, hasNot?: string) => {
     // R5-04 (RC50): the settings change opens the one Review and publish (ChangeFlow)
@@ -358,7 +361,7 @@ test.describe('CRUD: settings rows', () => {
     const p = view(page).locator('#set-pend');
     await expect(p.locator('[data-cf-verdict]'), 'the kernel planned it').toBeVisible({ timeout: 15_000 });
     await expect(p.locator('[data-tri="Problem"]'), 'the kernel planned it with no refusal').toHaveCount(0);
-    await expect(p.locator('.cf-sents'), 'the review names the key it changes').toContainText('dashboard.badges');
+    await expect(p.locator('.cf-sents'), 'the review names the setting it changes by its label (keyLabel, 341b92a074)').toContainText('Public badges');
     await p.locator('summary').filter({ hasText: 'Show the change' }).click();
     await expect(p.locator('pre.code')).toContainText(has);
     if (hasNot) await expect(p.locator('pre.code')).not.toContainText(hasNot);
@@ -562,7 +565,9 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
     const r = await review(page);
-    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
+    // a name@digest reads as its name in a sentence; the digest is drawn only in the code (human.ts digest, 5282ed2182)
+    await expect(r, 'the change names the new offering').toContainText('edge-cluster/staging runs on the environment offering demo.pacto.local/offerings/vcluster');
+    await expect(r.locator('pre.code').first(), 'the planned file pins the new digest').toContainText(`sha256:${'b'.repeat(64)}`);
     await noProblem(r);
     await discard(page);
   });
@@ -612,7 +617,9 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
     await view(page).locator('[data-envc-add]').click();
     const r = await review(page);
-    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
+    // a name@digest reads as its name in a sentence; the digest is drawn only in the code (human.ts digest, 5282ed2182)
+    await expect(r, 'the draft names the new environment and its offering').toContainText('preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster');
+    await expect(r.locator('pre.code').first(), 'the planned file pins its digest').toContainText(`sha256:${'c'.repeat(64)}`);
     await noProblem(r);
     await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
     await discard(page);
@@ -627,7 +634,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await d.locator('[data-plc-add="test"]').click();
     await expect(d.locator('[data-plc] .more').filter({ hasText: 'added in this draft' }), 'the placement waits in the draft').toHaveCount(1);
     const r = await review(page);
-    await expect(r, 'What changes names the limits').toContainText('Limits of test');
+    await expect(r, 'What changes names the limits').toContainText('Limits › Resource quota › Hard › Pods of test: 50'); // a value path reads in words (the one humanizer, 411e8b1ff3)
     await expect(r, 'and the placement').toContainText(/Place test on cluster /);
     await noProblem(r);
     await discard(page);
@@ -635,7 +642,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
     // the list is paged (audit r3 W31), so Find a block narrows it to the gate
     await open(page, '#/build/advanced?lq=rollout');
-    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
+    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout'); // one name per gate kind (R12-22, 7210a23e3a)
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
     await expect(page, 'New ladder adds one and opens it').toHaveURL(/focus=ladder%3Aladder-1/);
@@ -781,7 +788,8 @@ test.describe('CRUD: saved Audit log views', () => {
     await open(page, '#/audit?act=promoted');
     await page.evaluate(() => localStorage.removeItem('pacto-audit-views'));
     await view(page).locator('[data-aud-save]').click();
-    const nav = page.locator('nav[aria-label="Saved views"]');
+    // the nav is named by its visible "Saved views" label (aria-labelledby, f5631df833 R10-36)
+    const nav = page.getByRole('navigation', { name: 'Saved views' });
     await expect(nav.locator('a.chip').first(), 'the saved view is listed').toBeVisible();
     return nav;
   };
@@ -889,7 +897,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     const d = excDrawer(page);
     await expect(d.locator('[data-excform="add"]')).toBeVisible();
     await d.locator('[data-excreason]').fill('the vulnerable client path is unused');
-    await excPublished(page, /"kind":"vulnerability".*"until":"\d{4}-\d\d-\d\d"/);
+    await excPublished(page, /kind: vulnerability[\s\S]*until: "\d{4}-\d\d-\d\d"/); // the one ChangeFlow shows the planned file as YAML (data-cf-yaml="file")
   });
   test('[UC-SECURITY-LENS] happy: the exceptions in force name when they expire, their signer and reason', async ({ page }) => {
     await open(page, EXC);
@@ -906,7 +914,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     const until = await d.locator('[data-excuntil]').inputValue();
     const next = new Date(Date.parse(until) - 86_400_000).toISOString().slice(0, 10);
     await d.locator('[data-excuntil]').fill(next);
-    await excPublished(page, `"until":"${next}"`);
+    await excPublished(page, `until: "${next}"`);
   });
   test('[UC-SECURITY-LENS] edge: Withdraw plans the record that ends the exception', async ({ page }) => {
     await open(page, EXC);
@@ -915,7 +923,7 @@ test.describe('CRUD: vulnerability exceptions', () => {
     await expect(d.locator('[data-excform="withdraw"]')).toBeVisible();
     await expect(d.locator('[data-excuntil]'), 'a withdrawal names no until').toHaveCount(0);
     await d.locator('[data-excreason]').fill('fixed in the next release');
-    await excPublished(page, '"withdrawn":true');
+    await excPublished(page, 'withdrawn: true');
   });
 });
 
@@ -934,7 +942,9 @@ test.describe('CRUD: vulnerability exceptions, where they are found', () => {
     const l = view(page).locator('#sec-list');
     await expect(l.locator('[data-secadv="CVE-2026-48213"] a')).toHaveAttribute('href', '#/vulnerabilities/CVE-2026-48213');
     const row = l.locator('[data-secexc]').first();
-    await expect(row, 'an exception in force names when it expires').toContainText(/expires \d{4}-\d\d-\d\d/);
+    // text diet (8ab60f0bd9, 2026-12-29): a list row says the time relative, its day in the time's datetime and tooltip
+    await expect(row, 'an exception in force names when it expires').toContainText(/expires in \d+ \w+/);
+    await expect(row.locator('time'), 'and keeps its day').toHaveAttribute('datetime', /^\d{4}-\d\d-\d\d/);
     await row.locator('a').first().click();
     await expect(excDrawer(page).locator('[data-excform="update"]')).toBeVisible();
   });
@@ -1018,16 +1028,16 @@ test.describe('CRUD: waves', () => {
     await d.getByLabel('Wait between waves (optional)').fill('15m');
     await d.locator('[data-gr-save="g"]').click();
     const r = await review(page);
-    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout \(waves and error budget\) check rollout/i);
+    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout check rollout/i); // one name per gate kind (R12-22, 7210a23e3a)
     await noProblem(r);
     await discard(page);
   });
   test('[UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it', async ({ page }) => {
     const d = await openWaves(page, 'pat');
     await d.locator('[data-gremove]').click();
-    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
+    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('Progressive rollout is off that step in this draft'); // no counted figure in a sentence (509eff5d59)
     const r = await review(page);
-    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Ladder \S+, step \S+ → \S+: takes off the gate rollout/); // Review says every change in words (mapPatch, 219f3cfea2)
     await discard(page);
   });
 });

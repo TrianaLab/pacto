@@ -44,7 +44,8 @@ test.describe('UC-SERVICE-BUILD', () => {
 
     await go(page, `#/services/${SVC}`);
     const v = view(page);
-    await expect(v.locator('[data-svc-box="postgresql"]'), 'Data lists the database').toBeVisible({ timeout: 15_000 });
+    // published, not delivered: the claim no configuration names yet is listed as requested (d7bfd3bf90, d70cf9fb65)
+    await expect(v.locator('[data-svc-claimed="postgresql"]'), 'Data lists the database').toBeVisible({ timeout: 15_000 });
     await expect(v.locator('#svc-infra'), 'Uses lists it too').toContainText('postgresql');
     // a person approves every change of payments-webhooks, so the version waits, and the page says so (cold test 3 B2)
     await expect(v.locator('.ph-verdict'), 'the header says the version is published, not delivered yet').toContainText(`${to} is published, not delivered yet`);

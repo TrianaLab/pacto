@@ -509,8 +509,20 @@ export async function loadService(name: string) {
   // R18-10 (RC52): an address that names a service by its key (a registry path, registry.pacto.demo%2Fstory/checkout) is
   // read as the service's own name wherever its name names it alone: its Stages, Audit and Code are asked of checkout,
   // never of the path, and the page answers on #/services/checkout (entity.ts canonical)
-  if (d.entity.label && d.entity.label !== name) { const own = await resolve('service', d.entity.label).catch(() => null); if (own && 'key' in own && own.key === r.key) name = d.entity.label; }
+  name = await serviceName(name, r.key, d.entity.label);
   return { name, ...(await serviceAt(name, r, d)) };
+}
+// serviceName: the one name a service's page answers on. It is the first of its served label and its key's last step
+// (an inferred workload's label is its k8s: caller key, legacy-billing is its name) that is a name, not a key (no ':'),
+// and names this service alone by the one name rule (resolve); else the address as it came.
+export async function serviceName(seg: string, key: string, label = ''): Promise<string> {
+  for (const n of [label, lastStep(key)]) {
+    if (!n || n.includes(':')) continue;
+    if (n === seg) return n;
+    const own = await resolve('service', n).catch(() => null);
+    if (own && 'key' in own && own.key === key) return n;
+  }
+  return seg;
 }
 async function serviceAt(name: string, r: { key: string; ref?: ProductEntityRef }, d: ServiceEntityDetail) {
   if (d.entity.declaration === 'inferred' && d.service.contribution) return { model: contributedModel(d, name, arrivesCode(name, `pacto fleet get service:${d.entity.key}`)) };
