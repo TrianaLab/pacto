@@ -113,14 +113,14 @@ func TestBindingSwitchDropsUndeclaredValues(t *testing.T) {
 		t.Fatalf("%v\n%s", err, next.Files[producer.OfferingFile])
 	}
 	// the switch changes what staging binds, so a person decides it too (unified audit RC62)
-	dropped := slices.DeleteFunc(slices.Clone(next.Notes), func(n block.Note) bool { return n.Code == refusal.BindingNeedsPerson })
+	dropped := slices.DeleteFunc(withoutBaseNote(slices.Clone(next.Notes)), func(n block.Note) bool { return n.Code == refusal.BindingNeedsPerson })
 	if len(dropped) != 1 || dropped[0].Path != "adapters.staging.values.zone" || !strings.HasPrefix(dropped[0].Message, "zone will be removed") ||
 		!slices.Contains(next.NeedsPerson, refusal.BindingNeedsPerson) {
 		t.Fatalf("%+v", next.Notes)
 	}
 	// a value edit is no switch: nothing is dropped
 	same, err := pl.Plan(ctx, bindingChange("pg", map[string]any{"adapterValues.zone": "b"}))
-	if err != nil || slices.ContainsFunc(same.Notes, func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) {
+	if err != nil || slices.ContainsFunc(withoutBaseNote(same.Notes), func(n block.Note) bool { return n.Code != refusal.BindingNeedsPerson }) {
 		t.Fatalf("%v %+v", err, same.Notes)
 	}
 }

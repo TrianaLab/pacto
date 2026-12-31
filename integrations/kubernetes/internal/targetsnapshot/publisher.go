@@ -139,7 +139,8 @@ type TargetPublisher struct {
 	refreshes []gateRefresh
 	// DeliveryNamespace, when set, is where the promoter publishes the
 	// installation ladder (core.EnvironmentsConfigMap); its declared and
-	// confirmed rungs ride in the snapshot. Empty carries no ladder.
+	// confirmed rungs ride in the snapshot, with the promoter's accepted
+	// marks (core.AcceptedConfigMap). Empty carries neither.
 	DeliveryNamespace string
 	// listed is when a pushed adoptions statement first listed each object.
 	listed   map[core.DeclaredObject]time.Time
@@ -210,7 +211,7 @@ func (p *TargetPublisher) publish(ctx context.Context) error {
 	asOf := now.Format(time.RFC3339)
 	s := core.TargetSnapshot{Cluster: p.ClusterID, AsOf: asOf, Completeness: fleet.CompletenessComplete,
 		RegistryMode: p.Mode(ctx), Publisher: p.Publisher, Pactos: []core.PactoView{}, Workloads: []fleet.RawInferredService{},
-		OwnerPolicy: p.ownerPolicy(), Ladder: p.ladder(ctx)}
+		OwnerPolicy: p.ownerPolicy(), Ladder: p.ladder(ctx), Accepted: p.accepted(ctx)}
 	pactos := core.SnapshotSource{Kind: fleet.SourceKindKubernetes, AsOf: asOf, Completeness: fleet.CompletenessComplete}
 	items, err := p.list(ctx, gvkPactoList)
 	if err == nil {
@@ -297,6 +298,30 @@ func (p *TargetPublisher) ladder(ctx context.Context) *core.EnvironmentsView {
 		return nil
 	}
 	return &core.EnvironmentsView{Declared: v.Declared, Confirmed: v.Confirmed}
+}
+
+// accepted is the promoter's accepted marks in DeliveryNamespace
+// (core.AcceptedConfigMap): per bundle repository, the newest version it
+// ever accepted, signed into the snapshot as the floor of every edit's base
+// (R7-2). Nil when none is kept or the ConfigMap is missing, unreadable or
+// malformed: a reader then has no mark from this cluster.
+func (p *TargetPublisher) accepted(ctx context.Context) map[string]string {
+	if p.DeliveryNamespace == "" {
+		return nil
+	}
+	var cm corev1.ConfigMap
+	var marks map[string]string
+	err := p.Client.Get(ctx, client.ObjectKey{Namespace: p.DeliveryNamespace, Name: core.AcceptedConfigMap}, &cm)
+	if err == nil {
+		err = json.Unmarshal([]byte(cm.Data[core.AcceptedMarksKey]), &marks)
+	}
+	if err != nil {
+		if !apierrors.IsNotFound(err) {
+			p.Log.V(1).Info("accepted marks not read", "namespace", p.DeliveryNamespace, "error", err.Error())
+		}
+		return nil
+	}
+	return marks
 }
 
 // addLinked appends the linker's targets to s.Pactos and merges its

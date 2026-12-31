@@ -17,6 +17,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/digest"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/k8sname"
+	"github.com/trianalab/pacto/v5/pkg/semver"
 )
 
 // The provenance of an installation ladder rung.
@@ -31,6 +32,40 @@ const (
 // promoter publishes the installation ladder in, under the key view.json.
 // Every authenticated user may read it: it names no service.
 const EnvironmentsConfigMap = "pacto-delivery-environments"
+
+// AcceptedConfigMap is the ConfigMap in the delivery namespace the promoter
+// keeps its accepted marks in, under the key AcceptedMarksKey: per bundle
+// repository, the newest final version it ever accepted (RaiseAcceptedMarks).
+// It names repositories, so only the promoter and the operator, which
+// carries the marks in its signed target snapshot, read it.
+const AcceptedConfigMap = "pacto-delivery-accepted"
+
+// AcceptedMarksKey is the key of AcceptedConfigMap holding the marks.
+const AcceptedMarksKey = "accepted.json"
+
+// RaiseAcceptedMarks raises marks, per bundle repository in its one form
+// (contract.CanonicalRepositoryOf), with the final version of each revision
+// of accepted, and never lowers one: a registry writer who deletes or
+// overwrites the tag of an accepted version never lowers the mark. A
+// prerelease or a version that is not semver raises none.
+func RaiseAcceptedMarks(marks map[string]string, accepted []AcceptedRevision) map[string]string {
+	if marks == nil {
+		marks = map[string]string{}
+	}
+	for _, a := range accepted {
+		if a.Contract == nil {
+			continue
+		}
+		v := a.Contract.Service.Version
+		if pv, err := semver.Parse(v, semver.Lenient); err != nil || pv.Prerelease() != "" {
+			continue
+		}
+		if repo := contract.CanonicalRepositoryOf(a.Revision); marks[repo] == "" || semver.Compare(v, marks[repo]) > 0 {
+			marks[repo] = v
+		}
+	}
+	return marks
+}
 
 // MaxLadderRungs bounds the rungs one proposal holds, and the declared and
 // kept rungs one ladder record holds.

@@ -61,15 +61,24 @@ type revisionDraft struct {
 	checkout string
 	// unaccepted says why the base is accepted by no rule (editBase).
 	unaccepted string
+	// unconfirmed says why the base could not be confirmed the newest
+	// version accepted (editBase).
+	unconfirmed []string
 }
 
-// unacceptedBase is the plan note that the base an edit starts from,
-// version, is accepted by no rule ("" why: an accepted base, no note).
-func unacceptedBase(version, why string) []block.Note {
-	if why == "" {
-		return nil
+// baseNotes are the plan notes of the base an edit starts from, version:
+// accepted by no rule (unaccepted, "" for an accepted base), and not
+// confirmed the newest version accepted (unconfirmed, none when it is).
+func baseNotes(version, unaccepted string, unconfirmed []string) []block.Note {
+	var out []block.Note
+	if unaccepted != "" {
+		out = append(out, block.Note{Code: refusal.OfferingNotAccepted, Path: "name", Message: "starts from " + version + ", which no rule accepts: declares nothing"})
 	}
-	return []block.Note{{Code: refusal.OfferingNotAccepted, Path: "name", Message: "starts from " + version + ", which no rule accepts: declares nothing"}}
+	if len(unconfirmed) > 0 {
+		out = append(out, block.Note{Code: refusal.VersionConflict, Path: "version", Message: "starts from " + version +
+			", which could not be confirmed the newest version accepted: " + strings.Join(unconfirmed, "; ")})
+	}
+	return out
 }
 
 // planRevisionEdit plans c, an edit of a published service revision, with
@@ -88,7 +97,7 @@ func planRevisionEdit(ctx context.Context, s *Service, c block.Change) (block.Pl
 	notes = append(notes, s.unplacedNotes(ctx, cmp.Or(c.Registry, BlockCallerOf(ctx).Declare.Registry), d)...)
 	notes = append(notes, s.unreadListNotes(ctx, d)...)
 	notes = append(notes, unattachedNotes(c)...)
-	notes = append(notes, unacceptedBase(d.from.Contract.Service.Version, d.unaccepted)...)
+	notes = append(notes, baseNotes(d.from.Contract.Service.Version, d.unaccepted, d.unconfirmed)...)
 	if d.checkout != "" {
 		notes = append(notes, block.Note{Code: refusal.PlannedOnCheckout, Path: "name", Message: "planned on the checkout " + d.checkout +
 			" at version " + d.version + ": a person's publish writes the change into the folder (an agent, a key or an ambient token writes a draft outside it); nothing is pushed until pacto publish " + d.checkout, Next: "pacto publish " + d.checkout})
@@ -615,7 +624,7 @@ func (s *Service) revisionDraftWith(ctx context.Context, c block.Change, edit fi
 		if base, err = s.editBase(ctx, reg, d.repo, false); err != nil {
 			return d, err
 		}
-		b, d.unaccepted = base.bundle, base.unaccepted
+		b, d.unaccepted, d.unconfirmed = base.bundle, base.unaccepted, base.unconfirmed
 	}
 	person := plannedDeclarer(ctx)
 	if pinned {

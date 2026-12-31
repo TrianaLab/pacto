@@ -86,7 +86,7 @@ func planLifecycle(ctx context.Context, s *Service, c block.Change) (block.Plan,
 		return p, err
 	}
 	p.Files, p.IntentDigest = files, filesDigest(files)
-	p.Notes = append(p.Notes, unacceptedBase(base.tag, base.unaccepted)...)
+	p.Notes = append(p.Notes, baseNotes(base.tag, base.unaccepted, base.unconfirmed)...)
 	return p, nil
 }
 

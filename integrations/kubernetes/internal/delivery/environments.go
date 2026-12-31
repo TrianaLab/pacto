@@ -280,10 +280,44 @@ func (r *EnvironmentReconciler) declaredRungs() []delivery.LadderRung {
 	return out
 }
 
-// writeView writes v as view.json of EnvironmentsConfigMap.
+// writeView writes v as view.json of EnvironmentsConfigMap, then keeps the
+// accepted marks.
 func (r *EnvironmentReconciler) writeView(ctx context.Context, v delivery.EnvironmentsView) error {
 	b, _ := json.Marshal(v) // ponytail: plain strings, slices and ints: Marshal cannot fail
-	return r.writeConfigMap(ctx, delivery.EnvironmentsConfigMap, map[string]string{"view.json": string(b)})
+	if err := r.writeConfigMap(ctx, delivery.EnvironmentsConfigMap, map[string]string{"view.json": string(b)}); err != nil {
+		return err
+	}
+	return r.keepAcceptedMarks(ctx)
+}
+
+// keepAcceptedMarks raises the accepted marks in delivery.AcceptedConfigMap
+// with the newest accepted revisions the last pass read
+// (delivery.RaiseAcceptedMarks), which the operator carries in its signed
+// target snapshot as the floor of every edit's base (R7-2). A mark is never
+// lowered: marks that cannot be read write nothing, and an unchanged mark
+// writes nothing.
+// ponytail: marks what the pass accepted from the organization index
+// alone; a repository no index entry names carries no mark until one does.
+func (r *EnvironmentReconciler) keepAcceptedMarks(ctx context.Context) error {
+	accepted, _ := r.lastDeclared()
+	if len(accepted) == 0 {
+		return nil
+	}
+	cm := &corev1.ConfigMap{}
+	marks := map[string]string{}
+	err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: r.Namespace, Name: delivery.AcceptedConfigMap}, cm)
+	switch {
+	case err == nil:
+		_ = json.Unmarshal([]byte(cm.Data[delivery.AcceptedMarksKey]), &marks) // ponytail: only the promoter writes it; a corrupt one is raised again from what this pass read
+	case !apierrors.IsNotFound(err):
+		return err
+	}
+	before := maps.Clone(marks)
+	if marks = delivery.RaiseAcceptedMarks(marks, accepted); err == nil && maps.Equal(before, marks) {
+		return nil
+	}
+	b, _ := json.Marshal(marks) // strings only
+	return r.writeConfigMap(ctx, delivery.AcceptedConfigMap, map[string]string{delivery.AcceptedMarksKey: string(b)})
 }
 
 // ladder is the rungs that end the installation ladder this reconciler

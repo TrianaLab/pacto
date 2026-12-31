@@ -26,6 +26,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/publish"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	psemver "github.com/trianalab/pacto/v5/pkg/semver"
 	"github.com/trianalab/pacto/v5/pkg/signing"
 )
 
@@ -70,6 +71,7 @@ func (pl bindingPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, 
 			Message: bindingPersonWhy(d) + ": " + block.PersonPublishes})
 	}
 	p.Notes = append(p.Notes, d.dropped...)
+	p.Notes = append(p.Notes, baseNotes(d.from, "", d.base.unconfirmed)...)
 	if d.declares {
 		p.Notes = append(p.Notes, declarationNote(d))
 	}
@@ -352,28 +354,47 @@ type editBase struct {
 	// unaccepted says why none of the repository's versions is accepted,
 	// when the base is the newest published instead: a plan names it.
 	unaccepted string
+	// unconfirmed says why the base could not be confirmed the newest
+	// version accepted (notRolledBack): a plan names it (baseNotes).
+	unconfirmed []string
 }
 
 // notRolledBack refuses base when it is older than a version of repo known
-// accepted: the newest an earlier edit's base read accepted (versionMarks,
-// which no registry writer lowers), or one the caller's fleet view knows
-// accepted (newerAccepted). The registry's tags are anyone's with push or
-// tag delete, so a base below either would roll back what that version
-// changed. A view that cannot be read is no mark but a refusal: whether a
-// newer version was accepted is unknown (R7-2). A view read in part (a
-// registry with no organization index) still counts what it read; the
-// persisted mark is what no writer lowers.
-// ponytail: an operator-signed high-water mark per repository in the
-// target snapshot would carry the mark to a fresh machine too.
-func (s *Service) notRolledBack(ctx context.Context, repo string, base editBase) error {
+// accepted: the newest the installation's signed target snapshots carry
+// (snapshotMark), the newest an earlier edit's base on this machine read
+// accepted (versionMarks), or one the caller's fleet view knows accepted
+// (newerAccepted). The registry's tags are anyone's with push or tag
+// delete, so a base below any of them would roll back what that version
+// changed; the snapshot's mark, signed by the operator, holds on a fresh
+// machine too. A snapshot the installation expects that cannot be read,
+// or a fleet view that cannot be read, is a refusal: whether a newer
+// version was accepted is unknown (R7-2). With no snapshot configured
+// (offline or solo use) the local mark is the floor, and a view read in
+// part (a registry with no organization index) counts what it read but
+// never proves no newer version exists: both say so in the base's
+// unconfirmed, which the plan names.
+func (s *Service) notRolledBack(ctx context.Context, repo string, base *editBase) error {
 	restore := func(newest, from string) error {
 		return refusal.New(refusal.VersionConflict, "version", from+" version "+newest+" of "+repo+" accepted, newer than "+base.tag+
 			", the newest version the registry lists as accepted: a newer tag was deleted, overwritten or hidden, so an edit from "+base.tag+
 			" would roll back what it changed. Restore the tag of "+newest+" and plan again")
 	}
+	mark, configured, why := s.snapshotMark(ctx, repo)
+	switch {
+	case why != "":
+		return refusal.New(refusal.RegistryUnreadable, repo, "the target snapshot that keeps the newest version of "+repo+" the installation accepted could not be read ("+
+			why+"), so whether a version newer than "+base.tag+" was accepted is unknown. Plan again once it reads")
+	case mark != "" && psemver.Compare(base.tag, mark) < 0:
+		return restore(mark, "the installation's signed target snapshot holds")
+	case !configured:
+		base.unconfirmed = append(base.unconfirmed, "no target snapshot is configured, so only this machine's mark keeps it from rolling back")
+	}
+	if mark != "" {
+		s.acceptedMarks.raise(s.acceptedMarksFile(), repo, mark) // a snapshot's mark survives offline use
+	}
 	if base.how != "" {
-		if mark := s.acceptedMarks.raise(s.acceptedMarksFile(), repo, base.tag); mark != "" {
-			return restore(mark, "an earlier edit read")
+		if local := s.acceptedMarks.raise(s.acceptedMarksFile(), repo, base.tag); local != "" {
+			return restore(local, "an earlier edit read")
 		}
 	}
 	snap, err := s.useView(ctx, repo)
@@ -383,6 +404,9 @@ func (s *Service) notRolledBack(ctx context.Context, repo string, base editBase)
 	}
 	if newer := newerAccepted(snap, repo, base.tag); len(newer) > 0 {
 		return restore(strings.Join(newer, ", "), "the fleet knows")
+	}
+	if gap := fleet.ReadGap(snap); gap != "" {
+		base.unconfirmed = append(base.unconfirmed, "the fleet was read in part ("+gap+")")
 	}
 	return nil
 }
@@ -421,7 +445,7 @@ func (s *Service) editBase(ctx context.Context, reg publish.Registry, repo strin
 		return out, refusal.New(refusal.OfferingNotAccepted, "name", "a binding starts from the newest accepted version of "+repo+", and "+out.tag+
 			", the newest accepted, is no offering: none of its accepted versions is one")
 	}
-	if err := s.notRolledBack(ctx, repo, out); err != nil {
+	if err := s.notRolledBack(ctx, repo, &out); err != nil {
 		return out, err
 	}
 	out.files = baseFiles(out.bundle)

@@ -2554,7 +2554,7 @@ tests:
     template: templates/delivery/environments.yaml
     set: *id003
     asserts:
-    - hasDocuments: {count: 4}
+    - hasDocuments: {count: 6}
     - equal: {path: kind, value: Role}
       documentIndex: 0
     - equal: {path: metadata.name, value: pacto-operator-delivery-environments-writer}
@@ -2565,7 +2565,7 @@ tests:
         path: rules
         value:
         - apiGroups: ['']
-          resourceNames: [pacto-delivery-environments, pacto-delivery-placements]
+          resourceNames: [pacto-delivery-environments, pacto-delivery-placements, pacto-delivery-accepted]
           resources: [configmaps]
           verbs: [get, patch]
         - apiGroups: ['']
@@ -2616,6 +2616,35 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+    - equal: {path: kind, value: Role}
+      documentIndex: 4
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 4
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-delivery-accepted]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 4
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 5
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 5
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 5
   - it: 'delivery: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
     set: *id003
@@ -3560,7 +3589,7 @@ tests:
     template: templates/delivery/environments.yaml
     set: *id004
     asserts:
-    - hasDocuments: {count: 4}
+    - hasDocuments: {count: 6}
     - equal: {path: kind, value: Role}
       documentIndex: 0
     - equal: {path: metadata.name, value: pacto-operator-delivery-environments-writer}
@@ -3571,7 +3600,7 @@ tests:
         path: rules
         value:
         - apiGroups: ['']
-          resourceNames: [pacto-delivery-environments, pacto-delivery-placements]
+          resourceNames: [pacto-delivery-environments, pacto-delivery-placements, pacto-delivery-accepted]
           resources: [configmaps]
           verbs: [get, patch]
         - apiGroups: ['']
@@ -3622,6 +3651,35 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+    - equal: {path: kind, value: Role}
+      documentIndex: 4
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 4
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-delivery-accepted]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 4
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 5
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 5
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 5
   - it: 'watchNamespaces with delivery: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
     set: *id004
@@ -6341,7 +6399,7 @@ tests:
     template: templates/delivery/environments.yaml
     set: {profile: platform}
     asserts:
-    - hasDocuments: {count: 4}
+    - hasDocuments: {count: 6}
     - equal: {path: kind, value: Role}
       documentIndex: 0
     - equal: {path: metadata.name, value: pacto-operator-delivery-environments-writer}
@@ -6352,7 +6410,7 @@ tests:
         path: rules
         value:
         - apiGroups: ['']
-          resourceNames: [pacto-delivery-environments, pacto-delivery-placements]
+          resourceNames: [pacto-delivery-environments, pacto-delivery-placements, pacto-delivery-accepted]
           resources: [configmaps]
           verbs: [get, patch]
         - apiGroups: ['']
@@ -6403,6 +6461,35 @@ tests:
         value:
         - {apiGroup: rbac.authorization.k8s.io, kind: Group, name: 'system:authenticated'}
       documentIndex: 3
+    - equal: {path: kind, value: Role}
+      documentIndex: 4
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 4
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 4
+    - equal:
+        path: rules
+        value:
+        - apiGroups: ['']
+          resourceNames: [pacto-delivery-accepted]
+          resources: [configmaps]
+          verbs: [get]
+      documentIndex: 4
+    - equal: {path: kind, value: RoleBinding}
+      documentIndex: 5
+    - equal: {path: metadata.name, value: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal: {path: metadata.namespace, value: pacto-delivery}
+      documentIndex: 5
+    - equal:
+        path: roleRef
+        value: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: pacto-operator-delivery-accepted-reader}
+      documentIndex: 5
+    - equal:
+        path: subjects
+        value:
+        - {kind: ServiceAccount, name: pacto-operator, namespace: pacto-operator-system}
+      documentIndex: 5
   - it: 'platform: every rule, roleRef and subject of delivery/heartbeat.yaml is pinned'
     template: templates/delivery/heartbeat.yaml
     set: {profile: platform}

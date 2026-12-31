@@ -157,6 +157,7 @@ Snapshot sources carry:
 | `TARGET_SNAPSHOT_BOUND` | More than 32 cluster tags, a snapshot over 8 MiB or the 20 second read timeout; `partial` or `unavailable` |
 | `TARGET_SNAPSHOT_SCOPED` | The publishing operator watches only the namespaces the message names (`controller.watchNamespaces`), so any other namespace is unknown; `partial` |
 | `ladder` | The installation ladder's declared and confirmed rungs, which the operator reads in the delivery namespace. `pacto ci` states what merging triggers from it when a key scoped to the cluster verified a fresh snapshot; clusters whose ladders differ leave it unknown, and no such snapshot falls back to the current cluster |
+| `accepted` | Per bundle repository, the newest version the installation's promoter ever accepted. An edit never starts below the highest mark any cluster's snapshot carries, on any machine, even after a registry writer deletes or overwrites that tag. When the delivery trust scopes a key to a cluster and its snapshot cannot be read, the edit is refused |
 | Text line | `pacto fleet status` and `pacto fleet snapshot` print one per source, such as `Source targets-<uid> (target-snapshot): available, ref <repository>@<digest>, signed by <signer>, asOf <time>`; `unverified` replaces the signer when no trust entry verified it, and a source that is not available ends with its reason |
 
 ### Observed calls under a restricted view

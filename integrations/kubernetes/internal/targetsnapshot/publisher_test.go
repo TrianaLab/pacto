@@ -452,3 +452,34 @@ func TestTargetPublisherCarriesTheLadder(t *testing.T) {
 		}
 	}
 }
+
+// TestTargetPublisherCarriesTheAcceptedMarks (R7-2): the snapshot signs in
+// the promoter's accepted marks, the floor of every edit's base on any
+// machine, and none when no delivery namespace is set or the ConfigMap is
+// missing or malformed.
+func TestTargetPublisherCarriesTheAcceptedMarks(t *testing.T) {
+	cm := func(body string) client.Object {
+		return &corev1.ConfigMap{ObjectMeta: metav1.ObjectMeta{Namespace: "pacto-delivery", Name: core.AcceptedConfigMap}, Data: map[string]string{core.AcceptedMarksKey: body}}
+	}
+	for name, c := range map[string]struct {
+		ns   string
+		objs []client.Object
+		want string
+		log  bool
+	}{
+		"kept":      {"pacto-delivery", []client.Object{cm(`{"reg.example/acme/pg":"1.2.0"}`)}, "1.2.0", false},
+		"no ns":     {"", []client.Object{cm(`{"reg.example/acme/pg":"1.2.0"}`)}, "", false},
+		"missing":   {"pacto-delivery", nil, "", false},
+		"malformed": {"pacto-delivery", []client.Object{cm("{")}, "", true},
+	} {
+		e := newTargetsEnv(t, fakeReader(append(snapshotObjects(), c.objs...)...))
+		e.p.DeliveryNamespace = c.ns
+		if err := e.p.publish(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := e.pushed(t)
+		if s.Accepted["reg.example/acme/pg"] != c.want || (c.want == "" && s.Accepted != nil) || strings.Contains(e.logged(), "accepted marks not read") != c.log {
+			t.Errorf("%s: %v, logs %s", name, s.Accepted, e.logged())
+		}
+	}
+}

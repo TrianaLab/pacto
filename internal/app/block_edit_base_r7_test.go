@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
@@ -125,7 +128,7 @@ func TestEditRefusesWhenTheViewIsUnreadable(t *testing.T) {
 	e, _, carol := ciServiceEnv(t)
 	ctx, cancel := context.WithCancel(WithBlockCaller(carol, func() BlockCaller { bc := BlockCallerOf(carol); bc.Declare.Fleet = nil; return bc }()))
 	cancel()
-	if err := e.svc.notRolledBack(ctx, e.registry+"/orders", editBase{tag: "1.0.0"}); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "could not be read") {
+	if err := e.svc.notRolledBack(ctx, e.registry+"/orders", &editBase{tag: "1.0.0"}); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "could not be read") {
 		t.Fatalf("an unreadable view: %v", err)
 	}
 	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
@@ -180,11 +183,109 @@ func TestScopedPublisher(t *testing.T) {
 // a repository none of whose versions is accepted starts from the newest
 // published, and the plan says that base is accepted by no rule.
 func TestUnacceptedBaseIsNamed(t *testing.T) {
-	if unacceptedBase("1.0.0", "") != nil {
-		t.Fatal("an accepted base is named")
+	if baseNotes("1.0.0", "", nil) != nil {
+		t.Fatal("an accepted, confirmed base is named")
 	}
-	n := unacceptedBase("1.0.0", "none is")
-	if len(n) != 1 || n[0].Code != refusal.OfferingNotAccepted || !strings.Contains(n[0].Message, "starts from 1.0.0, which no rule accepts") {
+	n := baseNotes("1.0.0", "none is", []string{"a", "b"})
+	if len(n) != 2 || n[0].Code != refusal.OfferingNotAccepted || !strings.Contains(n[0].Message, "starts from 1.0.0, which no rule accepts") ||
+		n[1].Code != refusal.VersionConflict || !strings.Contains(n[1].Message, "could not be confirmed the newest version accepted: a; b") {
 		t.Fatalf("%+v", n)
+	}
+}
+
+// markSnapshot pushes, beside e's registry, cluster's signed target
+// snapshot at asOf carrying accepted, signed by key, and returns a trust
+// file scoping key to clusters.
+func markSnapshot(t *testing.T, e *canonEnv, key ed25519.PrivateKey, cluster string, asOf time.Time, accepted map[string]string, clusters ...string) string {
+	t.Helper()
+	s := policySnapshot(cluster, asOf, approvers("admin"))
+	s.Accepted = accepted
+	pushAt(t, e.registry+"/"+delivery.TargetSnapshotRepository, key, cluster, s)
+	return trustFile(t, delivery.TrustedKey{Name: "rec", PublicKey: pemOf(t, key), Streams: func() (out []string) {
+		for _, c := range clusters {
+			out = append(out, c+"/*/*")
+		}
+		return out
+	}()})
+}
+
+// TestEditRefusesARollbackThroughTheSnapshotMark (R7-2): on a fresh
+// machine, which keeps no mark of its own, a registry writer who
+// overwrites the newest accepted tag never lowers the base: the
+// operator's signed target snapshot carries that version as accepted, and
+// an edit below it is refused, the highest mark any cluster carries
+// counting. A base at the mark plans, and keeps the mark on this machine.
+func TestEditRefusesARollbackThroughTheSnapshotMark(t *testing.T) {
+	e, ci, carol := ciServiceEnv(t)
+	sc, err := e.svc.declareSigner(ci, BlockCallerOf(ci).Declare.Signing, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := e.registry + "/orders"
+	for _, v := range []string{"1.0.0", "1.1.0"} {
+		if _, err := pushSignedBundle(ci, e.reg, repo, v, ordersAt(v, ""), sc.Signer, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	now := time.Now().UTC().Truncate(time.Second)
+	markSnapshot(t, e, key, snapB, now, map[string]string{contract.CanonicalOCIRepository(repo): "1.0.0"})
+	e.svc.TrustPath = markSnapshot(t, e, key, snapA, now, map[string]string{contract.CanonicalOCIRepository(repo): "1.1.0"}, snapA, snapB)
+	if base, err := e.svc.editBase(carol, e.reg, repo, false); err != nil || base.tag != "1.1.0" || len(base.unconfirmed) != 0 {
+		t.Fatalf("a base at the mark: %q %q %v", base.tag, base.unconfirmed, err)
+	}
+	if e.svc.acceptedMarks.m[contract.CanonicalOCIRepository(repo)] != "1.1.0" {
+		t.Fatalf("the snapshot's mark is not kept on this machine: %v", e.svc.acceptedMarks.m)
+	}
+	e.svc.acceptedMarks = versionMarks{} // a fresh machine
+	e.pushFiles(t, repo, "1.1.0", ordersAt("1.1.0", "  summary: overwritten\n"), e.vendor)
+	if _, err := e.svc.editBase(carol, e.reg, repo, false); codeOf(err) != refusal.VersionConflict || !strings.Contains(err.Error(), "signed target snapshot holds version 1.1.0") {
+		t.Fatalf("a fresh machine and a lowered registry: %v", err)
+	}
+}
+
+// TestEditRefusesWhenTheSnapshotIsUnreadable (R7-2): an installation that
+// expects target snapshots (its delivery trust scopes a key to a cluster)
+// but whose snapshot cannot be read, or does not count, refuses the edit:
+// whether a newer version was accepted is unknown. With no snapshot
+// configured, the local mark is the floor and the plan says so.
+func TestEditRefusesWhenTheSnapshotIsUnreadable(t *testing.T) {
+	e, _, carol := ciServiceEnv(t)
+	repo := e.registry + "/orders"
+	base := func() *editBase { return &editBase{tag: "1.0.0"} }
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	k := delivery.TrustedKey{Name: "rec", PublicKey: pemOf(t, key), Streams: []string{snapA + "/*/*"}}
+	for name, setup := range map[string]func() string{
+		"none published":   func() string { return trustFile(t, k) },
+		"trust unreadable": func() string { return filepath.Join(t.TempDir(), "absent.yaml") },
+		"stale": func() string {
+			return markSnapshot(t, e, key, snapA, time.Now().Add(-time.Hour), map[string]string{contract.CanonicalOCIRepository(repo): "1.0.0"}, snapA)
+		},
+	} {
+		e.svc.TrustPath = setup()
+		if err := e.svc.notRolledBack(carol, repo, base()); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "target snapshot that keeps the newest version") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// No snapshot configured: a trust config that scopes no key to a
+	// cluster, or an owner policy mounted on a server. A fleet view read in
+	// part counts what it read but never proves no newer version exists.
+	partial := WithBlockCaller(carol, func() BlockCaller {
+		bc := BlockCallerOf(carol)
+		bc.Declare.Fleet = &fleet.FleetSnapshot{Completeness: fleet.CompletenessPartial}
+		return bc
+	}())
+	for name, s := range map[string]func(){
+		"unscoped trust": func() { e.svc.TrustPath = trustFile(t, delivery.TrustedKey{Name: "rec", PublicKey: pemOf(t, key)}) },
+		"mounted policy": func() {
+			e.svc.TrustPath, e.svc.OwnerPolicyPath = trustFile(t, k), filepath.Join(t.TempDir(), "policy.json")
+		},
+	} {
+		s()
+		b := base()
+		if err := e.svc.notRolledBack(partial, repo, b); err != nil || len(b.unconfirmed) != 2 || !strings.Contains(b.unconfirmed[0], "no target snapshot is configured") ||
+			!strings.Contains(b.unconfirmed[1], "the fleet was read in part (partial)") {
+			t.Errorf("%s: %v %q", name, err, b.unconfirmed)
+		}
 	}
 }

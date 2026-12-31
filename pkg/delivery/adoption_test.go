@@ -185,7 +185,7 @@ func TestTargetAdoptionsTag(t *testing.T) {
 
 // TestTargetSnapshotBodyUnchangedByAdoptions pins the v1 snapshot body to the
 // fields a 4.6 reader's strict decode knows, plus the installation ladder
-// (omitted when delivery publishes none): adoptions travel in their own
+// and the accepted marks (each omitted when delivery publishes none): adoptions travel in their own
 // statement, never in it.
 func TestTargetSnapshotBodyUnchangedByAdoptions(t *testing.T) {
 	var got []string
@@ -194,7 +194,7 @@ func TestTargetSnapshotBodyUnchangedByAdoptions(t *testing.T) {
 		name, _, _ := strings.Cut(ty.Field(i).Tag.Get("json"), ",")
 		got = append(got, name)
 	}
-	want := []string{"cluster", "asOf", "completeness", "limitations", "registryMode", "publisher", "pactos", "workloads", "sources", "evidence", "ownerPolicy", "join", "ladder"}
+	want := []string{"cluster", "asOf", "completeness", "limitations", "registryMode", "publisher", "pactos", "workloads", "sources", "evidence", "ownerPolicy", "join", "ladder", "accepted"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("target snapshot fields %v, want %v", got, want)
 	}

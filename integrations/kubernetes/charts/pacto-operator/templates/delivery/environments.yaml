@@ -1,6 +1,7 @@
 {{- if and (include "pacto-operator.deliveryEnabled" .) (include "pacto-operator.delivery.environments" .) }}
-# The promoter publishes the installation ladder in pacto-delivery-environments
-# and each delivered service's placement in pacto-delivery-placements, and
+# The promoter publishes the installation ladder in pacto-delivery-environments,
+# each delivered service's placement in pacto-delivery-placements and the newest
+# version it ever accepted per repository in pacto-delivery-accepted, and
 # patches only those ConfigMaps. RBAC cannot narrow create by name, so create
 # is a rule of its own, in the delivery namespace only.
 apiVersion: rbac.authorization.k8s.io/v1
@@ -13,7 +14,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [configmaps]
-    resourceNames: [pacto-delivery-environments, pacto-delivery-placements]
+    resourceNames: [pacto-delivery-environments, pacto-delivery-placements, pacto-delivery-accepted]
     verbs: [get, patch]
   - apiGroups: [""]
     resources: [configmaps]
@@ -39,6 +40,24 @@ rules:
     verbs: [get]
 ---
 {{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-environments-reader" (include "pacto-operator.delivery.fullname" .)) "namespace" (include "pacto-operator.delivery.namespace" .) "labels" (include "pacto-operator.delivery.labels" .) "group" "system:authenticated") }}
+---
+# The operator signs the promoter's accepted marks (pacto-delivery-accepted)
+# into its target snapshot, the floor of every edit's base on any machine. The
+# marks name repositories, so only the operator reads them.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "pacto-operator.delivery.fullname" . }}-accepted-reader
+  namespace: {{ include "pacto-operator.delivery.namespace" . }}
+  labels:
+    {{- include "pacto-operator.delivery.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [pacto-delivery-accepted]
+    verbs: [get]
+---
+{{ include "pacto-operator.binding" (dict "kind" "RoleBinding" "name" (printf "%s-accepted-reader" (include "pacto-operator.delivery.fullname" .)) "namespace" (include "pacto-operator.delivery.namespace" .) "labels" (include "pacto-operator.delivery.labels" .) "serviceAccount" (include "pacto-operator.serviceAccountName" .) "serviceAccountNamespace" .Release.Namespace) }}
 {{- with dig "environments" "offerings" dict .Values.delivery }}
 ---
 # The rungs of the installation ladder an accepted offering builds

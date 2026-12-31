@@ -764,6 +764,7 @@ them to `delivery.recorder.cdeventsSink` as CDEvents.
 |---|---|---|
 | `pacto-delivery-environments` | The declared and confirmed rungs, the open proposal and its digest, the count of unplaced environments, `asOf` and completeness. It names no service | Every authenticated user |
 | `pacto-delivery-placements` | Each service's environments with their source, placement and Stage, the private state and the namespaces waiting to be created | Only the promoter and whoever the platform binds |
+| `pacto-delivery-accepted` | Per bundle repository, the newest version the promoter ever accepted. The operator signs it into its target snapshot, so no edit starts below it on any machine, even after a registry writer deletes or overwrites the tag | Only the promoter and the operator |
 
 `pacto delivery environments` and the dashboard's Environments view show the
 rows a reader may see and count the rest.

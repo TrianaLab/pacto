@@ -49,27 +49,87 @@ func (s *Service) OwnerPolicy(ctx context.Context, ref, trust string) (*delivery
 	case tc == nil:
 		return nil, "trust missing: no delivery trust config verifies the target snapshots that carry it"
 	}
+	var policy *delivery.OwnerPolicy
+	var canonical []byte
+	var first string
+	why := s.eachTargetSnapshot(ctx, ref, tc, func(root string, snap *delivery.TargetSnapshot) string {
+		switch {
+		case snap.Completeness != fleet.CompletenessComplete:
+			return "partial: the target snapshot of cluster " + snap.Cluster + " is " + string(snap.Completeness)
+		case snap.OwnerPolicy == nil:
+			return "the target snapshot of cluster " + snap.Cluster + " carries no owner policy"
+		}
+		c, _ := json.Marshal(snap.OwnerPolicy) // ponytail: encoding/json sorts map keys, so equal policies marshal equal
+		switch {
+		case canonical == nil:
+			policy, canonical, first = snap.OwnerPolicy, c, root
+		case bytes.Equal(c, canonical):
+		case root == first:
+			return "clusters disagree on the owner policy"
+		default:
+			return "the target snapshots at " + first + " and " + root + " carry different owner policies, so which is the installation's is unknown"
+		}
+		return ""
+	})
+	if why != "" {
+		return nil, why
+	}
+	return policy, ""
+}
+
+// snapshotMark is the newest version of repo the installation's signed
+// target snapshots carry as accepted (delivery.TargetSnapshot.Accepted),
+// the highest any cluster's snapshot holds: the floor an edit's base never
+// falls below, which no registry writer lowers (R7-2). configured says the
+// installation's snapshots are expected: s reads its owner policy from
+// them (no OwnerPolicyPath) and its delivery trust scopes a key to a
+// cluster. Configured, a snapshot that does not count, or none found, is
+// why the mark is unknown; unconfigured, there is no mark and no why.
+func (s *Service) snapshotMark(ctx context.Context, repo string) (mark string, configured bool, why string) {
+	if s.OwnerPolicyPath != "" {
+		return "", false, ""
+	}
+	tc, err := DeliveryTrust(s.TrustPath)
+	switch {
+	case err != nil:
+		return "", true, "trust unreadable: " + err.Error()
+	case tc == nil || len(delivery.TargetSnapshotClusters(tc)) == 0:
+		return "", false, ""
+	}
+	key := contract.CanonicalOCIRepository(repo)
+	why = s.eachTargetSnapshot(ctx, repo, tc, func(_ string, snap *delivery.TargetSnapshot) string {
+		if v := snap.Accepted[key]; v != "" && (mark == "" || semver.Compare(v, mark) > 0) {
+			mark = v
+		}
+		return ""
+	})
+	if why != "" {
+		return "", true, why
+	}
+	return mark, true, ""
+}
+
+// eachTargetSnapshot calls each with every target snapshot beside ref that
+// counts (snapshotsAt) and the root it was read at, until each says why
+// one does not. Every root beside ref that holds target snapshots is read,
+// so a copy of older snapshots pushed at a deeper path beside a repository
+// never stands in for the installation's. None found, a root that cannot
+// be read, or one that does not count, is why.
+func (s *Service) eachTargetSnapshot(ctx context.Context, ref string, tc *delivery.TrustConfig, each func(root string, snap *delivery.TargetSnapshot) string) string {
 	found, look, failing := s.findTargetSnapshots(ctx, true, "oci://"+ref)
 	switch {
 	case failing != nil:
-		return nil, "the target snapshots beside " + ref + " could not be read"
+		return "the target snapshots beside " + ref + " could not be read"
 	case len(found) == 0:
-		return nil, notFoundReason(ref, look)
+		return notFoundReason(ref, look)
 	}
-	var policy *delivery.OwnerPolicy
-	var canonical []byte
 	for _, f := range found {
-		p, why := s.snapshotOwnerPolicy(ctx, contract.TrimOCIScheme(f), tc)
-		if p == nil {
-			return nil, why
+		root := contract.TrimOCIScheme(f)
+		if why := s.snapshotsAt(ctx, root, tc, func(snap *delivery.TargetSnapshot) string { return each(root, snap) }); why != "" {
+			return why
 		}
-		c, _ := json.Marshal(p)
-		if canonical != nil && !bytes.Equal(c, canonical) {
-			return nil, "the target snapshots at " + contract.TrimOCIScheme(found[0]) + " and " + contract.TrimOCIScheme(f) + " carry different owner policies, so which is the installation's is unknown"
-		}
-		policy, canonical = p, c
 	}
-	return policy, ""
+	return ""
 }
 
 // asOfMarks is, per cluster (its kube-system uid, unique across
@@ -194,12 +254,12 @@ func notFoundReason(ref string, look *impact.RegistryLookup) string {
 	return "no target snapshot was found beside " + ref
 }
 
-// snapshotOwnerPolicy is the one owner policy every cluster's snapshot in the
-// pacto-targets repository path carries: every cluster trust scopes a key
-// to must have one (delivery.TargetSnapshotClusters), so dropping a
-// cluster's tag never leaves only the most permissive policy to compare,
-// and clusters that disagree are unknown.
-func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *delivery.TrustConfig) (*delivery.OwnerPolicy, string) {
+// snapshotsAt calls each with every cluster's snapshot in the
+// pacto-targets repository path, each one counted (counted), until each
+// says why one does not: every cluster trust scopes a key to must have one
+// (delivery.TargetSnapshotClusters), so dropping a cluster's tag never
+// leaves only the most permissive snapshot to read.
+func (s *Service) snapshotsAt(ctx context.Context, path string, trust *delivery.TrustConfig, each func(*delivery.TargetSnapshot) string) string {
 	repo, err := ocireferrer.Open(path, ocireferrer.Options{Keychain: oci.NewKeychain(oci.EnvCredentialOptions()), Insecure: oci.EnvInsecureRegistries()})
 	var tags []string
 	truncated := false
@@ -207,37 +267,35 @@ func (s *Service) snapshotOwnerPolicy(ctx context.Context, path string, trust *d
 		tags, truncated, err = deliveryrecord.ListTargetSnapshotTags(ctx, repo)
 	}
 	if err != nil || truncated {
-		return nil, "the clusters in " + path + " could not all be listed"
+		return "the clusters in " + path + " could not all be listed"
 	}
 	s.policyMarks.mu.Lock()
 	s.policyMarks.file = s.policyMarksFile()
 	s.policyMarks.mu.Unlock()
 	r := &snapshotReader{cache: &s.snapshots, trust: trust, now: s.env().now(), marks: &s.policyMarks}
-	var policy *delivery.OwnerPolicy
-	var canonical []byte
 	for _, tag := range tags {
-		p, why := r.ownerPolicy(ctx, repo, path, tag)
-		if p == nil {
-			return nil, why
+		snap, why := r.counted(ctx, repo, path, tag)
+		if snap == nil {
+			return why
 		}
-		c, _ := json.Marshal(p) // ponytail: encoding/json sorts map keys, so equal policies marshal equal
-		if canonical != nil && !bytes.Equal(c, canonical) {
-			return nil, "clusters disagree on the owner policy"
+		if why := each(snap); why != "" {
+			return why
 		}
-		policy, canonical = p, c
 	}
 	for _, c := range delivery.TargetSnapshotClusters(trust) {
 		if !slices.Contains(tags, delivery.TargetSnapshotTagPrefix+c) {
-			return nil, "the target snapshot of cluster " + c + ", whose key the trust config scopes to it, is missing, so the clusters' owner policies cannot all be compared"
+			return "the target snapshot of cluster " + c + ", whose key the trust config scopes to it, is missing, so the clusters' snapshots cannot all be read"
 		}
 	}
-	return policy, ""
+	return ""
 }
 
-// ownerPolicy is the owner policy of the snapshot tagged tag, when it counts:
-// signed by a key scoped to its cluster, named for the cluster of its tag,
-// complete and fresh.
-func (r *snapshotReader) ownerPolicy(ctx context.Context, repo *remote.Repository, path, tag string) (*delivery.OwnerPolicy, string) {
+// counted is the snapshot tagged tag, when it counts: signed by a key
+// scoped to its cluster, named for the cluster of its tag, fresh and no
+// older than one already read. Complete or not: a scoped operator's
+// snapshot reads its namespaces alone, which leaves its accepted marks
+// whole; the owner policy asks for a complete one itself.
+func (r *snapshotReader) counted(ctx context.Context, repo *remote.Repository, path, tag string) (*delivery.TargetSnapshot, string) {
 	cluster := strings.TrimPrefix(tag, delivery.TargetSnapshotTagPrefix)
 	b, _, err := r.fetch(ctx, repo, path, tag)
 	if err != nil {
@@ -253,15 +311,11 @@ func (r *snapshotReader) ownerPolicy(ctx context.Context, repo *remote.Repositor
 		return nil, "unscoped: the target snapshot of cluster " + cluster + " is signed by a key not scoped to it"
 	case snap.Cluster != cluster:
 		return nil, "the target snapshot under the tag of cluster " + cluster + " names cluster " + snap.Cluster
-	case snap.Completeness != fleet.CompletenessComplete:
-		return nil, "partial: the target snapshot of cluster " + cluster + " is " + string(snap.Completeness)
 	case r.now.Sub(asOf) > delivery.TargetSnapshotFreshness || asOf.After(r.now.Add(targetSnapshotSkew)):
 		return nil, "stale: the target snapshot of cluster " + cluster + " is from " + snap.AsOf
-	case snap.OwnerPolicy == nil:
-		return nil, "the target snapshot of cluster " + cluster + " carries no owner policy"
 	}
 	if newest, ok := r.marks.see(cluster, asOf); !ok {
 		return nil, "replayed: the target snapshot of cluster " + cluster + " is from " + snap.AsOf + ", older than the one from " + newest.UTC().Format(time.RFC3339) + " already read"
 	}
-	return snap.OwnerPolicy, ""
+	return &snap, ""
 }

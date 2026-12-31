@@ -35,6 +35,7 @@ import (
 	metricsserver "sigs.k8s.io/controller-runtime/pkg/metrics/server"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
+	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/deliveryrecord"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
@@ -544,5 +545,62 @@ func TestStaleChainNoteReachesView(t *testing.T) {
 	le.push(t, sigtest.Token(bob, personIssuer), ladderRecord())
 	if v := le.pass(t); len(v.Confirmed) != 1 || !hasNote(v, "now names staging -> canary -> production, which wins") {
 		t.Fatalf("view %+v", v)
+	}
+}
+
+// TestEnvironmentReconcilerKeepsAcceptedMarks (R7-2): the promoter keeps,
+// per bundle repository, the newest version it ever accepted, which the
+// operator signs into its target snapshot: a later pass that reads an
+// older accepted version (a registry writer deleted the newer tag) never
+// lowers it; marks it cannot read write nothing.
+func TestEnvironmentReconcilerKeepsAcceptedMarks(t *testing.T) {
+	failGet := false
+	f := newEnvFixture(t, interceptor.Funcs{Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, o client.Object, opts ...client.GetOption) error {
+		if failGet && key.Name == delivery.AcceptedConfigMap {
+			return errors.New("apiserver down")
+		}
+		return c.Get(ctx, key, o, opts...)
+	}})
+	at := func(v string) {
+		f.r.declared = declared{read: true, accepted: []delivery.AcceptedRevision{{Revision: "oci://reg.example/acme/pg@sha256:a",
+			Contract: &contract.Contract{Service: contract.Service{Name: "pg", Version: v}}}}}
+	}
+	marks := func() string {
+		cm := &corev1.ConfigMap{}
+		if err := f.c.Get(t.Context(), client.ObjectKey{Namespace: deliveryNS, Name: delivery.AcceptedConfigMap}, cm); err != nil {
+			return err.Error()
+		}
+		return cm.Data[delivery.AcceptedMarksKey]
+	}
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err != nil || !strings.Contains(marks(), "not found") {
+		t.Fatalf("no accepted revision keeps no marks: %v %s", err, marks())
+	}
+	at("1.2.0")
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err != nil || marks() != `{"reg.example/acme/pg":"1.2.0"}` {
+		t.Fatalf("a first mark: %v %s", err, marks())
+	}
+	at("1.1.0")
+	writes := len(f.writes)
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err != nil || marks() != `{"reg.example/acme/pg":"1.2.0"}` || len(f.writes) != writes+1 {
+		t.Fatalf("an older accepted version lowered the mark or rewrote it: %v %s %v", err, marks(), f.writes[writes:])
+	}
+	at("1.3.0")
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err != nil || marks() != `{"reg.example/acme/pg":"1.3.0"}` {
+		t.Fatalf("a newer version: %v %s", err, marks())
+	}
+	failGet = true
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err == nil {
+		t.Fatal("marks that cannot be read are written over")
+	}
+}
+
+// TestEnvironmentReconcilerViewWriteFailsFirst: a view that cannot be
+// written keeps no marks either.
+func TestEnvironmentReconcilerViewWriteFailsFirst(t *testing.T) {
+	f := newEnvFixture(t, interceptor.Funcs{Get: func(context.Context, client.WithWatch, client.ObjectKey, client.Object, ...client.GetOption) error {
+		return errors.New("apiserver down")
+	}})
+	if err := f.r.writeView(t.Context(), delivery.EnvironmentsView{}); err == nil {
+		t.Fatal("a failed view write")
 	}
 }

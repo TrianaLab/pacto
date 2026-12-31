@@ -91,6 +91,12 @@ type TargetSnapshot struct {
 	// registry credentials and no kubeconfig. Absent when delivery publishes
 	// none or the publisher may not read it.
 	Ladder *EnvironmentsView `json:"ladder,omitempty"`
+	// Accepted is, per bundle repository in its one form, the newest final
+	// version the installation's promoter ever accepted (AcceptedConfigMap):
+	// the floor an edit's base never falls below, which no registry writer
+	// who deletes or overwrites a tag lowers. Absent when delivery keeps none
+	// or the publisher may not read it.
+	Accepted map[string]string `json:"accepted,omitempty"`
 }
 
 // SnapshotSource is one section of a target snapshot: its kind, when it was

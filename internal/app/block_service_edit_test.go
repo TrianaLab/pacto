@@ -847,8 +847,11 @@ func TestServiceEditMixedWithLifecycle(t *testing.T) {
 	}
 }
 
-// withoutBaseNote is notes without the note that an unsigned test
-// registry's base is accepted by no rule (unacceptedBase).
+// withoutBaseNote is notes without the notes (baseNotes) that an unsigned
+// test registry's base is accepted by no rule, and that a test with no
+// target snapshot or organization index cannot confirm it the newest.
 func withoutBaseNote(notes []block.Note) []block.Note {
-	return slices.DeleteFunc(notes, func(n block.Note) bool { return n.Code == refusal.OfferingNotAccepted && n.Path == "name" })
+	return slices.DeleteFunc(notes, func(n block.Note) bool {
+		return n.Code == refusal.OfferingNotAccepted && n.Path == "name" || n.Code == refusal.VersionConflict && n.Path == "version"
+	})
 }
