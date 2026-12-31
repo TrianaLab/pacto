@@ -258,7 +258,9 @@ func TestNoServerStubsAToolItWithholds(t *testing.T) {
 		}
 		return out
 	}
-	served := func(tools map[string]*mcpsdk.Tool, name string) bool { return tools[name] != nil && !IsStub(tools[name]) }
+	served := func(tools map[string]*mcpsdk.Tool, name string) bool {
+		return tools[name] != nil && !IsStub(tools[name])
+	}
 	agent := list(Authoring{}, Modes{Delivery: &DeliveryMode{API: &stubDelivery{}, Writes: true}})
 	for _, a := range []Authoring{{}, {Remote: true}} {
 		for _, m := range []Modes{{Delivery: &DeliveryMode{API: &stubDelivery{}}}, {DeliveryHidden: true}} {
