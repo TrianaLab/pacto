@@ -345,6 +345,11 @@ test.describe('UC-CONTRACT isometric', () => {
     await open(page, '#/services/payments-reconciler/contract?dep=payments-service');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the contract stands in isometric').toBeVisible();
+    // the dependency opens in a modal drawer: the page behind is out of reach until its ✕ closes it
+    const drawer = page.getByRole('dialog', { name: 'Dependency payments-service' });
+    await expect(drawer, 'the dependency is open').toBeVisible();
+    await drawer.getByRole('link', { name: 'Close' }).click();
+    await expect(drawer).toHaveCount(0);
     const svg = st.locator('svg.iso-svg .vp');
     const t0 = await svg.getAttribute('transform');
     await st.getByRole('button', { name: 'Zoom in' }).click();
