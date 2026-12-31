@@ -423,7 +423,8 @@ func TestRefusalsResourceServesMeanings(t *testing.T) {
 // TestAuditedCodesPlainErrors: a handler's plain error answers CallFailed
 // with the error's words; a refusal it returns answers as itself.
 func TestAuditedCodesPlainErrors(t *testing.T) {
-	tool := &mcpsdk.Tool{Name: "pacto_fleet_get", Annotations: readOnly(false)}
+	tool := &mcpsdk.Tool{Name: "pacto_fleet_get", Annotations: readOnly(false),
+		InputSchema: map[string]any{"type": "object", "properties": map[string]any{"service": map[string]any{"type": "string"}}}}
 	res, _, err := audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, errDown
 	})(context.Background(), rawReq(`{}`), nil)
@@ -434,10 +435,11 @@ func TestAuditedCodesPlainErrors(t *testing.T) {
 	res, _, _ = audited(tool, func(context.Context, *mcpsdk.CallToolRequest, map[string]any) (*mcpsdk.CallToolResult, any, error) {
 		return nil, nil, given
 	})(context.Background(), rawReq(`{}`), nil)
-	// It is this tool, called again, where the catalog says "the same tool
-	// with a valid argument" and the call holds no argument to drop: never
-	// prose after the call (unified audit R16-13).
-	if r := structuredRefusal(t, res); r.MCP != "pacto_fleet_get" || r.Code != given.Code || r.Path != given.Path ||
+	// It is this call with the argument it left out at its placeholder,
+	// where the catalog says "the same tool with a valid argument" and the
+	// call holds no argument to drop: never prose after the call (unified
+	// audit R16-13).
+	if r := structuredRefusal(t, res); r.MCP != `pacto_fleet_get {"service":"`+refusal.AskPerson+`"}` || r.Code != given.Code || r.Path != given.Path ||
 		given.MCP != "the same tool with a valid argument" {
 		t.Fatalf("%+v", r)
 	}

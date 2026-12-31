@@ -237,7 +237,7 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		Ref string `json:"ref"`
 	}) (*mcpsdk.CallToolResult, any, error) {
 		if a.Ref != "" {
-			return recordAtTool(ctx, refs, a.Ref, a.Namespace != "" || a.Stage != "")
+			return recordAtTool(ctx, refs, "pacto_delivery_record_verify", a.Ref, a.Namespace != "" || a.Stage != "")
 		}
 		if a.Stage == "" {
 			return resultOrError(api.VerifyAll(ctx, a.Namespace))
@@ -259,9 +259,12 @@ func registerDelivery(server *mcpsdk.Server, api DeliveryAPI, writes bool, refs 
 		}, []string{"namespace", "stage", "record"}), refs),
 	}, func(ctx context.Context, _ *mcpsdk.CallToolRequest, a recordGetArgs) (*mcpsdk.CallToolResult, any, error) {
 		if a.Ref != "" {
-			return recordAtTool(ctx, refs, a.Ref, a != recordGetArgs{Ref: a.Ref})
+			return recordAtTool(ctx, refs, "pacto_delivery_record_get", a.Ref, a != recordGetArgs{Ref: a.Ref})
 		}
 		if a.Namespace == "" || a.Stage == "" || a.Record == "" {
+			if refs == nil { // this server takes no ref
+				return nil, nil, refusal.New(refusal.ArgumentInvalid, "record", "Pass namespace, stage and record.")
+			}
 			return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass namespace, stage and record, or ref")
 		}
 		return resultOrError(recordIn(ctx, api, reads, a))
@@ -952,10 +955,12 @@ func withRef(schema map[string]any, refs RecordReader) map[string]any {
 }
 
 // recordAtTool reads the record at ref; with another form passed too it
-// refuses rather than guess which was meant.
-func recordAtTool(ctx context.Context, refs RecordReader, ref string, other bool) (*mcpsdk.CallToolResult, any, error) {
+// refuses rather than guess which was meant, and its next step is tool
+// called with ref alone.
+func recordAtTool(ctx context.Context, refs RecordReader, tool, ref string, other bool) (*mcpsdk.CallToolResult, any, error) {
 	if other {
-		return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass ref, or namespace, stage and record, not both")
+		return nil, nil, refusal.New(refusal.ArgumentInvalid, "ref", "pass ref, or namespace, stage and record, not both").
+			WithMCP(refusal.MCPCall(tool, map[string]string{"ref": ref}))
 	}
 	return resultOrError(refs.RecordAt(ctx, ref))
 }

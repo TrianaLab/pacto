@@ -18,7 +18,9 @@ import (
 // with a next step that is not that call: the call without the argument the
 // refusal names, or the catalog's step.
 func TestNoRefusalSendsTheCallerBack(t *testing.T) {
-	tool := &mcpsdk.Tool{Name: "pacto_block_plan", InputSchema: map[string]any{"type": "object"}}
+	str := map[string]any{"type": "string"}
+	tool := &mcpsdk.Tool{Name: "pacto_block_plan", InputSchema: map[string]any{"type": "object",
+		"properties": map[string]any{"kind": str, "name": str, "registry": str}}}
 	args := map[string]any{"kind": "environment", "name": "pr-1", "registry": "reg.io/acme"}
 	raw, _ := json.Marshal(args)
 	same := "pacto_block_plan " + string(raw)
@@ -45,6 +47,23 @@ func TestNoRefusalSendsTheCallerBack(t *testing.T) {
 					t.Errorf("%s: the refused argument is kept: %s", e.Code, r.MCP)
 				}
 			}
+		}
+	}
+}
+
+// TestForwardKeepsARequiredArgument (C6): a refusal of a required
+// argument's value whose next step is the refused call keeps the argument,
+// at the person's placeholder, so the next step is never a call the tool's
+// schema refuses for the argument it left out.
+func TestForwardKeepsARequiredArgument(t *testing.T) {
+	tool := &mcpsdk.Tool{Name: "pacto_export", InputSchema: map[string]any{"type": "object", "required": []any{"format"},
+		"properties": map[string]any{"format": map[string]any{"type": "string"}, "context": map[string]any{"type": "string"}}}}
+	args := map[string]any{"format": "kustomize", "context": "edge"}
+	raw, _ := json.Marshal(args)
+	for path, want := range map[string]string{"format": `"format":"` + refusal.AskPerson + `"`, "context": `pacto_export {"format":"kustomize"}`} {
+		r := forward(refusal.New(refusal.ArgumentInvalid, path, "m").WithMCP("pacto_export "+string(raw)), tool, args)
+		if !strings.Contains(r.MCP, want) {
+			t.Errorf("%s: next %q, want it to hold %s", path, r.MCP, want)
 		}
 	}
 }

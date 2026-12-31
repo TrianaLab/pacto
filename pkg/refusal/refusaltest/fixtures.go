@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -14,11 +15,9 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
-// Row is one code's fixture: the live trigger its MCP half runs, "" for
-// none.
+// Row is one code's fixture.
 type Row struct {
-	Code   refusal.Code `yaml:"code"`
-	Replay string       `yaml:"replay"`
+	Code refusal.Code `yaml:"code"`
 }
 
 // Fixtures are the rows by code and the placeholder fill.
@@ -32,16 +31,8 @@ type Fixtures struct {
 // no code has or a code with two rows.
 func Load(t *testing.T) *Fixtures {
 	t.Helper()
-	_, self, _, _ := runtime.Caller(0)
-	raw, err := os.ReadFile(filepath.Join(filepath.Dir(self), "..", "testdata", "refusal-fixtures.yaml"))
+	f, err := read()
 	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		Fill  map[string]string `yaml:"fill"`
-		Codes []Row             `yaml:"codes"`
-	}
-	if err := yaml.Unmarshal(raw, &f); err != nil {
 		t.Fatal(err)
 	}
 	out := &Fixtures{Rows: map[refusal.Code]Row{}, Fills: f.Fill, unfilled: map[string]bool{}}
@@ -60,6 +51,29 @@ func Load(t *testing.T) *Fixtures {
 		}
 	}
 	return out
+}
+
+type file struct {
+	Fill  map[string]string `yaml:"fill"`
+	Codes []Row             `yaml:"codes"`
+}
+
+// read is the fixture file, read once.
+var read = sync.OnceValues(func() (file, error) {
+	var f file
+	_, self, _, _ := runtime.Caller(0)
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(self), "..", "testdata", "refusal-fixtures.yaml"))
+	if err == nil {
+		err = yaml.Unmarshal(raw, &f)
+	}
+	return f, err
+})
+
+// FillOf is the fill of the placeholder <name>, "" when the fixtures
+// hold none or do not read: the fill of a next step a test replays.
+func FillOf(name string) string {
+	f, _ := read()
+	return f.Fill[name]
 }
 
 // Fill is the fill of the placeholder <name>, "" (and recorded, see

@@ -150,7 +150,7 @@ func coded[A any](t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A, any]) mcpsdk.ToolHa
 			// schema's enum: CallFailed, the code at the start of its message.
 			return refusalResult(failed(t.Name, string(r.Code)+": "+r.Message), nil), nil, nil
 		case ok:
-			return refusalResult(forward(sameCall(forTool(pathed(r, t.Name), t.Name, callArgs(req)), t, callArgs(req)), t.Name, callArgs(req)), nil), nil, nil
+			return refusalResult(forward(sameCall(forTool(pathed(r, t), t, callArgs(req)), t, callArgs(req)), t, callArgs(req)), nil), nil, nil
 		case apierrors.IsNotFound(err):
 			// A definite answer: nothing was written, and the next step
 			// lists what may be named.
@@ -175,7 +175,7 @@ func codedResult(t *mcpsdk.Tool, req *mcpsdk.CallToolRequest, res *mcpsdk.CallTo
 	case res != nil && res.IsError:
 		namedTool(res, t, callArgs(req))
 		if m, ok := res.StructuredContent.(map[string]any)["refusal"].(*refusal.Refusal); ok {
-			res.StructuredContent.(map[string]any)["refusal"] = forward(m, t.Name, callArgs(req))
+			res.StructuredContent.(map[string]any)["refusal"] = forward(m, t, callArgs(req))
 		}
 	case res != nil && !res.IsError && res.StructuredContent == nil && out == nil:
 		res.StructuredContent = structuredOf(contentText(res))
@@ -206,24 +206,36 @@ func asRefusal(err error) (*refusal.Refusal, bool) { return refusal.Of(err) }
 // forTool is r with its MCP next step built from the call the agent made
 // (unified audit R16-13, RC18): the placeholders that stand for the block
 // the call named are filled (refusal.ForBlock); where the catalog's step
-// is the call less an argument (sameToolWithout) it is that call, or the
-// bare tool when the call holds none to drop, never prose after it; any
-// other "the same tool" names the tool. r is left as it is.
-func forTool(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
+// is the call less an argument (sameToolWithout) it is that call
+// (without), never prose after it; any other "the same tool" names the
+// tool. r is left as it is.
+func forTool(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
 	c := *r
 	_ = c.ForBlock(blockOf(args))
 	if drop, ok := sameToolWithout[c.MCP]; ok {
-		call := maps.Clone(args)
-		delete(call, cmp.Or(drop, argOf(r.Path)))
-		c.MCP = tool // the call with nothing to drop is the tool, called again once the argument is fixed
-		if len(call) < len(args) {
-			data, _ := json.Marshal(call) //nolint:errchkjson // decoded JSON always re-encodes
-			c.MCP += " " + string(data)
-		}
+		c.MCP = without(t, args, cmp.Or(drop, argOf(r.Path)))
 	} else {
-		c.MCP = strings.Replace(c.MCP, "the same tool", tool, 1) // a person's step may offer the call second (ExportClusterUnreachable)
+		c.MCP = strings.Replace(c.MCP, "the same tool", t.Name, 1) // a person's step may offer the call second (ExportClusterUnreachable)
 	}
 	return &c
+}
+
+// without is the call of t with args less arg, the one rule of a next
+// step that moves past a refused argument: an argument t requires stays,
+// at the placeholder the person fills (C6), so the step is never a call
+// t's schema refuses for leaving it out; a call that holds no arg is the
+// bare tool, called again once the argument is fixed.
+func without(t *mcpsdk.Tool, args map[string]any, arg string) string {
+	if args[arg] == nil {
+		return t.Name
+	}
+	if requires(t, arg) {
+		return callWith(t.Name, args, arg, "")
+	}
+	call := maps.Clone(args)
+	delete(call, arg)
+	data, _ := json.Marshal(call) //nolint:errchkjson // decoded JSON always re-encodes
+	return t.Name + " " + string(data)
 }
 
 // sameToolWithout are the catalog steps that are the call itself less one
@@ -243,13 +255,23 @@ func blockOf(args map[string]any) string {
 	return kind + "/" + name
 }
 
-// pathed is r with tool as its path when it names none, a copy.
-func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
-	if r.Path != "" {
+// pathed is r at a path the agent names (C6, item 7), a copy when it
+// moves: an argument of t, a field inside one or inside the document the
+// call reads (a dotted or indexed path), or t itself, the whole call. A
+// CLI flag path (--context) is the argument it sets; a path that names
+// none of these, or no path, is t.
+func pathed(r *refusal.Refusal, t *mcpsdk.Tool) *refusal.Refusal {
+	path := r.Path
+	switch arg := argOf(path); {
+	case path == t.Name || strings.ContainsAny(path, ".[") || path != "" && !strings.HasPrefix(path, "--") && takes(t, path):
 		return r
+	case strings.HasPrefix(path, "--") && takes(t, arg):
+		path = arg
+	default:
+		path = t.Name
 	}
 	c := *r
-	c.Path = tool
+	c.Path = path
 	return &c
 }
 
@@ -259,7 +281,7 @@ func pathed(r *refusal.Refusal, tool string) *refusal.Refusal {
 func namedTool(res *mcpsdk.CallToolResult, t *mcpsdk.Tool, args map[string]any) {
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		m["refusal"] = sameCall(forTool(r, t.Name, args), t, args)
+		m["refusal"] = sameCall(forTool(pathed(r, t), t, args), t, args)
 	}
 }
 
@@ -313,10 +335,13 @@ func registryNamed(cli string) string {
 // forward is r with a next step that moves the caller on: an MCP next
 // step that is the refused call itself (the same tool, the same
 // arguments) reads the call without the argument the refusal names, or
-// the catalog's step for the code, so no refusal
-// sends an agent back to the call it refused (unified audit R4-37, RC18).
-// Every refusal of every tool passes through here (coded).
-func forward(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refusal {
+// with it at its placeholder when t requires it, or the catalog's step
+// for the code, so no refusal sends an agent back to the call it refused
+// (unified audit R4-37, RC18) nor to a call t's schema refuses for the
+// argument it left out (C6). Every refusal of every tool passes through
+// here (coded).
+func forward(r *refusal.Refusal, t *mcpsdk.Tool, args map[string]any) *refusal.Refusal {
+	tool := t.Name
 	if !sameAsRefused(r.MCP, tool, args) {
 		return r
 	}
@@ -324,11 +349,7 @@ func forward(r *refusal.Refusal, tool string, args map[string]any) *refusal.Refu
 	c := *r
 	c.MCP = e.MCP
 	if arg := argOf(r.Path); args[arg] != nil {
-		// the argument the refusal names, left out: the call reads its default
-		without := maps.Clone(args)
-		delete(without, arg)
-		data, _ := json.Marshal(without) //nolint:errchkjson // decoded JSON always re-encodes
-		c.MCP = tool + " " + string(data)
+		c.MCP = without(t, args, arg) // the argument the refusal names, left out: the call reads its default
 	}
 	if sameAsRefused(c.MCP, tool, args) || strings.HasPrefix(c.MCP, "the same tool") {
 		c.MCP = "" // no tool call moves the caller on: the CLI step, a person's, is the next
@@ -380,6 +401,15 @@ func takes(t *mcpsdk.Tool, arg string) bool {
 	}
 	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a tool's schema always encodes
 	return json.Unmarshal(raw, &schema) == nil && schema.Properties[arg] != nil
+}
+
+// requires says t's input schema requires the argument arg.
+func requires(t *mcpsdk.Tool, arg string) bool {
+	var schema struct {
+		Required []string `json:"required"`
+	}
+	raw, _ := json.Marshal(t.InputSchema) //nolint:errchkjson // a tool's schema always encodes
+	return json.Unmarshal(raw, &schema) == nil && slices.Contains(schema.Required, arg)
 }
 
 // catalogued says whether code is one this Pacto's catalog holds.
@@ -455,7 +485,8 @@ func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsd
 	r := refusal.New(refusal.ArgumentInvalid, path, msg).
 		WithClosest(acceptedArguments(ctx, next, call))
 	args := callArgs(call)
-	step := forTool(r, call.Params.Name, args)
+	tool := cmp.Or(listedTool(ctx, next, call, call.Params.Name), &mcpsdk.Tool{Name: call.Params.Name})
+	step := forTool(r, tool, args)
 	if mcpName != "" {
 		// R17-29 (RC18): the CLI's name for an argument this tool names otherwise: the same call, with the tool's name
 		fixed := maps.Clone(args)
@@ -469,7 +500,7 @@ func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsd
 		// the bare tool, which is the refused call again
 		step.MCP = callWith(call.Params.Name, args, path, "")
 	}
-	return refusalResult(forward(step, call.Params.Name, args), nil)
+	return refusalResult(forward(step, tool, args), nil)
 }
 
 // missingArgument finds the first argument a tool's input schema requires

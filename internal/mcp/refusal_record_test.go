@@ -64,7 +64,7 @@ func TestEveryCodeReadsOneRecordOverMCP(t *testing.T) {
 			}
 			arg := refusal.ArgOf(s.path)
 			corrected := s.path != "" && s.args[arg] == nil && takes(plan, arg)
-			want := map[string]bool{at(forTool(&refusal.Refusal{MCP: e.MCP, Path: s.path}, plan.Name, s.args).MCP): true, "": true}
+			want := map[string]bool{at(forTool(&refusal.Refusal{MCP: e.MCP, Path: s.path}, plan, s.args).MCP): true, "": true}
 			if corrected {
 				call := maps.Clone(s.args)
 				call[arg] = refusal.Placeholder(arg)

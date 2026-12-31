@@ -26,9 +26,21 @@ func callTool(t *testing.T, toolName string, args map[string]any) *mcpsdk.CallTo
 // callToolOn connects an MCP client to server and calls the named tool. Going
 // through a real session is what puts the SDK's schema validation in the path,
 // so a test can observe the error a wrong-typed argument produces.
+//
+// Every refusal it answers is replayed when the test ends (replayNext):
+// every test that raises a refusal is a live trigger of its next step.
 func callToolOn(t *testing.T, server *mcpsdk.Server, toolName string, args map[string]any) *mcpsdk.CallToolResult {
 	t.Helper()
-	ctx := context.Background()
+	res := callToolOnce(t, context.Background(), server, toolName, args)
+	if r := structuredRefusal(t, res); r != nil {
+		t.Cleanup(func() { replayNext(t, server, toolName, args, r) })
+	}
+	return res
+}
+
+// callToolOnce is callToolOn without the replay of its refusal.
+func callToolOnce(t *testing.T, ctx context.Context, server *mcpsdk.Server, toolName string, args map[string]any) *mcpsdk.CallToolResult {
+	t.Helper()
 	client := mcpsdk.NewClient(&mcpsdk.Implementation{Name: "test-client", Version: "1.0"}, nil)
 
 	t1, t2 := mcpsdk.NewInMemoryTransports()

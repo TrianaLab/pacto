@@ -66,6 +66,9 @@ func TestExportToolBoundsItsAnswer(t *testing.T) {
 // call with allow_partial, and the command with --allow-partial, every argument kept, never prose.
 func TestExportClusterUnreachableNextRuns(t *testing.T) {
 	server := mustNew("test", Authoring{}, exportModes(t, func(_ context.Context, a ExportArgs) (any, error) {
+		if a.AllowPartial {
+			return map[string]any{"missing": []string{"eu-prod"}}, nil
+		}
 		return nil, refusal.New(refusal.ExportClusterUnreachable, "--context", "could not read eu-prod")
 	}))
 	r := structuredRefusal(t, callToolOn(t, server, "pacto_export", map[string]any{"format": "helm", "context": []string{"edge"}}))

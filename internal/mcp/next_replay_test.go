@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -23,10 +24,9 @@ import (
 // (tasks.FillPlaceholders), is a call some server serves whose arguments
 // its input schema accepts. A Person code names its owner (refusal.Owner)
 // in its next step and sends the agent to no write tool but to hand the
-// person a draft (on_behalf_of). A row's live replay raises the code,
-// replays the refusal's own MCP next step on the same server and must not
-// be refused the same code at the same path, which names an argument the
-// replayed call carries. A failure names the code, the field and the owner.
+// person a draft (on_behalf_of). The live half is replayNext, which every
+// refusal any test of this package raises through callToolOn runs. A
+// failure names the code, the field and the owner.
 func TestEveryNextReplays(t *testing.T) {
 	fx := refusaltest.Load(t)
 	tools := replayTools(t)
@@ -61,29 +61,13 @@ func TestEveryNextReplays(t *testing.T) {
 		if e.Person && !strings.Contains(e.Next, e.Owner) {
 			fail("next", "the next step %q does not name %q", e.Next, e.Owner)
 		}
-		if row := fx.Rows[e.Code]; row.Replay != "" {
-			replay, ok := liveReplays[row.Replay]
-			if !ok {
-				fail("replay", "no live replay %q", row.Replay)
-				continue
-			}
-			server, args, r := replay(t)
-			if r == nil || r.Code != e.Code {
-				fail("replay", "the trigger %q raised %+v", row.Replay, r)
-				continue
-			}
-			next, err := tasks.ParseCall(r.MCP)
-			if err != nil || len(next) == 0 {
-				fail(r.Path, "the next step %q is no call: %v", r.MCP, err)
-				continue
-			}
-			c := tasks.FillPlaceholders(next[0], fx.Fill)
-			if top, _, _ := strings.Cut(refusal.ArgOf(r.Path), "["); c.Args[strings.SplitN(top, ".", 2)[0]] == nil && args[top] != nil {
-				fail(r.Path, "the replayed call %v does not carry the refused argument", c.Args)
-			}
-			res := callToolOn(t, server, c.Tool, c.Args)
-			if again := structuredRefusal(t, res); again != nil && again.Code == r.Code && again.Path == r.Path {
-				fail(r.Path, "replaying %q answers the same refusal", r.MCP)
+	}
+	// every tool of the failing worlds, called once: each refusal it raises
+	// is replayed when the test ends (callToolOn)
+	for _, server := range failingWorld(t) {
+		for name, tl := range listTools(t, server) {
+			if strings.HasPrefix(name, "pacto_") {
+				callToolOn(t, server, name, fillRequired(tl))
 			}
 		}
 	}
@@ -97,34 +81,75 @@ func draftsForAPerson(c tasks.Call) bool {
 	return c.Tool == "pacto_block_plan" || c.Args["on_behalf_of"] != nil
 }
 
-// liveReplays raise a code on a server for real: the server, the call's
-// arguments and the refusal it answered.
-var liveReplays = map[string]func(t *testing.T) (*mcpsdk.Server, map[string]any, *refusal.Refusal){
-	// a dependency the contract already declares, added again: its next
-	// step is the one call that replaces the entry
-	"duplicate-dependency": func(t *testing.T) (*mcpsdk.Server, map[string]any, *refusal.Refusal) {
-		dir, _ := commentedContract(t)
-		server := mustNew("test", Authoring{}, Modes{})
-		add := func(compat string) (map[string]any, *mcpsdk.CallToolResult) {
-			args := map[string]any{"path": dir, "add_dependencies": []any{map[string]any{"name": "orders", "ref": "oci://ghcr.io/acme/orders", "compatibility": compat}}}
-			return args, callToolOn(t, server, "pacto_edit", args)
+// replayNext is the live half of TestEveryNextReplays (C6): the refusal r
+// a call of tool with args raised on server. Its path names the whole call
+// (the tool), an argument the tool takes, or a field inside one or inside
+// the document the call reads (pathed). Its own MCP next step, filled from
+// the fixtures and called on the same server, must not be refused the same
+// code at the same path when the refusal is about an argument the call
+// carries (a fix outside the call is one the replay cannot make, and a
+// bare tool is the call made again after one). A next step that is the
+// refused call again, with the same arguments, only fits a refusal of
+// nothing the call carries. A next step that puts an argument at the
+// person's placeholder (refusal.AskPerson), like a Person code's, waits on
+// the person's answer, and one whose tool this server does not serve is
+// servedNext's.
+func replayNext(t *testing.T, server *mcpsdk.Server, tool string, args map[string]any, r *refusal.Refusal) {
+	t.Helper()
+	e, _ := refusal.Lookup(r.Code)
+	fail := func(format string, a ...any) {
+		t.Helper()
+		t.Errorf("replay of %s at %s (owner %q) raised by %s %v: "+format, append([]any{r.Code, r.Path, e.Owner, tool, args}, a...)...)
+	}
+	tools := listTools(t, server)
+	served, _ := asMerged(tool, args)
+	top := replayArg(r.Path)
+	if tl := tools[served]; tl != nil && r.Path != tool && r.Path != served && !strings.ContainsAny(r.Path, ".[") && !takes(tl, top) {
+		fail("the path names no argument of %s", served)
+	}
+	next, err := tasks.ParseCall(r.MCP)
+	if err != nil {
+		fail("the next step %q is no call: %v", r.MCP, err)
+		return
+	}
+	if e.Person || len(next) == 0 || strings.Contains(r.MCP, refusal.AskPerson) {
+		return // a person's answer is the next step; TestEveryNextReplays reads the catalog's
+	}
+	c := tasks.FillPlaceholders(next[0], refusaltest.FillOf)
+	if c.Args == nil {
+		return // a bare tool: called again once the fix outside the call is made (sameAsRefused)
+	}
+	if c.Tool == tool && sameArgs(c.Args, args) {
+		if args[top] != nil {
+			fail("the next step %q repeats the refused %s", r.MCP, top)
 		}
-		if _, res := add("^1.0.0"); res.IsError {
-			t.Fatalf("the first add: %v", res.Content)
-		}
-		args, res := add("^2.0.0")
-		r := structuredRefusal(t, res)
-		if r != nil && (r.Path != "add_dependencies[0].name" || r.Closest != "") {
-			t.Errorf("the duplicate is refused at %q with closest %q", r.Path, r.Closest)
-		}
-		t.Cleanup(func() {
-			got, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
-			if strings.Count(string(got), "name: orders") != 1 || !strings.Contains(string(got), "^2.0.0") || !strings.Contains(string(got), "# do not rename") {
-				t.Errorf("the replayed next step left:\n%s", got)
-			}
-		})
-		return server, args, r
-	},
+		return
+	}
+	if name, _ := asMerged(c.Tool, c.Args); tools[name] == nil || args[top] == nil {
+		return // served elsewhere, or a fix outside the call the replay cannot make
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	res := callToolOnce(t, ctx, server, c.Tool, c.Args)
+	if again := structuredRefusal(t, res); again != nil && again.Code == r.Code && again.Path == r.Path {
+		fail("replaying %q answers the same refusal: %s", r.MCP, again.Message)
+	}
+}
+
+// sameArgs reports whether a and b are the same arguments as JSON reads
+// them, no argument and an empty object alike.
+func sameArgs(a, b map[string]any) bool {
+	ja, _ := json.Marshal(a)
+	jb, _ := json.Marshal(b)
+	return len(a) == 0 && len(b) == 0 || string(ja) == string(jb)
+}
+
+// replayArg is the top-level argument a refusal path names:
+// add_dependencies for add_dependencies[0].name.
+func replayArg(path string) string {
+	top, _, _ := strings.Cut(refusal.ArgOf(path), "[")
+	top, _, _ = strings.Cut(top, ".")
+	return top
 }
 
 // replayTools are the tools registryServers serve, by name.
@@ -180,5 +205,32 @@ func TestAgentContextCallsAreServed(t *testing.T) {
 	}
 	for _, b := range checkMCPNext(tools, text) {
 		t.Errorf("agent context: %s", b)
+	}
+}
+
+// TestDuplicateDependencyNextSucceeds (B13): a dependency the contract
+// already declares, added again, is refused at the added entry's name with
+// no renamed duplicate offered; its next step, replayed when the test ends
+// (callToolOn), is the one call that replaces the entry and keeps the
+// contract's comments.
+func TestDuplicateDependencyNextSucceeds(t *testing.T) {
+	dir, _ := commentedContract(t)
+	t.Cleanup(func() { // runs after the replay
+		got, _ := os.ReadFile(filepath.Join(dir, "pacto.yaml"))
+		if strings.Count(string(got), "name: orders") != 1 || !strings.Contains(string(got), "^2.0.0") || !strings.Contains(string(got), "# do not rename") {
+			t.Errorf("the replayed next step left:\n%s", got)
+		}
+	})
+	server := mustNew("test", Authoring{}, Modes{})
+	add := func(compat string) *mcpsdk.CallToolResult {
+		return callToolOn(t, server, "pacto_edit", map[string]any{"path": dir,
+			"add_dependencies": []any{map[string]any{"name": "orders", "ref": "oci://ghcr.io/acme/orders", "compatibility": compat}}})
+	}
+	if res := add("^1.0.0"); res.IsError {
+		t.Fatalf("the first add: %v", res.Content)
+	}
+	r := structuredRefusal(t, add("^2.0.0"))
+	if r == nil || r.Code != refusal.ArgumentInvalid || r.Path != "add_dependencies[0].name" || r.Closest != "" {
+		t.Fatalf("the duplicate is refused %+v", r)
 	}
 }

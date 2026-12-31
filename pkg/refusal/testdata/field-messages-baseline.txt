@@ -666,7 +666,6 @@ pkg/block/producer_schema.go: the offerings that use
 pkg/block/producer_schema.go: the versions 
 pkg/block/publishset.go: a change set id is 1 to %s, digits, dots, dashes or undersco
 pkg/block/publishset.go: an ordered publish takes 1 to 
-pkg/block/publishset.go: resumeFrom is a step of this publish, 0 to %d
 pkg/block/render.go: 
 pkg/block/render.go: a sandbox instance of 
 pkg/block/render.go: applying 

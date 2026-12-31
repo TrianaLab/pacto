@@ -18,7 +18,7 @@ func TestPublishTools(t *testing.T) {
 	run := func(_ context.Context, a PublishArgs, plan bool) (*publish.Result, error) {
 		gotPlan = append(gotPlan, plan)
 		if a != want {
-			t.Fatalf("args: %+v", a)
+			return nil, fmt.Errorf("args: %+v", a) // a handler goroutine: never t.Fatal there
 		}
 		return res, err
 	}

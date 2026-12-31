@@ -33,7 +33,7 @@ var refusalCases = []refusalCase{
 	{"full", "pacto_block_publish", map[string]any{"intent_digest": "sha256:none"}, refusal.ArgumentInvalid, "on_behalf_of"},
 	{"catalog", "pacto_catalog_revision", map[string]any{"name": "x", "scheme": "oci", "digest": "latest"}, refusal.ArgumentInvalid, "digest"},
 	{"full", "pacto_delivery_operation_types", map[string]any{"type": "nope"}, refusal.UnknownType, "type"},
-	{"full", "pacto_delivery_record_get", map[string]any{"namespace": "", "stage": "", "record": ""}, refusal.ArgumentInvalid, "ref"},
+	{"full", "pacto_delivery_record_get", map[string]any{"namespace": "", "stage": "", "record": ""}, refusal.ArgumentInvalid, "record"},
 	{"refs", "pacto_delivery_record_get", map[string]any{"ref": "oci://r/s@sha256:x", "namespace": "n", "stage": "s", "record": "1"}, refusal.ArgumentInvalid, "ref"},
 	{"full", "pacto_delivery_operation_plan", map[string]any{"namespace": "prod", "stage": "s", "to": "sha256:x", "cause_verdict": "{"}, refusal.ArgumentInvalid, "cause_verdict"},
 	{"full", "pacto_delivery_history", map[string]any{"cluster": "c"}, refusal.ArgumentInvalid, "cluster"},

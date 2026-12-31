@@ -110,7 +110,7 @@ func PublishSet(plans []Plan, from int, publish func(i int, p Plan) (Ref, error)
 		return nil, refusal.New(refusal.ArgumentInvalid, "changes", "an ordered publish takes 1 to "+strconv.Itoa(MaxPublishSet)+" reviewed changes")
 	}
 	if from < 0 || from >= len(plans) {
-		return nil, refusal.New(refusal.ArgumentInvalid, "resumeFrom", fmt.Sprintf("resumeFrom is a step of this publish, 0 to %d", len(plans)-1))
+		return nil, refusal.New(refusal.ArgumentInvalid, "--resume-from", fmt.Sprintf("Resume from a step of this publish, 0 to %d.", len(plans)-1))
 	}
 	order := make([]int, len(plans))
 	for i := range order {

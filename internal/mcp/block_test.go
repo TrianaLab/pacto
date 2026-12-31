@@ -1275,7 +1275,7 @@ func publishSetRefuses(t *testing.T, publish func(map[string]any) *mcpsdk.CallTo
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": ""}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web"}, "on_behalf_of": "<ask the person>"}, "on_behalf_of"},
 		{map[string]any{"intent_digests": []any{"sha256:web", "sha256:none"}, "on_behalf_of": "ana"}, "intent_digests[1]"},
-		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resumeFrom"},
+		{map[string]any{"intent_digests": []any{"sha256:web"}, "resume_from": 1, "on_behalf_of": "ana"}, "resume_from"},
 	} {
 		if r := structuredRefusal(t, publish(c.args)); r == nil || r.Path != c.path {
 			t.Errorf("%v: %+v", c.args, r)

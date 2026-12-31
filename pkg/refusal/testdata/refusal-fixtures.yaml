@@ -2,9 +2,8 @@
 # internal/mcp and internal/cli TestEveryNextReplays read it: every code's
 # MCP and CLI next step, its placeholders filled from fill, must parse as a
 # call its tool accepts and a command the tree runs; a code with no row, or a
-# placeholder with no fill, fails. A row's replay names the live trigger the
-# MCP half runs: the next step of the refusal it raises, replayed on the same
-# server, must not answer the same code at the same path.
+# placeholder with no fill, fails. internal/mcp replays the next step of every
+# refusal its tests raise, filled from fill, on the server that raised it.
 fill:
   "adapter": "aws-rds"
   "adapter ref": "oci://reg.io/acme/adapter/aws-rds:1.0.0"
@@ -369,7 +368,6 @@ codes:
   - code: SignInLinkReadsFleet
   - code: IdentityRequired
   - code: ArgumentInvalid
-    replay: duplicate-dependency
   - code: InterfaceUnavailable
   - code: CallFailed
   - code: CursorExpired
