@@ -11,7 +11,7 @@
   import type { CanonicalPage } from '../../data/api/canonical.ts';
   import PriceSection from '../entity/PriceSection.svelte';
 
-  let { canon, name, kind, cost = null }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter'; cost?: Parameters<typeof PriceSection>[1]['cost'] } = $props();
+  let { canon, name, kind }: { canon: CanonicalPage | null; name: string; kind: 'interface' | 'adapter' } = $props();
   const offs = $derived(canon?.facts.offerings ?? []);
   // an interface one offering implements opens that offering: a search for it lands where a person can act, never on a
   // page with one link (cold test minor 3); an adapter keeps its chooser, since it is changed on Build
@@ -26,5 +26,6 @@
   <p class="purpose">{kind === 'interface' ? 'An interface is what services ask for, the same on every platform.' : `An adapter builds ${canon.facts.interface || 'an interface'} on one platform.`} Open the offering that {kind === 'interface' ? 'implements' : 'binds'} it to see how it is built.</p>
   {#if offs.length}<ul class="rows" data-choose={kind} aria-label="Offerings">{#each offs as o (o)}<li><a class="t1" href="#/build/offer/{encodeURIComponent(o)}?tab=built">{o}</a></li>{/each}</ul>
   {:else}<p class="more" data-choose-none="1">No offering {kind === 'interface' ? 'implements' : 'binds'} it yet. <a href="#/build/catalog?open=adapters">Interfaces and adapters</a> lists it with what no offering uses.</p>{/if}
-  {#if kind === 'adapter'}<PriceSection {cost} what={canon.n} />{/if}
+  <!-- cold test W8: an adapter's price and free-tier fit, as its row serves it (CanonicalFacts.cost) -->
+  {#if kind === 'adapter'}<PriceSection cost={canon.facts.cost ? { '*': canon.facts.cost } : null} what={canon.n} />{/if}
 {/if}

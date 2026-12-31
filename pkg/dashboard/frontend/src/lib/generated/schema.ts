@@ -7255,6 +7255,8 @@ export interface components {
             adapter?: string;
             /** @description On an interface: the service keys of its adapters this view holds */
             adapters?: string[] | null;
+            /** @description On an adapter: where an instance runs, whether it fits a free tier and each class's price, as its producers file declares */
+            cost?: components["schemas"]["Producer.CostSummary"];
             /** @description On an adapter: the reference of the interface it implements */
             implements?: string;
             /** @description On an adapter: the name of the interface it implements */

@@ -87,6 +87,11 @@ func TestCanonicalEntityKinds(t *testing.T) {
 		c.Target != "catalog.pacto.trianalab.io/v1 PostgreSQL" || !slices.Equal(c.Offerings, []string{"postgresql"}) || aws.Category != "database" {
 		t.Errorf("adapter = %+v %+v", aws, c)
 	}
+	// cold test W8: an adapter's row says what an instance costs, as its producers file declares (an undeclared cost is
+	// unknown, never free)
+	if c := aws.Canonical.Cost; c == nil || (c.Runs == "" && c.FreeTier != "unknown") {
+		t.Errorf("adapter cost = %+v", c)
+	}
 	if reflect.TypeOf(iface.Canonical) != reflect.TypeOf(aws.Canonical) {
 		t.Error("the two kinds answer different shapes")
 	}

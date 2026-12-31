@@ -5,7 +5,7 @@
 import { page, type Route } from '../../router.ts';
 import { pageParam } from '../../kit/kit.ts';
 import { requestState } from '../../data/flows/request.ts';
-import { readInterfaces, readCanonical, readMap, platformOrder, requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests, blockOf } from '../../data/flows/reads.ts';
+import { readInterfaces, readCanonical, readMap, platformOrder, requestablePage, catalogWithFacts, goldenPathPage, offeringPage, myServices, requestStatus, myRequests } from '../../data/flows/reads.ts';
 // the platform map's environment names, so a resource's environment reads as the platform names it (envName, U11)
 
 import ViewOfferings from './ViewOfferings.svelte';
@@ -25,9 +25,7 @@ export const pages = [
     match: canonical, view: ViewChooser,
     load: async (r) => {
       const kind = r.seg[0] === 'interfaces' ? ('interface' as const) : ('adapter' as const);
-      // an adapter's price and free-tier fit, from block get's summary (PriceSection): read beside it, unknown when it fails
-      const [canon, block] = await Promise.all([readCanonical(kind, name(r)), kind === 'adapter' ? blockOf(`adapter/${name(r)}`) : Promise.resolve(null)]);
-      return { canon, name: name(r), kind, cost: block ? block.cost ?? {} : null };
+      return { canon: await readCanonical(kind, name(r)), name: name(r), kind };
     },
   }),
   page({

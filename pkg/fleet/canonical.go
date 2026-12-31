@@ -34,6 +34,11 @@ type CanonicalFacts struct {
 	Target     string   `json:"target,omitempty" doc:"On an adapter: the apiVersion and kind it writes"`
 	Adapters   []string `json:"adapters,omitempty" doc:"On an interface: the service keys of its adapters this view holds"`
 	Offerings  []string `json:"offerings,omitempty" doc:"The offerings that implement the interface or bind the adapter"`
+	// Cost is, on an adapter, what one instance it makes costs as of the
+	// snapshot (producer.Cost.Summary of its producers file): where it runs,
+	// whether it fits a free tier and each class's price, the same summary
+	// block get serves (cold test W8: an adapter's page said nothing of it).
+	Cost *producer.CostSummary `json:"cost,omitempty" doc:"On an adapter: where an instance runs, whether it fits a free tier and each class's price, as its producers file declares"`
 }
 
 // LimitationPlatformMapUnread: a source could not read the platform map the
@@ -99,8 +104,11 @@ func (q *Query) canonicalRef(s *ServiceRecord, rev *ContractRevision) EntityRef 
 		if iface := q.revisionAt(facts.Implements); iface != nil && iface.Contract.Interface != nil {
 			ref.Category, ref.Family = iface.Contract.Interface.Category, iface.Contract.Interface.Family
 		}
-		if b, err := bindingOf(rev); err == nil && b.Target != nil {
-			facts.Target = strings.TrimSpace(b.Target.APIVersion + " " + b.Target.Kind)
+		if b, err := bindingOf(rev); err == nil {
+			if b.Target != nil {
+				facts.Target = strings.TrimSpace(b.Target.APIVersion + " " + b.Target.Kind)
+			}
+			facts.Cost = new(b.Cost.Summary(q.AsOf()))
 		}
 	}
 	facts.Offerings = q.offeringsUsing(ref.Kind, s.Name, rev)
