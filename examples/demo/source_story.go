@@ -671,6 +671,8 @@ type demoFolder struct {
 	// excepted are the vulnerability exceptions a person published or
 	// withdrew in the tab, oldest first (source_exception.go)
 	excepted []tabException
+	// retired are the versions a person retired in the tab that the fleet's registries held from the start (retiredKey)
+	retired map[string]bool
 	// batching holds every fold until batch ends, which folds once: the
 	// story's boot publishes many revisions, and a grown fleet (?scale=) is
 	// rebuilt whole by each fold (R13-12: the engine ran out of memory)
@@ -694,7 +696,7 @@ func (f *demoFolder) fold() error {
 		f.folded = true
 		return nil
 	}
-	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.running(), f.excepted, append(slices.Clone(f.story), f.claims...)...)
+	s, refs, err := buildDemoFleetWith(f.src, f.partners, f.ready, f.running(), f.excepted, f.retired, append(slices.Clone(f.story), f.claims...)...)
 	if err != nil {
 		return err
 	}
@@ -731,10 +733,10 @@ func (f *demoFolder) running() map[string]string {
 	return out
 }
 
-// retire drops the revision of service at version the tab published (a
-// person created it in the tab), reporting whether it held one; the caller
-// refolds. A revision of the story's own fleet stays: the tab drops only
-// what it published.
+// retire drops the revision of service at version, reporting whether the fleet held one; the caller refolds. One the
+// tab published leaves the story; one the registries held from the start is retired from every page the tab reads
+// (withoutRetired), so a retire reads back whichever it was (crawl 2026-12-31: retiring payments-reconciler 2.0.0 ended
+// "Pacto sent it, but does not read it back yet").
 func (f *demoFolder) retire(service, version string) bool {
 	n := len(f.story)
 	gone := map[string]bool{}
@@ -747,7 +749,17 @@ func (f *demoFolder) retire(service, version string) bool {
 		return true
 	})
 	if len(f.story) == n {
-		return false
+		// a version the registries held from the start: retired from every page the tab reads (withoutRetired)
+		if !slices.ContainsFunc(slices.Collect(maps.Values(f.byRef)), func(b *contract.Bundle) bool {
+			return b != nil && b.Contract != nil && b.Contract.Service.Name == service && b.Contract.Service.Version == version
+		}) {
+			return false
+		}
+		if f.retired == nil {
+			f.retired = map[string]bool{}
+		}
+		f.retired[retiredKey(service, version)] = true
+		return true
 	}
 	// a retired revision runs nowhere: the provider's reports of it go with it
 	f.reports = slices.DeleteFunc(f.reports, func(r providerReport) bool { return gone[r.Ref] })

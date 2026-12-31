@@ -41,8 +41,9 @@ let opened = 0;
 while (queue.length && opened < MAX && [...want].some((v) => !reached.has(v))) {
   const h = queue.shift();
   try { await p.evaluate((x) => { location.hash = x; }, h.slice(1)); await p.waitForTimeout(150); await drawn();
-    // a section that reads on its own (a service's Data) draws its links once its read ends
-    await p.waitForFunction(() => ![...document.querySelectorAll('main .view.on [role=status]')].some((e) => /^Reading /.test(e.textContent.trim())), null, { timeout: 3000 }).catch(() => {}); } catch { continue; }
+    // a section that reads on its own (a service's Data) draws its links once its read ends: every loading line is
+    // kit/Waiting's [data-waiting] (its text opens with a spinner glyph, so a match on its first word never waited)
+    await p.waitForFunction(() => !document.querySelector('main .view.on [data-waiting]'), null, { timeout: 3000 }).catch(() => {}); } catch { continue; }
   opened++;
   const links = await p.evaluate(() => [...new Set([...document.querySelectorAll('a[href^="#/"]')].map((a) => a.getAttribute('href')))]);
   for (const l of links) {

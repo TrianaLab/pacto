@@ -58,14 +58,14 @@ func (s *Server) deliveryLadderConfirm(ctx context.Context, in *ladderConfirmInp
 	if !caller.Policy.IsHuman(caller.Identity) {
 		return nil, Refuse(http.StatusForbidden, refusal.AgentsMayNotApprove, "agents cannot confirm the installation ladder: the apiserver says "+caller.User+" is an agent")
 	}
-	l := inboxLadder(ctx, api, caller, &Listing{})
+	l := s.ladderFor(ctx, api, caller, &Listing{})
 	switch {
 	case l == nil || l.ProposalDigest != in.Body.ProposalDigest:
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "the proposal changed since you read it: read it again")
 	case l.Unread != "":
 		return nil, Refuse(http.StatusConflict, refusal.PlanStale, "nothing can be confirmed until the ladder records are read: "+l.Unread)
 	case !l.CanConfirm:
-		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "the apiserver does not allow you to approve environmentladders")
+		return nil, Refuse(http.StatusForbidden, refusal.NotPermitted, "you may not confirm the installation ladder: it takes a person the apiserver allows to approve environmentladders, on the team that owns the ladder")
 	}
 	c, ok := deliveryAs[LadderConfirmer](api)
 	if !ok {

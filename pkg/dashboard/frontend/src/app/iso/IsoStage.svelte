@@ -101,6 +101,10 @@
   const farAt = () => (few ? 0.2 : 0.5);
   const apply = () => { const { s } = unit(); lod = s * k < farAt() ? 'lod-far' : s * k >= 1.1 ? 'lod-near' : ''; keepCam(ck(), k === 1 && !tx && !ty ? null : { k, tx, ty }); };
   const fit = () => { k = 1; tx = 0; ty = 0; apply(); };
+  // a view already at its frame has nothing to fit: Fit is drawn once the reader zooms or pans away from it, last in the
+  // zoom group so nothing else moves (crawl 2026-12-31: Fit on a ladder's drawing did nothing); the edit mode's Fit also
+  // reframes the scene to the models placed since, so it is always offered
+  const atFrame = $derived(!edit && k === 1 && !tx && !ty);
   // cold test 13 M1 (round 12 fit at the zoom floor): a scene that cannot show whole at the edit floor keeps the model a
   // person just placed or selected in view, with its label, never off the edge of the stage
   const keepFocus = () => requestAnimationFrame(() => { const f = sc.focus, g = f && svgEl ? svgEl.querySelector(`.iso-n[data-key="${CSS.escape(f)}"]`) : null; if (g) panTo(g); });
@@ -354,7 +358,7 @@
     </g>
   </svg></div>
   <div class="iso-ui tl" bind:this={tlEl}>{#if crumb}<span class="iso-crumb"><button type="button" data-iso-up>{up}</button> › {crumb}</span>{/if}{#if level != null}<span class="seg iso-lv" role="group" aria-label="Level of detail">{#each LVN as l, i (l)}<button type="button" data-iso-lv={i} aria-current={i === level ? 'step' : undefined}>{l}</button>{/each}</span>{/if}{#if sc.far || far}<button type="button" class="btn sm" data-iso-far aria-pressed={far}>{far ? 'Show one hop' : 'Show one more hop'}</button>{/if}<button type="button" class="btn sm" data-iso-leg aria-expanded={leg} bind:this={legBtn}>Legend</button>{@render tools?.()}</div>
-  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button><button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button></div>
+  <div class="zoom iso-ui br" role="group" aria-label="Zoom"><button type="button" data-z="1.25" aria-label="Zoom in">+</button><button type="button" data-z="0.8" aria-label="Zoom out">&minus;</button>{#if !atFrame}<button type="button" data-z="0" aria-label="Fit" class="iso-fit">fit</button>{/if}</div>
   <!-- text diet (2026-12-29): the caption that says what the drawing shows and how to move it is read in the Legend and by
        a screen reader, never drawn under the drawing by default -->
   <p class="iso-note visually-hidden" bind:this={noteEl}>{sc.note || ''}</p>

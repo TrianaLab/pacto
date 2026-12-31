@@ -82,6 +82,16 @@ export function hrefNames(href) {
     .filter((s) => s.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|new|open|v)$/.test(s));
 }
 
+// controlName(x): the name a control is keyed by, in the order a browser names it: its aria-label, its <label>, then the
+// words it draws (a button, a link, a summary), a field's placeholder, and its title only when it draws no words. A title
+// is a description: keyed first, every chain block read "Digest sha256:…" once ChainOne gave each a digest tooltip
+// (crawl 2026-12-31: x-build-offer-history's published version row and its Chain blocks seemed gone). Self-contained:
+// crawl.mjs installs it in the page as window.__controlName.
+export function controlName(x) {
+  const field = /^(INPUT|SELECT|TEXTAREA)$/.test(x.tagName), text = field ? '' : (x.textContent || '').trim();
+  return (x.getAttribute('aria-label') || (x.labels && x.labels[0] && x.labels[0].textContent) || text || x.getAttribute('placeholder') || x.getAttribute('title') || x.getAttribute('name') || x.value || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+}
+
 // siblingGaps(): a repeated card (an article, a .card or .tile among at least three siblings of its kind) that lacks a
 // control two or more of its siblings have (blind audit 2026-12-03, suite change 1, catalog-07). An inferred card is
 // muted and differs by design, so muted cards are left out. Runs in the page (page.evaluate) beside window.__hrefNames.
@@ -111,7 +121,10 @@ export function siblingGaps() {
     // contract changed over time?" beside "How to read it") folds that control to "* to read it", yet the card has it
     const raws = cards.map((c) => new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => (b.tagName === 'A' ? 'link:' : 'button:') + (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ').replace(/\d[\d.,:%]*/g, '#').slice(0, 40))));
     const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
-    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k) && !raws[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+    // a card has a folded control when one of its controls reads as the key with each * spelled: "* to read it" is the
+    // "How to read it" of a card whose heading has no How (crawl 2026-12-31: four Metrics figures read as lacking it)
+    const has = (i, k) => keys[i].has(k) || raws[i].has(k) || (k.includes('*') && [...raws[i]].some((r) => new RegExp('^' + k.split('*').map(esc).join('.+') + '$').test(r)));
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!has(i, k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
   }
   return out;
 }
@@ -136,5 +149,20 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // goal-divergence.mjs keys no control: its names are what a flow's address hands its form, ?focus=service:x included
   const fs = await import('fs'); const dir = new URL('.', import.meta.url).pathname;
   for (const f of fs.readdirSync(dir).filter((n) => /\.(mjs|ts)$/.test(n) && n !== 'goal-divergence.mjs')) if (/split\(\/\[[^\]]*\?[^\]]*=[^\]]*\]\//.test(fs.readFileSync(dir + f, 'utf8'))) throw new Error(`${f} splits an address on its query: use hrefNames`);
+  // the class test of siblingGaps: a control a card's heading folds is the control its siblings spell out, and a control
+  // a card really lacks is still a gap
+  const { JSDOM } = await import('jsdom');
+  const fig = (h, ctl) => `<figure class="card"><h2>${h}</h2>${ctl}</figure>`;
+  const how = '<details><summary>How to read it</summary></details>';
+  const dom = new JSDOM(`<div id="app"><div>${fig('How many services break?', how + '<button>Open</button>')}${fig('How fast is it?', how + '<button>Open</button>')}${fig('Is the fleet easier to check?', how + '<button>Open</button>')}${fig('Which changes failed?', how)}</div></div>`);
+  dom.window.Element.prototype.checkVisibility = () => true;
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ width: 10, height: 10 });
+  Object.assign(globalThis, { document: dom.window.document, window: Object.assign(dom.window, { __hrefNames: hrefNames }) });
+  const gaps = siblingGaps();
+  // the class test of controlName: a control's words come before its title, a field's label before its placeholder
+  const named = (h) => { const d = new JSDOM(h).window.document.body.firstElementChild; return controlName(d); };
+  if (named('<button title="Digest sha256:ab">payments@1.0.0 published</button>') !== 'payments@1.0.0 published' || named('<button title="Fit the drawing"></button>') !== 'Fit the drawing'
+    || named('<button aria-label="Close" title="x">✕</button>') !== 'Close' || named('<input placeholder="Search" title="t">') !== 'Search') throw new Error('controlName');
+  if (gaps.some((g) => /to read it/.test(g.key)) || !gaps.some((g) => g.key === 'button:Open' && g.card === 'Which changes failed?')) throw new Error(`siblingGaps: ${JSON.stringify(gaps)}`);
   console.log('copy-lint: self-check ok');
 }

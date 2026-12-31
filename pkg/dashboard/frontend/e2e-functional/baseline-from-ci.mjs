@@ -12,6 +12,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { CHECK_KINDS } from './check-kinds.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FILE = path.join(HERE, 'controls-baseline.json');
@@ -23,7 +24,7 @@ if (!files.length) { console.log(`no crawl-real-*.json under ${dir}`); process.e
 const OLD = JSON.parse(fs.readFileSync(FILE, 'utf8'));
 const REAL = {};
 for (const f of files) for (const x of JSON.parse(fs.readFileSync(f, 'utf8')).results || []) {
-  if (/^(route|link-target|lint|layout)$/.test(x.kind)) continue;
+  if (CHECK_KINDS.has(x.kind)) continue;
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key; // as asym.mjs keys a Needs-you row
   (REAL[`${x.route}@${x.vp}`] ||= {})[key] = x;
 }

@@ -8,6 +8,13 @@ import { teamKey } from '../../src/lib/team.ts';
 
 test.describe('UC-REFUSALS', () => {
   test.skip(LIVE, 'the demo personas');
+  test('[UC-REFUSALS] edge: R6-12 alice, off the owning team, gets orders-service\'s range Fix as a draft for its owners', async ({ page }) => {
+    // crawl 2026-12-31: the served To do lists only what its reader may publish, so the page's Fix left with it
+    await open(page, '#/services/orders-service');
+    const fix = view(page).locator('[data-fix]').first();
+    await expect(fix, 'the page offers the Fix of the range it shows as a problem').toBeVisible();
+    await expect(fix).toHaveAttribute('data-fix-mode', 'draft');
+  });
   test('[UC-REFUSALS] edge: R9-05 view-only Val gets no filled Fix: it is disabled before the flow opens, with why and Ask for access beside it', async ({ page }) => {
     await open(page, '#/services/orders-service', { as: 'val' });
     const fix = view(page).locator('[data-fix]').first();
