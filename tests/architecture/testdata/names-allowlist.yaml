@@ -61,7 +61,6 @@
 - {rule: offering/platform-offering, path: pkg/dashboard/, count: 10, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: offering/platform-offering, path: pkg/dashboard/frontend/, count: 4, owner: W1, why: "the dashboard figures and text diet rename it (section 3)"}
 - {rule: path-to-production/platform-map, path: catalog/, count: 7, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
-- {rule: path-to-production/platform-map, path: cmd/seedregistry/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: docs/, count: 19, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: examples/, count: 1, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
 - {rule: path-to-production/platform-map, path: integrations/kubernetes/charts/, count: 6, owner: W13, why: "D7: the ladder kind and the platform map become the path to production with a warning alias"}
