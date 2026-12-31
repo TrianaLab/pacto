@@ -14,6 +14,7 @@ ignore:
   - "cmd/gendocs/**"
   - "internal/testutil/**"
   - "pkg/signing/testutil/**"
+  - "pkg/refusal/refusaltest/**"
   # Kernel-touching (loads the eBPF program): covered by `make test-ebpf` and the
   # kind e2e shards, mirroring the operator's cmd/ exclusion.
   - "internal/runtimewatch/ebpf/**"

@@ -912,7 +912,7 @@ verify-k8s-standalone:
 # COVER_PKGS is the package set behind the 100% gate; `make coverage` reuses it.
 # The gate is exact: scripts/ci/cover-exact.sh fails on any statement in the
 # profile that never ran, so a rounded "total: 100.0%" no longer hides one.
-COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
+COVER_LIST = go list ./... | grep -v /tests/ | grep -v /testutil | grep -Ev '/([^/]+)/\1test$$' | grep -v /cmd/gendocs | grep -v /cmd/genbundle | grep -v /cmd/genexternalcatalog | grep -v /cmd/gencatalogpack | grep -v /examples/ | grep -v /internal/runtimewatch/ebpf
 COVER_PKGS = $$($(COVER_LIST))
 
 # ENGINE_SHARD splits ci-engine over two CI runners (the ci-engine matrix in
