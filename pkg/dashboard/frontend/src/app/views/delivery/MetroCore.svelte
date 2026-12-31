@@ -13,7 +13,7 @@
   type Props = {
     G: { rungs: R[]; lads: L[] }; F: MFocus; mode?: string; root?: string; top?: number; gapY?: number;
     estH?: (r: R) => number;
-    stationCls?: (r: R) => string; stationAttrs?: (r: R) => Record<string, string> & { role?: never }; // a station is an item of the stations' list: its role is MetroCore's station: Snippet<[R, L[]]>;
+    stationCls?: (r: R) => string; stationAttrs?: (r: R) => Record<string, string> & { role?: never }; station: Snippet<[R, L[]]>;
     marker: Snippet<[L, number, string, string, string, boolean, string]>;
     legendMeta?: (l: L) => string; legendFig?: Snippet<[L]>; listMeta: (r: R, ls: L[]) => string; card: Snippet<[NonNullable<MFocus>]>;
     // the builder's own controls: a legend entry after the ladders and a button at the end of the bar
@@ -21,6 +21,7 @@
     // a ladder's zoom drawn in isometric instead of the zoomed map (Build's one-ladder drill)
     iso?: (ladder: string) => { label: string; build: () => Scene } | null;
   };
+  // stationAttrs types no role: a station is an item of the stations' list, its role is MetroCore's
   let { G, F, mode = 'live', root = 'Platform', top: top0 = 46, gapY = 54, estH, stationCls, stationAttrs, station, marker, legendMeta, legendFig, listMeta, card, legendExtra, barExtra, iso }: Props = $props();
   const isoL = $derived(F?.ladder && iso ? iso(F.ladder) : null);
   // the real station heights of THIS map, measured again on every layout pass (never kept across mounts)
