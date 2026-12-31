@@ -447,25 +447,39 @@ func (p *planner) conflicts() error {
 	return nil
 }
 
+// Written is what f holds once the plan is applied: an Add's content, an
+// Append's file with its content added, nil for a Keep, which is never
+// written. apply and every surface that carries the plan's files (a
+// scratch:<dir> block start) read it, so they hold the same bytes.
+func (r *Result) Written(f File) ([]byte, error) {
+	switch f.Action {
+	case Keep:
+		return nil, nil
+	case Append:
+		old, err := os.ReadFile(filepath.Join(r.Dir, f.Path))
+		if err != nil {
+			return nil, err
+		}
+		if len(old) > 0 && old[len(old)-1] != '\n' {
+			old = append(old, '\n')
+		}
+		return append(old, f.Content...), nil
+	}
+	return []byte(f.Content), nil
+}
+
 // apply writes every Add and Append. It never touches a Keep.
 func apply(r *Result, writeFile func(string, []byte, os.FileMode) error) error {
 	// ponytail: the plan was made a moment ago in this same call; a file created
 	// in between is overwritten. Re-stat here if plan and apply ever split.
 	for _, f := range r.Files {
-		path := filepath.Join(r.Dir, f.Path)
-		data := []byte(f.Content)
-		switch f.Action {
-		case Keep:
+		if f.Action == Keep {
 			continue
-		case Append:
-			old, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if len(old) > 0 && old[len(old)-1] != '\n' {
-				old = append(old, '\n')
-			}
-			data = append(old, data...)
+		}
+		path := filepath.Join(r.Dir, f.Path)
+		data, err := r.Written(f)
+		if err != nil {
+			return err
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return fmt.Errorf("failed to create directory %s: %w", filepath.Dir(path), err)

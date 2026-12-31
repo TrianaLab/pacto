@@ -10,7 +10,6 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/trianalab/pacto/v5/internal/pactify"
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
@@ -235,23 +234,39 @@ func draftScratch(ctx context.Context, s *Service, c block.Change) (block.Plan, 
 	if err != nil {
 		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", err.Error())
 	}
+	files, err := scratchFiles(r)
+	if err != nil {
+		return block.Plan{}, refusal.New(refusal.ArgumentInvalid, "start.scratch.dir", err.Error())
+	}
+	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
+}
+
+// scratchFiles are the files pacto init --plan plans for the folder r
+// read, each as applying the plan writes it (pactify.Result.Written), so a
+// scratch:<dir> start and pacto init hold one file set. The one field a
+// block needs that init leaves to the first publish, an undeclared
+// service.version, is the version pacto ci derives for it (firstVersion).
+func scratchFiles(r *InitResult) (map[string][]byte, error) {
 	files := map[string][]byte{}
 	for _, f := range r.Files {
-		if f.Action == pactify.Add {
-			files[f.Path] = []byte(f.Content)
+		data, err := r.Written(f)
+		if err != nil {
+			return nil, err
+		}
+		if data != nil {
+			files[f.Path] = data
 		}
 	}
 	var nc struct {
-		PactoVersion string `yaml:"pactoVersion"`
-		Service      struct {
+		Service struct {
 			Version string `yaml:"version"`
 		} `yaml:"service"`
 	}
-	_ = yaml.Unmarshal(files[DefaultContractPath], &nc) // Init writes a contract that parses; the kind's suite judges the draft
-	// The contract parsed, so its root and service are mappings producer.SetYAML sets.
-	files[DefaultContractPath], _ = producer.SetYAML(files[DefaultContractPath], []string{"service", "version"}, cmp.Or(nc.Service.Version, firstVersion))
-	files[DefaultContractPath], _ = producer.SetYAML(files[DefaultContractPath], []string{"pactoVersion"}, cmp.Or(nc.PactoVersion, contract.Current()))
-	return block.Plan{Name: r.Service, Declarations: files[DefaultContractPath], Files: files, IntentDigest: filesDigest(files)}, nil
+	if raw, ok := files[DefaultContractPath]; ok && yaml.Unmarshal(raw, &nc) == nil && nc.Service.Version == "" {
+		// The contract parsed, so its root and service are mappings producer.SetYAML sets.
+		files[DefaultContractPath], _ = producer.SetYAML(raw, []string{"service", "version"}, firstVersion)
+	}
+	return files, nil
 }
 
 // blankEdit says c starts a blank contract (a scratch start with no
