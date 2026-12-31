@@ -123,11 +123,16 @@ export const seg = (v: string): string => encodeURIComponent(once(String(v)));
 // platform map does not hold is said through the one notice, never a panel titled with the bogus name over the real
 // environments (#/delivery?focus=env:nosuch). Its words, when it names nothing; '' when it names one or the map is unread
 // (a read that failed is no answer).
+// mFocus: the one parse of a Delivery map or Path to production ?focus= (the page and the address check alike): env:<id>
+// or ladder:<id>, one level deeper after a slash; the zoom inside an environment is /gate:…, and an environment's own name
+// may hold a slash (edge-cluster/staging)
+export type MFocus = { raw: string; a: string; b?: string; env: string | null; ladder: string | null; gate: string | null } | null;
+export const mFocus = (f: string): MFocus => { if (!f) return null; const i = f.indexOf('/gate:'); const a = i < 0 ? f : f.slice(0, i), b = i < 0 ? undefined : f.slice(i + 1); return { raw: f, a, b, env: a.startsWith('env:') ? a.slice(4) : null, ladder: a.startsWith('ladder:') ? a.slice(7) : null, gate: b?.startsWith('gate:') ? b.slice(5) : null }; };
 export type MapNames = () => Promise<{ rungs: readonly { id: string; name: string }[]; ladders: readonly { id: string; name: string }[] } | null>;
 export async function unknownFocus(path: string, q: URLSearchParams, names: MapNames): Promise<string> {
   const { FOCUS_TOKENS } = await import('../router.ts');
-  const v = FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : '', [kind, name] = [v.slice(0, v.indexOf(':')), v.slice(v.indexOf(':') + 1)];
-  if (kind !== 'env' && kind !== 'ladder') return '';
+  const F = mFocus(FOCUS_TOKENS[path.replace(/\/$/, '')] ? q.get('focus') ?? '' : ''), kind = F?.env != null ? 'env' : F?.ladder != null ? 'ladder' : '', name = F?.env ?? F?.ladder ?? '';
+  if (!kind) return '';
   const m = await names().catch(() => null);
   const held = m && (kind === 'env' ? m.rungs : m.ladders).some((x) => x.id === name || x.name === name);
   return !m || held ? '' : `it names no ${kind === 'env' ? 'environment' : 'ladder'} called ${name}, so the page shows every one`;
