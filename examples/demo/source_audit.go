@@ -241,7 +241,7 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		// R17-24 (RC33): the version it moved to, resolved from the digest the run record names through the fleet's
 		// version/digest map, leads its tags, so History and every section name the version, never the run
 		approvedTag, promotedTag := tag+"-approved", tag+"-promoted"
-		if v := cmp.Or(versions[r.Contract], versions[r.To]); v != "" { // the contract digest the run cites, else the pointer's
+		if v := cmp.Or(versions[r.Contract], versions[r.To], historyVersion(r)); v != "" { // the contract digest the run cites, else the pointer's
 			approvedTag, promotedTag = fmt.Sprintf("%s-approved-%04d", v, i), fmt.Sprintf("%s-promoted-%04d", v, i)
 		}
 		subject := ""
@@ -264,6 +264,20 @@ func (a *demoAuditStore) promotions(records []runrecord.Record, approvers []stri
 		}
 	}
 	return nil
+}
+
+// historyChanges bounds the history revisions of one service a run record names (eight weeks of changes, statsOn's four).
+const historyChanges = 64
+
+// historyVersion is the version of the history revision before the window that r moved its service to
+// (story.HistoryRevision, the version its publish record names too), "" when r names none.
+func historyVersion(r runrecord.Record) string {
+	for n := range historyChanges {
+		if rv := story.HistoryRevision(r.Service, n); r.To != "" && (rv.Artifact == r.To || rv.Digest == r.Contract) {
+			return rv.Version
+		}
+	}
+	return ""
 }
 
 // check is the Audit log's existence and verdict check over the store.
@@ -527,6 +541,23 @@ func auditVersions(q *fleet.Query) map[string][]string {
 // resolved through.
 func auditDigestVersions(q *fleet.Query) map[string]string {
 	out := map[string]string{}
+	// the story's run records name their versions by the story's artifact and contract digests, so an approval the
+	// Audit log seeds from one always names its version (W9 cold approver)
+	for _, sv := range story.StatsServices() {
+		for _, rv := range sv.Revisions {
+			out[rv.Artifact], out[rv.Digest] = rv.Version, rv.Version
+		}
+	}
+	// and a change of the history before the window by the history revision it moved to (story.HistoryRevision, the
+	// version its publish record names too), for every service a run record names
+	if q != nil {
+		for _, s := range q.SnapshotForSerialization().Services {
+			for n := range historyChanges {
+				rv := story.HistoryRevision(s.Name, n)
+				out[rv.Artifact], out[rv.Digest] = cmp.Or(out[rv.Artifact], rv.Version), cmp.Or(out[rv.Digest], rv.Version)
+			}
+		}
+	}
 	for _, r := range q.SnapshotForSerialization().Revisions {
 		if r.Digest != "" && r.Version != "" {
 			out[r.Digest] = r.Version

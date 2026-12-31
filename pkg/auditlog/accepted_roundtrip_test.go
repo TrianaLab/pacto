@@ -113,3 +113,23 @@ func TestAcceptedSurvivesItsCodecs(t *testing.T) {
 		}
 	}
 }
+
+// TestGatesWordsOneRowPerGate (W9 cold approver): the gates an approval names as signed read one row per step gate, as
+// the decision page lists them: two checks filed under one gate are one row with the worst result and each check's own,
+// never two rows of one label, and a pre-gate no step draws is no row.
+func TestGatesWordsOneRowPerGate(t *testing.T) {
+	got := GatesWords([]string{"pacto.published=Pass", "pacto.applier=Pass", "impact/pacto.diff=Pass", "impact/pacto.impact=Unknown", "readiness/pacto.readiness=Pass"})
+	want := []string{"The impact check gate: Unknown (pacto.diff Pass, pacto.impact Unknown)", "The readiness minimum gate (pacto.readiness): Pass"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("GatesWords = %q, want %q", got, want)
+	}
+	labels := map[string]bool{}
+	for _, g := range got {
+		label, _, _ := strings.Cut(g, ":")
+		label, _, _ = strings.Cut(label, " (")
+		if labels[label] {
+			t.Fatalf("two rows read %q", label)
+		}
+		labels[label] = true
+	}
+}

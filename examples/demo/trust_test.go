@@ -51,7 +51,7 @@ func TestDemoConfirmSignerPins(t *testing.T) {
 		t.Fatalf("an agent confirmed a signer: %d", code)
 	}
 	_ = d.SetPersona("alice", false)
-	if code := call(t, h, "POST", decide, `{"decision":"approve"}`, nil); code != 201 {
+	if code := call(t, h, "POST", decide, withAccepts(t, h, decide, `{"decision":"approve"}`), nil); code != 201 {
 		t.Fatalf("alice: %d", code)
 	}
 	o, _ := d.Get(t.Context(), it.Namespace, it.Name)

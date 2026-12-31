@@ -4528,6 +4528,8 @@ export interface components {
             signing?: "recorder";
         };
         DecisionWarning: {
+            /** @description The unknown an approve or accept-unknown accepts for this warning (delivery.AdvisoryUnknown): set when Pacto cannot tell the open vulnerabilities and no vulnerability gate judges the change, so the decision names it among its accepts; absent otherwise */
+            accept?: components["schemas"]["Delivery.UnknownCheck"];
             /** @description The most severe open vulnerability ids, most severe first: the first one's CVE page is where the warning links */
             ids?: string[] | null;
             /**
@@ -13230,7 +13232,7 @@ export interface components {
             version?: string;
         };
         OperationOutputBody: {
-            /** @description While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (delivery.AcceptsFor): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows */
+            /** @description While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (decisionAccepts: the plan's floor unknowns, then the one a warning asks): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows */
             accepts?: components["schemas"]["Delivery.UnknownCheck"][] | null;
             /** @description What the caller may ask for: approve, reject, accept-unknown, cancel, rollback */
             actions: string[] | null;
@@ -13253,6 +13255,8 @@ export interface components {
             people?: {
                 [key: string]: string;
             };
+            /** @description When the Stage runs nothing Pacto reads: the last promotion of the service into this environment the Audit log records, what the change is compared with; absent when the Stage runs a version or the log records none */
+            promoted?: components["schemas"]["RecordedPromotion"];
             /** @description The fleet revision key each artifact digest named here belongs to, when this dashboard's fleet holds it */
             revisions?: {
                 [key: string]: string;
@@ -15459,6 +15463,15 @@ export interface components {
             versions?: {
                 [key: string]: string;
             };
+        };
+        RecordedPromotion: {
+            /**
+             * Format: date-time
+             * @description When it was recorded
+             */
+            at: string;
+            /** @description The version it promoted, as the Audit log names it */
+            version: string;
         };
         Ref: {
             name: string;

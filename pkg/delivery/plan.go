@@ -1394,6 +1394,9 @@ func impactGate(ctx context.Context, in PlanInput, p *Plan) {
 		"snapshot":       res.SnapshotID,
 	}}
 
+	if res.Completeness == fleet.CompletenessPartial {
+		v.Citation["limitations"] = limitationCodes(res.Limitations) // the codes PartialGraphSaid words
+	}
 	incompatible, unmet, unknown := sortConsumers(res)
 	citeCallers(in, res, v.Citation)
 	unseenConsumers := unseenConsumersOf(in, res, unknown)
@@ -1526,7 +1529,7 @@ func unknownConsumer(res *impact.Result, c impact.AffectedConsumer) bool {
 func unseenConsumersOf(in PlanInput, res *impact.Result, unknown []impact.AffectedConsumer) []string {
 	var out []string
 	if res.Completeness == fleet.CompletenessPartial {
-		out = append(out, "the operational graph is partial ("+limitationCodes(res.Limitations)+")")
+		out = append(out, PartialGraphSaid(res.Limitations))
 	}
 	for _, c := range unknown {
 		if c.Uncontracted {
@@ -1740,6 +1743,84 @@ func ownersOrAnyone(owners []string, requireOwnerTeam bool) string {
 	default:
 		return "any person, because no team is declared. Declare service.owner to limit who may answer"
 	}
+}
+
+// partialLead opens the impact gate's doubt about a partial graph (PartialGraphSaid): what follows names, in plain
+// words, each reason it could not check every caller.
+const partialLead = "Pacto could not check every caller: "
+
+// limitationWords is each graph limitation the impact gate meets as a reason it could not check every caller, in the
+// words a person reads: the ONE record PartialGraphSaid writes and PartialGraphCodes reads back. No phrase holds a comma
+// or a semicolon, so a list of them reads back whole. A code it does not name reads as its own words (lower case).
+var limitationWords = map[string]string{
+	impact.LimitationServiceNotInFleet:              "the fleet has no record of this service yet so none of its callers is known",
+	fleet.LimitationClustersUnread:                  "callers in the clusters it could not read are not seen",
+	fleet.LimitationSourcePartial:                   "a source of callers answered only in part",
+	fleet.LimitationSourceUnavailable:               "a source of callers could not be reached",
+	fleet.LimitationSourceStale:                     "a source of callers is out of date",
+	fleet.LimitationExternalCatalogMismatch:         "the external catalog lists services the fleet does not match",
+	impact.LimitationObservedEvidenceAbsent:         "no calls to it were observed at runtime",
+	"PACTO_NOT_RECONCILED":                          "a Pacto object has no reconciled contract yet",
+	fleet.LimitationDeclarationUnverified:           "a caller's declaration is not verified",
+	fleet.LimitationServiceInferred:                 "a caller is only inferred from what runs",
+	fleet.LimitationEdgeSourcePartial:               "a source of calls answered only in part",
+	fleet.LimitationUnresolvedDep:                   "a caller names a dependency Pacto could not resolve",
+	fleet.LimitationEvidenceMissing:                 "the runtime evidence of some callers is missing",
+	fleet.LimitationNoSourcesConfigured:             "no source of callers is configured",
+	fleet.LimitationPactoCRDNotInstalled:            "a cluster has no Pacto objects to read",
+	fleet.LimitationSourceRecordInvalid:             "a source sent a record Pacto could not read",
+	impact.LimitationConfigRefConsumersUnresolved:   "services that reference its configuration without a pinned version may call it",
+	impact.LimitationPolicyRefConsumersUnresolved:   "services that reference its policy without a pinned version may call it",
+	impact.LimitationDerivedNameConsumersUnresolved: "services that name it without a pinned version may call it",
+	impact.LimitationGraphTruncated:                 "the walk of its callers stopped at its bound",
+	impact.LimitationConsumerEvidenceStale:          "the evidence of some callers is out of date",
+	"PACTOS_UNREADABLE":                             "the Pacto objects could not be read",
+}
+
+// PartialGraphSaid is the impact gate's doubt when the graph it judged is partial: "Pacto could not check every
+// caller: callers in the clusters it could not read are not seen, a source of callers answered only in part", each
+// limitation once, in plain words (limitationWords). The verdict's citation keeps the codes.
+func PartialGraphSaid(ls []fleet.Limitation) string {
+	var said []string
+	for _, c := range strings.Split(limitationCodes(ls), ", ") {
+		w := limitationWords[c]
+		if w == "" {
+			w = strings.ToLower(strings.ReplaceAll(c, "_", " "))
+		}
+		if !slices.Contains(said, w) {
+			said = append(said, w)
+		}
+	}
+	return partialLead + strings.Join(said, ", ")
+}
+
+// PartialGraphCodes are the limitation codes of an impact question whose only doubt is a partial graph (impactGate:
+// "Pacto cannot see enough to clear <service> <version>: <PartialGraphSaid>. Accept the unknown?"), read back through
+// limitationWords; false when the question asks anything else or names another doubt beside it.
+func PartialGraphCodes(question string) ([]string, bool) {
+	rest, ok := strings.CutPrefix(question, "Pacto cannot see enough to clear ")
+	if !ok {
+		return nil, false
+	}
+	if _, rest, ok = strings.Cut(rest, ": "); !ok {
+		return nil, false
+	}
+	msg, _, ok := strings.Cut(rest, ". Accept the unknown?")
+	list, lead := strings.CutPrefix(msg, partialLead)
+	if !ok || !lead || strings.Contains(list, "; ") {
+		return nil, false
+	}
+	var codes []string
+	for _, w := range strings.Split(list, ", ") {
+		code := strings.ToUpper(strings.ReplaceAll(w, " ", "_"))
+		for c, said := range limitationWords {
+			if said == w {
+				code = c
+			}
+		}
+		codes = append(codes, code)
+	}
+	return codes, true
 }
 
 func limitationCodes(ls []fleet.Limitation) string {

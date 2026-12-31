@@ -228,6 +228,10 @@ type Entry struct {
 	ArtifactType string
 	Subject      string
 	Tags         []string
+	// SubjectTags are the tags of the subject a referrer names, when its repository holds it inside the window: a
+	// record about a version (a signature, a decision) carries no tag of its own, so the version it is about is its
+	// subject's (derive sets them; nil for an entry with tags or no subject)
+	SubjectTags []string
 	Fields
 }
 
@@ -480,6 +484,12 @@ func (r *repo) derive() {
 	for _, t := range slices.Sorted(maps.Keys(r.tags)) {
 		if e := r.items[r.tags[t]]; e != nil {
 			e.Tags = append(e.Tags, t)
+		}
+	}
+	for _, e := range r.items {
+		e.SubjectTags = nil
+		if s := r.items[e.Subject]; s != nil && e.Subject != "" && len(e.Tags) == 0 {
+			e.SubjectTags = s.Tags
 		}
 	}
 	r.sorted = slices.SortedFunc(maps.Values(r.items), compare)

@@ -27,6 +27,11 @@ describe('what a decision signs past, in words', () => {
     const first = changeSaid(op('delivery.pacto.trianalab.io/promote', { to: 'sha256:b' }), versions, 'payments-service', 'prod');
     expect(first?.href).toBe('');
     expect(first?.said).toContain('first version Pacto reads running in prod');
+    // W9 cold approver M2: with nothing read running there, the last promotion the Audit log records is compared with
+    const recorded = changeSaid(op('delivery.pacto.trianalab.io/promote', { to: 'sha256:b', verdicts: [{ gate: 'pacto.diff', message: 'first version on this Stage' }] }), versions, 'payments-service', 'prod', { version: '1.7.0', at: '2026-10-19T10:00:00Z' });
+    expect(recorded?.href).toBe('#/services/payments-service/changes?compare=1.7.0..1.8.0');
+    expect(recorded?.said).toMatch(/^payments-service 1\.7\.0 → 1\.8\.0: Pacto reads nothing running in prod, so this compares with 1\.7\.0, the last version the Audit log records as promoted there/);
+    expect(recorded?.said).not.toContain('first version');
     expect(changeSaid(op('delivery.pacto.trianalab.io/restart', {}), versions, 'x', 'prod')).toBeNull();
   });
   it('drops a reason\'s own closing stop, since every surface ends the sentence itself', () => {

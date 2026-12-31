@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/auditlog"
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 )
@@ -35,7 +36,8 @@ type operationOutput struct {
 		Hold              *StepHold               `json:"hold,omitempty" doc:"On a held change, what holds its step apart from its gates (paused or frozen); while it holds, no decision is offered"`
 		Warnings          []DecisionWarning       `json:"warnings,omitempty" maxItems:"8" doc:"What a person reads first on this change, whatever its gates say (decisionWarnings): an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them. No gate reads it"`
 		SignAs            string                  `json:"signAs,omitempty" doc:"While a decision is offered, who it is signed as and how (signedAs): the recorder signs it into the registry, else an Approval in the cluster; absent otherwise"`
-		Accepts           []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (delivery.AcceptsFor): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows"`
+		Accepts           []delivery.UnknownCheck `json:"accepts,omitempty" maxItems:"64" doc:"While a decision is offered, every Unknown an approve or accept-unknown must name, by gate and check (decisionAccepts: the plan's floor unknowns, then the one a warning asks): exactly what the decide body's accepts sends and the signed record names. The step gates that serve accept stand for some of them; the confirm step lists the rest as their own rows"`
+		Promoted          *RecordedPromotion      `json:"promoted,omitempty" doc:"When the Stage runs nothing Pacto reads: the last promotion of the service into this environment the Audit log records, what the change is compared with; absent when the Stage runs a version or the log records none"`
 		Labels
 	}
 }
@@ -95,15 +97,70 @@ func (s *Server) deliveryOperation(ctx context.Context, in *operationInput) (*op
 		people = append(people, a.By)
 	}
 	out.Body.People = s.named(people...)
-	if to := op.Spec.Params.To; to != "" {
-		gated := op.Status.Plan != nil && slices.ContainsFunc(op.Status.Plan.Verdicts, func(v delivery.Verdict) bool { return delivery.GateTypeOf(v) == delivery.StepGateVuln })
-		out.Body.Warnings = decisionWarnings(cmp.Or(out.Body.Labels.Versions[to], "this version"), s.revisionOf(ctx, out.Body.Labels.Revisions[to]), gated)
-	}
+	out.Body.Warnings = s.operationWarnings(ctx, op, out.Body.Labels)
 	if slices.ContainsFunc(out.Body.Actions, offersDecision) {
 		out.Body.SignAs = signedAs(cmp.Or(s.named(caller.User)[caller.User], caller.User), op)
-		out.Body.Accepts = delivery.AcceptsFor(op.Status, delivery.Approve)
+		out.Body.Accepts = decisionAccepts(op, out.Body.Warnings)
 	}
+	out.Body.Promoted = s.lastPromoted(ctx, op, e.Stage.Pointer, out.Body.Environment)
 	return out, nil
+}
+
+// operationWarnings are the warnings a decision on op serves (decisionWarnings), with labels naming its versions.
+func (s *Server) operationWarnings(ctx context.Context, op *delivery.OperationObject, labels Labels) []DecisionWarning {
+	to := op.Spec.Params.To
+	if to == "" {
+		return nil
+	}
+	gated := op.Status.Plan != nil && slices.ContainsFunc(op.Status.Plan.Verdicts, func(v delivery.Verdict) bool { return delivery.GateTypeOf(v) == delivery.StepGateVuln })
+	return decisionWarnings(cmp.Or(labels.Versions[to], "this version"), s.revisionOf(ctx, labels.Revisions[to]), gated)
+}
+
+// decisionAccepts are the unknowns an approve or accept-unknown on op must name, the ONE list the operation serves, the
+// confirm step ticks, the decision write checks and the signed record names: every unknown the plan's floor asks a
+// person to accept (delivery.AcceptsFor), then the one each warning asks (an unread vulnerability state no gate judges).
+func decisionAccepts(op *delivery.OperationObject, ws []DecisionWarning) []delivery.UnknownCheck {
+	out := slices.Clone(delivery.AcceptsFor(op.Status, delivery.Approve))
+	for _, u := range warningAccepts(ws) {
+		if !slices.Contains(out, u) {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
+// RecordedPromotion is the last promotion the Audit log records for a Stage's service into its environment.
+type RecordedPromotion struct {
+	Version string    `json:"version" doc:"The version it promoted, as the Audit log names it"`
+	At      time.Time `json:"at" doc:"When it was recorded"`
+}
+
+// lastPromoted is the last promotion of op's service into env the Audit log records, read only when the Stage runs
+// nothing Pacto reads (pointer empty): what a decision compares the version it moves to with, so a page never says a
+// version would be the first where the record says another was promoted (W9 cold approver). Nil when the Stage runs a
+// version, the Audit log is not read or it records no promotion that names a version.
+func (s *Server) lastPromoted(ctx context.Context, op *delivery.OperationObject, pointer, env string) *RecordedPromotion {
+	if pointer != "" || env == "" || s.opts.Audit == nil || op.Spec.Params.To == "" {
+		return nil
+	}
+	svc := op.Spec.Stage
+	if st, err := s.deliveryFor(ctx); err == nil {
+		if stage, err := st.Stage(ctx, op.Metadata.Namespace, op.Spec.Stage); err == nil {
+			svc = cmp.Or(stage.Spec.Service.Name, svc)
+		}
+	}
+	events, _, err := s.opts.Audit.Collect(auditlog.Filter{Objects: []string{svc}, Environments: []string{env}, Actions: []string{"promoted", "promote"}}, nil)
+	if err != nil {
+		return nil
+	}
+	s.auditFromFleet(ctx, events)
+	var last *RecordedPromotion
+	for _, e := range events {
+		if e.Version != "" && (last == nil || e.Time.After(last.At)) {
+			last = &RecordedPromotion{Version: e.Version, At: e.Time}
+		}
+	}
+	return last
 }
 
 // revisionOf is the fleet revision key names, as the caller's snapshot holds it; nil when it holds none.
@@ -130,7 +187,7 @@ func signedAs(who string, op *delivery.OperationObject) string {
 	if signedByRecorder(op) {
 		return who + ", signed by the recorder into the registry"
 	}
-	return who + ", recorded as an Approval in the cluster"
+	return who + ", recorded as a decision in the cluster"
 }
 
 // undoneBy is the rollback that undid the change name, which moved its Stage

@@ -65,6 +65,25 @@ func call(t *testing.T, h http.Handler, method, path, body string, out any) int 
 
 func digest(svc, v string) string { return story.ArtifactDigest(svc, v) }
 
+// withAccepts is body, a decision on the operation decideURL posts to, with the unknowns the operation serves (its accepts)
+// when the decision accepts any: what the confirm step sends, so a test decides as a person in the tab does.
+func withAccepts(t *testing.T, h http.Handler, decideURL, body string) string {
+	t.Helper()
+	var b map[string]any
+	if err := json.Unmarshal([]byte(body), &b); err != nil {
+		t.Fatal(err)
+	}
+	var op struct {
+		Accepts []delivery.UnknownCheck `json:"accepts"`
+	}
+	call(t, h, "GET", strings.TrimSuffix(decideURL, "/decision"), "", &op)
+	if b["decision"] != string(delivery.Reject) && len(op.Accepts) > 0 {
+		b["accepts"] = op.Accepts
+	}
+	out, _ := json.Marshal(b)
+	return string(out)
+}
+
 type held struct {
 	Held []dashboard.InboxItem `json:"held"`
 }
@@ -145,7 +164,7 @@ func storyUnknown(t *testing.T, d *demoDelivery, h http.Handler, op delivery.Ope
 		!strings.Contains(got.Status.Question, "Accept the unknown") {
 		t.Fatalf("B8 hold: %+v", got.Status)
 	}
-	if code := call(t, h, "POST", decide, `{"decision":"accept-unknown","note":"spans were thin at night"}`, nil); code != 201 {
+	if code := call(t, h, "POST", decide, withAccepts(t, h, decide, `{"decision":"accept-unknown","note":"spans were thin at night"}`), nil); code != 201 {
 		t.Fatalf("accept-unknown: %d", code)
 	}
 	got, _ = d.Get(t.Context(), story.Prod, op.Metadata.Name)
@@ -245,7 +264,7 @@ func storyApproved(t *testing.T, d *demoDelivery, h http.Handler, decide string)
 		t.Fatalf("alice decided: %d", code)
 	}
 	_ = d.SetPersona("carol", false)
-	if code := call(t, h, "POST", decide, `{"decision":"approve"}`, nil); code != 201 {
+	if code := call(t, h, "POST", decide, withAccepts(t, h, decide, `{"decision":"approve"}`), nil); code != 201 {
 		t.Fatalf("carol: %d", code)
 	}
 	prod, _ := d.Stage(t.Context(), story.Prod, "payments")

@@ -206,6 +206,16 @@ func ApprovedPastFor(st OperationStatus, d Decision) []UnknownCheck {
 	return out
 }
 
+// CheckAdvisory is the check an advisory unknown names: the open vulnerabilities of the version a change moves to, which
+// Pacto could not read and no gate judges (D9). AdvisoryUnknown is the one unknown a decision accepts for it, filed under
+// the vulnerability gate: the dashboard asks for it beside the floor's unknowns (its decision warnings) and the signed
+// record names it, so a person who decided past an unread vulnerability state is on record as having done so. The
+// promoter cannot read it, so it never requires it and never refuses it.
+const CheckAdvisory = "pacto.advisory"
+
+// AdvisoryUnknown is the unknown a decision accepts for an unread vulnerability state (CheckAdvisory).
+var AdvisoryUnknown = UnknownCheck{Gate: StepGateVuln, Check: CheckAdvisory}
+
 // AcceptsRefusal says why a does not name exactly the unknowns it accepts (AcceptsFor), each once, "" when it does: the
 // ONE rule of what a decision record says it accepted. ApprovalRefusal asks it, so the promoter, the CLI, the dashboard
 // and the recorder all refuse a decision that names less (UnknownsNotAccepted, naming each one left out) or more
@@ -215,7 +225,11 @@ func AcceptsRefusal(st OperationStatus, a ApprovalSpec) (refusal.Code, string) {
 	if twice := unknownsTwice(a.Accepts); len(twice) > 0 {
 		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(twice) + " more than once; name each unknown once"
 	}
-	if extra := unknownsOutside(a.Accepts, want); len(extra) > 0 {
+	if a.Decision == Reject && len(a.Accepts) > 0 {
+		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(a.Accepts) + ", but a reject accepts nothing"
+	}
+	// the advisory unknown is the dashboard's to ask (CheckAdvisory): accepted when named, never required here
+	if extra := unknownsOutside(a.Accepts, append(slices.Clone(want), AdvisoryUnknown)); len(extra) > 0 {
 		return refusal.NotAnUnknown, "it accepts " + unknownsSaid(extra) + ", which this change does not ask anyone to accept; only an Unknown is accepted"
 	}
 	if missing := unknownsOutside(want, a.Accepts); len(missing) > 0 {

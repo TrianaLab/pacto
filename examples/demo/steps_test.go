@@ -148,8 +148,8 @@ func TestStepsRecordedApprovalReadsPassed(t *testing.T) {
 	if !s.Approve || s.State != "waiting" || gate(s, "person").Result != dashboard.StepWaiting {
 		t.Fatalf("before: %+v", s)
 	}
-	if code := call(t, h, http.MethodPost, "/api/delivery/operations/"+s.Namespace+"/"+s.Operation+"/decision", `{"decision":"approve"}`, nil); code != http.StatusCreated {
-		t.Fatalf("approve: %d", code)
+	if url := "/api/delivery/operations/" + s.Namespace + "/" + s.Operation + "/decision"; call(t, h, http.MethodPost, url, withAccepts(t, h, url, `{"decision":"approve"}`), nil) != http.StatusCreated {
+		t.Fatal("approve refused")
 	}
 	after := steps(t, h, "namespace="+s.Namespace+"&operation="+s.Operation)[0]
 	p := gate(after, "person")

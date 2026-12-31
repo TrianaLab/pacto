@@ -231,7 +231,8 @@ func auditPromotionRecords(rd *auditlog.Reader) []runrecord.Record {
 	// one pass over the log (Every), never one per page of 1000: each page's read tallies the whole log again (R16-12)
 	events, _ := rd.Every(auditlog.Filter{Actions: []string{"promoted"}}, nil)
 	for _, e := range events {
-		if e.Object == "" || e.Environment == "" || e.Time.IsZero() || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+		// a promotion that names its run (Run, the run record that wrote it) is that run's, already counted
+		if e.Object == "" || e.Environment == "" || e.Time.IsZero() || e.Run != "" || slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
 			continue
 		}
 		at := e.Time.UTC().Truncate(time.Second)

@@ -48,6 +48,24 @@ describe('the confirm step sends every unknown the floor asks', () => {
   });
 });
 
+// W9 cold approver: an unread vulnerability state the decision asks about is one of the unknowns it accepts (the served
+// warning's accept), said in its own tick-box row with the warning's words and never again in the warnings above; the
+// tick boxes come before every other section, so what Confirm waits for is in view when the dialog opens
+describe('the confirm step accepts the unknown a warning asks', () => {
+  it('lists the advisory unknown as an accept row first, and sends it', () => {
+    const adv = { gate: 'vuln', check: 'pacto.advisory' };
+    const text = 'Pacto cannot tell the open vulnerabilities on 2.2.0: no vulnerability evidence is attached to it. No vulnerability gate judges this change, so it does not stop it: approving it accepts this unknown';
+    const d = put('approve:payments/op-9', { accepts: [{ gate: 'waves', check: 'pacto.errorbudget' }, adv], warnings: [{ kind: 'advisory', severity: 'unknown', text, accept: adv }] });
+    expect(d.querySelector('[data-confirm-warnings]')).toBeNull();
+    const row = d.querySelector('[data-accept-gate="unknown:vuln/pacto.advisory"]')!.closest('label')!;
+    expect(row.textContent).toContain(`Unknown: ${text}.`);
+    const fs = d.querySelector('[data-accept]')!;
+    expect(fs.compareDocumentPosition(d.querySelector('h3')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    d.querySelectorAll<HTMLInputElement>('[data-accept-gate]').forEach((b) => b.click()); flushSync();
+    expect(acceptedUnknowns.get('payments/op-9')).toContainEqual(adv);
+  });
+});
+
 describe('the confirm step accepts each gate it cannot tell', () => {
   it('pins one I accept box per unknown gate next to Approve and enables Approve once all are ticked', () => {
     const d = put('approve:payments/op-1');

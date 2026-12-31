@@ -41,7 +41,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -60,7 +60,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -84,7 +84,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -97,7 +97,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -107,7 +107,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -118,7 +118,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -135,7 +135,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -148,14 +148,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -173,7 +173,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -186,14 +186,14 @@
      "from": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
      "to": "sha256:5e39f54589c15b652744f5f4d4b1a5aae73b8ec0bf0eccdc1cb266796d3b9e6a",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z",
+     "since": "2026-12-31T06:33:37Z",
      "mayDecide": true
     },
     {
@@ -212,7 +212,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z",
+     "since": "2026-12-31T06:30:37Z",
      "mayDecide": true
     },
     {
@@ -223,7 +223,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -240,7 +240,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     }
    ],
@@ -293,7 +293,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -312,7 +312,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -336,7 +336,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -349,7 +349,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -359,7 +359,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -370,7 +370,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -387,7 +387,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -400,14 +400,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -425,7 +425,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -437,7 +437,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -454,7 +454,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     },
     {
@@ -466,7 +466,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -476,7 +476,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z",
+     "since": "2026-12-31T04:33:37Z",
      "mayDecide": true
     },
     {
@@ -495,7 +495,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z",
+     "since": "2026-12-31T03:56:37Z",
      "mayDecide": true
     }
    ],
@@ -550,7 +550,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -569,7 +569,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -593,7 +593,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -606,7 +606,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -616,7 +616,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -627,7 +627,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -644,7 +644,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -657,14 +657,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -682,7 +682,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -695,14 +695,14 @@
      "from": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
      "to": "sha256:5e39f54589c15b652744f5f4d4b1a5aae73b8ec0bf0eccdc1cb266796d3b9e6a",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z",
+     "since": "2026-12-31T06:33:37Z",
      "mayDecide": true
     },
     {
@@ -721,7 +721,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z",
+     "since": "2026-12-31T06:30:37Z",
      "mayDecide": true
     },
     {
@@ -732,7 +732,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -749,7 +749,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     }
    ],
@@ -802,7 +802,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -821,7 +821,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -845,7 +845,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -858,7 +858,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -868,7 +868,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -879,7 +879,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -896,7 +896,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -909,14 +909,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -934,7 +934,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -946,7 +946,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -963,7 +963,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     },
     {
@@ -975,7 +975,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -985,7 +985,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z",
+     "since": "2026-12-31T04:33:37Z",
      "mayDecide": true
     },
     {
@@ -1004,7 +1004,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z",
+     "since": "2026-12-31T03:56:37Z",
      "mayDecide": true
     }
    ],
@@ -1059,7 +1059,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -1078,7 +1078,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -1102,7 +1102,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -1115,7 +1115,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1125,7 +1125,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -1136,7 +1136,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1153,7 +1153,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -1166,14 +1166,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -1191,7 +1191,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -1204,14 +1204,14 @@
      "from": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
      "to": "sha256:5e39f54589c15b652744f5f4d4b1a5aae73b8ec0bf0eccdc1cb266796d3b9e6a",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z",
+     "since": "2026-12-31T06:33:37Z",
      "mayDecide": true
     },
     {
@@ -1230,7 +1230,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z",
+     "since": "2026-12-31T06:30:37Z",
      "mayDecide": true
     },
     {
@@ -1241,7 +1241,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1258,7 +1258,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     }
    ],
@@ -1311,7 +1311,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -1330,7 +1330,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -1354,7 +1354,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -1367,7 +1367,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1377,7 +1377,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -1388,7 +1388,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1405,7 +1405,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -1418,14 +1418,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -1443,7 +1443,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -1455,7 +1455,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1472,7 +1472,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     },
     {
@@ -1484,7 +1484,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, DECLARATION_UNVERIFIED, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, a caller's declaration is not verified, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1494,7 +1494,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z",
+     "since": "2026-12-31T04:33:37Z",
      "mayDecide": true
     },
     {
@@ -1513,7 +1513,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z",
+     "since": "2026-12-31T03:56:37Z",
      "mayDecide": true
     }
    ],
@@ -1568,7 +1568,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -1587,7 +1587,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -1611,7 +1611,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -1624,7 +1624,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1634,7 +1634,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -1645,7 +1645,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1662,7 +1662,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -1675,14 +1675,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -1700,7 +1700,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -1713,14 +1713,14 @@
      "from": "sha256:1a6f35a38338e079049c1029e7f862ebe44b05fd51d07f128fe76f971937bef9",
      "to": "sha256:5e39f54589c15b652744f5f4d4b1a5aae73b8ec0bf0eccdc1cb266796d3b9e6a",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z",
+     "since": "2026-12-31T06:33:37Z",
      "mayDecide": true
     },
     {
@@ -1739,7 +1739,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z",
+     "since": "2026-12-31T06:30:37Z",
      "mayDecide": true
     },
     {
@@ -1750,7 +1750,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1767,7 +1767,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     }
    ],
@@ -1820,7 +1820,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-30T15:01:05Z"
+     "since": "2026-12-30T18:15:37Z"
     },
     {
      "namespace": "prod-eu",
@@ -1839,7 +1839,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z"
+     "since": "2026-12-31T03:56:37Z"
     },
     {
      "namespace": "prod",
@@ -1863,7 +1863,7 @@
      },
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:38:05Z"
+     "since": "2026-12-31T04:52:37Z"
     },
     {
      "namespace": "prod",
@@ -1876,7 +1876,7 @@
      "fromVersion": "1.7.0",
      "toVersion": "1.8.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1886,7 +1886,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z"
+     "since": "2026-12-31T04:33:37Z"
     },
     {
      "namespace": "prod",
@@ -1897,7 +1897,7 @@
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "toVersion": "2.2.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1914,7 +1914,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z"
+     "since": "2026-12-31T06:08:37Z"
     },
     {
      "namespace": "test",
@@ -1927,14 +1927,14 @@
      "fromVersion": "1.0.0",
      "toVersion": "1.1.0",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
+     "question": "Pacto cannot see enough to clear search-indexer 1.1.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: any person, because no team is declared. Declare service.owner to limit who may answer",
      "decision": "accept-unknown",
      "consumers": [
       "shop/CronJob/nightly-export"
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:19:05Z"
+     "since": "2026-12-31T06:33:37Z"
     },
     {
      "namespace": "test",
@@ -1952,7 +1952,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T03:16:05Z"
+     "since": "2026-12-31T06:30:37Z"
     }
    ],
    "inflight": [
@@ -1964,7 +1964,7 @@
      "type": "delivery.pacto.trianalab.io/promote",
      "to": "sha256:cef8df7338ffc757cb6b0ef19e72593c49ca6a386e79188c31b12a8e929cd818",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-service 2.2.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-service 2.2.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -1981,7 +1981,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T02:54:05Z",
+     "since": "2026-12-31T06:08:37Z",
      "mayDecide": true
     },
     {
@@ -1993,7 +1993,7 @@
      "from": "sha256:94fab1694b9af043c07c180ce82d2cff283d907d32ad55bced00ba184469e344",
      "to": "sha256:f42680967ff6e4aed10374176e41b24df23cbcc61e9abac4d97dc783d95c51f5",
      "phase": "Held",
-     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: the operational graph is partial (SERVICE_NOT_IN_FLEET, CLUSTERS_UNREAD, EXTERNAL_CATALOG_MISMATCH, SOURCE_PARTIAL). Accept the unknown? Asked of: payments",
+     "question": "Pacto cannot see enough to clear payments-webhooks 1.8.0: Pacto could not check every caller: the fleet has no record of this service yet so none of its callers is known, callers in the clusters it could not read are not seen, the external catalog lists services the fleet does not match, a source of callers answered only in part. Accept the unknown? Asked of: payments",
      "decision": "accept-unknown",
      "owners": [
       "payments"
@@ -2003,7 +2003,7 @@
      ],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:pacto-delivery:pacto-operator-delivery",
-     "since": "2026-12-31T01:19:05Z",
+     "since": "2026-12-31T04:33:37Z",
      "mayDecide": true
     },
     {
@@ -2022,7 +2022,7 @@
      "consumers": [],
      "hiddenStages": 0,
      "actor": "system:serviceaccount:agents:pay-agent",
-     "since": "2026-12-31T00:42:05Z",
+     "since": "2026-12-31T03:56:37Z",
      "mayDecide": true
     }
    ],

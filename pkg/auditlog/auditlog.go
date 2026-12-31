@@ -98,15 +98,15 @@ type Event struct {
 }
 
 // NameRevisions names each event whose tags name no version by the version
-// versionOf reads for its revision (its subject for a referrer, else its own
-// digest): the fleet's one revision index, digest to version. A revision the
+// versionOf reads for its revision (the version an approval signs for, its
+// subject for a referrer, else its own digest): the fleet's one revision index, digest to version. A revision the
 // index holds no version of keeps no label, and the page names its object
 // alone; a digest is never a label (the dashboard's Identifier draws it).
 func NameRevisions(events []Event, versionOf func(digest string) string) {
 	for i := range events {
 		e := &events[i]
 		if e.Version == "" {
-			e.Version = versionOf(cmp.Or(e.Subject, e.Digest))
+			e.Version = versionOf(cmp.Or(e.To, e.Subject, e.Digest)) // an approval names the version it signs for (To)
 		}
 		e.Label = e.Version
 	}
@@ -617,10 +617,19 @@ func keep(top []Event, e *ociindex.Entry, dangling bool, n int) []Event {
 func event(e *ociindex.Entry, dangling bool) Event {
 	ev := Event{
 		Time: e.Time, Registry: e.Registry, Repository: e.Repository, Digest: e.Digest, Subject: e.Subject, Dangling: dangling,
-		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Accepted: acceptedOf(e.Accepted), AcceptedSaid: AcceptedWords(acceptedOf(e.Accepted)), ApprovedPast: acceptedOf(e.ApprovedPast), ApprovedPastSaid: ApprovedPastWords(acceptedOf(e.ApprovedPast)), Note: e.Note, To: e.To, Gates: acceptedOf(e.Gates), GatesSaid: GatesWords(acceptedOf(e.Gates)), Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(e.Tags, e.Object),
+		Kind: e.Kind, Action: e.Action, Words: Words(e.Action), Actor: e.Actor, Object: e.Object, Environment: e.Environment, Cluster: e.Cluster, Code: e.Code, Run: e.Run, Outcome: e.Outcome, Accepted: acceptedOf(e.Accepted), AcceptedSaid: AcceptedWords(acceptedOf(e.Accepted)), ApprovedPast: acceptedOf(e.ApprovedPast), ApprovedPastSaid: ApprovedPastWords(acceptedOf(e.ApprovedPast)), Note: e.Note, To: e.To, Gates: acceptedOf(e.Gates), GatesSaid: GatesWords(acceptedOf(e.Gates)), Verdict: cmp.Or(e.Verdict, VerdictUnknown), Tags: slices.Clone(e.Tags), Version: VersionOf(versionTags(e), e.Object),
 	}
 	ev.Label = ev.Version
 	return ev
+}
+
+// versionTags are the tags that name the version e is about: its own, else (a referrer, which carries none) its
+// subject's, so a signature or a decision about a version always names that version.
+func versionTags(e *ociindex.Entry) []string {
+	if len(e.Tags) > 0 {
+		return e.Tags
+	}
+	return e.SubjectTags
 }
 
 // acceptedOf is an AnnAccepted value (a JSON array, delivery.AcceptedAnnotation) as its list, nil for none; a value

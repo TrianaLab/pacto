@@ -2,9 +2,11 @@ package dashboard
 
 import (
 	"cmp"
+	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/facts"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/vuln"
@@ -20,6 +22,20 @@ type DecisionWarning struct {
 	Text     string   `json:"text" doc:"The warning, in words"`
 	Severity string   `json:"severity" enum:"critical,high,medium,low,unknown" doc:"The most severe open finding; unknown when Pacto cannot tell"`
 	IDs      []string `json:"ids,omitempty" maxItems:"16" doc:"The most severe open vulnerability ids, most severe first: the first one's CVE page is where the warning links"`
+	// Accept is the unknown a decision accepts for this warning: an unread vulnerability state no gate judges is an
+	// Unknown the person decides on, so it is one of the operation's accepts and the signed record names it
+	Accept *delivery.UnknownCheck `json:"accept,omitempty" doc:"The unknown an approve or accept-unknown accepts for this warning (delivery.AdvisoryUnknown): set when Pacto cannot tell the open vulnerabilities and no vulnerability gate judges the change, so the decision names it among its accepts; absent otherwise"`
+}
+
+// warningAccepts are the unknowns a decision accepts for ws (DecisionWarning.Accept), each once.
+func warningAccepts(ws []DecisionWarning) []delivery.UnknownCheck {
+	var out []delivery.UnknownCheck
+	for _, w := range ws {
+		if w.Accept != nil && !slices.Contains(out, *w.Accept) {
+			out = append(out, *w.Accept)
+		}
+	}
+	return out
 }
 
 // decisionWarnings is the one rule for the warnings a decision on a change to version serves (D9), from the fleet's
@@ -30,10 +46,17 @@ type DecisionWarning struct {
 // that reads "1 critical" never leaves a person to guess whether a gate stops it.
 func decisionWarnings(version string, rev *fleet.ContractRevision, gated bool) []DecisionWarning {
 	ws := advisories(version, rev)
-	if !gated {
-		for i := range ws {
-			ws[i].Text += ". No vulnerability gate judges this change, so it does not stop it: you decide whether that risk is acceptable"
+	if gated {
+		return ws
+	}
+	for i := range ws {
+		if ws[i].Severity == string(vuln.SeverityUnknown) {
+			// an Unknown the person decides on is accepted explicitly, in the list the record signs (W9 cold approver)
+			ws[i].Text += ". No vulnerability gate judges this change, so it does not stop it: approving it accepts this unknown"
+			ws[i].Accept = &delivery.AdvisoryUnknown
+			continue
 		}
+		ws[i].Text += ". No vulnerability gate judges this change, so it does not stop it: you decide whether that risk is acceptable"
 	}
 	return ws
 }

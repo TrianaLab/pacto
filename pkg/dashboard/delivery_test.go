@@ -1001,7 +1001,7 @@ func checkDecideFollowsThePromoter(t *testing.T, base string, f *fakeDelivery, d
 	}
 	// accept-unknown takes the same path to an Approval as approve and reject.
 	f.ops[0].Status.Plan.Floor.Decision = delivery.AcceptUnknown
-	if code, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "accept-unknown"}); code != http.StatusCreated ||
+	if code, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]any{"decision": "accept-unknown", "accepts": []delivery.UnknownCheck{delivery.AdvisoryUnknown}}); code != http.StatusCreated ||
 		f.approved[1] != "prod/held=accept-unknown" {
 		t.Fatalf("accept-unknown reaches the Approval as the person's decision: %d %v %v", code, out, f.approved)
 	}
@@ -1021,9 +1021,14 @@ func TestDecide(t *testing.T) {
 	f := &fakeDelivery{caller: person("acme:team-checkout"), ops: []delivery.OperationObject{operation("prod", "held", "payments", held("team-checkout"))},
 		stages: []delivery.StageObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments"}}}}
 	decide := func(base string) (int, map[string]any) {
-		return call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "approve", "note": "ok"})
+		// the advisory unknown its warning asks: the fleet holds no revision of the version, so Pacto cannot tell its vulnerabilities
+		return call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]any{"decision": "approve", "note": "ok", "accepts": []delivery.UnknownCheck{delivery.AdvisoryUnknown}})
 	}
 	base := startDelivery(t, f, a.auth(false, true), true, nil)
+	// W9 cold approver: an approval that leaves out the unknown its warning asks is refused, never recorded
+	if code, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "approve", "note": "ok"}); code != http.StatusForbidden || out["code"] != string(refusal.UnknownsNotAccepted) || len(f.approved) != 0 {
+		t.Fatalf("an approval that does not accept the advisory unknown: %d %v", code, out)
+	}
 	if code, out := decide(base); code != http.StatusCreated || out["approval"] != "held-x" || f.approved[0] != "prod/held=approve" {
 		t.Fatalf("a fresh member of the named team decides: %d %v", code, out)
 	}
@@ -1886,7 +1891,7 @@ func TestDecideSaysRecorderSigns(t *testing.T) {
 		stages: []delivery.StageObject{{Metadata: delivery.ObjectMeta{Namespace: "prod", Name: "payments"}}}}
 	base := startDelivery(t, f, a.auth(false, true), true, nil)
 	decide := func() map[string]any {
-		_, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "approve"})
+		_, out := call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]any{"decision": "approve", "accepts": []delivery.UnknownCheck{delivery.AdvisoryUnknown}})
 		return out
 	}
 	if out := decide(); out["signing"] != nil {

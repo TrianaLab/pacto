@@ -150,7 +150,7 @@ type demoDelivery struct {
 	// fleet is the snapshot the dashboard serves (nil: none yet): the promoter projects a change onto the same graph the
 	// Who breaks page reads, so an impact check never passes over consumers that page says it cannot judge
 	fleet func() *fleet.FleetSnapshot
-	// decided is told of each decision a person makes in the dashboard, under
+	// decided is told of each decision a person signs (decide), under
 	// the lock; the story world (source_story.go) records it.
 	decided func(o *delivery.OperationObject, by string, decision delivery.Decision) error
 	// proposed records who asked for an operation, as decided records who decided it
@@ -1827,13 +1827,7 @@ func (d *demoDelivery) Approve(_ context.Context, ns, name string, decision deli
 		return "", dashboard.Refuse(http.StatusConflict, refusal.NotHeld, "The operation "+name+" is not waiting for a decision")
 	}
 	c := d.caller()
-	approval := d.decide(o, c, decision, note, "recorder", accepts)
-	if d.decided != nil {
-		if err := d.decided(o, c.User, decision); err != nil {
-			return "", err
-		}
-	}
-	return approval, nil
+	return d.decide(o, c, decision, note, "recorder", accepts), nil
 }
 
 // decide records c's decision on the held o and acts on it: what the
@@ -1856,6 +1850,12 @@ func (d *demoDelivery) decide(o *delivery.OperationObject, c delivery.Caller, de
 		rec.Signer.OnBehalfOf = &delivery.ApprovalBehalf{User: c.User, Verified: "admission"}
 	}
 	delivery.TakeApproval(o, rec)
+	// every signed decision leaves its one record in the Audit log here, as the recorder indexes the approval record it
+	// signs (approve, reject, accept-unknown, an approval past a failure alike), from the status it was signed against:
+	// before the promoter acts on it, so the gates it names are the ones the person saw (W9 cold approver)
+	if d.decided != nil {
+		_ = d.decided(o, c.User, decision) // the demo store never fails a write
+	}
 	var owners []string
 	if o.Status.Plan != nil {
 		owners = o.Status.Plan.Floor.Owners

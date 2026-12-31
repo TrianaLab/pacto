@@ -4,10 +4,12 @@ import { openPort, view, api, noErrors } from './vulnPort';
 // W9 (B5, D9): a decision draws the server's judgement and nothing of its own. On a held change of the demo, the served
 // warnings (an advisory on the open vulnerabilities of the version it moves to, or that Pacto cannot tell them) come first,
 // right under the header; Approve's confirm step lists exactly the gates the step evaluation serves with accept, each an
-// Unknown (a Fail or a Not applicable gate never asks); and the page says who the decision will be signed as.
+// Unknown (a Fail or a Not applicable gate never asks), and every other unknown the operation serves; and the page says
+// who the decision will be signed as.
 test.describe.configure({ timeout: 180_000 });
 
-type Gate = { type: string; name?: string; verdict: string; accept?: boolean };
+type Unknown = { gate?: string; check: string };
+type Gate = { type: string; name?: string; verdict: string; accept?: boolean; accepts?: Unknown[] };
 type Held = { namespace: string; name: string; readOnly?: boolean };
 
 test('a decision draws its served warnings first and accepts only the served unknowns', async ({ page }) => {
@@ -38,7 +40,11 @@ test('a decision draws its served warnings first and accepts only the served unk
     await approve.click();
     await page.locator('[data-confirm]').waitFor({ timeout: 30_000 });
     const asked = await page.locator('[data-accept-gate]').evaluateAll((xs) => xs.map((x) => (x as HTMLElement).dataset.acceptGate));
-    expect(asked.sort()).toEqual(served.filter((g) => g.accept).map((g) => g.name || g.type).sort());
+    // and a row of its own for every other unknown the operation serves (a check no gate draws, the advisory unknown of an
+    // unread vulnerability state): what is ticked is every unknown the record signs
+    const drawn = served.filter((g) => g.accept).flatMap((g) => g.accepts ?? []);
+    const rest = ((op.accepts ?? []) as Unknown[]).filter((u) => !drawn.some((x) => (x.gate ?? '') === (u.gate ?? '') && x.check === u.check)).map((u) => `unknown:${u.gate ?? ''}/${u.check}`);
+    expect(asked.sort()).toEqual([...served.filter((g) => g.accept).map((g) => g.name || g.type), ...rest].sort());
   }
   noErrors(errs);
 });

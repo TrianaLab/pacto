@@ -365,8 +365,8 @@ func TestStoryVisitorApprovesProduction(t *testing.T) {
 		t.Fatal(err)
 	}
 	prod := storyProvisions(t, w)[story.Prod]
-	if code := call(t, h, "POST", "/api/delivery/operations/"+story.Prod+"/"+prod.Metadata.Name+"/decision", `{"decision":"approve"}`, nil); code != 201 {
-		t.Fatalf("alice's approval: %d", code)
+	if url := "/api/delivery/operations/" + story.Prod + "/" + prod.Metadata.Name + "/decision"; call(t, h, "POST", url, withAccepts(t, h, url, `{"decision":"approve"}`), nil) != 201 {
+		t.Fatal("alice's approval refused")
 	}
 	if o := storyProvisions(t, w)[story.Prod]; o.Status.Phase != delivery.PhaseConcluded || o.Status.Outcome != delivery.Succeeded {
 		t.Errorf("approved production provision %s %s", o.Status.Phase, o.Status.Outcome)

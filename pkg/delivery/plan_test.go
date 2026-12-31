@@ -401,7 +401,7 @@ func TestPlanUnreconciledConsumerMakesTheGraphPartial(t *testing.T) {
 	var raw PactoView
 	raw.Metadata.Namespace, raw.Metadata.Name = "prod", "fresh"
 	p := planWith(t, promote(dA, dB), StageStatus{Pointer: dA, Verified: []string{dA}}, from, to, raw)
-	if v := verdict(t, p, GateImpact); v.Result != Unknown || !strings.Contains(v.Message, "PACTO_NOT_RECONCILED") {
+	if v := verdict(t, p, GateImpact); v.Result != Unknown || !strings.Contains(v.Citation["limitations"], "PACTO_NOT_RECONCILED") || !strings.Contains(v.Message, limitationWords["PACTO_NOT_RECONCILED"]) {
 		t.Fatalf("an unreconciled Pacto must make impact Unknown: %+v", v)
 	}
 }
@@ -1168,7 +1168,7 @@ func TestImpactGateConfigRefConsumerDeclaredOnly(t *testing.T) {
 // consume it at a revision Pacto cannot tell, so the impact answer is partial.
 func TestImpactGateUnresolvedConfigRef(t *testing.T) {
 	p := configRefPlan(t, false)
-	if v := verdict(t, p, GateImpact); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Message, "CONFIG_REF_CONSUMERS_UNRESOLVED") {
+	if v := verdict(t, p, GateImpact); v.Result != Unknown || p.Floor.Decision != AcceptUnknown || !strings.Contains(v.Citation["limitations"], "CONFIG_REF_CONSUMERS_UNRESOLVED") {
 		t.Fatalf("an unresolved configuration reference must make the gate unverified: %+v", p)
 	}
 }
@@ -1478,5 +1478,34 @@ func TestIntentDigestUnchangedWithoutSource(t *testing.T) {
 	const want = "sha256:76b6021a81793178f9f92e1b2b67d05aa0c5eee38d5aa2cdcde87f06fcdfd153"
 	if got := IntentDigest(s, StageSpec{Service: ServiceRef{Name: "payments"}, Environment: "production"}); got != want {
 		t.Fatalf("source-less digest %s, want %s", got, want)
+	}
+}
+
+// TestPartialGraphSaidReadsBack (W9 cold approver): the impact gate's doubt about a partial graph names what it could
+// not check in plain words, never a limitation code, and the codes read back from the question it asks, so the
+// operator's replan of an unreconciled hold reads the one wording (PartialGraphCodes).
+func TestPartialGraphSaidReadsBack(t *testing.T) {
+	codes := make([]string, 0, len(limitationWords)+1)
+	for c := range limitationWords {
+		codes = append(codes, c)
+	}
+	slices.Sort(codes)
+	codes = append(codes, "SOME_NEW_CODE")
+	var ls []fleet.Limitation
+	for _, c := range codes {
+		ls = append(ls, fleet.Limitation{Code: c})
+	}
+	said := PartialGraphSaid(ls)
+	for c := range limitationWords {
+		if strings.Contains(said, c) {
+			t.Fatalf("the doubt names the code %s: %s", c, said)
+		}
+	}
+	got, ok := PartialGraphCodes("Pacto cannot see enough to clear payments 1.1.0: " + said + ". Accept the unknown? Asked of: team-payments")
+	if !ok || !slices.Equal(got, codes) {
+		t.Fatalf("read back %v (%v), want %v", got, ok, codes)
+	}
+	if _, ok := PartialGraphCodes("Pacto cannot see enough to clear payments 1.1.0: " + said + "; ledger has no usable compatibility range. Accept the unknown?"); ok {
+		t.Fatal("a question with another doubt beside the partial graph reads back as only the partial graph")
 	}
 }

@@ -131,7 +131,9 @@ func historyDigest(service string, n int) string {
 	return sha("history " + service + " " + strconv.Itoa(n))
 }
 
-func historyRevision(service string, n int) StatsRevision {
+// HistoryRevision is synthetic history revision n of service: the version, contract digest and artifact the run records
+// of the history before the window name.
+func HistoryRevision(service string, n int) StatsRevision {
 	return StatsRevision{Version: fmt.Sprintf("0.%d.0", n), Digest: historyDigest(service, n),
 		Artifact: sha("history manifests " + service + " " + strconv.Itoa(n))}
 }
@@ -150,7 +152,7 @@ func (s StatsService) revision(i int, history bool) (StatsRevision, error) {
 	case i < -1 || (!history && i >= len(s.Revisions)):
 		return StatsRevision{}, fmt.Errorf("%s has no revision %d", s.Name, i)
 	case history:
-		return historyRevision(s.Name, i), nil
+		return HistoryRevision(s.Name, i), nil
 	}
 	return s.Revisions[i], nil
 }
@@ -453,6 +455,13 @@ func rollback(at time.Duration, service, stage string, from, to int) StatsEvent 
 	return operation(at, delivery.TypeRollback, service, stage, from, to, delivery.Succeeded, delivery.Verified, Promoter)
 }
 
+// versioned is e moving its service to the history revision it names (HistoryRevision) for a service the story keeps
+// no contracts of: a promote a person approved always names the version it moved to, so its approval does too.
+func versioned(e StatsEvent) StatsEvent {
+	e.History = true
+	return e
+}
+
 func held(e StatsEvent, d time.Duration, by Persona) StatsEvent {
 	e.Held, e.Actor = d, by
 	return e
@@ -523,8 +532,8 @@ func storyEvents() []StatsEvent {
 		operation(ago(9, 10), delivery.TypeFreeze, "audit-log", Prod, -1, -1, delivery.Succeeded, "", Alice),
 		// receipts' Stages, which Pacto created, hold every promote for a person
 		// until its service-wide raise: alice approves one in test, then in prod.
-		held(promote(ago(9, 8), "receipts", Test, -1, -1), 20*time.Minute, Alice),
-		held(promote(ago(9, 6), "receipts", Prod, -1, -1), 20*time.Minute, Alice),
+		held(versioned(promote(ago(9, 8), "receipts", Test, -1, 0)), 20*time.Minute, Alice),
+		held(versioned(promote(ago(9, 6), "receipts", Prod, -1, 0)), 20*time.Minute, Alice),
 		// search-indexer climbs its regions with no person on any step.
 		promote(ago(9, 5), "search-indexer", Test, -1, -1),
 		promote(ago(9, 4), "search-indexer", "prod-eu", -1, -1),
@@ -535,7 +544,7 @@ func storyEvents() []StatsEvent {
 		promote(ago(9, 2), "shipping-rates", "shipping-eu", -1, -1),
 		promote(ago(9, 1), "shipping-rates", "shipping-us", -1, -1),
 		promote(ago(8, 21), "carrier-gateway", Test, -1, -1),
-		held(promote(ago(8, 20), "carrier-gateway", Prod, -1, -1), 30*time.Minute, Alice),
+		held(versioned(promote(ago(8, 20), "carrier-gateway", Prod, -1, 0)), 30*time.Minute, Alice),
 		// fraud publishes for the first time.
 		publishRun(ago(8, 10), "fraud", -1, 0),
 		promote(ago(8, 8), "fraud", Test, -1, 0),

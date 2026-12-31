@@ -15,7 +15,7 @@ func tokenDecide(t *testing.T, f *fakeDelivery) (int, map[string]any) {
 	au := (&authed{state: AuthState{SignedIn: true, Method: "token", User: f.caller.User}}).auth(false, false)
 	au.TokenLogin = true
 	base := startDelivery(t, f, au, true, nil)
-	return call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]string{"decision": "approve"})
+	return call(t, http.MethodPost, base+"/api/delivery/operations/prod/held/decision", map[string]any{"decision": "approve", "accepts": []delivery.UnknownCheck{delivery.AdvisoryUnknown}})
 }
 
 func TestDecideTokenSessionPersonApproves(t *testing.T) {

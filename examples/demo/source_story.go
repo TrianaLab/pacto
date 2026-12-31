@@ -137,10 +137,10 @@ func (w *storyWorld) dataRecord(o *delivery.OperationObject, by, verb, tag strin
 // names the service, the version and the environment; the story's
 // production provision its approval. The caller holds the delivery lock.
 func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
-	if o.Spec.Type == delivery.TypePromote && (decision == delivery.Approve || decision == delivery.Reject) {
+	if o.Spec.Type == delivery.TypePromote {
 		return w.promoteDecided(o, by, decision)
 	}
-	if done := map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected"}[decision]; done != "" {
+	if done := map[delivery.Decision]string{delivery.Approve: "approved", delivery.AcceptUnknown: "approved", delivery.Reject: "rejected"}[decision]; done != "" {
 		if err := w.dataRecord(o, by, done, done); err != nil {
 			return err
 		}
@@ -153,7 +153,7 @@ func (w *storyWorld) decided(o *delivery.OperationObject, by string, decision de
 	return err
 }
 
-// promoteDecided records a promotion's Approve or Reject: "alice approved
+// promoteDecided records a promotion's decision (approve, reject or accept-unknown): "alice approved
 // payments-service 2.2.0 · prod", tagged by the version in a repository of
 // the environment's decisions about the service.
 func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, decision delivery.Decision) error {
@@ -166,10 +166,8 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 			ver = r.Bundle.Contract.Service.Version
 		}
 	}
-	action := "approved"
-	if decision == delivery.Reject {
-		action = "rejected"
-	}
+	// the demo's past tense of the record's decision; an accepted unknown keeps the recorder's own spelling
+	action := cmp.Or(map[delivery.Decision]string{delivery.Approve: "approved", delivery.Reject: "rejected"}[decision], string(decision))
 	path := storyAuditRegistry + "decisions/" + env + "/" + svc
 	// a tagged record, never a referrer of the version: the decisions repository holds no artifact of the service, so a
 	// subject there would read as dangling (the version is in the tag and the object)
@@ -182,7 +180,8 @@ func (w *storyWorld) promoteDecided(o *delivery.OperationObject, by string, deci
 			d.Annotations[k] = v
 		}
 	}
-	return w.audit.append(path, ver, d, auditlog.VerdictVerified)
+	// one tag per decision (a reject and a later approval of one version are two records), led by the version
+	return w.audit.append(path, ver+"-"+action+"-"+o.Metadata.Name, d, auditlog.VerdictVerified)
 }
 
 // signedAnnotations are the index annotations of the approval record by's decision on o leaves (the newest of theirs

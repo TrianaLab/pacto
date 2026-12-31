@@ -309,11 +309,11 @@ func prodWaits(recs []runrecord.Record) int {
 	return n
 }
 
-// runApprovals is how many approvals among events a run record's wait wrote (a run- tag).
+// runApprovals is how many approvals among events a run record's wait wrote (it names the run).
 func runApprovals(events []auditlog.Event) int {
 	n := 0
 	for _, e := range events {
-		if e.Action == "approved" && slices.ContainsFunc(e.Tags, func(t string) bool { return strings.HasPrefix(t, "run-") }) {
+		if e.Action == "approved" && e.Run != "" {
 			n++
 		}
 	}

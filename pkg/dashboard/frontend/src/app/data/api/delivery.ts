@@ -863,7 +863,7 @@ export async function decisionPlan(id: string, read = api.deliveryOperation): Pr
   // from the same reads the decision page draws them from (changeSaid, afterSaid, the served signAs)
   const h = held.find((x) => x.namespace === p.ns && x.name === p.name), env = h ? envOfHeld(h) : '';
   const { changeSaid, afterSaid } = await import('./decision.ts');
-  const change = changeSaid(op?.operation, op?.versions, h?.service || h?.stage || '', env);
+  const change = changeSaid(op?.operation, op?.versions, h?.service || h?.stage || '', env, op?.promoted);
   const after = p.verb === 'hold' ? '' : afterSaid(await readStepOf(p.ns, p.name).catch(() => null), env);
   return { ...sp, ...(warnings.length ? { warnings } : {}), ...(accepts.length ? { accepts } : {}), ...(change ? { change } : {}), ...(after ? { after } : {}), ...(op?.signAs ? { signAs: op.signAs } : {}) };
 }

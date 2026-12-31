@@ -42,6 +42,12 @@ func TestCountedApprovalNamesExactlyItsUnknowns(t *testing.T) {
 				continue // refused for another reason (an accept-unknown where approval is asked)
 			}
 			counted++
+			// the advisory unknown (an unread vulnerability state the dashboard asks about) is accepted beside the floor's
+			// unknowns and never required; a reject accepts nothing, so it refuses it
+			a.Accepts = append(oracleWant(p.Floor.Unknowns, d), AdvisoryUnknown)
+			if code, why := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed); (d == Reject) != (code == refusal.NotAnUnknown) || d != Reject && code != "" {
+				t.Fatalf("seed %d %s: accepting the advisory unknown beside %v read %q (%s)", seed, d, p.Floor.Unknowns, code, why)
+			}
 			a.Accepts = randomAccepts(r, p.Floor.Unknowns, others)
 			code, why := ApprovalRefusal(spec, st, "u1", a, at, ClassPolicy{}, 0, allowed)
 			wantSet := oracleWant(p.Floor.Unknowns, d)

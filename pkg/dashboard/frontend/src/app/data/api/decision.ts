@@ -134,7 +134,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
   // cold test 16 C3: put there by the person who approved the change that put it there, else by who proposed it; while this
   // change still moves, what runs is not settled, so the fact says it arrives (the page's line leaves it out)
   const blamedBy = (() => { const c = blame?.change; const ap = [...new Set((c?.approvals ?? []).filter((a) => a.decision === 'approve').map((a) => actorWord(a.by)))].join(', '); return ap ? `approved by ${ap}` : c?.actor ? `put there by ${actorWord(c.actor)}` : ''; })();
-  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? REV_UNNAMED : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}`]);
+  if (blame) facts.push(['Running now', st === 'moving' ? `${ver || 'this version'} is arriving, ${approver ? `approved by ${approver}` : 'not verified yet'}` : `${row?.version || A.versions?.[blame.digest] || (blame.digest ? REV_UNNAMED : '') || wordOf('blame.completeness', blame.completeness, 'nothing yet')}${blamedBy ? ', ' + blamedBy : ''}${!blame.digest ? promotedSaid(A.promoted) : ''}`]);
   const refusal = waiting && !may.has('approve') && !may.has('accept-unknown') ? A.decisionRefusal || '' : '';
   // R5-22/R5-31: why you may not decide is said once, in words (whyYou below), never again as a fact holding its code
   // W9: who a decision offered here is signed as is the served signAs, drawn by the primary action (one fact, one place)
@@ -184,7 +184,7 @@ export function decisionOf(A: DeliveryOperation, M: DlvModel, env: Env, blame: D
     facts, checks, whyYou, refusal, acts, deciders: teams, withdraw: may.has('cancel') ? `withdraw:${key}` : '', withdrawn: gone, phase: waiting ? s.phase : s.outcome || 'Running' || '', by: s.actorClass === 'controller' || /:pacto-operator-delivery$/.test(op.spec.actor.user) ? 'pacto' : '', op, ...(waiting && !mayDecide && !raise ? { asked: { teams, line: rule, me: refusal === 'OwnChange' ? op.spec.actor.user : '' } } : {}),
     ...(/\/promote$/.test(type) ? { move: { namespace: ns, name, service: svc, stage, to: plan?.to || s.pointer?.after || op.spec.params?.to, from: plan?.from || s.pointer?.before || op.spec.params?.from, toVersion: ver, fromVersion: from || undefined } } : {}),
     warnings: A.warnings ?? [], ...(waiting && A.signAs && !dd ? { signAs: A.signAs } : {}),
-    after: waiting && !d2 ? afterSaid(more.step, where0) : '', change: d2 ? null : changeSaid(op, A.versions, svc, where0),
+    after: waiting && !d2 ? afterSaid(more.step, where0) : '', change: d2 ? null : changeSaid(op, A.versions, svc, where0, A.promoted),
   };
 }
 // handoverOf: a done step hands over to the next one (cold test 4 C2): the waiting decision of the same service and version
@@ -378,7 +378,10 @@ export const afterSaid = (s: StepEvaluation | null | undefined, env: string): st
 // to compare it: "payments-webhooks 1.7.0 → 1.8.0: Non-breaking: 1 contract change" with the change page that reads who
 // breaks, or that nothing Pacto reads runs there to compare it with. versions: the operation's served digest names. null
 // for an operation that moves no version
-export function changeSaid(op: DeliveryOperation['operation'] | null | undefined, versions: Record<string, string> | null | undefined, svc: string, env: string): { said: string; href: string } | null {
+// W9 cold approver M2: with nothing Pacto reads running there, the last promotion the Audit log records (the served
+// promoted) is what the change is compared with, never 'the first version'
+export const promotedSaid = (p: DeliveryOperation['promoted']): string => (p?.version ? `; the Audit log last records ${p.version} promoted here, ${localStamp(p.at)}` : '');
+export function changeSaid(op: DeliveryOperation['operation'] | null | undefined, versions: Record<string, string> | null | undefined, svc: string, env: string, promoted?: DeliveryOperation['promoted']): { said: string; href: string } | null {
   if (!op || !/\/promote$/.test(op.spec.type)) return null;
   const plan = op.status.plan;
   const from = (plan?.from && versions?.[plan.from]) || '', to = plan?.toVersion || (plan?.to && versions?.[plan.to]) || '';
@@ -386,5 +389,7 @@ export function changeSaid(op: DeliveryOperation['operation'] | null | undefined
   const diff = (plan?.verdicts ?? []).find((v) => v.gate === 'pacto.diff')?.message ?? '';
   const said = diff.replace(/sha256:[0-9a-f]{6,}…?/g, to);
   if (from && from !== to) return { said: `${svc} ${from} → ${to}${said ? `: ${said}` : ''}`, href: compareHref(svc, from, to) };
+  const last = promoted?.version ?? '';
+  if (!from && last && last !== to) return { said: `${svc} ${last} → ${to}: Pacto reads nothing running in ${env}, so this compares with ${last}, the last version the Audit log records as promoted there (${localStamp(promoted!.at)})`, href: compareHref(svc, last, to) };
   return { said: `${svc} ${to} would be the first version Pacto reads running in ${env}, so there is no running version to compare it with: the impact check judges it against who calls it instead`, href: '' };
 }

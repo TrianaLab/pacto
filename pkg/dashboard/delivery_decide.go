@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
+	"strings"
 
 	"github.com/trianalab/pacto/v5/pkg/delivery"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
@@ -162,6 +164,21 @@ func (s *Server) deliveryDecide(ctx context.Context, in *decideInput) (*decideOu
 			status = http.StatusUnauthorized
 		}
 		return nil, Refuse(status, code, why)
+	}
+	// the unknowns a warning asks (an unread vulnerability state no gate judges) are the dashboard's to ask: the promoter
+	// cannot read them, so this write refuses a decision that leaves one out, as the promoter refuses one that leaves
+	// out a floor unknown (the one list: decisionAccepts)
+	if in.Body.Decision != delivery.Reject {
+		ws := s.operationWarnings(ctx, op, s.stageLabels(ctx, api, in.Namespace, op.Spec.Stage, op.Spec.Params.To))
+		var missing []string
+		for _, u := range warningAccepts(ws) {
+			if !slices.Contains(in.Body.Accepts, u) {
+				missing = append(missing, u.String())
+			}
+		}
+		if len(missing) > 0 {
+			return nil, Refuse(http.StatusForbidden, refusal.UnknownsNotAccepted, "it does not name the unknowns it accepts: "+strings.Join(missing, ", ")+"; name each one (--accept-unknown)")
+		}
 	}
 	name, err := api.Approve(ctx, in.Namespace, in.Name, in.Body.Decision, in.Body.Note, in.Body.Accepts)
 	if err != nil {

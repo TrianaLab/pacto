@@ -171,17 +171,45 @@ func ApprovedPastWords(past []string) string {
 	return "approving past the " + words.Plural(len(past), "failure", "failures") + " " + checksSaid(past)
 }
 
-// GatesWords are the gates an approval names as signed (Event.Gates, gate/check=Result each), one line each in the
-// words a row's details read: "the impact check gate (pacto.impact): Pass"; nil for none.
+// GatesWords are the gates an approval names as signed (Event.Gates, gate/check=Result each), one line per gate as the
+// decision page lists them: each step gate once, by its one label (delivery.StepGateLabel, so two checks filed under one
+// gate never read as two gates of one name), with the worst result of its checks and, when it ran more than one, each
+// check's own: "The impact check gate: Unknown (pacto.diff Pass, pacto.impact Unknown)". A pre-gate every promote runs
+// and no step draws (no gate: pacto.published, pacto.applier) is no gate a person decides on, so it is left out; nil
+// for none.
 func GatesWords(gates []string) []string {
-	var out []string
+	type row struct {
+		label, worst string
+		checks       []string
+	}
+	var rows []*row
+	by := map[string]*row{}
 	for _, g := range gates {
 		name, result, _ := strings.Cut(g, "=")
-		said := strings.TrimPrefix(checksSaid([]string{name}), "of ")
-		if rest, ok := strings.CutPrefix(said, "the "); ok {
-			said = "The " + rest
+		gate, check, filed := strings.Cut(name, "/")
+		if !filed || gate == "" {
+			continue
 		}
-		out = append(out, said+": "+result)
+		label := delivery.StepGateLabel(gate)
+		r := by[label]
+		if r == nil {
+			r = &row{label: label, worst: result}
+			by[label] = r
+			rows = append(rows, r)
+		}
+		r.worst = string(delivery.Worst([]delivery.Verdict{{Result: delivery.Result(r.worst)}, {Result: delivery.Result(result)}}))
+		r.checks = append(r.checks, check+" "+result)
+	}
+	var out []string
+	for _, r := range rows {
+		said := "The" + strings.TrimPrefix(r.label, "the") + ": " + r.worst
+		if len(r.checks) == 1 {
+			c, _, _ := strings.Cut(r.checks[0], " ")
+			said = "The" + strings.TrimPrefix(r.label, "the") + " (" + c + "): " + r.worst
+		} else {
+			said += " (" + strings.Join(r.checks, ", ") + ")"
+		}
+		out = append(out, said)
 	}
 	return out
 }

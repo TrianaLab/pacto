@@ -10,7 +10,6 @@ package delivery
 import (
 	"context"
 	"reflect"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -175,11 +174,6 @@ func staleRefusal(s delivery.Shadow, st delivery.StageStatus, reconciled bool) b
 	return false
 }
 
-// heldPartial matches the impact gate's question (pkg/delivery impactGate)
-// when a partial graph is all it could not see, and captures the codes that
-// made it partial: any other doubt is joined to it with "; ".
-var heldPartial = regexp.MustCompile(`^Pacto cannot see enough to clear [^:;]*: the operational graph is partial \(([A-Z_, ]+)\)\. Accept the unknown\?`)
-
 // unreconciledCodes are the limitations an unreconciled Pacto leaves: its own,
 // the source it makes partial and the observed evidence absent that a partial
 // graph lists beside them (it does not make the graph partial on its own).
@@ -188,11 +182,11 @@ var unreconciledCodes = []string{"PACTO_NOT_RECONCILED", fleet.LimitationSourceP
 // heldUnreconciled says s is held only because a Pacto had no reconciled
 // contract when it was planned.
 func heldUnreconciled(s delivery.Shadow) bool {
-	m := heldPartial.FindStringSubmatch(s.Question)
-	if s.Predicted != delivery.PredictHeld || s.Decision != delivery.AcceptUnknown || m == nil {
+	// the impact gate's question when a partial graph is all it could not see, read back by its one wording
+	codes, partial := delivery.PartialGraphCodes(s.Question)
+	if s.Predicted != delivery.PredictHeld || s.Decision != delivery.AcceptUnknown || !partial {
 		return false
 	}
-	codes := strings.Split(m[1], ", ")
 	return slices.Contains(codes, unreconciledCodes[0]) &&
 		!slices.ContainsFunc(codes, func(c string) bool { return !slices.Contains(unreconciledCodes, c) })
 }

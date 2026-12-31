@@ -573,7 +573,7 @@ func judgeGates(gates []SegmentGate, j gateJudgement) []StepGateResult {
 	// a change held for a person on a step whose level lets changes go on their own (a gate it failed made a person
 	// necessary), or one a person decided, lists the person's gate, so a recorded approval is never left out
 	n := len(gates)
-	if (j.asked || d.approved != nil || d.rejected != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
+	if (j.asked || d.approved != nil || d.rejected != nil || d.accepted != nil) && !slices.ContainsFunc(gates, func(g SegmentGate) bool { return g.Type == GateTypePerson }) {
 		gates = append(slices.Clip(gates), SegmentGate{Type: GateTypePerson, Rule: "A person approves: this change needs one"})
 	}
 	// a gate block the platform map lists on the step judged the change (D8: the step's block and the Stage's own gate of
@@ -783,7 +783,10 @@ func measure(r *StepGateResult, v delivery.Verdict) {
 }
 
 // personResult judges a person's gate from the decisions recorded and whether
-// a person is asked now; false when neither says.
+// a person is asked now; false when neither says. A person who accepted the
+// change's unknowns answered its gate as an approval does: every signed
+// decision but a reject passes it (W9 cold approver: a header that says
+// approved never sits over an Approval gate that says not run).
 func personResult(r *StepGateResult, d decided, j gateJudgement) bool {
 	switch {
 	case d.approved != nil && j.asked && len(j.owners) > 1 && len(j.approvedT) < len(j.owners):
@@ -793,6 +796,8 @@ func personResult(r *StepGateResult, d decided, j gateJudgement) bool {
 		r.Reason = "Approved by " + d.approved.By + " (" + strconv.Itoa(len(j.approvedT)) + " of " + words.Count(len(j.owners), "team", "teams") + "); waits for a person" + teamsSaid(left)
 	case d.approved != nil:
 		r.Result, r.By, r.At, r.Reason = StepPass, d.approved.By, d.approved.At, "Approved by "+d.approved.By
+	case d.accepted != nil && d.rejected == nil:
+		r.Result, r.By, r.At, r.Reason = StepPass, d.accepted.By, d.accepted.At, "Approved by "+d.accepted.By+", accepting the unknowns"
 	case d.rejected != nil:
 		r.Result, r.By, r.At, r.Reason = StepFail, d.rejected.By, d.rejected.At, "Rejected by "+d.rejected.By+whySaid(d.rejected.Note)
 	case j.asked:

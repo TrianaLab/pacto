@@ -320,7 +320,7 @@ func TestOrderOnAFirstVersionAndAPartialGraph(t *testing.T) {
 	ghost.Metadata.Namespace, ghost.Metadata.Name = "prod", "ghost"
 	partial := append(slices.Clone(pactos), ghost)
 	p = orderPlan(t, in, partial, Revision{}, payments3)
-	if len(p.Order.Unknown) != 1 || !strings.Contains(p.Order.Unknown[0], "PACTO_NOT_RECONCILED") {
+	if len(p.Order.Unknown) != 1 || !strings.Contains(p.Order.Unknown[0], limitationWords["PACTO_NOT_RECONCILED"]) {
 		t.Fatalf("partial graph: %v", p.Order.Unknown)
 	}
 	if m := onlyMove(t, p); m.Candidate != nil || !strings.Contains(m.Unknown, "the operational graph is partial") {
