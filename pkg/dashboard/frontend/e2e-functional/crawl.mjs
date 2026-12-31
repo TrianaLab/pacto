@@ -25,7 +25,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import * as yaml from 'js-yaml';
-import { lint, hrefLint, siblingGaps } from './copy-lint.mjs';
+import { lint, hrefLint, siblingGaps, hrefNames } from './copy-lint.mjs';
 import { dropNotInChart } from './chart-scope.mjs';
 import { UNREACHABLE } from './overlay.mjs';
 import { jobContext } from './serve-mem.mjs';
@@ -79,11 +79,11 @@ const PAGE_LIB = () => {
     while (e && e !== document.body && parts.length < 5) { let s = e.tagName.toLowerCase(); if (e.id && !/^(dd|svelte-)\d/.test(e.id)) { parts.unshift('#' + CSS.escape(e.id)); break; } const cl = [...e.classList].filter((c) => !/^svelte-/.test(c)).slice(0, 2); if (cl.length) s += '.' + cl.map((c) => CSS.escape(c)).join('.'); const sib = e.parentElement ? [...e.parentElement.children].filter((c) => c.tagName === e.tagName) : []; if (sib.length > 1) s += `:nth-of-type(${sib.indexOf(e) + 1})`; parts.unshift(s); e = e.parentElement; }
     return parts.join(' > ');
   };
-  // the entity names on the page (path segments of its links, never the section an open= query names, and the name a service or external link reads when its
+  // the entity names on the page (its links' hrefNames, copy-lint.mjs: path segments, never a query key or value, and the name a service or external link reads when its
   // address names it by another key, as an inferred workload's) become * in a label, so "Details of postgresql" on the
   // baseline and "Details of messaging" on the demo are the same control; digits go too (counts, dates). Only the links of
   // the visible view and its overlays count: the baseline keeps every other view in the DOM, the build does not
-  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const seg of a.getAttribute('href').slice(2).replace(/([?&])open=[^&]*/g, '$1').split(/[/?&=]/)) if (seg.length > 2 && !/^(services|offerings|golden-paths|owners|teams|people|clusters|domains|externals|targets|stages|delivery|sources|audit|settings|build|metrics|feed|changes|repositories|vulnerabilities|contract|create|step|tab|new|open|v)$/.test(seg)) s.add(decodeURIComponent(seg)); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
+  const names = () => { const s = new Set(); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/"]')])) for (const n of window.__hrefNames(a.getAttribute('href'))) s.add(n); for (const a of scope().flatMap((r) => [...r.querySelectorAll('a[href^="#/services/"], a[href^="#/externals/"]')])) { const t = a.textContent.trim(); if (t.length > 2 && /^[a-z0-9][a-z0-9.-]*$/.test(t)) s.add(t); } return [...s].sort((a, b) => b.length - a.length); };
   // a name drawn twice in a row (an SVG node's text and its <title>) is still one name
   const norm = (l, N) => { let o = l; for (const n of N) if (o.includes(n)) { const e = n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); o = o.replace(new RegExp('(?<![\\w-])' + e + '(?:' + e + ')?(?![\\w-])', 'g'), '*'); } return o.replace(/\d[\d.,:%]*/g, '#').replace(/\b[a-z0-9]+(?:[-.@/][a-z0-9]+)+\b/gi, '*').slice(0, 48); };
   // the demo's simulated sign-in is the identity provider's page, never an overlay of the dashboard (see vis), whether it is
@@ -387,7 +387,7 @@ const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
-    jobContext(ctx); await ctx.addInitScript(PAGE_LIB);
+    jobContext(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames};`); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
     // commitOnLeave): the demo's kept writes are dropped before boot.js reads them, on the loads that ask (crawlseed=1)
     await ctx.addInitScript(() => { if (location.search.includes('crawlseed=1')) try { localStorage.removeItem('pacto.demo.writes'); } catch { /* no storage */ } });

@@ -27,8 +27,11 @@ for (const f of files) for (const x of JSON.parse(fs.readFileSync(f, 'utf8')).re
   const key = /a\.nu-t$/.test(x.sel || '') ? x.key.replace(/^link:/, 'link:# ') : x.key; // as asym.mjs keys a Needs-you row
   (REAL[`${x.route}@${x.vp}`] ||= {})[key] = x;
 }
-// one leaf label, or the page's with a word the crawler took for the fleet's data (a *) where the old one names it
-const sameLeaf = (real, old) => real === old || (real.includes('*') && new RegExp('^' + real.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$').test(old));
+// one leaf label, or one of the two with a word the crawler took for the fleet's data (a *) where the other names it: the
+// page's that folds a name the old one kept, or the old one's that folded a word the crawler no longer takes for a name
+// (a query value, copy-lint.mjs hrefNames)
+const fold = (a, b) => a.includes('*') && new RegExp('^' + a.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '\\S+') + '$').test(b);
+const sameLeaf = (real, old) => real === old || fold(real, old) || fold(old, real);
 const NEW = { ...OLD }; const dropped = []; let kept = 0, added = 0;
 for (const [rk, R] of Object.entries(REAL)) {
   const old = OLD[rk] || {}; const out = {};
