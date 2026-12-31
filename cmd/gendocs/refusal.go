@@ -46,6 +46,9 @@ func writeRefusalPage(defaultRun bool) error {
 		return err
 	}
 	fmt.Printf("Generated %s\n", refusalReferencePath)
+	if err := writeDetectorCodes(); err != nil {
+		return err
+	}
 	return writeRefusalMessagesFile()
 }
 
