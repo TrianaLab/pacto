@@ -135,6 +135,7 @@ func TestFunctionalJobsHaveOneTimeBudget(t *testing.T) {
 	if !readsCap { // integrity: the walker with a deadline is the case this test exists for
 		t.Error("path-graph.mjs no longer derives its part deadline from JOB_TIMEOUT")
 	}
+	crawlSlicesStopInsideTheirStep(t, root, dir)
 	for name, job := range workflowJobs(t, root, "ci.yml") {
 		for _, s := range job.Steps {
 			for k, v := range s.Env {
@@ -149,5 +150,48 @@ func TestFunctionalJobsHaveOneTimeBudget(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+// crawlSlicesStopInsideTheirStep holds every crawl slice to the same budget:
+// slice 25 of run 52927098767 was killed at its step's 35 minutes with no
+// report. crawl.sh caps the crawl at JOB_TIMEOUT, crawl.mjs stops itself
+// inside it and names what it left, and that cap, with the KILL grace and the
+// step's work before the crawl (npm ci, the demo build, Chromium), fits the
+// timeout of the step every crawl slice runs in.
+func crawlSlicesStopInsideTheirStep(t *testing.T, root, dir string) {
+	t.Helper()
+	const before = 120 // seconds the step spends before crawl.sh starts the crawl
+	sh, err := os.ReadFile(filepath.Join(dir, "crawl.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mjs, err := os.ReadFile(filepath.Join(dir, "crawl.mjs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(mjs), "process.env.JOB_TIMEOUT") {
+		t.Error("crawl.mjs no longer derives its slice deadline from JOB_TIMEOUT")
+	}
+	m := regexp.MustCompile(`export JOB_TIMEOUT=\$\{JOB_TIMEOUT:-(\d+)\}`).FindSubmatch(sh)
+	if m == nil || !strings.Contains(string(sh), "timeout -k 30 $JOB_TIMEOUT") {
+		t.Fatal("crawl.sh no longer exports a JOB_TIMEOUT default and caps the crawl at it")
+	}
+	secs, _ := strconv.Atoi(string(m[1]))
+	found := false
+	for name, job := range workflowJobs(t, root, "ci.yml") {
+		for _, s := range job.Steps {
+			if !strings.Contains(s.Run, "test-browser-functional FN_LEG=${{ matrix.leg }}") {
+				continue // the step the crawl leg runs in names the leg by the matrix
+			}
+			found = true
+			if s.TimeoutMinutes == 0 || secs+30+before > s.TimeoutMinutes*60 {
+				t.Errorf("ci.yml job %q step %q allows %d minutes, but a crawl slice may run %d s (JOB_TIMEOUT %d, 30 s KILL grace, %d s before the crawl)",
+					name, s.Name, s.TimeoutMinutes, secs+30+before, secs, before)
+			}
+		}
+	}
+	if !found {
+		t.Error("ci.yml has no step that runs the crawl leg (test-browser-functional FN_LEG=${{ matrix.leg }})")
 	}
 }

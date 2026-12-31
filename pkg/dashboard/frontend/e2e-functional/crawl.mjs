@@ -46,6 +46,12 @@ const VPS = (process.env.W || '1440,390').split(',').map((w) => (w === '390' ? {
 const [SH, SN] = (process.env.SHARD || '0/1').split('/').map(Number);
 const ONLY = process.env.ONLY ? process.env.ONLY.split(/\s+/) : null;
 const P = +process.env.P || 4;
+// A slice's wall clock (run.sh's one time budget, JOB_TIMEOUT; crawl.sh caps the crawl at it): it stops itself three
+// minutes inside the cap, as a path-graph part does, so it judges and writes its report before the cap. A control, link
+// target or route width not reached by then is not exercised: each is a left record, named, which fails the slice, so a
+// cut slice says what it left instead of dying at the cap with no report (slice 25 of run 52927098767).
+const DEADLINE = process.env.JOB_TIMEOUT ? Date.now() + (+process.env.JOB_TIMEOUT - 180) * 1000 : Infinity; // unset (a run by hand): no cut
+const over = () => Date.now() > DEADLINE;
 const OUT = process.env.OUT || path.join(HERE, '.out', `crawl-real-${SH}of${SN}.json`);
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 // a slice is every SN-th route and width (one heavy route's two widths land on two slices)
@@ -256,6 +262,7 @@ async function crawlRoute(ctx, r, vp) {
   const settled = () => p.waitForFunction(() => !(document.querySelector('#app[aria-busy=true], button[aria-busy=true], a[aria-busy=true]') || window.__pactoFactsBusy?.()), null, { timeout: 5000, polling: 50 }).catch(() => {});
   const exercise = async (c, parent) => {
     const rec = { route: r.id, vp: vp.w, key: (parent ? parent + ' > ' : '') + c.key, kind: c.kind, label: c.label, sel: c.sel, ...(c.envs ? { envs: c.envs } : {}) };
+    if (over()) { results.push({ ...rec, kind: 'left' }); return; }
     if (c.dis) { rec.eff = 'disabled'; results.push(rec); return; }
     if (c.cur && /tab|button|link/.test(c.kind)) { rec.eff = 'current'; results.push(rec); return; } // the current choice is a no-op by design
     if (c.kind === 'link' && !parent) { const h = c.href; const cur = r.hash; if (h.startsWith('#/') || h.startsWith('#')) { if (h !== cur) { rec.eff = 'nav'; if (/^#\/delivery\/decisions\//.test(h) && !linkTargets.has(h)) { linkTargets.set(h, { done: true }); results.push(await sameBoot(h)); } else if (h.startsWith('#/') && !linkTargets.has(h)) linkTargets.set(h, { route: r.id, vp: vp.w, sel: c.sel, label: c.label }); } else rec.eff = 'self'; } else rec.eff = /^https?:|^mailto:|^\.\/|\.(html|json|zip|yaml)$/.test(h) ? 'external' : 'nav'; results.push(rec); return; }
@@ -398,6 +405,7 @@ const b = await chromium.launch();
 const jobs = units;
 async function worker(list) {
   for (const { r, vp } of list) {
+    if (over()) { results.push({ route: r.id, vp: vp.w, key: 'route', kind: 'left' }); continue; }
     const ctx = await b.newContext({ viewport: { width: vp.w, height: vp.h }, acceptDownloads: true, ...(TOKEN ? { extraHTTPHeaders: { Authorization: `Bearer ${TOKEN}` } } : {}) });
     jobContext(ctx); await ctx.addInitScript(`window.__hrefNames = ${hrefNames}; window.__controlName = ${controlName};`); await ctx.addInitScript(PAGE_LIB);
     // a route load starts from the seed even when the page it leaves wrote a held action as it unloaded (kit/acting.ts
@@ -420,6 +428,7 @@ await Promise.all(Array.from({ length: P }, (_, k) => worker(jobs.filter((_, i) 
   const visit = async (pg, h) => { await pg.goto(`${BASE}${BASE.includes('?') ? '&' : '?'}n=${Math.random()}${h}`, { timeout: 30000 }); await pg.waitForFunction(() => { const a = document.querySelector('#app'), v = document.querySelector('main .view.on') || a; return !!v && a?.getAttribute('aria-busy') !== 'true' && !!v.querySelector('h1, h2, .empty') && (typeof window.__pactoServe === 'function' || typeof window.__pactoReady === 'undefined'); }, null, { timeout: 60000 }); const t = await pg.evaluate(() => (document.querySelector('main .view.on') || document.querySelector('#app'))?.innerText || ''); const m = t.match(NOT_THERE); return m ? 'not-found: ' + t.slice(Math.max(0, m.index - 20), m.index + 60).replace(/\s+/g, ' ') : 'draws'; };
   for (const [h, from] of linkTargets) {
     if (from.done) continue; // followed in its own boot (sameBoot)
+    if (over()) { results.push({ route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'left', label: from.label, sel: from.sel }); continue; }
     const err = []; const on = (e) => err.push(e.message.slice(0, 100)); p.on('pageerror', on);
     const rec = { route: from.route, vp: from.vp, key: 'link-target:' + h, kind: 'link-target', label: from.label, sel: from.sel };
     try { rec.eff = await visit(p, h); if (rec.eff === 'draws' && /-[0-9a-f]{6,}$/.test(h)) { const c2 = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(c2); const eff2 = await visit(await c2.newPage(), h).catch((e) => 'none: ' + e.message.slice(0, 60)); await c2.close(); if (eff2 !== 'draws') rec.eff = 'unstable: on a second boot ' + eff2; } rec.err = err[0]; } catch (e) { rec.eff = 'none'; rec.err = e.message.slice(0, 100); }
@@ -472,6 +481,7 @@ const mockOf = (rk, key) => {
 };
 const realKeys = new Map(results.map((x) => [`${x.route}@${x.vp}|${x.key}`, x]));
 for (const x of results) {
+  if (x.kind === 'left') { F(x, `exercised inside the slice's time budget (JOB_TIMEOUT ${process.env.JOB_TIMEOUT} s)`, 'left: the slice ran out of time first'); continue; }
   if (x.kind === 'route') { F(x, x.key === 'route:reset' ? 'the route loads at the first try' : x.key === 'route:console' ? 'no console error' : x.key === 'route:requestfailed' ? 'no failed request' : 'the route loads without a page error', x.err); continue; }
   if (x.kind === 'state') { if (x.err) F(x, 'the demo state opens from its switch and draws a page a person can use', x.err); continue; }
   if (x.kind === 'lint') { F(x, 'copy a person can read (copy-lint.mjs ' + x.key.split('lint:').pop() + ')', x.err); continue; }
@@ -506,7 +516,9 @@ const sameField = (a, b) => { const x = counts(a), y = counts(b); return x === y
 // baseline's parameter field is there when the page edits a parameter field of the same kind
 const PARAMS = /^(offering-create)$/, param = (k) => /^(text|select|toggle):[A-Za-z][\w.]*(\.\*)?$/.test(k) && k !== 'text:svc';
 const sameParam = (rid, a, b) => PARAMS.test(rid) && param(a) && param(b) && a.split(':')[0] === b.split(':')[0];
-for (const { r, vp } of units) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
+// a route width the budget cut short is judged by what it exercised: its unreached fields are left records, not missing
+const cut = new Set(results.filter((x) => x.kind === 'left').map((x) => `${x.route}@${x.vp}`));
+for (const { r, vp } of units.filter(({ r, vp }) => !cut.has(`${r.id}@${vp.w}`))) { const said = new Set(); for (const [key, m] of Object.entries(MOCK[`${r.id}@${vp.w}`] || {})) {
   if (!/^(text|select|slider|toggle)$/.test(m.kind) || !m.editable) continue;
   const leaf = key.split(' > ').pop(); // a dialog field is the same field whatever the label of the button that opened it
   if (said.has(key)) continue; said.add(key); // each baseline field is its own finding (one DEFECTS.md row each)
@@ -516,8 +528,10 @@ const fid = (f) => `${f.route}@${f.vp} ${f.key}`;
 const known = (f) => KNOWN.find((k) => new RegExp(k.match).test(fid(f)) && (!k.got || new RegExp(k.got).test(f.got)));
 let hard = 0; const hitKnown = new Set();
 for (const f of fails) { const k = known(f); if (k) { hitKnown.add(k); console.log(`${k.defect ? 'XFAIL ' + k.defect : 'COVERED ' + k.spec} ${f.route} ${f.vp} ${f.sel} "${f.label}": expected ${f.expected}, got ${f.got}`); } else { hard++; console.log(`FAIL ${f.route} ${f.vp} ${f.sel} "${f.label}" [${f.key}]: expected ${f.expected}, got ${f.got}`); } }
-for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => VPS.some((vp) => new RegExp(routeOf(k.match)).test(`${r.id}@${vp.w}`)))) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
+for (const k of KNOWN) if (!hitKnown.has(k) && routes.some((r) => VPS.some((vp) => !cut.has(`${r.id}@${vp.w}`) && new RegExp(routeOf(k.match)).test(`${r.id}@${vp.w}`)))) console.log(`FIXED? ${k.defect || k.spec} (${k.match}) did not fail in this slice: delete its known-defects.yaml entry once every slice agrees`);
 fs.writeFileSync(OUT, JSON.stringify({ results, fails }, null, 1));
 const ex = results.filter((x) => x.eff && !/disabled|current|self/.test(x.eff)).length;
+const left = results.filter((x) => x.kind === 'left');
+if (left.length) console.log(`crawl: the time budget (JOB_TIMEOUT ${process.env.JOB_TIMEOUT} s) left ${left.length} controls, link targets or route widths unexercised, on ${[...cut].join(', ')}`);
 console.log(`crawl: ${hard ? 'FAILS ' + hard : 'ALL PASS'} (${results.length} controls, ${ex} exercised, ${linkTargets.size} link targets, ${routes.length} routes, ${units.length} route widths; ${fails.length - hard} expected failures)`);
 process.exit(hard ? 1 : 0);
