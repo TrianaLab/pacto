@@ -141,7 +141,7 @@ for m in "$D"/*.meta; do read -r n s rc < "$m"; b=${m%.meta}; f=$b.full; [ -s "$
   printf '%-24s %6s  %-4s  %s\n' "$n" "$s" "$res" "$first"; done
 echo "total $(( $(date +%s)-T0 ))s, $nf failing job(s)$([ -n "$KEEP" ] && echo ' (re-printed; total is time since the run started)')"
 # keep every job's full output (ART/last) for the findings report
-[ -z "$ONLY" ] && { rm -rf "$ART/last"; mkdir -p "$ART/last"; for f in "$D"/*.full "$D"/*.out; do [ -e "$f" ] || continue; b=$(basename "$f"); cp "$f" "$ART/last/${b#*.}"; done; }
+[ -z "$ONLY" ] && { rm -rf "$ART/last"; mkdir -p "$ART/last"; for f in "$D"/*.full "$D"/*.out "$D"/*.meta; do [ -e "$f" ] || continue; b=$(basename "$f"); cp "$f" "$ART/last/${b#*.}"; done; } # .meta: the job times job-times is refreshed from
 [ -z "$KEEP" ] && rm -rf "$D"; echo ALLDONE; [ $nf -eq 0 ]
 }
 main "$@"; exit $?

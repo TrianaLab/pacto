@@ -117,7 +117,7 @@
  "ladder.checksServices": "#/build/path",
  "ladder.tone": "#/build/path",
  "ladders": "#/build/path",
- "ladders.services": "#/build/path",
+ "ladders.followers": "#/build/path",
  "match": "#/metrics",
  "metric.backups": "#/metrics",
  "metric.blocked": "#/metrics",

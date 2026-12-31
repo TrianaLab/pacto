@@ -10,6 +10,7 @@
  * ponytail: one hold per page, not per region: editing in any live region holds the
  * whole page's re-read. Per-region holds need each region to own its read.
  */
+import { afterPress } from './afterPress.ts';
 
 export const live = $state({
   /** Views re-read when it moves. */
@@ -68,7 +69,7 @@ function announce(text: string, now: number) {
 let leaving: ((e: FocusEvent) => void) | null = null;
 function landOnLeave(doc: Document) {
   if (leaving) return;
-  leaving = () => setTimeout(() => { if (!editing(doc) && live.pending) applyUpdates(); }, 0);
+  leaving = () => afterPress(() => setTimeout(() => { if (!editing(doc) && live.pending) applyUpdates(); }, 0));
   doc.addEventListener('focusout', leaving);
 }
 

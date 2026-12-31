@@ -188,6 +188,17 @@ func TestDemoRequest(t *testing.T) {
 	}
 }
 
+// TestDemoRequestFromInvalidRelease: a published release whose contract reads Invalid (obs-trial left its stack's bucket
+// unset) is the one a change starts from, the change that fills the need included; the fleet's current revision, which
+// skips a revision that does not validate, never decides whether a plan has one to start from.
+func TestDemoRequestFromInvalidRelease(t *testing.T) {
+	w, _ := newDemoRequestWriter(t)
+	_, _, err := w.Plan(nil, nil, block.Change{Kind: block.KindService, Name: obsTrial, Edit: &block.Edit{Set: map[string]any{"domain": "platform"}}})
+	if err != nil && strings.Contains(err.Error(), "no published revision") {
+		t.Fatalf("obs-trial has a published release to start from: %v", err)
+	}
+}
+
 var demoRequestPostgres = []any{map[string]any{"name": "postgresql", "ref": "oci://ghcr.io/trianalab/pacto/postgresql", "required": true, "compatibility": "^17.0.0"}}
 
 // newDemoRequestWriter builds the tab's block writer over the demo fleet and

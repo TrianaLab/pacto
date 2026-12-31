@@ -1,11 +1,12 @@
 // One delete lifecycle (frontend-06): the dialog plans through the kernel, opens the one Review and publish (kit/ChangeFlow),
 // publishes the plan reviewed and the page reads again at once; a failure that is not an API answer still says what happened.
+import { serveFacts } from '../data/facts.testkit.ts';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { mount, unmount, flushSync, tick } from 'svelte';
 import Frame from '../Frame.svelte';
 import DelMenu from './DelMenu.svelte';
 import { ui } from '../ui.svelte.ts';
-import { api } from '../../lib/api.ts';
+import { api, ApiError } from '../../lib/api.ts';
 import { forget } from '../data/core.ts';
 import { resultOf } from '../data/changeFlow.ts';
 import { gpDel, offeringDelItems, svcDelItems, removal, cliOf, tempEnvItems, asksOf } from './del.ts';
@@ -84,6 +85,16 @@ describe('kit DelMenu', () => {
     expect(document.querySelector<HTMLButtonElement>('[role=dialog] [data-cf-publish]')!.disabled, 'a removal Pacto could not plan never publishes').toBe(true);
   });
 
+  it('a removal whose in-use check lists nothing says unknown in both lines, never "No other service is affected" under it', async () => {
+    vi.spyOn(api, 'blockPlan').mockRejectedValue(new ApiError(409, 'who requests postgresql could not be read', 'OfferingInUse'));
+    const g = await show(offeringDelItems('postgresql', '1.0.0', []));
+    g.querySelector<HTMLButtonElement>('[data-del="offering:postgresql"]')!.click();
+    await settle();
+    const h = [...document.querySelectorAll('[role=dialog] h3')].find((x) => x.textContent!.startsWith('Services that request it'))!;
+    expect(h.textContent).toBe('Services that request it unknown');
+    expect(document.querySelector('[role=dialog] [data-cf-impact]')!.textContent).toBe('Pacto cannot tell what uses postgresql, so it cannot say whether another service is affected.');
+  });
+
   it('a temporary environment renews, expires and deletes through an edit of its service contract (#600 M15p)', async () => {
     const [rn, ex, dl] = tempEnvItems('orders', 'pr-1', new Date('2026-12-10T08:00:00.123Z'));
     expect(rn.change).toEqual({ kind: 'service', name: 'orders', edit: { set_environment_expires: [{ name: 'pr-1', expires: '2026-12-17T08:00:00Z' }] } });
@@ -149,6 +160,7 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   });
 
   it('cold test 10 C19: the count of what uses it waits until Pacto checked, never 0 beside checking', async () => {
+    serveFacts({ 'service.callers': { total: 0, known: true, rows: [], unit: 'caller' } }); // the one verdict reads its callers too
     let answer: (v: unknown) => void = () => {};
     vi.spyOn(api, 'blockPlan').mockReturnValue(new Promise((r) => { answer = r; }) as never);
     location.hash = '#/services/trial';
@@ -165,6 +177,7 @@ describe('kit DelMenu without the right (#600 M16 phase 4)', () => {
   });
 
   it('cold test 5 C13, r4 M14 and cold test 11 C21: the removal opens its review, Keep editing goes back, Publish signs it and Remove service ends on its result', async () => {
+    serveFacts({ 'service.callers': { total: 0, known: true, rows: [], unit: 'caller' } });
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'service', intentDigest: 'sha256:i', declarations: 'x', refusals: [] } as never);
     const publish = vi.spyOn(api, 'blockPublish').mockResolvedValue({ ref: 'oci://r/trial:0.1.0', draft: false } as never);
     vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);

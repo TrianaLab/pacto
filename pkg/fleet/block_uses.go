@@ -471,6 +471,27 @@ func (q *Query) RoutesBehind(key ServiceKey) []RouteBehind {
 // the view hides, counted, never named. A golden path and an inferred
 // service follow none.
 func LadderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string) []block.Use {
+	return ladderFollowers(m, snap, name, nil)
+}
+
+// LadderBindingsLost is who of LadderFollowers(was, snap, name) the map
+// next takes off that ladder: a follower next places by the same rule on a
+// ladder next holds keeps its binding, as a rename does (the ladder's
+// rules, the default included, move with it), so it does not count; every
+// other follower does, an unread contract, an unknown label rule and a
+// hidden service included. It is what LadderInUse counts when next drops
+// the ladder.
+func LadderBindingsLost(was, next block.PlatformMap, snap *FleetSnapshot, name string) []block.Use {
+	return ladderFollowers(was, snap, name, func(s block.LadderSubject) bool {
+		_, before := was.LadderOf(s)
+		l, after := next.LadderOf(s)
+		return l.Name != "" && before == after
+	})
+}
+
+// ladderFollowers is LadderFollowers without the followers kept says keep
+// their binding (nil keeps none).
+func ladderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string, kept func(block.LadderSubject) bool) []block.Use {
 	whole := !slices.ContainsFunc(m.Ladders, func(l block.MapLadder) bool { return l.Name == name })
 	// A label rule over labels never read leaves the ladder unknown: when no
 	// rule matches, the default may be this ladder too.
@@ -486,8 +507,9 @@ func LadderFollowers(m block.PlatformMap, snap *FleetSnapshot, name string) []bl
 			out = append(out, block.Use{Service: rec.Name, Place: rec.Name + " (its contract was not read)"})
 			continue
 		}
-		l, _ := m.LadderOf(block.LadderSubjectOf(rev.Contract.Service))
-		if l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel {
+		subject := block.LadderSubjectOf(rev.Contract.Service)
+		l, _ := m.LadderOf(subject)
+		if (l.Name == name || whole && l.Name != "" || l.Name == "" && byLabel) && (kept == nil || !kept(subject)) {
 			out = append(out, block.Use{Service: rec.Name})
 		}
 	}

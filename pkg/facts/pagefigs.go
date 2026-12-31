@@ -882,7 +882,7 @@ func stepWaiting(in Input, s Scope) ([]string, bool, error) {
 	if !ok || !ok2 {
 		return nil, false, &Error{"step.waiting names one step as <ladder>/<from>><to>"}
 	}
-	on, known, err := laddersServices(in, Scope{Object: lad})
+	on, known, err := stagedOnLadders(in, Scope{Object: lad})
 	if !known {
 		return nil, false, err
 	}

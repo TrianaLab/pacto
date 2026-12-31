@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPress } from '../../lib/afterPress.ts';
   import { is, wordOf } from '../data/states.ts';
   // The find box (qSuggest, qGlyph, qMark, qPick, find): type-ahead over the one search index the palette reads too
   // (data/shell/search.ts, R7-11 RC15), so both boxes find the same names. R14-16 (RC84): an outside system reads as one
@@ -60,7 +61,7 @@
 <form class="find" id="find" role="search" onsubmit={(e) => e.preventDefault()}>
   <label class="k" for="q">Search</label>
   <span class="combo">
-    <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Find on the map: a service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => setTimeout(() => (open = false), 120)} onkeydown={keydown}>
+    <input id="q" type="text" role="combobox" aria-autocomplete="list" aria-expanded={open ? 'true' : 'false'} aria-controls="q-list" aria-activedescendant={open && act >= 0 ? 'q-opt-' + act : undefined} placeholder="Find on the map: a service, team or domain" autocomplete="off" spellcheck="false" aria-describedby="find-msg" bind:value={text} oninput={suggest} onfocus={() => text && suggest()} onblur={() => afterPress(() => (open = false))} onkeydown={keydown}>
     <!-- svelte-ignore a11y_click_events_have_key_events -->
     <ul id="q-list" class="combo-list" role="listbox" aria-label="Matching services, teams and domains" hidden={!open || !hits.length}>{#each hits as h, n (h.key)}{@const [a, m, z] = parts(h.name)}<li role="option" id="q-opt-{n}" data-n={n} aria-selected={n === act} onmousedown={(e) => { e.preventDefault(); pick(h); }}>{#if h.kind === 'domain' || h.kind === 'owner'}<span class="gl" aria-hidden="true">▦</span>{:else if h.kind === 'external'}<span class="gl" aria-label="External system"><i class="ring"></i></span>{:else if h.inferred}<span class="gl" aria-label="Inferred"><i class="inf"></i></span>{:else}<span class="gl" aria-hidden="true"><i style="--bg:var(--c-neutral)"></i></span>{/if}<span class="nm">{a}<mark>{m}</mark>{z}</span><span class="dm">{h.sub}</span></li>{/each}{#if total > hits.length}<li class="foot" role="presentation">{plural(total - hits.length, 'more match', 'more matches')}. Keep typing to narrow.</li>{/if}</ul>
   </span>

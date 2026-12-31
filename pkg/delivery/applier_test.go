@@ -345,10 +345,10 @@ func TestApplierGateAppendsConflict(t *testing.T) {
 func TestProgressNamesApplierUnknown(t *testing.T) {
 	pl := applierPlan(t, argoRef, applierOf(ApplierUnknown))
 	p := ProgressOf(ProgressInput{Stage: progStage(LevelAutonomous, nil), Plan: &PlanAnswer{Plan: pl}})
-	if r := reasonOf(p, "PlanRejected"); !strings.Contains(r.Message, "ApplierUnknown: Unknown message") || strings.Contains(r.Message, "a conflict") {
+	if r := reasonOf(p, "PlanRejected"); !strings.Contains(r.Message, "Unknown message") || strings.Contains(r.Message, "ApplierUnknown") || strings.Contains(r.Message, "a conflict") {
 		t.Errorf("progress: %+v", r)
 	}
-	if next := strings.Join(PlanNext(pl, ClassAgent, stageSpec()), "\n"); !strings.Contains(next, "ApplierUnknown: Unknown message") {
+	if next := strings.Join(PlanNext(pl, ClassAgent, stageSpec()), "\n"); !strings.Contains(next, "The conflict: Unknown message.") || strings.Contains(next, "ApplierUnknown") {
 		t.Errorf("next: %s", next)
 	}
 }

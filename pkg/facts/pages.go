@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/semver"
 )
@@ -110,10 +111,11 @@ func init() {
 	})}
 	// the ladders that share one step (object: <from>><to>), as the platform map orders them
 	defs["step.ladders"] = Def{Unit: "ladder", Scopes: obj, rows: live(stepLadders)}
-	// the services with a Stage on any of some ladders (object: ladder names, comma-separated), each once: whom a change
-	// to those ladders reaches (the platform map review's "It applies to N services")
-	defs["ladders.services"] = Def{Unit: "service", Scopes: obj, rows: live(laddersServices)}
-	liveKeys["service.stages"], liveKeys["step.ladders"], liveKeys["ladders.services"] = true, true, true
+	// the services that follow any of some ladders (object: ladder names, comma-separated), each once, by the platform
+	// map's rules (fleet.LadderFollowers, the rule LadderInUse counts by): "Who follows it", the legend and the platform
+	// map review's "It applies to N services" read this one figure
+	defs["ladders.followers"] = Def{Unit: "service", Scopes: obj, rows: live(laddersFollowers)}
+	liveKeys["service.stages"], liveKeys["step.ladders"], liveKeys["ladders.followers"] = true, true, true
 }
 
 // externalsUnclaimed is services.external's rows that no declared contract claims.
@@ -145,8 +147,34 @@ func stepLadders(in Input, s Scope) ([]string, bool, error) {
 	return rows, true, nil
 }
 
-// laddersServices is the services with a Stage in an environment on any of the named ladders, each once.
-func laddersServices(in Input, s Scope) ([]string, bool, error) {
+// laddersFollowers is the services that follow any of the named ladders under the platform map
+// (fleet.LadderFollowers over the fleet each fact reads), each once. A service the view hides follows unnamed, so
+// how many follow is unknown then, never the named ones alone.
+func laddersFollowers(in Input, s Scope) ([]string, bool, error) {
+	pm, known, err := platformMap(in)
+	if pm == nil {
+		return nil, known, err
+	}
+	snap := in.Q.SnapshotForSerialization()
+	var rows []string
+	for _, name := range strings.Split(s.Object, ",") {
+		if !slices.ContainsFunc(pm.Ladders, func(l block.MapLadder) bool { return l.Name == name }) {
+			continue // a name no ladder holds follows nobody, never the whole map
+		}
+		for _, u := range fleet.LadderFollowers(*pm, snap, name) {
+			if u.Hidden {
+				return nil, false, nil
+			}
+			rows = append(rows, u.Service)
+		}
+	}
+	slices.Sort(rows)
+	return slices.Compact(rows), true, nil
+}
+
+// stagedOnLadders is the services with a Stage in an environment on any of the named ladders, each once: whose
+// decisions a step of a ladder holds (stepWaiting), never a count of who follows it (ladders.followers).
+func stagedOnLadders(in Input, s Scope) ([]string, bool, error) {
 	pm, known, err := platformMap(in)
 	if pm == nil {
 		return nil, known, err

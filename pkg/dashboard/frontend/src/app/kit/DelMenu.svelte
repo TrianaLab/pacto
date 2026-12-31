@@ -22,6 +22,7 @@
   import ChangeFlow from './ChangeFlow.svelte';
   import Act from './Act.svelte';
   import { when } from './acting.ts';
+  import { impactOf, USES } from '../data/flows/words.ts';
   import { cliOf, delOwner, mayDel, asksOf, askLabel, delTitle, namesItself, type DelItem } from './del.ts';
 
   // owner: the team that may remove these items (delOwner). Who may not reads the owner line and asks for the change
@@ -50,9 +51,6 @@
   // owner: the team that owns what is removed (delOwner), the one person.may question its Publish asks (ChangeFlow): a
   // service's removal names its team, which no kind owner says
   const flow = createBlockFlow(() => (x?.change ? [x.change] : []), { propose: () => '', owner: () => (x ? ownerOf([x]) : '') });
-  // the kernel checks what uses a removed block before anything else it refuses: a plan refused for another reason found
-  // nothing that relies on it (0), and only an in-use refusal with no list, or no plan at all, leaves the count unknown
-  let counted = $state(false);
   // functions, never $derived: the dialog lives in the Frame and outlives a DelMenu that sat in another dialog (a gate's)
   const refused = () => flow.errs[0] ?? null;
   // a refused plan answered as an error still carries its draft and intent digest
@@ -65,13 +63,12 @@
   };
   // open is also the page's own trigger (a × on a chip, a map node's ⋯ item): bind:this and call it
   export async function open(i: DelItem) {
-    x = i; counted = false; flow.reset();
+    x = i; flow.reset();
     openDialog({ kind: 'custom', label: delTitle(i), body: dlg });
     if (!i.change || removal(i) !== 'remove') return;
     await flow.preview();
-    const p = flow.plans[0], r = flow.errs[0];
+    const p = flow.plans[0];
     usesFrom(p?.error, p?.plan?.refusals?.length ? p.plan.impact?.map((a) => a.service) : undefined);
-    counted = !p?.error && !(r && /InUse$/.test(r.code));
   }
   // a refusal the publish answers (VersionInUse after a consumer appeared) lists what uses it too
   $effect(() => { if (flow.error) untrack(() => usesFrom(flow.error)); });
@@ -84,9 +81,10 @@
   const pastOf = (v: string) => ({ Withdraw: 'Withdrew', Reset: 'Reset' } as Record<string, string>)[v] ?? (v.endsWith('e') ? v + 'd' : v + 'ed');
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
-  // the count of what uses it shows once Pacto checked, never 0 beside "checking" (cold test 10 C19), and stays as checked
-  // while the removal is written (cold test 11 C21)
-  const checked = (i: DelItem) => !i.change || counted || i.uses.length > 0 || !!refused();
+  // what uses it is the one impact verdict (data/flows impactOf), which Review and publish's What changes reads too: the
+  // list, unknown, or nothing, never "unknown" here beside "No other service is affected" there; it shows once Pacto
+  // checked, never 0 beside "checking" (cold test 10 C19), and stays as checked while the removal is written
+  const imp = (i: DelItem) => impactOf(i.change ? flow : null, i.kind, i.name, i.uses);
   // why only a person approves, with only the causes that apply (cold test 10 C19): the shared removal rule (pkg/block
   // destructive) cites a code whose words name a stateful offering whatever is removed, so a removal says its own cause
   const personSaid = (p: { needsPerson?: string[] | null; needsPersonWhy?: string }, i: DelItem) => {
@@ -101,14 +99,14 @@
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x && removal(x) === 'reading'}
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p class="more" role="status" data-del-reading>{mayDel(x, ownerOf([x])).why}</p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
-{:else if x}{@const h = x.heading ?? x.label}{@const p = flow.plan}
+{:else if x}{@const h = x.heading ?? x.label}{@const p = flow.plan}{@const im = imp(x)}
   <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
-  <h3 class="h4">{x.usesLabel}{#if checked(x)}{' '}{#if refused() && !x.uses[0] && !counted}<span class="more">unknown</span>{/if}{/if}</h3>{#if x.uses.length}<ul class="rows del-uses">{#each x.uses.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if x.uses.length > 8}<li class="more">and more</li>{/if}</ul>{:else if !refused()}{#if checked(x)}<Calm data-del-uses="checked">Nothing uses it.</Calm>{:else}<p class="more" data-del-uses="checking">Pacto is checking what uses it.</p>{/if}{/if}
+  <h3 class="h4">{x.usesLabel}{#if im.is === 'unknown'}{' '}<span class="more">{USES.unknown}</span>{/if}</h3>{#if im.listed.length}<ul class="rows del-uses">{#each im.listed.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if im.listed.length > 8}<li class="more">and more</li>{/if}</ul>{:else if im.is === 'none'}<Calm data-del-uses="checked">{USES.none}</Calm>{:else if im.is !== 'unknown'}<p class="more" data-del-uses="checking">{USES.checking}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{/if}
   <!-- the one Review and publish: the removal in a sentence, what it reaches, its refusals, who signs it and its result -->
-  {#if x.change}<ChangeFlow {flow} kind={x.kind} name={x.name} home={location.hash} sentences={[{ text: delTitle(x) }]} edit={again} next="Confirm: {x.label.toLowerCase()}" notes={[...(p && personSaid(p, x) ? [personSaid(p, x)] : []), `${delTitle(x)}: this cannot be undone from here.`]} done={doneSaid(x)} after={away(x)} />{/if}
+  {#if x.change}<ChangeFlow {flow} impact={im} kind={x.kind} name={x.name} home={location.hash} sentences={[{ text: delTitle(x) }]} edit={again} next="Confirm: {x.label.toLowerCase()}" notes={[...(p && personSaid(p, x) ? [personSaid(p, x)] : []), `${delTitle(x)}: this cannot be undone from here.`]} done={doneSaid(x)} after={away(x)} />{/if}
   <details class="md"><summary>Code</summary>{#if refused() && plan()?.intentDigest}<p class="more">The refused draft, intent digest <Identifier full={plan()?.intentDigest ?? ''} /></p>{/if}<pre class="code">{plan()?.declarations || decl(x)}</pre></details>{#if x.cli}<details class="bmore"><summary>Or run it yourself</summary><dl class="kv"><dt>Command</dt><dd><Identifier full={x.cli} /></dd></dl></details>{/if}
   <div class="actions"><AgentPrompt spec={spec(x)} /><button type="button" class="btn" data-dclose="1">Close</button></div>
 {/if}{/snippet}

@@ -173,7 +173,7 @@ export const REGISTRY = {
   'security.expiringSoon': { served: true, scope: 'view', read: 'facts', what: 'exceptions in force that expire within 7 days' },
   'step.evaluation': { served: true, scope: 'object', read: 'facts', what: 'the one record of the step into a service\'s environment (<service>/<environment>): found, tone, the target that sets it, freeze, pause, versions it runs, its gates and their results, the approvals recorded and who the change reaches' },
   'stage.targets': { served: true, scope: 'object', read: 'facts', what: 'each Stage of a service in one environment with its tone and why' },
-  'ladders.services': { served: true, scope: 'object', read: 'facts', what: 'services with a Stage on any of some ladders (whom a change to them reaches)' },
+  'ladders.followers': { served: true, scope: 'object', read: 'facts', what: 'services that follow any of some ladders by the platform map\'s rules (the population LadderInUse is counted from)' },
   'team.unknownDependencies': { served: true, scope: 'object', read: 'facts', what: 'dependencies between a team\'s services and services no team owns (object: <owner key>|callers or |callees)' },
   'team.members': { served: true, scope: 'object', read: 'facts', what: 'members of one team (object: its owner key), as its page lists them' },
   'step.ladders': { served: true, scope: 'object', read: 'facts', what: 'ladders that share one step' },

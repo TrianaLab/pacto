@@ -21,8 +21,9 @@ if (ENV.REAL) {
     const lads = ['', ...(await p.evaluate(() => (window.lmModel?.()?.L.ladders || []).map((l) => l.id)))];
     for (const lad of lads) {
       if (lad) { await go(`${BASE}${org ? '&org=' + org : ''}&n=${Math.random()}#/delivery?ladder=${encodeURIComponent(lad)}`); await ENV.loaded(p).catch(() => {}); await p.waitForFunction(() => window.lmModel?.(), null, { timeout: 30000 }).catch(() => {}); }
-      const dup = await p.evaluate(() => { const X = window.lmModel?.(); if (!X) return ['no model']; const bad = [];
-        for (const l of X.L.ladders) l.path.forEach((b2, i) => { if (!i) return; const t = (l.gates[`${l.path[i - 1]}>${b2}`] || []).map((g) => g.type); if (new Set(t).size !== t.length) bad.push(`delivery ${l.id} ${l.path[i - 1]}>${b2}: ${t.join(',')}`); });
+      // a served ladder carries no gates (e4ec1199ef): a step's gates are read once, from the platform map (MapLadder.gates)
+      const dup = await p.evaluate(async () => { const X = window.lmModel?.(); if (!X) return ['no model']; const bad = []; const map = await window.platformMap?.().catch(() => null); if (!map) return ['no platform map'];
+        for (const l of map.ladders) l.path.forEach((b2, i) => { if (!i) return; const t = (l.gates?.[`${l.path[i - 1]}>${b2}`] || []).map((g) => g.type); if (new Set(t).size !== t.length) bad.push(`delivery ${l.id} ${l.path[i - 1]}>${b2}: ${t.join(',')}`); });
         const drawn = {}; for (const e of document.querySelectorAll('#lm-host [data-gate]')) { if (!e.checkVisibility()) continue; const [to, t, from] = e.dataset.gate.split('|'); const k = `${from}>${to}|${e.closest('.mt-gll')?.querySelector('b')?.textContent || e.closest('[data-mseg]')?.dataset.mseg || e.closest('[data-edge], [data-env]')?.dataset.edge || e.closest('[data-env]')?.dataset.env || ''}`; /* per ladder: each ladder draws its own gates on a shared step */ (drawn[k] ||= []).push(t); }
         for (const [k, t] of Object.entries(drawn)) if (new Set(t).size !== t.length) bad.push(`drawn ${k}: ${t.join(',')}`);
         return bad; });

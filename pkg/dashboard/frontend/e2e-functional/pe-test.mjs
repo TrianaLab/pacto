@@ -1,7 +1,8 @@
 // pe-test on the real build (#600 M15c): parameter editing on every create path as the real product does it. An offering's
 // choices are the item's own (a running release, a starter; what Pacto found is declared in the Declare dialog): step 2 lists them as Pacto read them,
 // offers no free-form field editor or "Add parameter", and the plan closes each one with its values; a value the form
-// takes (the version) is refused at its field with its code and the way on blocked. Step 1's search filters what Pacto
+// takes (the version) is refused at its field with its code (the server's, once its check answered: serve-mem.mjs
+// settledWaits) and the way on blocked. Step 1's search filters what Pacto
 // found and says when nothing matches; Your own reads a chart reference as you type and says honestly when Pacto reads no
 // resource list to build from; step 3 names the owner a first publish needs.
 import { pageKit } from './kit.mjs';
@@ -16,7 +17,7 @@ for (const [name, tab, pick] of [['running release', 'found', 'run|postgres-lega
     ok(/step=2/.test(await p.hash()) && (/Teams choose[\s\S]*as Pacto read it\. The plan closes each one with its values/.test(t) || /today's values as the defaults; the plan lists every value it exposes/.test(t) || /The plan reads the choices from what you picked/.test(t)), `${name}: step 2 lists the item's own choices as Pacto read them (${t.replace(/\s+/g, ' ').slice(120, 330)})`);
     ok(!(await p.locator('.cf-form .cf-fed, .cf-form [data-peadd], .cf-form textarea').count()) && !(await p.locator('.cf-form button', { hasText: /Add parameter/ }).count()), `${name}: no free-form field editor and no "Add parameter"`);
     const v = p.locator('[data-cff="version"]');
-    for (const [bad, why] of [['1.0', 'two parts'], ['v1.0.0', 'a leading v'], ['1.0.0-', 'a dangling suffix']]) { await v.fill(bad); await v.press('Tab'); await p.waitForTimeout(200); const e = await p.locator('#cf-e-version').evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); ok(/VersionRequired/.test(e), `${name}: version ${bad} (${why}) is refused at its field with its code (${e.slice(0, 50) || 'no message'})`); }
+    for (const [bad, why] of [['1.0', 'two parts'], ['v1.0.0', 'a leading v'], ['1.0.0-', 'a dangling suffix']]) { await v.fill(bad); await v.press('Tab'); await p.waitForTimeout(200); const e = await p.locator('#cf-e-version').evaluate((e) => e.innerText + ' ' + [e, ...e.querySelectorAll('[data-code]')].map((x) => x.getAttribute('data-code') || '').join(' ')).catch(() => ''); ok(/VersionConflict/.test(e), `${name}: version ${bad} (${why}) is refused at its field with its code (${e.slice(0, 50) || 'no message'})`); }
     ok(await p.locator('[data-cfnext]').isDisabled() && /step=2/.test(await p.hash()), `${name}: Continue waits, disabled, while the version is refused`);
     await v.fill('9.9.9'); await v.press('Tab'); await p.waitForTimeout(200); ok(!(await p.locator('#cf-e-version:visible').count()), `${name}: a valid version clears the refusal`);
     await p.scan(`${name} step 2`);
@@ -24,7 +25,9 @@ for (const [name, tab, pick] of [['running release', 'found', 'run|postgres-lega
 }
 try {
   await p.go('#/build/new?goal=offer&step=1'); await p.click('[data-cftab="found"]'); await p.fill('[data-cfq]', 'nosuchthing'); await p.waitForTimeout(300);
-  ok(/Nothing matches\. Try "Not listed\?"/.test(await p.locator('.cf-form').innerText()), 'search: nothing found says so and points to "Not listed?"');
+  // an empty search offers the way on (kit/NoMatch): the button opens Not listed? at its picker
+  { const n = p.locator('.cf-form [data-nomatch]'); ok(/No item Pacto found matches “nosuchthing”/.test(await n.innerText().catch(() => '')) && /^Not listed\?/.test(await n.locator('[data-nomatch-act]').innerText().catch(() => '')), 'search: nothing found says so and points to "Not listed?"');
+    await n.locator('[data-nomatch-act]').click().catch(() => {}); ok(await p.locator('.cf-notlisted').evaluate((d) => d.open).catch(() => false), 'search: "Not listed?" opens the running-release picker'); }
   // Found lists the releases running that nothing offers yet; a found offering is brought in from The catalog (U42)
   await p.fill('[data-cfq]', 'postgres'); await p.waitForTimeout(300); const v = await p.locator('[data-cfpick]:visible').evaluateAll((e) => e.map((x) => x.dataset.cfpick));
   ok(v.includes('run|postgres-legacy') && v.every((x) => /postgres/.test(x)), `search filters what Pacto found (${v.join(', ')} for postgres)`);

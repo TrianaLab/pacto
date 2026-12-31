@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -434,7 +436,18 @@ func committedFixture(t *testing.T, path string, fx any, test string) (b, commit
 	if err != nil {
 		t.Fatalf("%v: run PACTO_UPDATE_GOLDEN=1 go test -run %s ./examples/demo", err, test)
 	}
-	return b, committed, true
+	return steady(b), steady(committed), true
+}
+
+// clockMoved is a digest, which moves with the demo's clock alone (a published bundle carries ends stamped from demoNow,
+// so its digest changes every day) and is never read for what it says; a caller that compares a date reads it as one.
+var clockMoved = regexp.MustCompile(`sha256(:|%3A)[0-9a-f]{64}`)
+
+// steady is a fixture with what moves with the clock folded, so a committed fixture is compared only on the part that
+// does not move: the one rule every committedFixture caller compares through (own-publish went stale a day after its
+// regeneration, on the revision key's digest).
+func steady(b []byte) []byte {
+	return clockMoved.ReplaceAll(b, []byte("sha256:*"))
 }
 
 // ladderGatesOf is the served gates of every ladder step the board draws.
@@ -484,4 +497,19 @@ func evaluationOf(t *testing.T, b []byte) string {
 		}
 	}
 	return out.String()
+}
+
+// TestSteadyFoldsOnlyTheClock holds the one comparison rule of committed fixtures: two fixtures a day apart (the digest of
+// a bundle stamped from the clock) compare equal, and a fixture whose version or date differs does not.
+func TestSteadyFoldsOnlyTheClock(t *testing.T) {
+	a := []byte(`{"key":"svc%40sha256%3A5131d557ed805d96607e3ac31f87afc1f4434a8082ba97113285958922fb4817","digest":"sha256:5131d557ed805d96607e3ac31f87afc1f4434a8082ba97113285958922fb4817","version":"1.8.1","expires":"2027-12-30"}`)
+	b := []byte(`{"key":"svc%40sha256%3Aaa7400bdb1e5810fa0c51bb58c140bb78d4146d66630ddc2b6d1bc66e8843a00","digest":"sha256:aa7400bdb1e5810fa0c51bb58c140bb78d4146d66630ddc2b6d1bc66e8843a00","version":"1.8.1","expires":"2027-12-30"}`)
+	if !bytes.Equal(steady(a), steady(b)) {
+		t.Fatalf("a day apart, the fixtures differ:\n%s\n%s", steady(a), steady(b))
+	}
+	for old, moved := range map[string]string{"1.8.1": "1.8.2", "2027-12-30": "2027-12-31"} {
+		if c := bytes.Replace(b, []byte(old), []byte(moved), 1); bytes.Equal(steady(a), steady(c)) {
+			t.Fatalf("steady folded %s", old)
+		}
+	}
 }

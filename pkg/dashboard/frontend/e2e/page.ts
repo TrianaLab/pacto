@@ -94,12 +94,14 @@ export async function touchProblems(page: Page, min = 44, scope = 'body'): Promi
   }, [min, scope] as const);
 }
 
-/** storyAtRest waits until the demo story stops scrolling the window to keep what it points at in view. */
+/** storyAtRest waits until the demo story stops scrolling the window to keep what it points at in view, and no finite
+ * animation runs: the coach fades in each time it moves beside its target, and a frame read mid-fade (axe's contrast)
+ * reads its text over half its background. A looping animation (a spinner) never ends, so it is no movement to wait on. */
 export async function storyAtRest(page: Page): Promise<void> {
   let y = -1;
   for (let still = 0, i = 0; still < 3 && i < 20; i++) {
-    const now = await page.evaluate(() => scrollY);
-    still = now === y ? still + 1 : 0;
+    const now = await page.evaluate(() => (document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity) ? -2 : scrollY));
+    still = now === y && now !== -2 ? still + 1 : 0;
     y = now;
     await page.waitForTimeout(200); // the sampling interval, not a guess at an end
   }

@@ -40,10 +40,10 @@ it('a bare figure leaves the words to its sentence, as it leaves its unit, and i
 // words and move what sits beside it (stress build-path: the ladder legend's figures moved the legend after it drew)
 it('a figure still read marks itself busy, and an answered one is not', () => {
   const d = document.createElement('p'); document.body.append(d);
-  apps.push(mount(FactFig, { target: d, props: { f: { state: 'loading', key: 'ladders.services' } } }));
+  apps.push(mount(FactFig, { target: d, props: { f: { state: 'loading', key: 'ladders.followers' } } }));
   flushSync();
   expect(d.querySelector('.fact')!.getAttribute('aria-busy')).toBe('true');
-  for (const f of [F('ladders.services', {}, 'service'), fromWire({ key: 'ladders.services', total: 0, known: false, rows: [], unit: 'service', scope: {}, asOf: '' })]) {
+  for (const f of [F('ladders.followers', {}, 'service'), fromWire({ key: 'ladders.followers', total: 0, known: false, rows: [], unit: 'service', scope: {}, asOf: '' })]) {
     const e = document.createElement('p'); document.body.append(e);
     apps.push(mount(FactFig, { target: e, props: { f } }));
     flushSync();

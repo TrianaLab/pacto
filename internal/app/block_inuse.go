@@ -65,6 +65,9 @@ func (s *Service) placementUses(ctx context.Context, r block.Ref) ([]block.Use, 
 // itself. A service whose contract was not read, or one a label rule
 // over labels Pacto does not read leaves unplaced, may follow it, so it
 // counts; so does a service the caller cannot see, counted, never named.
+// Asked for a next map (withLadderNext, the map a ladder plan proposes),
+// it is only the followers next takes off the ladder
+// (fleet.LadderBindingsLost): a rename keeps every binding it moves.
 func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, error) {
 	m := BlockCallerOf(ctx).Map
 	if m == nil {
@@ -74,7 +77,18 @@ func (s *Service) ladderUses(ctx context.Context, r block.Ref) ([]block.Use, err
 	if err != nil {
 		return nil, err
 	}
+	if next, ok := ctx.Value(ladderNextKey{}).(*block.PlatformMap); ok && next != nil {
+		return fleet.LadderBindingsLost(*m, *next, snap, path.Base(r.Repo)), nil
+	}
 	return fleet.LadderFollowers(*m, snap, path.Base(r.Repo)), nil
+}
+
+type ladderNextKey struct{}
+
+// withLadderNext is ctx asking a ladder's uses for the followers next
+// takes off it.
+func withLadderNext(ctx context.Context, next *block.PlatformMap) context.Context {
+	return context.WithValue(ctx, ladderNextKey{}, next)
 }
 
 // fleetBlockUses is blockUses for the kinds the fleet answers: an offering,

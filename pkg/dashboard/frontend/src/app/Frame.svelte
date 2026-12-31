@@ -4,6 +4,7 @@
   // as props from the data layer; a figure it cannot answer is left out.
   import { personHref } from './data/shell/identity.ts';
   import { tick, type Snippet } from 'svelte';
+  import { modal } from './kit/modal.ts';
   import { hostPeople } from './data/approvalRule.ts';
   import { setTheme } from '../lib/theme.ts';
   import { bootParam } from './data/bootParam.ts';
@@ -357,7 +358,7 @@
 <svelte:window onhashchange={onhash} onkeydowncapture={onkeydown} onclickcapture={onclick} onbeforeunload={unloading} />
 
 <a class="skip" href="#main">Skip to content</a>
-<div id="shell-wrap" inert={ui.dialog != null || ui.palette || ui.drill}>
+<div id="shell-wrap">
 <header class="topbar" bind:this={topEl}>
   <button class="icon-btn menu-btn" id="menu-btn" aria-label={navOpen ? 'Close navigation' : 'Open navigation'} aria-controls="side" aria-expanded={navOpen} onclick={() => (navOpen = !navOpen)}><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
   <a class="logo" href="#/"><svg class="logo-mark" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6 5 12l5 6"/><path d="M14 6l5 6-5 6"/><circle cx="12" cy="12" r="1.9" fill="currentColor" stroke="none"/></svg>Pacto {#if version}<span class="ver">v{version}</span>{/if}</a>
@@ -426,6 +427,6 @@
   {:else if d.kind === 'act'}<Chunk load={LAZY.act}>{#snippet children(M)}<M.default id={d.id} plan={d.plan} action={confirmWant(d.id, d.plan, d.ref, { phase: d.phase, by: d.by })} />{/snippet}</Chunk>
   {:else if d.kind === 'signin'}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={d.req} under={d.under} />{/snippet}</Chunk>
   {:else}<Dialog label={d.label} slide={d.slide}>{@render d.body()}</Dialog>{/if}
-{/if}{#if ui.signin}{@const s = ui.signin}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={s.req} under={null} host={s.host} />{/snippet}</Chunk>{/if}</div><div id="search">{#if ui.palette}<Chunk load={Palette}>{#snippet pending()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{/snippet}{#snippet children(P)}<P.default />{/snippet}</Chunk>{/if}</div>
+{/if}{#if ui.signin}{@const s = ui.signin}<Chunk load={LAZY.signin}>{#snippet children(M)}<M.default req={s.req} under={null} host={s.host} />{/snippet}</Chunk>{/if}</div><div id="search">{#if ui.palette}<Chunk load={Palette}>{#snippet pending()}<!-- typing before the palette's chunk lands is kept (flow audit B3) --><div class="spal spal2" role="dialog" aria-modal="true" use:modal aria-label="Search and commands"><div class="sp-in"><!-- svelte-ignore a11y_autofocus --><input id="sq-wait" type="search" aria-label="Search or run a command" autocomplete="off" spellcheck="false" autofocus bind:value={palette.typed}></div><Waiting say="Loading search…" /></div>{/snippet}{#snippet children(P)}<P.default />{/snippet}</Chunk>{/if}</div>
 <div role="region" aria-label="Notifications"><div id="toast" bind:this={toastEl} hidden={!toastOn} data-below={(toastOn && (below || tall) && !toastBar) || undefined} data-alt={(toastOn && toastAlt) || undefined} data-clamp={(toastOn && toastClamp) || undefined} data-placing={(toastOn && placing) || undefined} title={toastOn && toastClamp ? ui.toast : undefined} style={toastOn ? [band, toastWide, toastTop].filter(Boolean).join('; ') : undefined} role="status">{#if ui.act}<ToastAct msg={ui.act.msg} id={ui.act.id} />{:else if toastLive()}{#if ui.tx.href}<a href={ui.tx.href} data-toast-link onclick={clearToast}>{humanText(ui.toast)}</a>{:else}<span class="toast-t">{humanText(ui.toast)}</span>{/if}{#if ui.tx.act}<button type="button" class="btn sm" data-toast-act onclick={() => { const run = ui.tx.act?.[1]; clearToast(); run?.(); }}>{ui.tx.act[0]}</button><button type="button" class="btn sm" data-toast-close aria-label="Dismiss" title="Dismiss" onclick={clearToast}>×</button>{/if}{/if}</div></div>
 <div id="live-sum" class="visually-hidden" aria-live="polite" role="status">{live.announced}</div>

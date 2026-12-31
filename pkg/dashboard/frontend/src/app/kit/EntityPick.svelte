@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { afterPress } from '../../lib/afterPress.ts';
   // entityPick(): the one field that names an entity (an owner team, a cluster, an environment, a service or an offering),
   // fed from the fleet: it lists the values that exist, refuses one that does not (offering the create path only where a
   // person may create one) and a team field starts at the person's own team. A host that gates an action on the value hands
@@ -35,6 +36,6 @@
   const create = $derived(ENTITY[kind].create);
 </script>
 
-<label class="fld" data-entity-fld={kind}><span>{label}</span><input list="{uid}-l" data-entity-pick={kind} {...attrs} bind:value oninput={() => oninput?.()} onblur={() => (touched = true)} {placeholder} {disabled} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid(field, touched && !disabled)} aria-describedby="{uid}-e">{#if hint}<small>{hint}</small>{/if}</label>
+<label class="fld" data-entity-fld={kind}><span>{label}</span><input list="{uid}-l" data-entity-pick={kind} {...attrs} bind:value oninput={() => oninput?.()} onblur={() => afterPress(() => (touched = true))} {placeholder} {disabled} autocomplete="off" spellcheck="false" aria-invalid={fc.invalid(field, touched && !disabled)} aria-describedby="{uid}-e">{#if hint}<small>{hint}</small>{/if}</label>
 <datalist id="{uid}-l">{#each vals ?? [] as v (v)}<option value={v}></option>{/each}</datalist>
 <p class="ferr" id="{uid}-e" hidden={!said || disabled} data-code={said ? fc.at(field)[0]?.code : undefined}>{said}{#if said && create}{' '}<Act action={{ owner: PLATFORM, verb: 'request', what: `a new ${ENTITY[kind].noun}` }} href={create[0]}>{create[1]}</Act>{/if}</p>

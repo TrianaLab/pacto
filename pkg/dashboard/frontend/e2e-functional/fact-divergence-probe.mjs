@@ -1,6 +1,7 @@
 // fact-divergence-probe: each rule of fact-divergence-lib.mjs fires on a constructed page that breaks it, and stays quiet on
 // one that keeps it. Every fact-divergence run runs these first (a rule that cannot fire proves nothing); PROBE=1 alone.
 import * as ENV from './env.mjs';
+import { jobContext } from './serve-mem.mjs';
 import { COLLECT, queries, judge } from './fact-divergence-lib.mjs';
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 
@@ -84,6 +85,7 @@ const CASES = [
   [7, 'a next step to read lands where every control is refused', [{ route: '#/teams/platform', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [{ label: 'Add an environment', enabled: false, ask: true }], text: 'Next: Change nothing, see team platform', role: 'look', from: '#/services/new-svc', focus: '' } }], {}, false],
   [7, 'a next step names no role', [{ route: '#/teams/platform', html: '', landing: { drawn: true, notFound: false, unknown: '', focused: true, acts: [], text: 'Approve 1.2.0 into prod', role: '', from: '#/services/new-svc', focus: '' } }], {}, true],
   [7, 'a page says one restriction twice', [{ route: '#/stages/orders-service/prod', html: '<p>Only team commerce can operate orders-service. Ask Carol or open the team.</p><section><p>Only team commerce can operate orders-service. Ask Carol or open the team.</p></section>' }], {}, true],
+  [7, 'two list items of a list drawn as a list (role=listitem) whose figure lines happen to read alike', [{ route: '#/delivery', html: '<div role="list"><div role="listitem"><h3>prod-eu</h3><p>1 target, 1 passed today, 2 to look at in the map</p></div><div role="listitem"><h3>prod-us</h3><p>1 target, 1 passed today, 2 to look at in the map</p></div></div>' }], {}, false],
   [7, 'a page offers one action twice to one place', [{ route: '#/vulnerabilities/x', html: '<a class="btn" href="#/x?do=plan">Plan the upgrade</a><div><a class="btn" href="#/x?do=plan">Plan the upgrade</a></div>' }], {}, true],
   [7, 'a list repeats a sentence on its rows', [{ route: '#/delivery/published', html: '<ul><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li><li><p>Publishing does not deliver it: each environment takes it as its level says.</p></li></ul>' }], {}, false],
   // rule 5, one identity (R17-20): one team drawn in two spellings on one page, and in its one name everywhere
@@ -171,7 +173,7 @@ const CASES = [
   [8, 'a bar chart\'s value away from its declared key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><ol class="bars hb"><li><a href="#/teams/a">a</a><span class="bar"></span><span class="v">29</span></li></ol></figure>' }], {}, true],
 ];
 
-const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
+const b = await chromium.launch(); const bc = await b.newContext(); jobContext(bc); const pg = await bc.newPage(); const bad = [];
 for (const [rule, name, pages, ctx, fires] of CASES) {
   const read = [];
   for (const x of pages) {

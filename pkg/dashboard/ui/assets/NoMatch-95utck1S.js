@@ -1,0 +1,1 @@
+import{Hs as e,Us as t,Vs as n,l as r}from"./index-lNZA1Jbw.js";var i=new Set([`$$slots`,`$$events`,`$$legacy`,`q`,`where`,`act`]);function a(a,o){let s=n(o,`act`,3,null),c=e(o,i);r(a,t({state:`noMatch`,get q(){return o.q},get where(){return o.where},get act(){return s()}},()=>c))}export{a as t};

@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { afterPress } from '../../../lib/afterPress.ts';
   import { sameTeam } from '../../../lib/team.ts';
+  import { modal } from '../../kit/modal.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
@@ -11,7 +13,7 @@
   import { figAttrs } from '../../data/figures.ts';
   import { writtenSaid } from '../../data/changeFlow.ts';
   import { fact, homeOf as homeOfFact } from '../../data/facts.registry.ts';
-  import { EMPTY_LINE } from '../../data/flows/words.ts';
+  import NoMatch from '../../kit/NoMatch.svelte';
   import { untrack } from 'svelte';
   import Act from '../../kit/Act.svelte';
   import SchemaForm, { labelOf, inSentence, leaves, limitsSaid, valuesOf, flat, type FormSlot, type JsonSchema } from '../../kit/SchemaForm.svelte';
@@ -209,6 +211,8 @@
   $effect(() => { if (builds && at === 3 && !d.owner && !touched.owner) { const t = actor().teams; d.owner = t.some((x) => sameTeam(x, PLATFORM)) ? PLATFORM : t.length === 1 ? t[0] : ''; } });
 
   let query = $state('');
+  // an empty search offers the way on (kit/NoMatch act): the Not listed? picker, opened
+  const notListed = () => { const f = document.querySelector<HTMLDetailsElement>('.cf-notlisted'); if (!f) return; f.open = true; f.querySelector('summary')?.focus(); };
   const shown = $derived(found.filter((it) => !query.trim() || (it.title + ' ' + it.says + ' ' + it.tag).toLowerCase().includes(query.trim().toLowerCase())));
 
   // Not listed? Pick a running release: the targets Pacto reads, by cluster and namespace
@@ -399,7 +403,7 @@
         <ul class="cf-cards">{#each shown as it (cfPickKey(it))}{@render fcard(it)}{/each}</ul>
         {#if rest?.state === 'known' && rest.total}<p class="more" data-cf-bringin={rest.total}>What Pacto found running is brought in from {DOOR_TITLE.catalog}: <a href={BRING_IN}>Bring in what you already run</a>.</p>{/if}
         {#if k === 'offer'}<details class="cf-adv cf-notlisted"><summary>Not listed? Pick a running release</summary>{#if releases?.length}<div class="form"><label class="fld"><span>Cluster</span><select data-cfnl="cluster" bind:value={nlCluster}>{#each clusters as c (c)}<option value={c}>{c}</option>{/each}</select></label><label class="fld"><span>Namespace</span><select data-cfnl="ns" bind:value={nlNs}>{#each nss as n (n)}<option value={n}>{n}</option>{/each}</select></label><label class="fld"><span>Release</span><select data-cfnl="rel" bind:value={nlRel}>{#each rels as w (w.name)}<option value={w.name}>{w.name} ({w.ns})</option>{/each}</select></label>{#if releases.total}<p class="more">From the first running releases Pacto reads; for another one, point to your own.</p>{/if}</div>{:else}<p class="more">{releases ? 'Pacto reads no release running yet.' : 'Pacto could not read what runs: unknown, not none.'}</p>{/if}{#if releases?.total}<!-- one figure, one place: the first page of what runs counts nothing; Home counts it --><p class="more">Pacto read the first services found running: <a href={`${homeOfFact('services.inferred')}?show=all&lens=inferred`} data-home-of="services.inferred">every one is on Home</a>.</p>{/if}<button type="button" class="btn" data-cfnluse="1" disabled={!rels.length} onclick={(e) => { const r = rels.find((x) => x.name === nlRel) ?? rels[0]; if (r) { pick(cfRunPick(r)); const f = e.currentTarget.closest('details'); if (f) f.open = false; } }}>Continue with this release</button></details>{/if}
-        <p class="more cf-none" role="status" hidden={!!shown.length || !found.length}>{EMPTY_LINE.noMatch}</p>
+        {#if !shown.length && found.length}<NoMatch q={query.trim()} where="item Pacto found" act={k === 'offer' ? { label: 'Not listed? Pick a running release', onclick: notListed } : { label: 'Clear the search', onclick: () => (query = '') }} />{/if}
       {/if}
     </div>{@render ferr('pick')}
   {:else if at === 2}
@@ -414,7 +418,7 @@
     {#if k === 'offer' && d.pick?.src === 'iface'}<section class="cf-avail cf-built" aria-labelledby="cf-ad-h" use:form={built}><h3 class="h4" id="cf-ad-h">How it is built</h3>
       {#if ifStart === undefined}<p class="more" role="status">Pacto is reading the adapters of {d.pick.id}…</p>
       {:else if !ifStart}<!-- the adapter the step asks for cannot be picked here: Go to it lands on the import that makes one pickable --><p class="more" data-cff="adapter">No offering Pacto reads implements {d.pick.id} yet, so its pinned reference is unknown. <a href="#/build/catalog?import=interface">Import it</a> by digest first.</p>
-      {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} onblur={() => (touched.adapter = true)} aria-describedby="cf-e-adapter" aria-invalid={built.invalid('adapter', shows('adapter'))}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
+      {:else}<label class="fld"><span>Adapter in every environment</span><select data-cfadapter="default" data-cff="adapter" value={d.adapters?.[''] ?? ''} onchange={(e) => setAdapter('', e.currentTarget.value)} onblur={() => afterPress(() => (touched.adapter = true))} aria-describedby="cf-e-adapter" aria-invalid={built.invalid('adapter', shows('adapter'))}><option value="">Pick an adapter</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{@render ferr('adapter')}
         {#if envNames.length}<details class="md cf-envad"><summary>A different adapter in one environment</summary>{#each envNames as e (e)}<label class="fld"><span>In {e}</span><select data-cfadapter={e} data-field="adapter.{e}" value={d.adapters?.[e] ?? ''} onchange={(ev) => setAdapter(e, ev.currentTarget.value)}><option value="">the adapter above</option>{#each ifStart.adapters as a (a.ref)}<option value={a.ref}>{a.label}</option>{/each}</select></label>{/each}</details>{/if}
         {#if d.adapters?.['']}<div class="cf-adfields" data-cf-adfields data-cff="adapterValues" tabindex="-1">{#if adSchema === undefined}<p class="more" role="status">Pacto is reading what {adapterLabel(d.adapters[''])} needs…</p>{:else if adSchema === null}<p class="more" data-cf-adfields-unknown>Pacto could not read what {adapterLabel(d.adapters['']) || 'the adapter'} needs: unknown, not none. Review and publish names any value it still needs.</p>{:else if adFields.length}<h4 class="h4">What {adapterLabel(d.adapters['']) || 'the adapter'} needs from the platform</h4><SchemaForm schema={adSchema} slots={adSlots} vals={adForm} onset={() => setAd({ ...adForm })} check={null} eager={!!tried[3]} unchecked="Review and publish checks these with the rest of the offering." name={(f) => 'ad.' + f} at="adapterValues." given={pErrs} />{:else}<p class="more" data-cf-adfields-none>{adapterLabel(d.adapters['']) || 'The adapter'} needs nothing more from the platform.</p>{/if}</div>{/if}{/if}</section>{/if}
     {#if k === 'offer'}<section class="cf-avail" aria-labelledby="cf-av-h"><h3 class="h4" id="cf-av-h">Environments</h3><AvailEdit name={nm} {map} own bind:picked={() => d.avail ?? [], (v) => (d.avail = v)} bind:edits={() => d.availEdits, (v) => (d.availEdits = v)} /></section>{/if}
@@ -429,7 +433,7 @@
 </div>
 {#if builds && !published && !combined}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? 'to do' : '✓ every check passes'}</button>
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} use:modal={sheet} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick?.src === 'iface' ? `Teams request ${d.name || 'it'} through the ${d.pick.title || d.pick.id} interface.` : d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto builds it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
     <section class="cf-p"><h2 class="h4">Available in</h2><!-- R6-13 (RC64): the side card reads the one planned change's Available in, as the review does, with its link -->
@@ -440,7 +444,7 @@
   </aside>
 {:else if other && !published}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{@render other.sum()}</button>
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} use:modal={sheet} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><p>{other.sees}</p></section>
     <section class="cf-p"><h2 class="h4">{other.createsHead}</h2>{#if k === 'gate'}<p>{other.creates[0]}</p>{:else}<ul class="cf-res">{#each other.creates as x (x)}<li>{x}</li>{/each}</ul>{/if}</section>
     <section class="cf-p"><h2 class="h4">Available in</h2><p>{other.avail}</p><p class="more">all teams</p></section>

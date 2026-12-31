@@ -33,9 +33,11 @@ if (ENV.REAL) W.splice(0, W.length,
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
   ['offering from an interface', PAT + '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
-  // Path to production as alice, who may not publish the platform map: a rename on a ladder, then Ask for this change
-  ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-name]').first().fill('web-x'); await p.locator('.mt-card [data-ld-name]').first().press('Tab'); }],
-  ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = [...e.options].find((o) => o.value && !o.disabled)?.value; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); }],
+  // Path to production: an edit the plan accepts, a step moved on a ladder, then its Review and publish (a rename keeps
+  // every binding its rules move, so LadderInUse names only the followers it takes off the ladder: fleet.LadderBindingsLost)
+  ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-mv]').first().click(); }],
+  // a change window opens on every day at every hour, which holds nothing (Add to draft waits, saying so): it is opened on Monday
+  ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = 'window'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); await p.locator('.gr-ed input[type=checkbox]').first().check(); }],
   ['agent access', PAT + '#/build/new?goal=agent&step=1', null, null]);
 const PRIMARY = ['#app [data-cfnext]', '#app [data-cf-publish]:not([disabled])', '.flow-nav [data-next]:not([aria-disabled="true"])', '#app [data-cinext]', '#app .actions a.btn.primary:not([aria-disabled="true"])', '#app button.btn.primary:not([disabled]):not([aria-disabled="true"])', '#app a.btn.primary:not([aria-disabled="true"])'];
 const RETRY = /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/;
@@ -47,8 +49,8 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
   try {
   await open(p, BASE + start); if (start.includes('goal=')) { await p.evaluate(() => sessionStorage.clear()); await open(p, BASE + '&n=1' + start); } if (seed) { await p.evaluate((s) => sessionStorage.setItem('pacto-scratch', JSON.stringify(s)), seed); await p.reload(); } await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700);
   // a flow is done at its last step, a status or (the real build) its publish answer, in the words the demo answers with
-  // (signed= while a signed write opens its result; a request on its result page)
-  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready|[?&]signed=/i.test(h) || /^#\/(offerings\/requests\/|build\/service\b)/.test(h) || (await p.locator('#app .peak, #app [data-cf-result], #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits/.test(await p.locator('#app').innerText()));
+  // (signed= while a signed write opens its result; a request on its result page; a proposal waiting in Review)
+  const isDone = async (h) => /step=done|step=[5-7]\b|js=|created|ready|[?&]signed=/i.test(h) || /^#\/(offerings\/requests\/|build\/service\b)/.test(h) || (await p.locator('#app .peak, #app [data-cf-result], #app .del-st, #app .stamp.ok, #app .cf-done').count()) > 0 || (ENV.REAL && /Published|Written as a draft|saved as a draft|PersonSigningUnavailable|signs nothing|Requested|joined · |on a live host only|Asked\. It waits|Proposed\. It waits/.test(await p.locator('#app').innerText()));
   const path = [await p.evaluate(() => location.hash)]; let stuck = '';
   if (first) { if (typeof first === 'function') await first(p); else await p.locator(first).first().click(); await p.waitForTimeout(600); path.push(await p.evaluate(() => location.hash)); }
   for (let i = 0; i < 12; i++) { const h0 = await p.evaluate(() => location.hash); const sig0 = await p.evaluate(() => document.querySelector('#app').innerText.length + '|' + (document.querySelector('#app .pipe .cur, #app [aria-current="step"]')?.textContent || ''));
@@ -61,7 +63,10 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
     if (!ENV.REAL && /goal=offer/.test(h0) && /step=3/.test(h0) && !(await p.locator('[data-cfenv]:checked').count())) { await p.click('[data-cfenv="staging"]'); await p.waitForTimeout(300); } /* an offering needs one environment */
     { const si = p.locator('#pacto-signin button.primary'); if (await si.isVisible().catch(() => false)) { await si.click(); await p.waitForTimeout(800); continue; } } // a sign-in that opened late is answered first
     // a plan still in flight keeps Publish disabled: wait up to 15 s for a primary before calling the flow stuck
-    const primary = async () => { for (const s of PRIMARY) { const l = p.locator(s).filter({ visible: true }).first(); if (await l.count()) return l; } return null; };
+    // a modal open on top (Review and publish's drawer, drawn outside #app) holds the step's primary: the page under it is
+    // covered, so its primary is looked for there first (data source connect clicked the covered Review for 10 s)
+    const primary = async () => { const top = await p.evaluate(() => { for (const x of document.querySelectorAll('[data-ww-top]')) x.removeAttribute('data-ww-top'); const d = [...document.querySelectorAll('[role=dialog][aria-modal=true]')].filter((x) => x.checkVisibility()).pop(); if (!d) return ''; d.setAttribute('data-ww-top', ''); return '[data-ww-top]'; });
+      for (const s of PRIMARY) { const l = p.locator(top && s.startsWith('#app ') ? top + s.slice(4) : s).filter({ visible: true }).first(); if (await l.count()) return l; } return null; };
     let el = await primary(); for (let w = 0; !el && w < 30; w++) { await p.waitForTimeout(500); if (await isDone(h0)) break; el = await primary(); } // a publish that lands meanwhile is the flow's end, not a link to follow
     if (!el) { if (!(await isDone(h0))) stuck = `no primary action at ${h0}`; break; } // a flow that reached its answer has no primary left
     const label = (await el.textContent()).trim().slice(0, 40); await el.click(); await p.waitForTimeout(450);
@@ -81,7 +86,7 @@ await Promise.all((W).map((v0) => [v0]).map(([[name, start, seed, first]]) => sl
   // the real build: the demo fleet is read in part (registry-mirror), so what uses an offering is unknown and the delete is refused
   // with OfferingInUse at its impact step, which is that dialog's honest end (unknown is never "nothing uses it")
   const refused = ENV.REAL && (await p.locator('#dlg-root .dlg [data-refusal][data-code="OfferingInUse"]').waitFor({ timeout: 4000 }).then(() => true, () => false));
-  if (refused) ok(await p.locator('#dlg-root .dlg [data-cf-publish]:enabled').count() === 0 && /could not be read/.test(await p.textContent('#dlg-root .dlg .callout.err')), 'delete: an offering whose users could not be read is refused at its impact step, with no delete offered');
+  if (refused) ok(await p.locator('#dlg-root .dlg [data-cf-publish]:enabled').count() === 0 && /could not be read/.test(await p.textContent('#dlg-root .dlg [data-refusal][data-code="OfferingInUse"]')), 'delete: an offering whose users could not be read is refused at its impact step, with no delete offered');
   else { await p.click('#dlg-root .dlg [data-cf-publish]'); await p.waitForTimeout(750);
   ok(await p.locator('.del-st').count() > 0, 'delete: the primary action of each dialog step advances to a status with undo'); } } catch (e) { ok(false, 'delete: crashed ' + e.message.split('\n')[0]); } ok(!errs.length, 'delete: no page errors ' + errs.slice(0, 2).join(' | ')); }
 console.log(out.join('\n')); console.log(out.some((x) => x.startsWith('FAIL')) ? `WIZARD FAILS ${out.filter((x) => x.startsWith('FAIL')).length}` : 'wizards: ALL PASS'); await b.close(); process.exit(out.some((x) => x.startsWith('FAIL')) ? 1 : 0);

@@ -64,7 +64,19 @@ describe('R7-01: one page state for Home', () => {
 // R8-17 (RC32) property: every door into a Home lens lands on the page state it names. The palette's lens commands, the
 // lens banner's exit, the Showing chip's "back to your team" and a lens chip: each is walked through the one door rule
 // (doorHref / lensHref / homeHref) from your team and from Everything, and the state it lands on is the one its words say.
-import { doorHref, lensHref, lensScope, LENS_LEVEL, scope as sc } from './kit/scope.ts';
+import { doorHref, lensHref, lensScope, LENS_LEVEL, fitLevel, scope as sc } from './kit/scope.ts';
+// the fits of a drawing's source whose level argument is not read through fitLevel: levelView's third, firstView's second
+const fitsBelowLens = (src: string): string[] => {
+  const out: string[] = [];
+  for (const [fn, at] of [['levelView(', 2], ['firstView(', 1]] as const) for (let i = src.indexOf(fn); i >= 0; i = src.indexOf(fn, i + 1)) {
+    if (/[\w.]/.test(src[i - 1] ?? '') || /import|function/.test(src.slice(Math.max(0, i - 40), i).split('\n').pop() ?? '')) continue;
+    const args: string[] = []; let d = 0, cur = '';
+    for (let k = i + fn.length; k < src.length; k++) { const c = src[k]; if (c === '(') d++; if (c === ')' && d-- === 0) break; if (c === ',' && d === 0) { args.push(cur.trim()); cur = ''; } else cur += c; }
+    args.push(cur.trim());
+    if (!args[at]?.startsWith('fitLevel(')) out.push(`${fn}${args.slice(0, at + 1).join(', ')}`);
+  }
+  return out;
+};
 import { PAL_ACTIONS } from './palette.ts';
 import { nav } from './ui.svelte.ts';
 describe('R8-17: every door lands on the state it names', () => {
@@ -99,5 +111,18 @@ describe('R8-17: every door lands on the state it names', () => {
   it('a lens that marks services opens the drawing at the Services level', () => {
     expect(LENS_LEVEL.security).toBe(1);
     expect(readFileSync(join(APP, 'map/FleetMap.svelte'), 'utf8')).toMatch(/LENS_LEVEL\[l\][^]*ladder\(want\)/);
+  });
+  // a fit that lands after the lens asked for its level (shell-lens: "back to your team" regrouped mid-glide and landed on
+  // Groups) never drops below it: every fit of the drawing reads its level through fitLevel
+  it('every fit of the drawing lands at the lens level or deeper (fitLevel)', () => {
+    for (const lens of ['', 'security', 'problems', 'unowned']) for (const kept of [null, 0, 1, 2, 3]) {
+      const f = LENS_LEVEL[lens] ?? 0, got = fitLevel(kept, lens);
+      if (kept == null && !f) expect(got, `${lens} ${kept}`).toBeNull(); else expect(got, `${lens} ${kept}`).toBe(Math.max(kept ?? 0, f));
+    }
+    expect(fitsBelowLens(readFileSync(join(APP, 'map/FleetMap.svelte'), 'utf8'))).toEqual([]);
+  });
+  it('integrity: a fit that reads its level without fitLevel is found', () => {
+    expect(fitsBelowLens('cam.go(levelView(vp, b, lv, fitk)); cam.set(firstView(kept, keptLevel(), d, a, vp, k));')).toEqual(['levelView(vp, b, lv', 'firstView(kept, keptLevel()']);
+    expect(fitsBelowLens('cam.go(levelView(vp, b, fitLevel(lv, l)!, fitk)); cam.set(firstView(kept, fitLevel(keptLevel(), l), d));')).toEqual([]);
   });
 });

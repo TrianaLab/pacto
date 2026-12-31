@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { cached, setSnapshot, resetCore, ask, soft } from './core.ts';
+import { cached, setSnapshot, resetCore, ask, soft, forgetMoved, onRelanded } from './core.ts';
 import { readTeams } from './api/fleet.ts';
 import { api } from '../../lib/api.ts';
 
@@ -69,3 +69,29 @@ describe('ask and soft (frontend-11)', () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 });
+
+// a read a move found on its way answers what was true before the move: once it lands it leaves the cache and the move is
+// replayed, so a host that moves no more (a promoter waiting for a person) never leaves the page on the older answer
+describe('a read on its way at a move', () => {
+  beforeEach(resetCore);
+
+  it('leaves the cache once it lands and replays the move once, and the replay marks nothing stale', async () => {
+    const replays = vi.fn(() => forgetMoved(true));
+    onRelanded(replays);
+    let land!: (v: number) => void;
+    const first = cached('k', () => new Promise<number>((ok) => { land = ok; }));
+    forgetMoved(); // the move: the read is kept while it is answered
+    expect(cached('k', async () => 2)).toBe(first);
+    land(1); await first; await Promise.resolve();
+    expect(replays).toHaveBeenCalledTimes(1);
+    expect(await cached('k', async () => 2)).toBe(2); // asked again after the move
+    // a read on its way at the replay itself is not replayed again
+    let land2!: (v: number) => void;
+    const second = cached('j', () => new Promise<number>((ok) => { land2 = ok; }));
+    forgetMoved(true);
+    land2(3); await second; await Promise.resolve();
+    expect(replays).toHaveBeenCalledTimes(1);
+    onRelanded(() => {});
+  });
+});
+

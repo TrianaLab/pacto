@@ -1,26 +1,29 @@
 // R13-13: the dirty-form guard (kit/keep.ts) asks window.confirm before a close drops typed input. A browser nobody
 // answers dismisses it, so a detector job that filled a form and then left it stood still and reported "nothing happened"
-// (path-graph, 350 leaves). Every browser context a job of the detector suite opens answers the guard: it is served
-// through memServe, or given leaveGuard, before its first page (e2e-functional/serve-mem.mjs).
+// (path-graph, 350 leaves). Every browser context a job of the detector suite opens goes through the one job hook before its
+// first page (e2e-functional/serve-mem.mjs jobContext, which memServe calls): it answers the guard, and its pauses settle
+// on the checks in flight (settledWaits; pe-test read a version's refusal inside its field check's debounce). A page opened
+// on the browser itself (b.newPage()) opens a context of its own outside the hook, so it counts too.
 import { it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const DIR = join(__dirname, '../../../e2e-functional');
 
-it('every detector browser context answers the dirty-form guard before its first page', () => {
+it('every detector browser context goes through the job hook before its first page', () => {
   const seen: string[] = [], bad: string[] = [];
   for (const f of readdirSync(DIR).filter((x) => x.endsWith('.mjs'))) {
     const src = readFileSync(join(DIR, f), 'utf8');
-    for (const m of src.matchAll(/\bnewContext\(/g)) {
+    for (const m of src.matchAll(/\bnewContext\(|\b(?:b|browser)\.newPage\(/g)) {
       const at = `${f}:${src.slice(0, m.index).split('\n').length}`;
       seen.push(at);
+      if (!m[0].startsWith('newContext')) { bad.push(at); continue; }
       const page = src.indexOf('newPage(', m.index);
-      if (!/\b(memServe|leaveGuard)\(/.test(src.slice(m.index, page < 0 ? undefined : page))) bad.push(at);
+      if (!/\b(memServe|jobContext)\(/.test(src.slice(m.index, page < 0 ? undefined : page))) bad.push(at);
     }
   }
   expect(seen.length, 'browser contexts found').toBeGreaterThan(20);
-  expect(bad, 'contexts that open a page before answering the guard: pass the context to memServe or leaveGuard').toEqual([]);
+  expect(bad, 'contexts that open a page outside the job hook: pass the context to memServe or jobContext').toEqual([]);
 });
 
 // the guard asks twice over: its confirm on a change of address inside the page, and the browser's own question (beforeunload)

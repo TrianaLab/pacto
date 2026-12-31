@@ -22,7 +22,7 @@
   let { svc, team = '', add = false, given, order = [], claimed = [] }: { svc: string; team?: string; add?: boolean; given?: Store[] | 'unread' | null; order?: readonly string[]; claimed?: readonly Claim[] } = $props();
   // null: still reading; 'unread': Pacto could not read the current revision, so what it stores is unknown
   let read = $state<Store[] | 'unread' | null>(null);
-  $effect(() => { if (given !== undefined) return; const s = svc; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (s === svc) read = r ?? 'unread'; })); });
+  $effect(() => { if (given !== undefined) return; const s = svc; let on = true; untrack(() => void storesOf(s).catch(() => null).then((r) => { if (on) read = r ?? 'unread'; })); return () => { on = false; }; });
   const rows = $derived(given !== undefined ? given : read);
   const addHref = $derived(addDataHref(svc));
 </script>

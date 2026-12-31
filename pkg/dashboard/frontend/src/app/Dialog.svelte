@@ -20,6 +20,7 @@
   // as a drawer is (styles .dlg.slide), never a centred modal: the class once named only a width, so a claim was reviewed in
   // the middle of the screen and an exception at its edge
   import type { Snippet } from 'svelte';
+  import { modal } from './kit/modal.ts';
   import { dialogGuard, closeDialog } from './ui.svelte.ts';
   let { label, slide = false, children }: { label: string; slide?: boolean; children: Snippet } = $props();
   let el: HTMLDivElement;
@@ -61,4 +62,4 @@
   });
 </script>
 
-<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg slide apdrawer' : 'dlg'} role="dialog" aria-modal="true" aria-label={label} tabindex="-1">{@render children()}{#if dialogGuard.asking}<div class="callout warn dlg-ask" role="alert" data-dialog-ask><p>You entered changes here that Pacto has not kept. Close and discard them?</p><p class="actions"><button type="button" class="btn" data-dialog-keep onclick={() => (dialogGuard.asking = false)}>Keep editing</button><button type="button" class="btn danger" data-dialog-discard onclick={() => closeDialog(true)}>Discard and close</button></p></div>{/if}</div>
+<div class="drawer-bg" data-dclose="1"></div><div bind:this={el} class={slide ? 'dlg slide apdrawer' : 'dlg'} role="dialog" aria-modal="true" use:modal aria-label={label} tabindex="-1">{@render children()}{#if dialogGuard.asking}<div class="callout warn dlg-ask" role="alert" data-dialog-ask><p>You entered changes here that Pacto has not kept. Close and discard them?</p><p class="actions"><button type="button" class="btn" data-dialog-keep onclick={() => (dialogGuard.asking = false)}>Keep editing</button><button type="button" class="btn danger" data-dialog-discard onclick={() => closeDialog(true)}>Discard and close</button></p></div>{/if}</div>

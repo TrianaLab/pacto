@@ -70,9 +70,10 @@ import { trustedPublisher, signerSaid } from '../../data/facts.ts';
   // the approval behind a promotion (U38)
   let decided = $state<AuditEvent[]>([]);
   $effect(() => {
-    const x = e; decided = sameDecision(x, wide); own = null;
+    const x = e; let on = true; decided = sameDecision(x, wide); own = null;
     if (!x.object) return;
-    readAuditWide({ object: [x.object] }).then((p) => { if (x !== e) return; own = p.events ?? []; if (x.subject && /vnd\.pacto\.decision/.test(x.kind)) decided = sameDecision(x, own); }, () => { /* the filtered page's records stay */ });
+    readAuditWide({ object: [x.object] }).then((p) => { if (!on) return; own = p.events ?? []; if (x.subject && /vnd\.pacto\.decision/.test(x.kind)) decided = sameDecision(x, own); }, () => { /* the filtered page's records stay */ });
+    return () => { on = false; };
   });
   const zoom = (x: AuditEvent) => recordHref(x.digest, undefined, { chain: true });
 </script>

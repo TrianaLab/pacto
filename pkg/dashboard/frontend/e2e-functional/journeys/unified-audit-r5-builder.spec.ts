@@ -33,7 +33,7 @@ test.describe('unified audit round 5: builder doors, declare, levels and drawing
     await expect(view(page).locator('[data-cb-foundh], [data-cb-found-none]').first()).toBeVisible({ timeout: 30_000 });
     await expect(view(page).locator('.crumb [aria-current]')).toHaveText(/Describe/);
     const w = view(page).locator('[data-cb-foundw]').first();
-    if (await w.count()) { await w.click(); await expect(page).toHaveURL(/declare=1/); }
+    if (await w.count()) { await w.click(); await expect(page).toHaveURL(/declare=1/); await expect(page, 'the door adopts the namespace/kind/name, never the label').toHaveURL(/adopt=[^&]+%2F[^&]+%2F/); }
   });
 
   test('[UC-ADD-CLUSTER] edge: R5-26 the producer goal opens Add a cluster; a level stepped down from the builder trails the path taken', async ({ page }) => {

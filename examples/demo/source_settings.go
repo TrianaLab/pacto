@@ -257,8 +257,9 @@ func demoEnvironmentsUsed(was, next map[string]any) []refusal.Refusal {
 
 // demoLaddersUsed is the installation's LadderInUse for the tab: a ladder of
 // the published platform map that the next one drops while a service of the
-// tab's fleet still follows it (fleet.LadderFollowers, as the installation's
-// ladder planner reads it).
+// tab's fleet still follows it and the next map does not keep that binding
+// (fleet.LadderBindingsLost, as the installation's ladder planner reads it:
+// a rename moves the ladder's rules, so it breaks none).
 func demoLaddersUsed(was, next map[string]any, q func() *fleet.Query) []refusal.Refusal {
 	if q == nil {
 		return nil
@@ -270,8 +271,8 @@ func demoLaddersUsed(was, next map[string]any, q func() *fleet.Query) []refusal.
 		if slices.ContainsFunc(n.Ladders, func(x block.MapLadder) bool { return x.Name == l.Name }) {
 			continue
 		}
-		if uses := fleet.LadderFollowers(w, q().SnapshotForSerialization(), l.Name); len(uses) > 0 {
-			out = append(out, *refusal.New(refusal.LadderInUse, "ladders."+l.Name, "ladder "+l.Name+" is followed by "+block.Places(uses)+": assign them another ladder first"))
+		if uses := fleet.LadderBindingsLost(w, n, q().SnapshotForSerialization(), l.Name); len(uses) > 0 {
+			out = append(out, *refusal.New(refusal.LadderInUse, "ladders."+l.Name, "ladder "+l.Name+": "+block.Places(uses)+" would lose their binding to it; bind them to another ladder first"))
 		}
 	}
 	return out

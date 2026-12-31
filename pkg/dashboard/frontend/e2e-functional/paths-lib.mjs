@@ -29,7 +29,7 @@ export async function browser() {
   async function page({ live = false, w = 1440, h = 900, q = '' } = {}) {
     const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c);
     await c.addInitScript('window.__vqaPending = [];'); await c.addInitScript(DET); await c.addInitScript(WRITES);
-    const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(e.message.split('\n')[0]));
+    const p = await c.newPage(); p.setDefaultTimeout(8000); p.errs = []; p.on('pageerror', (e) => p.errs.push(`${e.message.split('\n')[0]}${(e.stack ?? '').split('\n').filter((l) => /^\s*at /.test(l)).slice(0, 2).map((l) => ' ' + l.trim().replace(/https?:\/\/[^/]+\//, '')).join('')}`)); // the message and its first two frames, so a CI failure says where it threw
     // a control that opens a new tab (Open app, a docs link) acted: the tab is counted and closed
     p.popups = 0; c.on('page', (np) => { if (np !== p) { p.popups++; np.close().catch(() => {}); } });
     p.url0 = (hash) => `${ENV.PAGE}?${live ? '' : 'live=0&'}${q ? q + '&' : ''}n=${Math.random().toString(36).slice(2, 7)}${hash}`;

@@ -57,7 +57,7 @@ const ENV = {
 
 describe('the arrives-with routes (M10)', () => {
   // the unsaved changes bar every Build page draws reads the joined clusters: unread by default, a test answers its own
-  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); /* a reset list read answers an empty list, never undefined (no server answers that): a catalog read a test left on its way lands after the next reset (ci-dashboard: wholeList read .entities of undefined) */ api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0 }); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.fieldRules.mockResolvedValue(RULES); document.body.innerHTML = ''; });
+  beforeEach(() => { resetCore(); for (const f of Object.values(api)) f.mockReset(); /* a reset list read answers an empty list, never undefined (no server answers that): a catalog read a test left on its way lands after the next reset (ci-dashboard: wholeList read .entities of undefined) */ api.fleetEntities.mockResolvedValue({ entities: [], count: 0, total: 0 }); api.fleetClusters.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockList.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.audit.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.blockPlan.mockRejectedValue(new ApiError(503, 'unread', 'NoRegistry')); api.fieldRules.mockResolvedValue(RULES); document.body.innerHTML = ''; });
 
   it('reads the platform map from the ladders of the environments read and the catalog', async () => {
     api.deliveryEnvironments.mockResolvedValue({ ...ENV, ...meta });
@@ -1065,7 +1065,7 @@ describe('the arrives-with routes (M10)', () => {
     // the platform map plan of the draft: LadderInUse at the ladder services follow, the server's (internal/app laddersUsed)
     api.blockPlan.mockImplementation(async (c: { values?: { ladders?: { name: string }[] } }) => {
       if (c.values?.ladders?.some((l) => l.name === 'web')) return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [] };
-      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web is followed by 2 services: assign them another ladder first' }] };
+      return { kind: 'ladder', declarations: 'x', intentDigest: 'sha256:p', refusals: [{ code: 'LadderInUse', path: 'ladders.web', message: 'ladder web: orders and billing would lose their binding to it; bind them to another ladder first' }] };
     });
     api.fleetClusters.mockResolvedValue({ hub: { name: 'hub', uid: 'h' }, clusters: [], ...meta });
     api.blockList.mockRejectedValue(new ApiError(503, 'no registry', 'NoRegistry'));
