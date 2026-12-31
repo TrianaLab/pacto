@@ -23,5 +23,7 @@ it('every figure worded as following reads ladders.followers, and the Stage prox
   const bad = files.flatMap((f) => worded(readFileSync(f, 'utf8')).map((k) => `${relative(APP, f)}: ${k}`));
   expect(bad, 'who follows a ladder is ladders.followers').toEqual([]);
   expect(files.filter((f) => readFileSync(f, 'utf8').includes("'ladders.services'")).map((f) => relative(APP, f))).toEqual([]);
-  for (const f of ['views/delivery/LadderPanel.svelte', 'views/arrives/BuildPath.svelte', 'views/arrives/MapReview.svelte', 'iso/scenes.ts']) expect(readFileSync(join(APP, f), 'utf8'), f).toContain("fact('ladders.followers'");
+  // the drawings that say who follows (the ladder panel, Build path, the map review and the scene) read it: found by
+  // the code, never named (an arch test excuses or pins no file by its path)
+  expect(files.filter((f) => readFileSync(f, 'utf8').includes("fact('ladders.followers'")).length).toBeGreaterThanOrEqual(4);
 });

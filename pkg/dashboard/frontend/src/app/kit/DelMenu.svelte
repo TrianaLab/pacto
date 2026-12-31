@@ -82,7 +82,7 @@
   const decl = (i: DelItem) => `# ${i.verb.toLowerCase()} ${i.kind} ${i.name}\n${i.change ? cliOf(i.change) : ''}`;
   const spec = (i: DelItem) => promptOf({ kind: 'deletion', name: `${i.kind} ${i.name}`, goal: `Prepare this deletion: ${i.what ?? i.label.toLowerCase()} (${i.kind} ${i.name})`, person: true, personAct: `${i.label.toLowerCase()} ${i.name}`, ev: i.uses.length ? i.uses : ['nothing uses it'], codes: refused() ? [refused()!.code] : [], cmd: i.change ? cliOf(i.change) : `pacto fleet get service:${i.name.split(' ')[0]}`, mcp: 'pacto_block_plan', steps: ['List everything that uses it and check the list is current.', refused() ? `Resolve ${refused()!.code} first: ${refused()!.message}` : 'Draft the declaration change.', 'Stop before publishing: a person confirms the deletion.'] });
   // what uses it is the one impact verdict (data/flows impactOf), which Review and publish's What changes reads too: the
-  // list, unknown, or nothing, never "unknown" here beside "No other service is affected" there; it shows once Pacto
+  // list, unknown or nothing, never "unknown" here beside "No other service is affected" there; it shows once Pacto
   // checked, never 0 beside "checking" (cold test 10 C19), and stays as checked while the removal is written
   const imp = (i: DelItem) => impactOf(i.change ? flow : null, i.kind, i.name, i.uses);
   // why only a person approves, with only the causes that apply (cold test 10 C19): the shared removal rule (pkg/block
