@@ -220,8 +220,8 @@ steps:
             expect: {matches: ['^30[18] https://${HOST}/']}
             because: with no challenge pending the path redirects like every other one
       - run: [kubectl, get, ingress, -A, -o, 'jsonpath={range .items[*]}{range .spec.rules[*].http.paths[*]}{.backend.service.name}{"\n"}{end}{end}']
-        expect: {contains: [pacto-dashboard], notContains: [zot, evidence, metrics, traefik]}
-        because: the dashboard Service is the only backend the public listener routes to
+        expect: {matches: ['^(pacto-operator-dashboard\s*)+$']}
+        because: the dashboard Service (pacto-operator-dashboard) is the only backend the public listener routes to
       - pass: the recipe's public listener issues over HTTP-01 past its redirect, serves a pending challenge and answers no data without sign-in
 
 diagnostics:

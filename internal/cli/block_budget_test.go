@@ -7,11 +7,15 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/trianalab/pacto/v5/internal/app"
+
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/contract"
+	"github.com/trianalab/pacto/v5/pkg/detect"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 )
 
@@ -99,5 +103,38 @@ func TestBudgetEstimateOnPactoBlockPlan(t *testing.T) {
 	_ = json.Unmarshal(b, &agent)
 	if len(agent.Refusals) != 1 || agent.Refusals[0].Code != refusal.BudgetExceeded || !strings.Contains(agent.Refusals[0].Message, budgetOverText) {
 		t.Fatalf("pacto_block_plan: %s", b)
+	}
+}
+
+// TestBudgetFromTheDetectedInstallation: pacto block plan --detected reads
+// the installation's budget ceiling from its detection, the way the live
+// run plans against the operator's advertisement, so the "over budget"
+// claim is held for the person as BudgetExceeded. The detection's trust
+// list once lost the budget on the way, and no live plan met the rule.
+func TestBudgetFromTheDetectedInstallation(t *testing.T) {
+	pg, _ := budgetOverFixture(t)
+	zero := 0.0
+	raw, err := detect.Encode(detect.Result{AsOf: time.Now().UTC(), Installation: &detect.Installation{Registry: "reg.io/acme",
+		Blocks: &block.Trust{Budget: block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(t.TempDir(), "detected.json")
+	if err := os.WriteFile(file, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := newBlockSurfacesOver(t, block.Options{Registry: budgetOverRegistry{b: pg}, Facts: func(ctx context.Context) block.Facts { return app.BlockCallerOf(ctx).Facts }})
+	out, stderr, err := runRoot(t, s.d, nil, "block", "plan", "service/orders", "--registry", "reg.io/acme", "--block", parityRef,
+		"--values-json", `{"region": "eu", "class": "small"}`, "--detected", file, "-o", "json")
+	var plan struct {
+		Notes    []block.Note    `json:"notes"`
+		Estimate *block.Estimate `json:"estimate"`
+	}
+	if jerr := json.Unmarshal([]byte(out), &plan); jerr != nil {
+		t.Fatalf("%v %v\n%s%s", err, jerr, out, stderr)
+	}
+	if len(plan.Notes) != 1 || plan.Notes[0].Code != refusal.BudgetExceeded || !strings.Contains(plan.Notes[0].Message, "8 USD a month, ceiling 0") ||
+		plan.Estimate == nil || plan.Estimate.Monthly != 8 {
+		t.Fatalf("plan with --detected: %s", out)
 	}
 }

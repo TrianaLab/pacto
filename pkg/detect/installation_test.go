@@ -3,6 +3,7 @@ package detect
 import (
 	"encoding/json"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -513,5 +514,36 @@ func TestInstallationBlocksRoundTrip(t *testing.T) {
 	}
 	if inst.Blocks != bad {
 		t.Error("Encode changed the caller's installation")
+	}
+}
+
+// TestDeclaredKeepsEveryTrustField: the trust list the operator advertises
+// reaches the reader whole. The fixture sets every advertised field of
+// block.Trust (a new field fails here until it is set), so no field is
+// copied by hand and dropped, as the budget ceiling once was.
+func TestDeclaredKeepsEveryTrustField(t *testing.T) {
+	zero := 0.0
+	full := block.Trust{
+		Publishers:         []block.Publisher{{Identity: "acme", Issuer: "iss", Kinds: []block.Kind{block.KindAdapter}}},
+		Catalogs:           []block.Catalog{{Name: "starter", Ref: "oci://ghcr.io/acme/catalog", Identity: "id", Issuer: "iss"}},
+		Sources:            block.SourceSettings{AllowedHosts: []string{"opencost.svc"}},
+		HelmRepositories:   []block.HelmRepository{{URL: "https://charts.acme.io", AllowPrivate: true}},
+		RequirePostQuantum: true,
+		Budget:             block.Budget{Monthly: &zero, Currency: "USD", Mode: block.BudgetWarn},
+	}
+	v := reflect.ValueOf(full)
+	for i := range v.NumField() {
+		f := v.Type().Field(i)
+		if f.Tag.Get("json") != "-" && v.Field(i).IsZero() {
+			t.Fatalf("the fixture leaves block.Trust.%s unset: set it so Declared is held to carry it", f.Name)
+		}
+	}
+	d := (Result{Installation: &Installation{Blocks: &full}}).Declared("x")
+	if d.Trust == nil || !reflect.DeepEqual(*d.Trust, full) {
+		t.Fatalf("Declared trust = %+v, want %+v", d.Trust, full)
+	}
+	d.Trust.Publishers[0].Identity = "changed"
+	if full.Publishers[0].Identity != "acme" {
+		t.Error("Declared shares the advertised trust list")
 	}
 }

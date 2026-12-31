@@ -3,6 +3,7 @@ package detect
 import (
 	"cmp"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -162,14 +163,26 @@ func (r Result) Declared(source string) *fleet.InstallationDeclared {
 			StorageLocations: slices.Clone(a.StorageLocations)}
 	}
 	if b := inst.Blocks; b != nil {
-		d.Trust = &block.Trust{Publishers: slices.Clone(b.Publishers), Catalogs: slices.Clone(b.Catalogs), RequirePostQuantum: b.RequirePostQuantum,
-			Sources: block.SourceSettings{AllowedHosts: slices.Clone(b.Sources.AllowedHosts)}, HelmRepositories: slices.Clone(b.HelmRepositories)}
+		d.Trust = advertisedTrust(b)
 	}
 	if age, err := time.ParseDuration(inst.ScanMaxAge); err == nil && age > 0 {
 		d.ScanMaxAge = age
 	}
 	d.FQDNEgress = slices.ContainsFunc(r.Entries, func(e Entry) bool { return e.Kind == "cilium-fqdn" && e.Completeness != Unknown })
 	return d
+}
+
+// advertisedTrust is a deep copy of every field of the trust list the
+// operator advertised, read the way it travels (JSON): a field copied by
+// hand was dropped once a new one was added (the budget ceiling, so no live
+// plan ever met the budget rule). Signers is never advertised.
+func advertisedTrust(b *block.Trust) *block.Trust {
+	raw, err := json.Marshal(b)
+	var t block.Trust
+	if err != nil || json.Unmarshal(raw, &t) != nil {
+		return nil // ponytail: a Trust always round-trips; nil is unread, the safe side
+	}
+	return &t
 }
 
 // errSnapshotKey refuses an advertised key that is not base64.
