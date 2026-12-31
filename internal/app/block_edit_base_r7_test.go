@@ -128,11 +128,11 @@ func TestEditRefusesWhenTheViewIsUnreadable(t *testing.T) {
 	if err := e.svc.notRolledBack(ctx, e.registry+"/orders", editBase{tag: "1.0.0"}); codeOf(err) != refusal.RegistryUnreadable || !strings.Contains(err.Error(), "could not be read") {
 		t.Fatalf("an unreadable view: %v", err)
 	}
-	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001"}}
+	ci := &fleet.BundleProvenance{Source: "oci", Signature: fleet.BundleSignature{Status: fleet.SignatureVerified, Source: "rule", Signer: "ci", SignerRepository: "https://github.com/acme/pg", SignerRepositoryID: "301", SignerRepositoryOwnerID: "1001", SignerRef: "refs/heads/main"}}
 	c := &contract.Contract{PactoVersion: "2.6", Service: contract.Service{Name: "pg", Version: "1.2.0", Offering: "postgresql"}}
 	d := "sha256:" + strings.Repeat("0", 64)
 	snap, err := fleet.Build(t.Context(), fleet.BuildOptions{DeclarationSigners: &fleet.DeclarationSignerPolicy{Teams: map[string][]fleet.TeamMember{}, TeamRepositories: map[string][]string{"platform": {"reg.example/offerings/*"}},
-		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301"}}}, SourceOwnerID: "1001"}},
+		TeamSourceRepositories: map[string][]fleet.SourceRepository{"platform": {{Repository: "https://github.com/acme/pg", ID: "301", Ref: "refs/heads/main"}}}, SourceOwnerID: "1001"}},
 		fleet.NewMemorySource("oci", "oci", &fleet.Collection{Revisions: []fleet.RawRevision{{Bundle: &contract.Bundle{Contract: c}, Domain: "reg.example/offerings",
 			RequestedRef: "oci://reg.example/offerings/pg:1.2.0", ResolvedRef: "oci://reg.example/offerings/pg@" + d, Digest: d, Provenance: ci}}}))
 	if err != nil {
@@ -184,7 +184,7 @@ func TestUnacceptedBaseIsNamed(t *testing.T) {
 		t.Fatal("an accepted base is named")
 	}
 	n := unacceptedBase("1.0.0", "none is")
-	if len(n) != 1 || n[0].Code != refusal.OfferingNotAccepted || !strings.Contains(n[0].Message, "accepts by no rule (none is)") {
+	if len(n) != 1 || n[0].Code != refusal.OfferingNotAccepted || !strings.Contains(n[0].Message, "starts from 1.0.0, which no rule accepts") {
 		t.Fatalf("%+v", n)
 	}
 }

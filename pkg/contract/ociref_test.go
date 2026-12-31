@@ -384,6 +384,9 @@ func TestNonCanonicalRepository(t *testing.T) {
 			t.Errorf("%s: %q, want %q", p, why, want)
 		}
 	}
+	if got := contract.CanonicalRepositoryOf("oci://Registry.acme.io:0443/payments/legacy:1.0.0@sha256:00"); got != "registry.acme.io/payments/legacy" {
+		t.Errorf("CanonicalRepositoryOf: %s", got)
+	}
 	if _, err := contract.ParseOCIReference("registry.acme.io:0443/payments/legacy:1.0.0"); err == nil {
 		t.Error("a port with a leading zero parses")
 	}

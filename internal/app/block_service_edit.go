@@ -64,13 +64,12 @@ type revisionDraft struct {
 }
 
 // unacceptedBase is the plan note that the base an edit starts from,
-// version, is accepted by no rule, and why ("" for an accepted base).
+// version, is accepted by no rule ("" why: an accepted base, no note).
 func unacceptedBase(version, why string) []block.Note {
 	if why == "" {
 		return nil
 	}
-	return []block.Note{{Code: refusal.OfferingNotAccepted, Path: "name", Message: "the edit starts from " + version +
-		", the newest version published, which the installation accepts by no rule (" + why + "): the new version declares nothing and is accepted no more than its base"}}
+	return []block.Note{{Code: refusal.OfferingNotAccepted, Path: "name", Message: "starts from " + version + ", which no rule accepts: declares nothing"}}
 }
 
 // planRevisionEdit plans c, an edit of a published service revision, with
