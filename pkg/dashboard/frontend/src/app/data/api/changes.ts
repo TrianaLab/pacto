@@ -25,7 +25,7 @@ const svcOf = (r: Ref): Svc => ({ key: r.key, name: r.label || r.key, version: r
 // The service or external system an address names, resolved as the entity pages resolve it (entity.resolve): several
 // entities answer 'ambiguous' (the caller opens the search list); none answers null.
 export async function resolve(kind: 'service' | 'external', seg: string): Promise<Svc | 'ambiguous' | null> {
-  const r = await resolveEntity(kind, seg, { withRef: true });
+  const r = await resolveEntity(kind, seg);
   if (!r) return null;
   if ('candidates' in r) return 'ambiguous';
   if (!r.ref) return null;

@@ -1,8 +1,9 @@
 // One reader per row kind a fact answers (pkg/facts stageRow, decisionRow and the findings' rows): a page draws a fact's
 // row through these, never with a split of its own, so a row format changes in one place.
-import { keyName, parseDrill } from './api/findings.ts';
+import { keyName, parseDrill, svcOf, type AttItem } from './api/findings.ts';
 import { toneOf, wordOf } from './states.ts';
 import { detailHref } from '../kit/kit.ts';
+import { seg } from './urlParams.ts';
 import type { Fact, FactKnown, FactRow } from './fact.svelte.ts';
 import type { components } from '../../lib/generated/schema';
 import type { RuleWords } from './api/delivery.ts';
@@ -35,16 +36,37 @@ export const decisionOfRow = (r0: Row) => {
   const at = op.indexOf('/');
   return { key: op, ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env };
 };
-// the page a finding's entity has: a service's (its target's, its revision's) or the entity's own
-const PAGE: Record<string, string> = { service: 'services', target: 'services', revision: 'services', external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
+// entityHref: the page of the entity a served key names, the one key -> page rule (#681), the client twin of
+// pkg/dashboard/productview Entity: a service, a revision of it and an interface or adapter it publishes open the
+// service's page, a target its own, a team teamHref (its one form), every other kind its page by its key. Every address
+// built from a served key goes through here (an attention item's, a finding row's), so it writes a form the one resolver
+// (data/api/entity.ts matchName over pkg/fleet matchEntityName) finds: entityLinks.resolve.test.ts and examples/demo
+// TestEveryEntityLinkResolves hold both ends.
+const ENTITY_PAGE: Record<string, string> = { service: 'svc', interface: 'svc', adapter: 'svc', external: 'ext', source: 'src', cluster: 'cl', offering: 'off', owner: 'team', domain: 'dom' };
+// A key written as a subject (external:stripe, cluster:prod, as `pacto fleet get` names one) opens the same page as its key.
+export const entityHref = (kind: string, key: string): string =>
+  kind === 'target' ? '#/targets/' + key.split('/').map(seg).join('/')
+  : kind === 'revision' ? entityHref('service', key.split('@')[0])
+  // a service by its name (keyName: a domain-qualified key's last part), the address its page answers on (entity.ts canonical)
+  : kind === 'service' ? detailHref('svc', keyName(key))
+  : detailHref(ENTITY_PAGE[kind] ?? 'svc', key.startsWith(kind + ':') && kind !== 'owner' ? key.slice(kind.length + 1) : key);
+
+// the page an item's name opens: its service's, else the entity it is about (an external system, a source, a team, a
+// domain, a target), by the one key -> page rule (entityHref), so Home's rows, the queue and entity pages link a name
+// the same way and the address resolves to what the item names (#681)
+export const itemHref = (it: AttItem) => {
+  const svc = it.service || it.entity?.parentService;
+  return svc ? entityHref('service', svc) : it.entity?.key ? entityHref(it.entity.kind, it.entity.key) : detailHref('svc', svcOf(it) ?? '');
+};
 // a finding row: "<kind>:<key> <code> <reason>"; a service's finding names its service by name
 export const findingOfRow = (r0: Row) => {
   const r = txt(r0);
   const sp = r.indexOf(' '), ent = sp < 0 ? r : r.slice(0, sp), rest = sp < 0 ? '' : r.slice(sp + 1);
   const at = ent.indexOf(':'), kind = ent.slice(0, at), key = ent.slice(at + 1);
   const cs = rest.indexOf(' ');
-  const name = PAGE[kind] === 'services' ? keyName(key) : key.slice(key.indexOf(':') + 1);
-  return { kind, key, name, href: `#/${PAGE[kind] ?? 'services'}/${encodeURIComponent(name)}`, code: cs < 0 ? rest : rest.slice(0, cs), why: cs < 0 ? '' : rest.slice(cs + 1) };
+  const name = ['service', 'target', 'revision'].includes(kind) ? keyName(key) : key.slice(key.indexOf(':') + 1);
+  // the entity's own page, by the one key -> page rule (#681: a target's finding opened #/services/<namespace/kind/name>)
+  return { kind, key, name, href: entityHref(kind, key), code: cs < 0 ? rest : rest.slice(0, cs), why: cs < 0 ? '' : rest.slice(cs + 1) };
 };
 // a gate row of ladder.checks (pkg/facts ladderGateRow): its fields as a query string, every one written
 export const gateOfRow = (row0: Row) => {
@@ -119,7 +141,7 @@ export const breakOfRow = (r0: Row) => {
 // a target row (a target key, "<cluster uid>/<namespace>/<kind>/<name>"): its name and the page it opens
 // a path row (a repository's "<host>/<owner>/<name>", a target key): its parts, each URI-encoded, for the page it opens
 export const pathOfRow = (r: Row) => txt(r).split('/').map(encodeURIComponent).join('/');
-export const targetOfRow = (k0: Row) => { const k = txt(k0); return { key: k, name: keyName(k), href: `#/targets/${pathOfRow(k)}` }; };
+export const targetOfRow = (k0: Row) => { const k = txt(k0); return { key: k, name: keyName(k), href: entityHref('target', k) }; };
 // a counted row: "<label>: <count>" (a licence and the packages that carry it)
 export const countedRow = (r0: Row) => {
   const r = txt(r0);

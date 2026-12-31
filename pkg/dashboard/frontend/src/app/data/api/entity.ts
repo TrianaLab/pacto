@@ -3,11 +3,11 @@
 // pages take. One truth per entity: the page header, the status strip and the body read the same statusOf answer
 // (the server's entityStatus). A figure the API does not answer stays out or reads unknown; nothing is seeded.
 //
-// The dashboard's addresses stay canonical: a segment containing ':' is a key as-is, otherwise it is an exact-name lookup
-// through fleet-entities (a label, a key or the last path step of an inferred workload's key). Two matches open the
-// search list; none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
+// The dashboard's addresses stay canonical: every segment is an exact-name lookup through fleet-entities by the one name
+// rule (matchName: a key, a label, a whole-step tail of a key or a team's spelling). Two matches open the search list;
+// none is the not-found state. A revision v/<version> resolves through fleet-history's jump.
 import { claimOfRow, rowText } from '../factRows.ts';
-import { ownerKind, ownerName, teamOwnerKey } from '../../../lib/team.ts';
+import { ownerKind, ownerName, teamOwnerKey, isTeamKey, sameOwner } from '../../../lib/team.ts';
 import { servicesQ } from '../population.ts';
 import { teamKey } from './identity.ts';
 import { sevOf } from '../verdict.ts';
@@ -31,11 +31,12 @@ import { fact, factNow } from '../fact.svelte.ts';
 export const sourceAvailable = (x: { status?: string }) => is('source.status', x.status, 'available');
 export type Revs = { publishedRevision?: { key?: string; version?: string }; currentRevision?: { key?: string; version?: string } };
 export const pageRevision = (s: Revs) => s.publishedRevision ?? s.currentRevision;
-import { dimOf, itemPk, itemHref, svcOf } from './findings.ts';
+import { dimOf, itemPk, svcOf } from './findings.ts';
 import type { Status, Dim } from '../../kit/Strip4.svelte';
 import type { Problem } from '../../kit/prompts.ts';
 import type { CodeSpec } from '../../ui.svelte.ts';
 import { plural, complianceTone } from '../../kit/kit.ts';
+import { itemHref } from '../factRows.ts';
 // the offering a configuration reference names: its repository's last segment
 export const offeringOfRef = (ref: string) => ref.replace(/^oci:\/\//, '').split('@')[0].split(':')[0].split('/').pop() ?? '';
 import type { HistoryRead } from './changes.ts';
@@ -47,17 +48,22 @@ type EntityStatus = components['schemas']['Fleet.EntityStatus'];
 export type Resolved = { key: string; ref?: ProductEntityRef } | { candidates: ProductEntityRef[] } | null;
 
 const lastStep = (key: string) => decodeURIComponent(key).split('/').pop() ?? key;
-// matchName keeps the entities a name in the address names exactly: its key (a key always wins), else its label, else an inferred
-// workload's last key step.
+// keyText: a key as an address carries it, its escaping undone (pkg/fleet unescapeKeyPart: %2F before %25)
+const keyText = (key: string) => key.replace(/%2F/g, '/').replace(/%25/g, '%');
+// matchName keeps the entities a name in the address names exactly, in pkg/fleet matchEntityName's forms (the one rule the
+// server's name lookup reads), ranked: its key (a key always wins), else its label, else a whole-step tail of its key (an
+// inferred workload's name), else, for a team, the team in any spelling (teamHref writes storage for team:team-storage).
+// examples/demo TestEveryEntityLinkResolves walks every served entity through each form.
 export const matchName = (name: string, list: ProductEntityRef[]) => {
-  for (const f of [(e: ProductEntityRef) => e.key === name, (e: ProductEntityRef) => e.label === name, (e: ProductEntityRef) => lastStep(e.key) === name]) { const hit = list.filter(f); if (hit.length) return hit; }
+  const tail = (e: ProductEntityRef) => { const k = keyText(e.key); return k === name || k.endsWith('/' + name); };
+  for (const f of [(e: ProductEntityRef) => e.key === name, (e: ProductEntityRef) => e.label === name, tail, (e: ProductEntityRef) => e.kind === 'owner' && isTeamKey(e.key) && sameOwner(e.key, teamOwnerKey(name))]) { const hit = list.filter(f); if (hit.length) return hit; }
   return [];
 };
 
-// resolve is the one name resolver (frontend-10). A segment holding ':' is a key as is, unless the caller needs the
-// entity's ref (withRef), when it is looked up like a name.
-export async function resolve(kind: EntityKind, seg: string, o: { withRef?: boolean } = {}): Promise<Resolved> {
-  if (seg.includes(':') && kind !== 'target' && !o.withRef) return { key: seg };
+// resolve is the one name resolver (frontend-10): every segment, a key or a name, is looked up by the one name rule
+// (#681: a key taken as is skipped it, so team:storage or an inferred workload's key with its escaping undone, as an
+// address carries it, named nothing).
+export async function resolve(kind: EntityKind, seg: string): Promise<Resolved> {
   const ans = await cached(`ents:${kind}:${seg}`, () => api.fleetEntities({ name: seg, kinds: [kind], limit: 50 }));
   const hits = matchName(seg, ans.entities ?? []);
   if (hits.length === 1) return { key: hits[0].key, ref: hits[0] };

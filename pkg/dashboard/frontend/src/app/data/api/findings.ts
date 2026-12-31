@@ -2,7 +2,7 @@
 // layer, the drill and the browser checks share one list.
 import type { ProductAttentionList } from '../../../lib/api.ts';
 import { wordOf, valuesOf } from '../states.ts';
-type AttItem = NonNullable<ProductAttentionList['items']>[number];
+export type AttItem = NonNullable<ProductAttentionList['items']>[number];
 // dimOf: the dimension of a finding, as the drill keys name it (checks:<service>:<dimension>), as the server says it
 // (pkg/facts States attention.dimension, RC06); a category it does not list is its own dimension
 export const dimOf = (category?: string) => wordOf('attention.dimension', category, category ?? '');
@@ -36,15 +36,6 @@ export function parseDrill(key: string): { type: string; svc: string; dim: strin
 // itemPk: the key of the Fix an item is part of, as the server serves it (AttentionItem.fixKey, the one key todo.fix names
 // its rows by, RC02): never worked out here
 export const itemPk = (it: AttItem) => it.fixKey;
-
-// the page an item's name opens: the entity it is about when that is no service (an external system, a source, a cluster,
-// an offering), else its service; one map, so Home's rows, the queue and entity pages link a name the same way
-const KIND_PAGE: Record<string, string> = { external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
-export const itemHref = (it: AttItem) => {
-  const pg = !it.service && it.entity?.kind ? KIND_PAGE[it.entity.kind] : undefined;
-  const name = pg ? (it.entity!.key.includes(':') ? it.entity!.key.slice(it.entity!.key.indexOf(':') + 1) : it.entity!.key) || it.entity!.label : svcOf(it);
-  return `#/${pg ?? 'services'}/${encodeURIComponent(name ?? '')}`;
-};
 
 export type Family = 'lifecycle' | 'range' | 'ownership' | 'compliance' | 'readiness' | 'health' | 'evidence' | 'knowledge' | 'cluster' | 'delivery' | 'security';
 
