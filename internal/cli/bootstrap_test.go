@@ -109,8 +109,8 @@ func TestBootstrapWithoutTargetListsTargets(t *testing.T) {
 		return out.String(), err
 	}
 	out, err := run()
-	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --plan plan.json",
-		"oracle a1-gb-hours: 8760 of 9000 a month", "pacto export helm -o pacto-installation", "    needs: region, compartment\n"} {
+	for _, want := range []string{"laptop", "free-cloud", "credits", "pacto init my-service --from http-postgres --owner my-team", "pacto bootstrap oracle --input region=<region> --input compartment=<compartment> --plan plan.json",
+		"oracle a1-gb-hours: 8760 of 9000 a month", "then graduate to a managed cluster: pacto export helm -o pacto-installation", "    needs: region, compartment\n"} {
 		if err != nil || !strings.Contains(out, want) {
 			t.Errorf("%v: no %q in\n%s", err, want, out)
 		}
@@ -393,41 +393,6 @@ func TestRunShellStopsAtTheFirstFailingCommand(t *testing.T) {
 	var out, errOut bytes.Buffer
 	if err := runShell(t.Context(), "echo one; false; echo two", &out, &errOut); err == nil || out.String() != "one\n" {
 		t.Fatalf("%v %q", err, out.String())
-	}
-}
-
-// TestRootHelpStartsFromNothing: bare pacto with no installation found
-// points at pacto bootstrap; with one found it does not.
-func TestRootHelpStartsFromNothing(t *testing.T) {
-	for _, found := range []bool{false, true} {
-		d := defaultDeps()
-		d.installationFound = func() bool { return found }
-		root := newRootCommand(app.NewService(nil, nil), VersionInfo{Version: "dev"}, d)
-		var out bytes.Buffer
-		root.SetOut(&out)
-		root.SetErr(&out)
-		if err := Execute(context.Background(), root, []string{}); err != nil {
-			t.Fatal(err)
-		}
-		if has := strings.Contains(out.String(), "No installation found. Start from nothing: pacto bootstrap"); has == found {
-			t.Errorf("found %v, the door line shown %v:\n%s", found, has, out.String())
-		}
-	}
-}
-
-// TestInstallationFound: a pacto.yaml here is an installation to work on;
-// with neither it nor a kube context there is none.
-func TestInstallationFound(t *testing.T) {
-	t.Chdir(t.TempDir())
-	t.Setenv("KUBECONFIG", filepath.Join(t.TempDir(), "none"))
-	if installationFound() {
-		t.Error("found an installation with no pacto.yaml and no kube context")
-	}
-	if err := os.WriteFile("pacto.yaml", nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !installationFound() {
-		t.Error("a pacto.yaml here was not found")
 	}
 }
 
@@ -790,5 +755,46 @@ func TestKindPublicIngressMatchesOracleRecipe(t *testing.T) {
 	}
 	if got, want := read("traefik-values.yaml"), strings.Join(dedent, "\n")+"\n"; got != want {
 		t.Errorf("tests/acceptance/kind/testdata/traefik-values.yaml drifted from the recipe's HelmChartConfig:\n%s\nwant\n%s", got, want)
+	}
+}
+
+// TestEverySetupEndsWithSignIn (cold test W14 blocker): on every target of
+// the starter recipe, the plan ends with the setup check, which parses as
+// bash, prints a dashboard sign-in link and names pacto dashboard for
+// acting as yourself; the plan and --apply's end render it in place of a
+// bare readiness claim name.
+func TestEverySetupEndsWithSignIn(t *testing.T) {
+	b := pactoK3s(t)
+	for _, target := range []string{"oracle", "hetzner", "generic", "aws", "gcp", "azure"} {
+		doc, err := block.Setup(b, target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		given := map[string]string{}
+		for name, v := range k3sInputs {
+			if strings.Contains(doc.Steps, "${"+name+"}") && (target != "oracle" || name != "domain") {
+				given[name] = v
+			}
+		}
+		p, err := recipe.Parse(doc, b.Files["configuration/extensions.schema.json"], given)
+		if err != nil {
+			t.Fatalf("%s: %v", target, err)
+		}
+		for _, want := range []string{"create token pacto-viewer --audience pacto-dashboard --duration 10m", "/#token=", "pacto dashboard"} {
+			if !strings.Contains(p.Check, want) {
+				t.Errorf("%s: the setup check misses %q:\n%s", target, want, p.Check)
+			}
+		}
+		if strings.Contains(p.Check, "${") || strings.Contains(p.Check, "<domain>") || strings.Contains(p.Check, "<region>") {
+			t.Errorf("%s: the setup check holds a placeholder:\n%s", target, p.Check)
+		}
+		if out, err := exec.CommandContext(t.Context(), "bash", "-n", "-c", p.Check).CombinedOutput(); err != nil {
+			t.Errorf("%s: the setup check is no bash: %v\n%s", target, err, out)
+		}
+		var out bytes.Buffer
+		p.Render(&out)
+		if !strings.Contains(out.String(), "Once every step is done, check the setup and sign in:") || strings.Contains(out.String(), "Readiness claims checked") {
+			t.Errorf("%s: the plan does not end with the check:\n%s", target, out.String())
+		}
 	}
 }

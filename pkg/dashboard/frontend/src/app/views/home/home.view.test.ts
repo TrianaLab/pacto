@@ -77,10 +77,16 @@ describe('Home', () => {
     show(mapAnswer('s1', {} as never), attention());
     // R5-39: Learn more ends the purpose line
     expect(document.querySelector('.purpose')?.firstChild?.textContent).toBe(TAGLINE);
-    // the two doors every entry point offers (product review #706, section 2), linked to the published docs
+    // the two doors every entry point offers (product review #706, section 2), linked to the docs of the release
+    // Learn more opens on the same line (cold test W14: one went to latest, the other to 4.6.1)
     const doors = [...document.querySelectorAll<HTMLAnchorElement>('.purpose a[data-door]')];
-    expect(doors.map((a) => [a.textContent, a.getAttribute('href')])).toEqual(POSITIONING.doors.map((d) => [d.label, d.url]));
-    expect(document.querySelector('.purpose .learn')).not.toBeNull();
+    const version = (href: string | null) => /^https:\/\/pacto\.run\/[^/]+\//.exec(href ?? '')?.[0];
+    const learn = document.querySelector<HTMLAnchorElement>('.purpose .learn');
+    expect(learn).not.toBeNull();
+    const lv = version(learn!.getAttribute('href'));
+    expect(lv).toBeTruthy();
+    expect(doors.map((a) => [a.textContent, a.getAttribute('href')])).toEqual(
+      POSITIONING.doors.map((d) => [d.label, `${lv}${d.page.replace(/\.md$/, '/')}${'anchor' in d && d.anchor ? '#' + d.anchor : ''}`]));
     unmount(app!);
     show(mapAnswer('s1', {} as never), attention(), '#/?full=1');
     expect(document.querySelector('.purpose')).toBeNull();

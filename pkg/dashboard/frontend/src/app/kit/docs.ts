@@ -3,6 +3,7 @@
 // jobs of the docs cut (#652); docs.test.ts fails when a section named here is missing from docs/, and when a level of
 // Offer to teams has no screen linking to it.
 import { frame } from '../data/frame.svelte.ts';
+import POSITIONING from '../../lib/generated/positioning.json' with { type: 'json' };
 export type DocRef = { page: string; anchor: string; about: string };
 const ref = (page: string, anchor: string, about: string): DocRef => ({ page, anchor, about });
 
@@ -56,3 +57,7 @@ export function docsHref(r: DocRef, docs: string): string {
 // docsAt (R8-36): the one docs-version source for every docs link a page writes: the installed release's docs, the same
 // version Learn more opens. docs.test.ts fails a pacto.run address written anywhere else.
 export const docsAt = (page: string, anchor = ''): string => docsHref(ref(page, anchor, ''), frame.docs);
+
+// doorLinks: the two doors every entry point offers (pkg/positioning, product review #706, section 2), in the installed
+// release's docs, the version Learn more opens on the same line (cold test W14: one opened latest, the other 4.6.1)
+export const doorLinks = (): { label: string; href: string }[] => POSITIONING.doors.map((d) => ({ label: d.label, href: docsAt(d.page, d.anchor) }));

@@ -44,8 +44,8 @@ func TestCapabilitiesDoorWhenNoInstallationReachable(t *testing.T) {
 			}
 		}
 	}
-	if recipeDoors != 2 {
-		t.Errorf("%d recipe doors, want generic under free-cloud and credits", recipeDoors)
+	if recipeDoors != 1 {
+		t.Errorf("%d recipe doors, want generic under free-cloud only: it costs nothing", recipeDoors)
 	}
 }
 

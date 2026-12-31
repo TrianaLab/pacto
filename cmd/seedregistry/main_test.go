@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -63,6 +64,7 @@ func checkUsage(t *testing.T, usage string) {
 		t.Errorf("%v\n%s", err, out.String())
 	}
 	checkCommandsParse(t, usage)
+	checkBootstrapPlans(t, usage)
 	// the first line says the registry is ready (unified audit U44), and no
 	// line says a key publishes, which only a person's login does (cold test r16 M14)
 	if !strings.HasPrefix(usage, "Ready: the registry serves on ") || strings.Contains(usage, "Publish with the installation key") {
@@ -107,6 +109,23 @@ func checkUsage(t *testing.T, usage string) {
 
 // checkCommandsParse: every command the usage prints parses: its flags are
 // the command's own.
+// checkBootstrapPlans (cold test W14): the bootstrap line the usage prints
+// verifies the recipe with the key it names and writes a plan.
+func checkBootstrapPlans(t *testing.T, usage string) {
+	t.Helper()
+	line := regexp.MustCompile(`pacto (bootstrap oracle --recipe .*)`).FindStringSubmatch(usage)
+	if line == nil {
+		t.Errorf("the usage names no bootstrap:\n%s", usage)
+		return
+	}
+	args := strings.Fields(strings.NewReplacer("<region>", "eu-madrid-1", "<compartment>", "ocid1.compartment.oc1..aaaa",
+		"plan.json", filepath.Join(t.TempDir(), "plan.json")).Replace(line[1]))
+	var out bytes.Buffer
+	if err := pacto(t.Context(), &out, args...); err != nil {
+		t.Errorf("%s: %v\n%s", line[0], err, out.String())
+	}
+}
+
 func checkCommandsParse(t *testing.T, usage string) {
 	t.Helper()
 	for _, line := range strings.Split(usage, "\n") {

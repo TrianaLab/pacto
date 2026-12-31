@@ -580,13 +580,18 @@ func TestCatalogDefaultRefIsWhatTheReleasePublishes(t *testing.T) {
 // does not hold says the release publishes it and names --catalog.
 func TestCatalogDefaultRefAbsentSaysWhatToDo(t *testing.T) {
 	e := newCatEnv(t, false)
-	_, _, _, err := catalogPlanner{e.svc}.readPack(t.Context(), block.Ref{Repo: e.registry + "/nothing", Version: "1.0.0"})
+	_, _, _, err := catalogPlanner{e.svc}.readPack(t.Context(), block.Ref{Repo: e.registry + "/nothing", Version: "1.0.0"}, "--catalog")
 	if r, _ := refusal.As(err); r == nil || r.Code != refusal.RegistryUnreadable || strings.Contains(r.CLI, "--catalog") {
 		t.Fatalf("%+v", r)
 	}
-	if r := missingPack(defaultCatalogPack+":9.9.9", errors.New("name unknown")); !strings.Contains(r.Message, "the release of Pacto 9.9.9 publishes it") ||
-		!strings.Contains(r.CLI, "--catalog <repository>:<version>") || !strings.Contains(r.CLI, "go run ./cmd/seedregistry") {
-		t.Fatalf("%+v", r)
+	// The hint names the flag of the command that read the catalog, the
+	// one that command takes (cold test W14: bootstrap has no --catalog).
+	for flag, want := range map[string]string{"--catalog": "--catalog <repository>:<version>,", "--recipe": "--recipe <repository>:<version>@sha256:...",
+		"--from": "--from oci://<repository>:<version>@sha256:..."} {
+		if r := missingPack(defaultCatalogPack+":9.9.9", errors.New("name unknown"), flag); !strings.Contains(r.Message, "the release of Pacto 9.9.9 publishes it") ||
+			!strings.Contains(r.CLI, want) || !strings.Contains(r.CLI, "go run ./cmd/seedregistry") {
+			t.Fatalf("%s: %+v", flag, r)
+		}
 	}
 }
 

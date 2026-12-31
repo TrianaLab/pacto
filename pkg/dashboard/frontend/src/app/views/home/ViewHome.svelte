@@ -4,6 +4,7 @@
   import { advisoryOfRow } from '../../data/factRows.ts';
   import Fold from '../../kit/Fold.svelte';
   import PageHeader from '../../PageHeader.svelte';
+  import { doorLinks } from '../../kit/docs.ts';
   // The Home and full-screen map (#v-overview .page: header and headline, the to do list beside the drawing and its
   // controls, the folds and one closing line; the whole fleet adds its installations and coverage). The figures are the server's:
   // the match tally and totals of fleet-map, the attention list of fleet-attention, the asOf and sources of the poll. A
@@ -28,7 +29,7 @@
   import { drill } from '../../kit/drill.ts';
   import { figSection } from '../../kit/homeFigs.ts';
   import { groupOf } from '../../data/shell/home.ts';
-  import { fmt, plural, withQ, TAGLINE, DOORS } from '../../kit/kit.ts';
+  import { fmt, plural, withQ, TAGLINE } from '../../kit/kit.ts';
   import { frame } from '../../data/frame.svelte.ts';
   import type { FleetMapAnswer, ProductAttentionList } from '../../data/shell/types.ts';
   import type { Route } from '../../router.ts';
@@ -110,7 +111,7 @@
 {/snippet}
 
 <div class="page">
-  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE} links={fs ? undefined : DOORS}>
+  <PageHeader title={fs ? 'Fleet map' : 'Home'} hId="title" asOf={map.meta?.asOf} purpose={fs ? undefined : TAGLINE} links={fs ? undefined : doorLinks()}>
     <!-- the header stays one line, so the first thing to do sits above the fold at 1280x800: the tally links to Data sources,
          which names the sources that did not answer and what Pacto may miss because of them -->
     {#snippet tail()}{#if sources?.down}{' · '}<a href={homeOf('sources.down')} data-src-tally>Some data sources did not answer</a>{/if}{/snippet}

@@ -156,14 +156,16 @@ func TestBootstrapHintsParseUnderTheirFlag(t *testing.T) {
 		},
 		// BootstrapRecipe reads the ref with block.ParseRef and refuses no digest.
 		"--recipe": func(s string) bool { return block.ParseRef(s).Digest != "" },
+		// packRef reads a catalog pack by its version tag.
+		"--catalog": func(s string) bool { r := block.ParseRef(s); return r.Repo != "" && r.Version != "" },
 	}
 	fill := strings.NewReplacer("<repository>", "ghcr.io/o/r", "<version>", "1.0.0", "sha256:...", "sha256:"+strings.Repeat("a", 64))
 	src, err := os.ReadFile("bootstrap.go")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := strings.Count(string(src), "<repository>"); n != 2 {
-		t.Fatalf("bootstrap.go spells <repository> %d times outside pinnedRefHint's two returns: route the hint through pinnedRefHint", n)
+	if n := strings.Count(string(src), "<repository>"); n != 3 {
+		t.Fatalf("bootstrap.go spells <repository> %d times outside pinnedRefHint's three returns: route the hint through pinnedRefHint", n)
 	}
 	flags := regexp.MustCompile(`"(--[a-z-]+)"`).FindAllStringSubmatch(string(src), -1)
 	tmpl, err := os.ReadFile("template.go")

@@ -90,7 +90,7 @@ var createService = Task{Name: "Create a service", Level: 1, Group: "see", Start
 	CLI:  "pacto init <name>", MCP: "pacto_block_plan {kind: service, name, owner, start: {scratch: {}}}", Tool: "pacto_block_plan"}
 
 // productTasks are the jobs around the builder, in the order a newcomer
-// meets them: the six Start tasks first (product review #706, section 4.4).
+// meets them: the Start tasks first (product review #706, section 4.4).
 // An empty CLI or Tool is a hole testdata/gaps.yaml names, with the
 // workstream that fills it or the rule that keeps it empty.
 var productTasks = []Task{
@@ -102,6 +102,11 @@ var productTasks = []Task{
 	{Name: "See which services a change breaks", Group: "gate", Start: true, Docs: "quickstart.md#step-5-of-5-find-the-affected-consumers",
 		CLI: "pacto impact <old> <new>", MCP: "pacto_impact {old_ref, new_ref}", Tool: "pacto_impact"},
 	{Name: "Add Pacto to CI", Group: "gate", Start: true, Docs: "ci.md#add-pacto-to-your-pipeline", CLI: "pacto ci init"},
+	// The start from nothing: where Pacto can run under a budget, then a
+	// signed recipe that creates the installation (C.1). An agent reads the
+	// same answer from pacto_capabilities' door and stops at --plan.
+	{Name: "Install Pacto on one node", Group: "deliver", Start: true, Docs: "run-alone-or-small-team.md#free-on-oracle-cloud",
+		CLI: "pacto bootstrap", MCP: "pacto_capabilities {}", Tool: "pacto_capabilities"},
 	{Name: "Connect an agent", Group: "deliver", Start: true, Docs: "mcp-integration.md#connect-your-agent",
 		CLI: "pacto mcp config", MCP: "pacto_capabilities {}", Tool: "pacto_capabilities"},
 	{Name: "See what runs", Group: "see", Docs: "investigate-a-problem.md",

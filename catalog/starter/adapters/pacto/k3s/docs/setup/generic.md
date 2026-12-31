@@ -80,6 +80,12 @@ Commands read on 2026-12-20 from:
 ```bash
 kubectl -n pacto-operator-system get deploy pacto-operator pacto-dashboard
 kubectl -n pacto-operator-system get statefulset pacto-zot
+# Reach the dashboard from another shell first:
+#   kubectl -n pacto-operator-system port-forward svc/pacto-dashboard 3000:3000
+# Sign in within 10 minutes with this link: it reads the fleet as pacto-viewer.
+echo "http://127.0.0.1:3000/#token=$(kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 10m)"
+# To act as yourself (propose, approve), run the dashboard on your laptop
+# with this kubeconfig instead: pacto dashboard
 ```
 
 When both answer, mark the readiness claim `setup-host` done.

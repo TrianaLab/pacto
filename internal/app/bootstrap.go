@@ -51,12 +51,16 @@ func (s *Service) starterRecipe(ctx context.Context) (block.Ref, error) {
 	return s.starterEntry(ctx, catalogpack.KindAdapter, StarterRecipe, "--recipe")
 }
 
-// pinnedRefHint is the pinned reference shape flag reads: --from takes a
-// golden path only as an oci:// reference (resolveTemplate reads anything
-// else as a folder), --recipe reads one with or without the scheme.
+// pinnedRefHint is the reference shape flag reads: --from takes a golden
+// path only as a pinned oci:// reference (resolveTemplate reads anything
+// else as a folder), --recipe reads a pinned one with or without the
+// scheme, and --catalog names a catalog pack by its version tag.
 func pinnedRefHint(flag string) string {
-	if flag == "--from" {
+	switch flag {
+	case "--from":
 		return contract.OCIScheme + "<repository>:<version>@sha256:..."
+	case "--catalog":
+		return "<repository>:<version>"
 	}
 	return "<repository>:<version>@sha256:..."
 }
@@ -70,7 +74,7 @@ func (s *Service) starterEntry(ctx context.Context, kind, name, flag string) (bl
 	if err != nil {
 		return block.Ref{}, refusal.New(refusal.ArgumentInvalid, flag, "this build of Pacto has no starter catalog of its own: name the "+kind+" with "+flag+" "+pinnedRefHint(flag))
 	}
-	pack, _, _, err := pl.readPack(ctx, at)
+	pack, _, _, err := pl.readPack(ctx, at, flag)
 	if err != nil {
 		return block.Ref{}, err
 	}

@@ -6362,6 +6362,7 @@ export interface components {
             budget: number;
             currency: string;
             doors: components["schemas"]["Door.Door"][] | null;
+            graduate?: string;
             where: string;
         };
         "Door.Door": {

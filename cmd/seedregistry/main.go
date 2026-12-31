@@ -132,6 +132,9 @@ type seeded struct {
 	// blocksTrust is the blocks trust file (--trust-file): the vendor and
 	// the installation as publishers, the vendor attesting adapters.
 	blocksTrust string
+	// recipe is the imported pacto-k3s adapter, pinned: the recipe pacto
+	// bootstrap runs, signed by the installation key.
+	recipe string
 }
 
 // usage is the environment and the commands that use the seeded registry.
@@ -153,6 +156,9 @@ Use it from another shell:
   pacto block list --registry %[2]s --kind service
   %[8]s --delivery-trust %[5]s --sign-key %[7]s --trust-file %[9]s
 
+Plan an installation from the starter recipe the import signed:
+  pacto bootstrap oracle --recipe %[15]s --trust-key %[4]s --input region=<region> --input compartment=<compartment> --plan plan.json
+
 The blocks trust file %[9]s trusts the catalog's vendor (who
 attests its adapters' conformance) and the installation as publishers:
 pacto mcp above reads it, and a pacto block command takes it as
@@ -173,7 +179,7 @@ above signs pacto_block_publish's drafts and previews with it; on the CLI:
   pacto block preview --plan plan.json --draft --on-behalf-of <person> --sign-key %[7]s --rekor-url "" --registry %[2]s
 The registry forgets everything when this command stops (Ctrl+C).
 `, s.host, s.registry, s.installKey, s.installPub, s.trust, filepath.Join(filepath.Dir(s.trust), "no-cluster"), s.agentKey, mcpCommand(s.registry),
-		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement, SeedProducer)
+		s.blocksTrust, SeedLadder, SeedGate, SeedStage, SeedPlacement, SeedProducer, s.recipe)
 }
 
 // mcpCommand is the pacto mcp the seed prints, every flag explicit (cold
@@ -241,6 +247,9 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 		err = seedPlatform(ctx, s.registry, s.installKey)
 	}
 	if err == nil {
+		s.recipe, err = seedRecipe(ctx, s.registry)
+	}
+	if err == nil {
 		s.blocksTrust = filepath.Join(keys, "blocks-trust.yaml")
 		err = writeBlocksTrust(s.blocksTrust, s.vendorPub, s.installPub)
 	}
@@ -248,6 +257,21 @@ func seed(ctx context.Context, host string, o opts) (seeded, error) {
 		return seeded{}, fmt.Errorf("seeding the starter catalog: %w\n%s", err, out.String())
 	}
 	return s, nil
+}
+
+// seedRecipe is the pinned ref of the app.StarterRecipe adapter the import
+// wrote under registry.
+func seedRecipe(ctx context.Context, registry string) (string, error) {
+	var list bytes.Buffer
+	if err := pacto(ctx, &list, "block", "list", "--registry", registry, "--kind", "adapter", "--q", app.StarterRecipe); err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(list.String(), "\n") {
+		if f := strings.Fields(line); len(f) >= 3 && f[1] == app.StarterRecipe && strings.Contains(f[2], "@sha256:") {
+			return f[2], nil
+		}
+	}
+	return "", fmt.Errorf("the import wrote no pinned %s adapter:\n%s", app.StarterRecipe, list.String())
 }
 
 // Services are the services the help's worked example and the cold tests

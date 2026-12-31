@@ -7,6 +7,7 @@ package door
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/block"
@@ -23,8 +24,8 @@ const (
 	Laptop Where = "laptop"
 	// FreeCloud runs an installation on a cloud's free allowance.
 	FreeCloud Where = "free-cloud"
-	// Credits runs an installation paid from cloud credits, with graduating
-	// to a managed cluster in reach.
+	// Credits runs an installation on a host that costs money, paid from
+	// cloud credits, with graduating to a managed cluster in reach.
 	Credits Where = "credits"
 )
 
@@ -52,14 +53,22 @@ type Answer struct {
 	Budget   float64 `json:"budget"`
 	Currency string  `json:"currency"`
 	Doors    []Door  `json:"doors"` // the first is the primary
+	// Graduate is the command that moves the installation to a managed
+	// cluster, on Credits only. It is no door: the cluster's provider
+	// prices it, so it has no estimate to fit a budget.
+	Graduate string `json:"graduate,omitempty"`
 }
 
+// GraduateCommand is the command that moves an installation to a managed
+// cluster.
+const GraduateCommand = "pacto export helm -o pacto-installation"
+
 // Recommend is the doors for where under a monthly ceiling in currency, the
-// primary first. Laptop is its own door; FreeCloud is every target of
-// recipes whose estimate is not Over the ceiling; Credits is the same plus
-// graduating to a managed cluster. No provider is favoured by name: targets order by
-// estimate, then by name. A target whose steps do not read is left out,
-// as a plan would refuse it.
+// primary first. Laptop is its own door. Of the targets of recipes whose
+// estimate is not Over the ceiling, FreeCloud is those that cost nothing and
+// Credits those that cost money, so no door shows under both. No provider is
+// favoured by name: targets order by estimate, then by name. A target whose
+// steps do not read is left out, as a plan would refuse it.
 func Recommend(where Where, monthly float64, currency string, recipes []block.Block, today time.Time) []Door {
 	if where == Laptop {
 		return []Door{{Start: Laptop, Estimate: block.Estimate{Currency: currency}, Primary: "pacto init my-service --from http-postgres --owner my-team"}}
@@ -83,21 +92,29 @@ func Recommend(where Where, monthly float64, currency string, recipes []block.Bl
 				continue
 			}
 			e := TargetEstimate(b, target, currency, today)
-			if e.Over(monthly) {
+			if e.Over(monthly) || (e.Monthly == 0) != (where == FreeCloud) {
 				continue
 			}
 			doors = append(doors, Door{Start: where, Target: target, Recipe: b.Ref.String(), Estimate: e, Risks: risks, Needs: needs,
-				Primary: "pacto bootstrap " + target + " --plan plan.json"})
+				Primary: planCommand(target, needs)})
 		}
 	}
 	slices.SortStableFunc(doors, func(a, b Door) int {
 		return cmp.Or(cmp.Compare(a.Estimate.Monthly, b.Estimate.Monthly), cmp.Compare(a.Target, b.Target))
 	})
-	if where == Credits {
-		doors = append(doors, Door{Start: Credits, Primary: "pacto export helm -o pacto-installation",
-			Estimate: block.Estimate{Currency: currency, Unknown: []string{"the managed cluster you graduate to: its provider prices it"}}})
-	}
 	return doors
+}
+
+// planCommand is the pacto bootstrap that plans target, with an --input
+// placeholder for each input it needs; a secret comes from the environment.
+func planCommand(target string, needs []string) string {
+	cmd := "pacto bootstrap " + target
+	for _, n := range needs {
+		if !strings.HasPrefix(n, "<") {
+			cmd += " --input " + n + "=<" + n + ">"
+		}
+	}
+	return cmd + " --plan plan.json"
 }
 
 // TargetEstimate is what the host a recipe's target creates costs a month,
@@ -134,7 +151,11 @@ func Answers(where Where, monthly float64, currency string, recipes func() ([]bl
 	}
 	out := make([]Answer, 0, len(wheres))
 	for _, w := range wheres {
-		out = append(out, Answer{Where: w, Budget: monthly, Currency: currency, Doors: Recommend(w, monthly, currency, bs, today)})
+		a := Answer{Where: w, Budget: monthly, Currency: currency, Doors: Recommend(w, monthly, currency, bs, today)}
+		if w == Credits {
+			a.Graduate = GraduateCommand
+		}
+		out = append(out, a)
 	}
 	return out, nil
 }

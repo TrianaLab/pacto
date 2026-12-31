@@ -124,7 +124,7 @@ func (pl catalogPlanner) plan(ctx context.Context, c block.Change) (block.Plan, 
 	if registry == "" {
 		return block.Plan{}, catalogDraft{}, refusal.New(refusal.NoRegistry, "--registry", "a catalog is copied into your registry: "+refusal.NameRegistry)
 	}
-	pack, packDigest, signedBy, err := pl.readPack(ctx, ref)
+	pack, packDigest, signedBy, err := pl.readPack(ctx, ref, "--catalog")
 	if err != nil {
 		return block.Plan{}, catalogDraft{}, err
 	}
@@ -214,24 +214,26 @@ func (pl catalogPlanner) packRef(ref block.Ref) (block.Ref, error) {
 
 // missingPack refuses the catalog at, which could not be read. Pacto's own
 // catalog says the release of its version publishes it and how to go on
-// without it (cold test r12 B6).
-func missingPack(at string, err error) *refusal.Refusal {
+// without it (cold test r12 B6), naming flag: the flag of the command that
+// read it which names another catalog or entry.
+func missingPack(at string, err error, flag string) *refusal.Refusal {
 	r := refusal.New(refusal.RegistryUnreadable, at, "reading the catalog "+at+": "+err.Error())
 	if v, ok := strings.CutPrefix(at, defaultCatalogPack+":"); ok {
 		r.WithMessage(refusal.Clause(r.Message) + "; the release of Pacto " + v + " publishes it, and this registry does not hold it yet")
-		r.CLI = "name a catalog you hold with --catalog <repository>:<version>, or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout"
+		r.CLI = "name one you hold with " + flag + " " + pinnedRefHint(flag) + ", or try one with no installation: go run ./cmd/seedregistry in a Pacto checkout, which prints the " + flag + " to pass"
 	}
 	return r
 }
 
 // readPack resolves ref, verifies the pack's signature before reading a
 // byte of it, then decodes it and refuses a version other than ref's tag.
-func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref) (catalogpack.Pack, string, string, error) {
+// flag is the caller's flag that names another one, for the refusal.
+func (pl catalogPlanner) readPack(ctx context.Context, ref block.Ref, flag string) (catalogpack.Pack, string, string, error) {
 	reg := pl.s.env().publishRegistry()
 	at := ref.String()
 	head, err := reg.Head(ctx, at)
 	if err != nil || head == nil {
-		return catalogpack.Pack{}, "", "", missingPack(at, cmp.Or(err, errors.New("not found")))
+		return catalogpack.Pack{}, "", "", missingPack(at, cmp.Or(err, errors.New("not found")), flag)
 	}
 	verify, signedBy, err := pl.verifier(ctx)
 	if err != nil {

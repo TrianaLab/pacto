@@ -246,10 +246,17 @@ Prices and plans read on 2026-12-20; commands from:
 ## Check the setup
 
 ```bash
-export KUBECONFIG=~/.pacto/bootstrap/<domain>/kubeconfig
+S="$HOME/.pacto/bootstrap/${domain}"
+. "$S/host.env"
+export KUBECONFIG="$S/kubeconfig"
+kubectl get --raw /readyz >/dev/null 2>&1 || ssh -fN -o ExitOnForwardFailure=yes -L 16443:127.0.0.1:6443 "$HOSTUSER@$IP"
 kubectl -n pacto-operator-system get deploy pacto-operator pacto-dashboard cloudflared
 kubectl -n pacto-operator-system get cronjob pacto-backup
-curl -fsS https://<domain>/health
+curl -fsS https://${domain}/health
+# Sign in within 10 minutes with this link: it reads the fleet as pacto-viewer.
+echo "https://${domain}/#token=$(kubectl -n pacto-operator-system create token pacto-viewer --audience pacto-dashboard --duration 10m)"
+# To act as yourself (propose, approve), run the dashboard on your laptop
+# with this kubeconfig instead: pacto dashboard
 ```
 
 When all three answer, mark the readiness claim `setup-host` done.

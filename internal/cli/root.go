@@ -91,10 +91,6 @@ type deps struct {
 	// bootstrapRecipe reads and verifies the recipe block `pacto bootstrap` runs; runShell runs one of its steps.
 	bootstrapRecipe func(svc *app.Service, ctx context.Context, ref string) (block.Block, error)
 	runShell        func(ctx context.Context, shell string, out, errOut io.Writer) error
-	// installationFound is whether bare pacto finds something to work on: a
-	// pacto.yaml here or a kube context; without one its help points at
-	// pacto bootstrap.
-	installationFound func() bool
 	// blockKernel is the kernel `pacto block` calls: the service's planners and registry.
 	blockKernel func(svc *app.Service) *block.Kernel
 	// blockSchema explains a published block's fields: `pacto block get --detail schema` and `pacto block plan --explain`.
@@ -149,7 +145,6 @@ func defaultDeps() deps {
 		blockKernel:         (*app.Service).BlockKernel,
 		bootstrapRecipe:     (*app.Service).BootstrapRecipe,
 		runShell:            runShell,
-		installationFound:   installationFound,
 		blockSchema:         blockSchemaDetail,
 		producerInstall:     producerInstallDetail,
 		attachBlockTest:     (*app.Service).AttachBlockTest,
@@ -387,21 +382,7 @@ func attachBanner(root *cobra.Command, d deps) {
 			_, _ = fmt.Fprint(out, bannerStatic(true)) // static colored banner, no animation
 		}
 		def(cmd, args)
-		if !cmd.HasParent() && !d.installationFound() {
-			_, _ = fmt.Fprintln(out, "\nNo installation found. Start from nothing: pacto bootstrap")
-		}
 	})
-}
-
-// installationFound is whether there is a pacto.yaml here or a kube context
-// to reach an installation through.
-// ponytail: a kube context stands for a reachable installation; dialing the
-// cluster on bare pacto would stall the help.
-func installationFound() bool {
-	if _, err := os.Stat("pacto.yaml"); err == nil {
-		return true
-	}
-	return k8sclient.CurrentKubeContext() != ""
 }
 
 // externalCatalogRef is the one organization external catalog for every

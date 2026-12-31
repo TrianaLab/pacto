@@ -38,6 +38,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/trianalab/pacto/v5/pkg/words"
 	"github.com/trianalab/pacto/v5/tests/acceptance/live/publicwalk"
 )
 
@@ -87,7 +88,7 @@ func main() {
 	failures, routes := t.scan()
 	for _, p := range openPorts(t.ip, append(probed(), 80, 443)) {
 		if !slices.Contains(open, p) {
-			failures = append(failures, fmt.Sprintf("port %d answers from the internet", p))
+			failures = append(failures, fmt.Sprintf("port %d is open to the internet", p))
 		}
 	}
 	for _, f := range failures {
@@ -96,7 +97,7 @@ func main() {
 	if len(failures) > 0 {
 		os.Exit(1)
 	}
-	fmt.Printf("ok: %d routes refuse a caller with no credential by name, by address and with forged headers, the sign-in flood is slowed and only ports %v answer\n", routes, open)
+	fmt.Printf("ok: %s a caller with no credential by name, by address and with forged headers, the sign-in flood is slowed and only ports %v answer\n", words.Count(routes, "route", "routes", "refuses", "refuse"), open)
 }
 
 // scan runs every HTTP check and returns the failures and the walk's size.

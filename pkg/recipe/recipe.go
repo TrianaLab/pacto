@@ -9,7 +9,8 @@
 // is set (or unset): the plan leaves it out otherwise, keeps every step's
 // number in the file and asks only for the inputs and secrets the kept steps
 // read. Any other fence, or a second fence, in an item is ArgumentInvalid. Any other heading ends the list, so
-// the "## Check the setup" commands are never steps. In a command, ${NAME}
+// the "## Check the setup" commands are never steps: the plan shows them as
+// what to run once it is done. In a command, ${NAME}
 // is an input from the block's configuration schema; a recipe uses $NAME
 // for its own shell variables.
 package recipe
@@ -54,6 +55,7 @@ type Plan struct {
 	Estimate  *block.Estimate   `json:"estimate,omitempty"` // what the target costs a month, nil when the caller priced nothing
 	Risks     []string          `json:"risks,omitempty"`
 	Readiness []string          `json:"readiness,omitempty"`
+	Check     string            `json:"check,omitempty"` // the "## Check the setup" commands, inputs filled in: what a person runs once every step is done
 }
 
 var (
@@ -93,17 +95,21 @@ func Parse(doc block.SetupDoc, schema []byte, inputs map[string]string) (Plan, e
 		}
 		p.Inputs[name] = v
 	}
-	steps, risks, err := scan(doc.Steps)
+	sc, err := scan(doc.Steps)
 	if err != nil {
 		return Plan{}, err
 	}
-	p.Risks = risks
+	p.Risks = sc.risks
+	steps := sc.steps
+	if p.Check, err = fill(sc.check, p.Inputs, secret); err != nil {
+		return Plan{}, err
+	}
 	for _, s := range steps {
 		name := strings.TrimPrefix(s.When, "!")
 		switch {
 		case s.When == "":
 		case props[name] == nil || secret[name]:
-			return Plan{}, invalid(fmt.Sprintf("steps[%d]", s.N), fmt.Sprintf("step %d runs when=%s, and %s is no input of the recipe: a condition names an input, never a secret", s.N, s.When, name))
+			return Plan{}, invalid(fmt.Sprintf("steps[%d]", s.N), fmt.Sprintf("step %d is kept when=%s, and %s is no input of the recipe: a condition names an input, never a secret", s.N, s.When, name))
 		case !kept(s, p.Inputs):
 			p.Dropped = append(p.Dropped, Step{N: s.N, Title: s.Title, When: s.When})
 			continue
@@ -135,10 +141,11 @@ func Needs(doc block.SetupDoc, schema []byte) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	steps, _, err := scan(doc.Steps)
+	sc, err := scan(doc.Steps)
 	if err != nil {
 		return nil, err
 	}
+	steps := sc.steps
 	defaults, _ := split(props)
 	var inputs, secrets []string
 	for _, s := range steps {
@@ -187,8 +194,8 @@ func kept(s Step, inputs map[string]string) bool {
 // Risks is the "## Risks" lines of doc's setup file, read with no input,
 // so a target's risks show before a person picks it.
 func Risks(doc block.SetupDoc) ([]string, error) {
-	_, risks, err := scan(doc.Steps)
-	return risks, err
+	sc, err := scan(doc.Steps)
+	return sc.risks, err
 }
 
 // fromEnv opens a secret's Inputs value, "<from env NAME>".
@@ -228,27 +235,30 @@ func fill(cmd string, inputs map[string]string, secret map[string]bool) (string,
 	return out, err
 }
 
-// scan splits a setup file into its numbered steps and its Risks lines.
-func scan(md string) ([]Step, []string, error) {
+// scan splits a setup file into its numbered steps, its Risks lines and its
+// Check the setup commands.
+func scan(md string) (scanner, error) {
 	var sc scanner
 	for line := range strings.SplitSeq(md, "\n") {
 		sc.line(line)
 	}
 	if sc.err != nil {
-		return nil, nil, sc.err
+		return scanner{}, sc.err
 	}
 	// A list item with no fence is a manual step.
 	for i := range sc.steps {
 		sc.steps[i].NoRun = sc.steps[i].NoRun || sc.steps[i].Command == ""
 	}
-	return sc.steps, sc.risks, nil
+	return sc, nil
 }
 
 // scanner is the state of scan between two lines.
 type scanner struct {
 	steps                    []Step
 	risks                    []string
+	check                    string // the first fence under "## Check the setup"
 	inList, inRisks, inFence bool
+	inCheck                  bool
 	fenced                   bool // the current step already has its fence
 	indent                   string
 	body                     []string
@@ -289,7 +299,8 @@ func (sc *scanner) line(line string) {
 	switch m := itemRE.FindStringSubmatch(line); {
 	case strings.HasPrefix(line, "#"):
 		sc.inList = false
-		sc.inRisks = strings.TrimSpace(strings.TrimLeft(line, "#")) == "Risks"
+		heading := strings.TrimSpace(strings.TrimLeft(line, "#"))
+		sc.inRisks, sc.inCheck = heading == "Risks", heading == "Check the setup"
 	case sc.inRisks:
 		if t != "" {
 			sc.risks = append(sc.risks, t)
@@ -342,6 +353,8 @@ func (sc *scanner) inside(line string) {
 	sc.inFence = false
 	if s := sc.last(); s != nil {
 		s.Command = strings.Join(sc.body, "\n")
+	} else if sc.inCheck && sc.check == "" {
+		sc.check = strings.Join(sc.body, "\n")
 	}
 }
 
@@ -377,7 +390,7 @@ func (p Plan) Render(w io.Writer) {
 			if neg {
 				with = "without"
 			}
-			pf("  (step %d runs only %s %s)\n", s.N, with, name)
+			pf("  (step %d is run only %s %s)\n", s.N, with, name)
 			continue
 		}
 		note := ""
@@ -395,16 +408,28 @@ func (p Plan) Render(w io.Writer) {
 		pf("\n")
 		RenderEstimate(w, "", *e)
 	}
-	for _, sec := range []struct {
-		title string
-		lines []string
-	}{{"Risks", p.Risks}, {"Readiness claims checked once done", p.Readiness}} {
-		if len(sec.lines) > 0 {
-			pf("\n%s:\n", sec.title)
-		}
-		for _, l := range sec.lines {
+	if len(p.Risks) > 0 {
+		pf("\nRisks:\n")
+	}
+	for _, l := range p.Risks {
+		pf("  %s\n", l)
+	}
+	p.RenderCheck(w)
+}
+
+// RenderCheck writes what a person runs once every step is done: the
+// setup check, which ends with how to sign in, and the readiness claims it
+// meets. pacto bootstrap --apply writes it again after the last step.
+func (p Plan) RenderCheck(w io.Writer) {
+	pf := printer(w)
+	if p.Check != "" {
+		pf("\nOnce every step is done, check the setup and sign in:\n")
+		for l := range strings.SplitSeq(p.Check, "\n") {
 			pf("  %s\n", l)
 		}
+	}
+	if len(p.Readiness) > 0 {
+		pf("When the check answers, the setup is done (readiness claim %s).\n", strings.Join(p.Readiness, ", "))
 	}
 }
 

@@ -28,20 +28,13 @@ func TestGateKindsMirror(t *testing.T) {
 
 // TestPositioningMirror fails when the promise (pkg/positioning) changes and
 // the dashboard's copy does not: Home's purpose line is the Tagline with the
-// two doors, linked to the published docs.
+// two doors, each a docs page the dashboard links in the installed release's
+// docs, the version its Learn more opens (cold test W14).
 func TestPositioningMirror(t *testing.T) {
-	type door struct {
-		Label string `json:"label"`
-		URL   string `json:"url"`
-	}
-	doors := make([]door, len(positioning.Doors))
-	for i, d := range positioning.Doors {
-		doors[i] = door{d.Label, d.URL(positioning.DocsBase)}
-	}
 	mirror(t, "frontend/src/lib/generated/positioning.json", struct {
-		Tagline string `json:"tagline"`
-		Doors   []door `json:"doors"`
-	}{positioning.Tagline, doors})
+		Tagline string             `json:"tagline"`
+		Doors   []positioning.Door `json:"doors"`
+	}{positioning.Tagline, positioning.Doors})
 }
 
 // TestTasksMirror fails when the task registry's Build doors or the tasks

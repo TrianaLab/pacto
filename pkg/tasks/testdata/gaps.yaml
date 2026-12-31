@@ -64,10 +64,6 @@
   surface: cli-group
   owner: W6
   why: "no task runs it, so root help cannot place it in See, Gate or Deliver: renamed node-agent in W13, grouped in W6"
-- command: "bootstrap"
-  surface: cli-group
-  owner: W6
-  why: "no task runs it, so root help cannot place it in See, Gate or Deliver: the C.1 start from nothing (D11), a Start task with W1's first-run door"
 - command: "cluster"
   surface: cli-group
   owner: W6

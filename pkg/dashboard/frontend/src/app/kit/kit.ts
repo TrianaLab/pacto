@@ -17,10 +17,9 @@ export { pathOf };
 export type State = 'err' | 'warn' | 'unknown' | 'ok' | 'reference' | 'inferred' | 'external';
 export type Counts = Partial<Record<State, number>>;
 
-// Pacto's promise, Home's purpose line, and the two doors every entry point offers: pkg/positioning, mirrored by
-// TestPositioningMirror (product review #706, section 2)
+// Pacto's promise, Home's purpose line: pkg/positioning, mirrored by TestPositioningMirror (product review #706,
+// section 2); its two doors are docs.ts doorLinks
 export const TAGLINE = POSITIONING.tagline;
-export const DOORS: readonly { label: string; href: string }[] = POSITIONING.doors.map((d) => ({ label: d.label, href: d.url }));
 export const fmt = (x: number) => x.toLocaleString('en-US');
 // addDataHref is the one way to add a database, a cache or a bucket to a service: its builder, the palette filtered
 // (the Data section, the data box page and search all open it, cold test 5 C1)

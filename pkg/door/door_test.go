@@ -71,7 +71,7 @@ func TestRecommendFreeCloudAtZeroOffersOnlyZeroCostTargets(t *testing.T) {
 		t.Fatalf("%+v", doors)
 	}
 	d := doors[0]
-	if d.Start != FreeCloud || d.Target != "oracle" || d.Primary != "pacto bootstrap oracle --plan plan.json" || len(d.Risks) == 0 ||
+	if d.Start != FreeCloud || d.Target != "oracle" || d.Primary != "pacto bootstrap oracle --input region=<region> --input compartment=<compartment> --plan plan.json" || len(d.Risks) == 0 ||
 		d.Recipe != "ghcr.io/trianalab/pacto/catalog/adapters/pacto/k3s:1.0.0@sha256:k3s" || d.Estimate.Monthly != 0 ||
 		len(d.Estimate.Allowances) != 1 || d.Estimate.Allowances[0].Used != 8760 || d.Estimate.Allowances[0].Limit != 9000 {
 		t.Fatalf("%+v", d)
@@ -148,19 +148,43 @@ func TestRecommendOrdersByEstimateThenName(t *testing.T) {
 	for _, d := range Recommend(Credits, 10, "USD", []block.Block{r}, today) {
 		got = append(got, d.Target)
 	}
-	if want := []string{"gcp", "aws", "generic", ""}; len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] || got[3] != want[3] {
-		t.Fatalf("order %q, want %q", got, want)
+	if !slices.Equal(got, []string{"gcp", "aws", "generic"}) {
+		t.Fatalf("order %q", got)
 	}
-	if doors := Recommend(FreeCloud, 4, "USD", []block.Block{r}, today); len(doors) != 1 || doors[0].Target != "gcp" {
+	if doors := Recommend(Credits, 4, "USD", []block.Block{r}, today); len(doors) != 1 || doors[0].Target != "gcp" {
 		t.Fatalf("a target over the budget was offered: %+v", doors)
 	}
 }
 
-func TestRecommendCreditsEndsWithGraduating(t *testing.T) {
-	doors := Recommend(Credits, 0, "USD", []block.Block{starterRecipe(t)}, today)
-	last := doors[len(doors)-1]
-	if len(doors) != 2 || doors[0].Target != "oracle" || last.Start != Credits || last.Primary != "pacto export helm -o pacto-installation" || !last.Estimate.Over(0) {
-		t.Fatalf("%+v", doors)
+// TestFreeCloudAndCreditsShareNoDoor: free-cloud holds the targets that
+// cost nothing and credits those that cost money, at any budget, so the two
+// never list the same door; graduating is the Credits answer's link, never
+// a door with an unknown estimate under a budget it cannot fit.
+func TestFreeCloudAndCreditsShareNoDoor(t *testing.T) {
+	r := priced(map[string]string{"oracle": "0", "hetzner": "17"})
+	for _, budget := range []float64{0, 20, 1000} {
+		answers, err := Answers("", budget, "USD", func() ([]block.Block, error) { return []block.Block{r}, nil }, today)
+		if err != nil {
+			t.Fatal(err)
+		}
+		seen := map[string]Where{}
+		for _, a := range answers {
+			for _, d := range a.Doors {
+				if prev, ok := seen[d.Primary]; ok {
+					t.Errorf("budget %v: %q under %s and %s", budget, d.Primary, prev, a.Where)
+				}
+				seen[d.Primary] = a.Where
+				if d.Estimate.Over(budget) {
+					t.Errorf("budget %v: %q passes the budget", budget, d.Primary)
+				}
+			}
+			if (a.Graduate != "") != (a.Where == Credits) {
+				t.Errorf("%s graduate %q", a.Where, a.Graduate)
+			}
+		}
+	}
+	if doors := Recommend(Credits, 0, "USD", []block.Block{r}, today); len(doors) != 0 {
+		t.Fatalf("credits at 0 USD: %+v", doors)
 	}
 }
 

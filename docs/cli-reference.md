@@ -1334,19 +1334,27 @@ code.
 
 With no target, answers "I have nothing yet": for each place to run (laptop,
 free-cloud or credits, or the one --where names) under a monthly --budget in
-USD (0 when left out), the starting point, the recipe, the monthly estimate, the risks
-and the one command to start with. An unknown cost is a cost, so a target
-whose estimate passes the budget, or is unknown, is left out. Each way in
-names its needs: the inputs its plan asks for. On oracle, the free way in,
-the host gets a public IP, opens 443 and is named after its IP through
-sslip.io; with --input domain= it opens no public port and people reach it
-through Cloudflare Tunnel.
-With a target and
---plan, writes the plan (JSON) and runs nothing: an agent stops here. --apply
-prints the plan, verifies the recipe again, and asks "Create these resources?
-[y/N]" at a terminal before it runs a step; with no terminal it is refused
-(ExecuteNeedsStdio), so only a person creates resources. A step that fails
-stops the run, names the steps already done and the --from that resumes it.
+USD (0 when left out), the starting point, the recipe, the monthly estimate,
+the risks and the one command to start with. free-cloud lists the hosts that
+cost nothing and credits the hosts that cost money, then graduating to a
+managed cluster. An unknown cost is a cost, so a target whose estimate
+passes the budget, or is unknown, is left out. Each way in names its needs:
+the inputs its plan asks for.
+
+With a target and --plan, writes the plan (JSON) and runs nothing: an agent
+stops here. The plan ends with the setup check, which prints the
+dashboard's address and a sign-in link; --apply prints it again once the
+last step is done. --apply prints the plan, verifies the recipe again, and
+asks "Create these resources? [y/N]" at a terminal before it runs a step;
+with no terminal it is refused (ExecuteNeedsStdio), so only a person
+creates resources. A step that fails stops the run, names the steps already
+done and the --from that resumes it.
+
+oracle, the free way in, needs --input region= (your home region: Always
+Free A1 runs only there) and --input compartment= (a compartment OCID; the
+root compartment's is your tenancy OCID). The host gets a public IP, opens
+443 and is named after its IP through sslip.io; with --input domain= it
+opens no public port and people reach it through Cloudflare Tunnel.
 
 Secrets are never inputs: a recipe reads them from the environment when it
 runs.

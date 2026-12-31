@@ -74,8 +74,10 @@ zot:
 # The fit check measured Dex at more than 96 MiB on the A1 shape, so this
 # profile runs no Dex. People sign in with a Kubernetes token: a person's own
 # token acts as them and may approve held changes, and the pacto-viewer link
-# NOTES prints reads the fleet only. Teammates sign in through GitHub by an
-# OIDC issuer the bootstrap recipe configures on the API server.
+# NOTES prints reads the fleet only. The bootstrap recipe's setup check
+# prints that link and points the owner at pacto dashboard on loopback,
+# which acts as their kubeconfig user. Teammates act with their own token
+# once you configure an OIDC issuer on the API server.
 dex:
   enabled: false
 

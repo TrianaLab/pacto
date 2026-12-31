@@ -160,8 +160,10 @@ func TestTaskMCPRenderingNamesNoCommand(t *testing.T) {
 }
 
 // TestEveryTaskIsGroupedOnce: every task has a unique name and is part of
-// See, Gate or Deliver; the six Start tasks are product review #706's
-// (section 4.4), in its order; a door is one of the three Build doors.
+// See, Gate or Deliver; the Start tasks are product review #706's (section
+// 4.4), in its order, with bootstrap, the start from nothing C.1 brought
+// into release C (D11), before connecting an agent; a door is one of the
+// three Build doors.
 func TestEveryTaskIsGroupedOnce(t *testing.T) {
 	seen := map[string]bool{}
 	for _, task := range Tasks() {
@@ -180,7 +182,7 @@ func TestEveryTaskIsGroupedOnce(t *testing.T) {
 	for _, task := range Start() {
 		start = append(start, task.Command)
 	}
-	if want := []string{"init", "validate", "diff", "impact", "ci init", "mcp config"}; !slices.Equal(start, want) {
+	if want := []string{"init", "validate", "diff", "impact", "ci init", "bootstrap", "mcp config"}; !slices.Equal(start, want) {
 		t.Errorf("Start here lists %v, want %v", start, want)
 	}
 }
