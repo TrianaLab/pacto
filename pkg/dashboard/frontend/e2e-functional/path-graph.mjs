@@ -24,6 +24,7 @@
 // failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:).
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, parts, FLOW, KD } from './paths-lib.mjs';
@@ -286,7 +287,7 @@ async function walk(B, seed, mode) {
       // message is its visible effect, judged above, even when the page text around it is the same
       else if (a.kind !== 'fold' && !newErr.length) { outs.push('FAIL nothing happened'); F(`${w2} @ ${b.hash}`, `${a.kind} "${a.label}" did nothing`); }
       e.out = outs.join(' · ') || 'in place'; lines.push(`${seed} | ${tag} | ${w2} | ${e.out}`); };
-    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? 2 : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
+    const ws = [w0, ...(await Promise.all(Array.from({ length: Math.max(0, (+process.env.PG_WALKERS || 2) + (heavy(ROUTE(seed), mode) ? +(process.env.PG_HEAVY_EXTRA ?? 2) : 0) - 1) }, walker)))]; /* a heavy walk takes two pages more: a builder walk with its preview and catalog branches ran past the deadline on three */ let next = 0, busy = 0;
     // a walker that stands on a state takes that state's next edge first (no replay); every other edge in queue order
     const take = (w) => { if (w.here) { const j = mine.findIndex((x, i) => i >= next && !x.claimed && PK(x.path) === w.here); if (j >= 0) { mine[j].claimed = true; return mine[j]; } } while (next < mine.length && mine[next].claimed) next++; return next < mine.length ? mine[next++] : null; };
     await Promise.all(ws.map(async (w) => { for (;;) { const e = take(w); if (e) { busy++; try { await step(w, e); } catch (err) { e.st = 'unvisited'; e.why = 'the walker crashed: ' + err.message.split('\n')[0].slice(0, 80); } busy--; continue; } if (!busy) return; await new Promise((r) => setTimeout(r, 100)); tally('idle', 100); } }));
@@ -327,7 +328,7 @@ const HEAVY_SEEDS = 2;
 const SIG_BOUND = +process.env.PG_SIG_BOUND || 300;
 const mine = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS)[SH];
 const units = mine.flatMap(([, m, g]) => g.map((s) => [s, m]));
-let walked = 0; const beat = setInterval(() => process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions\n`), 60000);
+let walked = 0; const LOAD = []; const beat = setInterval(() => { LOAD.push(os.loadavg()[0]); process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions, load ${LOAD.at(-1).toFixed(1)}\n`); }, 60000);
 const walk1 = (s, m) => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); };
 // a heavy pair's seeds walk one after the other in one slot: each heavy walk takes PG_WALKERS + 2 pages, and the two seeds
 // of a heavy group walked at once put eight pages on a two-core runner (part 50 of 192: 568 edges unvisited, a soft reset
@@ -346,7 +347,7 @@ const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const
 const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,
-  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# page time (s/calls): ${[...PROF].map(([k, [t, n]]) => `${k} ${Math.round(t / 1000)}/${n}`).join(', ')}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
+  `# edges: ${all.length}, taken ${all.length - unvisited.length}`, `# runner: ${os.cpus().length} cpus, load (1 min, sampled each minute) mean ${(LOAD.reduce((a, b) => a + b, 0) / (LOAD.length || 1)).toFixed(1)} max ${Math.max(0, ...LOAD).toFixed(1)}`, `# page time (s/calls): ${[...PROF].map(([k, [t, n]]) => `${k} ${Math.round(t / 1000)}/${n}`).join(', ')}`, `# unvisited edges: ${hardU.length}`, `# unvisited edges in owned states (counted findings): ${ownedU.length}`, '# seed | mode | path | outcome', ...lines, '',
   '# unvisited edges (mode | state | control | why | seed path)', ...unvisited.map((e) => `${e.m} | ${e.sig} | ${desc(e.a)} | ${e.why} | ${e.seed} ${e.path.map(desc).join(' > ')}`), '',
   '# failing leaves (mode | state | action | what | via seed path)', ...[...FAILS.values()].sort()].join('\n') + '\n');
 console.log(`paths: ${out} (${all.length} edges, ${transitions} transitions, ${unvisited.length} unvisited)`);
