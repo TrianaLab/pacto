@@ -2,6 +2,7 @@ import * as ENV from './env.mjs';
 // Gates: every gate kind is a `gate` block with a closed schema (valid and invalid values), added on a step of Path to production,
 // reuse on two ladders, delete refused with BlockInUse naming the places, verdicts in the Audit log with Run again.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
+const { mapGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs'); const AxeBuilder = (await import(NM + '@axe-core/playwright/dist/index.mjs')).default;
 const BASE = ENV.PAGE + '?live=0';
@@ -16,8 +17,9 @@ await go('#/');
 // transition, so the product has no Run again: the verdicts are the events about the gate).
 if (ENV.REAL) {
   await go("#/delivery");
-  const G = await p.evaluate(() => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(l.gates)) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
-    const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; });
+  const MG = await mapGates(p) || {};
+  const G = await p.evaluate((MG) => { const X = lmModel(); const read = {}; for (const l of X?.L.ladders || []) for (const [k, gs] of Object.entries(MG[l.id] || {})) gs.forEach((g) => (read[k] ||= new Set()).add(g.type));
+    const own = new Map(); const drawn = [...document.querySelectorAll('#lm-host [data-gate]')].map((e) => { const o = e.closest('.mt-gll, [data-mseg], .mt-st') || e; if (!own.has(o)) own.set(o, own.size); return [...e.dataset.gate.split('|'), own.get(o)]; }); return { model: !!X, read: Object.fromEntries(Object.entries(read).map(([k, v]) => [k, [...v]])), drawn }; }, MG);
   const CLOSED = ['check', 'impact', 'readiness', 'person', 'verify', 'soak', 'vuln', 'waves', 'budget']; // waves and the error budget hold (M15a)
   ok(G.model && G.drawn.length > 0, `the Delivery map draws the read's gates (${G.drawn.length} markers)`);
   ok(G.drawn.every(([, t]) => CLOSED.includes(t)), `every gate is one closed type (${[...new Set(G.drawn.map((x) => x[1]))].join(', ')})`);

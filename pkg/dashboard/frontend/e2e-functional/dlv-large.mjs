@@ -2,6 +2,7 @@ import * as ENV from './env.mjs';
 // ?org=large on the map: environments from data in order, prod dots grouped, wave progress, held/unknown targets, details panel with
 // 60 grouped targets and a filter, temporary as one box, Code shows the ladder, fits without horizontal scroll at 1440 and 390, flat has no arrows.
 const { memServe } = await import('./serve-mem.mjs'); /* the page from memory, no single-threaded server in the loop */
+const { mapGates } = await import('./map-gates.mjs');
 const NM = ENV.NM;
 const { chromium } = await import(NM + 'playwright/index.mjs');
 const BASE = ENV.PAGE + '?live=0&org=large';
@@ -35,10 +36,10 @@ for (const [w, h] of ENV.REAL ? [] : [[1440, 900], [390, 844]]) {
   await p.goto(BASE.replace('large', 'flat') + '#/delivery'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(700); ok(/no promotion order/.test(await p.textContent('#lm-h')) && await p.locator('#lm-host .lm-c, #lm-host .lm-port').count() === 0 && await p.locator('#lm-host .lm-n').count() === 3, `${w} flat: 3 cluster groups, no arrows`); ok(await noX(p), `${w} flat: no horizontal scroll`);
   ok(!errs.length, `${w} no page errors ${errs.join('|')}`);
 }
-const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, prov: r.prov, envs: r.envs })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path, gates: l.gates })), temp: X.L.temp.length, toks: X.toks.map((t) => ({ k: t.k, at: t.at, prog: t.prog })) }; });
+const X = (p) => p.evaluate(() => { const X = window.lmModel(); return X && { rungs: X.envs.map((r) => ({ id: r.id, name: r.name, prov: r.prov, envs: r.envs })), ladders: X.L.ladders.map((l) => ({ id: l.id, name: l.name, path: l.path })), temp: X.L.temp.length, toks: X.toks.map((t) => ({ k: t.k, at: t.at, prog: t.prog })) }; });
 for (const [w, h] of ENV.REAL ? [[1440, 900], [390, 844]] : []) {
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p);
+  await p.goto(BASE + '#/delivery?show=all'); await ENV.loaded(p).catch(() => {}); await p.waitForTimeout(900); const M = await X(p); { const G = await mapGates(p); for (const l of M.ladders) l.gates = G?.[l.id] ?? {}; }
   const names = await p.$$eval(w > 700 ? '#lm-host .lm-nb:not(.inf .lm-nb)' : '#lm-host .mt-list .mt-sb b, #lm-host .lm-nb[data-envd]', (x) => x.map((e) => e.textContent)); // a proposed environment (dashed, inferred) is no station of the read
   const want = M.rungs.map((r) => r.name).concat(M.temp ? ['Temporary'] : []); const inOrder = M.ladders.every((l) => l.path.every((v, i) => !i || names.indexOf(l.path[i - 1]) < names.indexOf(v)));
   ok(names.slice().sort().join() === want.slice().sort().join() && ['build', 'integration', 'pre-prod', 'prod-canary', 'batch-soak', 'partner-uat'].every((n) => names.includes(n)) && inOrder, `${w} environments from data, stations in promotion order: ${names}`);
