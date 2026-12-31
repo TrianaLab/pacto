@@ -565,7 +565,9 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     const f = (await env(page, STAGING)).locator('[data-led-off]');
     await f.fill(`demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(64)}`); await f.blur();
     const r = await review(page);
-    await expect(r, 'the change names the new offering').toContainText(`runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'b'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
+    // a name@digest reads as its name in a sentence; the digest is drawn only in the code (human.ts digest, 5282ed2182)
+    await expect(r, 'the change names the new offering').toContainText('edge-cluster/staging runs on the environment offering demo.pacto.local/offerings/vcluster');
+    await expect(r.locator('pre.code').first(), 'the planned file pins the new digest').toContainText(`sha256:${'b'.repeat(64)}`);
     await noProblem(r);
     await discard(page);
   });
@@ -615,7 +617,9 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     // the create mode is the guided form of the shared draft: Add to draft, then the one Review and publish (#600 M16 phase 9)
     await view(page).locator('[data-envc-add]').click();
     const r = await review(page);
-    await expect(r, 'the draft names the new environment and its offering').toContainText(`preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster@sha256:${'c'.repeat(12)}`); // a digest reads by its first 12 characters in a sentence
+    // a name@digest reads as its name in a sentence; the digest is drawn only in the code (human.ts digest, 5282ed2182)
+    await expect(r, 'the draft names the new environment and its offering').toContainText('preview-e2e runs on the environment offering demo.pacto.local/offerings/vcluster');
+    await expect(r.locator('pre.code').first(), 'the planned file pins its digest').toContainText(`sha256:${'c'.repeat(64)}`);
     await noProblem(r);
     await expect(r.locator('[data-cf-publish]'), 'the reviewed plan can be sent').toBeEnabled({ timeout: 15_000 });
     await discard(page);
@@ -630,7 +634,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
     await d.locator('[data-plc-add="test"]').click();
     await expect(d.locator('[data-plc] .more').filter({ hasText: 'added in this draft' }), 'the placement waits in the draft').toHaveCount(1);
     const r = await review(page);
-    await expect(r, 'What changes names the limits').toContainText('Limits of test');
+    await expect(r, 'What changes names the limits').toContainText('Limits › Resource quota › Hard › Pods of test: 50'); // a value path reads in words (the one humanizer, 411e8b1ff3)
     await expect(r, 'and the placement').toContainText(/Place test on cluster /);
     await noProblem(r);
     await discard(page);
