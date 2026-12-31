@@ -308,7 +308,7 @@ test.describe('CRUD: gates', () => {
     await rm.click();
     await expect(view(page).locator('.mt-card [role=status]'), 'the removal stays a draft').toContainText('in this draft');
     const r = await review(page);
-    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Ladder \S+, step \S+ → \S+: takes off the gate rollout/); // Review says every change in words (mapPatch, 219f3cfea2)
     await noProblem(r);
     await discard(page);
   });
@@ -635,7 +635,7 @@ test.describe('CRUD: environments, placements and environment offerings (Path to
   test('[UC-ENVIRONMENTS] edge: one New ladder action and one name per gate type on the Build map', async ({ page }) => {
     // the list is paged (audit r3 W31), so Find a block narrows it to the gate
     await open(page, '#/build/advanced?lq=rollout');
-    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout (waves and error budget)');
+    await expect(view(page), 'the list names a gate as every surface does').toContainText('Progressive rollout'); // one name per gate kind (R12-22, 7210a23e3a)
     await open(page, '#/build/path', { as: 'pat' });
     await view(page).locator('[data-mnewl]').click();
     await expect(page, 'New ladder adds one and opens it').toHaveURL(/focus=ladder%3Aladder-1/);
@@ -1018,16 +1018,16 @@ test.describe('CRUD: waves', () => {
     await d.getByLabel('Wait between waves (optional)').fill('15m');
     await d.locator('[data-gr-save="g"]').click();
     const r = await review(page);
-    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout \(waves and error budget\) check rollout/i);
+    await expect(r, 'the drawer names the gate block it changes').toContainText(/Change the progressive rollout check rollout/i); // one name per gate kind (R12-22, 7210a23e3a)
     await noProblem(r);
     await discard(page);
   });
   test('[UC-PROMOTE] edge: Remove from this step on the waves gate takes it off in the draft and Review and publish plans the map without it', async ({ page }) => {
     const d = await openWaves(page, 'pat');
     await d.locator('[data-gremove]').click();
-    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('off 1 step in this draft');
+    await expect(d.locator('[role=status]').filter({ hasText: 'in this draft' }), 'the removal stays a draft: nothing publishes from the gate').toContainText('Progressive rollout is off that step in this draft'); // no counted figure in a sentence (509eff5d59)
     const r = await review(page);
-    await expect(r, 'What changes names the gate leaving its step').toContainText(/Remove gate waves from /);
+    await expect(r, 'What changes names the gate leaving its step').toContainText(/Ladder \S+, step \S+ → \S+: takes off the gate rollout/); // Review says every change in words (mapPatch, 219f3cfea2)
     await discard(page);
   });
 });
