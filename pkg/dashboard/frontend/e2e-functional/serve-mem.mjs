@@ -6,13 +6,31 @@ import path from 'path';
 import * as ENV from './env.mjs';
 const cache = new Map();
 export async function memServe(ctx) {
-  leaveGuard(ctx);
+  jobContext(ctx);
   if (!ENV.SERVE) return;
   await ctx.route((url) => url.origin === ENV.ORIGIN && /\.html$/.test(url.pathname), async (route) => {
     const u = new URL(route.request().url()); const f = path.join(ENV.SERVE, decodeURIComponent(u.pathname.slice(1)));
     let body = cache.get(f); if (body === undefined) { try { body = fs.readFileSync(f); } catch { body = null; } cache.set(f, body); }
     if (body === null) return route.continue();
     return route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+  });
+}
+
+// jobContext(ctx): the one hook every browser context of a job goes through (memServe calls it; a job that serves its
+// page another way calls it itself, e2e-functional.test.mjs holds every job to it): the dirty-form guard answered
+// (leaveGuard) and every page's waits settled (settledWaits)
+export function jobContext(ctx) { leaveGuard(ctx); settledWaits(ctx); }
+
+// settledWaits(ctx): a job's pause (page.waitForTimeout after a fill, a press or a click) ends only once every check and
+// read the page has on its way answered (__pactoFactsBusy, data/checks.ts: a field check from its debounce to its answer),
+// capped at SETTLE_MS. pe-test read a version's refusal 200 ms after Tab, inside the field check's 250 ms debounce, and
+// called a field that refuses at its own place, with its code and Continue held, unrefused: a guessed pause read the
+// answer before it came, in every job that pauses after an input
+export const SETTLE_MS = 5000;
+export function settledWaits(ctx) {
+  ctx.on('page', (pg) => {
+    const pause = pg.waitForTimeout.bind(pg);
+    pg.waitForTimeout = async (ms) => { await pause(ms); await pg.waitForFunction(() => !window.__pactoFactsBusy?.(), null, { timeout: SETTLE_MS, polling: 50 }).catch(() => {}); };
   });
 }
 

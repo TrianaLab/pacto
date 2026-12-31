@@ -1,6 +1,7 @@
 // text-budget-probe: each rule of text-budget-lib.mjs fires on a constructed page that breaks it, and each exemption
 // holds only what it names. Every text-budget run runs these first (a rule that cannot fire proves nothing); PROBE=1 alone.
 import * as ENV from './env.mjs';
+import { jobContext } from './serve-mem.mjs';
 import { READ } from './text-budget-lib.mjs';
 import { TEXT_BUDGET, TEXT_KINDS } from '../src/app/kit/textBudget.ts';
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
@@ -32,7 +33,7 @@ const CASES = [
   ['words', 'a summary and a control\'s why count in the route\'s words', '<h1>Title</h1><details><summary>one two three</summary></details><span data-act-why>four five</span><button>six</button>', 6],
 ];
 
-const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
+const b = await chromium.launch(); const bc = await b.newContext(); jobContext(bc); const pg = await bc.newPage(); const bad = [];
 for (const [rule, name, html, fires, history] of CASES) {
   await pg.setContent(`<main>${html}</main>`);
   const got = await pg.evaluate(READ, { budget: TEXT_BUDGET, kinds: TEXT_KINDS, history: !!history });
