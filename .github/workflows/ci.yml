@@ -791,14 +791,17 @@ jobs:
           FAST: '1'
           P: '1' # one job at a time: each opens its own engines, and two at once on a two-core runner slowed reads past their waits
         run: make test-browser-functional FN_LEG=detectors FN_SHARD=${{ matrix.shard }}/${{ matrix.of }}
-      # Every edge this part registered and whether it took it, for the merge in the required aggregate.
+      # Every edge this part registered and whether it took it, for the merge in the required aggregate, and every edge it
+      # left with the seed and path that reach it, for the re-deal.
       - name: Upload path-graph edge record
         if: always()
         timeout-minutes: 5
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: paths-edges-${{ matrix.shard }}
-          path: pkg/dashboard/frontend/e2e-functional/.out/paths-edges-*.tsv
+          path: |
+            pkg/dashboard/frontend/e2e-functional/.out/paths-edges-*.tsv
+            pkg/dashboard/frontend/e2e-functional/.out/paths-left-*.jsonl
           include-hidden-files: true # .out is a dot directory, which the action skips by default
           if-no-files-found: ignore
           retention-days: 7
@@ -812,6 +815,78 @@ jobs:
             pkg/dashboard/frontend/e2e-functional/.out
             pkg/dashboard/frontend/test-results
           include-hidden-files: true # .out is a dot directory, which the action skips by default
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # path-graph's re-deal: an edge no part took is walked again here, from its seed along the path that first reached its
+  # state, before the merge judges it. Owners are dealt over a family's parts, but a part reaches states its peers never do
+  # (its seed's own query, a write's outcome): run 52927098767 left 49 edges each seen by one part only, at its deadline.
+  # With nothing left (the usual run) the job ends after the merge's read, before any build.
+  dashboard-functional-paths-redeal:
+    needs: [changes, dashboard-functional-paths]
+    if: always() && (needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the demo build's `git describe` needs tags
+      - name: Download path-graph's edge records
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: paths-edges-*
+          path: ${{ runner.temp }}/paths-edges
+          merge-multiple: true
+      - name: The edges no part took
+        id: left
+        env:
+          PG_SHARDS: ${{ join(fromJSON(needs.changes.outputs.paths).*.shard, ',') }}
+        run: |
+          node pkg/dashboard/frontend/e2e-functional/paths-merge.mjs "$RUNNER_TEMP/paths-edges" "$PG_SHARDS" --left "$RUNNER_TEMP/left.jsonl"
+          echo "n=$(grep -c . "$RUNNER_TEMP/left.jsonl" || true)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        if: steps.left.outputs.n != '0'
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        if: steps.left.outputs.n != '0'
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: pkg/dashboard/frontend/package-lock.json
+      - name: Playwright system libraries
+        if: steps.left.outputs.n != '0'
+        timeout-minutes: 15
+        uses: ./.github/actions/playwright-deps
+        with:
+          browsers: chromium
+      - name: Walk the edges no part took again
+        if: steps.left.outputs.n != '0'
+        timeout-minutes: 45
+        env:
+          JOB_TIMEOUT: '2400'
+          PG_WALKERS: '2'
+          PG_MERGE: '1' # what this walk leaves is the merge's to judge; a failing leaf fails here
+          PG_REDEAL: ${{ runner.temp }}/left.jsonl
+        run: make test-browser-functional FN_LEG=paths FN_SHARD=1/1
+      - name: Upload the re-deal's edge record
+        if: always() && steps.left.outputs.n != '0'
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: paths-edges-redeal
+          path: pkg/dashboard/frontend/e2e-functional/.out/paths-edges-redeal.tsv
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Upload the re-deal's report
+        if: always() && steps.left.outputs.n != '0'
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dashboard-functional-paths-redeal
+          path: pkg/dashboard/frontend/e2e-functional/.out
+          include-hidden-files: true
           if-no-files-found: ignore
           retention-days: 7
 
@@ -1494,6 +1569,8 @@ jobs:
       - dashboard-functional
       # path-graph's 192 parts (every edge of every flow), a job of its own beside dashboard-functional's matrix.
       - dashboard-functional-paths
+      # path-graph's re-deal of the edges no part took, which the merge below reads as part 0.
+      - dashboard-functional-paths-redeal
       # The UI goldens and their provenance (redesign spec 6.5): a gate of this aggregate, never a new required context.
       - ui-goldens
       # Runs only on the Version PR (see the job), so it gates the release and

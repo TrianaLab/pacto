@@ -27,18 +27,22 @@
 // leaves at its deadline another has taken.
 // Output: ART/paths.txt (paths-<i>of<n>.txt per part): every transition and its outcome, the unvisited edges and the
 // failing leaves, then the expected-red verdict over the failing leaves (known-defects.yaml jobs:); and
-// paths-edges-<i>of<n>.tsv, every edge the part registered and whether it took it, for the merge.
+// paths-edges-<i>of<n>.tsv, every edge the part registered and whether it took it, for the merge, and paths-left-<i>of<n>.jsonl,
+// every edge it left with the seed and path that reach it, for the re-deal. The record is always written: at the end, or by
+// a watchdog GRACE seconds after the deadline when a step hung (paths-merge.mjs MARGIN, GRACE), its edges not taken as late.
+// PG_REDEAL=<jsonl> (the re-deal job): walk only those edges, each from its seed along its path, registering no new ones;
+// the record is paths-edges-redeal.tsv, part 0.
 // Usage: BASE=... SERVE=... node e2e-functional/path-graph.mjs   SHARD=i/n MODES=settled0,settled1,early0,early1 PG_ONLY=<seed substr> (run.sh exports ONLY, its own job filter)
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import * as ENV from './env.mjs';
 import { browser, pool, finish, routes, shardOf, parts, FLOW, KD } from './paths-lib.mjs';
-import { owner, record } from './paths-merge.mjs';
+import { owner, record, leftEntry, MARGIN, GRACE } from './paths-merge.mjs';
 
 const MODES = (process.env.MODES || 'settled0,settled1,early0,early1').split(',');
 const [SH, SN] = shardOf();
-const DEADLINE = Date.now() + ((+process.env.JOB_TIMEOUT || 3300) - 300) * 1000; // a part's wall clock, five minutes inside run.sh's job cap (its one time budget) so the part writes paths.txt before the cap: what is left then stays unvisited, and fails
+const DEADLINE = Date.now() + ((+process.env.JOB_TIMEOUT || 3300) - MARGIN) * 1000; // a part's wall clock, five minutes inside run.sh's job cap (its one time budget) so the part writes paths.txt before the cap: what is left then stays unvisited, and fails
 // a hash inside a flow (FLOW): the walker keeps expanding it; any other hash is a leaf that left the flow (next step)
 // (a declare walk is done once it declared: Declare's signed write comes back to its page with declared=, and what that page
 // shows then is the service's or the catalog's, with its own view toggles, not the flow's)
@@ -174,12 +178,15 @@ const drawnAs = (s, a) => { const c = copyOf(s, a); return !c || (c.dis === a.di
 const actsOf = (s) => { if (s.sign) return [{ kind: 'signin', key: 'signin', nth: 0, label: 'Sign in' }];
   const out = []; for (const a of s.acts) { if (a.kind === 'select') { const o = (a.opts || []).find((v) => v !== a.val); if (o) out.push({ ...a, opt: o }); continue; } if ((a.kind === 'choice' || a.kind === 'tab') && a.on) continue; out.push(a); }
   if (s.fields) out.push({ kind: 'fill', key: 'fill', nth: 0, label: 'fill' }); return out; };
+const REDEAL = process.env.PG_REDEAL ? fs.readFileSync(process.env.PG_REDEAL, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : null;
 async function walk(B, seed, mode) {
   const live = mode.endsWith('1'); const early = mode.startsWith('early'); const tag = `${live ? 'live' : 'live=0'} ${early ? 'early' : 'settled'}`;
   // the edges this part owns among the parts walking this family of flows in this mode (paths-merge.mjs): taken before
   // the rest, so what a part leaves at its deadline is another part's to take
   const peers = peersOf(seed, mode), owns = (x) => peers.length < 2 || owner(`${mode}|${x.k}`, peers) === SH + 1;
-  const E = edgesOf(mode); const mine = []; let states = 0; let softMiss = 0; let softHit = 0; let reused = 0; let jumped = 0;
+  const E = edgesOf(mode); const mine = []; let states = 0;
+  // a re-deal walks the edges it was given (the parts' leftovers), and only them
+  if (REDEAL) for (const x of REDEAL) if (x.seed === seed && x.m === mode && !E.has(x.k)) { const e = { ...x, st: 'todo' }; delete e.m; E.set(e.k, e); mine.push(e); } let softMiss = 0; let softHit = 0; let reused = 0; let jumped = 0;
   // a state's address is its key where the app keeps the state in it: the walker opens the edge's state by its hash (the same
   // document by p.soft, a fresh one after a write) and takes the edge there when the page lands on the same signature and
   // draws the control, instead of replaying the whole path to it (a settled builder or Path to production walk replayed 5.6
@@ -209,7 +216,7 @@ async function walk(B, seed, mode) {
   // register the edges of a state reached along pth that no walker of this mode owns yet
   const seen = async (s, pth) => { const where = pth.map(desc).join(' > ') || '(start)';
     for (const f of await p.findings()) F(`${where} @ ${s.hash}`, `${f.cat}: ${f.msg}`);
-    if (s.done) return; let n = 0;
+    if (s.done || REDEAL) return; let n = 0;
     // a state signature is the route and the chosen control kinds, never their values: one that keeps bringing controls of
     // its own past SIG_BOUND times is a value leaking into the controls' keys or a loop, and fails loudly with the seed and
     // the path named instead of running out the clock (its new controls stop being registered)
@@ -322,9 +329,9 @@ async function walk(B, seed, mode) {
 // idle: a walker waiting for an edge while the others expand theirs
 const PROF = new Map(); const tally = (k, ms) => { const v = PROF.get(k) || [0, 0]; v[0] += ms; v[1]++; PROF.set(k, v); }; const prof = (p) => { for (const m of ['open', 'soft', 'quick', 'settle', 'findings', 'waitForTimeout', 'evaluate']) { const f = p[m].bind(p); p[m] = async (...a) => { const t = Date.now(); try { return await f(...a); } finally { const k = m === 'waitForTimeout' ? m + a[0] : m; const v = PROF.get(k) || [0, 0]; v[0] += Date.now() - t; v[1]++; PROF.set(k, v); } }; } return p; };
 const B = await browser(); const slot = pool(+process.env.WP || (process.env.CI ? 2 : 4));
-if (!process.env.PG_ONLY) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', '#/services/legacy-billing' /* a found service: its Describe it in a contract is the builder's adopt door */, ...seeds.keys()];
+if (!process.env.PG_ONLY && !REDEAL) { const hubs = ['#/build', '#/offerings', '#/sources', '#/build/offer', '#/build/golden-paths', '#/golden-paths', '#/', '#/services/legacy-billing' /* a found service: its Describe it in a contract is the builder's adopt door */, ...seeds.keys()];
   await Promise.all(hubs.map((h) => slot(async () => { const p = await B.page(); try { await p.open(h); const hs = await p.evaluate(() => [...document.querySelectorAll('main a[href^="#/"], #app a[href^="#/"]')].map((a) => a.getAttribute('href'))); for (const x of hs) if (FLOW.test(x)) addSeed(x, `link on ${h}`); } catch { /* a hub that does not draw is the route jobs' finding */ } await p.close2(); }))); }
-const SEEDS = [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
+const SEEDS = REDEAL ? [...new Set(REDEAL.map((x) => x.seed))].sort() : [...seeds.keys()].filter((s) => !process.env.PG_ONLY || s.includes(process.env.PG_ONLY)).sort();
 if (!SEEDS.length) { console.log('FAIL path-graph: no seed to walk (a walk of nothing proves nothing)'); process.exit(1); }
 if (process.env.DRY) { console.log(SEEDS.map((x) => `${x}  (${seeds.get(x)})`).join('\n')); process.exit(0); }
 // a part's (flow, mode) pairs come from parts() in paths-lib.mjs: the heavy pairs first, one to a part (a settled walk of
@@ -340,12 +347,30 @@ const HEAVY_SEEDS = 2;
 // (each environment and gate it focuses draws its own controls) passed 60 on a walk that ended in 11 minutes; a runaway
 // signature brings thousands. Each walk's summary in paths.txt says its busiest signature's count
 const SIG_BOUND = +process.env.PG_SIG_BOUND || 300;
-const ALL = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS); const mine = ALL[SH];
+const ALL = parts(SEEDS, MODES, SN, ROUTE, heavy, HEAVY_SEEDS); const mine = REDEAL ? [...new Set(REDEAL.map((x) => `${x.m}\t${x.seed}`))].sort().map((u) => { const [m, s] = u.split('\t'); return [ROUTE(s), m, [s]]; }) : ALL[SH];
 // the parts that walk a heavy seed's family of flows (its route's path: /build/path, /build/service) in its mode, of those
 // running (PG_PEERS: their 1-based numbers, CI's matrix; all parts when unset): they share its edges (paths-merge.mjs)
 const RUNNING = (process.env.PG_PEERS || '').split(',').filter(Boolean).map(Number); const fam = (f) => f.split('?')[0];
-const peersOf = (seed, m) => { const f = ROUTE(seed); if (!heavy(f, m)) return []; return (RUNNING.length ? RUNNING : ALL.map((_, k) => k + 1)).filter((k) => (ALL[k - 1] || []).some(([g, mm]) => mm === m && heavy(g, mm) && fam(g) === fam(f))); };
+const peersOf = (seed, m) => { const f = ROUTE(seed); if (!heavy(f, m) || REDEAL) return []; return (RUNNING.length ? RUNNING : ALL.map((_, k) => k + 1)).filter((k) => (ALL[k - 1] || []).some(([g, mm]) => mm === m && heavy(g, mm) && fam(g) === fam(f))); };
 const units = mine.flatMap(([, m, g]) => g.map((s) => [s, m]));
+// the states another PR owns (known-defects.yaml jobs: path-graph owned:, a regex over a state's route): an edge left there
+// is one of that job's counted findings, not a hard failure; every other state's edges must all be taken
+const OWNED = new RegExp((KD.jobs || []).find((j) => j.job === 'path-graph')?.owned || '(?!)');
+const TAG = REDEAL ? 'redeal' : `${SH}of${SN}`;
+// the record (every edge this part registered, for the merge over all parts) and the re-deal entries of the edges it left,
+// written once: at the end, or by the watchdog (cut) while a hung step still runs, every edge not taken then counted late
+let recorded = null;
+const writeRecord = (cut) => { if (recorded) return recorded;
+  const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
+  for (const e of all) if (e.st === 'todo') e.why ??= cut ? 'the part ran out of time' : 'never taken (its walker ended first)';
+  for (const e of all) e.rst = e.st === 'taken' ? 'taken' : OWNED.test(e.sig.split(' # ')[0]) ? 'owned' : e.why === 'the part ran out of time' ? 'late' : 'unvisited';
+  fs.writeFileSync(path.join(ENV.ART, `paths-edges-${TAG}.tsv`), record(REDEAL ? 0 : SH + 1, SN, all.map((e) => [e.m, e.rst, e.k])));
+  fs.writeFileSync(path.join(ENV.ART, `paths-left-${TAG}.jsonl`), all.filter((e) => e.rst === 'late' || e.rst === 'unvisited').map((e) => leftEntry(e) + '\n').join(''));
+  return (recorded = all); };
+const dog = setTimeout(() => { writeRecord(true); console.log(`FAIL path-graph: the walk still ran ${GRACE}s past its deadline (a step hung): the record holds every edge it had not taken as late, for the re-deal`); process.exit(1); }, DEADLINE - Date.now() + GRACE * 1000); dog.unref();
+// a part that crashes or is stopped still writes what it knows: an exit for any reason writes the record (its edges not taken
+// unvisited), and the cap's TERM writes them as late
+process.on('exit', () => writeRecord(false)); process.once('SIGTERM', () => { writeRecord(true); process.exit(143); });
 let walked = 0; const LOAD = []; const beat = setInterval(() => { LOAD.push(os.loadavg()[0]); process.stderr.write(`path-graph: ${walked}/${units.length} walks, ${transitions} transitions, load ${LOAD.at(-1).toFixed(1)}\n`); }, 60000);
 const walk1 = (s, m) => { const t0 = Date.now(); process.stderr.write(`path-graph: walk ${s} ${m}\n`); return walk(B, s, m).finally(() => { walked++; process.stderr.write(`path-graph: walked ${s} ${m} in ${Math.round((Date.now() - t0) / 1000)}s\n`); }); };
 // a heavy pair's seeds walk one after the other in one slot: each heavy walk takes PG_WALKERS + 2 pages, and the two seeds
@@ -355,17 +380,11 @@ const walk1 = (s, m) => { const t0 = Date.now(); process.stderr.write(`path-grap
 await Promise.all(mine.map(([f, m, g]) => (heavy(f, m) ? slot(async () => { for (const s of g) await walk1(s, m); }) : Promise.all(g.map((s) => slot(() => walk1(s, m)))))));
 clearInterval(beat);
 await B.close();
-const all = [...EDGES.entries()].flatMap(([m, es]) => [...es.values()].map((e) => ({ ...e, m })));
-for (const e of all) if (e.st === 'todo') e.why ??= 'never taken (its walker ended first)';
+clearTimeout(dog); const all = writeRecord(false);
 const unvisited = all.filter((e) => e.st !== 'taken');
-// the states another PR owns (known-defects.yaml jobs: path-graph owned:, a regex over a state's route): an edge left there
-// is one of that job's counted findings, not a hard failure; every other state's edges must all be taken
-const OWNED = new RegExp((KD.jobs || []).find((j) => j.job === 'path-graph')?.owned || '(?!)');
-const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const hardU = unvisited.filter((e) => !ownedU.includes(e));
+const ownedU = unvisited.filter((e) => e.rst === 'owned'); const hardU = unvisited.filter((e) => !ownedU.includes(e));
 const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
-const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
-// every edge this part registered, for the merge over all parts (paths-merge.mjs)
-fs.writeFileSync(path.join(ENV.ART, `paths-edges-${SH}of${SN}.tsv`), record(SH + 1, SN, all.map((e) => [e.m, e.st === 'taken' ? 'taken' : ownedU.includes(e) ? 'owned' : e.why === 'the part ran out of time' ? 'late' : 'unvisited', e.k])));
+const out = path.join(ENV.ART, REDEAL ? 'paths-redeal.txt' : SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 // PG_MERGE=1 (CI): an edge this part left is the merge's to judge, over every part that ran; a part fails on its failing leaves
 const MERGE = process.env.PG_MERGE === '1';
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,

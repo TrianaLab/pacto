@@ -7,11 +7,22 @@
 // part took. A pull request runs a sample of the parts (two or three of a family's eighteen): there it fails on an edge no
 // part took that a part could not take (its replay lost the control, the walk crashed), and defers to the whole run an
 // edge the parts only left at their deadline, which the family's other parts take.
+// An edge no part took is re-dealt before the merge judges it: each part also writes paths-left-<i>of<n>.jsonl (every edge
+// it left, with its seed and the path that first reached its state), and the re-deal job (ci.yml
+// dashboard-functional-paths-redeal) walks the failing ones again (path-graph PG_REDEAL) and writes a record of its own
+// (part 0). Owners are dealt over a family's parts, but a part reaches states its peers never do (its seed's own query, a
+// write's outcome): 49 edges of run 52927098767 were seen by one part only, which left them at its deadline.
 // Usage: node e2e-functional/paths-merge.mjs <dir of .tsv records> <the parts that ran, 1-based, comma separated>
+//        node e2e-functional/paths-merge.mjs <dir> <parts> --left <out.jsonl>   the failing edges' re-deal entries
 // No dependencies: CI runs it in the required aggregate with nothing installed.
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+
+// a part's wall clock stops MARGIN seconds inside its job cap (run.sh JOB_TIMEOUT), and its watchdog writes the record GRACE
+// seconds after that if the walk has not ended (a step that hung): the record is on disk before the cap kills the part,
+// so the upload step after it always finds one (part 42 of run 52927098767 wrote its record 50 ms after the upload looked)
+export const MARGIN = 300, GRACE = 120;
 
 // FNV-1a, 32 bits: a key's hash, the same in every process
 export const hash32 = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return h >>> 0; };
@@ -32,14 +43,29 @@ export function merge(recs, expected) {
   const taken = new Set(), left = new Map(), lost = new Set();
   for (const r of recs) for (const [m, st, k] of r.edges) { const id = `${m} | ${k}`; if (st === 'taken') taken.add(id); else if (st === 'unvisited' || st === 'late') { if (!left.has(id)) left.set(id, r.part); if (st === 'unvisited') lost.add(id); } }
   const open = [...left].filter(([id]) => !taken.has(id)), fails = open.filter(([id]) => whole || lost.has(id));
-  return { missing, unvisited: fails.map(([id, p]) => `${id} | left by part ${p}`).sort(), deferred: open.length - fails.length, whole };
+  return { missing, unvisited: fails.map(([id, p]) => `${id} | left by part ${p}`).sort(), deferred: open.length - fails.length, whole, left: fails.map(([id]) => id).sort() };
+}
+
+// a left edge's re-deal entry (paths-left-*.jsonl): its mode and key, the seed and path that reach its state, its control
+export const leftEntry = (e) => JSON.stringify({ m: e.m, k: e.k, seed: e.seed, sig: e.sig, hash: e.hash, path: e.path, a: e.a, paired: !!(e.paired || e.alike) });
+// redeal(failing ids, entries): the entry of each failing edge, once, and the ids no part wrote an entry for (never re-dealt)
+export function redeal(left, entries) {
+  const by = new Map(); for (const x of entries) { const id = `${x.m} | ${x.k}`; if (!by.has(id)) by.set(id, x); }
+  return { entries: left.filter((id) => by.has(id)).map((id) => by.get(id)), none: left.filter((id) => !by.has(id)) };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [dir, list = ''] = process.argv.slice(2);
+  const [dir, list = '', flag, out] = process.argv.slice(2);
   const files = fs.readdirSync(dir, { recursive: true }).filter((f) => /paths-edges-.*\.tsv$/.test(f));
   const recs = files.map((f) => parse(fs.readFileSync(path.join(dir, f), 'utf8')));
-  const { missing, unvisited, deferred, whole } = merge(recs, list.split(',').filter(Boolean).map(Number));
+  const { missing, unvisited, deferred, whole, left } = merge(recs, list.split(',').filter(Boolean).map(Number));
+  if (flag === '--left') {
+    const entries = fs.readdirSync(dir, { recursive: true }).filter((f) => /paths-left-.*\.jsonl$/.test(f)).flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)));
+    const r = redeal(left, entries); fs.writeFileSync(out, r.entries.map((x) => JSON.stringify(x)).join('\n') + (r.entries.length ? '\n' : ''));
+    for (const id of r.none) console.log(`FAIL no re-deal entry for ${id}: its part wrote none, so nothing walks it again`);
+    console.log(`path-graph re-deal: ${r.entries.length} of ${left.length} edges no part took, to walk again (${out})`);
+    process.exit(0);
+  }
   const n = recs.reduce((a, r) => a + r.edges.length, 0);
   for (const p of missing) console.log(`FAIL part ${p} wrote no edge record (it crashed or was cut off): its edges are unknown`);
   for (const u of unvisited.slice(0, 200)) console.log(`FAIL unvisited edge: ${u}`);
