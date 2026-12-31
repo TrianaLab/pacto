@@ -127,7 +127,11 @@ func (k *Kernel) Install(ctx context.Context, r Ref, cluster string, now time.Ti
 		out.Suggestions = placedSuggestions(d, r.Repo+"@"+r.Digest, f.Producers, producerEnvironments(offerings, r.Repo), f.Placements)
 	}
 	var unread []string
-	out.Claims, unread = claimPlaces(ctx, k.o.Uses, offerings, f.Placements)
+	var uses func(context.Context, Kind, Ref) ([]Use, error) // nil reads no claims (claimPlaces)
+	if k.o.Uses != nil {
+		uses = k.readUses
+	}
+	out.Claims, unread = claimPlaces(ctx, uses, offerings, f.Placements)
 	if why = append(why, unread...); len(why) > 0 {
 		out.Completeness, out.Partial = completenessPartial, strings.Join(why, "; ")
 	}

@@ -281,15 +281,16 @@ func TestPublishRefusesStaleFactsDigest(t *testing.T) {
 	}
 }
 
-// TestFactsUnreadIsRefused: a uses answer read once and not again, when
-// the plan or the publish binds its facts, is the in-use refusal.
+// TestFactsUnreadIsRefused: a uses answer that cannot be read, at the
+// plan's one read or at the publish's (withUsesMemo), is the in-use
+// refusal.
 func TestFactsUnreadIsRefused(t *testing.T) {
-	for _, fail := range []int{2, 4} {
+	for _, fail := range []int{1, 2} {
 		port := &flakyUses{fail: fail, err: errors.New("fleet down")}
 		pl := &fakePlanner{}
 		k := NewKernel(Options{Planners: map[Kind]Planner{KindOffering: pl}, Uses: port.read})
 		p, err := k.PlanChange(t.Context(), deletePg(ActionDelete))
-		if fail == 2 {
+		if fail == 1 {
 			if codeOf(err) != refusal.OfferingInUse || !strings.Contains(err.Error(), "could not be read") {
 				t.Fatal(err)
 			}

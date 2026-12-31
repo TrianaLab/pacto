@@ -165,7 +165,8 @@ func TestUseGatewayRefusals(t *testing.T) {
 // TestGatewayPlanListsTheUsesBehindIt: a plan of a gateway service lists
 // every route its uses name in the impact; a service that owns no gateway
 // reads no gateway uses, only its own users once, for the impact's
-// completeness (Kernel.readImpact).
+// completeness (Kernel.readImpact); a gateway plan reads its users once,
+// shared by the routes it lists and its impact (withUsesMemo).
 func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 	read := 0
 	uses := func(_ context.Context, kind Kind, r Ref) ([]Use, error) {
@@ -181,12 +182,12 @@ func TestGatewayPlanListsTheUsesBehindIt(t *testing.T) {
 	k := NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: gatewayService("edge-gw", "class: internal")}},
 		Registry: gatewayRegistry(), Uses: uses})
 	p, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "edge-gw", Registry: "reg.io/acme"})
-	if err != nil || len(p.Impact) != 1 || p.Impact[0].Service != "orders" || p.Impact[0].Why != "orders uses edge-gw at route-edge.gateway" {
+	if err != nil || len(p.Impact) != 1 || p.Impact[0].Service != "orders" || p.Impact[0].Why != "orders uses edge-gw at route-edge.gateway" || read != 1 {
 		t.Fatalf("%+v %v", p.Impact, err)
 	}
 	k = NewKernel(Options{Planners: map[Kind]Planner{KindService: contractPlanner{decl: routeService("edge-gw", "internal")}},
 		Registry: gatewayRegistry(), Uses: uses})
-	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"}); err != nil || read != 2 {
+	if _, err := k.PlanChange(t.Context(), Change{Kind: KindService, Name: "orders", Registry: "reg.io/acme"}); err != nil || read != 1 {
 		t.Fatalf("a service owning no gateway: %v, %d reads", err, read)
 	}
 }

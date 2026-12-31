@@ -9,6 +9,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/trianalab/pacto/v5/pkg/digest"
@@ -249,8 +250,49 @@ func usesOf(kind Kind) func(context.Context, *Kernel, Ref) ([]Use, error) {
 		if k.o.Uses == nil {
 			return nil, errors.New("no reader of what uses a block is configured")
 		}
+		return k.readUses(ctx, kind, r)
+	}
+}
+
+// usesMemoKey carries one plan's reads of the Uses port (withUsesMemo).
+type usesMemoKey struct{}
+
+// usesMemo is what one plan read through the Uses port, by kind and
+// reference.
+type usesMemo struct {
+	mu   sync.Mutex
+	read map[string]usesAnswer
+}
+
+type usesAnswer struct {
+	uses []Use
+	err  error
+}
+
+// withUsesMemo is ctx with a fresh memo of the Uses port: every read one
+// PlanChange or Publish makes of what uses a block (its planner's, its
+// in-use rule's, its impact's and its facts binding's) asks the port once,
+// so they all judge one answer.
+func withUsesMemo(ctx context.Context) context.Context {
+	return context.WithValue(ctx, usesMemoKey{}, &usesMemo{read: map[string]usesAnswer{}})
+}
+
+// readUses is the one read of the Uses port: what uses the block r of
+// kind, read once per plan (withUsesMemo).
+func (k *Kernel) readUses(ctx context.Context, kind Kind, r Ref) ([]Use, error) {
+	m, _ := ctx.Value(usesMemoKey{}).(*usesMemo)
+	if m == nil {
 		return k.o.Uses(ctx, kind, r)
 	}
+	key := string(kind) + " " + r.Repo + "@" + r.Version
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if a, ok := m.read[key]; ok {
+		return a.uses, a.err
+	}
+	uses, err := k.o.Uses(ctx, kind, r)
+	m.read[key] = usesAnswer{uses, err}
+	return uses, err
 }
 
 // head is the digest of the repository of the block c names at its

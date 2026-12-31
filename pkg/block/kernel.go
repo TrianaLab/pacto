@@ -722,6 +722,7 @@ func (k *Kernel) plannerFor(c Change) (Planner, KindSpec, error) {
 // The plan binds the head of the block's repository into its intent
 // digest, which Publish compares.
 func (k *Kernel) PlanChange(ctx context.Context, c Change) (Plan, error) {
+	ctx = withUsesMemo(ctx)
 	p, err := k.planChange(ctx, c)
 	k.readImpact(ctx, c, &p)
 	corrected(c, &p, err)
@@ -1530,6 +1531,7 @@ func draftNamesItsPerson(a Approval, c Change, draft bool) error {
 // other facts is PlanStale, so two plans from the same head cannot both
 // publish.
 func (k *Kernel) Publish(ctx context.Context, p Plan, a Approval) (Ref, error) {
+	ctx = withUsesMemo(ctx)
 	if err := CheckChangeSet(a.ChangeSet); err != nil {
 		return Ref{}, err
 	}

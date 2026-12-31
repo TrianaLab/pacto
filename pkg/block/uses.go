@@ -365,7 +365,7 @@ func (k *Kernel) consumersMoved(ctx context.Context, p *Plan) {
 	if p.Kind != KindOffering || p.Change.Start != nil || removes(p.Change) || k.o.Uses == nil {
 		return
 	}
-	uses, err := k.o.Uses(ctx, KindOffering, Ref{Repo: path.Join(p.Change.Registry, p.Name)})
+	uses, err := k.readUses(ctx, KindOffering, Ref{Repo: path.Join(p.Change.Registry, p.Name)})
 	if err != nil {
 		p.Gates = append(p.Gates, GateResult{Gate: "impact", Verdict: "the services that use offering " + p.Name + " could not be read: " + err.Error()})
 		return
@@ -751,7 +751,7 @@ func (k *Kernel) usersBehind(ctx context.Context, p *Plan) []refusal.Refusal {
 	if len(now) == 0 && len(was) == 0 {
 		return nil
 	}
-	uses, err := k.o.Uses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
+	uses, err := k.readUses(ctx, KindService, Ref{Repo: path.Join(serviceRegistry(*p), p.Name)})
 	k.removedHeads(ctx, p, head, declared, uses, err)
 	for _, u := range uses {
 		if u.Via != "" {
