@@ -353,7 +353,7 @@ test.describe('CRUD: settings rows', () => {
     await open(page, '#/settings?open=owners', { as: 'pat' });
     const f = view(page).locator('#set-dashboard-badges');
     await f.fill(v); await f.blur();
-    await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('dashboard.badges');
+    await expect(view(page).locator('#set-pend'), 'the change waits in the pending card').toContainText('Public badges: not set → ');
   };
   const previews = async (page: Page, has: string, hasNot?: string) => {
     // R5-04 (RC50): the settings change opens the one Review and publish (ChangeFlow)
@@ -361,7 +361,7 @@ test.describe('CRUD: settings rows', () => {
     const p = view(page).locator('#set-pend');
     await expect(p.locator('[data-cf-verdict]'), 'the kernel planned it').toBeVisible({ timeout: 15_000 });
     await expect(p.locator('[data-tri="Problem"]'), 'the kernel planned it with no refusal').toHaveCount(0);
-    await expect(p.locator('.cf-sents'), 'the review names the key it changes').toContainText('dashboard.badges');
+    await expect(p.locator('.cf-sents'), 'the review names the setting it changes by its label (keyLabel, 341b92a074)').toContainText('Public badges');
     await p.locator('summary').filter({ hasText: 'Show the change' }).click();
     await expect(p.locator('pre.code')).toContainText(has);
     if (hasNot) await expect(p.locator('pre.code')).not.toContainText(hasNot);
