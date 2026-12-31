@@ -17,10 +17,11 @@ import (
 // value matches every entity of every kind, bounded by the default limit.
 type EntityFilter struct {
 	Text string
-	// Name keeps the entities an address names exactly: whose key or label is
-	// Name, or whose key's last step is (an inferred workload). It is a lookup,
-	// so the answer holds every match where Text, a substring, may page past
-	// the one asked for.
+	// Name keeps the entities an address names exactly, in every form a
+	// dashboard link writes for one (matchEntityName): its key, its label,
+	// a whole-step tail of its key (an inferred workload's name) or, for a
+	// team, any spelling of the team. It is a lookup, so the answer holds
+	// every match where Text, a substring, may page past the one asked for.
 	Name  string
 	Kinds []EntityKind // empty means every kind
 	// Owner is free-text owner SEARCH: an entity matches when at least one contract
@@ -1585,15 +1586,29 @@ func entityInService(r EntityRef, service string) bool {
 }
 
 // matchEntityName says r is the entity name names exactly (EntityFilter.Name):
-// its key, its label or its key's last step, read with the key's own escaping
-// undone (unescapeKeyPart: an inferred workload's key escapes "/" as %2F), as
-// an address carries it.
+// the one rule an entity address resolves by, so every form a link writes
+// for an entity resolves to it (examples/demo TestEveryEntityLinkResolves):
+// its key, its label (as stored or as served, DisplayLabel), a whole-step
+// tail of its key read with the key's own escaping undone (unescapeKeyPart:
+// an inferred workload's key escapes "/" as %2F; its name, or
+// namespace/kind/name, as an address carries it) or, for a team's owner, the
+// team in any spelling (contract.SameTeam: the dashboard's team address is
+// the team's one form, storage for team:team-storage). The dashboard's
+// resolver (data/api/entity.ts matchName) ranks these forms in this order.
 func matchEntityName(r EntityRef, name string) bool {
-	if name == "" || r.Key == name || r.Label == name {
+	if name == "" || r.Key == name || r.Label == name || DisplayLabel(r) == name {
 		return true
 	}
-	k := unescapeKeyPart(r.Key)
-	return k[strings.LastIndex(k, "/")+1:] == name
+	if k := unescapeKeyPart(r.Key); k == name || strings.HasSuffix(k, "/"+name) {
+		return true
+	}
+	return r.Kind == KindOwner && ownerTeamNamed(r.Key, name)
+}
+
+// ownerTeamNamed says the owner key names a team and name spells the same team.
+func ownerTeamNamed(key, name string) bool {
+	team, ok := contract.TeamOfKey(key)
+	return ok && contract.SameTeam(team, name)
 }
 
 // matchEntityText matches text as a case-insensitive substring over the label,

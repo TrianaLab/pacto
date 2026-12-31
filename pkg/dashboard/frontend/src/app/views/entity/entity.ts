@@ -5,6 +5,7 @@ import { compareOf, loadHistory } from '../../data/shell/entity.ts';
 import { loadService, loadContract, loadTarget, loadExternal, loadOwner, loadPerson, loadDomain, loadCluster } from '../../data/shell/entity.ts';
 import EntityPage from './EntityPage.svelte';
 import { detailHref } from '../../kit/kit.ts';
+import { teamKey } from '../../data/shell/identity.ts';
 
 
 const NOUN: Record<string, string> = { services: 'service', externals: 'external system', teams: 'team', people: 'person', domains: 'domain', clusters: 'cluster', targets: 'target' };
@@ -59,5 +60,6 @@ const canonical = (p: { name?: string; model?: { kind?: string; name?: string } 
   : p.model?.kind === 'external' && r.seg[0] === 'externals' ? canonicalOf(r, 'externals', p.model.name ?? '')
   // R18-10 (RC52): a service reached by its key answers on its own name once that name names it alone (loadService)
   : r.seg[0] === 'services' && r.seg.length === 2 && p.model && p.name ? canonicalOf(r, 'services', p.name)
-  : p.model?.kind === 'owner' ? canonicalOf(r, 'teams', p.model.name ?? '') : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
+  // a team answers on teamHref's one form (storage for team-storage), the address every team link writes (#681)
+  : p.model?.kind === 'owner' ? canonicalOf(r, 'teams', teamKey(p.model.name ?? '')) : p.model?.kind === 'cluster' ? canonicalOf(r, 'clusters', p.model.name ?? '') : null;
 export const pages = [page({ match: () => true, load, view: EntityPage, missing, refuse, canonical })];

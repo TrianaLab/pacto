@@ -22,9 +22,10 @@ import { SCOPE, scope, ownTeam, onShowPage, showTeams, factScopeOf } from '../..
 import type { PageScope } from '../fact.svelte.ts';
 import { teamLabel } from '../attention.svelte.ts';
 import { fmt, plural, complianceTone, detailHref, addDataHref, decisionHref } from '../../kit/kit.ts';
+import { itemHref } from '../factRows.ts';
 import { appHref, hrefFor } from '../../router.ts';
 import type { components } from '../../../lib/generated/schema';
-import { dimOf, checkName, itemPk, itemHref, parseDrill, svcOf } from './findings.ts';
+import { dimOf, checkName, itemPk, parseDrill, svcOf } from './findings.ts';
 import { sevOf, questionWords } from '../verdict.ts';
 import { NOT_REPORTED } from '../status.ts';
 import { stageStateOf } from '../stageOps.ts';

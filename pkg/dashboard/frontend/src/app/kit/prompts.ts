@@ -21,7 +21,7 @@ export type Payoff = { text: string; origin?: string; score: number };
 // One problem: its key (pk: range:a:b, undecl:a:b, gap:a, checks:a:dim), the reason in words (starting with the
 // service name), its severity and dimension; ref is the other service of a range, src the source that is not answering,
 // accept is false when the server names another next step than accepting proposed ranges (nothing is proposed)
-// href: the page the row's name opens (findings.ts itemHref); absent, the service page of v
+// href: the page the row's name opens (data/factRows.ts itemHref); absent, the service page of v
 export type Problem = { v: Svc; pk: string; text: string; sev: string; dim: string; payoff?: Payoff; ref?: Svc; src?: string; accept?: boolean; href?: string };
 export type Item = { sev: string; kind: string; name: string; why: string; cmd: string; pay?: string; person?: boolean };
 export type Spec = {

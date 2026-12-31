@@ -69,6 +69,13 @@ func TestEntities_TextScopeStatus(t *testing.T) {
 	if !matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web-api") || matchEntityName(EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}, "web") {
 		t.Error("a key's last step, its escaping undone, names the entity exactly")
 	}
+	if w := (EntityRef{Key: "k8s:c1%2Fshop%2FDeployment%2Fweb-api"}); !matchEntityName(w, "shop/Deployment/web-api") || matchEntityName(w, "hop/Deployment/web-api") {
+		t.Error("a whole-step tail of a key names the entity; a cut step does not")
+	}
+	if o := (EntityRef{Kind: KindOwner, Key: "team:team-storage", Label: "team-storage"}); !matchEntityName(o, "storage") || !matchEntityName(o, "storage-team") || matchEntityName(o, "stor") ||
+		matchEntityName(EntityRef{Kind: KindService, Key: "team:team-storage"}, "storage") || matchEntityName(EntityRef{Kind: KindOwner, Key: "dri:storage"}, "team-storage") {
+		t.Error("a team's owner is named by its team in any spelling, and nothing else is")
+	}
 
 	byScope, _ := q.Entities(EntityFilter{Scope: "prod"})
 	if byScope.Total != 5 { // only targets carry a scope
