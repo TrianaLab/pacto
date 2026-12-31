@@ -20,6 +20,10 @@ export const RAW_FORMS: RawForm[] = [
   { name: 'API path', re: /(?:^|[\s("'])\/api\//, sample: 'Read "/' + 'api/delivery/environments"' }, // built from parts: a sample a person reads, never a backend address
   { name: 'field path', re: /\w\[name=/, sample: 'Pacto changes interfaces[name=http].type to grpc' },
   { name: 'indexed field path', re: /\b(?:interfaces|dependencies|configurations|policies|environments|gates|stages|values)\[\d+\]/, sample: 'not valid at configurations[2].values' },
+  // a block's value path (values.sizes, environments[prod].values.storageGi, spec.url): every block check words its
+  // refusal by the path for the CLI and MCP ("The field values.sizes rises"); a person reads the field's name. A file
+  // (values.yaml) is no path
+  { name: 'value path', re: /(?<![\w./:@#-])(?:(?:environments|adapters)\[[^\]\s]+\]\.|adapters\.[a-z0-9-]+\.)?(?:values|adapterValues|spec)\.(?!(?:ya?ml|json|md|txt|tgz)\b)[A-Za-z_][\w-]*/, sample: 'The field values.sizes rises: 0% covers no more than 0% before it' },
   { name: 'contract key', re: /\bowner\.team\b/, sample: 'Set owner.team first' },
   { name: 'CI signer', re: /\brepo:[^\s]+:ref:/, sample: 'Signed by repo:acme/payments:ref:refs/heads/main' },
   { name: 'gate key', re: /\bgates? (?:vuln|person|waves|soak)\b|\b(?:vuln|person|waves|soak) gate\b/, sample: 'Waiting on gate vuln and the soak gate' },

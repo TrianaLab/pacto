@@ -97,6 +97,28 @@ it('every raw form reads in words, and the post-processor runs on it (R14-15, R1
   expect(humanText('Open acme.io and plan-1.json')).toBe('Open acme.io and plan-1.json');
 });
 
+// a refusal never shows the reader a value path (values.sizes, spec.url): every block check words its refusals by the
+// path for the CLI and MCP, and the one humanizer names the field. The corpus is every message the server's checks give
+// (the plan check's field cases and the conformance form's, both regenerated from Go), so a new producer that words a
+// path some other way fails here, not on a screen
+const messagesOf = (v: unknown, out: string[]) => { if (Array.isArray(v)) v.forEach((x) => messagesOf(x, out)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (k === 'message' && typeof x === 'string') out.push(x); else messagesOf(x, out); } };
+it('no refusal the server words shows a value path after the humanizer', () => {
+  const msgs: string[] = [];
+  for (const f of [join(APP, 'kit', 'testdata', 'fieldcheck-cases.json'), join(APP, 'kit', 'conformance-form.fixtures.json')]) messagesOf(JSON.parse(readFileSync(f, 'utf8')), msgs);
+  const path = RAW_FORMS.find((f) => f.name === 'value path')!;
+  expect(msgs.filter((m) => path.re.test(m)).length, 'the corpus holds paths to word').toBeGreaterThan(10);
+  expect([...new Set(msgs)].map(humanText).filter((h) => path.re.test(h))).toEqual([]);
+  expect(humanText('The field values.sizes.0 is outside this policy\'s parameters')).toBe('The sizes field is outside this policy\'s parameters');
+  expect(humanText('The field values.approvers is outside this policy\'s parameters')).toBe('The approvers field is outside this policy\'s parameters');
+  expect(humanText('The field environments[production].values.storageGi is outside')).toBe('The storage gi field in production is outside');
+  expect(humanText('About the field values.ui.login: name one')).toBe('About the login field: name one');
+  expect(humanText('Set it in values.yaml')).toBe('Set it in values.yaml');
+});
+it("the crawler's copy lint reads the same value path", async () => {
+  const { RULES } = await import('../../e2e-functional/copy-lint.mjs');
+  expect((RULES as [string, RegExp][]).find(([n]) => n === 'value-path')?.[1].source).toBe(RAW_FORMS.find((f) => f.name === 'value path')!.re.source);
+});
+
 it('the round-16 raw forms read as words (R16-14)', () => {
   expect(humanText('The failing verdict: no-record-store: the recorder is not writing')).toBe('The failing verdict: the recorder is not writing');
   expect(humanText('not valid at configurations[2].values')).toBe('not valid at the values of configuration 3');

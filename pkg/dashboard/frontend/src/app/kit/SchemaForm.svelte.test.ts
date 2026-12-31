@@ -95,6 +95,8 @@ describe('SchemaForm', () => {
   });
   it('plainRefusal words a binding path by its field and environment, never the raw path', () => {
     expect(plainRefusal({ code: 'ParameterNotDeclared', path: 'adapters.prod.values.region', message: 'adapters.prod.values.region is no platform field of an adapter the offering binds there' }, labelOf)).toBe('Region in prod is no platform field of an adapter the offering binds there.');
+    // a list's item reads as its list, never its index (the path walk's "The field 0 is outside")
+    expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'values.tools.0', message: 'The field values.tools.0 is outside this offering\'s parameters' }, labelOf)).toBe('The field Tools is outside this offering\'s parameters.');
     expect(plainRefusal({ code: 'ParameterOutOfRange', path: 'adapterValues.securityGroups', message: 'adapterValues.securityGroups: use at least 1 items' }, labelOf)).toBe('Security groups: use at least 1 item.');
   });
   it('offers no control for a field its schema deprecates (cold test 2, C10)', () => {
