@@ -33,8 +33,8 @@ if (ENV.REAL) W.splice(0, W.length,
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface
   ['offering from an interface', PAT + '#/build/new?goal=offer&step=1', null, async (p) => { await pick('iface', 'iface|queue')(p); await p.fill('[data-cff="name"]', 'walk-queue'); await p.press('[data-cff="name"]', 'Tab'); }],
-  // Path to production: an edit the plan accepts, a step moved on a ladder, then its Review and publish (a rename drops the
-  // ladder of that name, which every service following it still names: the plan refuses it with LadderInUse, rightly)
+  // Path to production: an edit the plan accepts, a step moved on a ladder, then its Review and publish (a rename keeps
+  // every binding its rules move, so LadderInUse names only the followers it takes off the ladder: fleet.LadderBindingsLost)
   ['path to production', '#/build/path?focus=ladder:test%3Eprod', null, async (p) => { await p.locator('.mt-card [data-ld-mv]').first().click(); }],
   // a change window opens on every day at every hour, which holds nothing (Add to draft waits, saying so): it is opened on Monday
   ['gate', '#/build/path?focus=env%3Aprod%2Fgate%3Atest%3Eprod%3Atest%3Eprod', null, async (p) => { const s = p.locator('.mt-card [data-gsel]').first(); await s.evaluate((e) => { e.value = 'window'; e.dispatchEvent(new Event('change', { bubbles: true })); }); await p.locator('.mt-card [data-gadd]').first().click(); await p.locator('.gr-ed input[type=checkbox]').first().check(); }],

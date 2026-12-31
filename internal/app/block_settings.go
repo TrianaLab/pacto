@@ -253,9 +253,12 @@ func (p ladderPlanner) Plan(ctx context.Context, c block.Change) (block.Plan, er
 }
 
 // laddersUsed appends LadderInUse for each ladder of was that next drops
-// while a service still follows it (blockUses over the installed map); an
+// while a service still follows it and next does not keep that binding
+// (blockUses over the installed map, asked for the followers next takes
+// off it: a rename moves the ladder's rules, so it breaks no binding); an
 // unreadable answer is never "not in use".
 func (p ladderPlanner) laddersUsed(ctx context.Context, registry string, was, next block.PlatformMap, out *block.Plan) {
+	ctx = withLadderNext(ctx, &next)
 	for _, l := range was.Ladders {
 		if slices.ContainsFunc(next.Ladders, func(n block.MapLadder) bool { return n.Name == l.Name }) {
 			continue

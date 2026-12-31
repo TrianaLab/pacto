@@ -754,7 +754,7 @@ window.__actions = function (scope = [document.body]) { const out = []; const IG
 // control does, not which row it acts on: a link's target, else a button's popup and the names of its data-* attributes
 // (their values name the object). Controls repeated once per row of a list (li, tr, a row or a card) act on their own row
 // and are left out.
-window.__vqaDupCtl = function () {
+window.__vqaDupCtl = async function () {
   const vis = (x) => x.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) && x.getBoundingClientRect().width > 0 && !x.closest('[aria-hidden=true], [inert], .visually-hidden, .sr-only');
   const dlgs = [...document.querySelectorAll('#dlg-root [role=dialog], #dlg-root .dlg, dialog[open]')].filter(vis);
   const root = dlgs.pop() || document.querySelector('main') || document.body;
@@ -778,17 +778,42 @@ window.__vqaDupCtl = function () {
   }
   for (const [c, L] of prim) if (L.length > 1) out.push({ cat: 'duplicate-control', el: c.tagName.toLowerCase(), msg: `${L.length} primary actions in one ${c.matches('[role=dialog], .dlg') ? 'dialog' : c.matches('.drawer') ? 'drawer' : 'container'}: ${L.map((n) => `"${n.slice(0, 40)}"`).join(', ')}` });
   // R5-31 (RC63): an "Open <x>" link to the page it is drawn on is one more instruction that does nothing (Take ownership
-  // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted. The page it is
-  // on: the same path, with nothing in the link's query the address does not hold already (drill and dp aside, as
-  // router.ts selfHref). A link that adds what to show (an offering's next level, ?lv=3; the cluster to approve, ?cl=) opens
-  // another view of it, never the one shown
+  // offered "Open stripe" on stripe's page); the breadcrumb and the sidebar name the page and are not counted
+  for (const m of await window.__vqaSelfLinks(root.querySelectorAll('a[href^="#/"]'), vis, name)) out.push({ cat: 'duplicate-control', el: 'a', msg: m });
+  return out;
+};
+// <self-link> (maintainer, 2026-12-31: a query-only link passed as another view unproven): the "Open <x>" links among links that open the page
+// they are drawn on. The page it is on: the same path, with nothing in the link's query the address does not hold already
+// (drill and dp aside, as router.ts selfHref). A link to the same path that adds to the query (an offering's next level,
+// ?lv=3; the cluster to approve, ?cl=ap-dev) opens another view only when following it visibly changes the page: follow
+// (default: the address itself) goes there and back and answers the page's signature before and after (its main content,
+// the modal on top and what is selected); one that changes nothing is a self-link too, never let through by its query.
+window.__vqaSelfLinks = async function (links, vis, name, follow = window.__vqaFollowSig) {
   const qOf = (h) => { const q = new URLSearchParams(h.includes('?') ? h.slice(h.indexOf('?') + 1) : ''); q.delete('drill'); q.delete('dp'); return q; };
   const here = location.hash.split('?')[0], hq = qOf(location.hash);
-  const onIt = (h) => h.split('?')[0] === here && [...qOf(h)].every(([k, v]) => hq.getAll(k).includes(v));
-  for (const x of root.querySelectorAll('a[href^="#/"]')) {
-    if (!vis(x) || x.closest('nav, .crumb, .dcrumb, .side')) continue;
-    const n = name(x);
-    if (/^Open\b/.test(n) && onIt(x.getAttribute('href') || '')) out.push({ cat: 'duplicate-control', el: 'a', msg: `"${n.slice(0, 60)}" opens the page it is on` });
+  // every candidate is read before any is followed: going there and back draws the page again
+  const cand = [...links].filter((x) => vis(x) && !x.closest('nav, .crumb, .dcrumb, .side')).map((x) => ({ n: name(x), h: x.getAttribute('href') || '' }))
+    .filter(({ n, h }) => /^Open\b/.test(n) && h.split('?')[0] === here).map((c) => ({ ...c, adds: [...qOf(c.h)].some(([k, v]) => !hq.getAll(k).includes(v)) }));
+  const out = [], same = new Map();
+  for (const { n, h, adds } of cand) {
+    if (adds && !same.has(h)) { const [a, b] = await follow(h); same.set(h, a === b); }
+    if (!adds || same.get(h)) out.push(`"${n.slice(0, 60)}" opens the page it is on${adds ? ' (following it changes nothing on the page)' : ''}`);
   }
   return out;
 };
+// the page as a reader sees it: the main content, the modal on top and what is selected (relative times aside, which a
+// live tick changes on its own)
+window.__vqaPageSig = function () {
+  const txt = (e) => (e?.innerText || '').replace(/\b\d+\s*(s|sec|second|min|minute|h|hour|d|day)s?\s+ago\b/g, '');
+  const top = [...document.querySelectorAll('[role=dialog][aria-modal=true]')].filter((d) => d.checkVisibility()).pop();
+  const sel = [...document.querySelectorAll('[aria-current]:not([aria-current=false]), [aria-selected=true], [aria-pressed=true], [aria-expanded=true]')].map((e) => (e.getAttribute('aria-label') || e.textContent || '').trim().slice(0, 40)).join('|');
+  return [txt(document.querySelector('main')), txt(top), sel].join('\u0000');
+};
+window.__vqaFollowSig = async function (h) {
+  const at = location.hash, a = window.__vqaPageSig();
+  location.hash = h; await window.__settle(150, 2500); const b = window.__vqaPageSig();
+  location.hash = at; await window.__settle(150, 2500);
+  return [a, b];
+};
+// </self-link>
+

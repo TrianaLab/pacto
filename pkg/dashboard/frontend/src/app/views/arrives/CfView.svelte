@@ -1,6 +1,7 @@
 <script lang="ts">
   import { afterPress } from '../../../lib/afterPress.ts';
   import { sameTeam } from '../../../lib/team.ts';
+  import { modal } from '../../kit/modal.ts';
   import FactList from '../../kit/FactList.svelte';
   import { keyedRow, rowText } from '../../data/factRows.ts';
   import { IMPORT_DOOR } from '../../data/flows/found.ts';
@@ -432,7 +433,7 @@
 </div>
 {#if builds && !published && !combined}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{d.name || kw} · {bad.length ? 'to do' : '✓ every check passes'}</button>
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} use:modal={sheet} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><div class="cf-cat"><b>{d.name || (k === 'offer' ? 'Your offering' : 'Your template')}</b> <span class="more">{d.version}</span><p>{d.pick?.src === 'iface' ? `Teams request ${d.name || 'it'} through the ${d.pick.title || d.pick.id} interface.` : d.pick ? d.pick.says : k === 'offer' ? 'Pick what to offer.' : 'Pick a template.'}</p>{#if d.pick?.params.length}<p class="more">Teams choose: {d.pick.params.join(', ')}</p>{/if}</div></section>
     <section class="cf-p"><h2 class="h4">{k === 'offer' ? 'One request creates' : 'A new service gets'}</h2><p class="more">{plan ? 'Pacto builds it when a team requests it; the declarations the plan publishes are under Code.' : d.pick ? 'The plan says it on Review and publish.' : k === 'offer' ? 'Pick what to offer first.' : 'Pick a template first.'}</p></section>
     <section class="cf-p"><h2 class="h4">Available in</h2><!-- R6-13 (RC64): the side card reads the one planned change's Available in, as the review does, with its link -->
@@ -443,7 +444,7 @@
   </aside>
 {:else if other && !published}
   <button type="button" class="cf-sheet-btn" data-cfsheet="1" aria-expanded={sheet} aria-controls="cf-rail" onclick={() => setSheet(true)}>{@render other.sum()}</button>
-  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions --><aside class="cf-rail" class:open={sheet} id="cf-rail" aria-label="What you are creating" role={sheet ? 'dialog' : undefined} aria-modal={sheet ? 'true' : undefined} use:modal={sheet} bind:this={rail} onkeydown={sheetKey}><button type="button" class="btn sm cf-sheet-x" data-cfsheet="0" onclick={() => setSheet(false)}>Close the summary</button>
     <section class="cf-p"><h2 class="h4">Teams will see</h2><p>{other.sees}</p></section>
     <section class="cf-p"><h2 class="h4">{other.createsHead}</h2>{#if k === 'gate'}<p>{other.creates[0]}</p>{:else}<ul class="cf-res">{#each other.creates as x (x)}<li>{x}</li>{/each}</ul>{/if}</section>
     <section class="cf-p"><h2 class="h4">Available in</h2><p>{other.avail}</p><p class="more">all teams</p></section>
