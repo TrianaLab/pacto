@@ -63,6 +63,7 @@ var signerCallers = map[string]string{
 	"internal/cli/fleet_publish_inferred.go":   "pacto fleet publish-inferred signs an inferred contract for an installation without an operator",
 	"internal/cli/delivery_approve_keyless.go": "pacto delivery approve signs a person's decision keyless, with that person's own login",
 	"internal/cli/fleet_audit.go":              "pacto dashboard --audit-checkpoint-key signs the Audit log index checkpoints with the installation's key",
+	"internal/sandbox/sandbox.go":              "pacto sandbox (and cmd/seedregistry) signs the starter catalog and the seed's platform documents with throwaway keys it generates for an in-memory registry",
 }
 
 // signerHome says rel may make a signer by its place: the signing package,
