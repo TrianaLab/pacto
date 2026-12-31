@@ -664,25 +664,32 @@ describe('the entity pages', () => {
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
     unmount(app);
-    // Re-approve and Remove from the fleet (M13c2, M15l): the one member lifecycle the Data sources zoom shows too. The hub
-    // approves pending members only (#600 M15s), so a joined member offers no Re-approve (R11-16), only when it asks again
+    // W5 P2 (#706 C2): a joined member's lifecycle (Re-approve, Remove from the fleet) is the platform's Clusters part's, its
+    // one owner surface: the cluster page offers none of it and links there, narrowed to this cluster
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: true } as never } });
+    flushSync();
+    expect(document.querySelector('[data-clact]')).toBeNull();
+    expect(document.querySelector('[data-del="cluster:eu-prod"]')).toBeNull();
+    expect(document.querySelector('[data-cl-acts-at]')?.getAttribute('href')).toBe('#/build/path/clusters?q=eu-prod');
+    unmount(app);
+    // the Clusters part's row (brief): the hub approves pending members only (#600 M15s), so a joined member offers no
+    // Re-approve (R11-16), only when it asks again, said to assistive tech, and Remove from the fleet as its one chip
     // whether Re-approve applies to a joined member is the server's (person.may's na, pkg/facts Applies, TestApplies): the
     // unit run's person.may answers what the server answers for this object
     type Hook = (o: string, v: string, obj: string) => string | null | undefined;
     const G = globalThis as { __pactoTestMay?: Hook }, hook = G.__pactoTestMay!;
     G.__pactoTestMay = (o, v, obj) => { const r = hook(o, v, obj); return r && obj.split('|')[2] === 'fleetClusterApprove' && obj.split('|')[3] === 'joined' ? `${r}&na=${encodeURIComponent('The cluster is joined already, so there is nothing to approve.')}` : r; };
     onTestFinished(() => { G.__pactoTestMay = hook; });
-    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
+    app = mount(MemberActs, { target: document.body, props: { name: 'eu-prod', uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', pending: false, canApprove: true, brief: true } });
     flushSync();
-    // R13-22 (RC63): the removal sits under the header's More (PageHeader dels), never beside the approve
-    expect(document.querySelector('[data-clact="remove"]')).toBeNull();
-    await vi.waitFor(() => expect(document.querySelector('.ph-more [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove from the fleet'));
+    await vi.waitFor(() => expect(document.querySelector('[data-clact="remove"] [data-del="cluster:eu-prod"]')?.textContent).toBe('Remove'));
     expect(document.querySelector('[data-clact="approve"]')).toBeNull();
+    expect(document.querySelector('[data-clnoapprove]')?.className).toBe('visually-hidden');
     expect(document.querySelector('[data-clnoapprove]')?.textContent).toContain('When its key rotates');
     unmount(app);
     // R11-16 (RC02): a pending member is approved in one place, its join tracker: the cluster page links there and offers no
     // Approve of its own
-    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
+    app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: true } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="approve"]')).toBeNull();
     expect(document.querySelector('[data-cl-approve-at]')?.getAttribute('href')).toBe('#/build/path/clusters/add?cl=eu-prod');

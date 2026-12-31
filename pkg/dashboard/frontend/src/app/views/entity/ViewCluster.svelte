@@ -16,12 +16,9 @@
   import St from '../../kit/St.svelte';
   import AuditSection from '../../kit/AuditSection.svelte';
   import Metrics from '../../kit/Metrics.svelte';
-  // home: approve-joined-member (a joined member's re-approval and removal are offered on its cluster page)
-  import MemberActs from '../ops/MemberActs.svelte';
   import { doorOf, PLATFORM_PARTS } from '../../kit/vocab.ts';
   import Act from '../../kit/Act.svelte';
   import { objRef } from '../../kit/acting.ts';
-  import { clusterRemoval } from '../ops/ops.ts';
   import { hrefFor } from '../../router.ts';
   import { envHref } from '../../kit/kit.ts';
   import EntCause from '../../kit/EntCause.svelte';
@@ -52,7 +49,6 @@ import { sourceTone, liveChannel, clusterPending, serviceMarks } from '../../dat
   // RC60, RC06: the marks are known counts only; one Pacto cannot tell (or still reads) is said so and tones unknown, never ok
   const sev = $derived(FE.state === 'known' && FW.state === 'known' ? { err: FE.total, warn: FW.total, worst: FE.rows[0] ?? FW.rows[0] } : null);
   const worst = $derived(sev?.worst);
-  // Re-approve and Remove from the fleet: the one member lifecycle the Data sources zoom shows too (#600 M15l)
   const spec = $derived({
     center: { label: m.name, sub: m.role === 'hub' ? 'hub' : `member · ${word.toLowerCase()}`, tone, ent: 'cl:' + m.name },
     lt: 'Reported by', rt: 'Hosts',
@@ -65,7 +61,7 @@ import { sourceTone, liveChannel, clusterPending, serviceMarks } from '../../dat
 </script>
 
 <Crumb parts={[[doorOf('platform').t, '#/build/path'], [PLATFORM_PARTS.clusters, '#/build/path/clusters'], [m.name]]} />
-<PageHeader title={m.name} asOf={m.meta.asOf || m.asOf} code={m.code} owner={PLATFORM} dels={m.join && !pending ? [clusterRemoval(m.name, m.environments ?? [], m.join.uid, m.join.repo)] : []} delOwner={PLATFORM} verdict={pending ? `${m.name} waits for a person to approve it.` : live ? (sev ? problemsSaid(sev.err, sev.warn) : FE.state === 'loading' || FW.state === 'loading' ? 'Reading its open problems…' : 'Pacto cannot tell its open problems') : `Pacto has no live channel to ${m.name}, so what runs there may be out of date.`}>{#snippet status()}<St s={tone} label={word} />{/snippet}{#snippet sub()}{m.role}{/snippet}{#snippet actions()}<!-- R11-16 (RC02): a pending member is approved in one place, its join tracker (Add a cluster); this page links there, so it is never approvable from two -->{#if m.join && pending}<Act action={{ ref: objRef('cluster', m.name), verb: 'decide', what: `the join of ${m.name}` }} class="btn primary" data-cl-approve-at href={clusterJoinHref(m.name)}>Approve {m.name} where it joins</Act>{:else if m.join}<MemberActs name={m.name} uid={m.join.uid} keyID={m.join.keyID} repo={m.join.repo} pending={false} canApprove={m.join.canApprove} envs={m.environments} remove={false} />{/if}{#if m.srcs?.length}<EntCause kind="source" keys={m.srcs.map((x) => x.id)} />{/if}{/snippet}</PageHeader>
+<PageHeader title={m.name} asOf={m.meta.asOf || m.asOf} code={m.code} owner={PLATFORM} verdict={pending ? `${m.name} waits for a person to approve it.` : live ? (sev ? problemsSaid(sev.err, sev.warn) : FE.state === 'loading' || FW.state === 'loading' ? 'Reading its open problems…' : 'Pacto cannot tell its open problems') : `Pacto has no live channel to ${m.name}, so what runs there may be out of date.`}>{#snippet status()}<St s={tone} label={word} />{/snippet}{#snippet sub()}{m.role}{/snippet}{#snippet actions()}<!-- R11-16 (RC02): a pending member is approved in one place, its join tracker (Add a cluster); this page links there, so it is never approvable from two -->{#if m.join && pending}<Act action={{ ref: objRef('cluster', m.name), verb: 'decide', what: `the join of ${m.name}` }} class="btn primary" data-cl-approve-at href={clusterJoinHref(m.name)}>Approve {m.name} where it joins</Act>{:else if m.join}<!-- W5 P2 (#706 C2): a joined member's lifecycle (Re-approve, Remove from the fleet) is the platform's Clusters part's, its one owner surface --><a class="btn" data-cl-acts-at href="#/build/path/clusters?q={encodeURIComponent(m.name)}">Open in {PLATFORM_PARTS.clusters}</a>{/if}{#if m.srcs?.length}<EntCause kind="source" keys={m.srcs.map((x) => x.id)} />{/if}{/snippet}</PageHeader>
 
 <!-- the drawing is who reports the cluster and the count it hosts; the services that count names are the list under
      Services that run here (one answer, FactList), never a second list in the drawing -->

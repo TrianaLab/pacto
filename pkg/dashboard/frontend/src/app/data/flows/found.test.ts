@@ -20,10 +20,11 @@ it('no page brings in a found offering or template under another verb', () => {
   const other = all.filter(([f]) => f !== 'kit/words.ts').filter(([, s]) => />(Save it as a golden path|Accept as golden path|Review and accept)</.test(s) || /'Offer it in Build'/.test(s)).map(([f]) => f);
   expect(other).toEqual([]);
 });
-it('a pending cluster is approved only on Add a cluster (its lifecycle drawn there) and the cluster page', () => {
+// W5 P2 (#706 C2): a member's lifecycle is drawn on Build > The platform only: a pending one where it joins (Add a cluster),
+// a joined one on the Clusters part; the cluster page links there
+it('a member cluster is approved or removed only on the platform: Add a cluster and the Clusters part', () => {
   const sites = all.filter(([, s]) => /<MemberActs\b/.test(s)).map(([f]) => f).sort();
-  // ViewCluster still draws it until the ax lane links it to Add a cluster (R7-16)
-  expect(sites.filter((f) => f !== 'views/entity/ViewCluster.svelte')).toEqual(['views/ops/ViewAddCluster.svelte']);
+  expect(sites).toEqual(['views/ops/SrcHub.svelte', 'views/ops/ViewAddCluster.svelte']);
 });
 
 // R9-24 (RC37): one status per found offering, and a proposed one is never counted as still to bring in

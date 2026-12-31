@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { atHomeOf } from '../../data/facts.registry.ts';
   import { clusterJoinHref, DOOR_TITLE } from '../../kit/doors.ts';
   import Identifier from '../../kit/Identifier.svelte';
@@ -25,6 +26,11 @@ import { clusterPending } from '../../data/facts.ts';
   import DelMenu from '../../kit/DelMenu.svelte';
   import { sourceDel, sourceOf, sourceEditHref, joinDoor } from './ops.ts';
   import Act from '../../kit/Act.svelte';
+  import { objRef, may, when } from '../../kit/acting.ts';
+  import WhoCan from '../../kit/WhoCan.svelte';
+  // home: approve-joined-member (W5 P2, #706 C2: a joined member's re-approval and removal are offered on the platform's
+  // Clusters part, its one owner surface; its cluster page links here)
+  import MemberActs from './MemberActs.svelte';
   import { envHref } from '../../kit/kit.ts';
   import AuditSection from '../../kit/AuditSection.svelte';
   import type { CodeSpec } from '../../ui.svelte.ts';
@@ -64,7 +70,7 @@ import { clusterPending } from '../../data/facts.ts';
   // a member reads live only while its channel to the hub is up (the fleet's cluster link); a fresh snapshot alone is not
   const chan = (uid: string) => (src.providers.meta.clusters ?? []).find((x) => x.id === uid)?.link?.channel;
   const clSub = (c: (typeof members)[number]) => (clusterPending(c) ? 'pending approval' : !sourceAnswers(c) ? `member · ${c.status || 'Unknown'}` : chan(c.uid) === 'live' ? 'member · live' : 'member · no live channel');
-  // an old ?approve=<name> link opens that member's page, where its one lifecycle is (MemberActs, R4-33)
+  // an old ?approve=<name> link opens that member's page (R4-33), which links to its lifecycle here (Clusters) or where it joins
   $effect(() => { const a = p.get('approve'); if (a) location.replace(detailHref('cl', a)); });
   const cands = $derived(foundClusters(CL));
   // W35 RC37: each found cluster once, with its one home and verb (data/api/sources.ts foundOf)
@@ -104,7 +110,8 @@ import { clusterPending } from '../../data/facts.ts';
   // R12-19 (RC23): the map draws its first clusters and points to the paged Clusters list for the rest (a large fleet drew
   // about a hundred pending clusters down the page)
   const MAP_CL = 6;
-  let clq = $state('');
+  // ?q= (a cluster page's link to its lifecycle here) starts the search narrowed to that cluster
+  let clq = $state(untrack(() => route.query.get('q') ?? ''));
   // a federated installation's name, without the source kind its instance carries
   const fedName = (n: string) => n.replace(/^pacto-installation:/, '');
   const name = (x: string) => (x === 'core' ? 'Pacto' : x.startsWith('cl:') ? x.slice(3) : x.startsWith('fed:') ? x.slice(4) : byId[x]?.t || x);
@@ -204,7 +211,7 @@ import { clusterPending } from '../../data/facts.ts';
 {#if lens !== 'clusters'}<Tabs items={[['Sources', wq('#/build/path/sources', { lens: '', focus: '' }), null, 'sources'], ['Repositories', wq('#/build/path/sources/repositories', { lens: '', focus: '' }), null, 'repositories'], ['Touched by Pacto', wq('#/build/path/sources', { lens: 'touched', focus: '' }), null, 'touched']]} cur={lens} />{/if}
 <!-- one suggestion: the first cluster Pacto found, and the rest counted in Add a cluster's list -->
 {#if lens === 'sources' && foundCL.length}{@const r = foundCL[0]}{@const c = cands.find((x) => (x.displayName || x.name) === r.name)}<p class="callout info src-sug"><span>Pacto found cluster {r.name} in {r.source}{c?.reason ? `: ${c.reason}` : ''}.{' '}<a href={wq('#/build/path/clusters', { lens: '', focus: '' })} data-found-list>See it in Clusters</a></span> <Act action={joinDoor(r.name)} class="btn sm" href={r.home} data-found-home="cluster:{r.name}">Join {r.name}</Act></p>{/if}
-{#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-label={PLATFORM_PARTS.clusters}><p class="actions"><a class="btn" href="#/build/path/clusters/add">Add a cluster</a></p>{#if CL && CF && CR}{@const H = clq.trim() ? CR.filter((r) => `${r.name} ${r.source}`.toLowerCase().includes(clq.trim().toLowerCase())) : CR}{#if CF.all.state === 'known' && CF.all.total > CL_PER}<label class="fld src-q"><span>Find a cluster</span><input type="search" data-clq="1" autocomplete="off" spellcheck="false" bind:value={clq}></label>{#if clq.trim()}<p class="more" role="status" data-clq-n>{H.length ? 'The clusters below match' : 'none of them match'} "{clq.trim()}"</p>{/if}{/if}<PagedList items={[...H]} key="clp" per={CL_PER} label="clusters" cls="rows">{#snippet row(r)}{#if r.kind === 'hub'}<li><a class="t1" href={r.home}><bdi>{r.name}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{:else if r.kind === 'member'}{@const c = members.find((x) => x.uid === r.uid)}<li><a class="t1" href={r.home}><bdi>{r.name}</bdi></a><span class="s">{c ? clSub(c) : 'member'}{c && (c.environments ?? []).some((e) => e.name) ? ` · ${(c.environments ?? []).map((e) => e.name).filter(Boolean).join(', ')}` : ''}</span></li>{:else}<li data-found-cluster={r.name}><span class="t1"><bdi>{r.name}</bdi></span><span class="s">found in {r.source}, not joined yet</span><span class="r"><Act action={joinDoor(r.name)} class="btn sm" href={r.home} data-found-home="cluster:{r.name}">Join {r.name}</Act></span></li>{/if}{/snippet}</PagedList>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}</section>
+{#if lens === 'clusters'}<section class="sec" id="src-clusters" aria-label={PLATFORM_PARTS.clusters}><p class="actions"><a class="btn" href="#/build/path/clusters/add">Add a cluster</a></p>{#if when(may({ owner: PLATFORM, verb: 'decide' }), { loading: false, allowed: false, refused: true })}<!-- the rows' Approve share this one reason, never a sentence per row --><p class="more" id="cl-acts-why"><WhoCan owner={PLATFORM} what="approve a member cluster" /></p>{/if}{#if CL && CF && CR}{@const H = clq.trim() ? CR.filter((r) => `${r.name} ${r.source}`.toLowerCase().includes(clq.trim().toLowerCase())) : CR}{#if (CF.all.state === 'known' && CF.all.total > CL_PER) || clq}<label class="fld src-q"><span>Find a cluster</span><input type="search" data-clq="1" autocomplete="off" spellcheck="false" bind:value={clq}></label>{#if clq.trim()}<p class="more" role="status" data-clq-n>{H.length ? 'The clusters below match' : 'none of them match'} "{clq.trim()}"</p>{/if}{/if}<PagedList items={[...H]} key="clp" per={CL_PER} label="clusters" cls="rows">{#snippet row(r)}{#if r.kind === 'hub'}<li><a class="t1" href={r.home}><bdi>{r.name}</bdi></a><span class="s">control plane: runs Pacto itself</span></li>{:else if r.kind === 'member'}{@const c = members.find((x) => x.uid === r.uid)}{@const envs = (c?.environments ?? []).map((e) => e.name).filter((e): e is string => !!e)}<li data-cl-row={r.name}><a class="t1" href={r.home}><bdi>{r.name}</bdi></a><span class="s">{c ? clSub(c) : 'member'}{envs.length ? ` · ${envs.join(', ')}` : ''}</span>{#if c && clusterPending(c)}<span class="r"><Act action={{ ref: objRef('cluster', r.name), verb: 'decide', what: `the join of ${r.name}` }} whyId="cl-acts-why" whyShared class="btn sm" data-cl-approve-at aria-label="Approve {r.name} where it joins" href={clusterJoinHref(r.name)}>Approve</Act></span>{:else if c?.keyID}<span class="r"><MemberActs name={r.name} uid={c.uid} keyID={c.keyID} repo={CL?.repository ?? ''} pending={false} canApprove={!!CL?.canApprove} {envs} brief /></span>{/if}</li>{:else}<li data-found-cluster={r.name}><span class="t1"><bdi>{r.name}</bdi></span><span class="s">found in {r.source}, not joined yet</span><span class="r"><Act action={joinDoor(r.name)} class="btn sm" href={r.home} data-found-home="cluster:{r.name}">Join {r.name}</Act></span></li>{/if}{/snippet}</PagedList>{:else}<p class="more">This Pacto reads no cluster joins, so which clusters belong to the fleet is unknown.</p>{/if}</section>
 {:else if lens === 'repositories'}<SrcRepos hash={route.path + '?' + p.toString()} />
 {:else if f}<nav class="mt-crumb src-crumb" aria-label="Map focus"><a href={wq('#/build/path/sources', { focus: '' })}>Pacto</a> <span aria-hidden="true">›</span> <span aria-current="page">{name(f)}</span></nav><div class="mt-wrap zoomed src-zoom"><div class="mt-zoomc">{@render map(true)}{@render card()}</div></div>{:else}{@render map(false)}{/if}
 {#if lens === 'sources'}{@const ev = src.evidence}<section class="cost-src" id="src-evidence" aria-labelledby="sb-h"><!-- how many revisions lack evidence is the Security lens's figure (one figure, one place): this panel says whether, and links there -->

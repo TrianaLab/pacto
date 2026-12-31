@@ -932,8 +932,8 @@ export type ClusterSrc = { id: string; label: string; kind: string; status: stri
 export type ClusterModel = { kind: 'cluster'; name: string; uid: string; state: string; status: string; role: string; asOf: string; environments: string[]; services: { name: string; state: string }[]; meta: Meta; code: CodeSpec | null; aud: Aud; srcs: ClusterSrc[] | null;
   // found: what runs here that no contract describes (unified audit round 1, U10, RC09), each with its one declare door; null: unread
   found: { name: string; what: string }[] | null; foundTotal: number;
-  // a member's join: its uid, the key it joined with and the registry its record lives in, for the person-signed decisions
-  join?: { uid: string; keyID: string; repo: string; canApprove: boolean } };
+  // a member (not the hub): its person-signed decisions are on the platform's Clusters part and where it joins (W5 P2)
+  join?: true };
 // a found workload's label (k8s:<cluster>/<namespace>/<Kind>/<name>) reads as its name and what it is, where
 export const foundOf = (es: readonly { label: string; secondary?: string; scope?: string }[]) => es.map((e) => { const p = e.label.split('/'); return { name: p.at(-1) ?? e.label, what: [e.secondary || p.at(-2), e.scope || p.at(-3)].filter(Boolean).join(' in ') }; });
 export async function loadCluster(name: string) {
@@ -956,7 +956,7 @@ export async function loadCluster(name: string) {
     services: (ents?.entities ?? []).map((e) => ({ name: e.label, state: complianceTone(e.status) })),
     found: found ? foundOf(found.entities ?? []) : null, foundTotal: found?.total ?? 0, meta: metaOf(ents?.meta),
     code: entityCode('cluster', name, `pacto fleet get cluster:${name}`, [['kind', 'Cluster'], ['name', name], ['role', hub ? 'hub' : 'member'], ['services', ents?.total ?? 0]]), aud: await audAbout((ents?.entities ?? []).map((e) => e.label), name), srcs,
-    ...(hub ? {} : { join: { uid, keyID: c!.keyID ?? '', repo: joins?.repository ?? '', canApprove: !!joins?.canApprove } }),
+    ...(hub ? {} : { join: true as const }),
   };
   return { model };
 }

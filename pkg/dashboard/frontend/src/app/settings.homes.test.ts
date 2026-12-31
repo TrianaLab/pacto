@@ -5,12 +5,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { SETG, SETI, SET_HOME_HREF, homeOfKey, groupOfKey } from './data/api/settings.ts';
+import { SETG, SETI, SET_HOME_HREF, SET_TAB, homeOfKey, groupOfKey } from './data/api/settings.ts';
 import { PAL_SETTINGS } from './palette.ts';
-import { route, REDIRECTS } from './router.ts';
-import { BUILD_GOALS } from './kit/vocab.ts';
-import { handHrefs } from './hrefs.ratchet.test.ts';
-import { readdirSync, statSync } from 'node:fs';
+import { route } from './router.ts';
+import { BUILD_GOALS, SETTINGS_TAB_NAMES } from './kit/vocab.ts';
+import { redirects } from './hrefs.ratchet.test.ts';
 
 const src = (f: string) => readFileSync(join(__dirname, f), 'utf8');
 
@@ -31,12 +30,10 @@ describe('every settings key has one home (D13)', () => {
     for (const k of ['delivery.breakGlass.enabled', 'delivery.breakGlass.windowMinutes']) expect(groupOfKey(k)?.home, k).toBe('settings');
     expect(SETG.some((g) => g.t === 'Integrations' || g.t === 'Connections')).toBe(false);
   });
-  it('Settings draws only the groups of home settings, and a platform part only its own (the one editor, by home)', () => {
-    const s = src('views/arrives/ViewSettings.svelte');
-    expect(s).toMatch(/SETG\.filter\(\(g\) => g\.home === home &&/);
-    // each settings tab names only groups of home settings
-    const tabG = JSON.parse(s.match(/const TAB_G: Record<string, string\[\]> = (\{[^;]+\});/)![1].replace(/'/g, '"').replace(/(\w+):/g, '"$1":')) as Record<string, string[]>;
-    expect(Object.values(tabG).flat().sort()).toEqual(SETG.filter((g) => g.home === 'settings').map((g) => g.k).sort());
+  // what each page renders is held by render in data/api/arrives.test.ts ('renders only the settings groups of home')
+  it('each Settings tab holds only groups of home settings, and every one of them', () => {
+    expect(Object.keys(SET_TAB).sort()).toEqual(SETG.filter((g) => g.home === 'settings').map((g) => g.k).sort());
+    for (const t of Object.values(SET_TAB)) expect(Object.keys(SETTINGS_TAB_NAMES)).toContain(t);
   });
   it('Find a setting and the palette land on a key\'s home', () => {
     for (const it of SETI) {
@@ -46,7 +43,8 @@ describe('every settings key has one home (D13)', () => {
     expect(homeOfKey('delivery.argocd.enabled')).toBe('#/build/path/sources');
     expect(homeOfKey('dashboard.mcp.enabled')).toBe('#/build/path/agents');
     expect(homeOfKey('vulnerabilities.severityThreshold')).toBe('#/build/path/safety');
-    expect(homeOfKey('registry')).toBe('#/settings');
+    expect(homeOfKey('registry')).toBe('#/settings/registry');
+    expect(homeOfKey('delivery.breakGlass.enabled')).toBe('#/settings/emergency');
     // a match whose group lives elsewhere is a link to its home, never a row drawn on this page
     expect(src('views/arrives/ViewSettings.svelte')).toMatch(/withQ\(homeOfKey\(it\.key\), \{ q: it\.label \}\)/);
   });
@@ -72,20 +70,9 @@ describe('every old address of a moved place lands on its new home (D13)', () =>
   });
 });
 
-// No link depends on a redirect: every address the app writes by hand and every Build goal is its final address, never a
-// REDIRECTS source (so a moved place's home is written once, where it lives)
-describe('no in-app address is a redirect source', () => {
-  const files = (d: string): string[] => readdirSync(d).flatMap((f) => { const p = join(d, f); return statSync(p).isDirectory() ? (['__snapshots__', 'testdata'].includes(f) ? [] : files(p)) : /\.(ts|svelte)$/.test(f) && !/\.test\.ts$|\.d\.ts$/.test(f) ? [p] : []; });
-  const redirected = (h: string) => { const p = h.slice(1).split('?')[0].split('#')[0]; return REDIRECTS.some(([rx]) => rx.test(p)); };
-  // the old addresses W5 P2 moved: no source writes them again
-  const MOVED = /^\/(sources|clusters$|repositories$|registry$|connect$|settings\/(agents|safety|connections|advanced)|delivery\/autonomy)/;
-  it('no hand-written address names a moved place, and no Build goal is a redirect source', () => {
-    const bad = files(__dirname).flatMap((f) => handHrefs(readFileSync(f, 'utf8')).filter((h) => MOVED.test(h.slice(1).split('?')[0])).map((h) => `${f.slice(__dirname.length + 1)}: ${h}`));
-    expect(bad).toEqual([]);
-    expect(Object.entries(BUILD_GOALS).filter(([, [, h]]) => redirected(h)).map(([g]) => g)).toEqual([]);
-  });
-  it('finds a moved address (seeded)', () => {
-    expect(handHrefs("const a = '#/sources/clusters';").filter((h) => MOVED.test(h.slice(1).split('?')[0]))).toEqual(['#/sources/clusters']);
-    expect(redirected('#/settings/agents')).toBe(true);
+// No Build goal depends on a redirect (every hand-written address is held by hrefs.ratchet.test.ts, by route())
+describe('no Build goal is a redirect source', () => {
+  it('each Build goal is its final address', () => {
+    expect(Object.entries(BUILD_GOALS).filter(([, [, h]]) => redirects(h)).map(([g]) => g)).toEqual([]);
   });
 });

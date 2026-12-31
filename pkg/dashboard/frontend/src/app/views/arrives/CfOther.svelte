@@ -60,7 +60,7 @@
   // svelte-ignore state_referenced_locally
   let d = $state(load(goal));
   // a link to this flow that names another edit (or none) starts that flow, never the one in memory
-  const reroute = () => { if (location.hash.startsWith('#/build/new') && (addrOf().get('edit') ?? '') !== d.edit) { d = load(goal); back = backOf(); } };
+  const reroute = () => { if (/^#\/build\/new(\?|$)/.test(location.hash) && (addrOf().get('edit') ?? '') !== d.edit) { d = load(goal); back = backOf(); } };
   // each step's address keeps the edit and where it returns
   const href = (s: number) => cfHref(goal, s, d.edit ? { edit: d.edit, back: back === '#/build' ? '' : back } : {});
 

@@ -266,9 +266,6 @@ export const memberDel = (name: string, envs: string[] = [], cli = ''): DelItem 
 // joinDoor (R16, RC02): the one permission of a found cluster's Join, wherever it is offered (Data sources, Clusters, Add a
 // cluster): the platform team operates a join, so a person who may not reads who can and the ask, never an open door
 export const joinDoor = (name: string) => ({ owner: PLATFORM, verb: 'operate' as const, what: `the join of ${name}` });
-// clusterRemoval (R13-22, RC63): the member's removal as its page header offers it under More (PageHeader dels), built by
-// the one member lifecycle (memberDel with its removal command), never a button in the header's lead
-export const clusterRemoval = (name: string, envs: string[], uid: string, repo: string): DelItem => memberDel(name, envs, removeCommand(uid, repo));
 
 // trendOf(): the Metrics verdict on a weekly series where lower is better (time to prod): the mean of the newer half of
 // the weeks that have a value against the older half. Fewer than two such weeks is Can't tell, never Faster.

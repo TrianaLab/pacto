@@ -5,6 +5,7 @@
 // (capabilities) is shown with its provenance and every other one is unknown, never the chart default.
 import type { components } from '../../../lib/generated/schema';
 import { matchesAll } from '../../kit/match.ts';
+import { SETTINGS_TAB_NAMES } from '../../kit/vocab.ts';
 import { fieldsOf, show, type Field, type Group, type Schema, type Values } from '../../../lib/settings.ts';
 
 type Installation = components['schemas']['Fleet.Installation'];
@@ -25,7 +26,7 @@ export const SETG: SetGroup[] = [
   { k: 'profile', home: 'settings', t: 'Pacto mode', q: 'How much Pacto does', items: [
     { key: 'profile', label: 'Pacto mode', help: 'observe reads and checks; govern also gates promotions and checks conformance, and you apply the snippets it writes; platform also applies: Pacto serves offerings and golden paths and installs producers.', options: ['observe', 'govern', 'platform'] },
     { key: 'scope', label: 'Scope', help: 'Whole cluster reads every namespace; One namespace runs with no cluster-wide permissions (what used to be hardened).', labels: { cluster: 'Whole cluster', namespace: 'One namespace' } }] },
-  { k: 'oci', home: 'settings', t: 'Registries and OCI', q: 'Where state lives and how it is signed', items: [
+  { k: 'oci', home: 'settings', t: SETTINGS_TAB_NAMES.registry, q: 'Where state lives and how it is signed', items: [
     { key: 'registry', label: 'Registry', help: 'Every contract, record, block and this settings declaration is an OCI artifact here.' },
     { key: 'delivery.recorder.signing.keyless.enabled', label: 'Keyless signing', help: 'Sign records with the signer\'s OIDC identity instead of a stored key.' },
     { key: 'declare.trustedRoot', label: 'Trusted root', help: 'Which certificate authority and transparency log verify signatures.' }] },
@@ -65,7 +66,10 @@ export const SETI = SETG.flatMap((g) => g.items);
 // homeOfKey: the address a settings key is edited at (its group's home); Find a setting and the palette land there
 export const SET_HOME_HREF: Record<SetHome, string> = { settings: '#/settings', 'platform/sources': '#/build/path/sources', 'platform/agents': '#/build/path/agents', 'platform/safety': '#/build/path/safety' };
 export const groupOfKey = (key: string) => SETG.find((g) => g.items.some((it) => it.key === key));
-export const homeOfKey = (key: string): string => { const g = groupOfKey(key); return g ? SET_HOME_HREF[g.home] : '#/settings'; };
+// SET_TAB: the Settings tab each group of home Settings sits on (People, Registry and signing, Emergency access, Chart values)
+export const SET_TAB: Record<string, keyof typeof SETTINGS_TAB_NAMES> = { identity: 'people', owners: 'people', oci: 'registry', emergency: 'emergency', profile: 'chart', delivery: 'chart', advanced: 'chart' };
+// a key no group holds is one of Every chart value, on Chart values
+export const homeOfKey = (key: string): string => { const g = groupOfKey(key); return !g ? '#/settings/chart' : g.home === 'settings' ? `#/settings/${SET_TAB[g.k]}` : SET_HOME_HREF[g.home]; };
 // setWords: everything a setting answers to (U16): its label, its key in words (breakGlass reads break glass) and its
 // help; setMatch is the one matcher the settings search and the palette read
 const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').toLowerCase();
@@ -125,9 +129,11 @@ export function valueAt(key: string, f: Field | undefined, decl: BlockView | und
 // setShow: a row's value in words (unified audit round 1, U15, RC14): never a raw JSON blob (a rule reads as the person
 // or name it matches) and never a bare "unknown" (it says why)
 const ruleWord = (y: unknown): unknown => (y && typeof y === 'object' && !Array.isArray(y) ? (() => { const o = y as Record<string, unknown>; return typeof o.subject === 'string' ? o.subject.replace(/^\^|\$$/g, '').replace(/\\(.)/g, '$1') : String(o.name ?? o.id ?? Object.values(o).filter((v) => typeof v === 'string').join(' ')); })() : y);
+const NOT_READ = 'not read: the installation does not report it';
 export const setShow = (it: Pick<SetItem, 'labels' | 'unit'>, x: SetValue | null): string => {
-  if (!x) return 'unknown: Pacto could not read it from the installation';
-  if (x.v === undefined) return x.src === 'chart default' ? 'unknown: the chart names no default for it' : 'unknown: Pacto could not read it from the installation';
+  // the read that did not answer is named (not read: …), never a bare unknown
+  if (!x) return NOT_READ;
+  if (x.v === undefined) return x.src === 'chart default' ? 'unknown: the chart names no default for it' : NOT_READ;
   const s = show(Array.isArray(x.v) ? x.v.map((y) => it.labels?.[String(y)] ?? ruleWord(y)) : typeof x.v === 'string' ? it.labels?.[x.v] ?? x.v : x.v);
   return s + (it.unit && typeof x.v === 'number' ? ' ' + it.unit : '');
 };

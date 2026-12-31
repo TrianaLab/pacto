@@ -39,6 +39,8 @@ export function handHrefs(s: string): string[] {
 }
 // wrong: what is wrong with one address, or '' when its page parses all of it. A redirect is followed with the address's
 // keys (a key the router reads there is read); the keys still on the page it lands on must be keys that page parses.
+// redirects: the address is the source of a redirect (REDIRECTS or a query move), so the page it names is elsewhere
+export const redirects = (h: string) => route(h.replace(/^(#\/[^#?]*)#[^?]*/, '$1')).kind === 'redirect';
 export function wrong(h: string): string {
   if (h.startsWith('#/?computed:')) return 'its page is computed: build it with hrefFor';
   // an in-page anchor (#/settings#breakglass) opens a part of its page; the page is the path before it
@@ -78,6 +80,20 @@ describe('every address the app writes comes from its target route (R8-09, RC52)
     }
     expect(hrefFor('/build/path/sources/repositories', { rf: 'gap', q: '' })).toBe('#/build/path/sources/repositories?rf=gap');
     expect(() => hrefFor('/', { rf: 'gap' } as never), 'Home does not read rf').toThrow(/does not read \?rf=/);
+  });
+  // W5 P2 (#706 D13): no link depends on a redirect. Every address the app writes by hand is its final address, never the
+  // source of a REDIRECTS row or a query move: a moved place's home is written once, where it lives, and the redirect only
+  // serves old bookmarks. route() decides it, so a redirect added later is held too. A literal ending in / or ? is the head of
+  // an address the code completes ('#/services/' + name), not an address.
+  it('no hand-written address is a redirect source', () => {
+    const bad = files(APP).flatMap((f) => handHrefs(readFileSync(f, 'utf8')).filter((h) => !h.startsWith('#/?computed:') && !/[/?]$/.test(h) && redirects(h)).map((h) => `${relative(APP, f)}: ${h}`));
+    expect(bad).toEqual([]);
+  });
+  it('finds an address that only redirects (seeded)', () => {
+    expect(redirects('#/sources/clusters')).toBe(true);
+    expect(redirects('#/services?ctx=src:x')).toBe(true);
+    expect(redirects('#/build/path/clusters')).toBe(false);
+    expect(redirects('#/services/x')).toBe(false);
   });
 
 });

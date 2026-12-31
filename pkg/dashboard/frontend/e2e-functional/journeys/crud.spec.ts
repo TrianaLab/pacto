@@ -524,31 +524,32 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 });
 
 test.describe('CRUD: clusters and members', () => {
-  // one member lifecycle, on the cluster page, its one home (R4-33, RC37): the Data sources zoom links there
-  test('[UC-ADD-CLUSTER] edge: the Data sources zoom of a member links to its page, the one home of its lifecycle', async ({ page }) => {
+  // one member lifecycle, on the platform's Clusters part, its one owner surface (W5 P2, #706 C2): the Data sources zoom and
+  // the cluster page link there
+  test('[UC-ADD-CLUSTER] edge: the cluster page of a member links to the Clusters part, the one home of its lifecycle', async ({ page }) => {
     await open(page, '#/build/path/sources?focus=src:cl:eu-prod', { as: 'pat' });
     await expect(view(page).locator('[data-clact]'), 'no second set of member actions').toHaveCount(0);
     await view(page).locator('[data-cluster-home="eu-prod"]').click();
     await expect(page).toHaveURL(/#\/clusters\/eu-prod/);
-    await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
+    await expect(view(page).locator('[data-clact]'), 'the cluster page offers no member actions').toHaveCount(0);
+    await view(page).locator('[data-cl-acts-at]').click();
+    await expect(page).toHaveURL(/#\/build\/path\/clusters\?q=eu-prod/);
+    await expect(view(page).locator('[data-cl-row="eu-prod"] [data-clnoapprove]')).toContainText('When its key rotates');
   });
-  for (const at of ['#/clusters/eu-prod']) {
-    // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s);
-    // R11-16 (RC02): an approval that does not apply to the member's state is not drawn, never a disabled Re-approve
-    test(`[UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again (${at})`, async ({ page }) => {
-      await open(page, at, { as: 'pat' }); // team platform approves members (flow audit C1)
-      await expect(view(page).locator('[data-clact="approve"]'), 'nothing to sign while its key is the approved one').toHaveCount(0);
-      await expect(view(page).locator('[data-clnoapprove]')).toContainText('When its key rotates');
-    });
-    test(`[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete (${at})`, async ({ page }) => {
-      await open(page, at, { as: 'pat' });
-      // R13-22 (RC63): the removal sits under the header's More, never in its lead
-      await expect(view(page).locator('[data-clact="remove"]')).toHaveCount(0);
-      await inMore(page, '[data-del="cluster:eu-prod"]');
-      await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
-      await closes(page);
-    });
-  }
+  // the hub approves pending members only: a joined member waits for Approve again once its key rotates (#600 M15s);
+  // R11-16 (RC02): an approval that does not apply to the member's state is not drawn, never a disabled Re-approve
+  test('[UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again', async ({ page }) => {
+    await open(page, '#/build/path/clusters?q=eu-prod', { as: 'pat' }); // team platform approves members (flow audit C1)
+    const row = view(page).locator('[data-cl-row="eu-prod"]');
+    await expect(row.locator('[data-clact="approve"]'), 'nothing to sign while its key is the approved one').toHaveCount(0);
+    await expect(row.locator('[data-clnoapprove]')).toContainText('When its key rotates');
+  });
+  test('[UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete', async ({ page }) => {
+    await open(page, '#/build/path/clusters?q=eu-prod', { as: 'pat' });
+    await view(page).locator('[data-cl-row="eu-prod"] [data-clact="remove"] [data-del="cluster:eu-prod"]').click();
+    await expect(dlg(page)).toContainText('Remove eu-prod from the fleet');
+    await closes(page);
+  });
 });
 
 test.describe('CRUD: environments, placements and environment offerings (Path to production)', () => {

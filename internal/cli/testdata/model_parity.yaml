@@ -667,8 +667,8 @@ crud:
       api: get-fleet-clusters-install
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
-      # Approve on a pending member, the one member lifecycle its cluster page and the Data sources zoom share (#600 M15l)
-      dashboard: {route: "#/build/path/sources?focus=src:cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
+      # Approve on a pending member, where it joins on Build > The platform (Add a cluster draws its lifecycle, #600 M15l, W5 P2)
+      dashboard: {route: "#/build/path/clusters/add?cl=<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: Add a cluster gives the install command"
     read:
       api: get-fleet-clusters
@@ -682,14 +682,14 @@ crud:
       cli: cluster approve
       # Approve signs the person's approval of a pending member (a new one, or a joined one whose key rotated) through the
       # API, the CLI command beside it; a joined member's Re-approve is disabled with when it asks again
-      dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"approve\""}
+      dashboard: {route: "#/build/path/clusters?q=<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"approve\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: a joined member offers no Re-approve and says when it asks again"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: cluster remove
-      # Remove from the fleet plans the cluster-member delete in the dialog every delete opens, on both pages
-      dashboard: {route: "#/clusters/<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"remove\""}
+      # Remove from the fleet plans the cluster-member delete in the dialog every delete opens, on the platform's Clusters part (W5 P2, #706 C2)
+      dashboard: {route: "#/build/path/clusters?q=<name>", file: views/ops/MemberActs.svelte, marker: "data-clact=\"remove\""}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-ADD-CLUSTER] edge: Remove from the fleet on a member plans the cluster-member delete"
 
   placement:

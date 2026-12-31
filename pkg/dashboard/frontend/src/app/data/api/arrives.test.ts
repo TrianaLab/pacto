@@ -236,7 +236,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(Object.fromEntries(Object.entries(host).map(([k, x]) => [k, x.v]))).toEqual({ registry: 'ghcr.io/o', 'dashboard.mcp.enabled': true, 'delivery.flux.enabled': true });
     const fm = fieldMap(SCHEMA);
     const rc = fm.get('replicaCount')!;
-    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('unknown: Pacto could not read it from the installation');
+    expect(setShow({}, valueAt('replicaCount', rc, undefined, host))).toBe('not read: the installation does not report it');
     const decl = { kind: 'settings', name: 'pacto-settings', ref: 'r/pacto-settings:settings-2@sha256:b', signer: 'alice', values: { profile: 'platform', delivery: { breakGlass: { windowMinutes: 60 } } } };
     expect(versionOf(decl)).toBe('2');
     expect(valueAt('profile', fm.get('profile'), decl, host)).toMatchObject({ v: 'platform', src: 'declared' });
@@ -255,6 +255,34 @@ describe('the arrives-with routes (M10)', () => {
     { kind: 'settings', name: 'pacto-settings', ref: 'reg/pacto-settings:settings-1@sha256:aaaa', signer: 'helm install', values: { profile: 'platform', scope: 'cluster', replicaCount: 1 } },
   ];
   const declOf = (write: boolean): SetDecl => ({ schema: SCHEMA, history: HIST, write, agents: [] });
+
+  // W5 P2 (#706 D13), the class test by render: Settings and each platform part draw only the groups of their own home
+  // (SETG[].home), whatever Find holds; a group of another home is a link to its home, never a row drawn here
+  it.each([
+    ['#/settings/people', 'settings'], ['#/settings/registry', 'settings'], ['#/settings/emergency', 'settings'], ['#/settings/chart', 'settings'],
+    ['#/build/path/agents', 'platform/agents'], ['#/build/path/safety', 'platform/safety'],
+  ])('%s renders only the settings groups of home %s, with and without Find', (hash, home) => {
+    for (const q of ['', 'e', 'enabled']) {
+      const props = home === 'settings' ? { inst: null, audit: null, clusters: ['hub'], decl: declOf(true) } : asPart(home, { inst: null, audit: null, clusters: ['hub'], decl: declOf(true) });
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(q ? `${hash}?q=${q}` : hash), ...props } }); flushSync();
+      const drawn = [...document.body.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg')!).filter((k) => k !== 'all' && k !== 'history');
+      expect(drawn.length, `${hash}?q=${q} draws a group`).toBeGreaterThan(0);
+      expect(drawn.filter((k) => SETG.find((g) => g.k === k)?.home !== home), `${hash}?q=${q}`).toEqual([]);
+      unmount(app); document.body.innerHTML = '';
+    }
+  });
+
+  // at scale (W5 P2): a thousand agent access grants with 200-character names page, and a search narrows them
+  it('pages a thousand agent access grants with long names and narrows them by a search', () => {
+    const long = (i: number) => `grant-${String(i).padStart(4, '0')}-` + 'x'.repeat(189);
+    const agents = Array.from({ length: 1000 }, (_, i) => ({ kind: 'agent-access', name: long(i), ref: `reg/pacto-agent-access:${long(i)}@sha256:${i}`, signer: 'oidc:alice', values: { identities: [`sa:agents:a${i}`], tools: ['pacto_block_list'], namespaces: ['*'] } }));
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/agents'), ...asPart('platform/agents', { inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } }) } }); flushSync();
+    expect(document.body.querySelectorAll('#set-agents .src-i').length).toBe(25);
+    expect(document.body.querySelector('#set-agents .pager'), 'a pager under the list').not.toBeNull();
+    const qi = document.body.querySelector<HTMLInputElement>('[data-agq]')!; qi.value = 'a999'; qi.dispatchEvent(new Event('input')); flushSync();
+    expect([...document.body.querySelectorAll('#set-agents .src-i b')].map((x) => x.textContent)).toEqual([long(999)]);
+    unmount(app); document.body.innerHTML = '';
+  });
 
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
     (sessionStorage.clear(), localStorage.clear());
@@ -415,7 +443,7 @@ describe('the arrives-with routes (M10)', () => {
     app = part('safety'); flushSync();
     await settleRisks();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]'), 'the emergency-access switch stays in Settings').toBeNull();
-    expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io until 2026-12-30');
+    expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io, ends ');
     unmount(app);
     app = tab('emergency'); flushSync();
     expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
@@ -439,7 +467,7 @@ describe('the arrives-with routes (M10)', () => {
     ui.dialog = null; unmount(code);
     const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/chart'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
     expect(b.querySelector('.selfm summary')!.getAttribute('title')).toContain('Settings not published yet');
-    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
+    expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('not read: the installation does not report it');
     unmount(none); document.body.innerHTML = '';
   });
 
