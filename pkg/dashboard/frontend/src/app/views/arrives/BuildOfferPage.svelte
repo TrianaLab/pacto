@@ -30,7 +30,8 @@
   // the old Offer it address (?accept=1) lands on the one flow, the offer wizard with the found offering picked
   $effect(() => { if (inferred && route.query.get('accept') === '1') location.replace(cfAcceptHref('offer', name)); });
   const users = $derived([...new Set((page?.d?.offering?.consumers.items ?? []).map((c) => c.consumer.label))]);
-  const envs = $derived(page?.d?.offering?.availability.byEnvironment ?? []);
+  // the environments by name: byEnvironment rows are objects, a summary that joins them reads [object Object]
+  const envs = $derived((page?.d?.offering?.availability.byEnvironment ?? []).map((e) => e.environment));
   const dels = $derived(o && !inferred ? offeringDelItems(o.n, o.v, users) : []);
   // the one ownership selector (cold test 11 C23): the header, Change owner and every How it is built control read this team
   const owner = $derived(o ? offeringOwner(o) : PLATFORM);
@@ -45,7 +46,7 @@
 {#snippet primary()}{#if o && inferred}{#if waits}<p class="more" data-offer-waiting={name}>Proposed, not published: it {waits}. <a href="#pd-h-offering">See it in {W.pendingDrafts}</a></p>{:else}<!-- R17-12 (RC101): offering a found offering is the offer wizard, the found offering picked, its environments step included: one flow, never a drawer of its own --><Act action={{ ref: objRef('offering', name), verb: 'declare', what: name }} class="btn primary" href={cfAcceptHref('offer', name)} data-offer-accept={name}>Offer it</Act>{/if}{/if}{/snippet}
 {#snippet more()}{#if o && !inferred}<OwnerEdit kind="offering" name={o.n} summary={o.summary ?? ''} team={owner} contacts={page?.owner?.contacts} truncated={page?.owner?.contactsTruncated} menu />{/if}{/snippet}
 {#snippet drafts()}<PendingDrafts kind="offering" {name} />{/snippet}
-{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} envs={envs.map((e) => e.environment)} />{/snippet}
+{#snippet impl(i: NonNullable<NonNullable<OfferingPage['d']>['entity']['implementation']>, asks: string, lv: number)}<ImplEdit impl={i} {lv} {name} bind={route.query.get('bind')} {asks} {owner} users={o && page?.d?.offering ? o.consumers : null} {envs} />{/snippet}
 <!-- its owner's slice of the to do list beside the drawing: what the offering, or a service's request of it, needs -->
 {#snippet todo(fig: Snippet)}<TodoRail of={{ name, scope: { service: name }, keep: (x) => x.svc === name || x.raw?.provider?.label === name }} drawing={fig} />{/snippet}
 {#snippet avail()}<div class="folds"><Fold id="off-avail" title="Where teams can use it">{#snippet summary()}{envs.length ? `${envs.slice(0, 3).join(', ')}${envs.length > 3 ? ' and more' : ''} now` : 'nowhere yet'}; changes go through the platform map draft{/snippet}<AvailEdit {name} {map} /></Fold></div>{/snippet}
