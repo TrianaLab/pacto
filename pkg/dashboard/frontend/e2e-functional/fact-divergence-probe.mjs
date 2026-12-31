@@ -1,6 +1,7 @@
 // fact-divergence-probe: each rule of fact-divergence-lib.mjs fires on a constructed page that breaks it, and stays quiet on
 // one that keeps it. Every fact-divergence run runs these first (a rule that cannot fire proves nothing); PROBE=1 alone.
 import * as ENV from './env.mjs';
+import { jobContext } from './serve-mem.mjs';
 import { COLLECT, queries, judge } from './fact-divergence-lib.mjs';
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 
@@ -171,7 +172,7 @@ const CASES = [
   [8, 'a bar chart\'s value away from its declared key\'s home', [{ route: '#/delivery', html: '<figure data-fig-home="match"><ol class="bars hb"><li><a href="#/teams/a">a</a><span class="bar"></span><span class="v">29</span></li></ol></figure>' }], {}, true],
 ];
 
-const b = await chromium.launch(); const pg = await b.newPage(); const bad = [];
+const b = await chromium.launch(); const bc = await b.newContext(); jobContext(bc); const pg = await bc.newPage(); const bad = [];
 for (const [rule, name, pages, ctx, fires] of CASES) {
   const read = [];
   for (const x of pages) {

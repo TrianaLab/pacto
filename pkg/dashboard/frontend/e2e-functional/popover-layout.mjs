@@ -7,7 +7,7 @@ import * as ENV from './env.mjs';
 // The desktop viewports are 720 px tall, a laptop: a menu capped to the window height squeezed its rows there and not at 900.
 // open-states runs the general detectors over open states; this job is the text geometry inside them, at every width.
 // Usage: W=390,1280,1440 THEME=light,dark SHARD=k/n ROUTES='#/ #/audit' node popover-layout.mjs
-const { memServe } = await import('./serve-mem.mjs');
+const { memServe, jobContext } = await import('./serve-mem.mjs');
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const { ROUTES } = await import('./vqa-routes.mjs');
 const BASE = ENV.BASE;
@@ -74,13 +74,13 @@ const b = await chromium.launch(); const bad = []; let opened = 0;
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message);
 
 // self-check: a menu whose rows are squeezed (the User menu before the fix) and one that is fine, on a blank page
-{ const p = await b.newPage(); await p.setContent(`<style>.m{position:absolute;top:0;left:0;display:flex;flex-direction:column;width:200px;max-height:90px;overflow-y:auto}.m button{min-height:30px;font:14px/18px sans-serif;text-align:left}.ok{top:200px;max-height:none}.e{display:block;width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.c{display:block;width:80px;height:18px;overflow:hidden}</style>
+{ const sc = await b.newContext(); jobContext(sc); const p = await sc.newPage(); await p.setContent(`<style>.m{position:absolute;top:0;left:0;display:flex;flex-direction:column;width:200px;max-height:90px;overflow-y:auto}.m button{min-height:30px;font:14px/18px sans-serif;text-align:left}.ok{top:200px;max-height:none}.e{display:block;width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.c{display:block;width:80px;height:18px;overflow:hidden}</style>
   <button id="t1" aria-controls="m1">x</button><div class="m" id="m1" role="menu"><button role="menuitem">Alice<br>team payments<br>changes</button><button role="menuitem">Sam<br>team payments<br>approves</button><button role="menuitem">Lena<br>billing<br>restores</button></div>
   <button id="t2" aria-controls="m2">y</button><div class="m ok" id="m2" role="menu"><button role="menuitem"><span class="e">a very long line that ends in an ellipsis</span></button><button role="menuitem"><span class="c">a line that wraps and is cut by its box</span></button></div>`);
   const r1 = await p.locator('#t1').evaluate(inspect), r2 = await p.locator('#t2').evaluate(inspect);
   if (!r1?.out.some((x) => x.startsWith('overlap:')) || !r1.out.some((x) => x.startsWith('row:'))) throw new Error('popover-layout self-check: a squeezed menu passes ' + JSON.stringify(r1));
   if (!r2?.out.some((x) => x.startsWith('clipped:')) || r2.out.some((x) => /ellipsis/.test(x))) throw new Error('popover-layout self-check: the clip rules misread ' + JSON.stringify(r2));
-  await p.close(); }
+  await sc.close(); }
 
 async function worker(W, THEME, list) {
   const ctx = await b.newContext({ viewport: { width: W, height: W < 700 ? 844 : 720 }, reducedMotion: 'reduce' }); await memServe(ctx);

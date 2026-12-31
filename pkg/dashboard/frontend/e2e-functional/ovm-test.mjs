@@ -1,6 +1,7 @@
 import * as ENV from './env.mjs';
 import { chromium } from 'playwright';
-const b = await chromium.launch(); const p = await b.newPage({viewport:{width:1440,height:900}});
+import { jobContext } from './serve-mem.mjs';
+const b = await chromium.launch(); const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); jobContext(c); const p = await c.newPage();
 await p.goto(ENV.PAGE + '?live=0#/offerings/postgresql'); await p.locator('.ovm > button').first().waitFor({ timeout: 30000 }); /* a page header with its More menu */
 const n = async()=> p.locator('.ovm[open]').count();
 const s = p.locator('.ovm > button').first(); await s.click(); console.log('open after click', await n());
