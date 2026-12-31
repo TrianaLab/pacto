@@ -2,6 +2,7 @@
   // #/build/advanced (#600 M16 phase 9): every block on one list, each row opening its kind's editor; the platform map as
   // declarations to edit as code, checked as you type through POST /api/block/plan; and the same work for an agent.
   // Typed code is the draft's own text until the next form edit, and the unsaved changes bar publishes it.
+  import NoMatch from '../../kit/NoMatch.svelte';
   import { fieldResult } from '../../kit/fieldCheck.svelte.ts';
   import { homeScope } from '../../data/shell/home.ts';
   import { untrack } from 'svelte';
@@ -69,7 +70,7 @@
 <PageHeader title="Advanced" code={map ? ladderCode(map) : null} ask={spec}></PageHeader>
 <p class="purpose">Every block, the platform map as code, and the same work for an agent.</p>
 <section class="sec" aria-labelledby="ba-l"><h2 id="ba-l" class="h4">All blocks</h2>{#if !map}<p class="more">Unknown: Pacto could not read the environments.</p>{/if}
-  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby="mlq-n" oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label><p class="more" id="mlq-n" role="status">{listed.length ? 'The blocks that match are listed below' : 'Pacto finds no block that matches'}</p>
+  <label class="fld"><span>Find a block</span><input type="search" data-mlq="1" value={lq} autocomplete="off" spellcheck="false" aria-describedby={listed.length ? 'mlq-n' : undefined} oninput={(e) => { lq = e.currentTarget.value; history.replaceState(null, '', withQ(pathOf(), { lq })); }}></label>{#if listed.length}<p class="more" id="mlq-n" role="status">The blocks that match are listed below</p>{:else if lq.trim()}<NoMatch q={lq.trim()} where="block" act={{ label: 'Clear the search', onclick: () => { lq = ''; history.replaceState(null, '', withQ(pathOf(), { lq: '' })); } }} />{/if}
   <!-- audit r3 W31 (RC39): the list is paged (kit/PagedList) --><PagedList items={listed} key="bap" per={50} label="blocks" cls="rows">{#snippet row(b)}<li class:inf={b.found}><span class="t1"><a href={b.h}>{b.n}</a></span><span class="r more">{b.gt}</span><span class="s">{b.gives}</span></li>{/snippet}</PagedList></section>
 <section class="sec" aria-labelledby="ba-c"><h2 id="ba-c" class="h4">Code</h2><p class="more">The platform map as declarations.</p>
   {#if M}<div class="cv-ed"><HlYaml text={src} /><textarea id="cv-src" {@attach fcSize} spellcheck="false" autocomplete="off" aria-label="Platform map declarations, YAML" aria-describedby="cv-errs" aria-invalid={fieldResult('src', flow.errs).invalid('src')} value={src} oninput={(e) => { draft = (e.currentTarget as HTMLTextAreaElement).value; edSaveCode(draft); fcSize(e.currentTarget as HTMLTextAreaElement); flow.previewSoon(600); }}></textarea></div>

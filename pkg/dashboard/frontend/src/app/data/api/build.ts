@@ -167,6 +167,11 @@ export function adoptedWorkload(adopt: string, k: readonly string[] = []): strin
 // workloadOfKey: the namespace/kind/name a found service's key names, '' when it names none (an external system, a
 // service read from a registry): the one rule of which found services a workload start may adopt
 export const workloadOfKey = (key: string): string => (key.startsWith('k8s:') ? adoptedWorkload('', decodeURIComponent(key.slice(4)).split('/')) : '');
+// foundAdopts: the found services a workload start may adopt, each as the workload its key names (what its declare door
+// carries as adopt) and the label it is drawn by. A door carries the workload, never the label: a label is words
+// ("redis-master (stateful set in cache-ns)"), which adoptedWorkload cannot read, so the seed planned an empty workload
+export type FoundAdopt = { label: string; workload: string };
+export const foundAdopts = (es: readonly { key: string; label: string }[]): FoundAdopt[] => es.flatMap((e) => { const workload = workloadOfKey(e.key); return workload ? [{ label: e.label, workload }] : []; });
 export async function declareSeed(adopt: string, name = ''): Promise<DeclareSeed> {
   const { resolve, detail } = await import('./entity.ts');
   const { api } = await import('../../../lib/api.ts');

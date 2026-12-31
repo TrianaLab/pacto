@@ -19,11 +19,11 @@
   const draft = $derived(route.query.get('draft') === '1');
   // whether its offering's family produces a connection Secret (read from the catalog); true until read
   let secret = $state(true);
-  $effect(() => { const o = offering; secret = true; void familyOf(o).then((f) => { if (offering === o) secret = producesSecret(f); }, () => {}); });
+  $effect(() => { const o = offering; let on = true; secret = true; void familyOf(o).then((f) => { if (on) secret = producesSecret(f); }, () => {}); return () => { on = false; }; });
   const failed = $derived(failedOf(st));
   // the version that asks for it: the one the publish named (?ref), else (a reload, a link) the service's newest published one
   let me = $state<{ version?: string; undelivered?: string } | null>(null);
-  $effect(() => { const s = svc; me = null; void loadIso(s).then((m) => { if (svc === s) me = m; }, () => {}); });
+  $effect(() => { const s = svc; let on = true; me = null; void loadIso(s).then((m) => { if (on) me = m; }, () => {}); return () => { on = false; }; });
   // R17-02 (rule 7, oneword): the request's state word is the one requestWord says on the Requests list and the service's page
   const at = $derived(requestAt(draft, !!ref && !draft, st, !!me?.undelivered));
   const version = $derived(ref.match(/:([^:@/]+)(@|$)/)?.[1] || me?.undelivered || me?.version || '');
@@ -35,7 +35,7 @@
   // whether that gateway's owner must accept it, in the builder review's words; read from the service's published revision
   let addr = $state<string[]>([]);
   $effect(() => {
-    const s = svc, o = offering; addr = [];
+    const s = svc, o = offering; let on = true; addr = [];
     void boxesOf(s).then(async (cs) => {
       const rs = (cs ?? []).filter((c) => c.offering === o && (c.values.host || c.gateway)); if (!rs.length) return;
       const facts = async (n: string) => { const m = await loadIso(n); return { owner: m?.team ?? '', envs: m?.stages ?? [] }; };
@@ -43,8 +43,9 @@
       const me = await facts(s), routes = (await routesOf(s).catch(() => null)) ?? [];
       const hosts = (c: (typeof rs)[number]) => { const r = routes.find((x) => x.route === c.name); return r && Object.keys(r.byEnv).length ? me.envs.map((env) => ({ env, host: r.byEnv[env] ?? '' })) : ''; };
       const out = await Promise.all(rs.map(async (c) => routeWords(c.name, c.values, c.gateway ? await facts(c.gateway) : undefined, { name: s, envs: me.envs }, hosts(c))));
-      if (svc === s && offering === o) addr = out;
+      if (on) addr = out;
     }, () => {});
+    return () => { on = false; };
   });
 </script>
 

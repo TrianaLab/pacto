@@ -335,12 +335,12 @@
   const scopeKey = $derived(`${scope.scope ?? ''}:${scope.teams ?? ''}`);
   let rev = $state(0);
   $effect(() => {
-    const k = `${groupBy}|${scopeKey}`;
-    void store.load(groupBy, '', untrack(() => scope)).then(() => {
+    const k = `${groupBy}|${scopeKey}`, st = store;
+    void st.load(groupBy, '', untrack(() => scope)).then(() => {
       rev++;
       resize();
       // the first fit jumps: a glide from the default view crossed the Services level and read node pages the fitted Groups level never draws
-      if (fitted !== k) { if (!fitted && store.answer?.bounds) { cam.set(firstView(keptCam(mapKey(), camView()), fitLevel(keptLevel(), lensOf(p)), drawnBounds() ?? store.answer.bounds, store.answer.bounds, vp, fitk)); request(); } else regroup(); fitted = k; } else request();
+      if (fitted !== k) { if (!fitted && st.answer?.bounds) { cam.set(firstView(keptCam(mapKey(), camView()), fitLevel(keptLevel(), lensOf(p)), drawnBounds() ?? st.answer.bounds, st.answer.bounds, vp, fitk)); request(); } else regroup(); fitted = k; } else request();
       flyToPick();
     });
   });

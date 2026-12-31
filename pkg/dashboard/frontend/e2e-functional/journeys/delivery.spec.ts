@@ -116,9 +116,9 @@ test.describe('UC-BREAK-GLASS', () => {
     await expect(field(page, 'Reason'), 'break-glass asks for its reason').toBeVisible();
     await expect(field(page, 'For'), 'break-glass is time-boxed').toBeVisible();
     const go = dialog(page).getByRole('button', { name: /^Send for approval$/ });
-    await go.click();
-    // the pristine rule (kit/validation.ts form): the press plans it, and the server's ReasonRequired holds the button with
-    // its reason in words beside it
+    // the dialog's field check plans what it holds as it opens (OpsGroup fc), and the server's ReasonRequired is a refusal
+    // that holds the send at once with its reason in words beside it (kit/validation.ts: only ParameterRequired waits for
+    // a press), so no press races the check's answer
     await expect(go, 'no reason, no break-glass').toBeDisabled();
     await expect(dialog(page).locator(`[id="${await go.getAttribute('aria-describedby')}"]`), 'no reason, no break-glass, said in words').toContainText(/Say why access is elevated/);
     await expect(dialog(page).locator('pre.code')).toContainText('--type delivery.pacto.trianalab.io/break-glass');
@@ -360,8 +360,9 @@ test.describe('UC-APPROVE rebuilt', () => {
     await page.locator('a[data-route="audit"]').click(); // 5
     await expect(view(page).locator('.aud-e').first()).toContainText(/approved payments-service 2\.2\.0[\s\S]*prod/, { timeout: 20_000 });
     const go = async (h: string) => { await page.evaluate((x) => { location.hash = x; }, h); await settled(page); };
-    // the approved change verifies in prod for a while (the demo's verify window): the service reads it rolling out
-    await go('#/services/payments-service');
+    // the approved change verifies in prod for a while (the demo's verify window, 18 s): the service reads it rolling out.
+    // It is read without settled: a rollout keeps the page reading every promoter step, so a settle waits out the window
+    await page.evaluate(() => { location.hash = '#/services/payments-service'; });
     // on a loaded runner the promoter starts the rollout late: the header reads it once it starts (it lasts the verify window)
     await expect(view(page).locator('.ph'), 'the service reads the approved change on its way').toContainText('Rolling out to prod', { timeout: 45_000 });
     await expect(view(page).getByRole('link', { name: /^Approve .+ into \S+$/ })).toHaveCount(0);

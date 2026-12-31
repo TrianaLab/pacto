@@ -17,7 +17,7 @@
   void readTeams().then((t) => (teams = t));
   // the providers Settings lists, said beside the field before anything is typed (the plan check judges by the same list)
   let providers = $state<string[] | null | undefined>(undefined);
-  $effect(() => { if (r.t === 'external') void readGateProviders().then((p) => { providers = p; if (p?.length === 1 && !r.prov) r.prov = p[0]; }); });
+  $effect(() => { const rule = r; if (rule.t === 'external') void readGateProviders().then((p) => { providers = p; if (p?.length === 1 && !rule.prov) rule.prov = p[0]; }); });
   // R17-07 (RC05): a field says what the check refuses only once the person changed something here; a rule opens valid (the
   // one provider Settings lists, picked)
   // a rule opened with values of its own (one that exists, or one the address names) is input already: only a new rule as

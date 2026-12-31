@@ -134,7 +134,7 @@
   // round the drawing, so the stage shrinking under a result row keeps the scale (resized)
   let gen0: number | undefined;
   $effect(() => {
-    const v = L.vb, settled = edit && framed && !sc.fresh, g = sc.gen;
+    const v = L.vb, ed = edit, settled = ed && framed && !sc.fresh, g = sc.gen;
     if (edit && settled && g !== gen0 && gen0 !== undefined && svgEl) { gen0 = g; const sr = svgEl.getBoundingClientRect(); untrack(() => { touched = false; tip = null; vb = editCamera(sr.width, Math.max(1, sr.height), v, scale); /* R18-44/65: the drawing (svgEl) already starts below the stage's controls and ends above its foot, so it is framed on its own box: subtracting the controls again centred the scene low and cut the block just placed at the bottom */ fit(); scale = scaleOf(vb); keepFocus(); /* the block just placed is always brought into view (panTo leaves one already in view alone) */ }); return; }
     gen0 = g;
     if (touched || (settled && fits(untrack(() => vb), v))) return;
@@ -149,7 +149,7 @@
         if (s0 > 1.1) { const w = sr.width / 1.1, h = sr.height / 1.1; vb = [v[0] + v[2] / 2 - w / 2, v[1] + v[3] / 2 - h / 2, w, h]; }
         // framed, then the camera the reader left on this page, if any (a reload, or a live refresh of the same scene)
         const c = keptCam(ck()); fit(); if (c) { ({ k, tx, ty } = c); apply(); }
-        if (edit) scale = scaleOf(vb);
+        if (ed) scale = scaleOf(vb);
         relabel();
         requestAnimationFrame(() => clearZoom());
       });

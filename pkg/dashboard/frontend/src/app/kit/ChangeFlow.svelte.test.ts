@@ -17,7 +17,7 @@ afterEach(() => { apps.splice(0).forEach((a) => unmount(a)); document.body.inner
 // a macrotask too: a publish loads the fresh sign-in (data/freshSignIn.ts) lazily first
 const settle = async () => { await new Promise((ok) => setTimeout(ok)); for (let i = 0; i < 5; i++) { await tick(); await Promise.resolve(); } flushSync(); };
 const edit = createRawSnippet(() => ({ render: () => '<p class="the-form">form</p>' }));
-function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string }) {
+function put(o: { sentences: { text: string; remove?: () => void }[]; drawer?: boolean; version?: string; ver?: string; from?: import("./ChangeFlow.svelte").From; checks?: import("./ChangeFlow.svelte").Check[]; then?: import("./readiness.ts").Step[]; blocked?: string; notes?: string[]; after?: { text: string; href: string; act: string } | null; gateways?: { name: string; owner: string }[]; holds?: string; keep?: string; what?: string }) {
   const flow = createBlockFlow(() => [{ kind: 'service', name: 'pay', edit: { 'service.owner.team': 'billing' } }]);
   const d = document.createElement('div'); document.body.append(d);
   apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'service', name: 'pay', home: '#/services/pay', edit, ...o } }));
@@ -70,6 +70,15 @@ describe('ChangeFlow', () => {
     expect(q<HTMLButtonElement>('[data-cf-review]')!.disabled).toBe(true);
     expect(q('[data-cf-review]')!.textContent).toBe('Nothing to publish');
     expect(q('.the-form')).not.toBeNull();
+  });
+  // one control per action per view: two empty flows on one page (a producer's install and its identity binding) each name
+  // what they review, so neither reads as the other's twin
+  it('names what an empty flow reviews, so two flows on one view draw two different controls', () => {
+    const a = put({ sentences: [], what: 'the install of the producer' }), b = put({ sentences: [], what: 'the identity binding on hub' });
+    const name = (x: typeof a) => x.q('[data-cf-review]')!.getAttribute('aria-label');
+    expect(name(a)).toBe('Nothing to publish: the install of the producer');
+    expect(name(a)).not.toBe(name(b));
+    expect(a.q('[data-cf-review]')!.textContent, 'the words on it stay').toBe('Nothing to publish');
   });
 
   it('reviews the change in plain sentences, each removable, with what it reaches and who publishes', async () => {

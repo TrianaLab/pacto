@@ -7,6 +7,7 @@
   import ProbRows from '../../kit/ProbRows.svelte';
   import type { Problem } from '../../kit/prompts.ts';
   import Calm from '../../kit/Calm.svelte';
+  import NoMatch from '../../kit/NoMatch.svelte';
   import FactList from '../../kit/FactList.svelte';
   import { findingOfRow, callerOfRow, keyedRow, targetOfRow, svcKeyOfRow, rowText, placementOfRow, observedOfRow } from '../../data/factRows.ts';
   import FactFig from '../../kit/FactFig.svelte';
@@ -136,7 +137,7 @@ import { sourceTone } from '../../data/facts.ts';
   // Pacto could not read it (asked twice), and Uses then lists every block it claims
   let stores = $state<Store[] | 'unread' | null>(null);
   const readStores = (n: string) => storesOf(n).catch(() => storesOf(n)).then((r) => r ?? 'unread', () => 'unread' as const);
-  $effect(() => { const n = m.name; stores = null; void readStores(n).then((r) => { if (n === m.name) stores = r; }); });
+  $effect(() => { const n = m.name; let on = true; stores = null; void readStores(n).then((r) => { if (on) stores = r; }); return () => { on = false; }; });
   const data = $derived(Array.isArray(stores) ? dataOfferings(stores) : new Set<string>());
   // U08: a data offering it claims with no configuration in the current revision is listed under Data too, never under Uses
   let dataClaimed = $state(new Set<string>());
@@ -210,7 +211,7 @@ import { sourceTone } from '../../data/facts.ts';
   // each gateway's facts (where it runs, its base domains): the routes' status here, and a gateway's own base domain (r5 B4)
   let gwOf = $state<Record<string, GatewayFacts>>({});
   const readGw = (g: string) => { if (!gwOf[g]) void gatewayFacts(g).then((f) => { if (f) gwOf[g] = f; }); };
-  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (n !== m.name) return; boxes = c ?? []; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); }); });
+  $effect(() => { const n = m.name; gw = m.claims.some((c) => c.offering === 'gateway'); via = []; let on = true; untrack(() => { if (gw) readGw(n); void boxesOf(n).then((c) => { if (!on) return; boxes = c ?? []; if (c?.some((x) => x.offering === 'gateway')) { gw = true; readGw(n); } ({ to: attTo, on: attOn } = attachmentsOf(c ?? [])); }); }); return () => { on = false; }; });
   // cold test 13 C12: its public addresses near the top, one per environment in ladder order, a link only where the
   // published version runs (nothing answers there before), else the version it waits for
   // cold test 14 B3 and C10: what the published version needs that Pacto does not make, from the one rule review and the
@@ -225,7 +226,7 @@ import { sourceTone } from '../../data/facts.ts';
   const saidOf = (route: string) => routes.find((x) => x.block === route)?.said ?? '';
   const addrOf = (route: string, env: string) => routes.find((x) => x.block === route)?.addresses.find((a) => a.env === env);
   // (a read that answers after the page left or moved on is dropped: on, never the page's props read after it unmounts)
-  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (!on) return; prereqs = x.findings; routes = x.routes; certNames = x.certificates; void routesOf(n, x.routes).then((r) => { if (on && n === m.name) { via = r ?? []; via.forEach((v) => readGw(v.gateway)); } }); }, () => {})); return () => { on = false; }; });
+  $effect(() => { const n = m.name, envs = [...order], delivered = !m.undelivered; let on = true; void live.tick; untrack(() => void readPrereqs(n, { envs, delivered }).then((x) => { if (!on) return; prereqs = x.findings; routes = x.routes; certNames = x.certificates; void routesOf(n, x.routes).then((r) => { if (on) { via = r ?? []; via.forEach((v) => readGw(v.gateway)); } }); }, () => {})); return () => { on = false; }; });
   // cold test 14 B3: a prerequisite still open is said in the verdict, so the page never reads OK over its warning
   // cold test 16 C1: compliant with a to-do still open reads "Compliant, 1 open to-do" in the verdict and on the runtime
   // mark, until the finding resolves (runtime evidence shows the change), never a plain OK
@@ -268,7 +269,7 @@ import { sourceTone } from '../../data/facts.ts';
   const routeHref = (svc: string) => builderHref({ svc, through: m.name });
   // the previews this tab runs of it (cold test 1, B10): listed under Where it runs, each reopening the builder on it
   let pvs = $state<Awaited<ReturnType<typeof previewsOf>>>([]);
-  $effect(() => { const n = m.name; const read = () => untrack(() => void previewsOf(n, Date.now(), m.version).then((x) => { if (n === m.name) pvs = x; })); read(); return onPreviews(read); });
+  $effect(() => { const n = m.name; let on = true; const read = () => untrack(() => void previewsOf(n, Date.now(), m.version).then((x) => { if (on) pvs = x; })); read(); const off = onPreviews(read); return () => { on = false; off(); }; });
   // V29b, R18-46 (RC17): Change publishes; its option Try a change first runs it in a temporary environment before you
   // publish, said apart so the two never read as one action. It sits beside Change; once a preview of it runs, the button is that preview's status (C10). Cold test 15
   // C10: its label says a change comes first, since the builder tries a change, never the service as it is
@@ -318,7 +319,7 @@ import { sourceTone } from '../../data/facts.ts';
       <p class="rowlab">By Stage and cluster</p><FactList k="service.placements" at={so} per={12} page="tpp" label="where the targets of {m.name} run" tag="div" cls="agg">{#snippet row(r)}{@const g = placementOfRow(r)}{@const at = placeAt(g.env, g.key)}<a class="aggb" href={at.href}>{g.env ? `${m.stages?.includes(at.env) ? 'Stage' : 'Environment'} ${at.env}` : `Namespace ${g.ns}`} on cluster {g.cluster} <b>{g.n ?? 'unknown'}</b> {#each (['NonCompliant', 'Warning', 'Unknown'] as const).filter((c) => g.c[c] !== 0) as c (c)}<span class="g g-{TT(c)}">{glyphOf(TT(c))}</span>{g.c[c] ?? 'unknown'} {/each}</a>{/snippet}</FactList>
       <div class="tfacets"><p class="rowlab">By state</p><Fsegs key="tgf" clear={['tgc']} opts={[['NonCompliant', '✕ not compliant'], ['Warning', '▲ warnings'], ['Unknown', '? unknown']]} />
       <p class="rowlab">By cluster</p><FactList k="service.clusters" at={so} per={8} page="tcp" label="the clusters the targets of {m.name} run on" tag="div" cls="">{#snippet list(rows)}<Fsegs key="tgc" clear={['tgf']} opts={rows.map(rowText).map((c): [string, string] => [c, c])} />{/snippet}</FactList></div>
-      <FactList k={tKey} at={tAt} per={12} page="tgp" label="targets" cls="plist">{#snippet row(k)}{@const tr = targetOfRow(k)}{@const t = tOf.get(tr.key)}{#if !t}<li data-target-undressed={tr.key}><span class="k"><a href={tr.href} title={tr.key}>{tr.name}</a></span><span class="sub">open it for where it runs and whether it matches its contract</span></li>{:else}<li><span class="k"><a href={tr.href} title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/if}{/snippet}{#snippet none()}<Calm>No target of {m.name} matches this filter.</Calm>{/snippet}</FactList>
+      <FactList k={tKey} at={tAt} per={12} page="tgp" label="targets" cls="plist">{#snippet row(k)}{@const tr = targetOfRow(k)}{@const t = tOf.get(tr.key)}{#if !t}<li data-target-undressed={tr.key}><span class="k"><a href={tr.href} title={tr.key}>{tr.name}</a></span><span class="sub">open it for where it runs and whether it matches its contract</span></li>{:else}<li><span class="k"><a href={tr.href} title={t.key}>{t.name}</a></span><span>{#if stageHref(t)}<a href={stageHref(t)}>{placeOf(t)}</a>{:else}{placeOf(t)}{/if} on {t.cluster}</span><span><Sw status={TT(t.comp)} word={complianceWord(t.comp)} /></span><span>{#if t.match === 'exact'}{t.version || 'a version you cannot see'} · exact <Term k="digest" text="digest" /> match{:else if t.match}{t.version || 'a version you cannot see'} · matched by tag, not by digest{:else}no revision linked{/if}</span><span class="sub">{t.findings ? `${plural(t.findings, 'finding')}: ${t.first}` : 'no finding'}</span></li>{/if}{/snippet}{#snippet none()}{#if tf || tc}<NoMatch q={tc || tf} where="target of {m.name}" act={{ label: 'Show every target', href: withQ(location.hash, { tgf: '', tgc: '' }) }} />{:else}<Calm>{m.name} has no target yet.</Calm>{/if}{/snippet}</FactList>
     </Fold>
     {#if m.envs || ((T0) => T0.state === 'known' && T0.total > 0)(S('environmentsObserved'))}<Fold id="s-envs" title="Environments" summary="where it runs and the environments its contract declares">
       <p class="rowlab">Observed <span class="more">where its targets run</span></p><FactList k="service.environmentsObserved" at={so} per={12} page="obsp" label="the environments the targets of {m.name} report" tag="div" cls="chips">{#snippet row(r)}{@const o = observedOfRow(r)}{@const at = placeAt(o.env, o.key)}<a class="chipl" href={at.href} title="{at.env}: {stageHref(at) ? 'open its Stage' : 'no Stage delivers it; open its target'}"><Sw status={TT(o.comp)} word={at.env} /></a>{/snippet}{#snippet none()}<p class="more">No target of {m.name} reports an environment.</p>{/snippet}</FactList>

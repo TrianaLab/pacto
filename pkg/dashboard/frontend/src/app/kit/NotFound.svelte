@@ -24,7 +24,7 @@
   import { draftVsLive, draftsAsked } from '../data/facts.ts';
   const k = $derived(noun.replace(/\s+/g, '-'));
   let askedSaid = $state('');
-  $effect(() => { const n = name, kk = k; askedSaid = ''; if (n) void draftsAsked(kk, n).then((a) => { if (n === name) askedSaid = a?.[0]?.said ?? ''; }); });
+  $effect(() => { const n = name, kk = k; let on = true; askedSaid = ''; if (n) void draftsAsked(kk, n).then((a) => { if (on) askedSaid = a?.[0]?.said ?? ''; }); return () => { on = false; }; });
   const dv = $derived(name ? { waits: draftVsLive(k, name).waits || askedSaid } : null);
 </script>
 

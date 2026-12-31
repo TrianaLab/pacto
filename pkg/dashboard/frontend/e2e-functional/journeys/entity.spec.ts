@@ -342,7 +342,7 @@ test.describe('UC-CONTRACT isometric', () => {
   // a contract with a dependency's details open stands in isometric as the contract page does (#600 M15e, the 3D copy):
   // its zoom, Fit and Legend; the completeness list's sections stay the folds under it
   test('[UC-CONTRACT] edge: a contract with a dependency open stands in isometric, with zoom, fit and the Legend', async ({ page }) => {
-    await open(page, '#/services/payments-reconciler/contract?dep=payments-ledger');
+    await open(page, '#/services/payments-reconciler/contract?dep=payments-service');
     const st = view(page).locator('.iso-stage').first();
     await expect(st, 'the contract stands in isometric').toBeVisible();
     const svg = st.locator('svg.iso-svg .vp');

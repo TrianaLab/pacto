@@ -36,7 +36,6 @@ export const EMPTY_LINE = {
   adapters: 'No adapter is bound yet.',
   unused: 'No service uses it yet: a team requests it from Offerings.',
   created: 'No service was created from it yet that you can see: Start from it creates the first.',
-  noMatch: 'Nothing found matches what you typed. Clear it, or pick "Not listed?" to name it yourself.',
 } as const;
 // AGENTS_HREF (R8-22, RC64): the one home of agent access, Settings › Agents; a Stage's autonomy links here (lane ax)
 export const AGENTS_HREF = hrefFor('/settings/agents');

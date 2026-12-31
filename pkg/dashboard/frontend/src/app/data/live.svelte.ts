@@ -6,7 +6,7 @@
 import { sameOwner } from '../../lib/team.ts';
 import { api } from '../../lib/api.ts';
 import { live, observe, editing } from '../../lib/live.svelte.ts';
-import { setSnapshot, forget, forgetMoved } from './core.ts';
+import { setSnapshot, forget, forgetMoved, onRelanded } from './core.ts';
 import { frame, fromOverview, loadFrame } from './frame.svelte.ts';
 import { refreshFacts, onMoved } from './fact.svelte.ts';
 import { scope as showing, ownerKey } from '../kit/scope.ts';
@@ -112,14 +112,17 @@ export function streamLive(ES: typeof EventSource | undefined = globalThis.Event
 // unchanged re-applies the same answer; own lands it even while the reader edits a field (their own write). It runs while
 // paused too, and never moves focus or remounts the page. moved: a move the host made, which keeps the reads still being
 // answered (core.ts forgetMoved) instead of asking them again behind themselves.
-export function forceTick(changed: boolean, own = false, moved = false) {
+export function forceTick(changed: boolean, own = false, moved = false, replay = false) {
   if (changed) {
-    if (moved) forgetMoved();
+    if (moved) forgetMoved(replay);
     else forget();
     seen = `${snapshot}~${++forced}`;
   }
   observe(seen, live.asOf, own);
 }
+
+// a move replayed once the reads it found on their way have landed (core.ts stale)
+onRelanded(() => forceTick(true, false, true, true));
 
 export const stopLive = () => clearTimeout(timer);
 
