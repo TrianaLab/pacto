@@ -22,15 +22,15 @@ it('impactSaid words unknown and read callers, and none only when the callers ar
 it('a refused removal that lists nothing it is used by is unknown, never "No other service is affected"', () => {
   const inUse = new ApiError(409, 'OfferingInUse: who requests it could not be read');
   const refused = { busy: false, plans: [{ plan: null, error: inUse }], errs: [{ code: 'OfferingInUse' }] };
-  expect(impactOf(refused, 'offering', 'pg')).toEqual({ state: 'unknown' });
+  expect(impactOf(refused, 'offering', 'pg')).toMatchObject({ is: 'unknown' });
   expect(impactSaid(impactOf(refused, 'offering', 'pg'), { ...o, name: 'pg' })).not.toMatch(/No other service/);
   // a plan that failed outright, and one still planned
-  expect(impactOf({ busy: false, plans: [{ plan: null, error: new Error('down') }], errs: [{ code: 'Unavailable' }] }, 'gate', 'g').state).toBe('unknown');
-  expect(impactOf({ busy: true, plans: [], errs: [] }, 'gate', 'g').state).toBe('planning');
+  expect(impactOf({ busy: false, plans: [{ plan: null, error: new Error('down') }], errs: [{ code: 'Unavailable' }] }, 'gate', 'g').is).toBe('unknown');
+  expect(impactOf({ busy: true, plans: [], errs: [] }, 'gate', 'g').is).toBe('planning');
   // the list it is used by makes it known, and a plan that answered with no reach is no other service
-  expect(impactOf(refused, 'offering', 'pg', ['orders'])).toEqual({ state: 'known', reached: [], callers: [], uses: ['orders'] });
-  expect(impactOf({ busy: false, plans: [{ plan: { impact: [] } }], errs: [] }, 'offering', 'pg')).toEqual({ state: 'known', reached: [], callers: [], uses: [] });
-  expect(impactOf({ busy: false, plans: [{ plan: { impact: [{ service: 'pay', why: 'it requests pg.' }] } }], errs: [] }, 'offering', 'pg')).toMatchObject({ state: 'known', reached: ['pay (it requests pg)'] });
+  expect(impactOf(refused, 'offering', 'pg', ['orders'])).toEqual({ is: 'named', reached: [], callers: [], uses: ['orders'], listed: ['orders'] });
+  expect(impactOf({ busy: false, plans: [{ plan: { impact: [] } }], errs: [] }, 'offering', 'pg')).toEqual({ is: 'none', reached: [], callers: [], uses: [], listed: [] });
+  expect(impactOf({ busy: false, plans: [{ plan: { impact: [{ service: 'pay', why: 'it requests pg.' }] } }], errs: [] }, 'offering', 'pg')).toMatchObject({ is: 'named', reached: ['pay (it requests pg)'], listed: ['pay (it requests pg)'] });
   callers.f = known(['pay']);
   expect(impactSaid(impactOf(null, 'service', 'stripe'), o)).toBe('pay calls stripe; it needs no change.');
 });

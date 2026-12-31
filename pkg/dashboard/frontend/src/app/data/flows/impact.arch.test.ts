@@ -15,7 +15,7 @@ export function decides(src: string): string[] {
   const s = code(src), out: string[] = [];
   if (/InUse\$?\/|['"`][A-Za-z]*InUse['"`]\s*[)=]/.test(s) && /\.code\b/.test(s)) out.push('judges an in-use refusal');
   if (/No other service is affected|Nothing uses it|cannot say whether another/.test(s)) out.push('writes a verdict sentence');
-  if (/import\s*\{[^}]*\b(impactSaid|impactOf|Impact)\b[^}]*\}\s*from\s*'[^']*words\.ts'/.test(s) && /\{\s*state:\s*'(known|unknown|planning|loading)'/.test(s)) out.push('builds a verdict');
+  if (/import\s*\{[^}]*\b(impactSaid|impactOf|Impact)\b[^}]*\}\s*from\s*'[^']*words\.ts'/.test(s) && /\{\s*is:\s*'(named|none|unknown|planning|loading)'/.test(s)) out.push('builds a verdict');
   return out;
 }
 
@@ -23,7 +23,7 @@ it('the rule itself: the dialog and the review as they were fail, reading impact
   // DelMenu before: its own in-use judgement and its own "Nothing uses it"
   expect(decides("counted = !p?.error && !(r && /InUse$/.test(r.code));\n<Calm data-del-uses=\"checked\">Nothing uses it.</Calm>")).toEqual(['judges an in-use refusal', 'writes a verdict sentence']);
   // ChangeFlow handed a verdict it made itself
-  expect(decides("import { impactSaid } from '../data/flows/words.ts';\nimpactSaid({ state: 'known', reached: [], callers: [], uses: [] }, o)")).toEqual(['builds a verdict']);
+  expect(decides("import { impactSaid } from '../data/flows/words.ts';\nimpactSaid({ is: 'none', reached: [], callers: [], uses: [], listed: [] }, o)")).toEqual(['builds a verdict']);
   expect(decides("import { impactOf, USES } from '../data/flows/words.ts';\nconst imp = (i) => impactOf(flow, i.kind, i.name, i.uses);\n<Calm>{USES.none}</Calm>")).toEqual([]);
 });
 

@@ -99,10 +99,10 @@
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p><OwnerLine owner={ownerOf([x])} asks={x.change ? [{ label: askLabel(x), change: x.change }] : []} /></p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
 {:else if x && removal(x) === 'reading'}
   <h2 tabindex="-1">{#if namesItself(x)}{x.heading}{:else}{x.heading ?? x.label} <span class="more">{x.name}</span>{/if}</h2><p class="more" role="status" data-del-reading>{mayDel(x, ownerOf([x])).why}</p><div class="actions"><button type="button" class="btn" data-dclose="1">Close</button></div>
-{:else if x}{@const h = x.heading ?? x.label}{@const p = flow.plan}{@const im = imp(x)}{@const shown = im.state === 'known' ? (x.uses.length ? x.uses : [...im.reached, ...im.callers]) : []}
+{:else if x}{@const h = x.heading ?? x.label}{@const p = flow.plan}{@const im = imp(x)}
   <h2 tabindex="-1">{#if namesItself(x)}{h}{:else}{h} <span class="more">{x.name}</span>{/if}</h2>
   {#if x.note}<p class="callout warn" data-del-note>{x.note}</p>{/if}
-  <h3 class="h4">{x.usesLabel}{#if im.state === 'unknown'}{' '}<span class="more">{USES.unknown}</span>{/if}</h3>{#if shown.length}<ul class="rows del-uses">{#each shown.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if shown.length > 8}<li class="more">and more</li>{/if}</ul>{:else if im.state === 'known'}<Calm data-del-uses="checked">{USES.none}</Calm>{:else if im.state !== 'unknown'}<p class="more" data-del-uses="checking">{USES.checking}</p>{/if}
+  <h3 class="h4">{x.usesLabel}{#if im.is === 'unknown'}{' '}<span class="more">{USES.unknown}</span>{/if}</h3>{#if im.listed.length}<ul class="rows del-uses">{#each im.listed.slice(0, 8) as u, i (i)}<li><span class="t1">{u}</span></li>{/each}{#if im.listed.length > 8}<li class="more">and more</li>{/if}</ul>{:else if im.is === 'none'}<Calm data-del-uses="checked">{USES.none}</Calm>{:else if im.is !== 'unknown'}<p class="more" data-del-uses="checking">{USES.checking}</p>{/if}
   {#if x.stateful}<p class="more"><span class="g g-ok" aria-hidden="true">✓</span> deletionPolicy Orphan: the data stays.</p>{/if}
   {#if x.sensitive}<p class="more"><span class="g g-wait" aria-hidden="true">⧗</span> Sensitive: a second person approves before it applies.</p>{/if}
   <!-- the one Review and publish: the removal in a sentence, what it reaches, its refusals, who signs it and its result -->
