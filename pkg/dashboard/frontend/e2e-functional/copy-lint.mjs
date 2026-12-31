@@ -111,7 +111,10 @@ export function siblingGaps() {
     // contract changed over time?" beside "How to read it") folds that control to "* to read it", yet the card has it
     const raws = cards.map((c) => new Set([...c.querySelectorAll('button, a[href], [role=button], summary')].filter(vis).map((b) => (b.tagName === 'A' ? 'link:' : 'button:') + (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ').replace(/\d[\d.,:%]*/g, '#').slice(0, 40))));
     const count = new Map(); for (const s of keys) for (const k of s) count.set(k, (count.get(k) || 0) + 1);
-    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!keys[i].has(k) && !raws[i].has(k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
+    // a card has a folded control when one of its controls reads as the key with each * spelled: "* to read it" is the
+    // "How to read it" of a card whose heading has no How (crawl 2026-12-31: four Metrics figures read as lacking it)
+    const has = (i, k) => keys[i].has(k) || raws[i].has(k) || (k.includes('*') && [...raws[i]].some((r) => new RegExp('^' + k.split('*').map(esc).join('.+') + '$').test(r)));
+    for (const [k, n] of count) if (n >= 2 && n < cards.length) cards.forEach((c, i) => { if (!has(i, k)) out.push({ key: k, card: name(c).slice(0, 40) || '#' + i }); });
   }
   return out;
 }
@@ -136,5 +139,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   // goal-divergence.mjs keys no control: its names are what a flow's address hands its form, ?focus=service:x included
   const fs = await import('fs'); const dir = new URL('.', import.meta.url).pathname;
   for (const f of fs.readdirSync(dir).filter((n) => /\.(mjs|ts)$/.test(n) && n !== 'goal-divergence.mjs')) if (/split\(\/\[[^\]]*\?[^\]]*=[^\]]*\]\//.test(fs.readFileSync(dir + f, 'utf8'))) throw new Error(`${f} splits an address on its query: use hrefNames`);
+  // the class test of siblingGaps: a control a card's heading folds is the control its siblings spell out, and a control
+  // a card really lacks is still a gap
+  const { JSDOM } = await import('jsdom');
+  const fig = (h, ctl) => `<figure class="card"><h2>${h}</h2>${ctl}</figure>`;
+  const how = '<details><summary>How to read it</summary></details>';
+  const dom = new JSDOM(`<div id="app"><div>${fig('How many services break?', how + '<button>Open</button>')}${fig('How fast is it?', how + '<button>Open</button>')}${fig('Is the fleet easier to check?', how + '<button>Open</button>')}${fig('Which changes failed?', how)}</div></div>`);
+  dom.window.Element.prototype.checkVisibility = () => true;
+  dom.window.Element.prototype.getBoundingClientRect = () => ({ width: 10, height: 10 });
+  Object.assign(globalThis, { document: dom.window.document, window: Object.assign(dom.window, { __hrefNames: hrefNames }) });
+  const gaps = siblingGaps();
+  if (gaps.some((g) => /to read it/.test(g.key)) || !gaps.some((g) => g.key === 'button:Open' && g.card === 'Which changes failed?')) throw new Error(`siblingGaps: ${JSON.stringify(gaps)}`);
   console.log('copy-lint: self-check ok');
 }
