@@ -21,7 +21,7 @@ it('R12-08: publish then the done address renders the result, never an update-de
   vi.spyOn(api, 'blockPublish').mockImplementation(async () => { published = true; return { ref: 'oci://r/sources/argo:1@sha256:def' } as never; });
   vi.spyOn(api, 'blockList').mockImplementation(async () => { return { blocks: published ? [{ name: 'argo', kind: 'source', ref: 'oci://r/sources/argo:1@sha256:def' }] : [] } as never; });
   const at = (h: string) => { const r = route(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
-  location.hash = '#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments';
+  location.hash = '#/build/path/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments';
   const props = $state({ src: src0 as never, route: at(location.hash) });
   const onHash = () => { props.route = at(location.hash); };
   window.addEventListener('hashchange', onHash);
@@ -53,7 +53,7 @@ it('R12-08: a connection proposed to team platform lands on its done page once, 
   vi.spyOn(api, 'blockDrafts').mockImplementation(async () => ({ drafts: asked ? [{ id: 'd1', kind: 'source', name: 'argo' }] : [] }) as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   const at = (h: string) => { const r = route(h); if (r.kind !== 'area') throw new Error('no area'); return r.route as Route; };
-  location.hash = '#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments';
+  location.hash = '#/build/path/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments';
   const props = $state({ src: src0 as never, route: at(location.hash) });
   const onHash = () => { props.route = at(location.hash); };
   window.addEventListener('hashchange', onHash);

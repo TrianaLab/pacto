@@ -13,7 +13,7 @@ const C = [ // route, label, control, URL must match, URL must keep, prep (open 
   ['#/?group=team&scope=fleet', 'Overview teams page 2', '#map-list .pager button[aria-label="Next page"]', /olp=2/, /group=team/, null, null],
   ['#/?group=domain&lens=problems&scope=fleet', 'Overview Group by Environment keeps the chip', '#seg-group [data-v="env"]', /group=env/, /lens=problems/, '#ov-ext > summary', '#ov-ext'],
   ['#/?group=team', 'Overview List search', { fill: '#ov-list input[data-f="q"]', text: 'pay' }, /q=pay/, /group=team/, '#ov-list > summary', '#ov-list'],
-  ['#/sources', 'Data sources lens Touched by Pacto', { link: '#app .tabs a', text: 'Touched' }, /lens=touched/, /sources/, null, null],
+  ['#/build/path/sources', 'Data sources lens Touched by Pacto', { link: '#app .tabs a', text: 'Touched' }, /lens=touched/, /sources/, null, null],
   ['#/delivery?ladder=web', 'Delivery tab History', { link: '#app .tabs a', text: 'History' }, /delivery\/history/, /delivery/, null, null],
   ['#/offerings', 'Offerings tab Start a new service', { link: '#app .tabs a', text: 'Start a new service' }, /tab=start/, /offerings/, null, null],
   ['#/metrics?window=7', 'Metrics window 90 days', { link: 'a.segb', text: 'Last 90 days' }, /window=90/, /metrics/, null, null],

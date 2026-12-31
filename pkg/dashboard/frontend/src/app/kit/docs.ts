@@ -44,7 +44,9 @@ const BY_GOAL: Record<string, DocRef> = { agent: ref('mcp-integration.md', 'agen
 export function docsFor(hash: string): DocRef {
   const seg = hash.split('?')[0].replace(/^#\/?/, '').split('/');
   const goal = seg[0] === 'build' && seg[1] === 'new' ? new URLSearchParams(hash.split('?')[1] ?? '').get('goal') ?? '' : '';
-  return BY_GOAL[goal] || (seg[0] === 'settings' && seg[1] === 'agents' && BY_GOAL.agent) || (seg[0] === 'build' && BY_ROUTE[`build/${seg[1]}`]) || BY_ROUTE[seg[0]] || BY_ROUTE[''];
+  // a part of The platform (#/build/path/<part>, W5 P2) reads the docs of what it holds
+  const part = seg[0] === 'build' && seg[1] === 'path' ? seg[2] : '';
+  return BY_GOAL[goal] || (part === 'agents' && BY_GOAL.agent) || (part && BY_ROUTE[part]) || (seg[0] === 'build' && BY_ROUTE[`build/${seg[1]}`]) || BY_ROUTE[seg[0]] || BY_ROUTE[''];
 }
 export const routeDocs = () => [...Object.values(BY_ROUTE), ...Object.values(BY_GOAL)];
 

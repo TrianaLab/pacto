@@ -37,10 +37,10 @@ it('every registered route: the kept query round-trips, and a page is never its 
   }
 });
 
-it('a not-found object under Data sources goes back to Data sources, never Home', () => {
+it('a not-found cluster goes back to its section, Build (whose The platform holds Clusters, W5 P2), never Home', () => {
   go('#/clusters/nope');
   app = mount(NotFound, { target: document.body, props: { kind: 'Cluster', name: 'nope' } });
   flushSync();
   const back = [...document.querySelectorAll('[data-notfound] a')].find((a) => /^Back to/.test(a.textContent ?? ''));
-  expect(back?.textContent).toBe('Back to Data sources');
+  expect(back?.textContent).toBe('Back to Build');
 });

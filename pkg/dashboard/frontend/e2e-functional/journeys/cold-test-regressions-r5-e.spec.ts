@@ -402,7 +402,7 @@ test.describe('cold test round 5, lane F', () => {
     await expect(t).toBeVisible({ timeout: 20_000 });
     // one figure, one place (2026-12-29): the header links to Data sources, which names what they leave out and how many
     await expect(t).toHaveText('Some data sources did not answer');
-    await expect(t).toHaveAttribute('href', '#/sources');
+    await expect(t).toHaveAttribute('href', '#/build/path/sources');
   });
 
   test('r4 M8: a request that is creating says what it waits for, sets no placeholder in code font and keeps its Revision row on a reload', async ({ page }) => {

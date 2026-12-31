@@ -44,9 +44,9 @@
 </script>
 
 {#if !repo || !r || !f}
-  <NotFound kind="Repository" name={path} back={['Data sources', '#/sources']} />
+  <NotFound kind="Repository" name={path} back={['Data sources', '#/build/path/sources']} />
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], ['Repositories', '#/sources/repositories'], [name]]} />
+  <Crumb parts={[['Data sources', '#/build/path/sources'], ['Repositories', '#/build/path/sources/repositories'], [name]]} />
   <PageHeader title={name} asOf={repo.meta?.asOf} owner={r.owners?.[0]?.label} ask={ap} verdict="{callerWord(f.caller)}; its last plan: {pw}.">{#snippet status()}{#if is('ciPlan.state', plan, 'norun')}<span class="more">{pw}</span>{:else}<Sw status={toneOf('ciPlan.state', plan)} word={pw} />{/if}{/snippet}{#snippet sub()}<Identifier full="https://{key}" /> <!-- R9-31 (RC40): the mark says its word beside it, never a bare letter --><span class="more" data-repo-prov><Pmk prov={f.provenance} tip={provTip} /> {wordOf('repository.provenanceLine', f.provenance)}</span>{/snippet}</PageHeader>
   {#if f.caller === 'none'}<div class="banner"><Sw status="warn" word="adoption gap" /> No CI publish from this repository was verified{f.gap ? ', and a declared service names it as its source' : ''}. To connect it, {CI_STEP}: the steps are under CI connection below.</div>
   {:else if f.caller === 'old'}<div class="banner"><Sw status="warn" word="CI on an old version" /> Its newest verified publish was signed by the retired pacto-actions. {CALLER_NEXT}: the steps are under CI connection below.</div>{/if}
@@ -71,7 +71,7 @@
       <p class="more">{callerWord(f.caller)}{f.callerReason ? `: ${f.callerReason}` : ''}.</p>
       <p class="more">{f.caller === 'old' ? `${CALLER_NEXT}: ${CI_STEP_SAID}.` : `To connect it, ${CI_STEP_SAID}.`}</p>
       <Cli s="pacto ci init" />
-      <p class="more">Pacto trusts what CI publishes through the CI publisher identity you connect in Data sources. <a href="#/sources/connect?kind=ci&step=2">Connect CI publisher trust</a></p>
+      <p class="more">Pacto trusts what CI publishes through the CI publisher identity you connect in Data sources. <a href="#/build/path/sources/connect?kind=ci&step=2">Connect CI publisher trust</a></p>
     </Fold>
   </div>
 {/if}

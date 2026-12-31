@@ -148,10 +148,10 @@ it('a link that carries the typed values (data-keeps-input) asks nothing; anothe
   const ask = vi.spyOn(window, 'confirm').mockReturnValue(false);
   const f = mountForm((n) => form(n, validation([])));
   type(f.el);
-  const back = document.createElement('a'); back.href = '#/sources/connect?kind=argo&step=1&endpoint=x'; back.dataset.keepsInput = ''; document.body.append(back);
+  const back = document.createElement('a'); back.href = '#/build/path/sources/connect?kind=argo&step=1&endpoint=x'; back.dataset.keepsInput = ''; document.body.append(back);
   back.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
   expect(unsavedWhy(), 'the values ride in the address').toBe('');
-  expect(navigate('#/sources/connect?step=2', '#/sources/connect?step=1').mock.calls.length, 'the page reads the step').toBe(1);
+  expect(navigate('#/build/path/sources/connect?step=2', '#/build/path/sources/connect?step=1').mock.calls.length, 'the page reads the step').toBe(1);
   expect(ask).not.toHaveBeenCalled();
   type(f.el);
   expect(unsavedWhy(), 'typing again holds again').not.toBe('');

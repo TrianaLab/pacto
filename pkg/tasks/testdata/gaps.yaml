@@ -48,6 +48,26 @@
   surface: docs
   owner: W10
   why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Add a ladder"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Connect a data source"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Add a cluster"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Give an agent access"
+  surface: docs
+  owner: W10
+  why: "no docs page does the task yet: the Set up your path to production job page"
+- task: "Add a cluster"
+  surface: mcp
+  owner: W7
+  why: "no MCP tool generates a member install yet: pacto cluster install is the CLI path, and a person approves the join on The platform"
 - task: "Reinstall from an exported Helm chart"
   surface: docs
   owner: W10
@@ -156,34 +176,6 @@
   surface: cli-group
   owner: W6
   why: "no task runs it, so root help cannot place it in See, Gate or Deliver: a utility"
-- task: "Install a producer and limit its scope"
-  surface: dashboard-label
-  owner: W5
-  why: "Build says Install a producer: the platform door names the task once its content moves there"
-- task: "Add an environment from an offering"
-  surface: dashboard-label
-  owner: W5
-  why: "Build says New environment: the platform door names the task once its content moves there"
-- task: "Add a gate to a promotion step"
-  surface: dashboard-label
-  owner: W5
-  why: "Build says Control promotions: the platform door names the task once its content moves there"
-- goal: "ladder"
-  surface: dashboard
-  owner: W5
-  why: "no task of the registry adds a ladder yet; the platform door's content (D13) brings its CLI and MCP path"
-- goal: "source"
-  surface: dashboard
-  owner: W5
-  why: "no task of the registry connects a data source yet; Data sources moves into Build > The platform (D13)"
-- goal: "cluster"
-  surface: dashboard
-  owner: W5
-  why: "no task of the registry adds a cluster yet; Clusters moves into Build > The platform (D13)"
-- goal: "agent"
-  surface: dashboard
-  owner: W5
-  why: "no task of the registry grants agent access yet; Agents moves into Build > The platform (D13)"
 - goal: "golden-path"
   surface: dashboard
   owner: W3

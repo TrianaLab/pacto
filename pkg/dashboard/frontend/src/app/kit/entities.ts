@@ -12,7 +12,7 @@ export type EntityKind = 'team' | 'cluster' | 'environment' | 'service' | 'offer
 // the contracts it owns, so it is picked, never typed into being)
 export const ENTITY: Record<EntityKind, { noun: string; create?: [href: string, label: string] }> = {
   team: { noun: 'team' },
-  cluster: { noun: 'cluster', create: ['#/sources/add-cluster', 'Add a cluster'] },
+  cluster: { noun: 'cluster', create: ['#/build/path/clusters/add', 'Add a cluster'] },
   environment: { noun: 'environment', create: ['#/build/path?focus=new:env', W.newEnvironment] },
   service: { noun: 'service', create: [builderHref(), 'Build a service'] },
   offering: { noun: 'offering', create: ['#/build/new?goal=offer&step=1', 'Offer something new'] },

@@ -44,9 +44,18 @@ const TABLE: [hash: string, view: Component<any>][] = [
   ['#/services/payments', EntityPage], ['#/services/payments/contract', EntityPage], ['#/services/payments/v/1.0.0', EntityPage], ['#/targets/eu/payments/web', EntityPage],
   ['#/externals/stripe', EntityPage], ['#/teams/payments', EntityPage], ['#/people/alice', EntityPage], ['#/domains/pay', EntityPage], ['#/clusters/eu', EntityPage],
   ['#/metrics', ViewMetrics], ['#/metrics?lens=cost', ViewMetrics], ['#/metrics/runs', ViewRuns], ['#/audit', ViewAudit],
-  ['#/sources', SrcHub], ['#/sources/touched', SrcHub], ['#/sources/clusters', SrcHub], ['#/sources/repositories', SrcHub], ['#/sources/add-cluster', ViewAddCluster], ['#/sources/connect?kind=mesh', ViewConnect], ['#/sources/mesh-a', ViewSource],
+  // W5 P2 (#706 D13): each part of The platform is its panel over the scene (BuildPath with part; PARTS below)
+  ['#/build/path/sources', BuildPath], ['#/build/path/sources/touched', BuildPath], ['#/build/path/clusters', BuildPath], ['#/build/path/sources/repositories', BuildPath], ['#/build/path/clusters/add', BuildPath],
+  ['#/build/path/sources/connect?kind=mesh', BuildPath], ['#/build/path/sources/mesh-a', BuildPath], ['#/build/path/agents', BuildPath], ['#/build/path/safety', BuildPath], ['#/settings/registry', ViewSettings],
   ['#/delivery', ViewDelivery], ['#/delivery/history', ViewDelivery], ['#/stages/payments/production', ViewStage],
 ];
+
+describe('the platform parts (W5 P2, #706 D13)', () => {
+  it('name the panel each part of The platform draws', async () => {
+    const { PARTS } = await import('./views/arrives/index.ts');
+    expect(PARTS).toEqual({ sources: SrcHub, 'sources/connect': ViewConnect, 'sources/<name>': ViewSource, clusters: SrcHub, 'clusters/add': ViewAddCluster, agents: ViewSettings, safety: ViewSettings });
+  });
+});
 
 describe('the areas', () => {
   it('draw every address with its page, as RenderView picks it', async () => {

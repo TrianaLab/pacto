@@ -28,8 +28,8 @@ await p.go('#/offerings/postgresql?tab=history'); await p.click('.kd-hist .lbl >
 ok(LBL.every((k) => lo.includes(k)) && /pacto\.trianalab\.io\/source: \S+postgresql/.test(lo), 'offering page: the labels name its own reference');
 
 // Touched by Pacto
-await p.go('#/sources'); ok(await p.locator('#app a[href*="touched"]').count() >= 1, 'Data sources links to Touched by Pacto');
-await p.go('#/sources/touched'); await p.waitForSelector('#app .tb-t', { timeout: 15000 }).catch(() => {});
+await p.go('#/build/path/sources'); ok(await p.locator('#app a[href*="touched"]').count() >= 1, 'Data sources links to Touched by Pacto');
+await p.go('#/build/path/sources/touched'); await p.waitForSelector('#app .tb-t', { timeout: 15000 }).catch(() => {});
 const tiles = await p.locator('#app .tb-t').allTextContents();
 ok(tiles.length === 4 && /Managed/.test(tiles[0]) && /Observed/.test(tiles[3]) && (await p.locator('#app .tb-bar .tb-s').count()) === 4, `four relations, managed to observed (${tiles.map((t) => t.split(/\s{2,}|\n/)[0]).join(' · ')})`);
 const first = await p.locator('#app .tb-g .pe-chips li').first().textContent().catch(() => '');
@@ -40,5 +40,5 @@ const rel = await p.locator('#app [data-tbrel]').evaluateAll((B) => B.map((b) =>
 if (rel) { await p.click(`[data-tbrel="${rel}"]`); await p.waitForTimeout(400); const g = await p.locator('#app .tb-g').count(); ok(g === 1 && (await p.locator(`#app .tb-g.r-${rel}`).count()) === 1, `a relation tile narrows to its objects (${rel})`); }
 
 for (const th of ['light', 'dark']) for (const [w, h] of [[1440, 1000], [390, 844]]) { const q = await open(w, h, th);
-  for (const r of ['#/build/new?goal=offer&step=1', '#/offerings/postgresql', '#/sources/touched']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
+  for (const r of ['#/build/new?goal=offer&step=1', '#/offerings/postgresql', '#/build/path/sources/touched']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
 await done('labels');

@@ -38,6 +38,7 @@ import Frame from '../../Frame.svelte';
 import { resetCore } from '../core.ts';
 import { fieldRules } from '../fieldRules.svelte.ts';
 import AreaPage from '../../testdata/AreaPage.svelte';
+import ViewSettings from '../../views/arrives/ViewSettings.svelte';
 import EnvPanel from '../../views/delivery/EnvPanel.svelte';
 import { pages } from '../../views/arrives/index.ts';
 import { loadAt } from '../../testdata/pages.ts';
@@ -46,6 +47,8 @@ const derive = (r: Route) => ({ goal: goalOf(r.query), step: stepOf(r.query), us
 import { route as resolve, type Route } from '../../router.ts';
 import * as drafts from '../draftStore.ts';
 
+// a part of The platform (W5 P2) is its panel over the scene: BuildPath with the settings editor of that home as its part
+const asPart = (home: string, p: Record<string, unknown>) => ({ map: null, part: { view: ViewSettings, props: { ...p, home } } });
 const at = (hash: string) => { const r = resolve(hash); if (r.kind !== 'area') throw new Error(hash + ' is not ported'); return r.route as Route; };
 // the served field rules' bounds (GET /api/field-rules)
 const RULES = { namePattern: '^[a-z]+$', nameMax: 63, reasonMax: 500, exceptionDays: 30, rules: [], sourceFields: {} };
@@ -256,11 +259,11 @@ describe('the arrives-with routes (M10)', () => {
   it('opens Edit on an agent access row prefilled from the published document, which plans the same document again (M13c2)', async () => {
     (sessionStorage.clear(), localStorage.clear());
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list', 'pacto_block_plan'], namespaces: ['*'], environments: ['dev'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/agents'), ...asPart('platform/agents', { inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } }) } }); flushSync();
     document.body.querySelector<HTMLButtonElement>('[data-agedit="reviewers"]')!.click();
     // RC46 (R11-07): opening the edit keeps no draft; the address names what is edited and where it returns (#600 M15l P8)
     expect(drafts.read('wizard', 'agent')).toBeNull();
-    expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fsettings%2Fagents');
+    expect(location.hash).toBe('#/build/new?goal=agent&step=1&edit=reviewers&back=%23%2Fbuild%2Fpath%2Fagents');
     // the row is a sentence derived from its tools and where it acts (#600 M16 phase 11)
     const row = document.body.querySelector('#set-agents .src-i')!;
     expect(row.querySelector('b')!.textContent).toBe('reviewers');
@@ -292,12 +295,12 @@ describe('the arrives-with routes (M10)', () => {
   it('R6-34: Give an agent read-only access adds to the read-only grant that exists', () => {
     (sessionStorage.clear(), localStorage.clear());
     const agents = [{ kind: 'agent-access', name: 'agents-read-only', ref: 'reg/x:1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:a'], tools: ['pacto_block_list'], namespaces: ['*'] } }];
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/agents'), ...asPart('platform/agents', { inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } }) } }); flushSync();
     const ro = document.body.querySelector<HTMLButtonElement>('[data-add-agent="read"]')!;
     expect(ro.getAttribute('data-add-to')).toBe('agents-read-only');
     expect(document.body.querySelector('a[data-add-agent="propose"]'), 'no propose grant yet: the wizard at that level').not.toBeNull();
     ro.click();
-    expect(location.hash).toBe('#/build/new?goal=agent&step=3&edit=agents-read-only&back=%23%2Fsettings%2Fagents');
+    expect(location.hash).toBe('#/build/new?goal=agent&step=3&edit=agents-read-only&back=%23%2Fbuild%2Fpath%2Fagents');
     unmount(app);
   });
 
@@ -336,11 +339,11 @@ describe('the arrives-with routes (M10)', () => {
 
   // flow audit C1 and C2: a view-only person reads one sentence and gets no control that changes agent access; the agent
   // access flow reads as a page of Settings > Agents, the one agent-access path
-  it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under Settings', async () => {
+  it('shows a view-only person no Add agent, Edit or Revoke, and keeps the agent flow under The platform', async () => {
     const agents = [{ kind: 'agent-access', name: 'reviewers', ref: 'reg/pacto-agent-access:reviewers-1@sha256:cc', signer: 'oidc:alice', values: { identities: ['sa:agents:reviewer'], tools: ['pacto_block_list'], namespaces: ['*'], environments: ['dev'] } }];
     for (const [decl, who] of [[declOf(false), null], [declOf(true), { self: { agent: false, teams: ['orders'] }, mode: 'shared', signedIn: true, user: 'pat', name: 'Pat', groups: ['team-orders'] }]] as const) {
       session.data = who as never;
-      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...decl, agents } } }); flushSync();
+      const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/agents'), ...asPart('platform/agents', { inst: null, audit: null, clusters: null, decl: { ...decl, agents } }) } }); flushSync();
       // W34 RC58: a person outside team platform drafts the grant (the form says so); with no write, the access request
       if (who) expect(document.body.querySelector('[data-add-agent-draft]')!.textContent).toContain('goes to them as a draft');
       else expect(document.body.querySelector('[data-add-agent]'), 'no Add agent').toBeNull();
@@ -353,27 +356,29 @@ describe('the arrives-with routes (M10)', () => {
       unmount(app); document.body.innerHTML = '';
     }
     session.data = null;
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/agents'), inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/agents'), ...asPart('platform/agents', { inst: null, audit: null, clusters: null, decl: { ...declOf(true), agents } }) } }); flushSync();
     // R6-34: reviewers is a read-only grant, so read-only access adds to it; no propose grant, so that one starts the wizard
     expect(document.body.querySelector('[data-add-agent="read"]')!.getAttribute('data-add-to')).toBe('reviewers');
     expect(document.body.querySelector('[data-add-agent="propose"]')!.getAttribute('href')).toContain('mode=propose');
     unmount(app); document.body.innerHTML = '';
     const flow = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/new?goal=agent&step=1'), map: null, clusters: null } }); flushSync();
-    expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Settings', 'Agents']);
+    expect([...document.body.querySelectorAll('.crumb a, nav[aria-label="Breadcrumb"] a')].map((a) => a.textContent)).toEqual(['Build', 'The platform', 'Agent access']);
     unmount(flow);
   });
 
   it('draws Settings from the newest settings declaration: its version, its values, its history, read-only without settingsWrite', async () => {
     location.hash = '#/settings';
     const tab = (t: string, extra = {}) => mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/' + t), inst: null, audit: null, clusters: ['hub'], decl: declOf(false), ...extra } });
+    // a part of The platform (W5 P2, D13): the same editor over the groups of its home
+    const part = (t: string) => mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/build/path/' + t), ...asPart('platform/' + t, { inst: null, audit: null, clusters: ['hub'], decl: declOf(false) }) } });
     const b = document.body;
-    // the tabs (#600 M16 phase 11): one page, five tabs, each holding its own groups; the version is one chip in the header
+    // the tabs (W5 P2, D13): one page, four tabs, each holding its own groups; the version is one chip in the header
     let app = tab('people'); flushSync();
-    expect([...b.querySelectorAll('nav.tabs a')].map((a) => a.textContent)).toEqual(['People and access', 'Agents', 'Connections', 'Safety rules', 'Advanced']);
-    expect(b.querySelector('.ph .n')!.textContent).toBe('Who can do what, and how Pacto connects.');
+    expect([...b.querySelectorAll('nav.tabs a')].map((a) => a.textContent)).toEqual(['People', 'Registry and signing', 'Emergency access', 'Chart values']);
+    expect(b.querySelector('.ph .n')!.textContent).toBe("The installation's own facts.");
     expect(b.querySelector('.selfm summary')!.getAttribute('title')).toContain('Version 2');
     expect([...b.querySelectorAll('.set-g[data-sg]')].map((d) => d.getAttribute('data-sg'))).toEqual(['identity', 'owners']);
-    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings by group, more under Advanced > Every chart value');
+    expect(b.querySelector('#set-qn')!.textContent).toBe('Settings by group, more under Chart values > Every chart value');
     // Find searches every tab
     const qi = b.querySelector<HTMLInputElement>('#set-q')!; qi.value = 'leader election'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('#set-qn')!.textContent).toBe('Settings that match on every tab are listed below');
@@ -381,7 +386,7 @@ describe('the arrives-with routes (M10)', () => {
     qi.value = 'kernelEvidence.staleness'; qi.dispatchEvent(new Event('input')); flushSync();
     expect(b.querySelector('[data-skey="controller.kernelEvidence.staleness"]'), 'Every chart value answers the search').not.toBeNull();
     unmount(app);
-    app = tab('advanced'); flushSync();
+    app = tab('chart'); flushSync();
     expect([...b.querySelectorAll('.set-g[data-sg]:not([data-sg="all"])')].map((d) => d.getAttribute('data-sg'))).toEqual(['profile', 'delivery', 'advanced']);
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('2');
     expect(b.querySelector('[data-skey="replicaCount"] .set-meta')!.textContent).toContain('declared');
@@ -399,7 +404,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(b.querySelector('.selfm')!.textContent).toContain('version 2 is current');
     expect(b.querySelector('.selfm .xu-d > summary')?.textContent).toBe('Expose the dashboard');
     unmount(app);
-    app = tab('agents'); flushSync();
+    app = part('agents'); flushSync();
     expect(b.querySelector('[data-skey="dashboard.mcp.enabled"] .set-meta')!.textContent).toContain('chart default');
     expect(b.querySelector('#set-agents')!.textContent).toContain('No agent access is published');
     unmount(app);
@@ -407,29 +412,32 @@ describe('the arrives-with routes (M10)', () => {
     // the accepted risks listed are the served security.exceptions rows (RC12), each carrying its signer and expiry
     const { serveFacts: serveRisks, settle: settleRisks } = await import('../facts.testkit.ts');
     serveRisks({ 'security.exceptions': { total: 1, known: true, rows: ['service=payments-service&id=CVE-1&version=2.2.0&signer=alice%40acme.io&expires=2026-12-30T00%3A00%3A00Z&reason=no+fix+yet'], unit: 'exception' } });
-    app = tab('safety'); flushSync();
+    app = part('safety'); flushSync();
     await settleRisks();
-    expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
-    expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');
+    expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]'), 'the emergency-access switch stays in Settings').toBeNull();
     expect(b.querySelector('#set-risks li')!.textContent).toContain('accepted by alice@acme.io until 2026-12-30');
     unmount(app);
-    app = tab('connections'); flushSync();
-    // Integrations turns Pacto's reads on and sends the connection itself to Data sources; no Backstage URL or token row (P2)
-    expect(b.querySelector('details[data-sg="integrations"] .set-own a')!.getAttribute('href')).toBe('#/sources');
+    app = tab('emergency'); flushSync();
+    expect(b.querySelector('[data-skey="delivery.breakGlass.enabled"]')).not.toBeNull();
+    expect(b.querySelector('#breakglass')!.textContent).toContain('requested on a Stage');
+    unmount(app);
+    app = tab('registry'); flushSync();
+    // the read switches sit with the data sources (D13); no Backstage URL or token row (P2)
+    expect(b.querySelector('details[data-sg="integrations"]')).toBeNull();
     expect(b.querySelector('[data-skey="dashboard.backstage.url"]')).toBeNull();
     unmount(app);
     // an old ?open= address opens the tab that holds it
-    app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings?open=integrations'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
-    expect(b.querySelector('nav.tabs a[aria-current="page"]')!.textContent).toBe('Connections');
+    app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings?open=breakglass'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    expect(b.querySelector('nav.tabs a[aria-current="page"]')!.textContent).toBe('Emergency access');
     unmount(app);
     // Advanced has no Form | Code switch of its own: the header's Code is the one Code entry, and it shows the settings YAML
-    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
+    const code = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/chart'), inst: null, audit: null, clusters: null, decl: declOf(false) } }); flushSync();
     expect(b.querySelector('[data-fc], .fc-code')).toBeNull();
     b.querySelector<HTMLButtonElement>('.ph .code-btn')!.click();
     expect(ui.dialog).toMatchObject({ kind: 'code' });
     expect((ui.dialog as { code: { files: { name: string; text: string }[] } }).code.files[0]).toMatchObject({ name: 'settings.yaml', text: expect.stringContaining('replicaCount: 2') });
     ui.dialog = null; unmount(code);
-    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
+    const none = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/chart'), inst: null, audit: null, clusters: null, decl: { schema: SCHEMA, history: [], write: false, agents: null } } }); flushSync();
     expect(b.querySelector('.selfm summary')!.getAttribute('title')).toContain('Settings not published yet');
     expect(b.querySelector('[data-skey="replicaCount"] .set-ro')!.textContent).toBe('unknown: Pacto could not read it from the installation');
     unmount(none); document.body.innerHTML = '';
@@ -443,7 +451,7 @@ describe('the arrives-with routes (M10)', () => {
     api.blockGet.mockResolvedValue({ inputSchema: SCHEMA });
     api.blockList.mockResolvedValue({ blocks: HIST, hidden: 0, pinned: false });
     api.capabilities.mockResolvedValue({ settingsWrite: true });
-    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/advanced'), inst: null, audit: null, clusters: null, decl: declOf(true) } }); flushSync();
+    const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at('#/settings/chart'), inst: null, audit: null, clusters: null, decl: declOf(true) } }); flushSync();
     const b = document.body;
     expect(b.querySelector('details[data-sg="profile"] select')).not.toBeNull();
     const n = b.querySelector<HTMLInputElement>('[data-skey="replicaCount"] input[type=number]')!;
@@ -476,9 +484,9 @@ describe('the arrives-with routes (M10)', () => {
     const { serveFacts: serveGated, settle: settleGated } = await import('../facts.testkit.ts');
     const drawn = async (hash: string, data: object = {}) => { const app = mount(AreaPage, { target: document.body, props: { pages, derive, route: at(hash), ...data } }); flushSync(); await settleGated(); const h = document.body.innerHTML; unmount(app); document.body.innerHTML = ''; return h; };
     serveGated({});
-    expect(await drawn('#/settings/safety')).toContain('Pacto cannot tell the environments a vulnerability gate guards');
+    expect(await drawn('#/build/path/safety', asPart('platform/safety', {}))).toContain('Pacto cannot tell the environments a vulnerability gate guards');
     serveGated({ 'settings.gated': { total: 1, known: true, rows: ['prod'], unit: 'environment' } });
-    expect(await drawn('#/settings/safety', { gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: 'r' }] })).toContain('Into prod');
+    expect(await drawn('#/build/path/safety', asPart('platform/safety', { gates: [{ into: 'prod', th: { severity: 'critical', maxScanAge: '168h' }, rule: 'r' }] }))).toContain('Into prod');
     expect(draw('#/vulnerabilities/CVE-1', { adv: { query: 'CVE-1', asOf: '', completeness: 'complete', items: [], total: 0, summary: { affected: 0, notAffected: 0, underInvestigation: 0, unknown: 2, notFound: 3 } } })).toContain('No signed SBOM carries it');
     expect(draw('#/repositories/github.com/o/r', { repo: null })).toContain('No repository named <bdi>github.com/o/r</bdi>');
     const adv = { query: 'CVE-1', asOf: '2026-12-01T00:00:00Z', completeness: 'complete', total: 2, summary: { affected: 1, notAffected: 1, underInvestigation: 0, unknown: 0, notFound: 0, services: 1, owners: 1, consumers: 0 }, items: [
@@ -509,7 +517,7 @@ describe('the arrives-with routes (M10)', () => {
     expect(repo).not.toContain('shown in the README');
     // the CI step is one instruction shared with Home, and CI publisher trust is linked by its own name (P12)
     expect(repo).toContain(CI_STEP_SAID); expect(repo).not.toMatch(/<p[^>]*>[^<]*pacto ci init/);
-    expect(repo).toContain('href="#/sources/connect?kind=ci&amp;step=2"');
+    expect(repo).toContain('href="#/build/path/sources/connect?kind=ci&amp;step=2"');
     expect(repo).toContain('&lt;b&gt;x&lt;/b&gt;');
     expect(repo).not.toContain('data-arrives');
     expect(draw('#/build/new?goal=agent&step=2', { map: null })).not.toContain('data-arrives');
@@ -968,7 +976,7 @@ describe('the arrives-with routes (M10)', () => {
     flushSync();
     expect(document.body.querySelector('[data-bk-import="adapter"] [data-icopen="adapter"]')).not.toBeNull();
     expect(document.body.querySelector('[data-bk-import="catalog"] [data-catopen]')).not.toBeNull();
-    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/sources?focus=src:crossplane&install=1');
+    expect(document.body.querySelector('[data-bk-import="producer"] a')?.getAttribute('href')).toBe('#/build/path/sources?focus=src:crossplane&install=1');
     expect([...document.body.querySelectorAll('[data-bk-ref-kind]')].map((x) => x.getAttribute('data-bk-ref-kind'))).toEqual(['interface', 'adapter', 'producer', 'catalog']);
     // cold test 11 C24: Interfaces and adapters lists each interface with what builds it and what uses it
     expect(document.body.querySelector('[data-bk-iface="queue"]')?.textContent).toContain('no adapter builds it yet · used by no offering yet');

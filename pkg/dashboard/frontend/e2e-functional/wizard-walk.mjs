@@ -10,8 +10,8 @@ const BASE = `${ENV.PAGE}?live=0`;
 // platform): anyone else sees Publish disabled with that reason
 const PAT = '&as=pat';
 const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a choice, not a primary), done test
-  ['data source connect', '#/sources/connect?step=1', null, '#app a.dcard.pick'],
-  ['add cluster', '&as=pat#/sources/add-cluster', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label^="Join "]'], /* the first action is a choice: join a cluster Pacto found */
+  ['data source connect', '#/build/path/sources/connect?step=1', null, '#app a.dcard.pick'],
+  ['add cluster', '&as=pat#/build/path/clusters/add', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label^="Join "]'], /* the first action is a choice: join a cluster Pacto found */
   ['offering create (claim)', '#/offerings/postgresql/create?step=1&svc=invoices', null, null],
   ['offering from a Composition found', '#/build/new?goal=offer&step=1', null, async (p) => { await p.click('[data-cfpick="xrd|s3-bucket"]'); }],
   ['offering with a producer built in Pacto', '#/build/new?goal=offer&step=1', null, async (p) => { await p.click('[data-cftab="own"]'); await p.waitForTimeout(250); await p.click('[data-cfownmode="build"]'); await p.waitForTimeout(300);
@@ -27,8 +27,8 @@ const W = [ // name, start, seed (sessionStorage pacto-scratch), first click (a 
 const { real } = await import('./names.mjs');
 const pick = (tab, id) => async (p) => { await p.click(`[data-cftab="${tab}"]`); await p.locator(`[data-cfpick="${id}"]`).first().click(); };
 if (ENV.REAL) W.splice(0, W.length,
-  ['data source connect', PAT + '#/sources/connect?step=1', null, '#app a.dcard.pick'],
-  ['add cluster', PAT + '#/sources/add-cluster', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label^="Join "]'],
+  ['data source connect', PAT + '#/build/path/sources/connect?step=1', null, '#app a.dcard.pick'],
+  ['add cluster', PAT + '#/build/path/clusters/add', null, /* team platform adds a cluster (flow audit C1) */ '#app a.btn[aria-label^="Join "]'],
   // an offering's Request opens the service builder with the offering to add, which the UC-SERVICE-BUILD journeys walk
   ['offering wrapping a running release', '#/build/new?goal=offer&step=1', null, pick('found', 'run|postgres-legacy')],
   // every starter offering is in the demo's catalog already (NameTaken): a new offering is built from the starter queue interface

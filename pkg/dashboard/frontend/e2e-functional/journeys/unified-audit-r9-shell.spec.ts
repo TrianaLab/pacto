@@ -6,7 +6,7 @@ import { test, expect, open, view, settled } from './lib';
 test('[UC-SETTINGS] edge: R8-09 the old autonomy tab lands where what each agent may do is changed', async ({ page }) => {
   await page.goto('?live=0#/delivery/autonomy');
   await settled(page);
-  await expect(page).toHaveURL(/#\/settings\/agents/);
+  await expect(page).toHaveURL(/#\/build\/path\/agents/);
   await expect(view(page)).toContainText('what each agent may do');
 });
 

@@ -1033,7 +1033,7 @@ routes:
       - Previous page
       - Next page
   - id: sources
-    dashboard: '#/sources'
+    dashboard: '#/build/path/sources'
     landmarks:
       - id: title
         heading: h1
@@ -1073,8 +1073,8 @@ routes:
       - Join …
       - hub-eu-westcontrol plane
   - id: sources-connect
-    # flow audit C2: ?connect=1 opens the one connect page (#/sources/connect?step=1), never a second drawer
-    dashboard: '#/sources?connect=1'
+    # flow audit C2: ?connect=1 opens the one connect page (#/build/path/sources/connect?step=1), never a second drawer
+    dashboard: '#/build/path/sources/connect?step=1'
     landmarks:
       - id: title
         heading: h1
@@ -1085,7 +1085,7 @@ routes:
     actions:
       - Ask an agent
   - id: source
-    dashboard: '#/sources/k8s-production-mesh'
+    dashboard: '#/build/path/sources/k8s-production-mesh'
     landmarks:
       - id: title
         heading: h1

@@ -68,7 +68,7 @@ describe('Home', () => {
       show(mapAnswer('s1', {} as never), attention());
       const a = document.querySelector<HTMLAnchorElement>('[data-src-tally]')!;
       expect(a.textContent).toBe('Some data sources did not answer');
-      expect(a.getAttribute('href')).toBe('#/sources');
+      expect(a.getAttribute('href')).toBe('#/build/path/sources');
     } finally { frame.sources = null; }
   });
 
@@ -209,7 +209,7 @@ describe('Home', () => {
     const tally = { attested: 1, inferred: 1, byCaller: { old: 1, workflow: 0, none: 1, unknown: 0 }, byPlan: { blocked: 1, clear: 0, none: 1, unknown: 0, unverified: 0 } };
     const row = (label: string, caller: string, state: string) => ({ kind: 'repository', key: label, label, href: '', repositoryFacts: { caller, plan: { state }, servicesTotal: 2, owners: ['team:payments'], services: [], provenance: 'attested', callerReason: '' } });
     vi.spyOn(api, 'fleetEntities').mockResolvedValue({ total: 2, entities: [row('github.com/o/a', 'old', 'blocked'), row('github.com/o/b', 'none', 'none')], aggregate: { repositories: tally }, meta: meta('complete') } as never);
-    let r = mount(SrcRepos, { target: document.body, props: { hash: '#/sources/repositories' } });
+    let r = mount(SrcRepos, { target: document.body, props: { hash: '#/build/path/sources/repositories' } });
     await settle();
     const f = document.querySelector('#src-repos')!;
     expect(f.textContent).toMatch(/2 repositories: 0 run Pacto in CI from their own workflow, 1 use the retired pacto-actions, no CI run for 1 repository with a pacto.yaml/);
@@ -217,7 +217,7 @@ describe('Home', () => {
     expect(f.querySelector('.plist li:nth-child(2)')?.textContent).toMatch(/No CI run.*2 services · payments/);
     unmount(r); document.body.innerHTML = ''; resetCore();
     vi.spyOn(api, 'fleetEntities').mockRejectedValue(new Error('down'));
-    r = mount(SrcRepos, { target: document.body, props: { hash: '#/sources/repositories' } });
+    r = mount(SrcRepos, { target: document.body, props: { hash: '#/build/path/sources/repositories' } });
     await new Promise((ok) => setTimeout(ok, 0)); flushSync();
     expect(document.querySelector('#src-repos')?.textContent).toMatch(/Pacto could not read the repositories/);
     unmount(r); document.body.innerHTML = '';
@@ -375,7 +375,7 @@ describe('Home', () => {
     expect(links['Impact of a change']).toBe('#/externals/stripe/changes');
     expect(links['Decide in Delivery']).toBe('#/delivery');
     expect(links['Review']).toBe('#/build/catalog?open=bring-in');
-    expect(links['Approve']).toBe('#/sources/add-cluster?cl=ap-dev');
+    expect(links['Approve']).toBe('#/build/path/clusters/add?cl=ap-dev');
     expect(document.querySelector('#below details.md > summary')?.textContent).toBe('More details');
     // the security lens lists only the services whose running revision carries an open advisory: none read is none
     expect(document.querySelectorAll('#ov-needs li.prob-row').length).toBe(0);

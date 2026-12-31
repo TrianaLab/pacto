@@ -13,7 +13,7 @@ const LAYOUTS = [...WIDTHS, { width: 1280, height: 800 }].flatMap((v) => (['ligh
 const PAGES = [
   '#/services/payments-reconciler', '#/services/payments-service', '#/services/api-gateway', '#/services/orders-service', '#/services/payments-reconciler/contract', '#/services/payments-reconciler/v/2.0.0', '#/stages/payments/prod',
   '#/offerings/postgresql', '#/golden-paths/http-service', '#/domains/payments', '#/clusters/eu-prod', '#/externals/stripe',
-  '#/vulnerabilities/CVE-2026-48213', '#/sources/k8s-production-mesh', '#/people/james.wilson',
+  '#/vulnerabilities/CVE-2026-48213', '#/build/path/sources/k8s-production-mesh', '#/people/james.wilson',
 ];
 // a target or repository address has more than one segment: the copy keeps those pages 2D
 const FLAT = ['#/targets/5b0c6c3e-7f1a-4c55-9d1e-2b8a4e6f0a11/prod/Deployment/orders-service', '#/repositories/github.com/trianalab/orders-service', '#/owners/payments', '#/services/payments-reconciler/changes'];

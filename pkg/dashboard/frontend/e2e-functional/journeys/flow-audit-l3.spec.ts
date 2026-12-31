@@ -27,12 +27,12 @@ test.describe('flow audit L3', () => {
   });
 
   test('[UC-CONNECT-SOURCE] edge: the old ?connect=1 address opens Connect a data source (C2)', async ({ page }) => {
-    await open(page, '#/sources?connect=1');
-    await expect(page).toHaveURL(/#\/sources\/connect\?step=1/);
+    await open(page, '#/build/path/sources?connect=1');
+    await expect(page).toHaveURL(/#\/build\/path\/sources\/connect\?step=1/);
   });
 
   test('[UC-ADD-CLUSTER] edge: the typed name changes the command at once, Copy copies it and the progress line names the cluster (C14)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?cl=eu-west', { as: 'pat' });
+    await open(page, '#/build/path/clusters/add?cl=eu-west', { as: 'pat' });
     await expect(view(page).locator('.join-st')).toContainText('eu-west');
     // a name the fleet does not hold yet (ap-dev already waits for approval in the demo, so it draws no install, R6-27)
     await view(page).locator('[data-f="nm"]').fill('ap-qa');

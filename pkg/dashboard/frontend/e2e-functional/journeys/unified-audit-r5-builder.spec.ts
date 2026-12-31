@@ -38,7 +38,7 @@ test.describe('unified audit round 5: builder doors, declare, levels and drawing
 
   test('[UC-ADD-CLUSTER] edge: R5-26 the producer goal opens Add a cluster; a level stepped down from the builder trails the path taken', async ({ page }) => {
     await open(page, '#/build?goal=producer');
-    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+    await expect(page).toHaveURL(/#\/build\/path\/clusters\/add/);
     await open(page, '#/build/offer/postgresql?tab=built&back=%23%2Fservices%2Fpayments-webhooks%3Fedit%3D1&from=payments-webhooks');
     const crumb = view(page).locator('.crumb').first();
     await expect(crumb).toContainText('payments-webhooks');

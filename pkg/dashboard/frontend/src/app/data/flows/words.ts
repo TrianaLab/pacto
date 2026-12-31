@@ -38,5 +38,5 @@ export const EMPTY_LINE = {
   created: 'No service was created from it yet that you can see: Start from it creates the first.',
   noMatch: 'Nothing found matches what you typed. Clear it, or pick "Not listed?" to name it yourself.',
 } as const;
-// AGENTS_HREF (R8-22, RC64): the one home of agent access, Settings › Agents; a Stage's autonomy links here (lane ax)
-export const AGENTS_HREF = hrefFor('/settings/agents');
+// AGENTS_HREF (R8-22, RC64): the one home of agent access, Build › The platform › Agent access (W5 P2, D13); a Stage's autonomy links here (lane ax)
+export const AGENTS_HREF = hrefFor('/build/path/agents');

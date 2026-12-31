@@ -5,7 +5,7 @@ import { test, expect, open, view, settled, LIVE } from './lib';
 test.describe('UC-HOME', () => {
   test('[UC-CONNECT-SOURCE] edge: W05 Connect\'s Read as writes its own key, never the identity, and the person stays', async ({ page }) => {
     test.skip(LIVE, 'the identity switch and the demo people are the browser demo’s');
-    await page.goto('?live=0#/sources/connect?kind=ci&step=2');
+    await page.goto('?live=0#/build/path/sources/connect?kind=ci&step=2');
     await settled(page);
     const read = view(page).locator('select[data-f="auth"]');
     if (await read.count()) {
@@ -29,11 +29,11 @@ test.describe('UC-HOME', () => {
   });
 
   test('[UC-ADD-CLUSTER] edge: W05 a name that arrives by address replaces the one typed', async ({ page }) => {
-    await open(page, '#/sources/add-cluster');
+    await open(page, '#/build/path/clusters/add');
     const nm = view(page).locator('input[data-f="nm"]');
     await expect(nm).toBeVisible({ timeout: 15_000 });
     await nm.fill('typed-name');
-    await page.evaluate(() => { location.hash = '#/sources/add-cluster?nm=from-address'; });
+    await page.evaluate(() => { location.hash = '#/build/path/clusters/add?nm=from-address'; });
     await expect(nm).toHaveValue('from-address', { timeout: 10_000 });
   });
 });

@@ -102,7 +102,7 @@ describe('boot.js identity', () => {
     return run(`var storyMode = false; ${sel}; [as, window.__pactoAsIgnored || '']`, { search: '', hash });
   };
   it.each([
-    ['#/sources/connect?as=static', ['alice', 'static']],
+    ['#/build/path/sources/connect?as=static', ['alice', 'static']],
     ['#/?as=pay-agent', ['pay-agent', '']],
     ['#/settings?as=viewer', ['alice', 'viewer']],
   ])('%s', (hash, want) => expect(pick(hash)).toEqual(want));

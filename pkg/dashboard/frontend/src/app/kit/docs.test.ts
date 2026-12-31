@@ -37,7 +37,7 @@ describe('docs links', () => {
     expect(docsFor('#/nowhere').page).toBe('impact-what-if.md');
     // R5-30: a create flow's Learn more is the docs of what it creates
     expect(docsFor('#/build/new?goal=agent&step=3')).toMatchObject({ page: 'mcp-integration.md', anchor: 'agents-propose-people-decide' });
-    expect(docsFor('#/settings/agents').page).toBe('mcp-integration.md');
+    expect(docsFor('#/build/path/agents').page).toBe('mcp-integration.md');
     expect(docsFor('#/build/new?goal=golden-path&step=1')).toBe(GOLDEN_PATH);
     expect(docsFor('#/build/new?goal=offer&step=1')).toBe(LEVELS.offering);
     expect(docsHref(LEVELS.adapter, '4.6.1')).toBe('https://pacto.run/4.6.1/offer-to-teams/#adapter');

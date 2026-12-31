@@ -15,7 +15,7 @@ jobs.push(...[[1440, 900], [390, 844]].map(([w, h]) => (async () => { /* every b
   const p = await (await (async () => { const c = await b.newContext({ viewport: { width: w, height: h } }); await memServe(c); return c; })()).newPage();
   await p.goto(BASE + '#/?scope=fleet'); await ENV.booted(p, 60000); await p.waitForTimeout(900); // a loaded runner boots the engine for longer
   const btn = p.locator('.view.on [data-createm]').first(); out.push(`${w} overview: visible=${await btn.isVisible()}`); await openCreate(p, '.view.on'); await p.waitForTimeout(500); out.push(`${w} overview Create ▾ The catalog -> the catalog: ${await isStart(p, '#/build/catalog')}`);
-  for (const r of ['#/?scope=me', '#/services/invoices', '#/delivery', '#/metrics', '#/sources']) {
+  for (const r of ['#/?scope=me', '#/services/invoices', '#/delivery', '#/metrics', '#/build/path/sources']) {
     await p.goto(BASE + '&n=' + Math.random() + r); await ENV.booted(p, 60000); await p.waitForTimeout(700);
     if (w < 1000) { await p.click('#menu-btn'); await p.waitForTimeout(200); }
     await p.click('.side a[data-route=build]'); await p.waitForSelector('#app [data-bk-door]', { timeout: 15000 }).catch(() => {});

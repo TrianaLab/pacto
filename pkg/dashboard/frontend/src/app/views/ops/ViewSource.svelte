@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { DOOR_TITLE } from '../../kit/doors.ts';
 import { sourceTone } from '../../data/facts.ts';
   import { sourceAnswers, feedsTone } from '../../data/sources.ts';
   import NotFound from '../../kit/NotFound.svelte';
@@ -47,9 +48,9 @@ import { sourceTone } from '../../data/facts.ts';
   const anyQ = (k: string) => { void route; return !!q().get(k); };
 </script>
 
-{#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/sources']} />
+{#if !s}<NotFound kind="Data source" name={id} back={['Data sources', '#/build/path/sources']} />
 {:else}
-  <Crumb parts={[['Data sources', '#/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM} {dels} verdict={tone === 'ok' ? 'Pacto reads it.' : tone === 'warn' ? 'Pacto reads only part of it.' : 'Pacto cannot read it now, so what it reports may be out of date.'}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}<EntCause kind="source" keys={[id]} />{/snippet}{#snippet primary()}{#if editHref}<a class="btn primary" data-srcedit="1" href={editHref}>Edit</a>{/if}{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
+  <Crumb parts={[[DOOR_TITLE.platform, '#/build/path'], ['Data sources', '#/build/path/sources'], [id]]} /><PageHeader title={id} asOf={src?.providers?.meta.asOf} code={sourceCode(s)} owner={PLATFORM} {dels} verdict={tone === 'ok' ? 'Pacto reads it.' : tone === 'warn' ? 'Pacto reads only part of it.' : 'Pacto cannot read it now, so what it reports may be out of date.'}>{#snippet status()}<Sw status={tone} word={s.status} />{/snippet}{#snippet sub()}{s.kind}{/snippet}{#snippet actions()}<EntCause kind="source" keys={[id]} />{/snippet}{#snippet primary()}{#if editHref}<a class="btn primary" data-srcedit="1" href={editHref}>Edit</a>{/if}{/snippet}</PageHeader><p class="purpose">Where this knowledge comes from.</p>
   <Fig question="What does this source tell Pacto?" answer="What it reads from on the left and the revisions it feeds on the right.{!sourceAnswers(s) ? ' Partial: a missing result from it means unknown.' : ''}">
     <Focus spec={{ center: { label: id, sub: s.kind, tone, ent: 'src:' + id }, lt: 'Reads from', rt: 'Feeds', left, right: [{ label: 'revisions', sub: 'evidence about them', tone: feedsTone(s.revisionCount), href: `#/services?ctx=src:${encodeURIComponent(id)}`, edge: { label: 'feeds' } }, ...(s.targetCount ? [{ label: `${fmt(s.targetCount)} targets`, sub: 'where they run', tone: 'ok', edge: { label: 'feeds' } }] : [])] }} />
   </Fig>
@@ -58,5 +59,5 @@ import { sourceTone } from '../../data/facts.ts';
     {#if listsNs}<Fold id="src-ns" open={anyQ('nsp')} title="Namespaces">{#snippet summary()}<FactFig f={NS} /> you may see{/snippet}<FactList k="source.namespaces" at={{ object: id }} per={30} page="nsp" label="the namespaces {id} read">{#snippet row(r)}<li><span class="k">{rowText(r)}</span><span></span><span></span><span></span></li>{/snippet}</FactList>{#if NS.state === 'known' && (s.namespacesTotal ?? 0) > NS.total}<p class="more">More namespaces it read are outside your view.</p>{/if}</Fold>{/if}
     <Fold id="src-lim" title="What Pacto cannot see">{#snippet summary()}{lims.length ? 'what it cannot see, listed below' : 'none'}{/snippet}{#if lims.length}<ul class="rows">{#each lims as l, i (l.code + i)}<li><span class="t1 mono">{l.code}</span><span class="s">{l.message}</span></li>{/each}</ul>{:else if sourceAnswers(s)}<p class="more">This source reports full coverage.</p>{:else}<p class="more">It reports no limitation, but it is {s.status}: a missing result from it means unknown.</p>{/if}</Fold>
   </div>
-  <AuditSection page={aud} objs={[id]} ref={id} home="#/sources/{encodeURIComponent(id)}" />
+  <AuditSection page={aud} objs={[id]} ref={id} home="#/build/path/sources/{encodeURIComponent(id)}" />
 {/if}

@@ -28,7 +28,7 @@ describe('drafts not sent yet are listed on their object (R8-06)', () => {
   });
   it('a page lists its own drafts and names the rest elsewhere (two Settings tabs never both list one draft)', () => {
     const l = { drafts: [{ id: 'a', kind: 'settings', name: 'x' }, { id: 'b', kind: 'agent-access', name: 'y' }] } as never;
-    for (const page of ['#/settings', '#/settings/agents']) {
+    for (const page of ['#/settings', '#/build/path/agents']) {
       const at = pendingAt(l, { page })!;
       expect([at.rows.length, at.elsewhere.length]).toEqual([1, 1]);
     }
@@ -40,7 +40,7 @@ describe('drafts not sent yet are listed on their object (R8-06)', () => {
     const draftIn = (d: { kind: string; name?: string }, o: string) => (o.includes('/') ? `${d.kind}/${d.name}` === o : o.startsWith('!') ? !d.name || !o.slice(1).split(',').includes(d.kind) : o.split(',').includes(d.kind));
     const kinds = ['service', 'offering', 'golden-path', 'interface', 'adapter', 'settings', 'agent-access', 'source', 'gate', 'ladder', 'placement'];
     const ds = kinds.flatMap((kind) => [{ kind, name: 'x' }]);
-    for (const w of [{ build: true }, { page: '#/settings' }, { page: '#/settings/agents' }, { page: '#/sources' }, ...ds.map((d) => ({ kind: d.kind, name: d.name }))])
+    for (const w of [{ build: true }, { page: '#/settings' }, { page: '#/build/path/agents' }, { page: '#/build/path/sources' }, ...ds.map((d) => ({ kind: d.kind, name: d.name }))])
       for (const d of ds) expect(draftIn(d, draftObject(w)), `${JSON.stringify(w)} ${d.kind}`).toBe(listsOn(d, w));
   });
 });

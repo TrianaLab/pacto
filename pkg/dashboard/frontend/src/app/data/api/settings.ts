@@ -10,7 +10,10 @@ import { fieldsOf, show, type Field, type Group, type Schema, type Values } from
 type Installation = components['schemas']['Fleet.Installation'];
 export type BlockView = components['schemas']['BlockView'];
 export type SetItem = { key: string; label: string; help: string; options?: string[]; labels?: Record<string, string>; unit?: string; secret?: boolean; unset?: string; dur?: boolean };
-export type SetGroup = { k: string; t: string; q: string; own?: { text: string; href: string; link: string }; items: SetItem[] };
+// home (W5 P2, #706 D13): the one place a group's keys are edited: Settings keeps the installation's own facts, and a
+// platform object's switches sit with it on Build > The platform (settings.homes.test.ts holds every key to one home)
+export type SetHome = 'settings' | 'platform/sources' | 'platform/agents' | 'platform/safety';
+export type SetGroup = { k: string; t: string; q: string; home: SetHome; own?: { text: string; href: string; link: string }; items: SetItem[] };
 export type SetValue = { v: unknown; tip: string; src: string };
 // unread (R14-13, RC60): the reads that failed, in words, so a failed read reads as a failure (Try again), never as
 // "not published yet" or "View only"
@@ -19,44 +22,50 @@ export type SetDecl = { schema: Schema | null; history: BlockView[]; write: bool
 // The groups over the chart's own keys. A setting whose key the chart does not carry (vulnerability
 // thresholds, registry retention, request limits, log level) has no row: it arrives with the chart key that holds it.
 export const SETG: SetGroup[] = [
-  { k: 'profile', t: 'Pacto mode', q: 'How much Pacto does', items: [
+  { k: 'profile', home: 'settings', t: 'Pacto mode', q: 'How much Pacto does', items: [
     { key: 'profile', label: 'Pacto mode', help: 'observe reads and checks; govern also gates promotions and checks conformance, and you apply the snippets it writes; platform also applies: Pacto serves offerings and golden paths and installs producers.', options: ['observe', 'govern', 'platform'] },
     { key: 'scope', label: 'Scope', help: 'Whole cluster reads every namespace; One namespace runs with no cluster-wide permissions (what used to be hardened).', labels: { cluster: 'Whole cluster', namespace: 'One namespace' } }] },
-  { k: 'oci', t: 'Registries and OCI', q: 'Where state lives and how it is signed', items: [
+  { k: 'oci', home: 'settings', t: 'Registries and OCI', q: 'Where state lives and how it is signed', items: [
     { key: 'registry', label: 'Registry', help: 'Every contract, record, block and this settings declaration is an OCI artifact here.' },
     { key: 'delivery.recorder.signing.keyless.enabled', label: 'Keyless signing', help: 'Sign records with the signer\'s OIDC identity instead of a stored key.' },
     { key: 'declare.trustedRoot', label: 'Trusted root', help: 'Which certificate authority and transparency log verify signatures.' }] },
-  { k: 'identity', t: 'Identity and trust', q: 'Who signs in and who may approve', items: [
+  { k: 'identity', home: 'settings', t: 'Identity and trust', q: 'Who signs in and who may approve', items: [
     { key: 'dashboard.auth.oidc.issuerURL', label: 'OIDC issuer', help: 'People and agents sign in through this issuer.' },
     { key: 'declare.defaultApprovers.bootstrap', label: 'Default approvers', help: 'Who approves when a service names no owner team yet.' }] },
-  { k: 'delivery', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/path', link: 'Edit them in Build › Path to production' }, items: [
+  { k: 'delivery', home: 'settings', t: 'Delivery', q: 'How changes reach production', own: { text: 'Environments, ladders and the gates on them (an impact gate or a readiness minimum before production) belong to the platform map, not to settings.', href: '#/build/path', link: 'Edit them in Build › Path to production' }, items: [
     { key: 'delivery.enabled', label: 'Delivery', help: 'Pacto promotes verified changes through the Stages you declare.' },
     { key: 'delivery.environments.enabled', label: 'Environments', help: 'Pacto reconciles the environments and ladders the platform map declares.' }] },
-  { k: 'security', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check in its gates and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [
+  { k: 'security', home: 'platform/safety', t: 'Security', q: 'What admission refuses and where the vulnerability gates sit', own: { text: 'Each Stage turns on its own vulnerability check in its gates and may only tighten the threshold and scan age set here.', href: '#/delivery', link: 'The gates on the Delivery map' }, items: [
     { key: 'vulnerabilities.severityThreshold', label: 'Vulnerability threshold', help: 'The lowest severity that refuses a promote on every Stage with a vulnerability check.' },
     { key: 'vulnerabilities.scanMaxAge', label: 'Oldest scan', help: 'How old a scan may be before the check waits for a person.', unset: 'not set: 7 days applies', dur: true },
     { key: 'delivery.admissionPolicies.enabled', label: 'Admission policies', help: 'The cluster refuses a workload change that skips its Stage.' },
-    { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' },
+    { key: 'delivery.admissionPolicies.allowUnguarded', label: 'Allow unguarded workloads', help: 'A workload no Stage guards is admitted; off refuses it.' }] },
+  // the emergency-access switch is installation-wide: it stays in Settings (D13); each grant is asked for on a Stage
+  { k: 'emergency', home: 'settings', t: 'Emergency access', q: 'Whether a Stage may hand over a role for a time', items: [
     { key: 'delivery.breakGlass.enabled', label: 'Emergency access', help: 'Makes emergency access available on a Stage (More > Emergency access). It grants nothing by itself: each grant is requested, approved by a person, time-boxed and recorded.' },
     { key: 'delivery.breakGlass.windowMinutes', label: 'Emergency access window', help: 'How long one emergency access grant lasts.', unit: 'min' }] },
-  { k: 'agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '', link: '' }, items: [
+  { k: 'agents', home: 'platform/agents', t: 'Agents and MCP', q: 'What agents may do', own: { text: 'What each agent may do is its agent access: the identities, tools and namespaces in one document per agent, listed above.', href: '', link: '' }, items: [
     { key: 'dashboard.mcp.enabled', label: 'MCP server', help: 'The dashboard serves MCP at /mcp with the same sign-in.' },
     { key: 'delivery.identities.agentGroups', label: 'Agent groups', help: 'The groups whose members Pacto treats as agents: they write drafts and a person signs.' }] },
   // Connecting a system (its endpoint and its credentials) is a data source; these switches only turn Pacto's own reads on
-  { k: 'integrations', t: 'Integrations', q: 'What Pacto builds on', own: { text: 'These switches turn Pacto\'s reads on. Connecting each system, its endpoint and its credentials, happens in Data sources.', href: '#/sources', link: 'Open in Data sources' }, items: [
+  { k: 'integrations', home: 'platform/sources', t: 'What Pacto reads', q: 'The systems Pacto builds on', own: { text: 'These switches turn Pacto\'s reads on; each system\'s endpoint and credentials are its data source above.', href: '', link: '' }, items: [
     { key: 'delivery.argocd.enabled', label: 'Argo CD', help: 'Read Applications; Stage placements can render as Applications. auto turns it on when Argo CD is installed.' },
     { key: 'delivery.flux.enabled', label: 'Flux', help: 'Read HelmReleases and Kustomizations; a Stage can drive one. auto turns it on when Flux is installed.' },
     { key: 'crossplane.offerings.enabled', label: 'Crossplane', help: 'Offerings render as claims; XRDs are found at install.' },
     { key: 'controller.cloudInventory', label: 'Cloud inventory', help: 'Read managed services from this cloud. Off: managed resources show Unknown.' }] },
-  { k: 'owners', t: 'Owner policy and badges', q: 'Ownership rules and what badges show', items: [
+  { k: 'owners', home: 'settings', t: 'Owner policy and badges', q: 'Ownership rules and what badges show', items: [
     { key: 'delivery.identities.requireOwnerTeam', label: 'Every service names an owner team', help: 'A promotion of a service with no owner team is refused.' },
     { key: 'dashboard.badges', label: 'Public badges', help: 'The owners and services whose repositories may show a status badge without sign-in, such as service:payments or team:payments.' }] },
-  { k: 'advanced', t: 'Runtime', q: 'Replicas, leader election and metrics', items: [
+  { k: 'advanced', home: 'settings', t: 'Runtime', q: 'Replicas, leader election and metrics', items: [
     { key: 'replicaCount', label: 'Operator replicas', help: 'One leads; the others wait.' },
     { key: 'leaderElection.enabled', label: 'Leader election', help: 'Needed when more than one operator replica runs.' },
     { key: 'metrics.enabled', label: 'Metrics', help: 'The operator serves Prometheus metrics.' }] },
 ];
 export const SETI = SETG.flatMap((g) => g.items);
+// homeOfKey: the address a settings key is edited at (its group's home); Find a setting and the palette land there
+export const SET_HOME_HREF: Record<SetHome, string> = { settings: '#/settings', 'platform/sources': '#/build/path/sources', 'platform/agents': '#/build/path/agents', 'platform/safety': '#/build/path/safety' };
+export const groupOfKey = (key: string) => SETG.find((g) => g.items.some((it) => it.key === key));
+export const homeOfKey = (key: string): string => { const g = groupOfKey(key); return g ? SET_HOME_HREF[g.home] : '#/settings'; };
 // setWords: everything a setting answers to (U16): its label, its key in words (breakGlass reads break glass) and its
 // help; setMatch is the one matcher the settings search and the palette read
 const keyWords = (k: string) => k.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[._-]+/g, ' ').toLowerCase();

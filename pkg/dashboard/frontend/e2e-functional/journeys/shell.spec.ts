@@ -16,7 +16,7 @@ const MISSING: [string, string][] = [
   ['Domain', '#/domains/no-such-e2e'], ['Person', '#/people/no-such-e2e'], ['Cluster', '#/clusters/no-such-e2e'],
   ['Target', '#/targets/no-such/prod/Deployment/no-such-e2e'], ['Stage', '#/stages/nope/prod'], ['Decision', '#/delivery/decisions/no-such-e2e'],
   ['Offering', '#/offerings/no-such-e2e'], ['Golden path', '#/golden-paths/no-such-e2e'], ['Repository', '#/repositories/nope'],
-  ['Repository', '#/repositories/github.com/nobody/no-such-e2e'], ['Data source', '#/sources/no-such-e2e'],
+  ['Repository', '#/repositories/github.com/nobody/no-such-e2e'], ['Data source', '#/build/path/sources/no-such-e2e'],
 ];
 
 test.describe('EntityPage shell', () => {

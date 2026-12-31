@@ -38,7 +38,7 @@ it('a review sent to another team offers no link to where it waits before it is 
   vi.spyOn(api, 'blockDraftAskPlan').mockResolvedValue({ kind: 'source', name: 'argocd-2', declarations: 'x: 1\n', intentDigest: 'sha256:s', after: { code: 'review', team: 'platform', text: 'Team platform reviews it in their Review: nothing changes until they publish it.' } } as never);
   const flow = createBlockFlow(() => [{ kind: 'source', name: 'argocd-2' } as never], { propose: () => 'platform' });
   const d = document.createElement('div'); document.body.append(d);
-  apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'source', name: 'argocd-2', home: '#/sources', edit, sentences: [{ text: 'Connect Argo CD as source argocd-2' }] } }));
+  apps.push(mount(ChangeFlow, { target: d, props: { flow, kind: 'source', name: 'argocd-2', home: '#/build/path/sources', edit, sentences: [{ text: 'Connect Argo CD as source argocd-2' }] } }));
   flushSync();
   d.querySelector<HTMLButtonElement>('[data-cf-review]')!.click(); await settle();
   expect(d.textContent).toContain('Team platform reviews it in their Review');

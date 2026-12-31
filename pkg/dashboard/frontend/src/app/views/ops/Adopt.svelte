@@ -45,7 +45,7 @@
     <div class="actions"><a class="btn primary" data-adfollow="1" href="#/delivery">Follow the release in Delivery</a><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {:else}
     <h2 tabindex="-1">{adopted ? 'Change the adoption step' : 'Adopt'} <span class="more">{kind}/{name}</span></h2>
-    <ChangeFlow {flow} kind="adoption" owner={PLATFORM} {name} home="#/sources?lens=touched" {sentences} edit={fields} blocked={validation([...sc.refused]).why} commit="Pacto publishes no adoption: a person commits these annotations in Git next to the object and the operator follows them." />
+    <ChangeFlow {flow} kind="adoption" owner={PLATFORM} {name} home="#/build/path/sources?lens=touched" {sentences} edit={fields} blocked={validation([...sc.refused]).why} commit="Pacto publishes no adoption: a person commits these annotations in Git next to the object and the operator follows them." />
     <details class="md"><summary>Code</summary><p class="more mono">{cli}</p></details>
     <div class="actions"><AgentPrompt {spec} /><button type="button" class="btn" data-dclose="1">Close</button></div>
   {/if}

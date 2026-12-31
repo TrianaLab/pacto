@@ -46,7 +46,7 @@ test.describe('cold test round 10, adapters and cloud accounts', () => {
     await dlg.locator('[data-sf-item="allowedAccounts"]').first().fill('123456789012');
     await dlg.locator('[data-cf-review]').click();
     await expect(dlg.locator('pre').first()).toContainText('allowedAccounts', { timeout: 30_000 });
-    await expect(view(page).locator('[data-identity-link]')).toHaveAttribute('href', '#/sources?focus=src:crossplane&offering=postgresql');
+    await expect(view(page).locator('[data-identity-link]')).toHaveAttribute('href', '#/build/path/sources?focus=src:crossplane&offering=postgresql');
   });
 
   test('[UC-OFFER-AUTHOR] edge: r10 C23 and r11 B5 who may not change the offering proposes each change instead, the reason in visible text', async ({ page }) => {

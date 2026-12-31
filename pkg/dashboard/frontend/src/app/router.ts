@@ -16,7 +16,8 @@ export type Route = { path: string; seg: string[]; query: URLSearchParams };
 // acts as, the scale, the demo switches) and the shell's (SHELL_KEYS), which keep one meaning on every page. urlkeys.test.ts
 // fails a view that reads a key its area does not declare here, and a declared key that is a host or shell key.
 const P = {
-  arrives: ['accept', 'add', 'adopt', 'badges', 'bind', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'lq', 'lv', 'mode', 'name', 'new', 'open', 'owner', 'page', 'preview', 'q', 'set', 'share', 'step', 'tab', 'through', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
+  // W5 P2 (#706 D13): the platform plane's parts (data sources, clusters) are Build pages, so their keys are this area's
+  arrives: ['accept', 'add', 'adopt', 'approve', 'auth', 'badges', 'bind', 'cl', 'combine', 'cpage', 'cve', 'declare', 'do', 'draft', 'edit', 'env', 'ep', 'exc', 'field', 'find', 'find-focus', 'focus', 'goal', 'gp', 'import', 'install', 'kind', 'lq', 'lv', 'mode', 'name', 'new', 'nm', 'offering', 'open', 'owner', 'page', 'preview', 'q', 'range', 'ref', 'rel', 'rf', 'rq', 'scl', 'scope', 'secret', 'set', 'share', 'sns', 'step', 'tab', 'through', 'to', 'try', 'upgrade', 'use', 'uses', 'via', 'view', 'why'],
   changes: ['a', 'b', 'ca', 'cb', 'compare', 'event', 'external', 'fb', 'fs', 'gx', 'hc', 'hl', 'hw', 'j', 'offering', 'proposal', 'rev', 'svc'],
   delivery: ['act', 'focus', 'ladder', 'op', 'page'],
   entity: ['accept', 'ask', 'cff', 'chg', 'compare', 'configuration', 'cpage', 'dep', 'dpage', 'dpf', 'drafts', 'edit', 'env', 'envf', 'focus', 'fpv', 'lcp', 'more', 'op', 'opi', 'opm', 'opq', 'page', 'sec', 'tab', 'tfg', 'tg', 'tgc', 'tgf', 'tq', 'ts'],
@@ -34,7 +35,7 @@ const SEG_AREA = {
   '': 'home', changes: 'changes', build: 'arrives', settings: 'arrives', vulnerabilities: 'arrives', repositories: 'arrives',
   offerings: 'offerings', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings',
   services: 'entity', targets: 'entity', externals: 'entity', teams: 'entity', people: 'entity', domains: 'entity', clusters: 'entity',
-  metrics: 'ops', audit: 'ops', sources: 'ops', delivery: 'delivery', stages: 'delivery',
+  metrics: 'ops', audit: 'ops', delivery: 'delivery', stages: 'delivery',
 } as const satisfies Record<string, keyof typeof P>;
 type ShellKey = 'drill' | 'dp' | 'show' | 'lens' | 'glossary' | 'from' | 'back';
 type AreaOf<T extends string> = T extends `/${'services' | 'externals'}/${string}/changes${string}` ? 'changes'
@@ -121,7 +122,7 @@ export const AREAS: Record<string, () => Promise<Area>> = {
   ...Object.fromEntries(['build', 'settings', 'vulnerabilities', 'repositories'].map((s) => [s, () => import('./views/arrives/index.ts')])),
   offerings: () => import('./views/offerings/index.ts'), 'golden-paths': () => import('./views/offerings/index.ts'), interfaces: () => import('./views/offerings/index.ts'), adapters: () => import('./views/offerings/index.ts'),
   ...Object.fromEntries(['services', 'targets', 'externals', 'teams', 'people', 'domains', 'clusters'].map((s) => [s, () => import('./views/entity/entity.ts')])),
-  metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'), sources: () => import('./views/ops/area.ts'),
+  metrics: () => import('./views/ops/area.ts'), audit: () => import('./views/ops/area.ts'),
   delivery: only(() => import('./views/delivery/ViewDelivery.svelte')),
   stages: only(() => import('./views/delivery/ViewStage.svelte')),
 };
@@ -139,14 +140,20 @@ export const REDIRECTS: [RegExp, string][] = [
   [/^\/graph(\/.*)?$/, '/'], [/^\/feed\/?$/, '/audit'], [/^\/(welcome|me)\/?$/, '/'], [/^\/glossary\/?$/, '/?glossary=1'],
   [/^\/vulnerabilities\/?$/, '/?show=all&lens=security'], [/^\/golden-paths\/?$/, '/offerings?tab=start'],
   [/^\/(interfaces|adapters)\/?$/, '/build/catalog'], [/^\/(services|domains)\/?$/, '/?group=domain'], [/^\/(owners|teams)\/?$/, '/?group=team'],
-  [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], [/^\/repositories\/?$/, '/sources/repositories'], [/^\/clusters\/?$/, '/sources/clusters'], [/^\/registry\/?$/, '/sources'],
-  [/^\/connect\/?$/, '/settings/agents'], [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
+  [/^\/owners\/(.+)/, '/teams/$1'], [/^\/externals\/?$/, '/?fold=externals'], 
+  // W5 P2 (#706 D13): Data sources, Clusters, Agent access and Safety rules are parts of Build > The platform; Settings keeps
+  // the installation's own facts (Connections is Registry and signing, Advanced is Chart values)
+  [/^\/sources\/clusters\/?$/, '/build/path/clusters'], [/^\/sources\/add-cluster\/?$/, '/build/path/clusters/add'], [/^\/sources(\/.*)?$/, '/build/path/sources$1'],
+  [/^\/repositories\/?$/, '/build/path/sources/repositories'], [/^\/clusters\/?$/, '/build/path/clusters'], [/^\/registry\/?$/, '/build/path/sources'],
+  [/^\/connect\/?$/, '/build/path/agents'], [/^\/settings\/agents\/?$/, '/build/path/agents'], [/^\/settings\/safety\/?$/, '/build/path/safety'],
+  [/^\/settings\/connections\/?$/, '/settings/registry'], [/^\/settings\/advanced\/?$/, '/settings/chart'],
+  [/^\/services\/([^/]+)\/versions\/(.+)/, '/services/$1/v/$2'],
   // Build's old editors (#600 M16 phase 9): the environments page and the delivery environments are Path to production
   [/^\/(build|delivery)\/environments\/?$/, '/build/path'],
   // V34: Delivery's old Stages tab drew Now with no word; each Stage lives on the platform's path. R8-09 (RC52): the old
-  // autonomy tab set how far each agent goes on its own, which Settings > Agents changes (what each agent may do); Delivery
+  // autonomy tab set how far each agent goes on its own, which Build › The platform › Agent access changes (what each agent may do); Delivery
   // only showed it, so an old address lands where the thing is changed
-  [/^\/delivery\/stages\/?$/, '/build/path'], [/^\/delivery\/autonomy\/?$/, '/settings/agents'],
+  [/^\/delivery\/stages\/?$/, '/build/path'], [/^\/delivery\/autonomy\/?$/, '/build/path/agents'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   [/^\/build\/offer\/?$/, '/build/catalog'], [/^\/build\/golden-paths\/?$/, '/build/catalog?open=golden'],
   // the request wizard is the two Request screens (#600 M16 phase 10); one with no offering picks it on Offerings
@@ -202,6 +209,8 @@ function keepQuery(to: string, q: URLSearchParams): string {
   return (i < 0 ? to : to.slice(0, i)) + (s ? '?' + s : '');
 }
 
+// the Settings anchors (?open=) of the groups that moved to Build > The platform, and where each opens now
+const OPEN_MOVED: Record<string, string> = { 'set-agents': '/build/path/agents', 'set-autonomy': '/build/path/agents', agents: '/build/path/agents', 'set-security': '/build/path/safety', security: '/build/path/safety', 'set-risks': '/build/path/safety', integrations: '/build/path/sources' };
 // The moves that read the address's query: #/changes names its service (?svc= or ?service=), else lands on Home unless
 // it asks about an offering; a diff (#/diff?service=, #/services/<n>/diff) is the contract's compare.
 function queryMove(path: string, q: URLSearchParams): string | null {
@@ -235,7 +244,10 @@ function queryMove(path: string, q: URLSearchParams): string | null {
   const dc = path.match(/^\/services\/([^/]+)\/?$/);
   if (dc && q.get('declare') === '1') { q.delete('declare'); q.delete('drafts'); return adoptHref(decodeURIComponent(dc[1]), Object.fromEntries(q)); }
   // Connect a data source has one address (flow audit C2, D14): the old #/sources?connect=1 opens its first step
-  if (/^\/sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
+  if (/^\/(build\/path\/)?sources\/?$/.test(path) && q.get('connect') === '1') { q.delete('connect'); return '#/build/path/sources/connect?' + new URLSearchParams({ step: '1', ...Object.fromEntries(q) }); }
+  // W5 P2 (#706 D13): an old Settings anchor that named a group now on The platform opens it there, the anchor kept
+  const moved = /^\/settings(\/[^/]*)?\/?$/.test(path) ? OPEN_MOVED[q.get('open') ?? ''] : undefined;
+  if (moved) return '#' + moved + '?' + q;
   if (/^\/build\/?$/.test(path) && (q.get('view') === 'list' || q.get('list') === '1' || q.get('mode') === 'code')) return '#/build/advanced';
   // an old Build address that names its goal (#/build?goal=environment) starts that goal where #/build/new would (D2, D11, D14)
   if (/^\/build\/?$/.test(path) && q.get('goal')) { const g = q.get('goal') === 'offering' ? 'offer' : q.get('goal')!; if (['offer', 'golden-path', 'agent'].includes(g)) return '#/build/new?' + new URLSearchParams({ goal: g, step: '1' }); if (BUILD_GOALS[g]) return BUILD_GOALS[g][1]; }

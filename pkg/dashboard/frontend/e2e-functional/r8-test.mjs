@@ -56,7 +56,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
 }
 
 // Data sources is one diagram
-await p.go('#/sources');
+await p.go('#/build/path/sources');
 ok((await p.locator('#app .srcmap').count()) === 1 && (await p.locator('#app .srcmap .sm-core').count()) === 1, 'Data sources: one diagram with Pacto in the center');
 const groups = await p.$$eval('#app .srcmap .sg .h4', (x) => x.map((e) => e.textContent.trim().toLowerCase()));
 ok(['clusters', 'delivery', 'provisioning', 'portals', 'registry', 'ci', 'observability', 'pacto installations'].every((n) => groups.some((x) => x.startsWith(n))), `groups by role around it (${groups.join(', ')})`);
@@ -75,7 +75,7 @@ ok(/lens=touched/.test(await p.hash()) && (await p.locator('#app .srcmap').count
 let ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the touched lens ${ax.violations.map((v) => v.id).join(',') || 0}`);
 
 // a kind's instances: six at a time with a search, Fix and Disconnect on each source, its page one click away
-await p.go('#/sources?focus=src:k8s');
+await p.go('#/build/path/sources?focus=src:k8s');
 // round 9: the Kubernetes card counts clusters, never the sources that read them, so the instances are counted by the list
 // the list states no client count (figures are served only): past six it says more match and asks to narrow the search
 const card = p.locator('.src-zoom .mt-card'); const qn = (await p.textContent('#src-qn')) || '';
@@ -85,19 +85,19 @@ await p.fill('[data-srcq]', 'egress'); await p.waitForTimeout(200);
 ok((await card.locator('.src-i').count()) === 1 && /Every instance that matches "egress" is listed/.test(await p.textContent('#src-qn')), 'search narrows the instances');
 ax = await new AxeBuilder({ page: p }).include('#app').analyze(); ok(!ax.violations.length, `axe on the instance list ${ax.violations.map((v) => v.id).join(',') || 0}`);
 await card.locator('.src-i .t1 a').first().click(); await p.settle();
-ok(/^#\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-srcedit]').count()) === 1, 'an instance opens its source page, with Edit');
+ok(/^#\/build\/path\/sources\/egress-/.test(await p.hash()) && (await p.locator('#app [data-srcedit]').count()) === 1, 'an instance opens its source page, with Edit');
 // R4-32 (RC26): the producers and Install it have one home, Build > The catalog; the Crossplane zoom names the clusters
 // and links there, both from the one selector (data/api/ops.ts crossplaneBare)
-await p.go('#/sources?focus=src:crossplane'); await p.settle();
+await p.go('#/build/path/sources?focus=src:crossplane'); await p.settle();
 const xpHome = (await p.locator('[data-producers-home]').first().textContent({ timeout: 20000 }).catch(() => '')) || '';
 ok(/Crossplane is not seen on [^.]*us-west/.test(xpHome.replace(/\s+/g, ' ')) && (await p.locator('[data-producers-home] a[href*="open=producers"]').count()) === 1, 'the Crossplane zoom names where it is not seen and links to the producers');
-await p.go('#/sources?focus=src:backstage'); await p.settle();
+await p.go('#/build/path/sources?focus=src:backstage'); await p.settle();
 ok((await p.locator('.src-zoom .src-i').count()) === 2 && (await p.locator('.src-zoom a', { hasText: 'Connect another' }).count()) === 1, 'a kind with two instances lists them both; Connect another');
 await p.go('#/build/catalog?open=producers'); await p.waitForTimeout(1500);
 const bare = await p.$$eval('#producers [data-xpinst]', (B) => B.map((e) => e.dataset.xpinst));
 ok(bare.includes('us-west') && !bare.includes('production'), `Install it only where Crossplane is not seen (${bare.join(', ')}; it runs on production)`);
 
 // 390: Pacto first, the groups below
-const m = await open(390, 844); await m.go('#/sources');
+const m = await open(390, 844); await m.go('#/build/path/sources');
 ok(await m.evaluate(() => { const k = document.querySelector('.sm-core').getBoundingClientRect().top; return [...document.querySelectorAll('.srcmap .sg')].every((x) => x.getBoundingClientRect().top > k); }), 'Sources at 390: Pacto first, the groups below');
 await done('r8-test');

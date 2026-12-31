@@ -134,7 +134,8 @@ import { atHomeOf } from './facts.registry.ts';
 describe('facts: a home is a page by the router\'s same-page rule (one figure, one place)', () => {
   it('a home covers its tabs, never its object pages or another page under its path', () => {
     expect(atHomeOf('delivery.stages', '#/delivery/stages?show=payments')).toBe(true);
-    expect(atHomeOf('clusters.listed', '#/sources')).toBe(true);
+    expect(atHomeOf('clusters.listed', '#/build/path/clusters')).toBe(true);
+    expect(atHomeOf('clusters.listed', '#/build/path/sources'), 'Clusters is its own part of The platform (W5 P2)').toBe(false);
     expect(atHomeOf('offerings.declared', '#/offerings/cache')).toBe(false);
     expect(atHomeOf('drafts.pending', '#/build/catalog')).toBe(false);
     expect(atHomeOf('todo.decide', '#/delivery')).toBe(false);

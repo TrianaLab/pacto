@@ -53,12 +53,12 @@ describe('the address keys are namespaced (W05, RC52)', () => {
   });
   it('withQ drops a page write of a host key, keeps shell and page keys', () => {
     const err = vi.spyOn(console, 'error').mockImplementation(() => {});
-    expect(withQ('#/sources/connect?step=2', { as: 'static', auth: 'static', show: 'all' })).toBe('#/sources/connect?step=2&auth=static&show=all');
+    expect(withQ('#/build/path/sources/connect?step=2', { as: 'static', auth: 'static', show: 'all' })).toBe('#/build/path/sources/connect?step=2&auth=static&show=all');
     expect(err).toHaveBeenCalledOnce();
     err.mockRestore();
   });
   it('a page key that only looks like a person is reported, never taken as one', () => {
-    expect(unknownParams('#/sources/connect?as=static', true)).toEqual(['as']);
+    expect(unknownParams('#/build/path/sources/connect?as=static', true)).toEqual(['as']);
     expect(SHELL_KEYS.some((k) => HOST_KEYS.includes(k))).toBe(false);
   });
 });

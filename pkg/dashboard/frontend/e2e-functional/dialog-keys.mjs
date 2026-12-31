@@ -8,7 +8,7 @@ const { chromium } = await import(NM + 'playwright/index.mjs');
 const { OVERLAYS } = await import('./vqa-routes.mjs');
 const BASE = process.env.BASE || ENV.PAGE + '?live=0';
 const isReset = (e) => /ERR_CONNECTION|ERR_EMPTY_RESPONSE|ERR_ABORTED|ECONNRESET|page.goto: Timeout/.test(e.message);
-const ZOOMS = (process.env.ZOOMS || '#/build?focus=env:staging #/build?focus=ladder:regulated #/build?focus=env:staging/offering:public-web #/sources?focus=src:argocd #/audit?focus=ev:e3 #/delivery?focus=env:staging').split(' ');
+const ZOOMS = (process.env.ZOOMS || '#/build?focus=env:staging #/build?focus=ladder:regulated #/build?focus=env:staging/offering:public-web #/build/path/sources?focus=src:argocd #/audit?focus=ev:e3 #/delivery?focus=env:staging').split(' ');
 const b = await chromium.launch(); const bad = []; let n = 0;
 const ctx = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(ctx); await ctx.addInitScript((await import('fs')).readFileSync(ENV.DET, 'utf8')); const p = await ctx.newPage(); p.setDefaultTimeout(4000); const perr = new Set(); p.on('pageerror', (e) => perr.add(e.message.slice(0, 120)));
 const load = async (r) => { for (let i = 0; i < 4; i++) { try { await p.goto(`${BASE}&n=${Math.random()}${r}`, { timeout: 20000 }); await p.evaluate(() => window.__settle(150, 2000)); return true; } catch (e) { if (!isReset(e)) { bad.push(`${r}: load ${e.message.slice(0, 90)}`); return false; } await p.waitForTimeout(400); } } return false; };

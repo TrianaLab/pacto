@@ -15,7 +15,7 @@
     [/^\/build\/?$/, () => null],
     [/^\/build\/(advanced|registry)\/?$/, () => null],
     [/^\/build\/service\/?$/, () => 'service'],
-    [/^\/build\/path\/?$/, () => 'platform'],
+    [/^\/build\/path(\/.*)?\/?$/, () => 'platform'],
     // R6-24: the catalog lists every offering, golden path and import, so it sits at no level; an import names its own
     [/^\/build\/catalog\/?$/, (q) => (q.get('import') === 'producer' ? 'producer' : q.get('import') === 'interface' ? 'interface' : q.get('import') === 'adapter' ? 'adapter' : null)],
     [/^\/build\/new\/?$/, (q) => GOAL_LEVEL[q.get('goal') ?? '']],

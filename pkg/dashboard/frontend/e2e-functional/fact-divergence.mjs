@@ -37,10 +37,10 @@ export const COMBOS = [
 ];
 // the Showing and lens addresses the round 16 audit filtered by (R16-01: Delivery and Home under a team, every lens), and a
 // team address under a lens that looks across everything (No owner)
-const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/sources?lens=touched', '#/?show=payments&lens=unowned', '#/audit?show=payments', '#/offerings?show=payments',
+const SCOPED = ['#/?show=payments', '#/?show=all', '#/?show=all&lens=security', '#/?show=payments&lens=security', '#/?show=all&lens=problems', '#/delivery?show=media-team', '#/delivery?show=payments', '#/build/path/sources?lens=touched', '#/?show=payments&lens=unowned', '#/audit?show=payments', '#/offerings?show=payments',
   // the drill, every level (R16: the Home domain discs were never reached): the fleet's domains, the service, its cause, its reach
   // round 17 lane flow (rule 7): forms a person fills in and the drills whose next steps it follows
-  '#/sources/connect?kind=argocd&step=3', '#/sources/connect?kind=cloud&step=2', '#/vulnerabilities/CVE-2026-48213?do=exception', '#/build/new?goal=agent&step=3', '#/build/new?goal=offer', '#/services/orders-service?drill=checks%3Aorders-service', '#/delivery?drill=checks%3Achargebacks-service%3Areadiness',
+  '#/build/path/sources/connect?kind=argocd&step=3', '#/build/path/sources/connect?kind=cloud&step=2', '#/vulnerabilities/CVE-2026-48213?do=exception', '#/build/new?goal=agent&step=3', '#/build/new?goal=offer', '#/services/orders-service?drill=checks%3Aorders-service', '#/delivery?drill=checks%3Achargebacks-service%3Areadiness',
   // R17 rule 7: the Stages and services whose header, To do and ladder said different things (a version nobody could name
   // beside a ladder naming it, "Nothing to do" beside Problem cards)
   '#/stages/orders-service/prod', '#/stages/payments-service/prod', '#/services/subscriptions', '#/services/pay-agent',

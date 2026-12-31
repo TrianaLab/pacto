@@ -6,7 +6,7 @@ import { openPort, view, api, noErrors } from './vulnPort';
 test.describe.configure({ timeout: 120_000 });
 
 test('Data sources says whether revisions carry signed evidence and links each Unknown reason to the Security lens', async ({ page }) => {
-  const errs = await openPort(page, '#/sources');
+  const errs = await openPort(page, '#/build/path/sources');
   const s = view(page).locator('#src-evidence');
   await expect(s).toContainText('SBOMs and scans');
   // the overview's evidence tally, read once per snapshot: no per-advisory probe over every revision. How many revisions

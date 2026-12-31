@@ -104,7 +104,7 @@ export function sourceEditHref(s: { id: string; kind: string; ref?: string; clus
   if (SRC_DOC[kind].ep && s.ref) q.ep = s.ref;
   if (s.cluster?.name) q.scl = s.cluster.name;
   if (s.namespaces?.length === 1) q.sns = s.namespaces[0];
-  return '#/sources/connect?' + new URLSearchParams(q).toString();
+  return '#/build/path/sources/connect?' + new URLSearchParams(q).toString();
 }
 // An object as YAML lines: JSON values are valid YAML scalars.
 const yamlOf = (o: object) => Object.entries(o).filter(([, v]) => v != null && v !== '').map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join('\n');

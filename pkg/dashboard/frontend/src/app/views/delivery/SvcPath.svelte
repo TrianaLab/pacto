@@ -11,7 +11,7 @@
   // the order of the ladder the service follows; each shows the version and compliance of what runs there and its clusters
   // and opens its Stage (or its target when Pacto reads no Stage of the service, which the line above then says). The step
   // into a station carries its gates as the server evaluated them, from the service's delivery read (scenes.ts ladderRows).
-  import { complianceTone, plural } from '../../kit/kit.ts';
+  import { complianceTone } from '../../kit/kit.ts';
   import { ladderRows, type DlvSvc, type LadRow } from '../../iso/scenes.ts';
   import { gatesWords, stepChecks } from '../../data/verdict.ts';
   import { runWord } from '../../data/shell/entity.ts';
@@ -35,7 +35,8 @@
     return { rows, lads: L?.ladder && rows.length ? [{ id: m.dlv?.ladder?.id || L.ladder, name: L.ladder, path: rows.map((r) => r.env) }] : [] };
   });
   const stOf = (envs: string[]): St[] => [...G.rows.map((r) => ({ id: r.env, name: r.env, row: r })), ...envs.filter((e) => !G.rows.some((r) => r.env === e)).map((e) => ({ id: e, name: e, row: null }))];
-  const clustersSaid = (r: LadRow) => { const cs = r.clusters.map((c) => c.name); return cs.length > 3 ? `${cs.slice(0, 3).join(', ')} and ${plural(cs.length - 3, 'other cluster')}` : cs.join(', '); };
+  // a long list names its first three and says the rest are there, never a count made here (one figure, one place)
+  const clustersSaid = (r: LadRow) => { const cs = r.clusters.map((c) => c.name); return cs.length > 3 ? `${cs.slice(0, 3).join(', ')} and others` : cs.join(', '); };
   const hrefOf = (s: St) => s.row?.href || PATH_HREF;
 </script>
 

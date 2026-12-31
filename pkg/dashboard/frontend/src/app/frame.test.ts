@@ -118,7 +118,7 @@ describe('Frame', () => {
     // the words on screen are words of that name, in order (WCAG 2.5.3 label in name): the count is its own word
     expect(document.querySelector('a[data-route="home"]')!.textContent!.trim()).toBe('Home 21');
     expect([...document.querySelectorAll('.side [role=group] > .side-h')].map((x) => x.textContent)).toEqual(['Your work', 'Platform', 'Admin']);
-    expect([...document.querySelectorAll('.side a[data-route]')].map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
+    expect([...document.querySelectorAll('.side a[data-route]')].map((a) => a.getAttribute('data-route'))).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'audit', 'settings']);
     // cold test 17 C13: New service sits in Your work, opening the one builder Build's New service opens
     const ns = document.querySelector<HTMLAnchorElement>('[data-nav-new="service"]')!;
     expect([ns.closest('[role=group]')?.querySelector('.side-h')?.textContent, ns.getAttribute('href'), ns.textContent?.trim()]).toEqual(['Your work', '#/build/service', 'New service']);

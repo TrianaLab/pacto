@@ -131,10 +131,10 @@ import { registryRead, regsDown, regRead } from '../../data/facts.ts';
   <section class="sec" aria-labelledby="aud-h"><h2 class="h4" id="aud-h">Events <span class="more">newest first{#if page.hidden}{' · '}some outside your view{/if}</span></h2><!-- the count the filters match is the served audit.events; the list is the log's own page under its pager (the
      log is paged by a cursor), so the heading names the list and the figure stands apart, never a count over another read -->
     <p class="more" data-aud-count {...figAttrs('audit.events')}>{#if unk}How many events match is unknown.{:else}<FactFig f={FE} /> match these filters.{/if}</p>
-    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/sources">See its data source</a></p>
+    {#if unk}<p class="callout warn" role="status"><b>Unknown</b> {sel('reg').join(', ')} has been unreachable{unk.asOf ? ` since ${localStamp(unk.asOf).slice(11, 16)}` : ''}; its events cannot be listed. Missing here means unknown, not none. <a href="#/build/path/sources">See its data source</a></p>
     {:else if page.events?.length}<Timeline events={page.events} total={page.total} per={AUD_PER} pageKey="ap" />
     <!-- R5-13 (RC60): with no filter set, an empty log says the log is empty and why, never that filters match nothing -->
-    {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/sources' }} />
+    {:else if !filtered}<Empty data-aud-empty="log" title="No event in the Audit log yet" why="The connected registries hold no Pacto record you may read yet: a publish, an approval or an operation adds the first." act={{ label: 'See the connected registries', href: '#/build/path/sources' }} />
     {:else}<Empty data-aud-empty="1" title="No event matches these filters" why={emptyWhy} act={null}><a class="btn primary" href="#/audit" data-aud-clear="1">Clear filters</a>{#if range}{' '}<button type="button" class="btn" data-aud-anytime="1" onclick={() => setRange('')}>Any time</button>{/if}{#if nearest}<span class="more" data-aud-nearest="1">Nearest: {nearest.what} {ago(nearest.e.time)} <a href={recordHref(nearest.e.digest)}>show</a></span>{/if}</Empty>{/if}
   </section>
 {/snippet}

@@ -260,7 +260,7 @@ export const COLLECT = () => {
     const drawnBy = el.closest('svg, ol.bars > li > .v') && !el.closest('figcaption, .legend, .iso-leg, .iso-side, .iso-ui, .iso-tip') ? el.closest('[data-fig-home]') : null;
     strays.push({ n: m.join(' '), text: T(blk).slice(0, 100), comp: comp(blk), where: head(blk), home: drawnBy?.getAttribute('data-fig-home') || '' });
   }
-  // landed: the address the page settled on (a route that redirects, #/clusters to #/sources/clusters, is judged where it landed)
+  // landed: the address the page settled on (a route that redirects, #/clusters to #/build/path/clusters, is judged where it landed)
   return { landed: location.hash, figs, lists, factLists, words, waiting, status, acts, writes, nones, unnamed, idents, strays, stateWords, lenses, canvasGroups, canvasMarks, struck, chips, minScores, decides, pristine, nexts, repeats, toasts: [...(window.__fdToasts || [])] };
 };
 

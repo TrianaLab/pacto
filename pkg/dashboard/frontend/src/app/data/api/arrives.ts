@@ -5,7 +5,6 @@
 import { servicesQ } from '../population.ts';
 import { PLATFORM } from '../../../lib/session.svelte.ts';
 import { possessive } from '../../kit/words.ts';
-import { W } from '../../kit/words.ts';
 import { refusalOf } from '../errors.ts';
 import { refusalLine } from '../refusal.ts';
 import { sigOf, drawnAs, NEW_LADDER, gateName, gateLabel, publishedSaid, BUILD_GOALS, GATE_DRAFT, GATE_ASKED, isDrafted } from '../../kit/vocab.ts';
@@ -43,18 +42,18 @@ export const CF_GOALS: [goal: string, label: string, what: string, kind: string]
   ['service', 'Create a service', 'a new service from a golden path or from scratch, with its contract from the start', 'service'],
   ['offer', 'Offer to teams', 'a database, bucket, queue or route teams can request', 'offering'],
   ['combine', 'Combine blocks into one offering', 'a monitoring stack: database, bucket, routes and login in one', 'offering'],
-  ['environment', W.newEnvironment, 'a place services run, like staging, with its place in the order', 'environment'],
+  ['environment', 'Add an environment from an offering', 'a place services run, like staging, with its place in the order', 'environment'],
   ['ladder', 'Add a ladder', 'an order environments promote through, and which services follow it', 'ladder'],
-  ['gate', 'Control promotions', 'rules a change must pass before it reaches an environment', 'policy'],
+  ['gate', 'Add a gate to a promotion step', 'rules a change must pass before it reaches an environment', 'policy'],
   ['golden-path', 'Save as a golden path', 'a ready service new ones start from, with the offerings it needs', 'golden-path'],
-  ['agent', 'Let agents act', 'what agents may read or do, and who approves', 'agent-access'],
+  ['agent', 'Give an agent access', 'what agents may read or do, and who approves', 'agent-access'],
   ['source', 'Connect a data source', 'a cluster, registry, CI or delivery system Pacto reads', 'source'],
   // a cluster joins the platform where Stages run: the platform door's (unified audit round 1, U42)
   ['cluster', 'Add a cluster', 'a cluster that joins the hub, where Stages run', 'cluster'],
   // every other kind of the catalog has its one entry here too (#600 M15l D3); each starts by importing it
   ['interface', 'Add an interface', 'what services ask for, the same on every platform, imported exactly as published', 'interface'],
   ['adapter', 'Add an adapter', 'how this platform implements an interface, imported exactly as published', 'adapter'],
-  ['producer', 'Install a producer', 'a Crossplane package that creates the resources behind offerings', 'producer'],
+  ['producer', 'Install a producer and limit its scope', 'a Crossplane package that creates the resources behind offerings', 'producer'],
   ['catalog', 'Import a catalog', "another installation's signed catalog of offerings and golden paths", 'catalog'],
 ];
 // Where a goal starts: its door's page with the goal's state, or the four steps (CF_FLOWS) behind the catalog and the platform

@@ -333,7 +333,7 @@ const ADAPT = {
   'gate page_text /build?focus=env:production/gate:regulated:audit>production .mt-card': { route: '/build/path?focus=env:prod/gate:test>prod:test>prod', requires: ['one of each kind per step', 'already on this step'] },
   'gate page_text /build?focus=gb:no-critical-vulns .mt-card': { route: '/build/path?focus=gb:vuln', requires: ['vulnerabilit', 'on the way into prod in ladder', 'Unknown'] },
   'settings page_code /settings': { file: 'settings.yaml', requires: [], forbids: ['minSeverity', 'severityThreshold', 'maxScanAge', 'scanMaxAge'], why: 'the threshold and the scan age are each Stage\'s own: Settings holds no second store' },
-  'settings page_text /settings?open=security': { requires: ['Security', 'Where the gates sit', 'spec.gates.vulnerabilities'] },
+  'settings page_text /build/path/safety?open=security': { requires: ['Security', 'Where the gates sit', 'spec.gates.vulnerabilities'] },
   // a service's Audit log section is on its History tab
   'vulnerability page_text /services/invoices .aud-mini': { route: '/services/invoices?tab=history' },
   // #639 as the real product words it: revisions grouped as In production, Running, Not running, Not affected (VEX) and

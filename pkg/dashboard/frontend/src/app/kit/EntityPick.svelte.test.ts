@@ -50,7 +50,7 @@ it('offers the create path where a person may create one, and a disabled field i
   apps.push(mount(EntityPick, { target: host, props: { kind: 'cluster', label: 'Cluster', value: 'x' } }));
   host.querySelector('input')!.dispatchEvent(new Event('blur')); await checked(); await settle();
   expect(host.querySelector('[data-code="NotFound"]')!.textContent).toContain('no cluster is called x');
-  expect(host.querySelector('.ferr a')!.getAttribute('href')).toBe('#/sources/add-cluster');
+  expect(host.querySelector('.ferr a')!.getAttribute('href')).toBe('#/build/path/clusters/add');
   const off = document.createElement('div'); document.body.append(off); check.mockClear();
   apps.push(mount(EntityPick, { target: off, props: { kind: 'cluster', label: 'Cluster', value: 'gone', disabled: true } }));
   await checked(); await settle();

@@ -316,7 +316,7 @@ test.describe('CRUD: gates', () => {
 
 test.describe('CRUD: settings rows', () => {
   test('[UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version', async ({ page }) => {
-    await open(page, '#/settings/agents', { as: 'pat' }); // team platform changes agent access (flow audit C1)
+    await open(page, '#/build/path/agents', { as: 'pat' }); // team platform changes agent access (flow audit C1)
     await view(page).locator('[data-agedit="read-only"]').click();
     await expect(page).toHaveURL(/goal=agent/);
     await expect(view(page), 'the form edits the published agent access').toContainText('Editing');
@@ -328,7 +328,7 @@ test.describe('CRUD: settings rows', () => {
     await view(page).locator('[data-cfstopedit]').click();
   });
   test('[UC-AGENT] edge: Revoke on an agent access plans it and asks a person to confirm (D-202)', async ({ page }) => {
-    await open(page, '#/settings/agents', { as: 'pat' });
+    await open(page, '#/build/path/agents', { as: 'pat' });
     await view(page).locator('[data-del="agent-scope:authoring"]').click();
     const dlg = page.getByRole('dialog');
     await expect(dlg.locator('.callout.err'), 'the kernel plans a revocation: nothing uses a grant').toHaveCount(0);
@@ -336,7 +336,7 @@ test.describe('CRUD: settings rows', () => {
     await dlg.getByRole('button', { name: 'Close' }).click();
   });
   test('[UC-AGENT] edge: Revoke one identity plans the agent access without it and leaves the others', async ({ page }) => {
-    await open(page, '#/settings/agents', { as: 'pat' });
+    await open(page, '#/build/path/agents', { as: 'pat' });
     const row = view(page).locator('li.src-i').filter({ has: page.locator('b', { hasText: /^read-only$/ }) });
     await row.locator('button[aria-label="More actions"]').click();
     await page.locator('[data-del="agent-id:read-only|agent:copilot@example.com"]:visible').click();
@@ -390,7 +390,7 @@ test.describe('CRUD: settings rows', () => {
 test.describe('CRUD: data sources and producers', () => {
   const SRC = 'k8s-production-mesh';
   test('[UC-CONNECT-SOURCE] happy: Edit on a source opens its connect form prefilled and plans its next version', async ({ page }) => {
-    await open(page, `#/sources/${SRC}`);
+    await open(page, `#/build/path/sources/${SRC}`);
     await view(page).locator('[data-srcedit]').click();
     await expect(view(page).locator('h1')).toHaveText(`Edit ${SRC}`);
     await view(page).locator('[data-next]').click();
@@ -401,7 +401,7 @@ test.describe('CRUD: data sources and producers', () => {
     await expect(view(page).locator('[data-next]')).toBeVisible();
   });
   test('[UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown', async ({ page }) => {
-    await open(page, `#/sources/${SRC}`, { as: 'pat' });
+    await open(page, `#/build/path/sources/${SRC}`, { as: 'pat' });
     await inMore(page, `[data-del="source:${SRC}"]`);
     const d = dlg(page);
     await expect(d).toContainText(`Disconnect ${SRC}`);
@@ -418,7 +418,7 @@ test.describe('CRUD: data sources and producers', () => {
     // each producer per cluster, as the install detail reads it
     await expect(view(page).locator('.prod-cl').first(), 'each producer per cluster').toContainText(/: (healthy|missing, needed|not read)/, { timeout: 15_000 });
     // the Crossplane inspector in Data sources connects another Crossplane, as every source inspector does
-    await open(page, '#/sources?focus=src:crossplane', { as: 'pat' });
+    await open(page, '#/build/path/sources?focus=src:crossplane', { as: 'pat' });
     await expect(view(page).getByRole('link', { name: 'Connect another' })).toHaveAttribute('href', /kind=crossplane/);
   });
   test('[UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes', async ({ page }) => {
@@ -484,7 +484,7 @@ test.describe('CRUD: data sources and producers', () => {
 });
 
 test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
-  const touched = async (page: Page) => { await open(page, '#/sources?lens=touched'); await expect(view(page).locator('#tb-res')).toBeVisible({ timeout: 15_000 }); return view(page).locator('#tb-res'); };
+  const touched = async (page: Page) => { await open(page, '#/build/path/sources?lens=touched'); await expect(view(page).locator('#tb-res')).toBeVisible({ timeout: 15_000 }); return view(page).locator('#tb-res'); };
   test('[UC-GITOPS-GATE] happy: Touched by Pacto reads how Pacto relates to each object, by relation', async ({ page }) => {
     const res = await touched(page);
     for (const rel of ['Managed', 'Adopted', 'Observed']) await expect(res.locator('h3').filter({ hasText: rel }), `${rel} objects are listed`).toBeVisible();
@@ -526,7 +526,7 @@ test.describe('CRUD: adoption (Data sources, Touched by Pacto)', () => {
 test.describe('CRUD: clusters and members', () => {
   // one member lifecycle, on the cluster page, its one home (R4-33, RC37): the Data sources zoom links there
   test('[UC-ADD-CLUSTER] edge: the Data sources zoom of a member links to its page, the one home of its lifecycle', async ({ page }) => {
-    await open(page, '#/sources?focus=src:cl:eu-prod', { as: 'pat' });
+    await open(page, '#/build/path/sources?focus=src:cl:eu-prod', { as: 'pat' });
     await expect(view(page).locator('[data-clact]'), 'no second set of member actions').toHaveCount(0);
     await view(page).locator('[data-cluster-home="eu-prod"]').click();
     await expect(page).toHaveURL(/#\/clusters\/eu-prod/);

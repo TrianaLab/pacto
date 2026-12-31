@@ -54,7 +54,7 @@ export const draftLinkIssues = (file: string, src: string): string[] =>
 it('every link to a draft is built by draftHref (R16-11, RC52)', () => {
   const bad = walk(SRC).filter((f) => f.endsWith('.svelte')).flatMap((f) => draftLinkIssues(relative(SRC, f), readFileSync(f, 'utf8')));
   expect(bad).toEqual([]);
-  expect(draftLinkIssues('x.svelte', `<a class="btn" href="#/sources">{to ? 'See the draft in Data sources' : 'Back'}</a>`), 'seeded').not.toEqual([]);
+  expect(draftLinkIssues('x.svelte', `<a class="btn" href="#/build/path/sources">{to ? 'See the draft in Data sources' : 'Back'}</a>`), 'seeded').not.toEqual([]);
   expect(draftLinkIssues('x.svelte', `<a class="btn" href={draftHref({ kind, name })}>See the draft</a>`)).toEqual([]);
 });
 

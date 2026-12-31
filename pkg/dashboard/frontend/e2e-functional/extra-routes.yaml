@@ -34,15 +34,15 @@ routes:
   - { id: x-my-requests, uc: UC-OFFER-REQUEST, dashboard: '#/offerings/requests' }
   # Data sources: each connect flow, the source and cluster inspectors, a lens and adding a cluster. The dashboard
   # invents no Connect endpoint, so its flows open with the endpoint a person typed
-  - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }
-  - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example' }
-  - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=k8s&step=2' }
-  - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, dashboard: '#/sources/connect?kind=cloud&step=2&ep=aws%3A123456789012' }
-  - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, dashboard: '#/sources?focus=src:crossplane' }
-  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources?focus=src:cl:eu-prod' }
-  - { id: x-sources-touched, uc: UC-ADD-CLUSTER, dashboard: '#/sources?lens=touched' }
-  - { id: x-add-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster' }
-  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/sources/add-cluster?cl=ap-dev' }
+  - { id: x-connect-argocd2, uc: UC-CONNECT-SOURCE, dashboard: '#/build/path/sources/connect?kind=argocd&step=2&ep=https%3A%2F%2Fargocd.acme.example' }
+  - { id: x-connect-argocd3, uc: UC-CONNECT-SOURCE, dashboard: '#/build/path/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example' }
+  - { id: x-connect-k8s2, uc: UC-CONNECT-SOURCE, dashboard: '#/build/path/sources/connect?kind=k8s&step=2' }
+  - { id: x-connect-cloud2, uc: UC-CONNECT-SOURCE, dashboard: '#/build/path/sources/connect?kind=cloud&step=2&ep=aws%3A123456789012' }
+  - { id: x-sources-crossplane, uc: UC-CONNECT-SOURCE, dashboard: '#/build/path/sources?focus=src:crossplane' }
+  - { id: x-sources-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/build/path/sources?focus=src:cl:eu-prod' }
+  - { id: x-sources-touched, uc: UC-ADD-CLUSTER, dashboard: '#/build/path/sources?lens=touched' }
+  - { id: x-add-cluster, uc: UC-ADD-CLUSTER, dashboard: '#/build/path/clusters/add' }
+  - { id: x-add-cluster-found, uc: UC-ADD-CLUSTER, dashboard: '#/build/path/clusters/add?cl=ap-dev' }
   # Metrics, Delivery, contract and settings anchors the map never opens
   - { id: x-metrics-runs, uc: UC-METRICS, dashboard: '#/metrics/runs' }
   - { id: x-metrics-cost, uc: UC-METRICS, dashboard: '#/metrics?lens=cost' }
@@ -53,7 +53,7 @@ routes:
   # the break-glass card is on Settings, so the route opens Settings: at #breakglass itself the break-glass row's link to
   # the card would point at the page it is on
   - { id: x-settings-breakglass, uc: UC-SETTINGS, dashboard: '#/settings' }
-  - { id: x-clusters, uc: UC-ADD-CLUSTER, dashboard: '#/clusters' }
+  - { id: x-clusters, uc: UC-ADD-CLUSTER, dashboard: '#/build/path/clusters' }
   # a second entity per entity route, so a page that only works for the journeys' pinned names fails
   - { id: x-service-2, uc: UC-SERVICE, dashboard: '#/services/orders-service' }
   # the second contract is the demo's Second, sms-gateway (failing its runtime checks, no readiness, postgresql its one claim, a held major, a provider SPIFFE ID, a vault:// secret ref

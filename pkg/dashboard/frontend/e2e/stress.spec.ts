@@ -391,7 +391,7 @@ test('a reload and another profile reuse the kept engine: app.wasm comes over th
   await expect.poll(() => fetched, { timeout: 120_000 }).toBe(1);
   await page.reload();
   await loaded(page);
-  await page.goto('/?scale=10#/sources');
+  await page.goto('/?scale=10#/build/path/sources');
   await loaded(page);
   expect(fetched, 'app.wasm downloaded again after the first load').toBe(1);
 });

@@ -7,7 +7,7 @@ import * as ENV from './env.mjs';
 const { memServe } = await import('./serve-mem.mjs');
 const { chromium } = await import(ENV.NM + 'playwright/index.mjs');
 const ROUTES = ['#/', '#/?show=all', '#/?lens=security', '#/?show=all&lens=problems', '#/metrics', '#/metrics?fig=services', '#/offerings', '#/delivery', '#/delivery/history', '#/audit',
-  '#/services/payments-batch', '#/services/payments-service', '#/teams/payments', '#/sources', '#/build'];
+  '#/services/payments-batch', '#/services/payments-service', '#/teams/payments', '#/build/path/sources', '#/build'];
 const SCALES = ['', '&scale=1000'];
 const b = await chromium.launch(); const out = []; const ok = (c, m) => out.push((c ? 'ok   ' : 'FAIL ') + m);
 const c = await b.newContext({ viewport: { width: 1440, height: 900 } }); await memServe(c); const p = await c.newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message));

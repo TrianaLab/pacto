@@ -27,7 +27,7 @@ if (await p.locator('[data-aud-verify]').count()) { await p.click('[data-aud-ver
 await p.keyboard.press('Escape'); await p.settle(); ok(!/focus=/.test(await p.hash()), 'Esc goes back to the log');
 await p.click('#app .ph .code-btn'); await p.waitForTimeout(400); ok(/referrers/.test(await p.textContent('#dlg-root')), 'Code shows the referrers query'); await p.keyboard.press('Escape');
 await p.click('[data-aud-save]'); await p.waitForTimeout(500); ok(await p.locator('.aud-saved .chip').count() >= 1, 'Save this view keeps the view');
-await p.go('#/sources?focus=src:oci'); ok(/pacto-evidence receives and verifies it and keeps nothing itself/.test(await p.textContent('.src-zoom .mt-card')), 'the registry zoom says evidence lives there as referrers');
+await p.go('#/build/path/sources?focus=src:oci'); ok(/pacto-evidence receives and verifies it and keeps nothing itself/.test(await p.textContent('.src-zoom .mt-card')), 'the registry zoom says evidence lives there as referrers');
 ok(!/evidence store/i.test(await p.textContent('#app')), 'no evidence store data source');
 await p.go('#/audit'); await p.click('details.tl-more > summary'); await p.click('#app [data-aud-chain]'); await p.settle(); ok(/view=chain/.test(await p.hash()) && await p.locator('.ch-o').count() > 0, 'Chain view under More filters: chains per object');
 ok(/each block is addressed by its digest and points to the digest it refers to/i.test(await p.textContent('.ch')) && !/blockchain|consensus/i.test(await p.textContent('#app')), 'the explanation is one honest line; no "blockchain"');

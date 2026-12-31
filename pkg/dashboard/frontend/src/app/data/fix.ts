@@ -76,7 +76,7 @@ function nextStepOf0(it: Pick<AttRaw, 'category' | 'nextAction' | 'field' | 'ent
   // page's own control, never a declare of a service or a CLI line with <team> to fill in
   if ((v === 'declare' || v === 'claim') && it.entity?.kind === 'external') return { href: hrefFor(`/externals/${e}`, { accept: 1 }), label: `Take ownership of ${svc}`, flow: 'claim' };
   if (v === 'declare' || v === 'claim') return { href: adoptHref(svc), label: `Declare a contract for ${svc}`, flow: 'builder' };
-  if (v === 'approve-cluster') return { href: '#/sources/clusters', label: 'Approve the cluster in Data sources', flow: 'clusters' };
+  if (v === 'approve-cluster') return { href: '#/build/path/clusters', label: 'Approve the cluster in Data sources', flow: 'clusters' };
   const stagePage = it.entity?.environment ? `#/stages/${e}/${encodeURIComponent(it.entity.environment)}` : '';
   if (v === 'provision' && stagePage && here.split('?')[0] !== stagePage) return { href: stagePage, label: `Open the Stage of ${svc} in ${it.entity!.environment}`, flow: 'stage' };
   // R5-15: a target's confirmed drift is the parent of its conformance checks: its step opens them (each names its own fix,
@@ -128,7 +128,7 @@ function checkStepOf0(f: CheckFinding, svc: string): NextStep {
   if (where === 'stage') return { href: stage, label, flow: 'stage' };
   // R17-09 (RC21): a collector is the platform's (Data sources): a person on team platform adds it there; anyone else is
   // told who does and reaches them through their page, never sent to a page where every control is refused to them
-  if (where === 'sources') return actor().teams.some((t) => sameOwner(t, PLATFORM)) ? { href: '#/sources', label, flow: 'service' } : { href: teamHref(PLATFORM), label: `Ask ${teamSaid(PLATFORM)}: ${label[0].toLowerCase()}${label.slice(1)}`, flow: 'service' };
+  if (where === 'sources') return actor().teams.some((t) => sameOwner(t, PLATFORM)) ? { href: '#/build/path/sources', label, flow: 'service' } : { href: teamHref(PLATFORM), label: `Ask ${teamSaid(PLATFORM)}: ${label[0].toLowerCase()}${label.slice(1)}`, flow: 'service' };
   // an undeclared call opens the builder with the call to declare searched in its Add list (the call is no block yet, so
   // nothing to focus); every other edit on the declaration the check names
   if (f.code === 'DEPENDENCY_UNDECLARED' && o) return { href: builderHref({ svc, find: o, env: f.env }), label, flow: 'editor' };

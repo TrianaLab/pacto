@@ -19,8 +19,8 @@ const svcHref = (r: RefusalLike, tail = '') => (svcOf(r.subject) ? `#/services/$
 // the address of each place the server says a next step leads to (pkg/refusal Page*, every one: the compiler holds it to
 // the served enum), the refused service's own page when the refusal names one
 const PAGE: Record<NonNullable<RefusalWord['page']>, (r: RefusalLike, find?: string) => string> = {
-  connect: () => '#/sources/connect?step=1',
-  sources: () => '#/sources',
+  connect: () => '#/build/path/sources/connect?step=1',
+  sources: () => '#/build/path/sources',
   settings: (_, find) => (find ? `#/settings?q=${encodeURIComponent(find)}` : '#/settings'),
   catalog: () => '#/build/catalog',
   security: () => '#/?show=all&lens=security',

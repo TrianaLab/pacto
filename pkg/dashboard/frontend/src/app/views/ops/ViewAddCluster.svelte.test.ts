@@ -15,7 +15,7 @@ const at = (h: string) => { location.hash = h; return (route(h) as { route: Rout
 const srcOf = (members: object[]) => ({ providers: { meta: { clusters: [] } }, clusters: { hub: { name: 'hub' }, repository: 'reg.example/pacto-targets', clusters: members, candidates: [{ name: 'ap-dev', displayName: 'ap-dev', source: 'argocd', match: 'unmatched' }, { name: 'eu-qa', source: 'flux', match: 'unmatched' }] } }) as never;
 
 for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]], ['joined', [{ uid: 'u-1', name: 'ap-dev', state: 'approved', status: 'available' }]]] as const) {
-  for (const h of ['#/sources/add-cluster', '#/sources/add-cluster?how=found&cl=ap-dev', '#/sources/add-cluster?nm=eu-staging']) {
+  for (const h of ['#/build/path/clusters/add', '#/build/path/clusters/add?how=found&cl=ap-dev', '#/build/path/clusters/add?nm=eu-staging']) {
     it(`${state} at ${h}`, () => {
       session.loaded = true;
       app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([...members]), install: { argocd: null, flux: null }, route: at(h) } });
@@ -37,7 +37,7 @@ for (const [state, members] of [['none', []], ['pending', [{ uid: 'u-1', name: '
 it('R5-12: an empty or invalid name draws no command, no Copy and no cluster calling home; the reason stands once, at the field', async () => {
   const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'payments-asia-1' ? [] : [{ code: 'NameInvalid', path: b.path ?? 'value', message: `"${b.value}" is no cluster name: use lower-case letters, digits and dashes, starting and ending with a letter or digit` }] }) as never);
   session.loaded = true;
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add') } });
   flushSync();
   const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
   const copy = () => document.querySelector<HTMLButtonElement>('[data-copy-install]');
@@ -63,12 +63,12 @@ it('R5-12: an empty or invalid name draws no command, no Copy and no cluster cal
 });
 it('W05: a name arriving by a hash change replaces the typed one', () => {
   session.loaded = true;
-  const props = $state({ src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster') });
+  const props = $state({ src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add') });
   app = mount(ViewAddCluster, { target: document.body, props });
   flushSync();
   const inp = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;
   inp.value = 'typed-one'; inp.dispatchEvent(new Event('input', { bubbles: true })); flushSync();
-  props.route = at('#/sources/add-cluster?nm=from-link');
+  props.route = at('#/build/path/clusters/add?nm=from-link');
   flushSync();
   expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('from-link');
 });
@@ -78,7 +78,7 @@ it('W05: a name arriving by a hash change replaces the typed one', () => {
 it('R6-27: an installed member draws no install command, and its name typed again is flagged', async () => {
   session.loaded = true;
   const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'ap-dev' ? [{ code: 'NameTaken', path: b.path ?? 'value', message: 'ap-dev already names another cluster: pick a new name' }] : [] }) as never);
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?cl=ap-dev') } });
   flushSync();
   expect(document.querySelector<HTMLInputElement>('[data-f="nm"]')!.value).toBe('');
   expect(document.querySelector('[data-install-cmd]')).toBeNull();
@@ -95,13 +95,13 @@ it('R6-27: an installed member draws no install command, and its name typed agai
 // has) ticks no step, so "Requested" is never claimed beside a Join nobody asked for
 it('R13-03: ?cl= alone ticks no join step; a served pending member ticks Requested and Member installed', () => {
   session.loaded = true;
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=no-such') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?cl=no-such') } });
   flushSync();
   const steps = () => [...document.querySelectorAll('.join-life li')].map((l) => l.textContent);
   expect(steps()).toEqual(['Requested', 'Member installed', 'Approved', 'Joined']);
   expect(document.querySelector('.join-life li[aria-current=step]')!.textContent).toBe('Requested');
   unmount(app); app = undefined; document.body.innerHTML = '';
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([{ uid: 'u-1', name: 'ap-dev', state: 'pending', keyID: 'abc' }]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?cl=ap-dev') } });
   flushSync();
   expect(steps()).toEqual(['✓ Requested', '✓ Member installed', 'Approved', 'Joined']);
 });
@@ -111,7 +111,7 @@ it('R13-03: ?cl= alone ticks no join step; a served pending member ticks Request
 it('R11-30: the kubeconfig context is its own field, defaulting to the name and kept out of the address', async () => {
   session.loaded = true;
   vi.spyOn(api, 'fieldCheck').mockResolvedValue({ refusals: [] } as never);
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?nm=eu-staging') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?nm=eu-staging') } });
   flushSync();
   await checksIdle(); for (let i = 0; i < 5; i++) await Promise.resolve(); flushSync();
   const cmd = () => document.querySelector('[data-install-cmd]')!.textContent;
@@ -130,7 +130,7 @@ it('R11-30: the kubeconfig context is its own field, defaulting to the name and 
 it('the cluster the page waits on fills the name without refusing it as taken', async () => {
   session.loaded = true;
   const check = vi.spyOn(api, 'fieldCheck').mockImplementation(async (b) => ({ refusals: b.value === 'ap-dev' && b.new ? [{ code: 'NameTaken', path: b.path ?? 'value', message: 'Another cluster is called ap-dev already: pick a new name.' }] : [] }) as never);
-  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=ap-dev') } });
+  app = mount(ViewAddCluster, { target: document.body, props: { src: srcOf([]), install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?cl=ap-dev') } });
   flushSync(); await checksIdle(); flushSync();
   expect(check).toHaveBeenLastCalledWith(expect.objectContaining({ value: 'ap-dev' }));
   expect(check.mock.lastCall?.[0]).not.toHaveProperty('new');

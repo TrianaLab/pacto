@@ -14,7 +14,7 @@ test('[UC-SEARCH] edge: a request for a service that does not exist is the share
 test('[UC-SEARCH] happy: the old autonomy address lands on Settings > Agents, where what each agent may do is changed', async ({ page }) => {
   await page.goto('?live=0#/delivery/autonomy');
   await settled(page);
-  await expect(page).toHaveURL(/#\/settings\/agents(\?|$)/);
+  await expect(page).toHaveURL(/#\/build\/path\/agents(\?|$)/);
   await expect(page.locator('[data-moved-from]')).toBeVisible();
 });
 

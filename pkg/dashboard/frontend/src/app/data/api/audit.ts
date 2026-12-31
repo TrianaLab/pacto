@@ -66,12 +66,12 @@ export function audObjHref(e: AuditEvent): string {
   // so is the evidence of a cluster (a temporary environment's vcluster, under <registry>/.../clusters/<name>): it is no
   // service, and a temporary cluster is gone once its environment ends
   if (/(^|\/)clusters\/[^/]+$/.test(e.repository)) return recordHref(e.digest, undefined, { chain: true });
-  if (/vnd\.pacto\.source/.test(e.kind)) return `#/sources/${o}`;
+  if (/vnd\.pacto\.source/.test(e.kind)) return `#/build/path/sources/${o}`;
   // what an object that is no service is, as the server reads it from the fleet's sources (Event objectKind): a member
   // cluster's target snapshot opens the clusters, any other source its own page, never a service's
-  if (e.objectKind === 'cluster') return '#/sources/clusters';
+  if (e.objectKind === 'cluster') return '#/build/path/clusters';
   // any other source a member cluster reports through has its own source page, never a service's
-  if (e.objectKind === 'source') return `#/sources/${o}`;
+  if (e.objectKind === 'source') return `#/build/path/sources/${o}`;
   return `#/services/${o}`;
 }
 // A proposed contract (a draft no fleet source names yet: no subject, a bundle) opens on its service's Changes, compared

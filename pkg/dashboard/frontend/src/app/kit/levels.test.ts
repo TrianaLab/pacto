@@ -21,6 +21,8 @@ afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTM
 const ADDRS: [string, string | null][] = [
   ['#/build', null], ['#/build/advanced', null], ['#/build/registry', null],
   ['#/build/service', 'service'], ['#/services/payments?edit=1', 'service'], ['#/build/path', 'platform'],
+  // W5 P2 (#706 D13): every part of The platform is the platform plane
+  ['#/build/path/sources', 'platform'], ['#/build/path/sources/connect?step=1', 'platform'], ['#/build/path/sources/mesh-a', 'platform'], ['#/build/path/clusters', 'platform'], ['#/build/path/clusters/add', 'platform'], ['#/build/path/agents', 'platform'], ['#/build/path/safety', 'platform'],
   ['#/build/catalog', null], ['#/build/catalog?import=producer', 'producer'],
   ['#/build/offer/postgresql', 'offering'], ['#/build/offer/postgresql?tab=built', 'offering'], ['#/build/offer/postgresql?tab=built&lv=3', 'interface'],
   ['#/build/offer/postgresql?tab=built&lv=4', 'adapter'], ['#/build/offer/postgresql?tab=built&lv=5', 'producer'],

@@ -170,7 +170,7 @@
     return () => { for (const e of ['pacto:identity', 'pacto:recovered', 'pacto:refresh']) removeEventListener(e, again); };
   });
   const people = () => (void hostRead, void menuOpen, hostPeople());
-  // the Data sources item names how many data sources did not answer, in its own label and its dot's title
+  // the Build item (whose The platform holds Data sources, W5 P2) names how many data sources did not answer, in its label and its dot's title
   const srcDown = $derived(sources?.down ? `${sources.down === 1 ? 'one data source' : `${sources.down} data sources`} did not answer` : '');
   const actingAs = () => (void hostRead, void menuOpen, (window as unknown as { __pactoAs?: string }).__pactoAs ?? '');
   function setPerson(id: string) {
@@ -398,11 +398,10 @@
     {#if !viewOnlyFor(newSvc)}<Act action={ownWant('request', 'a new service')} data-tip="New service" href={builderHref()} data-nav-new="service" aria-current={cur('new-service')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span class="nl">New service</span></Act>{/if}
     </div>
     <div role="group" aria-labelledby="nav-g-plat"><p class="side-h" id="nav-g-plat">Platform</p>
-    <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span></a>
+    <a data-tip="Build" href="#/build" data-route="build" aria-current={cur('build')} aria-label={srcDown ? `Build: ${srcDown}` : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/><rect x="8" y="3" width="8" height="8" rx="1"/></svg><span class="nl">Build</span>{#if srcDown}<span class="dot" id="nav-src-down" title={srcDown[0].toUpperCase() + srcDown.slice(1)}></span>{/if}</a>
     <a data-tip="Metrics" href="#/metrics" data-route="metrics" aria-current={cur('metrics')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="nl">Metrics</span></a>
     </div>
     <div role="group" aria-labelledby="nav-g-admin"><p class="side-h" id="nav-g-admin">Admin</p>
-    <a data-tip="Data sources" href="#/sources" data-route="sources" aria-current={cur('sources')} aria-label={srcDown ? `Data sources: ${srcDown}` : undefined}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5"/><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg><span class="nl">Data sources</span>{#if srcDown}<span class="dot" id="nav-src-down" title={srcDown[0].toUpperCase() + srcDown.slice(1)}></span>{/if}</a>
     <a data-tip="Audit log" href="#/audit" data-route="audit" aria-current={cur('audit')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12h3M3 18h3"/></svg><span class="nl">Audit log</span></a>
     <a data-tip="Settings" href="#/settings" data-route="settings" aria-current={cur('settings')}><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg><span class="nl">Settings</span></a>
     </div>

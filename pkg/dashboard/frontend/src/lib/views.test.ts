@@ -29,7 +29,7 @@ describe('views.yaml', () => {
   });
 
   it('every sidebar item has an entry, and every nav entry a sidebar item', () => {
-    expect(sidebar.length).toBe(8);
+    expect(sidebar.length).toBe(7);
     const listed = of('nav').map((e) => e.nav);
     expect(sidebar.filter((k) => !listed.includes(k)), 'sidebar items with no entry').toEqual([]);
     expect(listed.filter((k) => !sidebar.includes(k)), 'nav entries naming no sidebar item').toEqual([]);

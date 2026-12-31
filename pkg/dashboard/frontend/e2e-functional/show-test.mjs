@@ -22,7 +22,7 @@ await go('#/?show=all'); ok((await p.isVisible('#me-queue')) && /Everything/.tes
 const opts = await p.$$eval('#show-lb .lbx-g', (g) => g.map((x) => x.textContent.trim())); // the real build lists child installations under Installations on Home only: the map cannot scope to one (ShowChip.svelte)
 const want = ENV.REAL ? 'Your teams,Other teams' : 'Your teams,Other teams,Installations'; ok(opts.join() === want, `the filter lists ${want.replace(/,/g, ', ')} (${opts.join(', ')})`);
 for (const r of ['#/delivery', '#/metrics']) { await go(r); ok((await p.locator('#app .ph .show-f').count()) === 1, `${r} has the Showing filter`); }
-for (const r of ['#/services/invoices', '#/offerings', '#/build', '#/sources', '#/settings']) { await go(R(r)); ok(!(await p.locator('#app .show-f').count()), `${r} shows no filter`); }
+for (const r of ['#/services/invoices', '#/offerings', '#/build', '#/build/path/sources', '#/settings']) { await go(R(r)); ok(!(await p.locator('#app .show-f').count()), `${r} shows no filter`); }
 await go('#/?show=all'); { const ax = await new AxeBuilder({ page: p }).include('[data-lbx="show"]').include('#me-queue').analyze(); ok(!ax.violations.length, `axe on the filter and Waiting for you: ${ax.violations.map((v) => v.id).join(',') || 0}`); }
 ok(!errs.length, 'no page errors ' + errs.slice(0, 2).join(' | '));
 console.log(out.join('\n')); console.log(out.some((x) => x.startsWith('FAIL')) ? `SHOW FAILS ${out.filter((x) => x.startsWith('FAIL')).length}` : 'showing filter: ALL PASS'); await b.close();

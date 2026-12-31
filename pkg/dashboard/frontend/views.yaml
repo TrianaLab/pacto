@@ -116,7 +116,7 @@ entries:
     view: clusters
     url: '#/clusters/production'
     aka: [cluster page]
-    nav: sources
+    nav: build
     question: What runs on this cluster, and which data source reads it?
     cli: cluster list
     mcp: pacto_fleet_clusters
@@ -124,7 +124,7 @@ entries:
     kind: route
     view: repositories
     url: '#/repositories/github.com/acme/payments'
-    nav: sources
+    nav: build
     question: Which repositories publish contracts, and what did their runs publish?
     cli: fleet entities
     mcp: pacto_fleet_entities
@@ -143,6 +143,8 @@ entries:
     view: build
     url: '#/build'
     nav: build
+    # W5 P2 (#706 D13): Data sources, Clusters, Agent access and Safety rules are parts of Build > The platform
+    aka: [sources page, the platform]
     question: How do I describe a new service, environment or piece of infrastructure?
     cli: init
     reason: Build plans a new contract or building block; pacto init writes a contract and the authoring MCP server's pacto_create does the same for an agent
@@ -217,15 +219,6 @@ entries:
     cli: stats
     mcp: pacto_stats
     aka: [metrics page]
-  - id: route.sources
-    kind: route
-    view: sources
-    url: '#/sources'
-    nav: sources
-    question: Where does Pacto read my platform from, and is each source current?
-    cli: fleet status
-    mcp: pacto_fleet_status
-    aka: [sources page]
   - id: route.audit
     kind: route
     view: audit
@@ -265,12 +258,6 @@ entries:
     question: How is delivery doing?
     cli: stats
     mcp: pacto_stats
-  - id: nav.sources
-    kind: nav
-    nav: sources
-    question: Where does Pacto read from?
-    cli: fleet status
-    mcp: pacto_fleet_status
   - id: nav.audit
     kind: nav
     nav: audit

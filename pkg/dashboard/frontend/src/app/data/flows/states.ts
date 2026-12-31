@@ -21,7 +21,7 @@ export const failing = <T extends readonly [unknown, boolean, ...unknown[]]>(che
 // an environment's edge: drawn solid where the offering is available, dashed where it is not (yet)
 export const availStyle = (state: string): 'solid' | 'dash' => (state === 'available' ? 'solid' : 'dash');
 // R7-21 (RC58): one agent identity, however it is written: agent:claude@acme.com and claude@acme.com are the same agent,
-// compared by idKey and shown by idSaid (the form Settings › Agents lists), never two spellings on two screens
+// compared by idKey and shown by idSaid (the form Agent access lists), never two spellings on two screens
 export const idKey = (id: string) => id.trim().replace(/^agent:/, '').toLowerCase();
 export const idSaid = (id: string) => id.trim().replace(/^agent:/, '');
 // a readiness that blocks the publish (ChangeFlow's stop): the one reading of a plan's blocked state

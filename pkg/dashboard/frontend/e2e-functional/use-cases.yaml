@@ -282,6 +282,11 @@ usecases:
     cli: [pacto dashboard, pacto login, pacto logout, pacto block plan]
     stories: [510-S1, 510-S2, 510-S4, 510-S6, 510-S7, 511-S9, 513-S4]
     docs: [Install and upgrade, Access and security]
+  - id: UC-PLATFORM-HOME
+    title: Find each platform object on Build > The platform (data sources, clusters, agent access, safety rules) and the installation's own facts in Settings
+    kind: read
+    routes: [settings]
+    stories: [511-S9]
   - id: UC-SECURITY-LENS
     title: Drill the security lens to an advisory and see who it affects; plan the upgrade, download a VEX document, add an exception
     kind: write

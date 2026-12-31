@@ -101,20 +101,20 @@ rows:
     action: Review an agent's draft
     places:
       - { at: '#/', find: '^Review and publish$' }
-      - { at: '#/settings/agents', find: '^Review' }
+      - { at: '#/build/path/agents', find: '^Review' }
   - id: D14
     action: Connect a data source
-    home: '^#/sources/connect'
+    home: '^#/build/path/sources/connect'
     places:
-      - { at: '#/sources', find: '^Connect a data source$' }
-      - { at: '#/sources?connect=1' }
+      - { at: '#/build/path/sources', find: '^Connect a data source$' }
+      - { at: '#/build/path/sources/connect?step=1' }
       - { at: '#/build?goal=source' }
   - id: D15
     action: Add a cluster
-    home: '^#/sources/add-cluster'
+    home: '^#/build/path/clusters/add'
     places:
-      - { at: '#/sources', find: 'more clusters? found' }
-      - { at: '#/clusters', find: '^Add a cluster$' } # the Clusters list offers it; a Crossplane producer (?goal=producer) is no cluster
+      - { at: '#/build/path/sources', find: 'more clusters? found' }
+      - { at: '#/build/path/clusters', find: '^Add a cluster$' } # the Clusters list offers it; a Crossplane producer (?goal=producer) is no cluster
       - { at: '#/build?goal=cluster' } # the platform door's goal (U42)
       - { at: '#/build/path', find: '^Add a cluster$' } # Also on the platform
   - id: D16

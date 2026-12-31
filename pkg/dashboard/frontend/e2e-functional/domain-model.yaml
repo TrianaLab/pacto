@@ -376,7 +376,7 @@ kinds:
     checks:
       - {type: settings_no_second_store, keys: [delivery.ladder, delivery.productionGate, delivery.readinessMinimum, mcp.scopes, vulnerabilities.gate]}
       - {type: page_code, route: /settings, file: values.yaml, requires: ['severityThreshold: critical', 'scanMaxAge: 7d'], why: "#639: the settings Code holds identifiers (lowerCamelCase), never labels"}
-      - {type: page_text, route: '/settings?open=security', requires: ['Severity threshold', 'Scan freshness', 'Critical', '7 days', 'ScanTooOld'], why: "#639: severity threshold and scan freshness are settings (lowerCamelCase identifiers, labelled)"}
+      - {type: page_text, route: '/build/path/safety?open=security', requires: ['Severity threshold', 'Scan freshness', 'Critical', '7 days', 'ScanTooOld'], why: "#639: severity threshold and scan freshness are settings (lowerCamelCase identifiers, labelled)"}
 
   # ───────────────────────────── sources, producers, members, installations ─────────────────────────────
 

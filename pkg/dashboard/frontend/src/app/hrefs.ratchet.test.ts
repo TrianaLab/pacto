@@ -66,7 +66,7 @@ describe('every address the app writes comes from its target route (R8-09, RC52)
     expect(wrong('#/nowhere/x'), 'an unknown page').not.toBe('');
   });
   it('hrefFor writes only the keys its page parses, and every key it takes lands on that page', () => {
-    const paths: `/${string}`[] = ['/', '/services/pay', '/services/pay/changes', '/build/catalog', '/offerings/pg', '/sources/repositories', '/delivery', '/stages/pay/prod', '/teams/payments', '/metrics'];
+    const paths: `/${string}`[] = ['/', '/services/pay', '/services/pay/changes', '/build/catalog', '/offerings/pg', '/build/path/sources/repositories', '/delivery', '/stages/pay/prod', '/teams/payments', '/metrics'];
     for (const p of paths) {
       const area = areaOf(p)!;
       for (const k of PARAMS[area]) {
@@ -76,7 +76,7 @@ describe('every address the app writes comes from its target route (R8-09, RC52)
         expect(r.kind, h).not.toBe('missing');
       }
     }
-    expect(hrefFor('/sources/repositories', { rf: 'gap', q: '' })).toBe('#/sources/repositories?rf=gap');
+    expect(hrefFor('/build/path/sources/repositories', { rf: 'gap', q: '' })).toBe('#/build/path/sources/repositories?rf=gap');
     expect(() => hrefFor('/', { rf: 'gap' } as never), 'Home does not read rf').toThrow(/does not read \?rf=/);
   });
 

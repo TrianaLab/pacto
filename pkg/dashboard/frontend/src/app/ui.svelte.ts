@@ -210,13 +210,13 @@ export function titleFromPage() {
 }
 
 // Which sidebar entry a route belongs to: a detail page lights its section (a service, team or person is under Home, a
-// Stage under Delivery, a golden path under Offerings, a cluster or repository under Data sources).
+// Stage under Delivery, a golden path under Offerings, a cluster or repository under Build, whose The platform holds them).
 const NAV: Record<string, string> = {
   services: 'home', teams: 'home', owners: 'home', domains: 'home', externals: 'home', people: 'home', targets: 'home', changes: 'home', vulnerabilities: 'home',
-  'golden-paths': 'offerings', interfaces: 'build', adapters: 'build', stages: 'delivery', clusters: 'sources', repositories: 'sources',
+  'golden-paths': 'offerings', interfaces: 'build', adapters: 'build', stages: 'delivery', clusters: 'build', repositories: 'build',
 };
 // the sidebar's sections by their key, as the breadcrumb names them: both derive a page's section from navKey
-export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: 'Delivery', offerings: 'Offerings', build: 'Build', metrics: 'Metrics', sources: 'Data sources', audit: 'Audit log', settings: 'Settings' };
+export const SECTION_LABEL: Record<string, string> = { home: 'Home', delivery: 'Delivery', offerings: 'Offerings', build: 'Build', metrics: 'Metrics', audit: 'Audit log', settings: 'Settings' };
 export function navKey(path: string) {
   const s = path.split('/').filter(Boolean)[0];
   return s ? (NAV[s] ?? s) : 'home';

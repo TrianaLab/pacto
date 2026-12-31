@@ -1,14 +1,10 @@
-// The ops area (#600, phase M9): Metrics with its run records, the Audit log, Data sources and the cluster pages, as the
-// router picks viewMetrics, viewRuns, viewAudit, the Data sources pages and viewCluster. Each page's load reads
+// The ops area (#600, phase M9): Metrics with its run records and the Audit log, as the router picks viewMetrics, viewRuns
+// and viewAudit (Data sources and clusters are parts of Build > The platform since W5 P2). Each page's load reads
 // what it shows before it renders.
-import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, readSources, readEvidence, readClusterInstall, type Metric, type AuditPage, readAuditAbout, type AuditEvent, readTeams, fleetMapRead, scopeQuery } from '../../data/ax/reads.ts';
+import { readStats, readRuns, readCost, costBy, costWindow, windowOf, METRICS, auditQuery, readAuditPage, readAuditWide, readAudit, type Metric, type AuditPage, type AuditEvent, readTeams, fleetMapRead, scopeQuery } from '../../data/ax/reads.ts';
 import ViewMetrics from './ViewMetrics.svelte';
 import ViewRuns from './ViewRuns.svelte';
 import ViewAudit from './ViewAudit.svelte';
-import SrcHub from './SrcHub.svelte';
-import ViewAddCluster from './ViewAddCluster.svelte';
-import ViewSource from './ViewSource.svelte';
-import ViewConnect from './ViewConnect.svelte';
 import { pageParam } from '../../kit/kit.ts';
 import { page, type Route } from '../../router.ts';
 
@@ -16,7 +12,7 @@ import { page, type Route } from '../../router.ts';
 import type { AuditQuery } from '../../../lib/api.ts';
 
 import { frame } from '../../data/frame.svelte.ts';
-import { bucketLabels, SRC_DOC } from './ops.ts';
+import { bucketLabels } from './ops.ts';
 import { scope, showTeams } from '../../kit/scope.ts';
 
 
@@ -110,27 +106,6 @@ export const pages = [
       const isIt = (e: { digest: string; run?: string }) => e.digest === focus || (!!e.run && e.run === focus);
       const ev = focus ? (wide?.events?.find(isIt) ?? (await readAudit({ match: focus })).events?.find(isIt) ?? null) : null;
       return { page, wide, ev, query, teams: teams ?? [], nearest: page.total ? null : await nearestOf(query) };
-    },
-  }),
-  page({ match: at('sources', (s) => !s || s === 'touched' || s === 'clusters' || s === 'repositories'), view: SrcHub, load: async () => { const [src, evidence] = await Promise.all([readSources(), readEvidence()]); return { src: { ...src, evidence } }; } }),
-  page({
-    match: at('sources', (s) => s === 'add-cluster'), view: ViewAddCluster,
-    load: async () => {
-      // both installs: "Or declare it with Argo CD or Flux" shows each, as the hub generates it
-      const inst = (from: 'argocd' | 'flux') => readClusterInstall(from).then((t) => ({ t, err: '' }), (e: Error) => ({ t: null, err: e.message }));
-      const [src, argo, flux] = await Promise.all([readSources(), inst('argocd'), inst('flux')]);
-      return { src, install: { argocd: argo.t, flux: flux.t }, installErr: argo.err || flux.err };
-    },
-  }),
-  // R18-10 (RC52): a kind Pacto does not connect is said through the one notice, never a silent list of every kind
-  page({ match: at('sources', (s) => s === 'connect'), view: ViewConnect, load: async () => ({ src: await readSources() }), values: { kind: Object.keys(SRC_DOC) } }),
-  page({
-    match: at('sources'), view: ViewSource,
-    load: async (r) => {
-      // a source page: the snapshot's sources and the Audit log section about it (an unreadable log is unknown, not empty)
-      const id = r.seg.slice(1).join('/');
-      const [src, aud] = await Promise.all([readSources(), readAuditAbout([id])]);
-      return { src, id, aud };
     },
   }),
 ];

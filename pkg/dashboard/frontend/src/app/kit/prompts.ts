@@ -164,7 +164,7 @@ export function btnSpec(b: HTMLElement, o: { act?: (id: string) => Spec | null }
   let tpl: PromptTemplate | null = person ? 'prepare_decision' : null;
   let cmd = readOnly ? `pacto fleet get ${kind === 'service' ? 'service' : kind}/${name} -o yaml` : `pacto block plan ${bk}/${name}`, mcp = readOnly ? 'pacto_fleet_get' : 'pacto_block_plan, then pacto_block_publish', goal = `${label} for ${kind} ${name}`, steps: string[] | null = null;
   const fix = () => { tpl ??= 'fix_problem'; }, decide = () => { tpl = 'prepare_decision'; };
-  if (seg[0] === 'sources' && /Approve/.test(label)) { decide(); cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
+  if (seg[0] === 'build' && seg[1] === 'path' && (seg[2] === 'sources' || seg[2] === 'clusters') && /Approve/.test(label)) { decide(); cmd = 'pacto cluster list'; mcp = 'pacto_fleet_clusters'; goal = 'Prepare the decision: approve the member cluster'; }
   else if (/^Join/.test(label)) { fix(); cmd = `pacto block plan cluster-member/${q().get('cl') || '<cluster>'}`; mcp = 'pacto_block_plan {kind: cluster-member}, then pacto_block_publish'; goal = 'Draft the cluster join; a person approves it'; }
   else if (/Publish/.test(label)) { fix(); cmd = `pacto block check ${bk}/${name} && pacto block publish ${bk}/${name}`; mcp = 'pacto_block_check, then pacto_block_publish'; goal = `Get ${name} ready to publish 0.1.0`; }
   else if (/golden path/i.test(label) && /Accept|accept/.test(label)) { decide(); const g = (host?.querySelector('h3')?.textContent || name).trim().split(' ')[0]; cmd = `pacto block plan golden-path/${g} --start inferred`; mcp = 'pacto_block_plan {start: {inferred}}, then pacto_block_publish'; goal = `Prepare the decision: accept ${g} as a golden path`; }
@@ -218,7 +218,9 @@ export const agentTools: Record<string, AgentTool[]> = {
   audit: [['pacto_fleet_audit', 'artifacts and referrers across every connected registry, filtered and paged', 'read-only']],
   settings: [['pacto_block_get', 'every installation setting, its value, provenance and drift (detail live)', 'read-only'], ['pacto_block_plan', 'a settings change as a diff with its impact (kind settings)', 'authoring'], ['pacto_block_publish', 'publish the signed settings declaration; sensitive settings wait for a person', 'authoring']],
 };
-export const agtFor = (seg: string[]) => agentTools[({ '': 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', teams: 'owners', people: 'owners' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
+// a part of The platform (#/build/path/sources, clusters, agents, safety; W5 P2) reads the tools of what it holds
+const partTools = (seg: string[]) => (seg[0] === 'build' && seg[1] === 'path' ? ({ sources: 'sources', clusters: 'sources', agents: 'settings', safety: 'settings' } as Record<string, string>)[seg[2] ?? ''] : undefined);
+export const agtFor = (seg: string[]) => agentTools[partTools(seg) || ({ '': 'overview', 'golden-paths': 'offerings', interfaces: 'offerings', adapters: 'offerings', stages: 'delivery', clusters: 'sources', externals: 'services', repositories: 'services', targets: 'services', domains: 'owners', teams: 'owners', people: 'owners' } as Record<string, string>)[seg[0] || ''] || seg[0]] || agentTools.overview || [];
 // cold test 8 C2: the line a person ticks to accept a gate Pacto cannot tell or that fails, which never reads as if the
 // threshold were known to hold: "Unknown: Pacto can't tell whether at least 25% of the error budget remains. Tick to accept the risk."
 export function acceptLine(c: Check): string {

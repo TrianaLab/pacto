@@ -123,7 +123,7 @@
 {#if !noSuch}<p class="more" data-off-counts data-fig="offerings.requestable" data-fig-scope="person" data-fig-value={OF.requestable.state === 'known' ? OF.requestable.total : undefined}><OfferingCount all={OF.all} mine={OF.requestable} label={fcat || ffam ? fcat || famLabel(ffam) : ''} /></p>{/if}
 <Tabs items={[['Add to a service', withQ('#/offerings', { tab: '' }), null, 'add'], ['Start a new service', withQ('#/offerings', { tab: 'start' }), null, 'start']]} cur={tab} />
 {#if svc && tab === 'add'}<p class="callout" role="status" data-adding-to={svc}>Adding to <b>{svc}</b>: pick an offering, then Request. <a href={withQ('#/offerings', { for: '', svc: '' })}>Browse without a service</a></p>{/if}
-{#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
+{#if catalog.partial}<p class="more" data-partial="1" title={catalog.limits.join('; ')}>Pacto could not read every source, so an item missing here is unknown. <a href="#/build/path/sources">See which sources did not answer</a>, or ask your platform team.</p>{/if}
 {#if tab === 'start'}
   <!-- R6-20 (RC32): one filter state for the page: what waits to be offered names no category yet, so under a filter it is
        counted with the way back, never listed as if the filter kept it -->

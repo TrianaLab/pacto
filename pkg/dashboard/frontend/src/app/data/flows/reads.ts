@@ -32,7 +32,7 @@ export { ladderHrefOf, type Ladder, type MapLadder, type Rung, toYaml } from '..
 export { readInterfaces, interfaceStart, type Iface, type AdapterChoice, confOf, confWords, providedBy, kindLabel, type Implementation, type Provided, settingsWords, facetsOf, groupsOf, famLabel, readCanonical } from '../api/canonical.ts';
 export { revOf, perService, type AffectedItem, ageWords, type VGate, vFacts, vLine, nOf, type VFacts, found, pkgOf, whereOf, reasonWords, scanAge, sevWords, scanAgeWords } from '../api/vulns.ts';
 export { kindWord } from '../api/audit.ts';
-export { SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../api/settings.ts';
+export { SET_HOME_HREF, groupOfKey, homeOfKey, type SetHome, SETG, SETI, setMatch, setValuesOf, setShow, setYaml, fieldMap, restOf, versionOf, valueAt, diffOf, type SetItem, type SetDecl, type BlockView } from '../api/settings.ts';
 export { type Aud, loadIso, platformOrder } from '../api/entity.ts';
 export { knownAccounts, accountWords, type KnownAccount } from '../api/identity.ts';
 export { boxesOf, routesOf } from '../api/databox.ts';

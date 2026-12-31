@@ -171,7 +171,7 @@ export function rowItem(r: FactRow, group: Group): AttItem {
   if (v.type === 'ladder') return { key: v.key, group, svc: '', title: 'Confirm the new environment', why: 'One signed confirmation adds it', href: '#/delivery', acts: [[v.key, 'Confirm']], owner: PLATFORM };
   // a preview the reader asked for (the server serves one only while it asks something: ready, or ending within the hour)
   if (v.type === 'preview') return previewItem(v.preview);
-  if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] };
+  if (v.type === 'ci') return { key: v.key, group, svc: '', title: 'Add the CI step to the repositories with a contract', why: 'Pacto checks every push once the repository runs it', href: hrefFor('/build/path/sources/repositories', { rf: 'gap' }), acts: [] };
   // R11-01: the services in scope Pacto found running with no contract: the only one opens its declare door, several open
   // Home's found-running lens (how many is the lens's own figure: a to-do title carries no count, one figure one place)
   if (v.type === 'found') return v.svcKey ? { key: v.key, group, svc: v.name, title: `Declare ${v.name}, which Pacto found running with no contract`, why: FOUND_WHY, href: declareHref({ name: v.name, key: v.svcKey }), acts: [] }
@@ -206,7 +206,7 @@ export function dressingsOf(i: Omit<AttInput, 'served'>): Map<string, AttItem> {
   if (i.review?.state === 'known') for (const x of i.review.previews) add(x);
   // R8-09 (RC52): the href is built by the target's parser (hrefFor): one repository opens its page, where Ask an agent
   // has the CI step; several open Data sources > Repositories filtered to those with no CI run
-  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/sources/repositories', { rf: 'gap' }), acts: [] });
+  if (i.ciGap?.n) add({ key: 'review:ci', group: 'review', svc: '', repos: i.ciGap.n, title: `Add the CI step to ${plural(i.ciGap.n, 'repository', 'repositories')} with a contract`, why: 'Pacto checks every push once the repository runs it', href: i.ciGap.n === 1 && i.ciGap.names[0] ? hrefFor(`/repositories/${pathOfRow(i.ciGap.names[0])}`) : hrefFor('/build/path/sources/repositories', { rf: 'gap' }), acts: [] });
   return out;
 }
 const isPromo = (d: { type: string }) => d.type === PROMOTE || !d.type;

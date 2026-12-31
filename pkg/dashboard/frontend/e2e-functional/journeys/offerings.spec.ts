@@ -233,7 +233,7 @@ test.describe('UC-GP-ACCEPT', () => {
     await open(page, '#/build/new?goal=golden-path&step=1');
     await view(page).locator('[data-cftab="own"]').click();
     await expect(view(page).locator('[data-cfgpown]')).toContainText('a template: a starter repository');
-    await expect(view(page).locator('[data-cfgpgo="portal"]')).toHaveAttribute('href', '#/sources/connect?step=1');
+    await expect(view(page).locator('[data-cfgpgo="portal"]')).toHaveAttribute('href', '#/build/path/sources/connect?step=1');
     // a golden path's planner takes no starter catalog start (round 9 B4): no Starters tab and no link to one
     await expect(view(page).locator('[data-cftab="starter"], [data-cfgpgo="starter"]')).toHaveCount(0);
   });

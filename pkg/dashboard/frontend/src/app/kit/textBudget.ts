@@ -23,6 +23,10 @@ export const TEXT_KINDS: Record<TextKind, string> = {
 // why included). Each is the route's measured words (2026-12-30) with a tenth of headroom, so a page that grows past its
 // diet fails under every fixture, never only under the busiest one; a route or fixture not named here holds to
 // ROUTE_WORDS. Lower a budget when a page loses words; raise one only with the words it adds justified.
+// W5 P2 (#706 D13): a part of Build > The platform (Data sources, its connect and source pages, Add a cluster) draws the
+// scene's parts bar, "Data sources Clusters Agent access Safety rules" (7 words), so each of those routes' budgets that
+// the bar tipped over is raised by one step of ten, the words it adds; Data sources' empty fixture by two, as it also
+// draws the folded switches of Pacto's own reads that moved there from Settings ("What Pacto reads ...", 9 words).
 export const ROUTE_WORDS = 400;
 export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'audit': { default: 490, scale1000: 490, empty: 100, long: 490 },
@@ -76,13 +80,13 @@ export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'service-inferred': { default: 90, scale1000: 90, empty: 30, long: 90 },
   'settings': { default: 120, scale1000: 120, empty: 130, long: 120 },
   'source': { default: 160, scale1000: 170, empty: 30, long: 160 },
-  'sources': { default: 160, scale1000: 170, empty: 150, long: 160 },
+  'sources': { default: 160, scale1000: 170, empty: 170, long: 160 },
   'sources-connect': { default: 180, scale1000: 180, empty: 180, long: 180 },
   'stage': { default: 410, scale1000: 410, empty: 30, long: 410 },
   'target': { default: 120, scale1000: 120, empty: 60, long: 120 },
   'vulnerability': { default: 260, scale1000: 260, empty: 40, long: 260 },
-  'x-add-cluster': { default: 190, scale1000: 510, empty: 140, long: 190 },
-  'x-add-cluster-found': { default: 220, scale1000: 540, empty: 170, long: 220 },
+  'x-add-cluster': { default: 190, scale1000: 510, empty: 150, long: 190 },
+  'x-add-cluster-found': { default: 220, scale1000: 540, empty: 180, long: 220 },
   'x-agent-step1': { default: 100, scale1000: 100, empty: 100, long: 100 },
   'x-audit-chain-all': { default: 210, scale1000: 210, empty: 150, long: 210 },
   'x-build-env': { default: 420, scale1000: 520, empty: 140, long: 420 },
@@ -94,10 +98,10 @@ export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'x-build-offer-history': { default: 180, scale1000: 180, empty: 40, long: 180 },
   'x-build-step': { default: 380, scale1000: 380, empty: 140, long: 380 },
   'x-clusters': { default: 180, scale1000: 210, empty: 150, long: 180 },
-  'x-connect-argocd2': { default: 90, scale1000: 90, empty: 120, long: 90 },
-  'x-connect-argocd3': { default: 40, scale1000: 40, empty: 120, long: 40 },
-  'x-connect-cloud2': { default: 110, scale1000: 110, empty: 110, long: 110 },
-  'x-connect-k8s2': { default: 70, scale1000: 70, empty: 70, long: 70 },
+  'x-connect-argocd2': { default: 90, scale1000: 90, empty: 130, long: 90 },
+  'x-connect-argocd3': { default: 50, scale1000: 50, empty: 130, long: 50 },
+  'x-connect-cloud2': { default: 110, scale1000: 110, empty: 120, long: 110 },
+  'x-connect-k8s2': { default: 70, scale1000: 70, empty: 80, long: 70 },
   'x-contract-2': { default: 350, scale1000: 350, empty: 30, long: 350 },
   'x-contract-dep': { default: 410, scale1000: 410, empty: 30, long: 410 },
   'x-delivery-env': { default: 340, scale1000: 380, empty: 150, long: 340 },
@@ -117,8 +121,8 @@ export const ROUTE_BUDGET: Record<string, Partial<Record<Fixture, number>>> = {
   'x-request-result': { default: 70, scale1000: 70, empty: 30, long: 70 },
   'x-service-2': { default: 240, scale1000: 240, empty: 30, long: 240 },
   'x-settings-breakglass': { default: 120, scale1000: 120, empty: 130, long: 120 },
-  'x-sources-cluster': { default: 170, scale1000: 170, empty: 170, long: 170 },
-  'x-sources-crossplane': { default: 220, scale1000: 230, empty: 220, long: 220 },
+  'x-sources-cluster': { default: 170, scale1000: 180, empty: 180, long: 170 },
+  'x-sources-crossplane': { default: 220, scale1000: 230, empty: 230, long: 220 },
   'x-sources-touched': { default: 130, scale1000: 140, empty: 180, long: 130 },
 };
 export type Fixture = 'default' | 'scale1000' | 'empty' | 'long';

@@ -16,7 +16,7 @@
   // panels (EnvPanel and its create mode, LadderPanel, GateDialog) are the only editors: every edit goes into the shared
   // platform map draft, and the sticky unsaved changes bar opens its Review and publish. A person without the platform right
   // drafts the same way and the bar asks for the change instead (MapReview); removals stay with who may make them.
-  import { untrack } from 'svelte';
+  import { untrack, type Component } from 'svelte';
   import { actor, PLATFORM } from '../../../lib/session.svelte.ts';
   import { may, when } from '../../data/flows/perm.ts';
   import PageHeader from '../../PageHeader.svelte';
@@ -33,15 +33,19 @@
   import { byGroup, ladderAt } from '../../data/delivery.ts';
   import { withQ, pathOf } from '../../kit/kit.ts';
   import { promptOf } from '../../kit/prompts.ts';
-  import { LEXICON, doorOf, BUILD_GOALS, GATE_SIDES } from '../../kit/vocab.ts';
+  import { LEXICON, doorOf, GATE_SIDES, PLATFORM_PARTS } from '../../kit/vocab.ts';
   import { mFocus, mFHref, mUp } from '../delivery/delivery.ts';
   import { edLoad, edSave, edGraph, edNewLadder, availIn as availOf, edAvail, type EdDraft, type PlatformMap, type Catalog, ladderHrefOf, type Ladder, type MapLadder, type Rung, type DeliveryInbox } from '../../data/flows/reads.ts';
-  import type { Route } from '../../router.ts';
+  import { FOCUS_TOKENS, focusKind, type Route } from '../../router.ts';
 
-  let { route, map = null, cat = null, ladder = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ladder?: DeliveryInbox['ladder'] | null } = $props();
+  // part (W5 P2, #706 D13): the platform part this address opens (#/build/path/<part>: Data sources, Clusters, Agent access,
+  // Safety rules), drawn as its panel over the same scene, which stays on screen in Edit mode
+  let { route, map = null, cat = null, ladder = null, part = null }: { route: Route; map?: PlatformMap; cat?: Catalog | null; ladder?: DeliveryInbox['ladder'] | null; part?: { view: Component<any>; props: Record<string, unknown> } | null } = $props();
+  const partKey = $derived(route.seg[2] ?? '');
   // the installation ladder's open proposal: its decision page confirms it
   const proposed = $derived(ladder && !ladder.unread && ladder.proposal?.length ? { names: ladder.proposal.map((r) => r.name).join(', '), href: ladderHrefOf(ladder) } : null);
-  const F = $derived(mFocus(route.query.get('focus') || ''));
+  // a part's own focus (Data sources' ?focus=src:…) is the part's, never a zoom of the scene: the scene reads only its tokens
+  const F = $derived(((f) => (FOCUS_TOKENS['/build/path'].includes(focusKind(f)) ? mFocus(f) : null))(route.query.get('focus') || ''));
   let d = $state<EdDraft>({ envs: [], ladders: [] });
   $effect.pre(() => { if (map) d = edLoad(map); });
   const M = $derived(map ? edGraph(map, d) : null);
@@ -89,6 +93,7 @@
 {#snippet avail(r: Rung)}{@const own = d?.avail?.[r.id]}{@const av = availableIn(r)}{#if own}<h3 class="h4">Available here <span class="more">in this draft</span></h3><ul class="pe-chips">{#each own as n2 (n2)}{@render chip(r, n2)}{:else}<li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li>{/each}</ul>{:else}<h3 class="h4">Available here</h3><FactList k="environment.offerings" at={{ object: r.name }} page="eop" label="the offerings available in {r.name}" cls="pe-chips">{#snippet row(n2)}{@render chip(r, rowText(n2))}{/snippet}{#snippet none()}<ul class="pe-chips"><li class="more">{availNone(r.name, when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: true, refused: false }))}</li></ul>{/snippet}</FactList>{/if}
   {@const P = offered.filter((o) => !av?.includes(o.n))}{#if !actor().agent}<h3 class="h4 more">Add an offering to {r.name}</h3><details class="mp-addto"><summary>Add…</summary><p class="more" role="status">{addMsg}</p>{#if !av}<p class="more" data-add-unknown>Which offerings {r.name} has is unknown, so none can be added yet.</p>{:else}<ul class="cv-cl">{#each P as o (o.n)}<li><button type="button" class="apv" onclick={() => setAvail(r, o.n, true)}>{o.n}</button></li>{:else}<li class="more">Every offering is already here.</li>{/each}</ul>{/if}</details>{/if}{/snippet}
 
+{#if part}<part.view {...part.props} {route} />{:else}
 <Crumb parts={[['Build', '#/build'], [doorOf('platform').t]]} level="platform" />
 <!-- V41 (RC31): the generated declarations, with the open draft, behind Code in the header -->
 <PageHeader title="Path to production" code={map ? ladderCode(map) : null} ask={spec}>
@@ -97,8 +102,9 @@
 {#if proposed}<p class="callout info" data-bk-proposed="1">The installation ladder {proposed.names} is proposed. <a href={proposed.href}>Open its decision</a></p>{/if}
 {#if !actor().agent && when(may({ owner: PLATFORM, verb: 'publish' }), { loading: false, allowed: false, refused: true })}<p class="callout warn" data-view-only>View only: team platform publishes the path to production. An edit here stays a draft you can ask them to publish.</p>{/if}
 <p class="purpose" data-bk-def="1">Environments are where services run. A {LEXICON.ladder[0]} is the order a change moves through them. Gates must pass on each step. A Stage is one service in one environment.</p>
-<!-- the rest of the platform plane: the scene bar's panel buttons (W5 P1), which open today's addresses until P2 moves them here -->
-{#snippet plane()}<div class="actions bk-plane" data-bk-plane="1" role="group" aria-label="The platform"><Act action={{ owner: PLATFORM, verb: 'request', what: 'a data source' }} class="btn sm" href={BUILD_GOALS.source[1]} data-bk-plane-go="source">Connect a data source</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'a cluster' }} class="btn sm" href={BUILD_GOALS.cluster[1]} data-bk-plane-go="cluster">Add a cluster</Act><Act action={{ owner: PLATFORM, verb: 'request', what: 'agent permissions' }} class="btn sm" href={BUILD_GOALS.agent[1]} data-bk-plane-go="agent">Agent permissions</Act></div>{/snippet}
+{/if}
+<!-- the rest of the platform plane (W5 P2, #706 D13): the scene bar's parts, each its own panel at #/build/path/<part> -->
+{#snippet plane()}<nav class="actions bk-plane" data-bk-plane="1" aria-label={doorOf('platform').t}>{#each Object.entries(PLATFORM_PARTS) as [k, t] (k)}<a class="btn sm" href="#/build/path/{k}" data-bk-plane-go={k} aria-current={partKey === k ? 'page' : undefined}>{t}</a>{/each}</nav>{/snippet}
 
 {#if !map || !M}<Missing missing={['the environments']} what="the map" />{@render plane()}
 {:else if !M.rungs.length}<Empty title={EMPTY.envs.title} why={EMPTY.envs.why} act={{ label: W.newEnvironment, href: mFHref('new:env') }} />{@render plane()}

@@ -479,7 +479,7 @@ describe('the catalog pages', () => {
     // one grid for every card, so they fill the width
     expect(document.querySelectorAll('.offcards').length).toBe(1);
     expect(document.querySelectorAll('.offcards > li').length).toBe(2);
-    expect(document.querySelector('[data-partial] a')?.getAttribute('href')).toBe('#/sources');
+    expect(document.querySelector('[data-partial] a')?.getAttribute('href')).toBe('#/build/path/sources');
   });
 
   it('carries the service Request a resource started from, on the catalog card and the offering page', () => {

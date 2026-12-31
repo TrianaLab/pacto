@@ -6,7 +6,7 @@ import type { PaletteItem } from './ui.svelte.ts';
 import { BUILD_GOALS as G, COMBINE, doorOf, TRY_WORD, INSTALL_PRODUCER } from './kit/vocab.ts';
 import { GLOSSARY, addDataHref } from './kit/kit.ts';
 import { builderHref, DOOR_TITLE } from './kit/doors.ts';
-import { SETI, setWords } from './data/shell/home.ts';
+import { SETI, setWords, homeOfKey } from './data/shell/home.ts';
 import { stageOps, opHref, DAY2, ON_BOX, type StageState } from './data/stageOps.ts';
 import { hrefFor } from './router.ts';
 import type { AuditQuery } from '../lib/api.ts';
@@ -37,7 +37,7 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A(W.newEnvironment, G.environment[1], 'create an environment add environment add an environment staging namespace cluster'), A('New ladder', G.ladder[1], 'create a ladder promotion order'),
   A('Connect a data source', G.source[1], 'connect integration tool argo flux backstage crossplane registry ci'), A('Add a cluster', G.cluster[1], 'join member cluster fleet'),
   // R4-21 (RC15): 'connect argo' opens that kind's own step, the same address as its card on Connect a data source
-  ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, hrefFor('/sources/connect', { kind: id, step: 2 }), `connect ${kw} data source integration`)),
+  ...CONNECT.map(([id, t, kw]) => A(`Connect ${t}`, hrefFor('/build/path/sources/connect', { kind: id, step: 2 }), `connect ${kw} data source integration`)),
   // the day-2 verbs with no service named ('freeze', 'restart') open the Stages, where each is operated; named, the
   // service's own Stage operation comes from svcCommands
   // R5-19 (RC15): a palette action asks for its object and opens that object's own action: 'Freeze a Stage' puts 'freeze '
@@ -71,12 +71,12 @@ export const PAL_ACTIONS: PaletteItem[] = [
   A('Add a cache to a service', builderHref({ find: 'cache' }), 'add cache redis valkey memcached request', 1), A('Add a database to a service', builderHref({ find: 'database' }), 'add database data box postgres postgresql mysql data request', 1),
   A('Switch person', 'menu:user', 'switch person change user sign in as another persona who am i'),
   A('Home grouped by domain', hrefFor('/', { group: 'domain' }), 'services domains map list', 1), A('Home grouped by team', hrefFor('/', { group: 'team' }), 'owners teams who owns what', 1), A('Home grouped by environment', hrefFor('/', { group: 'env' }), 'environments clusters hub members', 1),
-  A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, agents, break glass, emergency access'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
+  A('Open settings', hrefFor('/settings'), 'installation parameters, chart values, Helm, OIDC, registry, signing, break glass, emergency access'), A('Open agent access', hrefFor('/build/path/agents'), 'agents mcp tools autonomy permissions'), A('Open the safety rules', hrefFor('/build/path/safety'), 'security admission vulnerability threshold accepted risks'), A('Go to Home', hrefFor('/'), 'home my work overview start page', 1),
   A('Home: everything', hrefFor('/', { show: 'all' }), 'overview fleet map platform'),
   A('Go to Delivery', hrefFor('/delivery'), 'inbox approve decisions waiting confirm promote stage'), A('Go to Metrics', hrefFor('/metrics'), 'stats verdicts cost run records dora mttr'),
   // R6-21 (RC15): a metric's name opens that metric's own records, never only the Metrics page
   A('Deploy frequency: the promotions', hrefFor('/metrics/runs', { metric: 'promotions' }), 'deploy frequency deployment frequency deploys releases dora'), A('Lead time for changes', hrefFor('/metrics/runs', { metric: 'leadTime' }), 'lead time dora'), A('Change failure rate: the changes that failed', hrefFor('/metrics/runs', { metric: 'changeFailures' }), 'change failure rate failed changes dora'),
-  A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
+  A('Open the audit log', hrefFor('/audit'), 'registry artifacts signatures history'), A('Open the data sources', hrefFor('/build/path/sources'), 'connect clusters providers coverage registry share export starter catalog'), A('Open the glossary', 'gloss:', 'words terms meaning what does mean'),
   A('Show everything on Home', 'scope:fleet'), A('Show my team on Home', 'scope:me', 'my work what needs you queue decide fix review'),
   A('Switch theme', 'theme', 'dark light mode'), A('Show keyboard shortcuts', 'help', 'keys'),
   A('Copy agent prompt for this page', 'ap:page'), A('Agents: what an agent can do here', 'ap:agents', 'mcp tools'), A('Connect an agent', 'ap:connect', 'mcp connect agent'),
@@ -148,7 +148,8 @@ export const searchWords = (text: string): string => { text = verbFirst(text); c
 // Every glossary word as a result (#600 M16 phase 3): its word and its old names find it ('rung' finds Step), never
 // its sentence, so a name in an example does not pull the word in; it opens the Glossary on that word.
 // Every setting as a result (U16): its label, its key in words and its help find it, and it opens Settings filtered to it
-export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: hrefFor('/settings', { q: it.label }), kw: setWords(it) }));
+// W5 P2 (#706 D13): a setting opens where it is edited, its group's home (Settings or a part of Build > The platform)
+export const PAL_SETTINGS: PaletteItem[] = SETI.map((it) => ({ k: 'Setting', t: it.label, s: it.help, h: hrefFor(homeOfKey(it.key).slice(1) as '/settings', { q: it.label }), kw: setWords(it) }));
 export const PAL_TERMS: PaletteItem[] = GLOSSARY.map((e) => ({ k: 'Term', t: e.t, s: 'Glossary: ' + e.d, h: 'gloss:' + e.k, kw: [e.k, ...e.aka].join(' ') }));
 
 // the one search rule (kit/match.ts): norm, filler words and where a word matches, shared with every search box

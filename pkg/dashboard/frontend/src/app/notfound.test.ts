@@ -8,7 +8,7 @@ vi.mock('../lib/api.ts', async (orig) => ({ ...(await orig<object>()) }));
 const bogus = (path: string): Route => ({ path, seg: path.split('/').filter(Boolean), query: new URLSearchParams() });
 // every address that names an object, one per kind; a new kind of object page joins this list
 const OBJECTS = ['/services/nope', '/services/payments/v/9.9.9-bogus', '/services/payments/data/nope', '/teams/nope', '/people/nope', '/domains/nope', '/clusters/nope', '/externals/nope',
-  '/targets/nope', '/offerings/requests/nope.nope', '/offerings/nope', '/golden-paths/nope', '/stages/nope/nope', '/delivery/decisions/nope', '/sources/nope', '/build/offer/nope', '/repositories/nope'];
+  '/targets/nope', '/offerings/requests/nope.nope', '/offerings/nope', '/golden-paths/nope', '/stages/nope/nope', '/delivery/decisions/nope', '/build/path/sources/nope', '/build/offer/nope', '/repositories/nope'];
 // the pages that name an object and still draw the one NotFound themselves (ponytail: each moves onto Page.missing; the
 // list only shrinks)
 const OWN = new Set(['ViewStage', 'ViewDelivery', 'ViewSource', 'ViewOffering', 'ViewGoldenPath', 'ViewRepo', 'BuildOfferPage']);
@@ -115,14 +115,14 @@ describe('a service reached by its key answers on its name (R18-10)', () => {
   });
 });
 
-// R18-10 (RC52): an unknown value of a parameter is said, never silently ignored: #/sources/connect?kind=bogus listed every
+// R18-10 (RC52): an unknown value of a parameter is said, never silently ignored: #/build/path/sources/connect?kind=bogus listed every
 // kind with no word, and #/delivery?focus=env:nosuch opened a panel titled nosuch over the real environments
 import { badValues } from './router.ts';
 import { unknownFocus } from './data/urlParams.ts';
 describe('an unknown parameter value is said (R18-10)', () => {
   it('Connect refuses a kind it does not connect', async () => {
-    const r: Route = { path: '/sources/connect', seg: ['sources', 'connect'], query: new URLSearchParams('kind=bogus') };
-    const p = (await AREAS.sources()).pages.find((x) => x.match(r))!;
+    const r: Route = { path: '/build/path/sources/connect', seg: ['build', 'path', 'sources', 'connect'], query: new URLSearchParams('kind=bogus') };
+    const p = (await AREAS.build()).pages.find((x) => x.match(r))!;
     expect(badValues(p.values, r.query).map(([k]) => k)).toEqual(['kind']);
     expect(badValues(p.values, new URLSearchParams('kind=argocd'))).toEqual([]);
   });

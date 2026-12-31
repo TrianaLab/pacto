@@ -38,7 +38,7 @@ describe('the port router', () => {
   });
 
   it('opens Connect a data source from the old ?connect=1 address (flow audit C2)', () => {
-    expect(route('#/sources?connect=1')).toEqual({ kind: 'redirect', to: '#/sources/connect?step=1' });
+    expect(route('#/sources?connect=1')).toEqual({ kind: 'redirect', to: '#/build/path/sources/connect?step=1' });
   });
   it('says nothing is at an address no area serves', () => {
     const r = route('#/nowhere/acme?tab=x');
@@ -111,7 +111,7 @@ describe('the port router', () => {
   it('turns every server entity href into the app address, one way for every caller (frontend-09)', () => {
     for (const [from, to] of [
       ['/fleet/services/payments', '#/services/payments'], ['/fleet/externals/stripe', '#/externals/stripe'], ['/fleet/owners/team-a', '#/teams/team-a'],
-      ['/fleet/domains/pay', '#/domains/pay'], ['/fleet/offerings/pg', '#/offerings/pg'], ['/fleet/sources/k8s-1', '#/sources/k8s-1'],
+      ['/fleet/domains/pay', '#/domains/pay'], ['/fleet/offerings/pg', '#/offerings/pg'], ['/fleet/sources/k8s-1', '#/build/path/sources/k8s-1'],
       ['/fleet/targets/eu%2Fpay%2Fapi', '#/targets/eu%2Fpay%2Fapi'], ['/fleet/repositories/r', '#/repositories/r'], ['/fleet/changes/pay?old=a', '#/changes/pay?old=a'],
       ['/fleet/revisions/x', '#/'], ['/fleet/environments/e', '#/'], ['/fleet/externals', '#/?fold=externals'], ['/fleet/attention', '#/'],
       ['#/services/a', '#/services/a'], ['/services/a', '#/services/a'], ['', ''], [undefined, ''],
@@ -139,8 +139,8 @@ const DELETED: [from: string, to: string][] = [
   ['#/services/payments/versions/2.2.0', '#/services/payments/v/2.2.0'], ['#/services/payments/diff?from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'],
   ['#/diff?service=payments&from=1.0.0&to=2.0.0', '#/services/payments/changes?compare=1.0.0..2.0.0'], ['#/diff', '#/'],
   ['#/services', '#/?group=domain'], ['#/domains', '#/?group=domain'], ['#/owners', '#/?group=team'], ['#/teams', '#/?group=team'], ['#/owners/payments', '#/teams/payments'],
-  ['#/externals', '#/?fold=externals'], ['#/repositories', '#/sources/repositories'], ['#/clusters', '#/sources/clusters'], ['#/registry', '#/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
-  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/catalog'], ['#/adapters', '#/build/catalog'], ['#/connect', '#/settings/agents'],
+  ['#/externals', '#/?fold=externals'], ['#/repositories', '#/build/path/sources/repositories'], ['#/clusters', '#/build/path/clusters'], ['#/registry', '#/build/path/sources'], ['#/vulnerabilities', '#/?show=all&lens=security'],
+  ['#/golden-paths', '#/offerings?tab=start'], ['#/interfaces', '#/build/catalog'], ['#/adapters', '#/build/catalog'], ['#/connect', '#/build/path/agents'],
   ['#/offerings?tab=golden-paths', '#/offerings?tab=start'], ['#/offerings?tab=interfaces', '#/build/catalog'], ['#/offerings?tab=offerings', '#/offerings'],
   ['#/offerings/postgresql/create?step=1&svc=gifts', '#/services/gifts?edit=1&add=postgresql'],
   // Request is the service builder with the offering added (cold test 1, R3)
@@ -148,11 +148,11 @@ const DELETED: [from: string, to: string][] = [
   // Build builds, Offerings consumes (#600 M16 phase 13b-2): an old address that changed an offering lands on its Build page
   // cold test 5 M14: the editor of a service has one address, its page in Edit; Create a service is the builder's one
   // chooser (r4 C15)
-  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', bh({}, 'build')], ['#/build?goal=service', bh({}, 'build')], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/sources/connect?step=1'],
+  ['#/build/service/payments?env=test', '#/services/payments?edit=1&env=test'], ['#/build/new?goal=service', bh({}, 'build')], ['#/build?goal=service', bh({}, 'build')], ['#/build?goal=environment', '#/build/path?focus=new:env'], ['#/build?goal=source', '#/build/path/sources/connect?step=1'],
   ['#/offerings/s3-bucket?accept=1', '#/build/offer/s3-bucket?accept=1'], ['#/offerings/postgresql?bind=prod', '#/build/offer/postgresql?bind=prod&tab=built'],
   // Build has three doors (maintainer, 2026-12-17): Offer something and Golden paths are The catalog, their query kept
   ['#/build/offer', '#/build/catalog'], ['#/build/offer?import=adapter', '#/build/catalog?import=adapter'], ['#/build/golden-paths', '#/build/catalog?open=golden'],
-  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/sources/add-cluster'],
+  ['#/build/new?goal=interface', '#/build/catalog?import=interface'], ['#/build/new?goal=producer', '#/build/path/clusters/add'],
 ];
 // The addresses the plan retargets once the page that answers them is rebuilt, with the phase that rebuilds it. Until
 // then each still draws its own live page; the phase that lands the new page moves its row into DELETED.
@@ -178,8 +178,8 @@ function written(): [file: string, href: string][] {
 }
 
 describe('the route inventory (#600 M16 phase 3)', () => {
-  it('puts every area under a visible nav item: the sidebar has three groups and eight items', () => {
-    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'sources', 'audit', 'settings']);
+  it('puts every area under a visible nav item: the sidebar has three groups and seven items (W5 P2: Data sources is a part of Build > The platform)', () => {
+    expect(sidebar).toEqual(['home', 'delivery', 'offerings', 'build', 'metrics', 'audit', 'settings']);
     for (const k of Object.keys(AREAS)) expect(sidebar, `#/${k} lights a nav item`).toContain(navKey('/' + k.replace(/\*/g, 'x') + (k ? '/x' : '')));
   });
 
@@ -212,13 +212,13 @@ describe('the route inventory (#600 M16 phase 3)', () => {
 describe('the section of a page', () => {
   it('is the same in the sidebar and the breadcrumb', async () => {
     const { navKey } = await import('./ui.svelte.ts');
-    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'sources']);
+    expect([navKey('/interfaces/backup'), navKey('/adapters/cnpg'), navKey('/services/a'), navKey('/golden-paths/x'), navKey('/clusters/c')]).toEqual(['build', 'build', 'home', 'offerings', 'build']);
     const { mount, unmount, flushSync } = await import('svelte');
     const { default: Crumb } = await import('./kit/Crumb.svelte');
     location.hash = '#/clusters/c1';
     const app = mount(Crumb, { target: document.body, props: { parts: [['c1']] } });
     flushSync();
-    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Data sources', 'c1']);
+    expect([...document.querySelectorAll('.crumb a, .crumb [aria-current]')].map((a) => a.textContent)).toEqual(['Build', 'c1']);
     unmount(app); document.body.innerHTML = '';
   });
 });
@@ -243,7 +243,7 @@ describe('guardLeave', () => {
 import { it as itR, expect as exR } from 'vitest';
 itR('V34: Delivery\'s old Stages tab redirects to the platform path, its autonomy tab to where autonomy is changed (R8-09)', () => {
   exR(route('#/delivery/stages')).toEqual({ kind: 'redirect', to: '#/build/path' });
-  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/settings/agents' });
+  exR(route('#/delivery/autonomy')).toEqual({ kind: 'redirect', to: '#/build/path/agents' });
 });
 
 import { builderHref as bh } from './kit/doors.ts';
@@ -262,7 +262,7 @@ describe('the sidebar keeps the shell state', () => {
 import { movedTo } from './router.ts';
 describe('movedTo', () => {
   it('names where an old address went', () => {
-    expect(movedTo('#/delivery/autonomy')).toBe('#/settings/agents');
+    expect(movedTo('#/delivery/autonomy')).toBe('#/build/path/agents');
     expect(movedTo('#/externals')).toBe('#/?fold=externals');
     expect(movedTo('#/services/x')).toBeNull();
   });
@@ -308,8 +308,12 @@ describe('every redirect that leaves its area lands on the page that answers its
     '/vulnerabilities': ['which vulnerabilities affect the fleet', 'views/home', /Security/], '/golden-paths': ['which golden paths can start a service', 'views/offerings', /golden path/i],
     '/interfaces': ['which interfaces the catalog has', 'views/arrives', /interface/i], '/services': ['which services exist', 'views/home', /domain/i],
     '/owners': ['which teams own what', 'views/home', /team/i], '/externals': ['which external systems are used', 'views/home', /External/],
-    '/repositories': ['which repositories Pacto reads', 'views/ops', /Repositories/], '/clusters': ['which clusters Pacto reads', 'views/ops', /Clusters/],
+    '/repositories': ['which repositories Pacto reads', 'views/ops', /Repositories/], '/clusters': ['which clusters Pacto reads', 'views/ops', /PLATFORM_PARTS\.clusters/],
     '/registry': ['where contracts are published', 'views/ops', /registry/i], '/connect': ['how agents connect', 'views/arrives', /agent/i],
+    // W5 P2 (#706 D13): the platform plane's parts, on Build > The platform
+    '/sources': ['where Pacto reads from', 'views/ops', /Where Pacto reads from/], '/sources/clusters': ['which clusters Pacto reads', 'views/ops', /PLATFORM_PARTS\.clusters/],
+    '/sources/add-cluster': ['how a cluster joins', 'views/ops', /Add a cluster/], '/settings/agents': ['what each agent may do', 'views/arrives', /what each agent may do/],
+    '/settings/safety': ['what admission refuses and which risks are accepted', 'views/arrives', /Accepted risks/],
     '/build/environments': ['which environments exist', 'views/arrives', /Path to production/], '/delivery/environments': ['which environments exist', 'views/arrives', /Path to production/],
     '/delivery/stages': ['which Stages a version moves through', 'views/arrives', /Path to production/],
     '/delivery/autonomy': ['how far each agent goes on its own', 'views/arrives', /what each agent may do/],

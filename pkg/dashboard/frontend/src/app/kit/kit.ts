@@ -198,7 +198,7 @@ export const navTo = (h: unknown) => { const s = h == null ? '' : String(h); if 
 export const detailHref = (k: string, n: string) => (k === 'team' && (!n || n === '(no owner)') ? '#/?group=team&lens=unowned' : null) || ({
   svc: `#/services/${seg(n)}`, team: teamHref(n), dom: `#/domains/${seg(n)}`,
   off: `#/offerings/${seg(n)}`, gp: `#/golden-paths/${seg(n)}`, iface: `#/interfaces/${seg(n)}`, adp: `#/adapters/${seg(n)}`, ext: `#/externals/${seg(n)}`, cl: `#/clusters/${seg(n)}`,
-  src: `#/sources/${seg(n)}`, stage: `#/stages/${String(n).split('/').map((x) => seg(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
+  src: `#/build/path/sources/${seg(n)}`, stage: `#/stages/${String(n).split('/').map((x) => seg(x.replace(/^production \((.*)\)$/, 'production'))).join('/')}`,
 } as Record<string, string>)[k] || '#/';
 
 // Copy budget: a figure's answer of at most twelve words shows under its question; a longer one moves behind "How to read it".

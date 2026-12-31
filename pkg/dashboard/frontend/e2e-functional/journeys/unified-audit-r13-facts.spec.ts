@@ -40,7 +40,7 @@ test.describe('UC-ADD-CLUSTER', () => {
   test.skip(LIVE, 'the demo fleet has no cluster named no-such');
 
   test('[UC-ADD-CLUSTER] edge: R13-03 an address alone ticks no join step', async ({ page }) => {
-    await page.goto('?live=0#/sources/add-cluster?cl=no-such');
+    await page.goto('?live=0#/build/path/clusters/add?cl=no-such');
     await settled(page);
     await expect(page.locator('.join-life li')).toHaveCount(4);
     await expect(page.locator('.join-life li', { hasText: '✓' })).toHaveCount(0);

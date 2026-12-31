@@ -47,7 +47,7 @@ export const opHref = (svc: string, s: StageState | null | undefined, op: string
 export type StageRelease = { label: string; op?: string; href?: string; how: string };
 export function stageRelease(s: StageState | null | undefined): StageRelease | null {
   if (!s?.stage) return null;
-  if (s.paused) return { label: 'Resume: check the cluster\'s data source', href: '#/sources?focus=src%3Ak8s', how: 'Pacto resumes the Stage on its own once it reads it again; no person decides it' };
+  if (s.paused) return { label: 'Resume: check the cluster\'s data source', href: '#/build/path/sources?focus=src%3Ak8s', how: 'Pacto resumes the Stage on its own once it reads it again; no person decides it' };
   if (s.frozen) return stageOps(s).some(([id]) => id === 'resume') ? { label: 'Unfreeze', op: 'resume', how: 'A person unfreezes it' } : null;
   return null;
 }

@@ -4,7 +4,7 @@ import { test, expect, open, view } from './lib';
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] edge: R4-17 the Join link opens its page with no ignored-parameter notice', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?cl=staging-west');
+    await open(page, '#/build/path/clusters/add?cl=staging-west');
     await expect(view(page).locator('h1')).toBeVisible({ timeout: 15_000 });
     await page.waitForTimeout(1800);
     await expect(view(page).locator('[data-unknown-params]')).toHaveCount(0);
@@ -46,7 +46,7 @@ test.describe('UC-SEARCH', () => {
     await page.locator('#sq').fill('connect argo');
     await expect(page.locator('#sres [role=option]').first()).toContainText('Connect Argo CD', { timeout: 15_000 });
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/#\/sources\/connect\?kind=argocd&step=2/);
+    await expect(page).toHaveURL(/#\/build\/path\/sources\/connect\?kind=argocd&step=2/);
   });
   test('[UC-SEARCH] edge: R4-26 Search for it on a missing object searches for its name', async ({ page }) => {
     await open(page, '#/teams/nope-team');

@@ -84,7 +84,7 @@ describe('Add a cluster (C14)', () => {
   it('names the typed cluster in its command at once, copies it and names it in the progress line', async () => {
     frame();
     const copy = vi.spyOn(navigator.clipboard ?? (Object.assign(navigator, { clipboard: { writeText: async () => {} } }).clipboard), 'writeText').mockResolvedValue();
-    apps.push(mount(ViewAddCluster, { target: document.body, props: { src: src as never, install: { argocd: null, flux: null }, route: at('#/sources/add-cluster?cl=eu-west') } }));
+    apps.push(mount(ViewAddCluster, { target: document.body, props: { src: src as never, install: { argocd: null, flux: null }, route: at('#/build/path/clusters/add?cl=eu-west') } }));
     await settle();
     expect(document.querySelector('.join-st')!.textContent).toContain('eu-west');
     const nm = document.querySelector<HTMLInputElement>('[data-f="nm"]')!;

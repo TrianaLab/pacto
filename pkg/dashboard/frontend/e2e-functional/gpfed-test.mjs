@@ -27,11 +27,11 @@ for (const s of kids.slice(0, 8)) {
 }
 ok(kids.length > 0 && !bad.length, `${kids.length} services created from ${GP}: ${behind} behind, each with its newest revision and the upgrade command; the rest say nothing${bad.length ? ': ' + bad.join('; ') : ''}`);
 
-await p.go('#/sources'); const src = await p.locator('#app').innerText();
+await p.go('#/build/path/sources'); const src = await p.locator('#app').innerText();
 ok(/Pacto installation/.test(src) && /Unknown · as of \d+ min ago/.test(src) && /federated/.test(src), 'Data sources: the Pacto installations it federates, a child Unknown with its age');
-await p.go('#/sources/connect?step=1'); ok(/Pacto installation/.test(await p.locator('#app').innerText()), 'Connect a data source offers the Pacto installation kind');
+await p.go('#/build/path/sources/connect?step=1'); ok(/Pacto installation/.test(await p.locator('#app').innerText()), 'Connect a data source offers the Pacto installation kind');
 
 const svc = kids[0];
 for (const th of ['light', 'dark']) for (const [w, h] of [[1440, 1000], [390, 844]]) { const q = await open(w, h, th);
-  for (const r of [`#/golden-paths/${GP}`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
+  for (const r of [`#/golden-paths/${GP}`, ...(svc ? [`#/services/${encodeURIComponent(svc)}`] : []), '#/build/path/sources']) { await q.go(r); await q.scan(`${th} ${w} ${r}`); } }
 await done('gpfed');

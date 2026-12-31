@@ -524,7 +524,7 @@ crud:
       api: block-list
       mcp: pacto_block_list
       cli: block list
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "id=\"set-agents\""}
+      dashboard: {route: "#/build/path/agents", file: views/arrives/ViewSettings.svelte, marker: "id=\"set-agents\""}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access"
     update:
       api: block-plan
@@ -532,13 +532,13 @@ crud:
       cli: block plan
       # Edit opens the agent access form prefilled from the published document and named as it is; it replans that
       # document and lists the keys it changes
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: data-agedit}
+      dashboard: {route: "#/build/path/agents", file: views/arrives/ViewSettings.svelte, marker: data-agedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-AGENT] happy: Edit on an agent access opens its form prefilled and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/settings", file: views/arrives/ViewSettings.svelte, marker: "label: 'Revoke agent access'"}
+      dashboard: {route: "#/build/path/agents", file: views/arrives/ViewSettings.svelte, marker: "label: 'Revoke agent access'"}
       journey: "e2e-functional/journeys/gaps.spec.ts: [UC-SETTINGS] edge: the overlays: expose the dashboard, export as chart, agent access"
 
   settings:
@@ -578,27 +578,27 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Adopt on an observed Application, Kustomization or HelmRelease of the Touched lens plans the gate step to commit in Git
-      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adopt}
+      dashboard: {route: "#/build/path/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adopt}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] happy: Adopt on an observed object plans the annotations to commit in Git"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
-      dashboard: {route: "#/sources?lens=touched", file: views/ops/TouchedLens.svelte, marker: "'adopted'"}
+      dashboard: {route: "#/build/path/sources?lens=touched", file: views/ops/TouchedLens.svelte, marker: "'adopted'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] happy: Touched by Pacto reads how Pacto relates to each object, by relation"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # an adoption is two annotation keys a person commits in Git: Change step plans the next declaration (gate, oci, revert)
-      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adedit}
+      dashboard: {route: "#/build/path/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] edge: Change step on an adopted object plans the step asked"
     delete:
       api: delivery-propose
       mcp: pacto_delivery_operation_propose
       cli: delivery propose
       # Release hands off removing the annotations in Git; the operator raises the release Operation a person approves in Delivery
-      dashboard: {route: "#/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adfollow}
+      dashboard: {route: "#/build/path/sources?lens=touched", file: views/ops/Adopt.svelte, marker: data-adfollow}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-GITOPS-GATE] edge: Release on an adopted object hands off removing the annotations and follows it in Delivery"
 
   source:
@@ -608,26 +608,26 @@ crud:
       api: block-publish
       mcp: pacto_block_publish
       cli: block publish
-      dashboard: {route: "#/sources?connect=1", file: views/ops/ViewConnect.svelte, marker: '<ChangeFlow {flow} kind="source"'}
+      dashboard: {route: "#/build/path/sources/connect?step=1", file: views/ops/ViewConnect.svelte, marker: '<ChangeFlow {flow} kind="source"'}
       journey: "e2e-functional/journeys/audit.spec.ts: [UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish"
     read:
       api: get-sources
       mcp: pacto_fleet_status
       cli: fleet status
-      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceCode(s)"}
+      dashboard: {route: "#/build/path/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceCode(s)"}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-CONNECT-SOURCE] happy: connect a data source walks"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Edit opens the Connect choices prefilled from the source's state and named as it is: the next version of the block
-      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: data-srcedit}
+      dashboard: {route: "#/build/path/sources/<name>", file: views/ops/ViewSource.svelte, marker: data-srcedit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: Edit on a source opens its connect form prefilled and plans its next version"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceDel(id, s.kind)"}
+      dashboard: {route: "#/build/path/sources/<name>", file: views/ops/ViewSource.svelte, marker: "sourceDel(id, s.kind)"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Disconnect plans the delete and shows what only the source showed becomes unknown"
 
   producer:
@@ -638,26 +638,26 @@ crud:
       mcp: pacto_block_plan
       cli: block plan
       # Install a producer, in the Provisioning card of Data sources, plans the values set and publishes the plan reviewed
-      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-prinstall}
+      dashboard: {route: "#/build/path/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-prinstall}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: Install a producer plans its declaration before it publishes"
     read:
       api: block-list
       mcp: pacto_block_list
       cli: block list
-      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "kind: 'producer'"}
+      dashboard: {route: "#/build/path/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "kind: 'producer'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] happy: the producers Pacto installs list with their reference"
     update:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan
       # Edit shows the declaration as published and plans only the values set over it
-      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-predit}
+      dashboard: {route: "#/build/path/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: data-predit}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Edit on a producer shows it as published and plans only the fields you set"
     delete:
       api: block-plan
       mcp: pacto_block_plan
       cli: block plan --action
-      dashboard: {route: "#/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "heading: 'Delete producer'"}
+      dashboard: {route: "#/build/path/sources?focus=src:crossplane", file: views/ops/Producers.svelte, marker: "heading: 'Delete producer'"}
       journey: "e2e-functional/journeys/crud.spec.ts: [UC-CONNECT-SOURCE] edge: Delete producer plans the delete and names the offerings that render through it"
 
   cluster-member:
@@ -668,7 +668,7 @@ crud:
       mcp: "n/a: a person's signed decision; agents never approve (#452)"
       cli: cluster approve
       # Approve on a pending member, the one member lifecycle its cluster page and the Data sources zoom share (#600 M15l)
-      dashboard: {route: "#/sources?focus=src:cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
+      dashboard: {route: "#/build/path/sources?focus=src:cl:<name>", file: views/ops/MemberActs.svelte, marker: approveCommand}
       journey: "e2e-functional/journeys/platform.spec.ts: [UC-ADD-CLUSTER] happy: Add a cluster gives the install command"
     read:
       api: get-fleet-clusters

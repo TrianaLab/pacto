@@ -44,7 +44,7 @@ test.describe('UC-ENVIRONMENTS', () => {
     await expect(view(page).locator('[data-bk-lg]'), 'no second graph of every ladder').toHaveCount(0);
     // Edit mode: a + on every step inserts an environment there, and the rest of the platform plane is in the scene's bar
     await expect(view(page).locator('.metro-edit [data-mins]').first()).toBeVisible();
-    await expect(view(page).locator('.metro-edit .mt-bar [data-bk-plane-go="source"]')).toBeVisible();
+    await expect(view(page).locator('.metro-edit .mt-bar [data-bk-plane-go="sources"]')).toBeVisible();
     // the two sides of a step's gates are named apart, in the folded legend
     await view(page).locator('.bk-leg summary').click();
     for (const w of ['Platform gate', 'Stage gate']) await expect(view(page).locator('.bk-leg'), w).toContainText(w);
@@ -201,7 +201,7 @@ test.describe('UC-WELCOME', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: Add a cluster gives the install command for a member', async ({ page }) => {
-    await open(page, '#/sources/clusters');
+    await open(page, '#/build/path/clusters');
     await expect(view(page)).toContainText('Clusters');
     await btn(page, 'Add a cluster').click();
     await expect(page.locator('main .view.on, [role=dialog]:visible').last()).toContainText(/helm|pacto cluster|install/i);
@@ -216,13 +216,13 @@ test.describe('UC-ADD-CLUSTER', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connect a data source walks Start, Parameters and Preview', async ({ page }) => {
-    await open(page, '#/sources?connect=1');
+    await open(page, '#/build/path/sources?connect=1');
     await expect(view(page).or(dialog(page)).first()).toContainText(/Connect/);
-    await open(page, '#/sources/k8s-production-mesh');
+    await open(page, '#/build/path/sources/k8s-production-mesh');
     await expect(view(page)).toContainText(/What does .* tell Pacto\?/);
   });
   test('[UC-CONNECT-SOURCE] edge: an unknown source is said so; its audit pages', async ({ page }) => {
-    await unknownEntity(page, '#/sources/no-such-source-e2e');
+    await unknownEntity(page, '#/build/path/sources/no-such-source-e2e');
   });
 });
 
@@ -258,9 +258,47 @@ test.describe('UC-AUDIT', () => {
   });
 });
 
+// W5 P2 (#706 D13): Data sources, Clusters, Agent access and Safety rules are parts of Build > The platform, each its panel
+// over the path-to-production scene; Settings keeps the installation's own facts in four tabs; old addresses land there
+test.describe('UC-PLATFORM-HOME', () => {
+  test('[UC-PLATFORM-HOME] happy: the old addresses land on their part of The platform with the scene on screen', async ({ page }) => {
+    for (const [old, part] of [['#/sources', 'sources'], ['#/clusters', 'clusters'], ['#/settings/agents', 'agents'], ['#/settings/safety', 'safety']] as const) {
+      await open(page, old);
+      await expect(page, old).toHaveURL(new RegExp(`#/build/path/${part}`));
+      await expect(view(page).locator(`[data-bk-plane-go="${part}"][aria-current="page"]`), `${old}: its part is the current one`).toHaveCount(1);
+      await expect(view(page).locator('.mt-wrap, [data-mst]').first(), `${old}: the scene stays on screen`).toBeVisible();
+    }
+  });
+  test('[UC-PLATFORM-HOME] happy: Settings shows four tabs and none of the moved groups', async ({ page }) => {
+    await open(page, '#/settings');
+    await expect(view(page).locator('nav.tabs a')).toHaveText(['People', 'Registry and signing', 'Emergency access', 'Chart values']);
+    for (const t of ['people', 'registry', 'emergency', 'chart']) {
+      await open(page, `#/settings/${t}`);
+      await expect(view(page).locator('details[data-sg="agents"], details[data-sg="security"], details[data-sg="integrations"]'), t).toHaveCount(0);
+    }
+  });
+  test('[UC-PLATFORM-HOME] edge: an old Settings anchor of a moved group opens it on The platform, the anchor kept', async ({ page }) => {
+    await open(page, '#/settings?open=set-agents');
+    await expect(page).toHaveURL(/#\/build\/path\/agents\?open=set-agents/);
+    await expect(view(page).locator('#set-agents')).toBeVisible();
+    await open(page, '#/settings?open=breakglass');
+    await expect(page).toHaveURL(/#\/settings\?open=breakglass/);
+    await expect(view(page).locator('#breakglass')).toBeVisible();
+  });
+  test('[UC-PLATFORM-HOME] happy: Find a setting for "Argo CD" opens it on Data sources', async ({ page }) => {
+    await open(page, '#/settings');
+    await view(page).locator('#set-q').fill('Argo CD');
+    const link = view(page).locator('[data-set-home="delivery.argocd.enabled"]');
+    await expect(link).toBeVisible();
+    await link.click();
+    await expect(page).toHaveURL(/#\/build\/path\/sources\?q=Argo/);
+    await expect(view(page).locator('[data-skey="delivery.argocd.enabled"]')).toBeVisible();
+  });
+});
+
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: settings show the installation and edit a value through the form', async ({ page }) => {
-    await open(page, '#/settings/advanced', { as: 'pat' }); // team platform edits settings (flow audit C1)
+    await open(page, '#/settings/chart', { as: 'pat' }); // team platform edits settings (flow audit C1)
     await expect(view(page)).toContainText('Pacto governs itself');
     const f = view(page).locator('input:not([type=hidden]):not([type=checkbox]):not([readonly]):not([disabled])').first();
     await expect(f, 'a setting is editable').toBeVisible({ timeout: 3000 });
@@ -276,12 +314,12 @@ test.describe('UC-SETTINGS', () => {
 
 test.describe('UC-INSTALL', () => {
   test('[UC-INSTALL] happy: health answers and the sources page lists the installations', async ({ page }) => {
-    await open(page, '#/sources');
+    await open(page, '#/build/path/sources');
     await expect(view(page)).toContainText('Pacto installations');
     const h = await api(page, 'GET', '/health'); expect(h.status).toBe(200);
   });
   test('[UC-INSTALL] edge: the settings page shows the Helm release and its revision', async ({ page }) => {
-    await open(page, '#/settings/advanced');
+    await open(page, '#/settings/chart');
     await expect(view(page)).toContainText(/Installation|Helm release/);
   });
 });
@@ -334,10 +372,10 @@ test('[UC-SETTINGS] edge: the simulated sign-in shows ?as= as text, never as mar
 // settings), each row's value from it with where it comes from; the demo's writer plans settings for its caller
 // (settingsWrite), so the page edits as a platform admin and links the reader's view
 test('[UC-SETTINGS] happy: Settings draws its header, Security group, version and rows', async ({ page }) => {
-  await open(page, '#/settings/safety');
+  await open(page, '#/build/path/safety');
   await expect(page.locator('.ph .ph-actions .ap')).toHaveCount(1);
   await expect(view(page).locator('summary', { hasText: /^Security/ })).toHaveCount(1);
-  await open(page, '#/settings/advanced', { as: 'pat' });
+  await open(page, '#/settings/chart', { as: 'pat' });
   await expect(page.locator('.ph .selfm > summary')).toContainText(/Version 3/);
   await expect(view(page).locator('[data-skey="replicaCount"] input')).toHaveValue('2');
   await expect(view(page).locator('[data-skey="replicaCount"] .set-meta')).toContainText('declared');
@@ -353,7 +391,7 @@ test('[UC-SETTINGS] happy: Settings draws its header, Security group, version an
   await page.keyboard.press('Escape');
   // beyond those rows: every other chart key under Every chart value, and the integrations' auto/on/off as selects
   await expect(view(page).locator('details[data-sg="all"] summary')).toContainText(/Every chart value.*\d+ settings/);
-  await open(page, '#/settings/connections', { as: 'pat' });
+  await open(page, '#/build/path/sources', { as: 'pat' });
   await view(page).locator('details[data-sg="integrations"] summary').click();
   await expect(view(page).locator('[data-sg="integrations"]').getByRole('combobox', { name: 'Argo CD' })).toBeVisible();
   await expect(view(page).locator('[data-arrives="511-S9"]')).toHaveCount(0);
@@ -427,21 +465,23 @@ test.describe('M16 phase 11', () => {
     await expect(view(page).locator('[data-aud-count] [data-fact="audit.events"]')).toHaveAttribute('data-fact-value', /^\d+$/);
     expect(sum).toBe(num(await view(page).locator('[data-aud-count] [data-fact="audit.events"]').getAttribute('data-fact-value')));
   });
-  test('[UC-AGENT] happy: "Let an agent propose but not publish" takes 5 clicks or fewer: Settings, Agents, Let it propose, Publish', async ({ page }) => {
+  test('[UC-AGENT] happy: "Let an agent propose but not publish" takes 5 clicks or fewer: Build, The platform, Agent access, Let it propose, Publish', async ({ page }) => {
     test.skip(!!process.env.BASE_URL, 'the demo personas sign in by ?as=');
     await open(page, '#/', { as: 'pat' });
-    await page.locator('#side a[data-route="settings"]').click(); // 1
+    await page.locator('#side a[data-route="build"]').click(); // 1
     await settled(page);
-    await view(page).locator('nav.tabs a', { hasText: 'Agents' }).click(); // 2
+    await view(page).locator('a[href="#/build/path"]').first().click(); // 2
+    await settled(page);
+    await view(page).locator('[data-bk-plane-go="agents"]').click(); // 3
     await settled(page);
     const row = view(page).locator('#set-agents .src-i').filter({ has: page.locator('[data-agpropose]') }).first();
     await expect(row).toContainText('can read everything');
-    await row.locator('[data-agpropose]').click(); // 3
+    await row.locator('[data-agpropose]').click(); // 4
     await settled(page);
     await expect(view(page)).toContainText(/draft and propose changes; a person approves each one/);
-    const pub = view(page).getByRole('button', { name: /^(Publish|Send for approval|Request approval|Approve and publish)$/ }).first();
+    const pub = view(page).getByRole('button', { name: /^(Publish( \S+)?|Send for approval|Request approval|Approve and publish)$/ }).first();
     await expect(pub).toBeEnabled({ timeout: 20_000 });
-    await publishes(page, pub); // 4
+    await publishes(page, pub); // 5
     await expect(view(page)).toContainText(/Published|Sent for approval|approval|draft/i, { timeout: 20_000 });
   });
   test('[UC-AGENT-DRAFTS] happy: "Review pay-agent\'s draft and approve it" takes 2 clicks or fewer from Home', async ({ page }) => {
@@ -483,12 +523,15 @@ test.describe('M16 phase 11', () => {
     expect(groups).toBeLessThanOrEqual(1);
   });
   test('[UC-CONNECT-SOURCE] edge: Data sources says what you cannot see in one sentence and lists clusters and repositories', async ({ page }) => {
-    await open(page, '#/sources');
+    await open(page, '#/build/path/sources');
     await expect(view(page).locator('[data-src-gap]')).toHaveText(/^(Without .+ you cannot see .+|.+ did not answer, so what .+ is unknown|Pacto reads every kind of source it knows)\.?/);
     await expect(view(page).locator('.ph')).not.toContainText(/\d+ of \d+ (kinds|sources)/);
-    await view(page).locator('nav.tabs a', { hasText: 'Clusters' }).click();
+    // Clusters is its own part of The platform (W5 P2, D13), beside Data sources on the scene's bar
+    await view(page).locator('[data-bk-plane-go="clusters"]').click();
     await settled(page);
     await expect(view(page).locator('#src-clusters a[href^="#/clusters/"]').first()).toBeVisible();
+    await view(page).locator('[data-bk-plane-go="sources"]').click();
+    await settled(page);
     await view(page).locator('nav.tabs a', { hasText: 'Repositories' }).click();
     await settled(page);
     await expect(view(page).locator('#src-repos a[href^="#/repositories/"]').first()).toBeVisible();

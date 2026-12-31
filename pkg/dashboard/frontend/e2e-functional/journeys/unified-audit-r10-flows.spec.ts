@@ -31,7 +31,7 @@ test.describe('UC-REFUSALS', () => {
 test.describe('UC-CONNECT-SOURCE', () => {
   test.skip(LIVE, 'the demo installation and its detected Argo CD');
   test('[UC-CONNECT-SOURCE] edge: R9-07 Connect Argo CD opens on a free scope: an Argo CD only detected on a cluster claims no namespace', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=argocd&step=2', { as: 'pat' });
+    await open(page, '#/build/path/sources/connect?kind=argocd&step=2', { as: 'pat' });
     await expect(view(page).locator('#src-scl-e')).toBeHidden();
     // the next step: another cluster and a single namespace stay free too
     // the themed select's native one is hidden: pick the last cluster through it, as a person's pick does
@@ -39,7 +39,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await expect(view(page).locator('#src-scl-e')).toBeHidden();
   });
   test('[UC-CONNECT-SOURCE] edge: R9-07 the cloud provider tab writes its prefix into the account, so the commands and the block name one cloud', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=cloud&step=2&ep=aws:123456789012', { as: 'pat' });
+    await open(page, '#/build/path/sources/connect?kind=cloud&step=2&ep=aws:123456789012', { as: 'pat' });
     await view(page).locator('[data-su-prov="gcp"]').click();
     await expect(view(page).locator('[data-f="ep"]')).toHaveValue('gcp:123456789012');
     await expect(view(page).locator('.su-steps')).toContainText('gcloud');
@@ -84,7 +84,7 @@ test.describe('UC-SETTINGS', () => {
     await rm.click();
     // the pending change names the setting in words (keyWords), never its chart key
     await expect(view(page).locator('#set-pend')).toContainText('Default approvers');
-    await open(page, '#/settings/safety');
+    await open(page, '#/build/path/safety');
     await expect(view(page).locator('[data-skey="vulnerabilities.scanMaxAge"]')).not.toContainText(/^\s*$/);
   });
 });

@@ -137,7 +137,7 @@ async function connect(c: Case, answer: Case | null): Promise<Seen> {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: answer ? [{ code: answer.code, path: answer.path, message: answer.message }] : [] } as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
   const { kind, ...q } = c.input as Record<string, string>;
-  const r = route(`#/sources/connect?${new URLSearchParams({ kind, step: '2', ...q })}`);
+  const r = route(`#/build/path/sources/connect?${new URLSearchParams({ kind, step: '2', ...q })}`);
   if (r.kind !== 'area') throw new Error('no area');
   const g = document.createElement('div'); document.body.append(g);
   const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
@@ -158,7 +158,7 @@ const shownText = (e: Element | null | undefined) => (e && !e.hasAttribute('hidd
 
 async function addcluster(c: Case, answer: Case | null): Promise<Seen> {
   ruled(answer);
-  const r = route('#/sources/add-cluster'); if (r.kind !== 'area') throw new Error('no area');
+  const r = route('#/build/path/clusters/add'); if (r.kind !== 'area') throw new Error('no area');
   const g = host();
   apps.push(mount(ViewAddCluster, { target: g, props: { src: { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'hub' }, clusters: [], candidates: [], repository: 'reg.example/pacto-targets' }, caps: null } as never, install: { argocd: null, flux: null }, route: r.route as Route } }));
   const f = g.querySelector<HTMLInputElement>('[data-f="nm"]')!;

@@ -164,19 +164,19 @@ test.describe('UC-ENVIRONMENTS', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] edge: R5-26 (plan D15) ?goal=producer opens Add a cluster, its one home, and the catalog\'s producer row installs a package', async ({ page }) => {
     await open(page, '#/build/new?goal=producer');
-    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+    await expect(page).toHaveURL(/#\/build\/path\/clusters\/add/);
     await open(page, '#/build/catalog?import=producer');
     await expect(view(page).locator('li[data-bk-focus="1"][data-bk-ref-kind="producer"]')).toBeVisible();
-    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/sources?focus=src:crossplane&install=1');
+    await expect(view(page).locator('[data-bk-import="producer"] a')).toHaveAttribute('href', '#/build/path/sources?focus=src:crossplane&install=1');
     await open(page, '#/build/path');
-    await view(page).locator('[data-bk-plane-go="cluster"]').click();
-    await expect(page).toHaveURL(/#\/sources\/add-cluster/);
+    await view(page).locator('[data-bk-plane-go="clusters"]').click();
+    await expect(page).toHaveURL(/#\/build\/path\/clusters/);
   });
 });
 
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] edge: U15 one control gives an agent read-only access, and who may not reads who can', async ({ page }) => {
-    await open(page, '#/settings/agents', { as: 'pat' });
+    await open(page, '#/build/path/agents', { as: 'pat' });
     const give = view(page).locator('[data-add-agent="read"]');
     await expect(give).toContainText('Give an agent read-only access');
     await give.click();
@@ -185,10 +185,10 @@ test.describe('UC-SETTINGS', () => {
     await expect(page).toHaveURL(/goal=agent.*(mode=read|step=3)|(mode=read|step=3).*goal=agent/);
     // round 3 W34 (RC58): who is off team platform gets the same form, which goes to team platform as a draft; a view-only
     // person (Val) gets no form and reads who can (W03 RC02)
-    await open(page, '#/settings/agents', { as: 'lena' });
+    await open(page, '#/build/path/agents', { as: 'lena' });
     await expect(view(page).locator('[data-add-agent="read"]')).toBeVisible();
     await expect(view(page).locator('[data-add-agent-draft]')).toContainText('goes to them as a draft');
-    await open(page, '#/settings/agents', { as: 'val' });
+    await open(page, '#/build/path/agents', { as: 'val' });
     await expect(view(page).locator('[data-add-agent]')).toHaveCount(0);
   });
 });

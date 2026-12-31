@@ -14,7 +14,7 @@ afterEach(() => { document.body.innerHTML = ''; history.replaceState(null, '', '
 
 describe('enhanceSelects', () => {
   it('lets a link inside the select\'s label follow (connect "Not listed? Add a cluster", path coverage root cause 6)', () => {
-    document.body.innerHTML = '<label>Member cluster<select id="s"><option>a</option></select><small>Not listed? <a href="#/sources/add-cluster">Add a cluster</a></small></label>';
+    document.body.innerHTML = '<label>Member cluster<select id="s"><option>a</option></select><small>Not listed? <a href="#/build/path/clusters/add">Add a cluster</a></small></label>';
     enhanceSelects();
     const link = new MouseEvent('click', { bubbles: true, cancelable: true });
     $('a').dispatchEvent(link);

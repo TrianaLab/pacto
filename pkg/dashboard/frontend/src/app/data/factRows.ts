@@ -36,7 +36,7 @@ export const decisionOfRow = (r0: Row) => {
   return { key: op, ns: at < 0 ? '' : op.slice(0, at), name: op.slice(at + 1), svc, ver: ver === '?' ? '' : ver, env };
 };
 // the page a finding's entity has: a service's (its target's, its revision's) or the entity's own
-const PAGE: Record<string, string> = { service: 'services', target: 'services', revision: 'services', external: 'externals', source: 'sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
+const PAGE: Record<string, string> = { service: 'services', target: 'services', revision: 'services', external: 'externals', source: 'build/path/sources', cluster: 'clusters', offering: 'offerings', owner: 'teams', domain: 'domains' };
 // a finding row: "<kind>:<key> <code> <reason>"; a service's finding names its service by name
 export const findingOfRow = (r0: Row) => {
   const r = txt(r0);

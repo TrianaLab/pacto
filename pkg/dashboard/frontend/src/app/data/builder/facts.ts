@@ -8,7 +8,7 @@ export const BUILDER_FACTS = {
   'catalog.golden': { served: true, scope: 'fleet', read: 'facts', what: 'golden paths the platform declares' },
   'environment.offerings': { served: true, scope: 'object', read: 'facts', what: 'offerings the published platform map makes available in one environment' },
   'golden.bundled': { served: true, scope: 'object', read: 'facts', what: 'offerings a golden path\'s dependencies request' },
-  // R17-12: every agent (a service exposing tools) with the autonomy level of each of its Stages (Settings > Agents)
+  // R17-12: every agent (a service exposing tools) with the autonomy level of each of its Stages (Build › The platform › Agent access)
   'agents.autonomy': { served: true, scope: 'fleet', read: 'facts', what: 'every agent and the autonomy level of each of its Stages' },
   'agent.identities': { served: true, scope: 'object', read: 'facts', what: 'identities one agent access names' },
   'starter.offerings': { served: true, scope: 'object', read: 'facts', what: 'starter offerings of one group (catalog/starter)' },

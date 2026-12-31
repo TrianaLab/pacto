@@ -336,11 +336,11 @@ test.describe('UC-SEARCH-SUGGEST', () => {
 // ---- Settings and its overlays (#/settings) ----
 test.describe('UC-SETTINGS', () => {
   test('[UC-SETTINGS] happy: the guided form finds a setting, edits Level and Scope, opens its Code and its History', async ({ page }) => {
-    await open(page, '#/settings/advanced', { as: 'pat' });
+    await open(page, '#/settings/chart', { as: 'pat' });
     await expect(title(page)).toContainText('Settings');
     await expect(view(page)).toContainText('Pacto governs itself');
     const find = fld(view(page), 'Find a setting'); await edits(find, 'scope'); await expect(view(page)).toContainText(/Whole cluster|One namespace/); await find.fill('');
-    await expect(view(page), 'the settings come in groups with their counts').toContainText('Settings by group, more under Advanced', { timeout: 3000 }); // one figure, one place: no count of settings
+    await expect(view(page), 'the settings come in groups with their counts').toContainText('Settings by group, more under Chart values', { timeout: 3000 }); // one figure, one place: no count of settings
     const level = view(page).locator('[data-sg=profile]');
     await selects(level.getByRole('combobox', { name: /^Pacto mode$/ }));
     await selects(level.getByRole('combobox', { name: /^Scope$/ }));
@@ -357,30 +357,32 @@ test.describe('UC-SETTINGS', () => {
     await view(page).locator('.selfm > summary').click({ timeout: 3000 });
     await view(page).locator('summary', { hasText: 'Expose the dashboard' }).click({ timeout: 3000 });
     await toggles(view(page).getByRole('checkbox', { name: /^Expose the UI/ })); await expect(view(page).locator('[data-xu]')).toContainText(/login/i);
-    await open(page, '#/settings/advanced', { as: 'pat' });
+    await open(page, '#/settings/chart', { as: 'pat' });
     // the chart is read from every cluster with the caller's own kubeconfig, so Download gives the command that writes it
     await btn(view(page), 'Download the chart').click({ timeout: 3000 }); await expect(view(page).locator('#set-export')).toContainText('pacto export helm -o pacto-installation');
     await expect(view(page), 'the settings audit log').toContainText(/Audit log\s*the newest three/, { timeout: 3000 });
-    await open(page, '#/settings/agents', { as: 'pat' });
+    await open(page, '#/build/path/agents', { as: 'pat' });
     await btn(view(page), /^Revoke agent access /).click({ timeout: 3000 }); await expect(dlg(page)).toBeVisible({ timeout: 3000 });
     // a person outside team platform sees agent access read-only (flow audit C1); team platform adds one
-    await open(page, '#/settings/agents', { as: 'alice' });
+    await open(page, '#/build/path/agents', { as: 'alice' });
     // round 3 W34 (RC58): the same form, which goes to team platform as a draft, with one permission sentence
     const give = view(page).getByRole('link', { name: /Give an agent read-only access/ }).or(view(page).getByRole('button', { name: /Give an agent read-only access/ }));
     await expect(give).toHaveCount(1);
     await expect.poll(async () => ((await view(page).innerText()).match(/view only|goes to them as a draft/gi) ?? []).length, 'one permission sentence').toBe(1);
-    await open(page, '#/settings/agents', { as: 'pat' });
+    await open(page, '#/build/path/agents', { as: 'pat' });
     await navigates(page, () => view(page).getByRole('link', { name: /Give an agent read-only access/ }).or(view(page).getByRole('button', { name: /Give an agent read-only access/ })).first().click({ timeout: 3000 }));
-    await expect(view(page).locator('.crumb'), 'the agent flow is a page of Settings (flow audit C2)').toContainText('Settings');
+    await expect(view(page).locator('.crumb'), 'the agent flow is a page of The platform (flow audit C2, W5 P2)').toContainText('Agent access');
     // emergency access: Settings keeps only the on/off rule; a request and its open grants live on a Stage (#600 M16)
-    await open(page, '#/settings/safety');
+    await open(page, '#/settings/emergency');
     const bg = view(page).locator('#breakglass');
     await expect(bg.getByRole('button', { name: /^Request/ }), 'no second request form').toHaveCount(0);
     await expect(bg).toContainText('More > Emergency access');
     await expect(view(page).locator('[data-skey="delivery.breakGlass.enabled"]')).toHaveCount(1);
-    // connecting a system is a data source; Settings > Connections only turns Pacto's reads on and links there (P2)
-    await open(page, '#/settings/connections');
-    await expect(view(page).locator('details[data-sg="integrations"] .set-own a')).toHaveAttribute('href', '#/sources');
+    // connecting a system is a data source; the switches that turn Pacto's reads on sit with the data sources (W5 P2, D13)
+    await open(page, '#/build/path/sources');
+    await expect(view(page).locator('details[data-sg="integrations"]')).toHaveCount(1);
+    await open(page, '#/settings/registry');
+    await expect(view(page).locator('details[data-sg="integrations"]')).toHaveCount(0);
     await expect(view(page).locator('[data-skey="dashboard.backstage.url"]')).toHaveCount(0);
   });
 });
@@ -408,7 +410,7 @@ test.describe('UC-REPO-BADGE', () => {
     // who may show a badge is the dashboard.badges setting: the fold links there instead of a toggle (#600 M15l P11)
     await expect(view(page).locator('#r-badges a[data-badgeset]')).toHaveAttribute('href', '#/settings?q=dashboard.badges');
     // the CI step is one instruction (pacto ci init) and CI publisher trust is linked by its own name (P12)
-    await expect(view(page).locator('#r-ci a', { hasText: 'Connect CI publisher trust' })).toHaveAttribute('href', '#/sources/connect?kind=ci&step=2');
+    await expect(view(page).locator('#r-ci a', { hasText: 'Connect CI publisher trust' })).toHaveAttribute('href', '#/build/path/sources/connect?kind=ci&step=2');
     await btn(view(page), /^Copy https:/).click({ timeout: 3000 });
   });
   test('[UC-REPO-BADGE] edge: an unknown repository is said so', async ({ page }) => {
@@ -571,15 +573,15 @@ test.describe('UC-SHARE-CATALOG', () => {
   });
 });
 test.describe('UC-CONNECT-SOURCE', () => {
-  test('[UC-CONNECT-SOURCE] edge: The platform names it Connect a data source, as Data sources does (#600 M15l P13)', async ({ page }) => {
+  test('[UC-CONNECT-SOURCE] edge: The platform holds Data sources as its own part, where Connect a data source starts (#600 M15l P13, W5 P2)', async ({ page }) => {
     await open(page, '#/build');
     await view(page).locator('[data-bk-door="platform"]').click({ timeout: 3000 });
     await expect(page).toHaveURL(/#\/build\/path$/);
-    const go = view(page).locator('[data-bk-plane-go="source"]');
-    await expect(go).toHaveText('Connect a data source', { timeout: 5000 });
-    await expect(go).toHaveAttribute('href', '#/sources/connect?step=1');
-    // the platform page also links Agent permissions beside it (the platform door holds both)
-    await expect(view(page).locator('[data-bk-plane-go="agent"]')).toHaveText('Agent permissions');
+    const go = view(page).locator('[data-bk-plane-go="sources"]');
+    await expect(go).toHaveText('Data sources', { timeout: 5000 });
+    await expect(go).toHaveAttribute('href', '#/build/path/sources');
+    // the platform page holds every part of the platform plane beside it (the platform door holds them all)
+    await expect(view(page).locator('[data-bk-plane-go="agents"]')).toHaveText('Agent access');
     await expect(view(page).locator('[data-bk-plane]')).not.toContainText('four short steps');
   });
 });

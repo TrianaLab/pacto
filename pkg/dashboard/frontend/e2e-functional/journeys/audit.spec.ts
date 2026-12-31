@@ -35,7 +35,7 @@ test.describe('UC-AGENT', () => {
   test('[UC-AGENT] happy: the Agents panel (search: Agents) lists pacto tools on every page (metrics-04, metrics-05)', async ({ page }) => {
     test.slow(); // seven page loads, each booting the engine: past 90 s on a loaded runner
     const missing: string[] = [];
-    for (const h of ['#/', '#/delivery', '#/build', '#/offerings', '#/sources', '#/metrics']) {
+    for (const h of ['#/', '#/delivery', '#/build', '#/offerings', '#/build/path/sources', '#/metrics']) {
       await open(page, h);
       await agentsPanel(page);
       const d = dialog(page);
@@ -197,7 +197,7 @@ test.describe('UC-OFFER-REQUEST', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] happy: approving a found cluster ends joined (catalog-31)', async ({ page }) => {
-    await open(page, '#/sources/add-cluster?cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
+    await open(page, '#/build/path/clusters/add?cl=ap-dev&js=4', { as: 'pat' }); // team platform approves members (flow audit C1)
     // R7-16 (RC37): Approve is here, the pending member's one home: its lifecycle signs the approval in place (#600 M15l)
     await view(page).locator('.join-st [data-clact="approve"]').click({ timeout: 8000 });
     // R17-12 (RC101, 1722aebcba): the approval is the one Review and publish: the record in words, then Publish with the fresh sign-in
@@ -215,7 +215,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] happy: connecting Argo CD reaches an enabled Publish (catalog-20)', async ({ page }) => {
     // the Choices a person fills (an endpoint under the demo's allowed hosts): the dashboard invents no endpoint
     // a data source is team platform's (R4-04): pat publishes it, anyone else sends it to them (R5-04: the one Review and publish)
-    await open(page, '#/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example', { as: 'pat' });
+    await open(page, '#/build/path/sources/connect?kind=argocd&step=3&ep=https%3A%2F%2Fargocd.acme.example', { as: 'pat' });
     await expect(view(page), 'step 3 is no stub').not.toContainText(/arrives? with/i);
     // step 3 is the one Review and publish, drawn in its drawer beside the form (R5-04)
     const pub = page.locator('[data-cf-drawer] [data-cf-publish]');
@@ -224,7 +224,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     await expect(pub, 'and enabled').not.toHaveAttribute('aria-disabled', 'true');
   });
   test('[UC-CONNECT-SOURCE] edge: an endpoint outside the allowed hosts is refused with its code (catalog-21)', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=argocd&step=2');
+    await open(page, '#/build/path/sources/connect?kind=argocd&step=2');
     // the Endpoint field by its key: the step opens on the connection's Name (R6-27)
     const f = view(page).locator('input[data-f="ep"]');
     await f.fill('https://evil.example.org', { timeout: 3000 });
@@ -450,9 +450,9 @@ test.describe('UC-METRICS', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] edge: the source inspectors read as sentences and count one unit (catalog-28)', async ({ page }) => {
-    await open(page, '#/sources?focus=src%3Apacto');
+    await open(page, '#/build/path/sources?focus=src%3Apacto');
     const pacto = await page.locator('main').innerText();
-    await open(page, '#/sources?focus=src%3Acloud');
+    await open(page, '#/build/path/sources?focus=src%3Acloud');
     const cloud = await page.locator('main').innerText();
     // the header says what you cannot see in one sentence, in place of the coverage counts (#600 M16 phase 11)
     await expect(view(page).locator('[data-src-gap]'), 'the page says what you cannot see').toHaveText(/\S/);
@@ -461,7 +461,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
     // the sidebar counts nothing: its dot shows only when a source the page names did not answer (#600 M16)
     const down = /did not answer/.test((await view(page).locator('[data-src-gap]').textContent()) ?? '');
     await expect(page.locator('#nav-src-down'), 'the dot shows only when a source the page names did not answer').toHaveCount(down ? 1 : 0);
-    await expect(page.locator('#side a[data-route="sources"]'), 'no count beside Data sources').not.toContainText(/\d+ of \d+/);
+    await expect(page.locator('#side a[data-route="build"]'), 'no count beside Build, whose The platform holds Data sources').not.toContainText(/\d+ of \d+/);
   });
 });
 

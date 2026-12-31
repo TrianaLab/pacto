@@ -24,6 +24,6 @@ describe('an open value that names nothing is said (R4-17)', () => {
   it('a Settings tab Settings has not is the one NotFound', () => {
     const s = at('#/settings/bogus');
     expect(pg(arrives, s).missing!({}, s)?.name).toBe('bogus');
-    expect(pg(arrives, at('#/settings/agents')).missing!({}, at('#/settings/agents'))).toBeNull();
+    expect(pg(arrives, at('#/settings/registry')).missing!({}, at('#/settings/registry'))).toBeNull();
   });
 });

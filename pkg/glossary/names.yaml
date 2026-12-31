@@ -158,7 +158,7 @@
   concept: What makes an offering
   name: producer
   glossary: producer
-  dashboard: [Producer, Install a producer]
+  dashboard: [Producer, Install a producer, Install a producer and limit its scope]
   kinds: [producer, package]
   retired:
     - id: producer-alias
@@ -307,7 +307,7 @@
   concept: What a change must pass on a step
   name: gate
   glossary: gate
-  dashboard: [Gates, Control promotions, Platform gate, Stage gate]
+  dashboard: [Gates, Control promotions, Add a gate to a promotion step, Platform gate, Stage gate]
   lexicon: gate
   kinds: [policy]
   owed:
@@ -533,7 +533,7 @@
   concept: "A cluster that joins the hub, where Stages run"
   name: member
   glossary: member
-  dashboard: [Add a cluster]
+  dashboard: [Clusters, Add a cluster]
   cli: [cluster, cluster approve, cluster install, cluster list, cluster map-groups, cluster remove]
   mcp: [pacto_fleet_clusters]
   kinds: [cluster-member]
@@ -542,7 +542,7 @@
   concept: Where a service runs
   name: environment
   glossary: environment
-  dashboard: [Environment, New environment]
+  dashboard: [Environment, New environment, Add an environment from an offering]
   cli: [delivery environments]
   mcp: [pacto_delivery_environments]
   kinds: [environment-offering]
@@ -707,8 +707,16 @@
 - id: settings
   concept: Installation-wide settings
   name: settings
-  dashboard: [Settings]
+  dashboard: [Settings, People, Registry and signing, Chart values]
   kinds: [settings]
+  retired:
+    # W5 P2 (#706 D13): agents, safety rules and the data sources' read switches moved to Build > The platform, and
+    # Connections is Registry and signing; a Settings tab of the old names is a retired place
+    - id: moved-settings-tab
+      word: 'Settings\s*[›>]\s*(Agents|Connections|Integrations|Safety rules)'
+      surfaces: [dashboard-copy]
+      catches: ["Settings > Connections", "Settings › Agents", "Settings > Integrations"]
+      spares: ["Settings > Registry and signing", "Agent access", "Settings › Emergency access"]
 
 - id: adoption
   concept: An annotation that puts an existing GitOps object under Pacto
@@ -720,7 +728,7 @@
 - id: agent-access
   concept: "What agents may read or do, and who approves"
   name: agent access
-  dashboard: [Let agents act]
+  dashboard: [Let agents act, Agent access, Give an agent access]
   kinds: [agent-access]
 
 - id: placement
@@ -793,7 +801,7 @@
   concept: A rule a contract must follow
   name: policy
   glossary: policy
-  dashboard: [Policy]
+  dashboard: [Policy, Safety rules]
 
 - id: draft
   concept: An unpublished block change waiting for a person

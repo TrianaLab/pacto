@@ -45,7 +45,7 @@ for (const [w, h] of [[1440, 900], [390, 844]]) {
     await p.evaluate(() => sessionStorage.clear());
   } catch (e) { ok(false, `${w} advanced: ${e.message.split('\n')[0]}`); }
   try {
-    await p.go('#/settings/advanced'); ok(!(await p.locator('#app [data-fc], #app .fc-code').count()), `${w} settings: Advanced has no Form | Code switch of its own`);
+    await p.go('#/settings/chart'); ok(!(await p.locator('#app [data-fc], #app .fc-code').count()), `${w} settings: Advanced has no Form | Code switch of its own`);
     await p.click('#app .ph .code-btn'); const pre = p.locator('#dlg-root pre.codeview').first(); await pre.waitFor({ timeout: 8000 });
     ok(/# settings|# No settings declaration/.test(await pre.innerText()) && (await pre.getAttribute('tabindex')) === '0', `${w} settings: the header's Code is the settings declaration, focusable`);
     await p.click('#dlg-root [data-codecopy]'); await p.waitForTimeout(200); ok((await clip(p)).trim() === (await pre.innerText()).trim(), `${w} settings: Copy copies exactly the YAML`);

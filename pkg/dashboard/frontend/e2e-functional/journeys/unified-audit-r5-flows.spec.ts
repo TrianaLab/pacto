@@ -54,7 +54,7 @@ test.describe('UC-GP-CREATE', () => {
 
 test.describe('UC-CONNECT-SOURCE', () => {
   test('[UC-CONNECT-SOURCE] edge: R5-12 Continue carries the endpoint as typed, and the review opens with it', async ({ page }) => {
-    await open(page, '#/sources/connect?kind=argocd&step=2', { as: 'pat' });
+    await open(page, '#/build/path/sources/connect?kind=argocd&step=2', { as: 'pat' });
     await view(page).locator('input[data-f="ep"]').fill('https://argocd.acme.example');
     const next = view(page).locator('.flow-nav [data-next]');
     await expect(next).toHaveAttribute('href', /ep=https%3A%2F%2Fargocd\.acme\.example/);
@@ -65,7 +65,7 @@ test.describe('UC-CONNECT-SOURCE', () => {
 
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] edge: R5-12 a name the cluster cannot carry draws no command; a valid one draws it', async ({ page }) => {
-    await open(page, '#/sources/add-cluster', { as: 'pat' });
+    await open(page, '#/build/path/clusters/add', { as: 'pat' });
     const nm = view(page).locator('input[data-f="nm"]');
     await nm.fill('Bad Name!');
     await expect(view(page).locator('[data-install-cmd]')).toHaveCount(0);

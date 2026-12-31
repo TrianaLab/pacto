@@ -43,7 +43,7 @@ describe('ops helpers', () => {
     expect(kindWord('application/vnd.pacto.source.v1+json')).toBe('data source');
     expect(kindWord('application/vnd.pacto.scan.v1+json')).toBe('scan');
     expect(kindWord('application/vnd.openvex+json')).toBe('VEX statement');
-    expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/sources/k8s-production');
+    expect(audObjHref({ kind: 'application/vnd.pacto.source.v1+json', object: 'k8s-production' } as never)).toBe('#/build/path/sources/k8s-production');
     // an entry is never removed (M13c2): the record it reports retires where it lives, evidence is superseded by a newer one
     expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay' } as never)).toEqual(['Retire or deprecate pay', '#/services/pay']);
     expect(audRetireOf({ kind: 'application/vnd.pacto.bundle.v1+yaml', object: 'pay', subject: 'sha256:a' } as never)).toBeNull();
@@ -277,7 +277,7 @@ describe('Source page', async () => {
   it('asks what the source tells Pacto, says partial means unknown and counts hidden namespaces', async () => {
     // the namespaces it read are the served source.namespaces (RC12): counted and paged as one answer
     serveFacts({ 'source.namespaces': { total: 2, known: true, rows: ['a', 'b'], unit: 'namespace' } });
-    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/build/path/sources/mesh-a') } });
     flushSync();
     await settle();
     expect(document.querySelector('.fq')?.textContent).toBe('What does this source tell Pacto?');
@@ -293,19 +293,19 @@ describe('Source page', async () => {
   });
   it('opens Edit on the Connect choices prefilled and named as the source, and Disconnect as its delete (M13c2)', async () => {
     const { sourceEditHref } = await import('./ops.ts');
-    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/sources/mesh-a') } });
+    app = mount(ViewSource, { target: document.body, props: { src, id: 'mesh-a', aud: null, route: at('#/build/path/sources/mesh-a') } });
     flushSync();
-    expect(document.querySelector('[data-srcedit]')?.getAttribute('href')).toBe('#/sources/connect?kind=k8s&step=2&name=mesh-a&edit=1');
+    expect(document.querySelector('[data-srcedit]')?.getAttribute('href')).toBe('#/build/path/sources/connect?kind=k8s&step=2&name=mesh-a&edit=1');
     await vi.waitFor(() => expect(document.querySelector('[data-del]')).not.toBeNull()); // More loads its removals with the page
     expect(document.querySelector('[data-del="source:mesh-a"]')?.textContent).toBe('Disconnect');
-    expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
+    expect(sourceEditHref({ id: 'argo', kind: 'argocd', ref: 'https://argo.example', cluster: { name: 'hub' }, namespaces: ['ops'] })).toBe('#/build/path/sources/connect?kind=argocd&step=2&name=argo&edit=1&ep=https%3A%2F%2Fargo.example&scl=hub&sns=ops');
     expect(sourceEditHref({ id: 'x', kind: 'unheard-of' })).toBe('');
   });
   it('edits and disconnects a child installation by its source block name, its endpoint read from the block (#600 M15l P3)', async () => {
     const { sourceEditHref, sourceDel, sourceBlockName, sourceQueryOf } = await import('./ops.ts');
     expect(sourceBlockName('pacto-installation:labs', 'pacto-installation')).toBe('labs');
     expect(sourceBlockName('mesh-a', 'mesh')).toBe('mesh-a');
-    expect(sourceEditHref({ id: 'pacto-installation:labs', kind: 'pacto-installation' })).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(sourceEditHref({ id: 'pacto-installation:labs', kind: 'pacto-installation' })).toBe('#/build/path/sources/connect?kind=pacto&step=2&name=labs&edit=1');
     expect(sourceDel('pacto-installation:labs', 'pacto-installation').change).toEqual({ kind: 'source', name: 'labs', action: 'delete' });
     const q = new URLSearchParams('kind=pacto&step=2&name=labs&edit=1');
     expect(sourceQueryOf('pacto', { type: 'pacto-installation', url: 'https://labs.example', token: { secretKeyRef: { name: 'fed', key: 'token' } } }, q)).toEqual({ ep: 'https://labs.example', secret: 'fed/token' });
@@ -365,17 +365,17 @@ describe('a child installation card', async () => {
   afterEach(() => { if (app) unmount(app); app = undefined; document.body.innerHTML = ''; });
   const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [{ id: 'pacto-installation:labs', kind: 'pacto-installation', status: 'unavailable', revisionCount: 0, targetCount: 0, error: { message: 'no answer' } }] }, providers: [] }, sources: [], clusters: null, caps: null } as never;
   it('fixes and disconnects the one card of a child installation by its source block, its endpoint never the kind (#600 M15l P3)', () => {
-    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/sources?focus=src:fed:labs') } });
+    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/build/path/sources?focus=src:fed:labs') } });
     flushSync();
     const card = document.querySelector('.mt-card')!;
-    expect(card.querySelector('[data-fededit]')!.getAttribute('href')).toBe('#/sources/connect?kind=pacto&step=2&name=labs&edit=1');
+    expect(card.querySelector('[data-fededit]')!.getAttribute('href')).toBe('#/build/path/sources/connect?kind=pacto&step=2&name=labs&edit=1');
     expect(card.querySelector('[data-del="source:pacto-installation:labs"]')!.textContent).toBe('Disconnect');
     expect(card.textContent).not.toContain('endpoint');
   });
   it('links each child installation on Home to that card', () => {
     app = mount(FedSection, { target: document.body, props: { map: { groups: [], match: { percent: 90 } } as never, name: 'hub', group: 'domain', kids: [{ name: 'labs', ok: false, total: 0, asOf: '', doms: [] }] } });
     flushSync();
-    expect(document.querySelector('[data-fedcard="labs"]')!.getAttribute('href')).toBe('#/sources?focus=src%3Afed%3Alabs');
+    expect(document.querySelector('[data-fedcard="labs"]')!.getAttribute('href')).toBe('#/build/path/sources?focus=src%3Afed%3Alabs');
   });
 });
 
@@ -488,7 +488,7 @@ describe('the Touched map\'s cluster line', async () => {
     const F = (n: number) => ({ total: n, known: true, rows: Array.from({ length: n }, (_, i) => `r${i}`), unit: 'object' });
     serveFacts({ 'touched.byRelation': F(3), 'touched.byRelation|||||@u1': F(2), 'touched.byRelation|||||written@u1': F(1), 'touched.byRelation|||||observed@u1': F(1), 'touched.byRelation|||||@h,': F(0), 'touched.byRelation|||||written@h,': F(0), 'touched.byRelation|||||observed@h,': F(0) });
     const src = { providers: { meta: { asOf: '2026-12-08T10:00:00Z', sources: [] }, providers: [] }, sources: [], caps: null, clusters: { hub: { name: 'hub', uid: 'h' }, clusters: [{ uid: 'u1', name: 'eu', state: 'approved' }] } } as never;
-    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/sources?lens=touched') } });
+    app = mount(SrcHub, { target: document.body, props: { src, route: at('#/build/path/sources?lens=touched') } });
     await settle();
     const line = (n: string) => document.querySelector(`[data-srcz="cl:${n}"] [data-cl-touched]`)?.textContent?.replace(/\s+/g, ' ').trim();
     expect(line('eu')).toBe('2 objects Pacto touches: 1 managed · 1 observed');

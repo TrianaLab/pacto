@@ -16,7 +16,7 @@ for (const [r, by] of [['#/services/payments-service/cost', 'service'], ['#/offe
   await p.go(r); const sec = await txt('#app .cost-sec');
   ok(!!sec && !/[A-Z]{3}[\s ][\d,.]+/.test(sec) && (await p.getAttribute('#app .cost-sec a', 'href')) === `#/metrics?lens=cost&by=${by}`, `${r}: links to the Cost lens by ${by}, no amount (${sec.slice(0, 60).replace(/\s+/g, ' ')})`);
 }
-await p.go('#/sources?focus=src:opencost');
+await p.go('#/build/path/sources?focus=src:opencost');
 ok(/OpenCost/.test(await txt('main')), 'Data sources: the OpenCost source is listed');
 for (const r of ['#/metrics?lens=cost&window=30', '#/services/payments-service', '#/offerings/postgresql']) { await p.go(r); await p.scan(r); }
 { const NM = (await import('./env.mjs')).NM; const { chromium } = await import(NM + 'playwright/index.mjs'); const { memServe } = await import('./serve-mem.mjs'); const ENV = await import('./env.mjs');

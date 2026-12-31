@@ -35,7 +35,7 @@
   import PageHeader from '../../PageHeader.svelte';
   import AgentPrompt from '../../AgentPrompt.svelte';
   import Crumb from '../../kit/Crumb.svelte';
-  import { BUILD_GOALS, COMBINE, doorOf } from '../../kit/vocab.ts';
+  import { BUILD_GOALS, COMBINE, doorOf, PLATFORM_PARTS } from '../../kit/vocab.ts';
   import CfStepper from './CfStepper.svelte';
   import CfOther, { type CfOtherRail } from './CfOther.svelte';
   import KdHist from '../offerings/KdHist.svelte';
@@ -345,9 +345,9 @@
 {/snippet}
 {#snippet ferr(f: string)}{@const m = shows(f) ? wv.of(f) : ''}<p class="ferr cf-err" id="cf-e-{f}" hidden={!m} data-code={m ? codeAt(f) : undefined}>{m}</p>{/snippet}
 
-<!-- agent access is Settings' (flow audit C2: one agent-access path), so its flow reads as a page of Settings > Agents;
+<!-- agent access is a part of Build > The platform (W5 P2, D13; flow audit C2: one agent-access path), so its flow reads as a page of it;
      every other flow's crumb is the door it sits behind, with its level -->
-<Crumb parts={k === 'agent' ? [['Settings', '#/settings'], ['Agents', '#/settings/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? undefined : k === 'offer' ? 'offering' : k === 'golden-path' ? 'golden-path' : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
+<Crumb parts={k === 'agent' ? [['Build', '#/build'], [door.t, door.h], [PLATFORM_PARTS.agents, '#/build/path/agents'], [label]] : [['Build', '#/build'], [door.t, door.h], [label]]} level={k === 'agent' ? 'platform' : k === 'offer' ? 'offering' : k === 'golden-path' ? 'golden-path' : 'platform'} /><PageHeader title={label} code={code ?? other?.code ?? null} ask={other?.spec ?? spec} />
 <p class="visually-hidden" aria-live="polite" id="cf-live">{published ? writtenSaid(flow) : `Step ${at} of 4, ${STEPS[at - 1]}`}</p>
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="cf-wrap" oninput={input} onchange={input} onclick={(e) => { if ((e.target as Element).closest('button')) input(); }}><div class="cf cf-form" data-cfstep={published ? 5 : at} data-cfdeclared={nc.result.of('') || nc.refusals === null ? undefined : String(nc.at('name')[0]?.code === 'NameTaken')}>
@@ -384,7 +384,7 @@
         <p class="more" id="cf-own-r">A template in your catalog, as namespace/name: Pacto reads it when it plans.</p>
         <div class="actions"><Act action="local" class="btn" data-cfuseown="1" why={d.ownRef.trim() ? '' : 'Type where the template is first.'} onclick={() => { pick(cfOwnPick(d.ownRef.trim())); requestAnimationFrame(() => document.getElementById('cf-ph')?.focus()); }}>Use this template</Act></div>
         <p class="more" data-cfgpcombine="1"><a href={COMBINE.h}>Start from what you built</a>: the blocks one of your services uses, as one golden path new services start from.</p>
-        <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href={docsAt('offer-to-teams.md', 'golden-path')} target="_blank" rel="noopener">How golden paths work</a></p>
+        <p class="more" data-cfgpnone="1">No template yet? {#if tabs.includes('starter')}<button type="button" class="linkb" data-cfgpgo="starter" onclick={() => (d.tab = 'starter')}>Start from a starter</button> Pacto ships, or {/if}<a href="#/build/path/sources/connect?step=1" data-cfgpgo="portal">{tabs.includes('starter') ? 'connect' : 'Connect'} your portal</a> so Pacto finds its templates. <a href={docsAt('offer-to-teams.md', 'golden-path')} target="_blank" rel="noopener">How golden paths work</a></p>
       {:else if d.tab === 'iface' && k === 'offer'}
         <p class="more">Build it from an interface: teams ask for the same thing on every platform, and you pick the adapter each environment uses.</p>
         <ul class="cf-cards">{#each ifacePicks as it (it.id)}{@render scard(it)}{:else}<li class="more">{ifaces ? 'Pacto has no interface with an adapter yet.' : 'Pacto could not read the interfaces: unknown, not none.'}</li>{/each}</ul>

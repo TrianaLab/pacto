@@ -99,8 +99,8 @@ const pathPart = (h: string) => h.replace(/^#\/?/, '').split('?')[0];
 // isBuilderHash: a new service's builder address or a service's Edit
 export const isBuilderHash = (hash: string): boolean => /^#\/build\/service\/?(\?|$)/.test(hash) || /^#\/services\/[^/?]+\?(.*&)?edit=1(&|$)/.test(hash);
 // the page a builder address's sidebar section is read from: its origin's, '' for the New service door itself
-// R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/settings/agents: the agent access
-// wizard, whose one home is Settings › Agents) keeps that section marked, as its trail names it; else Build
+// R4-29/R4-34 (RC25): a create flow (#/build/new) opened from another section (back=#/build/path/agents: the agent access
+// wizard, whose one home is Build › The platform › Agent access) keeps that section marked, as its trail names it; else Build
 export const builderNavPath = (hash: string): string => {
   const q = new URLSearchParams(hash.split('?')[1] ?? '');
   if (/^#?\/?build\/new\/?(\?|$)/.test(hash)) { const b = q.get('back') ?? ''; return b.startsWith('#/') ? b.slice(2).split('?')[0] || 'build' : 'build'; }
@@ -129,4 +129,4 @@ export function declareHref(m: { name: string; key: string }): string {
 // other place (the cluster page, the Data sources card, Home's platform list, a found cluster, the signed approval's next
 // step) links here in its current state, so no page offers the approval of its own and no link loops back to the page
 // it is on. joins.arch.test.ts fails a join address built anywhere else.
-export const clusterJoinHref = (name = ''): string => '#/sources/add-cluster' + (name ? '?cl=' + encodeURIComponent(name) : '');
+export const clusterJoinHref = (name = ''): string => '#/build/path/clusters/add' + (name ? '?cl=' + encodeURIComponent(name) : '');

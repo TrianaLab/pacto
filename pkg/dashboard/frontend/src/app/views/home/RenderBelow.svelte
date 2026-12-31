@@ -46,7 +46,7 @@
   </section>
   <details class="md"><summary>More details</summary>
     <div class="grid">
-      <div class="card"><h3>Where</h3><p class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'} · <a href="#/sources/clusters">See its clusters</a>{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
+      <div class="card"><h3>Where</h3><p class="more">{#if cl}{cl.hub ? `Hub ${cl.hub}` : 'No hub'} · <a href="#/build/path/clusters">See its clusters</a>{:else}Pacto reads no cluster list here, so where it runs is unknown.{/if}</p></div>
       <div class="card"><h3>Domains</h3><p class="more"><a href="#/?group=domain">See every domain on Home</a></p></div>
       <div class="card"><h3>Operational health</h3><p {...figAttrs('findings.health')} class="more"><FactFig f={FHe} />.</p></div>
       <div class="card"><h3>Ownership and readiness</h3><p class="more"><a href="#/?group=team">Browse teams on Home</a></p></div>

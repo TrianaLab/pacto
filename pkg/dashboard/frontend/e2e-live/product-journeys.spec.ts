@@ -51,7 +51,7 @@ const figureWords = (page: Page) => view(page).locator('figure .visually-hidden'
 
 // A — every live data source has its page, kind and health, and the hub lists them.
 test('A: every live data source reports its kind and health', async ({ page }) => {
-  await open(page, '#/sources');
+  await open(page, '#/build/path/sources');
   await expect(title(page)).toHaveText(/^Data sources/);
   await expect(page.getByText('No services tracked yet.')).toHaveCount(0);
   for (const id of [fixture.ociSource, fixture.observationSource, fixture.evidenceSource]) {

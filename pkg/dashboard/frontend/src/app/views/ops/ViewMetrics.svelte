@@ -172,7 +172,7 @@
   <PageHeader title="Metrics" n="Is shipping getting faster and safer?" asOf={stats?.asOf} tabs={{ items: TABS, cur: 'speed' }}>{#snippet mid()}<ShowChip {teams} row={false} />{/snippet}</PageHeader>
   {@render winBar()}
   {#if !stats}
-    <Empty title="Metrics are unknown" why="This Pacto reads no run records repository. Set --stats-registry and every figure here comes from the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/sources') }} />
+    <Empty title="Metrics are unknown" why="This Pacto reads no run records repository. Set --stats-registry and every figure here comes from the records your CI signs." act={{ label: 'See the data sources', href: hrefFor('/build/path/sources') }} />
   {:else}
     <!-- Speed and safety (maintainer, 2026-12-14): three key figures, then every chart in a two-column grid, none folded -->
     <!-- the key figures are Metrics' own (their home): their values and shares are the metric family's -->

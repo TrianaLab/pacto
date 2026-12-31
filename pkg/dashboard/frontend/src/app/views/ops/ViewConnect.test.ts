@@ -16,7 +16,7 @@ const settle = async () => { for (let i = 0; i < 5; i++) { await tick(); await P
 it('shows the plan\'s ApplierOverlap refusal at the scope, with Review and publish closed', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ApplierOverlap', path: 'values.namespace', message: 'argocd already applies eu-prod/payments' }] } as never);
   const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
-  const r = route('#/sources/connect?kind=flux&step=3&scl=eu-prod&sns=payments');
+  const r = route('#/build/path/sources/connect?kind=flux&step=3&scl=eu-prod&sns=payments');
   if (r.kind !== 'area') throw new Error('no area');
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
@@ -33,7 +33,7 @@ it('shows the plan\'s ApplierOverlap refusal at the scope, with Review and publi
 it('opens Review and publish only once the choices pass: the stepper says why and the address stays on Choices (path coverage, root cause 2)', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ParameterRequired', path: 'values.url', message: 'Endpoint is required: give an https:// URL' }] } as never);
   const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
-  const r = route('#/sources/connect?kind=argocd&step=3');
+  const r = route('#/build/path/sources/connect?kind=argocd&step=3');
   if (r.kind !== 'area') throw new Error('no area');
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
@@ -50,7 +50,7 @@ it('opens Review and publish only once the choices pass: the stepper says why an
 it('says what an endpoint needs in words and keeps the refusal code in data-code (raw-code, path coverage)', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ArgumentInvalid', path: 'values.url', message: 'Endpoint: use an https:// URL' }] } as never);
   const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
-  const r = route('#/sources/connect?kind=opencost&step=2&ep=ftp://nope');
+  const r = route('#/build/path/sources/connect?kind=opencost&step=2&ep=ftp://nope');
   if (r.kind !== 'area') throw new Error('no area');
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
@@ -74,7 +74,7 @@ const open = async (h: string) => {
 it('W04: an empty required Secret reference blocks Review and names itself; a typed endpoint is checked before blur', async () => {
   const SECRET = { code: 'ArgumentInvalid', path: 'values.token.secretKeyRef.name', message: 'Secret reference: use a Secret name and key, as secret-name/key' };
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [SECRET] } as never);
-  const g = await open('#/sources/connect?kind=argocd&step=2&ep=https://argo.example&auth=static');
+  const g = await open('#/build/path/sources/connect?kind=argocd&step=2&ep=https://argo.example&auth=static');
   expect(g.querySelector('select[data-f="auth"]')).not.toBeNull();
   expect(g.querySelector('[data-f="as"]')).toBeNull();
   const next = g.querySelector('[data-next]')!;
@@ -93,7 +93,7 @@ it('W04: an empty required Secret reference blocks Review and names itself; a ty
 });
 it('W16: Review lists the chosen values', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [], intentDigest: 'sha256:x' } as never);
-  const g = await open('#/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments');
+  const g = await open('#/build/path/sources/connect?kind=argocd&step=3&ep=https://argo.example&scl=eu-prod&sns=payments');
   const chosen = document.querySelector('.cf-sents')!.textContent!;
   expect(chosen).toContain('https://argo.example');
   expect(chosen).toContain('namespace payments');
@@ -109,7 +109,7 @@ it('W16: Review lists the chosen values', async () => {
 it('R6-27: a typed name a connected source holds is refused at its field', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [{ name: 'argocd' }] } as never);
-  const g = await open('#/sources/connect?kind=argocd&step=2&ep=https://argocd.example');
+  const g = await open('#/build/path/sources/connect?kind=argocd&step=2&ep=https://argocd.example');
   const nm = g.querySelector<HTMLInputElement>('[data-f="name"]')!;
   expect(nm.value, 'proposed free of the names held').toBe('argocd-2');
   plan.mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'NameTaken', path: 'name', message: 'a source named argocd is already connected: name this one differently, or edit argocd from Data sources' }] } as never);
@@ -122,7 +122,7 @@ it('R6-27: a typed name a connected source holds is refused at its field', async
 for (const [kind, f, val] of [['argocd', 'ep', 'https://argo.example'], ['cloud', 'ep', 'aws:123456789012']] as const) {
   it(`R5-12: ${kind}: Continue and the stepper carry the typed ${f}`, async () => {
     vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
-    const g = await open(`#/sources/connect?kind=${kind}&step=2`);
+    const g = await open(`#/build/path/sources/connect?kind=${kind}&step=2`);
     const ep = g.querySelector<HTMLInputElement>(`[data-f="${f}"]`)!;
     ep.value = val; ep.dispatchEvent(new Event('input', { bubbles: true })); await settle();
     const next = g.querySelector<HTMLAnchorElement>('[data-next]')!;
@@ -142,7 +142,7 @@ it.each(Object.entries(DOCS).filter(([, d]) => d.ep))('R7-30: %s names its endpo
   const key = d.ep === 'account' ? 'account' : d.ep!, label = srcLabel(d.type, key);
   const message = `${label}: use the shape the schema states`;
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [{ code: 'ArgumentInvalid', path: `values.${key}`, message }] } as never);
-  const g = await open(`#/sources/connect?kind=${k}&step=2&ep=nope`);
+  const g = await open(`#/build/path/sources/connect?kind=${k}&step=2&ep=nope`);
   await checksIdle(); await settle();
   const fld = g.querySelector('[data-f="ep"]')!.closest('label')!;
   expect(fld.querySelector('span')!.textContent!.trim().startsWith(label)).toBe(true);
@@ -154,7 +154,7 @@ it('R7-30: the allowed hosts are said beside the endpoint before anything is typ
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   vi.spyOn(api, 'blockList').mockImplementation(((q: { kind: string }) => Promise.resolve(q.kind === 'settings' ? { blocks: [{ name: 'settings', values: { sources: { allowedHosts: ['*.acme.com', 'argocd.internal:8443'] } } }] } : { blocks: [] })) as never);
   const src = { providers: { meta: { sources: [] }, providers: [] }, sources: [], clusters: { hub: { uid: 'h', name: 'eu-prod' }, clusters: [] }, caps: null };
-  const r = route('#/sources/connect?kind=argocd&step=2');
+  const r = route('#/build/path/sources/connect?kind=argocd&step=2');
   if (r.kind !== 'area') throw new Error('no area');
   const g = document.createElement('div'); document.body.append(g);
   apps.push(mount(ViewConnect, { target: g, props: { src: src as never, route: r.route as Route } }));
@@ -181,7 +181,7 @@ const openWith = async (s: unknown, h: string) => {
 it('R9-07: the source check\'s name and overlap refusals show at their fields', async () => {
   const plan = vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [] } as never);
-  const g = await openWith(srcArgo, '#/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
+  const g = await openWith(srcArgo, '#/build/path/sources/connect?kind=argocd&step=2&ep=https://argocd.acme.example');
   await checksIdle(); await settle();
   expect(g.querySelector<HTMLInputElement>('[data-f="name"]')!.value).toBe('argocd-2');
   // a new connection asks the check as a create, so a held name is refused there
@@ -200,7 +200,7 @@ it('R9-07: the source check\'s name and overlap refusals show at their fields', 
 });
 it('R8-16: the cloud steps follow the account the endpoint names and use the real cluster name, the reason beside the tabs', async () => {
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
-  const g = await openWith(src0, '#/sources/connect?kind=cloud&step=2&ep=aws:123456789012');
+  const g = await openWith(src0, '#/build/path/sources/connect?kind=cloud&step=2&ep=aws:123456789012');
   expect(g.querySelector('[data-su-prov="aws"]')!.getAttribute('aria-pressed')).toBe('true');
   // R9-07: the provider tab names the cloud: picking another writes its prefix into the account, so the block and the
   // commands name the same cloud
@@ -232,7 +232,7 @@ it('R9-07: opens on the scope the plan says is free, marks the held ones taken a
   const held = [{ cluster: 'eu-prod', namespace: '*', by: 'argo-prod', type: 'argocd' }, { cluster: 'eu-prod', namespace: 'payments', by: 'argo-prod', type: 'argocd' }];
   const plan = vi.spyOn(api, 'blockPlan').mockImplementation((async (c: { values: { namespace?: string } }) => ({ kind: 'source', declarations: '', scopes: { held, free: { cluster: 'eu-prod', namespace: 'shop' } },
     refusals: c.values.namespace === 'payments' ? [{ code: 'ApplierOverlap', path: 'values.namespace', message: 'flux flux and argocd argo-prod both claim namespace payments of cluster eu-prod: give each applier its own namespaces' }] : [] })) as never);
-  const g = await openWith(srcNs, '#/sources/connect?kind=flux&step=2');
+  const g = await openWith(srcNs, '#/build/path/sources/connect?kind=flux&step=2');
   await settle();
   expect(plan.mock.calls.at(-1)![0]).toMatchObject({ scopes: { clusters: ['eu-prod'], namespaces: ['*', 'payments', 'shop'] } });
   expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value, 'the free scope the plan answers').toBe('shop');
@@ -256,7 +256,7 @@ it('R16-08: a chosen cluster opens on the namespace the plan says is free there'
     if (c.values.namespace !== 'shop') throw Object.assign(new ApiError(422, msg, 'ApplierOverlap'), { path: 'values.namespace', blockPlan: { kind: 'source', scopes, refusals: [{ code: 'ApplierOverlap', path: 'values.namespace', message: msg }] } });
     return { kind: 'source', declarations: '{}', intentDigest: 'sha256:1', scopes, refusals: [] };
   }) as never);
-  const g = await openWith(srcNs, '#/sources/connect?kind=argocd&step=2&scl=eu-prod');
+  const g = await openWith(srcNs, '#/build/path/sources/connect?kind=argocd&step=2&scl=eu-prod');
   await settle();
   expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value, 'the free namespace of the chosen cluster').toBe('shop');
   expect(g.querySelector('#src-scl-e')!.hasAttribute('hidden'), 'the scope offered is one the overlap rule accepts').toBe(true);
@@ -266,7 +266,7 @@ it('R16-08: a chosen cluster opens on the namespace the plan says is free there'
 it('R15-forms: no scope is judged by the form: a plan that answers no holder leaves every scope free', async () => {
   vi.spyOn(api, 'blockList').mockResolvedValue({ blocks: [argoProdBlock] } as never);
   vi.spyOn(api, 'blockPlan').mockResolvedValue({ kind: 'source', declarations: '', refusals: [] } as never);
-  const g = await openWith(srcNs, '#/sources/connect?kind=flux&step=2');
+  const g = await openWith(srcNs, '#/build/path/sources/connect?kind=flux&step=2');
   await settle();
   expect([...g.querySelectorAll('select[data-f="sns"] option')].map((o) => o.textContent).join('|')).not.toContain('taken');
   expect(g.querySelector<HTMLSelectElement>('select[data-f="sns"]')!.value).toBe('*');

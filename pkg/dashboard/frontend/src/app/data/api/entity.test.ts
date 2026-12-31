@@ -659,7 +659,7 @@ describe('the entity pages', () => {
     // the sources that report it, folded in from the Data sources cluster page
     expect(text('.fold summary')).toBe('Coverage by kind of evidenceevidence');
     expect(evidenceOf(['mesh', 'kubernetes-workloads', 'weird', 'traces', 'weird'])).toEqual(['workloads', 'edges', 'traces', 'weird']);
-    expect(document.querySelector('.fold a[href="#/sources/targets-eu"]')).not.toBeNull();
+    expect(document.querySelector('.fold a[href="#/build/path/sources/targets-eu"]')).not.toBeNull();
     expect(text('.ph .asof-t')).toBe(stampText(AS_OF));
     // a member with no join read offers no person-signed decision
     expect(document.querySelector('[data-clact]')).toBeNull();
@@ -685,7 +685,7 @@ describe('the entity pages', () => {
     app = mount(ViewCluster, { target: document.body, props: { m: { ...m, state: 'pending', join: { uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', canApprove: true } } as never } });
     flushSync();
     expect(document.querySelector('[data-clact="approve"]')).toBeNull();
-    expect(document.querySelector('[data-cl-approve-at]')?.getAttribute('href')).toBe('#/sources/add-cluster?cl=eu-prod');
+    expect(document.querySelector('[data-cl-approve-at]')?.getAttribute('href')).toBe('#/build/path/clusters/add?cl=eu-prod');
     unmount(app);
     app = mount(MemberActs, { target: document.body, props: { name: 'eu-prod', uid: 'aaaa0000', keyID: 'k1', repo: 'ghcr.io/acme/joins', pending: true, canApprove: true } });
     flushSync();
@@ -911,7 +911,7 @@ describe('toProblem', () => {
     // the name opens the entity the item is about, not always a service page
     expect(items.map((it) => toProblem(it).href)).toEqual(['#/services/orders', '#/services/billing', '#/services/ledger', '#/clusters/prod', '#/externals/stripe']);
     const { problemsOf } = await import('./home.ts');
-    expect(problemsOf([{ fixKey: 'ent:source:source%3Aopencost', severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/sources/opencost');
+    expect(problemsOf([{ fixKey: 'ent:source:source%3Aopencost', severity: 'warning', category: 'stale', summary: 'stopped', entity: { key: 'source:opencost', kind: 'source', label: 'OpenCost', href: '' } }] as never)[0].href).toBe('#/build/path/sources/opencost');
   });
 });
 

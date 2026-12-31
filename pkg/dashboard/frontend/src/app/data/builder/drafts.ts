@@ -27,7 +27,8 @@ export type Where = { kind?: string; name?: string; build?: boolean; page?: stri
 // listsOn: whether a draft is listed on that page. Build lists every draft whose page is under #/build (the build-area
 // pages: the platform map, an offering's, a golden path's) and every draft with no page of its own.
 export function listsOn(d: Pick<PendingDraft, 'kind' | 'name'> & { origin?: string }, w: Where): boolean {
-  if (w.build) return draftHref(d).startsWith('#/build');
+  // a kind another page owns (agent access and data sources, on The platform's parts since W5 P2) is that page's, not Build's
+  if (w.build) return draftHref(d).startsWith('#/build') && !draftKindsAt(draftHref(d)).includes(d.kind);
   if (w.page) return draftKindsAt(w.page).includes(d.kind);
   return d.kind === w.kind && d.name === w.name;
 }

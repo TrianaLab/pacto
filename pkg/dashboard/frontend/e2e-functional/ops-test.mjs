@@ -32,7 +32,7 @@ ok(/^Scale of payments-worker in prod (is running|waits until (someone in team [
 await p.go('#/delivery?focus=env:prod');
 ok(await p.locator('.mt-card .ops').count() === 0 && await p.locator('.mt-card .env-stages a[href^="#/stages/"]').count() > 0, 'the Delivery environment zoom borrows no service for Operations: it lists its Stages, each holding its own');
 
-await p.go('#/settings/advanced'); const s = await p.textContent('#app');
+await p.go('#/settings/chart'); const s = await p.textContent('#app');
 ok(/observe/.test(s) && /govern/.test(s) && /platform/.test(s) && /Scope/.test(s), 'Settings: one write scale observe, govern, platform and a separate Scope');
 await p.click('#user-btn'); ok(/^govern\b/.test((await p.textContent('#prof-level')).trim()) && /Pacto mode/.test(await p.textContent('#user-menu')), 'the User menu names the Pacto mode'); await p.keyboard.press('Escape');
 await done('ops');

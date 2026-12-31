@@ -28,5 +28,25 @@
     "name": "Add a gate to a promotion step",
     "door": "platform",
     "goal": "gate"
+  },
+  {
+    "name": "Add a ladder",
+    "door": "platform",
+    "goal": "ladder"
+  },
+  {
+    "name": "Connect a data source",
+    "door": "platform",
+    "goal": "source"
+  },
+  {
+    "name": "Add a cluster",
+    "door": "platform",
+    "goal": "cluster"
+  },
+  {
+    "name": "Give an agent access",
+    "door": "platform",
+    "goal": "agent"
   }
 ]

@@ -6,7 +6,7 @@ test.describe('UC-HOME', () => {
   test.skip(LIVE, 'the identity switch and the demo people are the browser demo’s');
 
   test('[UC-HOME] edge: W05 a page key named as never changes who the tab acts as', async ({ page }) => {
-    await page.goto('?live=0#/sources/connect?as=static');
+    await page.goto('?live=0#/build/path/sources/connect?as=static');
     await settled(page);
     expect(await page.evaluate(() => (window as unknown as { __pactoAs?: string }).__pactoAs), 'a name that is no person is no identity').toBe('alice');
     await expect(page.locator('#user-btn')).not.toContainText('pay-agent');
@@ -43,7 +43,7 @@ test.describe('UC-HOME', () => {
     await settled(page);
     await expect(page.locator('[data-moved-from]')).toContainText('old one');
     // R8-09 (RC52): what each agent may do is changed in Settings > Agents
-    await expect(page).toHaveURL(/#\/settings\/agents/);
+    await expect(page).toHaveURL(/#\/build\/path\/agents/);
   });
 });
 

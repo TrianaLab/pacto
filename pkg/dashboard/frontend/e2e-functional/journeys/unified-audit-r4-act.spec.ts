@@ -5,7 +5,7 @@ import { test, expect, open, view, LIVE } from './lib';
 test.describe('UC-ASK-OWNER', () => {
   test.skip(LIVE, 'the demo’s view-only persona');
   test('[UC-ASK-OWNER] edge: W03 a view-only person is never offered Approve or Join on Add a cluster, and reads who can with an access request', async ({ page }) => {
-    await open(page, '#/sources/add-cluster', { as: 'val' });
+    await open(page, '#/build/path/clusters/add', { as: 'val' });
     for (const b of await view(page).locator('a.btn, button.btn').filter({ hasText: /^(Approve|Join)$/ }).all()) {
       const off = (await b.getAttribute('aria-disabled')) === 'true' || (await b.isDisabled());
       expect(off, 'a denied action renders disabled').toBe(true);
@@ -17,10 +17,10 @@ test.describe('UC-ASK-OWNER', () => {
     }
   });
   test('[UC-ASK-OWNER] edge: W03 W34 Settings › Agents: a view-only person asks for access, a person on another team drafts the grant', async ({ page }) => {
-    await open(page, '#/settings/agents', { as: 'val' });
+    await open(page, '#/build/path/agents', { as: 'val' });
     await expect(view(page).locator('[data-add-agent]')).toHaveCount(0);
     await expect(view(page).locator('[data-add-agent-denied] [data-who-can]')).toBeVisible();
-    await open(page, '#/settings/agents', { as: 'lena' });
+    await open(page, '#/build/path/agents', { as: 'lena' });
     await expect(view(page).locator('[data-add-agent="read"]')).toBeVisible();
     await expect(view(page).locator('[data-add-agent-draft]')).toContainText('goes to them as a draft');
   });
@@ -29,7 +29,7 @@ test.describe('UC-ASK-OWNER', () => {
 test.describe('UC-ADD-CLUSTER', () => {
   test('[UC-ADD-CLUSTER] edge: W04 Add a cluster: an empty or invalid name disables Copy and names the field beside it', async ({ page }) => {
     test.skip(LIVE, 'the demo’s team platform persona');
-    await open(page, '#/sources/add-cluster', { as: 'pat' });
+    await open(page, '#/build/path/clusters/add', { as: 'pat' });
     const form = view(page).locator('[data-form]').first();
     const name = view(page).locator('input[data-f="nm"]');
     await name.fill('');

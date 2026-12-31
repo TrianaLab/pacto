@@ -21,7 +21,7 @@ it('lists the hub, every member and every found cluster once, and counts what it
   const rows = clusterRows(CL, (n) => `#/clusters/${n}`)!;
   expect(rows.map((r) => `${r.kind}:${r.name}:${r.source}`)).toEqual(['hub:hub:the hub', 'member:ap-dev:cluster join', 'found:staging-west:argocd']);
   expect(new Set(rows.map((r) => r.name)).size).toBe(rows.length);
-  expect(rows.find((r) => r.kind === 'found')!.home).toMatch(/^#\/sources\/add-cluster/);
+  expect(rows.find((r) => r.kind === 'found')!.home).toMatch(/^#\/build\/path\/clusters\/add/);
   expect(rows.filter((r) => r.kind !== 'found').every((r) => r.home.startsWith('#/clusters/'))).toBe(true);
   expect(clusterRows(null as never, String)).toBeNull();
 });

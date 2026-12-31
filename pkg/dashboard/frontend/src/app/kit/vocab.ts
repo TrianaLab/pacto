@@ -86,10 +86,15 @@ export const COMBINE = { t: 'Combine blocks into one offering', ex: 'a monitorin
 // The two sides of a step's gates (W5 P1, #706 C2): the gates the path to production sets on a step (◆) and the gates a
 // service adds on its own Stage there (◇). Both are glossary labels (pkg/glossary gate row; names.test.ts holds them).
 export const GATE_SIDES = { platform: 'Platform gate', stage: 'Stage gate' } as const;
+// The parts of the platform plane (W5 P2, #706 D13), each its own panel at #/build/path/<part> over the scene, and the
+// Settings tabs, which keep the installation's own facts. Every label is a glossary label (names.test.ts holds them).
+export const PLATFORM_PARTS = { sources: 'Data sources', clusters: 'Clusters', agents: 'Agent access', safety: 'Safety rules' } as const;
+export type PlatformPart = keyof typeof PLATFORM_PARTS;
+export const SETTINGS_TAB_NAMES = { people: 'People', registry: 'Registry and signing', emergency: 'Emergency access', chart: 'Chart values' } as const;
 export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   service: ['service', builderHref({}, 'build')],
   environment: ['platform', '#/build/path?focus=new:env'], ladder: ['platform', NEW_LADDER], gate: ['platform', '#/build/path?focus=new:gate'],
-  source: ['platform', '#/sources/connect?step=1'], cluster: ['platform', '#/sources/add-cluster'], agent: ['platform', '#/build/new?goal=agent&step=1'],
+  source: ['platform', '#/build/path/sources/connect?step=1'], cluster: ['platform', '#/build/path/clusters/add'], agent: ['platform', '#/build/new?goal=agent&step=1'],
   offer: ['catalog', '#/build/new?goal=offer&step=1'], combine: ['catalog', COMBINE.h], 'golden-path': ['catalog', '#/build/new?goal=golden-path&step=1'],
   interface: ['catalog', '#/build/catalog?import=interface'], adapter: ['catalog', '#/build/catalog?import=adapter'],
   // a producer is the catalog's level 5: it starts behind the catalog door, on its level-5 row, where Install a producer
@@ -97,9 +102,9 @@ export const BUILD_GOALS: Record<string, [door: Door, href: string]> = {
   // R5-26 (plan D15): the producer goal (Build ?goal=producer) is Add a cluster, its one home; installing one Crossplane
   // package on clusters already connected is Data sources' install flow (INSTALL_PRODUCER), which the catalog's level-5 row
   // and the palette open
-  producer: ['platform', '#/sources/add-cluster'], catalog: ['catalog', '#/build/catalog?import=catalog'],
+  producer: ['platform', '#/build/path/clusters/add'], catalog: ['catalog', '#/build/catalog?import=catalog'],
 };
-export const INSTALL_PRODUCER = '#/sources?focus=src:crossplane&install=1';
+export const INSTALL_PRODUCER = '#/build/path/sources?focus=src:crossplane&install=1';
 export const doorOf = (id: Door) => BUILD_DOORS.find((d) => d.id === id)!;
 // The levels of abstraction, highest first: what each one lets you change. Every Build screen names its level (BuildLevel).
 export const BUILD_LEVELS: [name: string, changes: string][] = [
