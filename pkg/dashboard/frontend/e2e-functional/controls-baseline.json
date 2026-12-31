@@ -15921,10 +15921,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+focus"
   },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+ctl+scroll"
-  },
   "button:Bucket * offering, Unknown": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
@@ -15993,14 +15989,6 @@
    "kind": "button",
    "eff": "current"
   },
-  "button:Each environment with its clusters inside and th": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "button:Fit": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Full screen": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
@@ -16016,14 +16004,6 @@
   "button:Legend": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Only what Pacto sees running and calling: observ": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "button:Only what contracts declare": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
   },
   "button:Platform map (environments in promotion order) m": {
    "kind": "button",
@@ -16049,21 +16029,17 @@
    "kind": "button",
    "eff": "nav+text+ctl"
   },
-  "button:What contracts declare and what runs, with the d": {
-   "kind": "button",
-   "eff": "current"
-  },
   "button:Workload, state and capabilitiesservice * · no t": {
    "kind": "button",
    "eff": "text+ctl"
   },
   "button:Zoom in": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom out": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:{ } Code": {
    "kind": "button",
@@ -16090,10 +16066,6 @@
   "button:{ } Code > button:*": {
    "kind": "button",
    "eff": "current"
-  },
-  "button:{ } Code > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -16126,10 +16098,6 @@
   "link:* *": {
    "kind": "link",
    "eff": "nav"
-  },
-  "link:* · #-#-# · https://*": {
-   "kind": "link",
-   "eff": "self"
   },
   "link:Details": {
    "kind": "link",
@@ -16321,11 +16289,11 @@
   },
   "button:Zoom to Providers": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to Offerings it consumes": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "link:Running in prod vs latest": {
    "kind": "link",
@@ -16353,27 +16321,23 @@
   },
   "button:Zoom to test · test · runs v# · runs v# · enviro": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to prod · prod · runs v# · runs v# · enviro": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to * · Cluster * in test · cluster ": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to * · Cluster * in prod · cluster member": {
    "kind": "button",
-   "eff": "text+ctl"
-  },
-  "button:Draw the services that carry an open advisory in": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
+   "eff": "text"
   },
   "button:Zoom to * · Cluster * in prod · cluster ": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Gate, closed: the path is cut until the gate pas": {
    "kind": "button",
@@ -16415,22 +16379,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Narrow the page to services with no owner": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "button:Narrow the page to services with problems": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "button:Narrow the page to services found running with n": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
-  "button:Narrow the page to what runs with no Pacto objec": {
-   "kind": "button",
-   "eff": "nav+text+ctl"
-  },
   "button:Table view": {
    "kind": "button",
    "eff": "nav+text+ctl"
@@ -16453,15 +16401,15 @@
   },
   "button:Zoom to *": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to platform": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "button:Zoom to Ladder main": {
    "kind": "button",
-   "eff": "text+ctl"
+   "eff": "text"
   },
   "toggle:Only breaking and unknown": {
    "kind": "toggle",
@@ -16595,6 +16543,54 @@
   "link:Show signature chain of * *": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Environment": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Both": {
+   "kind": "button",
+   "eff": "current"
+  },
+  "button:Expected": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Observed": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Security": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:No owner": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Problems": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Found running": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "button:Not described": {
+   "kind": "button",
+   "eff": "nav+text+ctl"
+  },
+  "link:#just now": {
+   "kind": "link",
+   "eff": "self"
+  },
+  "button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text+ctl+scroll"
   }
  },
  "revision@390": {
@@ -23557,10 +23553,6 @@
   }
  },
  "x-add-cluster@1440": {
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+scroll"
-  },
   "button:Or declare it with Argo CD or Flux": {
    "kind": "button",
    "eff": "text+ctl"
@@ -23715,6 +23707,10 @@
   "link:Open * to approve it": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text+scroll"
   }
  },
  "x-add-cluster@390": {
@@ -37663,7 +37659,7 @@
   },
   "button:vcluster": {
    "kind": "button",
-   "eff": "text+scroll+focus"
+   "eff": "text+focus"
   },
   "link:Join a cluster": {
    "kind": "link",
@@ -37883,10 +37879,6 @@
    "kind": "button",
    "eff": "text+ctl"
   },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Definition": {
    "kind": "button",
    "eff": "text+ctl"
@@ -38003,10 +37995,6 @@
    "kind": "link",
    "eff": "nav"
   },
-  "link:*: current · declared: *": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "link:+ New environment": {
    "kind": "link",
    "eff": "nav"
@@ -38024,10 +38012,6 @@
    "eff": "nav"
   },
   "link:Open its decision": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open the Stage * → *": {
    "kind": "link",
    "eff": "nav"
   },
@@ -38094,7 +38078,7 @@
   },
   "button:backup": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+focus"
   },
   "button:bucket": {
    "kind": "button",
@@ -38106,19 +38090,19 @@
   },
   "button:certificate": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+focus"
   },
   "button:gateway": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+focus"
   },
   "button:model": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+focus"
   },
   "button:observability": {
    "kind": "button",
-   "eff": "text+ctl+focus"
+   "eff": "text+focus"
   },
   "button:pacto": {
    "kind": "button",
@@ -38159,10 +38143,6 @@
   "button:{ } Code > button:Download *": {
    "kind": "button",
    "eff": "download+toast"
-  },
-  "button:{ } Code > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:{ } Code > button:Close": {
    "kind": "button",
@@ -38206,10 +38186,6 @@
    "kind": "button",
    "eff": "text+focus"
   },
-  "button:Nothing new promotes into it; what runs there ke": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "link:Ask * of team * to edit *": {
    "kind": "link",
    "eff": "external"
@@ -38245,22 +38221,6 @@
   "button:Chain and command": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "link:Open the Stages to look at in dev": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open the Stages to look at in test": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open the Stages to look at in staging": {
-   "kind": "link",
-   "eff": "nav"
-  },
-  "link:Open the Stages to look at in *": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:Gate into *: rollout": {
    "kind": "button",
@@ -38333,6 +38293,30 @@
    "editable": true
   },
   "link:Show signature chain of *": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:{ } Code > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:Stage": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Take off every ladder": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "link:✓*, current": {
+   "kind": "link",
+   "eff": "nav"
+  },
+  "button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "link:▲# to look at": {
    "kind": "link",
    "eff": "nav"
   }
@@ -46736,17 +46720,9 @@
    "kind": "link",
    "eff": "nav"
   },
-  "button:Import an interface > button:Nothing to publish: interface interface": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Import an interface > button:Run it from a terminal or as an agent tool": {
    "kind": "button",
    "eff": "text"
-  },
-  "button:Import an adapter > button:Nothing to publish: adapter adapter": {
-   "kind": "button",
-   "eff": "disabled"
   },
   "button:Import an adapter > button:Run it from a terminal or as an agent tool": {
    "kind": "button",
@@ -46788,10 +46764,6 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:{ } Code > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Import an interface > button:Nothing to publish: interface": {
    "kind": "button",
    "eff": "disabled"
@@ -46825,6 +46797,10 @@
   "button:{ } Code > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:{ } Code > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
   }
  },
  "x-my-requests@390": {
@@ -47357,10 +47333,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Import an interface > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Import an interface > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
@@ -47395,10 +47367,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Import an adapter > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Import an adapter > button:Ask an agent": {
    "kind": "button",
@@ -47466,10 +47434,6 @@
   "button:Import a * > button:Nothing to publish": {
    "kind": "button",
    "eff": "disabled"
-  },
-  "button:Import a * > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
   },
   "button:Import a * > button:Ask an agent": {
    "kind": "button",
@@ -47616,10 +47580,6 @@
     ]
    }
   },
-  "button:Delete *: the * team reviews it": {
-   "kind": "button",
-   "eff": "text+ctl"
-  },
   "button:Install on missing clusters": {
    "kind": "button",
    "eff": "text+ctl+scroll"
@@ -47655,10 +47615,6 @@
    "kind": "toggle",
    "eff": "value",
    "editable": true
-  },
-  "button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text+ctl"
   },
   "button:producer": {
    "kind": "button",
@@ -47833,10 +47789,6 @@
    "kind": "button",
    "eff": "toast"
   },
-  "button:{ } Code > button:The same as on this page, as a terminal command ": {
-   "kind": "button",
-   "eff": "text"
-  },
   "button:Import an interface > button:Nothing to publish: interface": {
    "kind": "button",
    "eff": "disabled"
@@ -47874,6 +47826,30 @@
   "button:{ } Code > button:Close": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:{ } Code > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Import an interface > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Import an adapter > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Import a * > button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:Ask to delete *": {
+   "kind": "button",
+   "eff": "text+ctl"
+  },
+  "button:Run it from a terminal or as an agent tool": {
+   "kind": "button",
+   "eff": "text+ctl"
   }
  },
  "x-my-requests@1440": {
