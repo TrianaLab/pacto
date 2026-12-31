@@ -435,7 +435,10 @@ const (
 var FailOns = []string{FailOnBreaking, FailOnRunning, FailOnUnverified}
 
 // gate is r's gate as p.FailOn counts it: a row blocked only by declared
-// consumers seen running nowhere is unverified under FailOnRunning.
+// consumers seen running nowhere is unverified under FailOnRunning. Every
+// reader of the plan's verdict (the exit, the comment's heading, the
+// check-run annotations, the .pactoignore hint) reads it, never
+// r.Impact.Gate; the comment still names every broken consumer (D1).
 func (p *Plan) gate(r Row) string {
 	if p.FailOn == FailOnRunning && r.Impact.Code == impact.GateCodeConsumersDeclaredIncompatible {
 		return impact.GateUnverified
@@ -480,7 +483,7 @@ func (p *Plan) settle(root string) {
 	count := map[string]int{}
 	for i, r := range p.Rows {
 		count[p.gate(r)]++
-		if r.Impact.Gate == impact.GateBlocked {
+		if p.gate(r) == impact.GateBlocked {
 			p.Rows[i].AddNote(ignoreHint(r.Dir)...)
 		}
 		if r.Impact.Sources == nil {

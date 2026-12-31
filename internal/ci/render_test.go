@@ -294,5 +294,9 @@ func TestFailOnRunning(t *testing.T) {
 		if gate, exit := p.RowExit(c.rows[0]); gate != p.Gate || exit != p.Exit {
 			t.Errorf("fail-on %q, row %+v alone: %s exit %d, the plan %s exit %d", c.failOn, c.rows[0], gate, exit, p.Gate, p.Exit)
 		}
+		// the comment's verdict reads the gate the exit reads
+		if v, _ := planVerdict(p); (v == verdictBreaks) != (p.Gate == impact.GateBlocked) {
+			t.Errorf("fail-on %q, rows %+v: verdict %s, gate %s", c.failOn, c.rows, v, p.Gate)
+		}
 	}
 }

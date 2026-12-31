@@ -147,10 +147,10 @@ func planVerdict(p *Plan) (string, int) {
 	switch {
 	case p.Refused != "" || slices.ContainsFunc(p.Rows, func(r Row) bool { return r.State == StateRefused }):
 		return verdictRefused, 0
-	case slices.ContainsFunc(p.Rows, func(r Row) bool { return r.Impact.Gate == impact.GateBlocked }):
+	case slices.ContainsFunc(p.Rows, func(r Row) bool { return p.gate(r) == impact.GateBlocked }):
 		return verdictBreaks, len(brokenConsumers(p))
 	case unverified(p):
-		return verdictUnknown, countRows(p, func(r Row) bool { return r.Impact.Gate == impact.GateUnverified }) + p.Unreadable
+		return verdictUnknown, countRows(p, func(r Row) bool { return p.gate(r) == impact.GateUnverified }) + p.Unreadable
 	case slices.ContainsFunc(p.Rows, changedRow):
 		return verdictSafe, len(p.Rows)
 	}
@@ -162,7 +162,7 @@ func planVerdict(p *Plan) (string, int) {
 // never read as safe.
 func unverified(p *Plan) bool {
 	return p.Gate == impact.GateUnverified || p.Unreadable > 0 || p.Snapshot.Completeness == "partial" ||
-		slices.ContainsFunc(p.Rows, func(r Row) bool { return r.Impact.Gate == impact.GateUnverified })
+		slices.ContainsFunc(p.Rows, func(r Row) bool { return p.gate(r) == impact.GateUnverified })
 }
 
 // brokenConsumers are the distinct consumers a row's change breaks.
@@ -792,7 +792,7 @@ func annotations(p *Plan) []Annotation {
 	var out []Annotation
 	for _, r := range p.Rows {
 		level := "warning"
-		if r.Impact.Gate == impact.GateBlocked {
+		if p.gate(r) == impact.GateBlocked {
 			level = "failure"
 		}
 		for _, f := range r.Refusals {
