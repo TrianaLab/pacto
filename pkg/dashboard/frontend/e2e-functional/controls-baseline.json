@@ -27569,10 +27569,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll+focus+tip"
   },
-  "link:Open the page without it": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:{ } Code > button:Copy * *": {
    "kind": "button",
    "eff": "toast"
@@ -28297,10 +28293,6 @@
   "button:Environments and valuesits environments and the ": {
    "kind": "button",
    "eff": "text+ctl+scroll"
-  },
-  "link:Open the page without it": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:{ } Code > button:Copy * *": {
    "kind": "button",
@@ -42796,10 +42788,6 @@
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
   },
-  "link:Open the page without it": {
-   "kind": "link",
-   "eff": "nav"
-  },
   "button:{ } Code > button:Copy the delivery environments read (/*": {
    "kind": "button",
    "eff": "toast"
@@ -43064,10 +43052,6 @@
   "button:Why prod?": {
    "kind": "button",
    "eff": "nav+text+ctl+scroll"
-  },
-  "link:Open the page without it": {
-   "kind": "link",
-   "eff": "nav"
   },
   "button:{ } Code > button:Copy the delivery environments read (/*": {
    "kind": "button",
@@ -48497,7 +48481,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: interface"
     ],
     "headings": [
      "Import an interface"
@@ -48647,7 +48631,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: the producer"
     ],
     "headings": [
      "Edit producer *"
@@ -48791,10 +48775,6 @@
    "kind": "button",
    "eff": "text+ctl+focus"
   },
-  "button:Import an interface > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Install it": {
    "kind": "button",
    "eff": "text+ctl+scroll+focus"
@@ -48802,10 +48782,6 @@
   "button:Delete *: the * team reviews it": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Edit > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
   },
   "button:Upgrade > button:Show the change (YAML)": {
    "kind": "button",
@@ -48818,10 +48794,6 @@
   "button:Upgrade > button:Keep editing": {
    "kind": "button",
    "eff": "text+focus"
-  },
-  "button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
   },
   "button:Import a * > text:Name": {
    "kind": "text",
@@ -48929,10 +48901,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Import an adapter > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Import an adapter > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
@@ -48953,7 +48921,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: adapter"
     ],
     "headings": [
      "Import an adapter"
@@ -48963,6 +48931,68 @@
   "link:Import an adapter": {
    "kind": "link",
    "eff": "nav"
+  },
+  "button:{ } Code > button:Copy producer": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Copy * block list --kind producer": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: The *",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Copy * block list --kind producer",
+     "Copy producer",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of *",
+     "Code: The *"
+    ]
+   }
+  },
+  "button:Import an interface > button:Nothing to publish: interface": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Import an adapter > button:Nothing to publish: adapter": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Edit > button:Nothing to publish: the producer": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Nothing to publish: the install of the producer": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Nothing to publish: the identity binding on *": {
+   "kind": "button",
+   "eff": "disabled"
   }
  },
  "x-my-requests@390": {
@@ -49495,10 +49525,6 @@
    "editable": true,
    "suggest": 0
   },
-  "button:Import an interface > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Import an interface > button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text"
@@ -49519,7 +49545,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: interface"
     ],
     "headings": [
      "Import an interface"
@@ -49537,10 +49563,6 @@
    "eff": "value",
    "editable": true,
    "suggest": 0
-  },
-  "button:Import an adapter > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
   },
   "button:Import an adapter > button:The same as on this page, as a terminal command ": {
    "kind": "button",
@@ -49562,7 +49584,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: adapter"
     ],
     "headings": [
      "Import an adapter"
@@ -49691,10 +49713,6 @@
    "kind": "button",
    "eff": "text"
   },
-  "button:Edit > button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
-  },
   "button:Edit > button:Ask an agent": {
    "kind": "button",
    "eff": "open+text+ctl+focus"
@@ -49711,7 +49729,7 @@
     "buttons": [
      "Ask an agent",
      "Close",
-     "Nothing to publish"
+     "Nothing to publish: the producer"
     ],
     "headings": [
      "Edit producer *"
@@ -49809,10 +49827,6 @@
   "button:The same as on this page, as a terminal command ": {
    "kind": "button",
    "eff": "text+ctl"
-  },
-  "button:Nothing to publish": {
-   "kind": "button",
-   "eff": "disabled"
   },
   "button:producer": {
    "kind": "button",
@@ -49966,6 +49980,68 @@
   "button:Ask to delete interface *": {
    "kind": "button",
    "eff": "text+ctl+focus"
+  },
+  "button:{ } Code > button:Copy producer": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Copy": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:Download *": {
+   "kind": "button",
+   "eff": "download+toast"
+  },
+  "button:{ } Code > button:Copy * block list --kind producer": {
+   "kind": "button",
+   "eff": "toast"
+  },
+  "button:{ } Code > button:The same as on this page, as a terminal command ": {
+   "kind": "button",
+   "eff": "text"
+  },
+  "button:{ } Code > button:Close": {
+   "kind": "button",
+   "eff": "text+ctl+focus"
+  },
+  "button:{ } Code": {
+   "kind": "button",
+   "eff": "open+text+ctl+focus",
+   "opens": {
+    "title": "Code: The *",
+    "buttons": [
+     "Close",
+     "Copy",
+     "Copy * block list --kind producer",
+     "Copy producer",
+     "Download *"
+    ],
+    "headings": [
+     "Audit log of *",
+     "Code: The *"
+    ]
+   }
+  },
+  "button:Import an interface > button:Nothing to publish: interface": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Import an adapter > button:Nothing to publish: adapter": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Edit > button:Nothing to publish: the producer": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Nothing to publish: the install of the producer": {
+   "kind": "button",
+   "eff": "disabled"
+  },
+  "button:Nothing to publish: the identity binding on *": {
+   "kind": "button",
+   "eff": "disabled"
   }
  },
  "x-my-requests@1440": {
