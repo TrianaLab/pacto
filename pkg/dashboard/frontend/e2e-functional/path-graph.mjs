@@ -361,7 +361,7 @@ const ownedU = unvisited.filter((e) => OWNED.test(e.sig.split(' # ')[0])); const
 const leaves = [...FAILS.values()].sort(); const ownedL = leaves.filter((f) => OWNED.test(f.split(' | ')[1])); const hardL = leaves.filter((f) => !ownedL.includes(f));
 const out = path.join(ENV.ART, SN > 1 ? `paths-${SH}of${SN}.txt` : 'paths.txt');
 // every edge this part registered, for the merge over all parts (paths-merge.mjs)
-fs.writeFileSync(path.join(ENV.ART, `paths-edges-${SH}of${SN}.tsv`), record(SH + 1, SN, all.map((e) => { const ps = peersOf(e.seed, e.m); return [e.m, e.st === 'taken' ? 'taken' : ownedU.includes(e) ? 'owned' : 'unvisited', ps.length < 2 ? SH + 1 : owner(`${e.m}|${e.k}`, ps), e.k]; })));
+fs.writeFileSync(path.join(ENV.ART, `paths-edges-${SH}of${SN}.tsv`), record(SH + 1, SN, all.map((e) => [e.m, e.st === 'taken' ? 'taken' : ownedU.includes(e) ? 'owned' : e.why === 'the part ran out of time' ? 'late' : 'unvisited', e.k])));
 // PG_MERGE=1 (CI): an edge this part left is the merge's to judge, over every part that ran; a part fails on its failing leaves
 const MERGE = process.env.PG_MERGE === '1';
 fs.writeFileSync(out, [`# path-graph ${new Date().toISOString()} · ${SEEDS.length} seeds, part ${SH + 1} of ${SN}: ${[...new Set(units.map(([s]) => s))].map((s) => `${s} from ${seeds.get(s)}`).join('; ')}`, `# modes ${MODES.join(',')} · edge coverage: every (state signature × control) once per mode, no caps`,

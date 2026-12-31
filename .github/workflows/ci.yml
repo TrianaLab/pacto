@@ -1504,7 +1504,7 @@ jobs:
     steps:
       # path-graph's coverage over every part that ran: an edge one part left at its deadline is covered when another part
       # took it; the merge fails on any part with no record and on any edge no part took (on a pull request's sample, on
-      # one whose owner registered it, the rest judged by the merge queue's whole run) (paths-merge.mjs).
+      # one a part could not take; what the sampled parts only left at their deadline the merge queue's whole run judges).
       - name: Check out path-graph's merge
         if: needs.dashboard-functional-paths.result == 'success' || needs.dashboard-functional-paths.result == 'failure'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
