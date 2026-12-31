@@ -574,7 +574,7 @@ func TestBlockNotFoundNamesServedTools(t *testing.T) {
 		if r == nil || r.Code != refusal.NotFound {
 			t.Fatalf("%s: %+v", call.tool, r)
 		}
-		tool := mcpTool.FindString(r.MCP)
+		tool := tasks.LeadingTool(r.MCP)
 		if tool != "pacto_block_list" || !served[tool] {
 			t.Errorf("%s: next %q", call.tool, r.MCP)
 		}
@@ -1533,7 +1533,7 @@ func TestCatalogToolsAreServed(t *testing.T) {
 		}
 	}
 	for _, e := range refusal.Catalog() {
-		if tool := mcpTool.FindString(e.MCP); tool != "" && !all[tool] {
+		if tool := tasks.LeadingTool(e.MCP); tool != "" && !all[tool] {
 			t.Errorf("%s: %s is served by no server", e.Code, tool)
 		}
 	}

@@ -38,7 +38,10 @@ var (
 		Arguments: []*mcpsdk.PromptArgument{
 			{Name: "code", Description: "The code that needs a person", Required: true},
 			{Name: "subject", Description: "The entity or operation it is about"},
+			{Name: "field", Description: "The field or path it names"},
 			{Name: "message", Description: "What Pacto said"},
+			{Name: "as_of", Description: "When Pacto observed it"},
+			{Name: "completeness", Description: "How complete the evidence was: complete or partial"},
 		}}, prepareDecisionSteps, nil}
 )
 

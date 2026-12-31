@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing/fstest"
 	"time"
@@ -26,6 +25,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/finding"
 	"github.com/trianalab/pacto/v5/pkg/graph"
 	"github.com/trianalab/pacto/v5/pkg/ignore"
+	"github.com/trianalab/pacto/v5/pkg/producer"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
 	"github.com/trianalab/pacto/v5/pkg/schemax"
 	"github.com/trianalab/pacto/v5/pkg/validation"
@@ -40,16 +40,13 @@ type fileOps struct {
 	writeFile func(string, []byte, os.FileMode) error
 	rename    func(oldpath, newpath string) error
 	dirFS     func(string) fs.FS
-	marshal   func(any) ([]byte, error)
-	unmarshal func([]byte, any) error
 	mkdirTemp func(dir, pattern string) (string, error)
 	remove    func(string) error
 }
 
 // osFileOps is the production fileOps.
 func osFileOps() fileOps {
-	return fileOps{mkdirAll: os.MkdirAll, writeFile: os.WriteFile, rename: os.Rename, dirFS: os.DirFS, marshal: yaml.Marshal,
-		unmarshal: yaml.Unmarshal, mkdirTemp: os.MkdirTemp, remove: os.Remove}
+	return fileOps{mkdirAll: os.MkdirAll, writeFile: os.WriteFile, rename: os.Rename, dirFS: os.DirFS, mkdirTemp: os.MkdirTemp, remove: os.Remove}
 }
 
 // --- Input/Output types ---
@@ -185,6 +182,7 @@ type EditInput struct {
 	AddConfigurationRefs    []ConfigurationRefInput `json:"add_configuration_refs"`
 	RemoveConfigurationRefs []string                `json:"remove_configuration_refs"`
 	AddPolicyRefs           []PolicyRefInput        `json:"add_policy_refs"`
+	RemovePolicyRefs        []string                `json:"remove_policy_refs"`
 	AddEnvironments         []EnvironmentInput      `json:"add_environments"`
 	// RemoveEnvironments removes each named environment, and its file when
 	// no remaining environment names it.
@@ -208,9 +206,10 @@ type EditInput struct {
 	DataSharedAcrossInstances *bool   `json:"data_shared_across_instances"`
 	DataLossImpact            *string `json:"data_loss_impact"`
 
-	AddConfigProperties []ConfigProperty `json:"add_config_properties"`
-	SetMetadata         map[string]any   `json:"set_metadata"`
-	RemoveMetadata      []string         `json:"remove_metadata"`
+	AddConfigProperties    []ConfigProperty `json:"add_config_properties"`
+	RemoveConfigProperties []string         `json:"remove_config_properties"`
+	SetMetadata            map[string]any   `json:"set_metadata"`
+	RemoveMetadata         []string         `json:"remove_metadata"`
 	// SetPublish sets fields of the publish section (bundle, deploy,
 	// artifacts, sign); a null field removes it (cold test 9, B7: nothing
 	// set publish.deploy, which pacto init --delivery needs).
@@ -229,6 +228,10 @@ type EditResult struct {
 	Path    string          `json:"path"`
 	Summary ContractSummary `json:"summary"`
 	Changes []string        `json:"changes"`
+	// Written says the edit wrote its files: never on a dry run, and never
+	// when Changes is empty, so an edit that changes nothing leaves every
+	// file as it was.
+	Written bool `json:"written"`
 	// Warnings are what the edit wrote that is valid but likely wrong.
 	Warnings []string `json:"warnings,omitempty"`
 	// Impact is who the edit affects, read from the fleet snapshot; absent
@@ -572,49 +575,48 @@ var duplicateNameRE = regexp.MustCompile(`(DUPLICATE_[A-Z]+_NAME): [a-z]+ name "
 
 // duplicateAdded is err, a refused edit, at the entry the edit adds when
 // the refusal is a name the contract already declares (unified audit
-// R5-35: the next step pointed at validating the contract): ArgumentInvalid
-// at that entry's name, with the first free name as the closest value, so
-// the corrected call renames the entry the caller added, never the one
-// already there.
-func duplicateAdded(err error, input EditInput, c *contract.Contract) error {
+// R5-35, AX-04): ArgumentInvalid at that entry's name, whose next step is
+// the one call that changes the entry already there, removing and adding
+// it under the same name (removals apply first), never a renamed
+// duplicate.
+func duplicateAdded(err error, input EditInput) error {
 	r, ok := refusal.As(err)
 	m := duplicateNameRE.FindStringSubmatch(err.Error())
 	if !ok || r.Code != refusal.ContractInvalid || m == nil {
 		return err
 	}
+	entries := map[string][]any{}
 	names := map[string][]string{}
+	collect := func(key string, name string, entry any) {
+		names[key] = append(names[key], name)
+		entries[key] = append(entries[key], entry)
+	}
 	for _, x := range input.AddConfigurationRefs {
-		names["add_configuration_refs"] = append(names["add_configuration_refs"], x.Name)
+		collect("configuration_refs", x.Name, x)
 	}
 	for _, x := range input.AddPolicyRefs {
-		names["add_policy_refs"] = append(names["add_policy_refs"], x.Name)
+		collect("policy_refs", x.Name, x)
 	}
 	for _, x := range input.AddDependencies {
-		names["add_dependencies"] = append(names["add_dependencies"], x.Name)
+		collect("dependencies", x.Name, x)
 	}
 	for _, x := range input.AddInterfaces {
-		names["add_interfaces"] = append(names["add_interfaces"], x.Name)
+		collect("interfaces", x.Name, x)
 	}
-	key := map[string]string{"DUPLICATE_CONFIGURATION_NAME": "add_configuration_refs", "DUPLICATE_POLICY_NAME": "add_policy_refs",
-		"DUPLICATE_DEPENDENCY_NAME": "add_dependencies", "DUPLICATE_INTERFACE_NAME": "add_interfaces"}[m[1]]
+	key := map[string]string{"DUPLICATE_CONFIGURATION_NAME": "configuration_refs", "DUPLICATE_POLICY_NAME": "policy_refs",
+		"DUPLICATE_DEPENDENCY_NAME": "dependencies", "DUPLICATE_INTERFACE_NAME": "interfaces"}[m[1]]
 	i := slices.Index(names[key], m[2])
 	if i < 0 {
 		return err
 	}
-	free := m[2]
-	for n := 2; declaresName(c, free); n++ {
-		free = m[2] + "-" + strconv.Itoa(n)
+	remove, _ := json.Marshal([]string{m[2]})      //nolint:errchkjson // a list of strings always encodes
+	add, _ := json.Marshal([]any{entries[key][i]}) //nolint:errchkjson // input entries decoded from JSON always re-encode
+	args := map[string]string{"remove_" + key: string(remove), "add_" + key: string(add)}
+	if input.Path != "" && input.Path != "." {
+		args["path"] = input.Path
 	}
-	return refusal.New(refusal.ArgumentInvalid, fmt.Sprintf("%s[%d].name", key, i), "the contract already declares "+m[2]+
-		": name the entry you add differently, or remove the one there first").WithClosest(free)
-}
-
-// declaresName reports whether c declares anything named name.
-func declaresName(c *contract.Contract, name string) bool {
-	return slices.ContainsFunc(c.Configurations, func(x contract.Configuration) bool { return x.Name == name }) ||
-		slices.ContainsFunc(c.Policies, func(x contract.Policy) bool { return x.Name == name }) ||
-		slices.ContainsFunc(c.Dependencies, func(x contract.Dependency) bool { return x.Name == name }) ||
-		slices.ContainsFunc(c.Interfaces, func(x contract.Interface) bool { return x.Name == name })
+	return refusal.New(refusal.ArgumentInvalid, fmt.Sprintf("add_%s[%d].name", key, i), "the contract already declares "+m[2]+
+		": to change it, remove and add it in one call, as the next step does").WithMCP(refusal.MCPCall("pacto_edit", args))
 }
 
 // editedReport is the validation validateEdited judges: the local layers,
@@ -704,7 +706,11 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if dir == "" {
 		dir = "."
 	}
-	pactoPath, m, raise, err := o.readForEdit(ctx, validate, dir, input)
+	pactoPath, raw, raise, err := o.readForEdit(ctx, validate, dir, input)
+	if err != nil {
+		return nil, err
+	}
+	before, m, err := decodeTwice(pactoPath, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -717,9 +723,11 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 		changes = append([]string{raise}, changes...)
 	}
 
-	yamlBytes, err := o.marshalContract(m)
+	// Only what the edit changed is rewritten, so every comment and the
+	// layout of the rest stay (B13).
+	yamlBytes, err := producer.Patch(raw, before, m, topLevelKeyOrder)
 	if err != nil {
-		return nil, fmt.Errorf("failed to marshal contract: %w", err)
+		return nil, fmt.Errorf("failed to write the edited contract: %w", err)
 	}
 
 	// Validate through Parse first
@@ -727,10 +735,14 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if err != nil {
 		return nil, refusal.New(refusal.ContractInvalid, "pacto.yaml", fmt.Sprintf("edited contract is invalid: %v", err))
 	}
+	if len(changes) == 0 {
+		// An edit that changes nothing writes nothing (B13).
+		return &EditResult{Path: pactoPath, Summary: summarizeContract(c), Changes: []string{}}, nil
+	}
 
 	bundleFS := o.buildBundleFSForValidation(dir, yamlBytes, c, files)
 	if err := o.validateEdited(ctx, validate, dir, bundleFS, yamlBytes, c, needsResolve(input, c, raise != "")); err != nil {
-		return nil, duplicateAdded(err, input, c)
+		return nil, duplicateAdded(err, input)
 	}
 
 	result := &EditResult{Path: pactoPath, Summary: summarizeContract(c), Changes: changes}
@@ -747,6 +759,7 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 	if err := o.writeFiles(dir, files); err != nil {
 		return nil, err
 	}
+	result.Written = true
 
 	// Scaffold any new interface contract files
 	if err := o.scaffoldNewInterfaceFiles(dir, input.AddInterfaces); err != nil {
@@ -756,8 +769,8 @@ func (o fileOps) edit(ctx context.Context, validate Validator, opts EditOptions,
 }
 
 // readForEdit reads the contract in dir that input edits, raised first when
-// the edit needs a newer contract version (raiseForEdit), and decodes it.
-func (o fileOps) readForEdit(ctx context.Context, validate Validator, dir string, input EditInput) (pactoPath string, m map[string]any, raise string, err error) {
+// the edit needs a newer contract version (raiseForEdit).
+func (o fileOps) readForEdit(ctx context.Context, validate Validator, dir string, input EditInput) (pactoPath string, raw []byte, raise string, err error) {
 	if err := missingLocalRef(dir, input); err != nil {
 		return "", nil, "", err
 	}
@@ -772,18 +785,26 @@ func (o fileOps) readForEdit(ctx context.Context, validate Validator, dir string
 	if err != nil {
 		return "", nil, "", err
 	}
+	return pactoPath, rawYAML, raise, nil
+}
 
-	// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
-	// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
-	// would otherwise decode to time.Time and be written back as RFC3339, which
-	// readiness validation then rejects.
-	if err := contract.DecodeYAML(rawYAML, &m); err != nil {
-		return "", nil, "", fmt.Errorf("failed to parse %s: %w", pactoPath, err)
+// decodeTwice is raw, the contract at pactoPath, decoded twice: before
+// stays as read and m is the copy an edit changes, so producer.Patch
+// rewrites only what differs.
+func decodeTwice(pactoPath string, raw []byte) (before, m map[string]any, err error) {
+	for _, into := range []*map[string]any{&before, &m} {
+		// contract.DecodeYAML, not yaml.Unmarshal: an unquoted date scalar
+		// (readiness.expires, readiness.history[].date — what `pacto init` scaffolds)
+		// would otherwise decode to time.Time and be written back as RFC3339, which
+		// readiness validation then rejects.
+		if err := contract.DecodeYAML(raw, into); err != nil {
+			return nil, nil, fmt.Errorf("failed to parse %s: %w", pactoPath, err)
+		}
+		if *into == nil {
+			*into = map[string]any{} // an empty contract
+		}
 	}
-	if m == nil {
-		m = map[string]any{} // an empty contract
-	}
-	return pactoPath, m, raise, nil
+	return before, m, nil
 }
 
 // editFiles applies input's edits to m and returns the bundle files the edit
@@ -797,12 +818,15 @@ func editFiles(dir string, m map[string]any, input EditInput) (map[string][]byte
 		return nil, nil, err
 	}
 	files := map[string][]byte{}
-	if len(input.AddConfigProperties) > 0 {
-		rel, data, err := mergeConfigSchema(dir, m, input.AddConfigProperties)
+	if len(input.AddConfigProperties)+len(input.RemoveConfigProperties) > 0 {
+		rel, data, err := mergeConfigSchema(dir, m, input.AddConfigProperties, input.RemoveConfigProperties)
 		if err != nil {
 			return nil, nil, err
 		}
 		files[rel] = data
+		for _, name := range input.RemoveConfigProperties {
+			changes = append(changes, fmt.Sprintf("removed configuration property %q", name))
+		}
 	}
 	if input.SetBindings != nil {
 		changes = append(changes, setBindings(files, *input.SetBindings))
@@ -911,6 +935,7 @@ func applyReferenceEdits(m map[string]any, input EditInput) ([]string, error) {
 		return nil, err
 	}
 	changes = append(changes, addConfigurationRefs(m, input.AddConfigurationRefs)...)
+	changes = append(changes, removePolicyRefs(m, input.RemovePolicyRefs)...)
 	changes = append(changes, addPolicyRefs(m, input.AddPolicyRefs)...)
 	removed, err := removeEnvironments(m, input.RemoveEnvironments)
 	if err != nil {
@@ -1073,12 +1098,14 @@ func removeDependencies(m map[string]any, refs []string) []string {
 	var kept []any
 	for _, dep := range deps {
 		if depMap, ok := dep.(map[string]any); ok {
+			// A dependency is removed by its name, the key add_dependencies
+			// adds it under, or by its ref.
+			name, _ := depMap["name"].(string)
 			if ref, ok := depMap["ref"].(string); ok && removeSet[ref] {
 				changes = append(changes, fmt.Sprintf("removed dependency %q", ref))
 				continue
 			}
-			// An external dependency with no ref is removed by name.
-			if name, ok := depMap["name"].(string); ok && depMap["ref"] == nil && removeSet[name] {
+			if name != "" && removeSet[name] {
 				changes = append(changes, fmt.Sprintf("removed dependency %q", name))
 				continue
 			}
@@ -1156,7 +1183,7 @@ func removeConfigurationRefs(m map[string]any, keys []string) ([]string, error) 
 			kept = append(kept, cfg)
 		}
 		if len(kept) == len(configs) {
-			return nil, refusal.New(refusal.ArgumentInvalid, "remove_configurations", fmt.Sprintf("no configuration reference named or pointing at %q", key))
+			return nil, refusal.New(refusal.ArgumentInvalid, "remove_configuration_refs", fmt.Sprintf("no configuration reference named or pointing at %q", key))
 		}
 		if len(kept) == 0 {
 			delete(m, "configurations")
@@ -1350,6 +1377,30 @@ func editEnvironmentValues(env string, values map[string]any, sets []Environment
 }
 
 // addPolicyRefs appends a policies[] entry for each reference.
+// removePolicyRefs removes each policy reference named, by name or ref,
+// and the section once it holds none.
+func removePolicyRefs(m map[string]any, keys []string) []string {
+	policies, _ := m["policies"].([]any)
+	if len(keys) == 0 || policies == nil {
+		return nil
+	}
+	var changes []string
+	policies = slices.DeleteFunc(policies, func(p any) bool {
+		pm, _ := p.(map[string]any)
+		if slices.Contains(keys, fmt.Sprint(pm["name"])) || slices.Contains(keys, fmt.Sprint(pm["ref"])) {
+			changes = append(changes, fmt.Sprintf("removed policy reference %q", pm["name"]))
+			return true
+		}
+		return false
+	})
+	if len(policies) == 0 {
+		delete(m, "policies")
+	} else {
+		m["policies"] = policies
+	}
+	return changes
+}
+
 func addPolicyRefs(m map[string]any, inputs []PolicyRefInput) []string {
 	if len(inputs) == 0 {
 		return nil
@@ -1439,32 +1490,44 @@ func firstConfigSchema(m map[string]any) string {
 // mergeConfigSchema resolves the schema add_config_properties writes to (the
 // first configuration's local schema file) and returns it with props merged in.
 // A property already in the schema is replaced; required names are unioned.
-func mergeConfigSchema(dir string, m map[string]any, props []ConfigProperty) (string, []byte, error) {
+func mergeConfigSchema(dir string, m map[string]any, props []ConfigProperty, remove []string) (string, []byte, error) {
+	arg := "add_config_properties"
+	if len(props) == 0 {
+		arg = "remove_config_properties"
+	}
 	rel := firstConfigSchema(m)
 	if rel == "" || !filepath.IsLocal(rel) {
-		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("add_config_properties needs a configuration with a local schema file, got %q", rel))
+		return "", nil, refusal.New(refusal.ArgumentInvalid, arg, fmt.Sprintf("%s needs a configuration with a local schema file, got %q", arg, rel))
 	}
 	existing, err := os.ReadFile(filepath.Join(dir, rel))
 	if errors.Is(err, fs.ErrNotExist) {
-		return rel, generateConfigSchema(props), nil
+		return rel, generateConfigSchema(props), nil // nothing there to remove
 	}
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to read %s: %w", rel, err)
 	}
 	var schema map[string]any
 	if err := json.Unmarshal(existing, &schema); err != nil || schema == nil {
-		return "", nil, refusal.New(refusal.ArgumentInvalid, "add_config_properties", fmt.Sprintf("configuration schema %s is not a JSON object", rel))
+		return "", nil, refusal.New(refusal.ArgumentInvalid, arg, fmt.Sprintf("configuration schema %s is not a JSON object", rel))
 	}
-	return rel, mergeSchemaProperties(schema, props), nil
+	return rel, mergeSchemaProperties(schema, props, remove), nil
 }
 
-// mergeSchemaProperties adds props to a decoded schema object and re-encodes it.
-func mergeSchemaProperties(schema map[string]any, props []ConfigProperty) []byte {
+// mergeSchemaProperties removes the properties named in remove from a
+// decoded schema object, adds props and re-encodes it.
+func mergeSchemaProperties(schema map[string]any, props []ConfigProperty, remove []string) []byte {
 	properties, _ := schema["properties"].(map[string]any)
 	if properties == nil {
 		properties = map[string]any{}
 	}
 	required, _ := schema["required"].([]any)
+	for _, name := range remove {
+		delete(properties, name)
+		required = slices.DeleteFunc(required, func(r any) bool { return r == name })
+	}
+	if len(required) == 0 {
+		delete(schema, "required")
+	}
 	have := map[any]bool{}
 	for _, r := range required {
 		have[r] = true
@@ -1671,69 +1734,11 @@ func publishRefWarnings(c *contract.Contract) []ValidationItem {
 
 // --- YAML marshaling with ordered keys ---
 
-// topLevelKeyOrder is the order marshalContract writes the top-level fields
-// in: the newest schema's order.
+// topLevelKeyOrder is the order a key an edit adds lands in among the
+// top-level fields: the newest schema's order.
 var topLevelKeyOrder = []string{
 	"pactoVersion", "service", "interface", "interfaces", "configurations", "environments",
 	"policies", "dependencies", "breaks", "state", "workload", "capabilities", "readiness", "publish", "checks", "metadata", "extensions",
-}
-
-// marshalContract writes m with its top-level keys in topLevelKeyOrder, then
-// any key that order does not list, sorted, so it never drops one.
-func (o fileOps) marshalContract(m map[string]any) ([]byte, error) {
-	doc := &yaml.Node{Kind: yaml.DocumentNode}
-	mapping := &yaml.Node{Kind: yaml.MappingNode}
-
-	keys := slices.Clone(topLevelKeyOrder)
-	for _, key := range slices.Sorted(maps.Keys(m)) {
-		if !slices.Contains(topLevelKeyOrder, key) {
-			keys = append(keys, key)
-		}
-	}
-	for _, key := range keys {
-		val, ok := m[key]
-		if !ok {
-			continue
-		}
-		keyNode := &yaml.Node{Kind: yaml.ScalarNode, Value: key}
-
-		// Add blank line before major sections
-		if key != "pactoVersion" {
-			keyNode.HeadComment = ""
-		}
-
-		valNode, err := o.valueToNode(val)
-		if err != nil {
-			return nil, fmt.Errorf("marshaling %s: %w", key, err)
-		}
-		mapping.Content = append(mapping.Content, keyNode, valNode)
-	}
-
-	doc.Content = append(doc.Content, mapping)
-
-	var buf bytes.Buffer
-	enc := yaml.NewEncoder(&buf)
-	enc.SetIndent(2)
-	_ = enc.Encode(doc) //nolint:errcheck // encoding a valid node tree to a buffer cannot fail
-	_ = enc.Close()     //nolint:errcheck // closing a buffer encoder cannot fail
-	return buf.Bytes(), nil
-}
-
-func (o fileOps) valueToNode(v any) (*yaml.Node, error) {
-	data, err := o.marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var doc yaml.Node
-	if err := o.unmarshal(data, &doc); err != nil {
-		return nil, err
-	}
-	// Normally yaml wraps in a DocumentNode with one content child, but empty or
-	// whitespace-only input yields no content — guard against an index panic.
-	if len(doc.Content) == 0 {
-		return nil, fmt.Errorf("yaml produced no content for value %#v", v)
-	}
-	return doc.Content[0], nil
 }
 
 // --- Validation helpers ---

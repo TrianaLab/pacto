@@ -89,7 +89,7 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 		}
 		res, err := Edit(ctx, validate, opts, input)
 		if err != nil {
-			return nil, err
+			return nil, asServicePlan(err)
 		}
 		out := RevisionEdit{Changes: res.Changes, Warnings: res.Warnings, Impact: res.Impact, Executor: res.Executor}
 		switch {
@@ -101,6 +101,36 @@ func RevisionEditor(validate Validator, analyse ImpactFunc) app.ContractEditor {
 		}
 		return out, nil
 	}
+}
+
+// asServicePlan is err with a pacto_edit next step (tasks.ParseCall) made
+// the pacto_block_plan call that makes the same edit of the published
+// revision: its folder is this edit's own stage, which no caller can name.
+func asServicePlan(err error) error {
+	r, ok := refusal.As(err)
+	if !ok {
+		return err
+	}
+	calls, perr := tasks.ParseCall(r.MCP)
+	if perr != nil || len(calls) != 1 || calls[0].Tool != "pacto_edit" {
+		return err
+	}
+	edit := map[string]any{}
+	for k, v := range calls[0].Args {
+		if k == "path" {
+			continue
+		}
+		edit[k] = v
+		if s, ok := v.(string); ok {
+			var typed any
+			if json.Unmarshal([]byte(s), &typed) == nil {
+				edit[k] = typed // the block plan takes each edit argument as typed JSON
+			}
+		}
+	}
+	c := *r
+	c.MCP = refusal.MCPCall("pacto_block_plan", map[string]any{"kind": "service", "name": "<service>", "edit": edit, "registry": refusal.RegistryPlaceholder})
+	return &c
 }
 
 // atEditVersion sets the version of the edited contract staged in newDir

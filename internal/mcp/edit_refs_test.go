@@ -1103,32 +1103,28 @@ func TestEditRefusesABareOfferingName(t *testing.T) {
 	}
 }
 
-// TestDuplicateAddedNameRefusesTheAddedEntry (unified audit R5-35, RC18):
-// an edit that adds a configuration under a name the contract declares is
-// refused at the entry it adds, with the first free name as the closest
-// value, so the corrected call renames the caller's entry; the next step
-// never points at validating the contract.
+// TestDuplicateAddedNameRefusesTheAddedEntry (unified audit R5-35, RC18,
+// AX-04): an edit that adds a configuration under a name the contract
+// declares is refused at the entry it adds, with no renamed duplicate: the
+// next step is the one call that replaces the entry there, never
+// validating the contract.
 func TestDuplicateAddedNameRefusesTheAddedEntry(t *testing.T) {
 	dir := refRoot(t, orders24, nil)
 	_, err := Edit(context.Background(), realValidator, EditOptions{}, EditInput{Path: dir,
 		AddConfigurationRefs: []ConfigurationRefInput{{Name: "db", Ref: "../pg", Values: map[string]any{"size": "large"}}}})
 	r, ok := refusal.As(err)
-	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "add_configuration_refs[0].name" || r.Closest != "db-2" || strings.Contains(r.CLI, "pacto validate") {
+	if !ok || r.Code != refusal.ArgumentInvalid || r.Path != "add_configuration_refs[0].name" || r.Closest != "" || strings.Contains(r.CLI, "pacto validate") ||
+		!strings.Contains(r.MCP, `"remove_configuration_refs":"[\"db\"]"`) {
 		t.Fatalf("%v %+v", err, r)
 	}
 }
 
-// TestDuplicateAddedNamesEveryAddedKind: a duplicate name corrects the added
-// entry for every kind pacto_edit adds (configuration, policy, dependency,
-// interface), each at its own input list, and a name no added entry carries
+// TestDuplicateAddedNamesEveryAddedKind: a duplicate name is refused at the
+// added entry for every kind pacto_edit adds (configuration, policy,
+// dependency, interface), each at its own input list, with the call that
+// removes and adds it under its own key, and a name no added entry carries
 // keeps the validation refusal.
 func TestDuplicateAddedNamesEveryAddedKind(t *testing.T) {
-	c := &contract.Contract{
-		Configurations: []contract.Configuration{{Name: "cfg"}},
-		Policies:       []contract.Policy{{Name: "pol"}},
-		Dependencies:   []contract.Dependency{{Name: "dep"}},
-		Interfaces:     []contract.Interface{{Name: "api"}, {Name: "api-2"}},
-	}
 	in := EditInput{
 		AddConfigurationRefs: []ConfigurationRefInput{{Name: "cfg"}},
 		AddPolicyRefs:        []PolicyRefInput{{Name: "x"}, {Name: "pol"}},
@@ -1138,19 +1134,19 @@ func TestDuplicateAddedNamesEveryAddedKind(t *testing.T) {
 	dup := func(code, kind, name string) error {
 		return refusal.New(refusal.ContractInvalid, "x", fmt.Sprintf("edited contract fails validation: %s: %s name %q is already declared", code, kind, name))
 	}
-	for _, tc := range []struct{ code, kind, name, path, closest string }{
-		{"DUPLICATE_CONFIGURATION_NAME", "configuration", "cfg", "add_configuration_refs[0].name", "cfg-2"},
-		{"DUPLICATE_POLICY_NAME", "policy", "pol", "add_policy_refs[1].name", "pol-2"},
-		{"DUPLICATE_DEPENDENCY_NAME", "dependency", "dep", "add_dependencies[0].name", "dep-2"},
-		{"DUPLICATE_INTERFACE_NAME", "interface", "api", "add_interfaces[0].name", "api-3"},
+	for _, tc := range []struct{ code, kind, name, path, remove string }{
+		{"DUPLICATE_CONFIGURATION_NAME", "configuration", "cfg", "add_configuration_refs[0].name", "remove_configuration_refs"},
+		{"DUPLICATE_POLICY_NAME", "policy", "pol", "add_policy_refs[1].name", "remove_policy_refs"},
+		{"DUPLICATE_DEPENDENCY_NAME", "dependency", "dep", "add_dependencies[0].name", "remove_dependencies"},
+		{"DUPLICATE_INTERFACE_NAME", "interface", "api", "add_interfaces[0].name", "remove_interfaces"},
 	} {
-		r, ok := refusal.As(duplicateAdded(dup(tc.code, tc.kind, tc.name), in, c))
-		if !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Closest != tc.closest {
+		r, ok := refusal.As(duplicateAdded(dup(tc.code, tc.kind, tc.name), in))
+		if !ok || r.Code != refusal.ArgumentInvalid || r.Path != tc.path || r.Closest != "" || !strings.Contains(r.MCP, `"`+tc.remove+`":"[\"`+tc.name+`\"]"`) {
 			t.Errorf("%s: %+v", tc.code, r)
 		}
 	}
 	orig := dup("DUPLICATE_DEPENDENCY_NAME", "dependency", "other")
-	if got := duplicateAdded(orig, in, c); got != orig {
+	if got := duplicateAdded(orig, in); got != orig {
 		t.Fatalf("a name no added entry carries: %v", got)
 	}
 }

@@ -90,13 +90,16 @@ func TestEveryWriteGoalHasAnAgentPath(t *testing.T) {
 // refused for an argument the example left out.
 func TestTaskExamplesNameRequiredArguments(t *testing.T) {
 	tools := listTools(t, mustNew("test", Authoring{}, composedModes(t, true)))
-	call := regexp.MustCompile(`(pacto_[a-z_]+) \{([^}]*)`)
 	for _, task := range tasks.Tasks() {
-		for _, m := range call.FindAllStringSubmatch(task.MCP, -1) {
-			tl := tools[m[1]]
+		calls, _ := tasks.ParseCall(task.MCP) // TestTaskCallsParse answers for a call that does not parse
+		for _, c := range calls {
+			tl := tools[c.Tool]
 			if tl == nil {
-				t.Errorf("task %q calls %s, which no server registers", task.Name, m[1])
+				t.Errorf("task %q calls %s, which no server registers", task.Name, c.Tool)
 				continue
+			}
+			if c.Args == nil {
+				continue // a tool named in prose, with no example call
 			}
 			var schema struct {
 				Required   []string                   `json:"required"`
@@ -105,14 +108,27 @@ func TestTaskExamplesNameRequiredArguments(t *testing.T) {
 			raw, _ := json.Marshal(tl.InputSchema)
 			_ = json.Unmarshal(raw, &schema)
 			need := slices.Clone(schema.Required)
-			if _, ok := schema.Properties["on_behalf_of"]; ok && !tl.Annotations.ReadOnlyHint && m[1] != "pacto_block_plan" {
+			if _, ok := schema.Properties["on_behalf_of"]; ok && !tl.Annotations.ReadOnlyHint && c.Tool != "pacto_block_plan" {
 				need = append(need, "on_behalf_of")
 			}
 			for _, arg := range need {
-				if !regexp.MustCompile(`\b` + arg + `\b`).MatchString(m[2]) {
-					t.Errorf("task %q: %s example %q leaves out the required %s", task.Name, m[1], m[0], arg)
+				if _, ok := c.Args[arg]; !ok {
+					t.Errorf("task %q: %s example leaves out the required %s", task.Name, c.Tool, arg)
 				}
 			}
+		}
+	}
+}
+
+// TestTaskCallsParse (C6): every MCP example of the one task record parses
+// in the one call grammar (tasks.ParseCall) and passes only arguments its
+// tool's input schema declares, so a call an agent copies from help,
+// capabilities or the instructions is never refused for its shape.
+func TestTaskCallsParse(t *testing.T) {
+	tools := toolRegistry(t)
+	for _, task := range tasks.Tasks() {
+		for _, b := range checkMCPNext(tools, task.MCP) {
+			t.Errorf("task %q: MCP %q: %s", task.Name, task.MCP, b)
 		}
 	}
 }

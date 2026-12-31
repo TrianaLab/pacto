@@ -55,13 +55,15 @@ func editTool() *mcpsdk.Tool {
 			"lifecycle":                    {Type: "string", Description: "JSON object that sets service.lifecycle: {deprecated, sunset?, successor?}, dates as YYYY-MM-DD and successor as an absolute URL such as the oci:// reference of the service that replaces this one; {clear: true} removes it. Setting it needs pactoVersion 2.4"},
 			"template":                     {Type: "string", Description: "JSON object that sets service.template, which makes the contract a golden path other services are created from: {plugins?: [{name, description?, options?}]}, each plugin a generate plugin the path offers to run; {clear: true} removes it. Setting it needs pactoVersion 2.4. service.origin has no setter: only pacto_block_plan with start golden_path and pacto init --from write it"},
 			"add_policy_refs":              {Type: "string", Description: "JSON array of policy references to add: [{name?, ref}]"},
-			"remove_dependencies":          {Type: "string", Description: "JSON array of dependency refs to remove: [\"ref1\", \"ref2\"]; an external dependency with no ref is removed by name"},
+			"remove_policy_refs":           {Type: "string", Description: "JSON array of policy references to remove, each by name or ref: [\"baseline\"]"},
+			"remove_dependencies":          {Type: "string", Description: "JSON array of dependencies to remove, each by name or ref: [\"orders\"]. Removals apply before additions, so one call that removes and adds the same name replaces that dependency"},
 			"workload":                     {Type: "string", Description: "New workload type", Enum: []string{"service", "job", "scheduled"}},
 			"stores_data":                  {Type: "boolean", Description: "Whether the service stores data"},
 			"data_survives_restart":        {Type: "boolean", Description: "Whether data must survive pod restarts"},
 			"data_shared_across_instances": {Type: "boolean", Description: "Whether data is shared across instances"},
 			"data_loss_impact":             {Type: "string", Description: "Impact of data loss", Enum: []string{"low", "medium", "high"}},
 			"add_config_properties":        {Type: "string", Description: "JSON array of config properties to add: [{name, type?, required?}]"},
+			"remove_config_properties":     {Type: "string", Description: "JSON array of config property names to remove: [\"LOG_LEVEL\"]"},
 			"set_metadata":                 {Type: "string", Description: "JSON object of metadata to set"},
 			"remove_metadata":              {Type: "string", Description: "JSON array of metadata keys to remove"},
 			"set_publish":                  {Type: "string", Description: "JSON object of publish fields to set, {bundle?, deploy?, artifacts?, sign?}; null removes one. deploy names the manifests artifact pacto init --delivery plans the cluster pieces from"},
@@ -90,6 +92,7 @@ type editArgs struct {
 	Lifecycle                 jsonArg `json:"lifecycle"`
 	Template                  jsonArg `json:"template"`
 	AddPolicyRefs             jsonArg `json:"add_policy_refs"`
+	RemovePolicyRefs          jsonArg `json:"remove_policy_refs"`
 	AddInterfaces             jsonArg `json:"add_interfaces"`
 	RemoveInterfaces          jsonArg `json:"remove_interfaces"`
 	AddDependencies           jsonArg `json:"add_dependencies"`
@@ -100,6 +103,7 @@ type editArgs struct {
 	DataSharedAcrossInstances *bool   `json:"data_shared_across_instances"`
 	DataLossImpact            *string `json:"data_loss_impact"`
 	AddConfigProperties       jsonArg `json:"add_config_properties"`
+	RemoveConfigProperties    jsonArg `json:"remove_config_properties"`
 	SetMetadata               jsonArg `json:"set_metadata"`
 	RemoveMetadata            jsonArg `json:"remove_metadata"`
 	SetPublish                jsonArg `json:"set_publish"`
@@ -139,7 +143,9 @@ func editHandler(validate Validator, opts EditOptions) mcpsdk.ToolHandlerFor[edi
 			{"lifecycle", string(args.Lifecycle), &input.Lifecycle},
 			{"template", string(args.Template), &input.Template},
 			{"add_policy_refs", string(args.AddPolicyRefs), &input.AddPolicyRefs},
+			{"remove_policy_refs", string(args.RemovePolicyRefs), &input.RemovePolicyRefs},
 			{"add_config_properties", string(args.AddConfigProperties), &input.AddConfigProperties},
+			{"remove_config_properties", string(args.RemoveConfigProperties), &input.RemoveConfigProperties},
 			{"set_metadata", string(args.SetMetadata), &input.SetMetadata},
 			{"remove_metadata", string(args.RemoveMetadata), &input.RemoveMetadata},
 			{"set_publish", string(args.SetPublish), &input.SetPublish},

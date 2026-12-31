@@ -7,8 +7,9 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -19,11 +20,8 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/block"
 	"github.com/trianalab/pacto/v5/pkg/fleet"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
-
-// mcpCall matches one `pacto_<tool>` a next step names, with the JSON
-// arguments that follow it, when any.
-var mcpCall = regexp.MustCompile(`pacto_[a-z_]+[a-z]`)
 
 // toolRegistry is every Pacto tool any server serves, with the argument
 // names its input schema declares: the registry every MCP next step is
@@ -59,66 +57,24 @@ func toolRegistry(t *testing.T) map[string]map[string]bool {
 	return out
 }
 
-// topKeys are the keys of the JSON object that opens s, at its top level
-// only; nil when s opens no object. A placeholder value (<ref>) is no JSON,
-// so the keys are read by depth, never decoded.
-func topKeys(s string) []string {
-	s = strings.TrimLeft(s, " ")
-	if !strings.HasPrefix(s, "{") {
-		return nil
-	}
-	var keys []string
-	depth := 0
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '"':
-			end := quoteEnd(s, i+1)
-			if end >= len(s) {
-				return keys
-			}
-			if depth == 1 && strings.HasPrefix(strings.TrimLeft(s[end+1:], " "), ":") {
-				keys = append(keys, s[i+1:end])
-			}
-			i = end
-		case '{', '[':
-			depth++
-		case '}', ']':
-			if depth--; depth == 0 {
-				return keys
-			}
-		}
-	}
-	return keys
-}
-
-// quoteEnd is the index of the quote that closes the string starting at
-// i, past any escaped character; len(s) when none closes it.
-func quoteEnd(s string, i int) int {
-	for ; i < len(s); i++ {
-		switch s[i] {
-		case '\\':
-			i++
-		case '"':
-			return i
-		}
-	}
-	return len(s)
-}
-
-// checkMCPNext reports each call text names that no server serves, or that
-// passes an argument its tool does not declare.
+// checkMCPNext reports each call text names (tasks.ParseCall) that does
+// not parse, that no server serves, or that passes an argument its tool
+// does not declare.
 func checkMCPNext(tools map[string]map[string]bool, text string) []string {
+	calls, err := tasks.ParseCall(text)
 	var bad []string
-	for _, loc := range mcpCall.FindAllStringIndex(text, -1) {
-		name := text[loc[0]:loc[1]]
-		args, ok := tools[name]
+	if err != nil {
+		bad = append(bad, err.Error())
+	}
+	for _, c := range calls {
+		args, ok := tools[c.Tool]
 		if !ok {
-			bad = append(bad, "no tool "+name)
+			bad = append(bad, "no tool "+c.Tool)
 			continue
 		}
-		for _, k := range topKeys(text[loc[1]:]) {
+		for _, k := range slices.Sorted(maps.Keys(c.Args)) {
 			if !args[k] {
-				bad = append(bad, name+" takes no argument "+k)
+				bad = append(bad, c.Tool+" takes no argument "+k)
 			}
 		}
 	}
@@ -137,7 +93,7 @@ func TestEveryMCPNextIsServed(t *testing.T) {
 			t.Errorf("%s: MCP %q: %s", e.Code, e.MCP, b)
 		}
 	}
-	// next steps built from constants, which the walk reads as a space
+	// next steps built from constants, which the walk reads as a placeholder
 	_, unpinned := block.UnpinnedNext(block.ParseRef("offering/postgresql"))
 	for _, text := range []string{unpinned, fleet.PreviewNotStartedMCP} {
 		for _, b := range checkMCPNext(tools, text) {
@@ -182,8 +138,8 @@ func walkWithMCP(t *testing.T, visit func(path, text string)) {
 	}
 }
 
-// literalText is e's string literals joined, a computed part read as a
-// space.
+// literalText is e's string literals joined, a computed part read as the
+// placeholder <computed>.
 func literalText(e ast.Expr) string {
 	switch x := e.(type) {
 	case *ast.BasicLit:
@@ -193,15 +149,5 @@ func literalText(e ast.Expr) string {
 	case *ast.BinaryExpr:
 		return literalText(x.X) + literalText(x.Y)
 	}
-	return " "
-}
-
-// TestTopKeys: only the top level of the object counts.
-func TestTopKeys(t *testing.T) {
-	if got := strings.Join(topKeys(` {"ref":"<a>","detail":{"x":1},"k":["y"]} then`), ","); got != "ref,detail,k" {
-		t.Fatal(got)
-	}
-	if topKeys("then x") != nil {
-		t.Fatal("no object")
-	}
+	return "<computed>"
 }

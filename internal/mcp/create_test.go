@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -16,8 +15,6 @@ import (
 
 	"github.com/trianalab/pacto/v5/internal/testutil"
 	"github.com/trianalab/pacto/v5/pkg/contract"
-	"github.com/trianalab/pacto/v5/pkg/validation"
-	"gopkg.in/yaml.v3"
 )
 
 func TestDeriveStateMap(t *testing.T) {
@@ -382,44 +379,6 @@ state:
 
 // --- YAML marshaling tests ---
 
-func TestMarshalContract_KeyOrder(t *testing.T) {
-	m := map[string]any{
-		"metadata":     map[string]any{"team": "x"},
-		"pactoVersion": "1.0",
-		"service":      map[string]any{"name": "test", "version": "1.0.0"},
-		"state": map[string]any{
-			"workload": "service",
-			"state": map[string]any{
-				"type":            "stateless",
-				"persistence":     map[string]any{"scope": "local", "durability": "ephemeral"},
-				"dataCriticality": "low",
-			},
-		},
-	}
-
-	data, err := osFileOps().marshalContract(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	yaml := string(data)
-
-	// pactoVersion should come before service
-	pvIdx := strings.Index(yaml, "pactoVersion")
-	svcIdx := strings.Index(yaml, "service")
-	rtIdx := strings.Index(yaml, "state")
-	metaIdx := strings.Index(yaml, "metadata")
-
-	if pvIdx >= svcIdx {
-		t.Error("pactoVersion should come before service")
-	}
-	if svcIdx >= rtIdx {
-		t.Error("service should come before runtime")
-	}
-	if rtIdx >= metaIdx {
-		t.Error("runtime should come before metadata")
-	}
-}
-
 // --- Helper function tests ---
 
 // undeclaredLedger is the sentence pacto_edit adds for a
@@ -728,18 +687,6 @@ func TestEnsureConfigSection(t *testing.T) {
 	})
 }
 
-func TestValueToNode(t *testing.T) {
-	_, err := osFileOps().valueToNode("hello")
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-
-	_, err = osFileOps().valueToNode(map[string]any{"key": "value"})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-}
-
 func TestHasStateEdits(t *testing.T) {
 	if hasStateEdits(EditInput{}) {
 		t.Error("expected false for empty input")
@@ -963,20 +910,6 @@ func TestAtomicWriteFile_RenameError(t *testing.T) {
 
 // --- validateYAML error path ---
 
-func TestMarshalContract_Valid(t *testing.T) {
-	m := map[string]any{
-		"pactoVersion": "1.0",
-		"service":      map[string]any{"name": "test", "version": "1.0.0"},
-	}
-	data, err := osFileOps().marshalContract(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if !strings.Contains(string(data), "pactoVersion") {
-		t.Error("expected pactoVersion in output")
-	}
-}
-
 // --- Edit handler JSON parsing errors ---
 
 func TestEditTool_InvalidDependenciesJSON(t *testing.T) {
@@ -1154,9 +1087,8 @@ interfaces:
 
 // TestEdit_PreservesDateScalars: Edit reads pacto.yaml into a generic map, where
 // yaml.v3 resolves an unquoted date to a time.Time. Every date scalar must come
-// back out of that round-trip exactly as written — a bare date stays a bare date
-// and an explicit timestamp
-// keeps its time instead of being truncated to a date.
+// back out of that round-trip exactly as written: a bare date stays a bare date
+// and an explicit timestamp the edit does not touch keeps its bytes.
 func TestEdit_PreservesDateScalars(t *testing.T) {
 	cases := []struct {
 		name           string
@@ -1195,9 +1127,9 @@ func TestEdit_PreservesDateScalars(t *testing.T) {
 			if c.Readiness.History[0].Date != "2099-01-01" {
 				t.Errorf("history[0].date: got %q, want 2099-01-01, in:\n%s", c.Readiness.History[0].Date, data)
 			}
-			// An explicit timestamp must not be truncated to its date.
-			if got := c.Metadata["deployedAt"]; got != tc.wantDeployedAt {
-				t.Errorf("metadata.deployedAt: got %v, want %v, in:\n%s", got, tc.wantDeployedAt, data)
+			// An explicit timestamp the edit did not touch stays as written (B13).
+			if !strings.Contains(string(data), "deployedAt: "+tc.wantDeployedAt.(string)+"\n") {
+				t.Errorf("metadata.deployedAt: want %v as written, in:\n%s", tc.wantDeployedAt, data)
 			}
 		})
 	}
@@ -1527,52 +1459,6 @@ state:
 	}
 }
 
-func TestValueToNode_MarshalError(t *testing.T) {
-	o := osFileOps()
-	o.marshal = func(v any) ([]byte, error) {
-		return nil, fmt.Errorf("marshal boom")
-	}
-	_, err := o.valueToNode("hello")
-	if err == nil || !strings.Contains(err.Error(), "marshal boom") {
-		t.Errorf("expected marshal error, got: %v", err)
-	}
-}
-
-func TestValueToNode_UnmarshalError(t *testing.T) {
-	o := osFileOps()
-	o.unmarshal = func(data []byte, v any) error {
-		return fmt.Errorf("unmarshal boom")
-	}
-	_, err := o.valueToNode("hello")
-	if err == nil || !strings.Contains(err.Error(), "unmarshal boom") {
-		t.Errorf("expected unmarshal error, got: %v", err)
-	}
-}
-
-func TestValueToNode_EmptyContent(t *testing.T) {
-	o := osFileOps()
-	// Simulate empty/whitespace input yielding a document with no content.
-	o.unmarshal = func(data []byte, v any) error { return nil }
-	_, err := o.valueToNode("hello")
-	if err == nil || !strings.Contains(err.Error(), "no content") {
-		t.Errorf("expected 'no content' error (not a panic), got: %v", err)
-	}
-}
-
-func TestMarshalContract_ValueToNodeError(t *testing.T) {
-	o := osFileOps()
-	o.marshal = func(v any) ([]byte, error) {
-		return nil, fmt.Errorf("node error")
-	}
-	m := map[string]any{
-		"pactoVersion": "v1",
-	}
-	_, err := o.marshalContract(m)
-	if err == nil || !strings.Contains(err.Error(), "node error") {
-		t.Errorf("expected valueToNode error, got: %v", err)
-	}
-}
-
 func TestBuildBundleFSForValidation_WalkError(t *testing.T) {
 	o := osFileOps()
 	// Use a broken FS to trigger the walkErr path
@@ -1633,18 +1519,6 @@ state:
 	}
 }
 
-func TestEdit_YAMLMarshalError(t *testing.T) {
-	o := osFileOps()
-	dir := testutil.WriteTestBundle(t)
-	o.marshal = func(v any) ([]byte, error) {
-		return nil, fmt.Errorf("edit marshal fail")
-	}
-	_, err := o.edit(context.Background(), nil, EditOptions{}, EditInput{Path: dir, Version: strPtr("2.0.0")})
-	if err == nil || !strings.Contains(err.Error(), "failed to marshal") {
-		t.Errorf("expected marshal error, got: %v", err)
-	}
-}
-
 // --- Test helpers ---
 
 type brokenFS struct{}
@@ -1685,25 +1559,6 @@ interfaces:
 	if err == nil || !strings.Contains(err.Error(), "fails validation") {
 		t.Errorf("expected validation error, got: %v", err)
 	}
-}
-
-func TestMarshalContract_EncodeErrorDefensive(t *testing.T) {
-	// This tests the defensive enc.Encode error path (line 846-847)
-	// In practice yaml.Encoder.Encode only fails on write errors to the buffer
-	// which can't happen with bytes.Buffer, but we test the path exists
-	m := map[string]any{
-		"pactoVersion": "2.0",
-		"service": map[string]any{
-			"name":    "test",
-			"version": "1.0.0",
-		},
-	}
-	// Call marshalContract - it will succeed, demonstrating the happy path
-	_, err := osFileOps().marshalContract(m)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	// The error path at line 846-847 is defensive only (can't trigger with bytes.Buffer)
 }
 
 func TestCheck_WithValidationErrors(t *testing.T) {
@@ -1866,7 +1721,7 @@ func TestMergeConfigSchema(t *testing.T) {
 		"escaping schema": cfg("../outside.json"),
 		"no configs":      {},
 	} {
-		if _, _, err := mergeConfigSchema(dir, m, props); err == nil {
+		if _, _, err := mergeConfigSchema(dir, m, props, nil); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
 	}
@@ -1890,14 +1745,14 @@ func TestMergeConfigSchema_ExistingSchemas(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, rel := range []string{"bad.json", "null.json", "adir.json"} {
-		if _, _, err := mergeConfigSchema(dir, cfg(rel), props); err == nil {
+		if _, _, err := mergeConfigSchema(dir, cfg(rel), props, nil); err == nil {
 			t.Errorf("%s: expected an error", rel)
 		}
 	}
 
 	// An existing schema keeps its own keys, gets PORT replaced and PORT required once.
 	write("s.json", `{"type":"object","title":"keep","properties":{"PORT":{"type":"string"},"HOST":{"type":"string"}},"required":["HOST"]}`)
-	_, data, err := mergeConfigSchema(dir, cfg("s.json"), props)
+	_, data, err := mergeConfigSchema(dir, cfg("s.json"), props, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1915,7 +1770,7 @@ func TestMergeConfigSchema_ExistingSchemas(t *testing.T) {
 
 	// A schema with no properties or required gains them.
 	write("bare.json", `{"type":"object"}`)
-	if _, data, err = mergeConfigSchema(dir, cfg("bare.json"), []ConfigProperty{{Name: "X"}}); err != nil || !strings.Contains(string(data), `"X"`) || strings.Contains(string(data), "required") {
+	if _, data, err = mergeConfigSchema(dir, cfg("bare.json"), []ConfigProperty{{Name: "X"}}, nil); err != nil || !strings.Contains(string(data), `"X"`) || strings.Contains(string(data), "required") {
 		t.Errorf("bare merge = %s, %v", data, err)
 	}
 }
@@ -1979,44 +1834,6 @@ func TestDependencyEntry(t *testing.T) {
 	}
 	if hasExternal([]DependencyInput{{Ref: "r"}}) {
 		t.Error("no external dependency needs no 2.1")
-	}
-}
-
-// TestMarshalContract_KeepsEveryTopLevelKey: pacto_edit rewrites the whole
-// contract, so every top-level field of the newest schema, and any key it
-// does not list, survives the round trip in schema order.
-func TestMarshalContract_KeepsEveryTopLevelKey(t *testing.T) {
-	var schema struct {
-		Properties map[string]any `json:"properties"`
-	}
-	if err := json.Unmarshal(validation.SchemaBytes(), &schema); err != nil {
-		t.Fatal(err)
-	}
-	m := map[string]any{"zz-unlisted": "kept"}
-	for key := range schema.Properties {
-		m[key] = key
-	}
-	data, err := osFileOps().marshalContract(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var back map[string]any
-	if err := yaml.Unmarshal(data, &back); err != nil {
-		t.Fatal(err)
-	}
-	if len(back) != len(m) {
-		t.Fatalf("got keys %v, want %d keys:\n%s", slices.Sorted(maps.Keys(back)), len(m), data)
-	}
-	if !strings.HasPrefix(string(data), "pactoVersion:") || !strings.HasSuffix(string(data), "zz-unlisted: kept\n") {
-		t.Fatalf("order:\n%s", data)
-	}
-	for _, key := range topLevelKeyOrder {
-		if _, ok := schema.Properties[key]; !ok {
-			t.Errorf("%s is not a top-level field of the schema", key)
-		}
-	}
-	if len(topLevelKeyOrder) != len(schema.Properties) {
-		t.Errorf("topLevelKeyOrder has %d keys, the schema %d", len(topLevelKeyOrder), len(schema.Properties))
 	}
 }
 

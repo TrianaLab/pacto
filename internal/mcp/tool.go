@@ -22,6 +22,7 @@ import (
 	"github.com/trianalab/pacto/v5/pkg/capability"
 	"github.com/trianalab/pacto/v5/pkg/logging"
 	"github.com/trianalab/pacto/v5/pkg/refusal"
+	"github.com/trianalab/pacto/v5/pkg/tasks"
 )
 
 // addTool registers one of Pacto's own tools. It goes through the generic
@@ -61,9 +62,6 @@ func addTool[A any](s *mcpsdk.Server, t *mcpsdk.Tool, h mcpsdk.ToolHandlerFor[A,
 // pointer to the server.
 var servedTools sync.Map
 
-// mcpTool is the tool an MCP next step calls.
-var mcpTool = regexp.MustCompile(`^pacto_[a-z_]+`)
-
 // servedAlternative names, for a catalog step's tool, the tool another
 // server serves for the same next step.
 var servedAlternative = map[string]string{"pacto_check": "pacto_block_check"}
@@ -78,7 +76,7 @@ func alternativeNext(res *mcpsdk.CallToolResult, served func(string) bool) {
 	}
 	m := res.StructuredContent.(map[string]any) // hasRefusal held
 	if r, ok := m["refusal"].(*refusal.Refusal); ok {
-		if tool := mcpTool.FindString(r.MCP); tool != "" && !served(tool) {
+		if tool := tasks.LeadingTool(r.MCP); tool != "" && !served(tool) {
 			if alt := servedAlternative[tool]; alt != "" && served(alt) {
 				c := *r
 				c.MCP = alt + strings.TrimPrefix(r.MCP, tool)
@@ -478,9 +476,6 @@ func argumentRefusal(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsd
 // that a call left out.
 var missingArgument = regexp.MustCompile(`missing properties: \["([^"]+)"`)
 
-// leadingTool is the tool name an MCP next step opens with.
-var leadingTool = regexp.MustCompile(`^pacto_[a-z0-9_]+`)
-
 // servedNext says, in the message of the refusal out holds, where the tool
 // its MCP next step names is served when this server does not serve it
 // (flow audit B16).
@@ -491,7 +486,7 @@ func servedNext(ctx context.Context, next mcpsdk.MethodHandler, call *mcpsdk.Cal
 		return
 	}
 	// the tool is the step's leading name, never the punctuation after it ("pacto_block_plan, then …")
-	tool := leadingTool.FindString(r.MCP)
+	tool := tasks.LeadingTool(r.MCP)
 	if tool == "" || listedTool(ctx, next, call, tool) != nil {
 		return
 	}
