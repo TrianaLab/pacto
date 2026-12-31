@@ -164,14 +164,15 @@ test.describe('cold test round 5, lane C', () => {
     // A value not given yet is a hint (kit/validation pristine) until Review is pressed: Review stays enabled, opens nothing,
     // and the hint becomes the panel's alert, in words, whole
     await pal(page, 'http-route');
-    await expect(view(page).locator('.cb-side [role=status][data-pending] li').filter({ hasText: 'host is required' }).first(), 'a hint before any press').toBeVisible({ timeout: 20_000 });
-    await expect(view(page).locator('.cb-side [role=alert] li').filter({ hasText: 'host is required' }), 'no alert before the press').toHaveCount(0);
+    // the hint and the press's alert stand beside Review and Try (kit/ChangeFlow pending, d6dd02a7b0), whatever block is selected
+    await expect(view(page).locator('[role=status][data-pending] li').filter({ hasText: 'host is required' }).first(), 'a hint before any press').toBeVisible({ timeout: 20_000 });
+    await expect(view(page).locator('[data-cf-pending-alert] li').filter({ hasText: 'host is required' }), 'no alert before the press').toHaveCount(0);
     await expect(view(page).locator('[data-cf-review]'), 'a value not given yet never disables Review').toBeEnabled();
     await view(page).locator('[data-cf-review]').click();
-    const why = view(page).locator('.cb-side [role=alert] li').filter({ hasText: 'host is required' }).first();
+    const why = view(page).locator('[data-cf-pending-alert] li').filter({ hasText: 'host is required' }).first();
     await expect(why, 'Review moves it into the alert').toBeVisible({ timeout: 20_000 });
     await expect(page.locator('[data-cf-drawer] [data-cf-publish]'), 'and opens no review').toHaveCount(0);
-    const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = document.querySelector('.cb-side')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || getComputedStyle(e).whiteSpace === 'nowrap'; });
+    const cut = await why.evaluate((e) => { const r = e.getBoundingClientRect(), st = e.closest('ul')!.getBoundingClientRect(); return e.scrollWidth > e.clientWidth + 1 || r.right > st.right + 1 || r.right > innerWidth || getComputedStyle(e).whiteSpace === 'nowrap'; });
     expect(cut, 'the reason publishing would be refused shows whole').toBe(false);
     await named(page, 'http-route').locator('use').click();
     await page.keyboard.press('Delete');
