@@ -61,11 +61,17 @@ test('every edge has exactly one owner among its peers, whatever their order, an
   }
 });
 
-test('the merge passes an edge any part took and fails one no part took or a part with no record', () => {
-  const a = parse(record(42, [['settled1', 'taken', 'S :: x'], ['settled1', 'unvisited', 'S :: y'], ['settled1', 'owned', 'O :: z']]));
-  const b = parse(record(50, [['settled1', 'taken', 'S :: y'], ['settled1', 'unvisited', 'T :: w'], ['settled0', 'taken', 'T :: w']]));
-  assert.equal(a.part, 42); assert.deepEqual(a.edges[1], ['settled1', 'unvisited', 'S :: y']);
-  assert.deepEqual(merge([a, b], [42, 50]), { missing: [], unvisited: ['settled1 | T :: w | left by part 50'] }, 'an edge is per mode: settled0 taking it covers no settled1 edge');
+test('the merge passes an edge any part took, fails one no part took or a part with no record, and on a sample defers what an owner never reached', () => {
+  const a = parse(record(42, 192, [['settled1', 'taken', 42, 'S :: x'], ['settled1', 'unvisited', 50, 'S :: y'], ['settled1', 'owned', 42, 'O :: z'], ['settled1', 'unvisited', 50, 'U :: v']]));
+  const b = parse(record(50, 192, [['settled1', 'taken', 50, 'S :: y'], ['settled1', 'unvisited', 50, 'T :: w'], ['settled0', 'taken', 50, 'T :: w']]));
+  assert.equal(a.part, 42); assert.equal(a.of, 192); assert.deepEqual(a.edges[1], ['settled1', 'unvisited', 50, 'S :: y']);
+  // T :: w: its owner (50) registered it and left it; an edge is per mode, so settled0 taking it covers no settled1 edge.
+  // U :: v: its owner (50) never reached it, so a sample defers it to the whole run
+  assert.deepEqual(merge([a, b], [42, 50]), { missing: [], unvisited: ['settled1 | T :: w | left by part 50, owner 50'], deferred: 1, whole: false });
   assert.deepEqual(merge([a], [42, 50]).missing, [50]);
-  assert.deepEqual(merge([a, b, parse(record(58, [['settled1', 'taken', 'T :: w']]))], [42, 50, 58]), { missing: [], unvisited: [] });
+  // the whole run defers nothing: every edge no part took fails
+  const all = Array.from({ length: 192 }, (_, i) => i + 1);
+  const rest = all.filter((p) => p !== 42 && p !== 50).map((p) => parse(record(p, 192, [])));
+  assert.deepEqual(merge([a, b, ...rest], all).unvisited, ['settled1 | T :: w | left by part 50, owner 50', 'settled1 | U :: v | left by part 42, owner 50']);
+  assert.deepEqual(merge([a, b, parse(record(58, 192, [['settled1', 'taken', 58, 'T :: w'], ['settled1', 'taken', 50, 'U :: v']]))], [42, 50, 58]), { missing: [], unvisited: [], deferred: 0, whole: false });
 });
